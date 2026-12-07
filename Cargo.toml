@@ -137,7 +137,7 @@ tower = { version = "0.5", features = ["util"] }
 criterion = "0.5"
 proptest = "1"
 uuid = { version = "1", features = ["v4"] }
-openssl = { version = "0.10", features = ["vendored"] }
+openssl = "0.10"
 
 # examples/tls_probe.rs (kept as the live interop harness; rustls itself is
 # now a production dependency above)

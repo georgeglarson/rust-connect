@@ -99,6 +99,9 @@ async fn app_with_connected_device(
                     .supported_schemes()
             }
         }
+        // ring is deprecated in rustls 0.23.48 for lacking post-quantum key exchange,
+        // a TLS 1.3 feature; these peers pin TLS 1.2 (see src/protocol/connection/tls.rs).
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ClientConfig::builder_with_provider(provider.clone())
             .with_protocol_versions(&[&rustls::version::TLS12])

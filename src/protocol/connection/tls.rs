@@ -44,6 +44,12 @@ const TLS_SERVER_NAME: &str = "kdeconnect";
 
 const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
+// rustls 0.23.48 deprecates the ring provider because it has no
+// post-quantum key exchange. That exchange is a TLS 1.3 feature, and this
+// daemon pins TLS 1.2 to match Android/Conscrypt (Cargo.toml, rustls
+// features), so it could never be negotiated here. Kept as is; moving to
+// aws-lc-rs is a separate decision, not part of a dependency bump.
+#[allow(deprecated)]
 fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }

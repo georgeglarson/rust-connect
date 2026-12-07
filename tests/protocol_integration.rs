@@ -1997,6 +1997,9 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAnyServerCert {
 }
 
 fn make_tokio_tls_connector() -> tokio_rustls::TlsConnector {
+    // ring is deprecated in rustls 0.23.48 for lacking post-quantum key exchange,
+    // a TLS 1.3 feature; these peers pin TLS 1.2 (see src/protocol/connection/tls.rs).
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS12])
@@ -2017,6 +2020,9 @@ fn make_tokio_tls_acceptor(
             .collect::<Result<_, _>>()
             .unwrap();
     let key = rustls::pki_types::PrivateKeyDer::from_pem_slice(&key_pem).unwrap();
+    // ring is deprecated in rustls 0.23.48 for lacking post-quantum key exchange,
+    // a TLS 1.3 feature; these peers pin TLS 1.2 (see src/protocol/connection/tls.rs).
+    #[allow(deprecated)]
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))

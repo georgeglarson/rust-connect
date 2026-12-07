@@ -227,6 +227,9 @@ async fn run_server_role(
     device_name: &str,
 ) -> Result<(Option<String>, Option<String>, Captured), String> {
     let captured: Captured = Arc::new(Mutex::new(Vec::new()));
+    // ring is deprecated in rustls 0.23.48 for lacking post-quantum key exchange,
+    // a TLS 1.3 feature; these peers pin TLS 1.2 (see src/protocol/connection/tls.rs).
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier = Arc::new(AnyClientCert {
         captured: captured.clone(),
@@ -277,6 +280,9 @@ async fn run_client_role(
     tcp_port: u16,
 ) -> Result<(Option<String>, Option<String>, Captured), String> {
     let captured: Captured = Arc::new(Mutex::new(Vec::new()));
+    // ring is deprecated in rustls 0.23.48 for lacking post-quantum key exchange,
+    // a TLS 1.3 feature; these peers pin TLS 1.2 (see src/protocol/connection/tls.rs).
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier = Arc::new(AnyServerCert {
         captured: captured.clone(),
