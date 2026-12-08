@@ -34,7 +34,8 @@ pub(super) const DEDUPE_SHADOW_TTL: Duration = Duration::from_secs(24 * 3600);
 /// The last desktop post for one (device, notification id).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct DedupeEntry {
-    /// Hash of (app_name, title, text) — what the user would see.
+    /// Hash of (app_name, title, text) — the content that is ON SCREEN.
+    /// It changes only when a post or a replace succeeds.
     pub(super) signature: u64,
     /// The notification server's id for our post (0 = not yet shown: the
     /// freedesktop spec treats replaces_id 0 as "new notification").
@@ -51,7 +52,8 @@ pub(super) struct DedupeEntry {
 /// at disconnect, consulted on a live-map miss during reconnect.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ShadowEntry {
-    /// Same content signature as `DedupeEntry::signature`.
+    /// Same content signature as `DedupeEntry::signature`: the content
+    /// that was on screen.
     pub(super) signature: u64,
     /// Server id of our last post (0 = tracked but never shown).
     pub(super) replaces_id: u32,
@@ -119,9 +121,13 @@ impl ShownMemory {
     }
 
     /// Decide the desktop action for an incoming (non-cancel) notification
-    /// and track it. The map records INTENT (replaces_id 0 until a show
-    /// succeeds and fills it in), so a failed or headless show simply keeps
-    /// the last decision — consistent, never a double-post.
+    /// and track it.
+    ///
+    /// An entry's `signature` is the content that is ON SCREEN — or, for a
+    /// restored entry, the content that was on screen before the restart.
+    /// It changes only when a post or a replace succeeds (`record_shown`),
+    /// so a replace that failed leaves the memory describing what the user
+    /// can still see.
     ///
     /// Only what is on screen is suppressed. An identical re-send
     /// suppresses when the earlier post actually appeared (the server gave
@@ -149,24 +155,26 @@ impl ShownMemory {
                     DesktopAction::Post
                 };
             }
-            // Changed content: replace the popup that is on screen, or
-            // post a fresh one when we never got one. The entry then
-            // holds the new signature and is no longer "restored" — the
-            // old claim was about different content.
+            // Changed content. A popup is on screen: replace it, and
+            // leave the entry alone — the content on screen changes only
+            // when the replace succeeds, and until then the old content
+            // is what the user sees.
             let replaces_id = entry.replaces_id;
+            if replaces_id != 0 {
+                return DesktopAction::Replace(replaces_id);
+            }
+            // No popup on screen: post a fresh one. The entry then holds
+            // the new signature and is no longer "restored" — the old
+            // claim was about different content.
             live.insert(
                 key,
                 DedupeEntry {
                     signature,
-                    replaces_id,
+                    replaces_id: 0,
                     restored: false,
                 },
             );
-            return if replaces_id != 0 {
-                DesktopAction::Replace(replaces_id)
-            } else {
-                DesktopAction::Post
-            };
+            return DesktopAction::Post;
         }
 
         // Live-map miss: consult the shadow. An expired entry is removed
@@ -202,13 +210,16 @@ impl ShownMemory {
                 }
             }
             Some(shadow_entry) if shadow_entry.replaces_id != 0 => {
+                // The shadow knows what was on screen: replace it with the
+                // new content, but keep the old content in the entry until
+                // the replace succeeds — it is still what the user sees.
                 let replaces_id = shadow_entry.replaces_id;
                 live.insert(
                     key,
                     DedupeEntry {
-                        signature,
+                        signature: shadow_entry.signature,
                         replaces_id,
-                        restored: false,
+                        restored: shadow_entry.restored,
                     },
                 );
                 DesktopAction::Replace(replaces_id)
@@ -241,8 +252,12 @@ impl ShownMemory {
         }
     }
 
-    /// Fill in the server id after a successful post/replace.
-    pub(super) fn record_shown(&self, device_id: &str, id: &str, replaces_id: u32) {
+    /// Fill in what a successful post or replace put on screen: the
+    /// server's id and the content that is on screen now.
+    ///
+    /// The signature changes here and nowhere else, so an entry's
+    /// signature is always the content the user can see.
+    pub(super) fn record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
         let key = (device_id.to_string(), id.to_string());
         if let Some(entry) = self
             .live
@@ -250,7 +265,9 @@ impl ShownMemory {
             .unwrap_or_else(|e| e.into_inner())
             .get_mut(&key)
         {
+            entry.signature = signature;
             entry.replaces_id = replaces_id;
+            entry.restored = false;
         }
     }
 
@@ -535,7 +552,7 @@ mod tests {
     fn test_shown_post_is_suppressed_live() {
         let memory = ShownMemory::new();
         memory.track(DEV, "n1", sig("a"));
-        memory.record_shown(DEV, "n1", 42);
+        memory.record_shown(DEV, "n1", 42, sig("a"));
         assert_eq!(
             memory.track(DEV, "n1", sig("a")),
             DesktopAction::Suppress,
@@ -549,7 +566,7 @@ mod tests {
     fn test_shown_post_is_suppressed_after_disconnect() {
         let memory = ShownMemory::new();
         memory.track(DEV, "n1", sig("a"));
-        memory.record_shown(DEV, "n1", 42);
+        memory.record_shown(DEV, "n1", 42, sig("a"));
         memory.on_disconnected(DEV);
         assert_eq!(
             memory.track(DEV, "n1", sig("a")),
@@ -572,11 +589,106 @@ mod tests {
 
         let memory = ShownMemory::new();
         memory.track(DEV, "n1", sig("a"));
-        memory.record_shown(DEV, "n1", 42);
+        memory.record_shown(DEV, "n1", 42, sig("a"));
         assert_eq!(
             memory.track(DEV, "n1", sig("b")),
             DesktopAction::Replace(42),
             "changed content must replace the popup that is on screen"
+        );
+    }
+
+    /// A replace that FAILED is not a post: the content on screen did not
+    /// change. The memory must keep describing what the user can still
+    /// see, and the next identical re-send replaces again instead of
+    /// suppressing a popup that was never updated.
+    #[test]
+    fn test_a_failed_replace_keeps_the_content_that_is_on_screen() {
+        let memory = ShownMemory::new();
+        assert_eq!(memory.track(DEV, "n1", sig("a")), DesktopAction::Post);
+        memory.record_shown(DEV, "n1", 42, sig("a"));
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Replace(42),
+            "changed content must replace the popup that is on screen"
+        );
+        // The replace failed: nothing was recorded.
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Replace(42),
+            "a replace that did not land must be repeated, not suppressed"
+        );
+        memory.record_shown(DEV, "n1", 42, sig("b"));
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Suppress,
+            "the replace landed: the new content is on screen"
+        );
+    }
+
+    /// The same across a disconnect: the shadow carries the content that
+    /// was on screen, so a replace that failed leaves it alone.
+    #[test]
+    fn test_a_failed_replace_keeps_the_content_that_was_on_screen_after_a_disconnect() {
+        let memory = ShownMemory::new();
+        memory.track(DEV, "n1", sig("a"));
+        memory.record_shown(DEV, "n1", 42, sig("a"));
+        memory.on_disconnected(DEV);
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Replace(42),
+            "changed content must replace the popup that was on screen"
+        );
+        // The replace failed: nothing was recorded.
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Replace(42),
+            "a replace that did not land must be repeated, not suppressed"
+        );
+        memory.record_shown(DEV, "n1", 42, sig("b"));
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Suppress,
+            "the replace landed: the new content is on screen"
+        );
+    }
+
+    /// The saved file must hold the content that was ON SCREEN, not the
+    /// content of a replace that failed.
+    #[test]
+    fn test_the_saved_file_holds_the_content_that_was_on_screen() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let memory = ShownMemory::new();
+        memory.set_path(Some(path.clone()));
+        memory.track(DEV, "n1", sig("a"));
+        memory.record_shown(DEV, "n1", 42, sig("a"));
+        // A replace that fails: nothing is recorded.
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Replace(42),
+            "changed content must replace the popup that is on screen"
+        );
+        memory.save().expect("save");
+
+        let other = ShownMemory::new();
+        other.set_path(Some(path));
+        other.load();
+        assert_eq!(other.shadow_size(), 1, "the shown entry must be remembered");
+        {
+            let shadow = other.shadow.read().unwrap_or_else(|e| e.into_inner());
+            let entry = shadow
+                .get(&(DEV.to_string(), "n1".to_string()))
+                .expect("the entry must be in the shadow");
+            assert_eq!(
+                entry.signature,
+                sig("a"),
+                "the file must hold the content that was on screen"
+            );
+        }
+        assert_eq!(
+            other.track(DEV, "n1", sig("b")),
+            DesktopAction::Post,
+            "the remembered content is the old one, so the changed one posts"
         );
     }
 }

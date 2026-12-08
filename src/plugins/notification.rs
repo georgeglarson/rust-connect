@@ -514,9 +514,11 @@ impl NotificationPlugin {
         self.shown.track(device_id, id, signature)
     }
 
-    /// Fill in the server id after a successful post/replace.
-    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32) {
-        self.shown.record_shown(device_id, id, replaces_id);
+    /// Fill in the server id and the on-screen content after a successful
+    /// post/replace.
+    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
+        self.shown
+            .record_shown(device_id, id, replaces_id, signature);
     }
 
     /// Drop the dedupe entry for a cancelled notification, returning the
@@ -811,10 +813,11 @@ impl Plugin for NotificationPlugin {
             // unchanged content is suppressed; changed content replaces the
             // existing popup via replaces_id; a new id posts fresh. A
             // notification with no id can't be deduped and always posts.
+            let signature = content_signature(app_name, title, text);
             let action = if id.is_empty() {
                 DesktopAction::Post
             } else {
-                self.dedupe_track(device_id, id, content_signature(app_name, title, text))
+                self.dedupe_track(device_id, id, signature)
             };
             if matches!(action, DesktopAction::Suppress) {
                 // INFO, not debug: suppression is the observable oracle for
@@ -859,7 +862,7 @@ impl Plugin for NotificationPlugin {
                     Ok(handle) => {
                         self.desktop_failures.on_success();
                         if !id.is_empty() {
-                            self.dedupe_record_shown(device_id, id, handle.id());
+                            self.dedupe_record_shown(device_id, id, handle.id(), signature);
                         }
                     }
                     Err(e) => {
@@ -1749,14 +1752,23 @@ mod cancel_semantics_tests {
             "changed content must post when there is no server id to replace"
         );
 
-        // Once a show lands, later replaces carry the real server id and
-        // an identical re-send suppresses.
-        plugin.dedupe_record_shown(dev, "n1", 42);
+        // Once a show lands, later replaces carry the real server id.
+        plugin.dedupe_record_shown(dev, "n1", 42, sig2);
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig1),
             DesktopAction::Replace(42),
             "the replace must carry the posted notification's server id"
         );
+        // The replace did not land: the content on screen is still sig2,
+        // so the next identical re-send replaces again instead of
+        // suppressing a popup the user never saw change.
+        assert_eq!(
+            plugin.dedupe_track(dev, "n1", sig1),
+            DesktopAction::Replace(42),
+            "a replace that did not land must be repeated, not suppressed"
+        );
+        // The replace landed: the new content is on screen.
+        plugin.dedupe_record_shown(dev, "n1", 42, sig1);
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig1),
             DesktopAction::Suppress,
@@ -1777,7 +1789,7 @@ mod cancel_semantics_tests {
         // First link: post. Second link (the replace): the plugin instance
         // and its map persist, so the re-send suppresses.
         assert_eq!(plugin.dedupe_track(dev_a, "n1", sig), DesktopAction::Post);
-        plugin.dedupe_record_shown(dev_a, "n1", 42);
+        plugin.dedupe_record_shown(dev_a, "n1", 42, sig);
         assert_eq!(
             plugin.dedupe_track(dev_a, "n1", sig),
             DesktopAction::Suppress,
@@ -1849,7 +1861,7 @@ mod cancel_semantics_tests {
 
         assert_eq!(plugin.dedupe_track(dev, "n1", sig), DesktopAction::Post);
         // The popup was on screen, so the server gave us an id.
-        plugin.dedupe_record_shown(dev, "n1", 42);
+        plugin.dedupe_record_shown(dev, "n1", 42, sig);
         plugin.on_disconnected(dev).await;
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig),
@@ -1870,7 +1882,7 @@ mod cancel_semantics_tests {
         let sig2 = content_signature("Signal", "Alice", "hi again");
 
         assert_eq!(plugin.dedupe_track(dev, "n1", sig1), DesktopAction::Post);
-        plugin.dedupe_record_shown(dev, "n1", 42);
+        plugin.dedupe_record_shown(dev, "n1", 42, sig1);
         plugin.on_disconnected(dev).await;
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig2),
@@ -1890,7 +1902,7 @@ mod cancel_semantics_tests {
         let sig = content_signature("Signal", "Alice", "hi");
 
         assert_eq!(plugin.dedupe_track(dev_a, "n1", sig), DesktopAction::Post);
-        plugin.dedupe_record_shown(dev_a, "n1", 42);
+        plugin.dedupe_record_shown(dev_a, "n1", 42, sig);
         plugin.on_disconnected(dev_a).await;
 
         // B's id is independent of A's shadow.
@@ -1980,7 +1992,7 @@ mod cancel_semantics_tests {
         let sig = content_signature("Signal", "t", "x");
 
         assert_eq!(plugin.dedupe_track(dev, "n1", sig), DesktopAction::Post);
-        plugin.dedupe_record_shown(dev, "n1", 99);
+        plugin.dedupe_record_shown(dev, "n1", 99, sig);
 
         // Cancel drops both live dedupe and shadow.
         let replaces_id = plugin.dedupe_take(dev, "n1");
@@ -2031,8 +2043,8 @@ mod cancel_semantics_tests {
 
         assert_eq!(plugin.dedupe_track(dev_a, "n1", sig), DesktopAction::Post);
         assert_eq!(plugin.dedupe_track(dev_b, "n2", sig), DesktopAction::Post);
-        plugin.dedupe_record_shown(dev_a, "n1", 42);
-        plugin.dedupe_record_shown(dev_b, "n2", 43);
+        plugin.dedupe_record_shown(dev_a, "n1", 42, sig);
+        plugin.dedupe_record_shown(dev_b, "n2", 43, sig);
 
         plugin.on_disconnected(dev_a).await;
         plugin.on_disconnected(dev_b).await;
@@ -2062,8 +2074,8 @@ mod cancel_semantics_tests {
         // First cycle: both ids arrive and are tracked.
         assert_eq!(plugin.dedupe_track(dev, "n1", sig1), DesktopAction::Post);
         assert_eq!(plugin.dedupe_track(dev, "n2", sig2), DesktopAction::Post);
-        plugin.dedupe_record_shown(dev, "n1", 42);
-        plugin.dedupe_record_shown(dev, "n2", 43);
+        plugin.dedupe_record_shown(dev, "n1", 42, sig1);
+        plugin.dedupe_record_shown(dev, "n2", 43, sig2);
 
         // Disconnect: both go into the shadow.
         plugin.on_disconnected(dev).await;
@@ -2117,7 +2129,7 @@ mod shown_memory_persistence_tests {
     async fn show_and_save(path: &std::path::Path, id: &str, text: &str) {
         let plugin = make_plugin().with_shown_memory(Some(path.to_path_buf()));
         assert_eq!(plugin.dedupe_track(DEV, id, sig(text)), DesktopAction::Post);
-        plugin.dedupe_record_shown(DEV, id, 7);
+        plugin.dedupe_record_shown(DEV, id, 7, sig(text));
         plugin.on_disconnected(DEV).await;
     }
 
@@ -2240,7 +2252,12 @@ mod shown_memory_persistence_tests {
             .handle_packet(DEV, packet)
             .await
             .expect("the notification must be handled");
-        plugin.dedupe_record_shown(DEV, "n1", 7);
+        plugin.dedupe_record_shown(
+            DEV,
+            "n1",
+            7,
+            content_signature("Signal", "SecretTitle", "SecretText"),
+        );
         plugin.on_disconnected(DEV).await;
 
         let bytes = std::fs::read(&path).expect("the memory must be saved");
