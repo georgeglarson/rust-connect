@@ -518,3 +518,137 @@ The strict-decode test now observes the rearm stopping before `Enable`
 (the ledger holds one `Enable`) instead of a deactivation. Mutation: the
 decode restored to `unwrap_or_default` turns it red (the rearm reaches its
 `Enable`).
+
+## Review round 2 (fix-up 2)
+
+Fix-up 2 on the branch that carries the work above. Commits, one per item:
+`73dc828` (1), `0b5ee6f` (2), `db7014a` (3), `e809528` (4), `599a620` (5),
+`cf31714` (6).
+
+### The defect: two monitor changes, one session
+
+mutter's `on_monitors_changed` (`meta-input-capture-session.c:1163-1175`)
+DISABLES the session — back to INIT, barriers cleared — and THEN emits
+ZonesChanged. mutter's `handle_add_barrier`
+(`meta-input-capture-session.c:882-886`) refuses unless the session is INIT,
+answering "Session already enabled"; `handle_disable`
+(`meta-input-capture-session.c:1029-1034`) answers "Session not enabled"
+when the session is not enabled. The file never emits a Disabled signal.
+
+portal-gnome's `on_session_zones_changed` (`inputcapture.c:192-204`) emits
+ZonesChanged with an EMPTY options dict — no `zone_set` — so the producer's
+stale-signal filter never drops a queued signal. Its SetPointerBarriers
+clears the barriers, then adds each one; an add that fails goes into
+`failed_barriers` with response 0 (`inputcapture.c:1043-1090`).
+xdg-desktop-portal-kde's SetPointerBarriers disables an enabled session
+itself before clearing barriers (`inputcapture.cpp:361-366`).
+
+So on GNOME, when two monitor changes land before the first rearm finishes
+(a dock plug, a lid event): mutter disables twice and queues two
+ZonesChanged; the first rearm sets its barriers and Enables; the second
+rearm's SetPointerBarriers then hits an ENABLED session, mutter refuses the
+barrier, the rearm returns Err before Enable, and capture stays dead until
+the next monitor change.
+
+### The fix: the rearm starts from a disabled session
+
+`rearm_barriers` now calls `Disable(session_handle, {})` through
+`call_input_capture` — the same body shape `close()` uses — after the
+Response stream is built and before GetZones. A refused Disable is not an
+error of the rearm: the portal had already disabled the session, so the
+call is logged at debug level (`shareinputdevices_rearm_disable`) and the
+rearm carries on.
+
+The call cannot trip the producer's `Disabled` arm: mutter never emits a
+Disabled signal for a client Disable, and KDE's SetPointerBarriers disables
+an enabled session itself, so neither desktop reports a Disabled the
+producer would have to act on.
+
+### The fake models mutter's enabled state
+
+`FakePortalState` grows `enabled: bool` — mutter's session state. `Enable`
+sets it, `Disable` and a monitor change clear it, default false. The fake
+grows a `Disable` method (mutter's `handle_disable`) that records the call
+and answers "Session not enabled" when the session is not enabled.
+`SetPointerBarriers` reads `enabled` under the same lock that records the
+call: when the session is ENABLED, EVERY barrier's id goes into
+`failed_barriers` (the response code stays 0), unioned with the
+shape failures in barrier order, without duplicates. The recorded calls
+grow a `Disable` variant and the `refused` ids of each SetPointerBarriers.
+
+`emit_zones_changed` takes an `Option<u32>` zone_set, so a test can emit
+portal-gnome's shape — an options dict with no `zone_set` key. The new
+`monitors_changed` helper models mutter's `on_monitors_changed`: disable the
+session, THEN emit ZonesChanged. Every test that emits ZonesChanged to
+model a monitor change goes through it.
+
+### The two tests made deterministic
+
+`zones_changed_rearm_with_malformed_failed_barriers_stops_before_enable`
+lost its 250 ms sleep. It now waits for the ledger to hold two
+SetPointerBarriers, flips `malformed_failed_barriers` off (the second
+call's answer was already chosen under the lock, so the flip cannot change
+the answer the first rearm already received), sends a second monitor
+change, and waits for two Enables. The exact ledger shows the first rearm
+stopping before its Enable and the second one finishing. The producer's
+signal handler handles one signal at a time, which is what makes that
+ledger deterministic rather than lucky.
+
+`zones_changed_rearm_calls_enable_again` now uses `monitors_changed`, and
+its ledger pins the rearm's Disable. The `barrier_sets.len()` and
+`enable_count` asserts are gone — the exact ledger already pins both.
+
+New: `zones_changed_burst_rearms_from_a_disabled_session`. Two monitor
+changes, the second one emitted WITHOUT touching `enabled` — the second
+monitor change's disable happened before the first rearm armed its barrier,
+so the session the second rearm finds is the one the first rearm enabled.
+
+### One decode helper, one decoder
+
+`check_failed_barriers` holds the `failed_barriers` block `start()` had,
+with `where_` in every message; `start()` calls it with
+"SetPointerBarriers" and `rearm_barriers` with "SetPointerBarriers(rearm)".
+The warn gains a `context` field carrying the same name. Behavior is
+unchanged.
+
+The strict `(iiii)` decoder and the shape check built on it now live in
+`tests/common/portal_position.rs`, shared by the four portal fakes. The
+lifecycle harness's `set_pointer_barriers_with_ai_position_is_refused_by_the_fake`
+— which spun up a dbus-daemon to test the fake rather than the rule — is
+replaced by `decode_spec_position_accepts_only_the_iiii_struct`, a plain
+unit test over the decoder.
+
+### The tests and the mutations
+
+Watched fail (the fix reverted, the tests in place):
+
+```
+test zones_changed_burst_rearms_from_a_disabled_session ... FAILED
+test zones_changed_rearm_calls_enable_again ... FAILED
+test zones_changed_rearm_with_malformed_failed_barriers_stops_before_enable ... FAILED
+thread 'zones_changed_burst_rearms_from_a_disabled_session' panicked at tests/shareinputdevices_portal_lifecycle.rs:1560:5:
+the second rearm must reach its Enable — a rearm that starts on an ENABLED session has its barrier refused by mutter and stops short; ledger = ["CreateSession", "ConnectToEIS", "GetZones", "SetPointerBarriers", "Enable", "GetZones", "SetPointerBarriers", "Enable", "GetZones", "SetPointerBarriers"]
+```
+
+The burst ledger is the defect in one line: the second rearm's
+SetPointerBarriers landed and no Enable followed it.
+
+Mutation — the rearm's Disable call deleted: the same three tests go red,
+the burst one with the ledger above.
+
+Mutation — the `failed_barriers` decode restored to `unwrap_or_default`:
+the malformed-answer test goes red (the first rearm reaches its Enable).
+
+Mutation — the signature check dropped from the shared decoder: the new
+unit test goes red with zvariant's panic on the three-field struct
+("removal index (is 0) should be < len (is 0)").
+
+### Corrections to the record above
+
+- `REPORT-92.md` was a lane scratch file and was never kept.
+- "The lifecycle fake counts `Enable` calls per session handle" describes
+  a state later removed; the fake counts Enable calls from the ledger.
+- The round-1 test list's "the callback does NOT run" describes a state
+  later removed: the `on_disabled` probe and the rearm-failure
+  deactivation were both taken out, and the probe's helper is now plain
+  `start_session`.
