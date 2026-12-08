@@ -26,7 +26,7 @@
 
 use std::collections::HashMap;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -143,6 +143,16 @@ struct FakePortalState {
     /// initial one and each ZonesChanged-driven rearm — so the count
     /// is the oracle for "the session is armed".
     pub enable_calls: HashMap<String, u32>,
+    /// When true, every SetPointerBarriers AFTER THE FIRST answers
+    /// response 0 with `failed_barriers = [the barrier's id]` — the
+    /// portal refusing the barrier. A GNOME portal refuses the
+    /// second SetPointerBarriers of a burst of two ZonesChanged,
+    /// because the first rearm already re-enabled the session.
+    pub refuse_rearm_barriers: bool,
+    /// The Nth and later `Enable` calls (counting from 1) answer
+    /// with a D-Bus error — the portal refusing to re-enable the
+    /// session after a rearm.
+    pub fail_enable_from: Option<usize>,
     /// If set, the fake hands THIS fd back from ConnectToEIS
     /// instead of /dev/null. The M4 wiring test installs one end of
     /// a UnixStream::pair() here so the production code's
@@ -352,9 +362,23 @@ impl FakePortal {
             })
             .unwrap_or((None, None));
         let failed_barriers = barriers_failed_by_position_shape(&barriers);
-        let (request_path, conn_for_signal) = {
+        let (request_path, conn_for_signal, failed_barriers) = {
             let mut guard = self.state.lock().unwrap();
             let _ = session_handle;
+            // The SetPointerBarriers ordinal, counting from 1: the
+            // first one is the session's own barrier set, every
+            // later one is a ZonesChanged-driven rearm.
+            let ordinal = 1 + guard
+                .calls
+                .iter()
+                .filter(|c| matches!(c, Call::SetPointerBarriers { .. }))
+                .count();
+            let mut failed_barriers = failed_barriers;
+            if guard.refuse_rearm_barriers && ordinal > 1 {
+                // The portal refuses this barrier: the id lands in
+                // failed_barriers and the response code stays 0.
+                failed_barriers = barrier_id.into_iter().collect();
+            }
             guard.calls.push(Call::SetPointerBarriers {
                 barrier_id,
                 position,
@@ -363,7 +387,7 @@ impl FakePortal {
             let id = guard.request_id.fetch_add(1, Ordering::SeqCst);
             let request_path = format!("/org/freedesktop/portal/desktop/request/{id}");
             let conn_for_signal = guard.conn.as_ref().expect("conn").clone();
-            (request_path, conn_for_signal)
+            (request_path, conn_for_signal, failed_barriers)
         };
         let mut results: HashMap<String, OwnedValue> = HashMap::new();
         results.insert(
@@ -386,11 +410,23 @@ impl FakePortal {
     ) -> zbus::fdo::Result<()> {
         let session_handle = session_handle.to_string();
         let mut guard = self.state.lock().unwrap();
-        *guard
+        let count = guard
             .enable_calls
             .entry(session_handle.clone())
-            .or_insert(0) += 1;
+            .or_insert(0);
+        *count += 1;
+        let ordinal = *count;
+        let fail_from = guard.fail_enable_from;
         guard.calls.push(Call::Enable { session_handle });
+        drop(guard);
+        if let Some(from) = fail_from {
+            if ordinal as usize >= from {
+                // The portal refuses to re-enable the session.
+                return Err(zbus::fdo::Error::Failed(
+                    "Enable refused by the fake portal".to_string(),
+                ));
+            }
+        }
         Ok(())
     }
 }
@@ -545,6 +581,80 @@ async fn wait_for_calls(
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     false
+}
+
+/// Start a portal session against the fake and install an
+/// `on_disabled` callback that flips the returned flag when the
+/// session is deactivated. The session is returned so the caller
+/// keeps it alive — dropping it closes the portal session.
+async fn start_session_with_disabled_probe(
+    state: &Arc<Mutex<FakePortalState>>,
+) -> (
+    rust_connect::plugins::shareinputdevices::portal::PortalSession,
+    zbus::Connection,
+    Arc<AtomicBool>,
+) {
+    let fake_conn = state
+        .lock()
+        .unwrap()
+        .conn
+        .clone()
+        .expect("setup() stores the fake's connection");
+    let conn = zbus::Connection::session().await.unwrap();
+    let (activated_tx, _activated_rx) = tokio::sync::mpsc::unbounded_channel::<
+        rust_connect::plugins::shareinputdevices::portal::ActivatedEvent,
+    >();
+    let session = tokio::time::timeout(
+        Duration::from_secs(5),
+        rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
+            conn,
+            rust_connect::plugins::shareinputdevices::Edge::Left,
+            activated_tx,
+        ),
+    )
+    .await
+    .expect("PortalSession::start must complete well under the timeout")
+    .expect("PortalSession::start must succeed with one real zone");
+    let disabled = Arc::new(AtomicBool::new(false));
+    let flag = disabled.clone();
+    session.set_on_disabled(Arc::new(move || {
+        flag.store(true, Ordering::SeqCst);
+    }));
+    (session, fake_conn, disabled)
+}
+
+/// Emit the portal's `ZonesChanged` signal on the InputCapture
+/// interface at the desktop path, with the session handle as the
+/// first body element — the shape the producer's signal handler
+/// discriminates on. The signal must come from the fake's own
+/// connection: the handler's match rule pins the sender to
+/// org.freedesktop.portal.Desktop.
+async fn emit_zones_changed(fake_conn: &zbus::Connection, session_handle: &str, zone_set: u32) {
+    let session_path =
+        zbus::zvariant::ObjectPath::from_string_unchecked(session_handle.to_string());
+    let mut options: HashMap<String, OwnedValue> = HashMap::new();
+    options.insert(
+        "zone_set".to_string(),
+        OwnedValue::try_from(zbus::zvariant::Value::U32(zone_set)).expect("zone_set"),
+    );
+    let zones_changed_body = (session_path, options);
+    fake_conn
+        .emit_signal(
+            None::<&str>,
+            PORTAL_PATH_STR,
+            INPUT_CAPTURE_IFACE,
+            "ZonesChanged",
+            &zones_changed_body,
+        )
+        .await
+        .expect("emit ZonesChanged");
+}
+
+/// Report whether the deactivation callback fired, after giving the
+/// producer's signal handler time to run whatever it is going to run.
+async fn deactivated_after_settle(flag: &AtomicBool) -> bool {
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    flag.load(Ordering::SeqCst)
 }
 
 // ============ TESTS ============
@@ -1065,55 +1175,14 @@ async fn zones_changed_rearm_calls_enable_again() {
         return;
     };
 
-    let fake_conn = state
-        .lock()
-        .unwrap()
-        .conn
-        .clone()
-        .expect("setup() stores the fake's connection");
+    let (_session, fake_conn, disabled) = start_session_with_disabled_probe(&state).await;
 
-    let conn = zbus::Connection::session().await.unwrap();
-    let (activated_tx, _activated_rx) = tokio::sync::mpsc::unbounded_channel::<
-        rust_connect::plugins::shareinputdevices::portal::ActivatedEvent,
-    >();
-
-    let _session = tokio::time::timeout(
-        Duration::from_secs(5),
-        rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
-            conn,
-            rust_connect::plugins::shareinputdevices::Edge::Left,
-            activated_tx,
-        ),
+    emit_zones_changed(
+        &fake_conn,
+        "/org/freedesktop/portal/desktop/session/zones1",
+        1,
     )
-    .await
-    .expect("PortalSession::start must complete well under the timeout")
-    .expect("PortalSession::start must succeed with one real zone");
-
-    // The fake announces a monitor change on the InputCapture
-    // interface at the desktop path, with our session handle as the
-    // first body element — the shape the producer's signal handler
-    // discriminates on. It must be emitted from the fake's own
-    // connection: the handler's match rule pins the sender to
-    // org.freedesktop.portal.Desktop.
-    let session_path = zbus::zvariant::ObjectPath::from_string_unchecked(
-        state.lock().unwrap().session_handle.clone(),
-    );
-    let mut options: HashMap<String, OwnedValue> = HashMap::new();
-    options.insert(
-        "zone_set".to_string(),
-        OwnedValue::try_from(zbus::zvariant::Value::U32(1)).expect("zone_set"),
-    );
-    let zones_changed_body = (session_path, options);
-    fake_conn
-        .emit_signal(
-            None::<&str>,
-            PORTAL_PATH_STR,
-            INPUT_CAPTURE_IFACE,
-            "ZonesChanged",
-            &zones_changed_body,
-        )
-        .await
-        .expect("emit ZonesChanged");
+    .await;
 
     // The rearm must re-GetZones, re-SetPointerBarriers AND Enable
     // again. The wait is on the whole sequence: the second
@@ -1152,5 +1221,90 @@ async fn zones_changed_rearm_calls_enable_again() {
         enable_count, 2,
         "Enable must be called once for the initial barrier set and once after the \
          ZonesChanged rearm; got {enable_count}"
+    );
+
+    // A rearm that SUCCEEDED leaves the session alive: the
+    // deactivation path belongs to the failures only.
+    assert!(
+        !deactivated_after_settle(&disabled).await,
+        "a successful rearm must not deactivate the session"
+    );
+}
+
+/// A rearm the portal REFUSES leaves the session DEAD: the spec
+/// suspends the session on every SetPointerBarriers, so a rearm
+/// that could not re-set the barriers leaves capture off for the
+/// rest of the session's life. The producer must deactivate the
+/// session — the same path a portal `Disabled` takes — so the
+/// plugin's own re-activation path can rebuild it.
+///
+/// A GNOME portal refuses the second SetPointerBarriers of a burst
+/// of two ZonesChanged, because the first rearm already re-enabled
+/// the session.
+#[tokio::test(flavor = "multi_thread")]
+async fn zones_changed_rearm_refused_by_the_portal_deactivates_the_session() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/rearm_refused".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        refuse_rearm_barriers: true,
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+
+    let (_session, fake_conn, disabled) = start_session_with_disabled_probe(&state).await;
+
+    emit_zones_changed(
+        &fake_conn,
+        "/org/freedesktop/portal/desktop/session/rearm_refused",
+        1,
+    )
+    .await;
+
+    assert!(
+        deactivated_after_settle(&disabled).await,
+        "a rearm the portal refused must deactivate the session — the spec \
+         suspends it on every SetPointerBarriers, so capture stays dead until \
+         the session is rebuilt"
+    );
+}
+
+/// The rearm's Enable is the last step before the session is armed
+/// again. A portal that refuses it leaves the session suspended —
+/// dead capture — so the producer must deactivate the session.
+#[tokio::test(flavor = "multi_thread")]
+async fn zones_changed_rearm_enable_refused_deactivates_the_session() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/rearm_enable_refused".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        // The session's own Enable (the first one) succeeds; the
+        // rearm's Enable is the second and is refused.
+        fail_enable_from: Some(2),
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+
+    let (_session, fake_conn, disabled) = start_session_with_disabled_probe(&state).await;
+
+    emit_zones_changed(
+        &fake_conn,
+        "/org/freedesktop/portal/desktop/session/rearm_enable_refused",
+        1,
+    )
+    .await;
+
+    assert!(
+        deactivated_after_settle(&disabled).await,
+        "a rearm whose Enable was refused must deactivate the session — the \
+         session stays suspended, so capture is dead until it is rebuilt"
     );
 }

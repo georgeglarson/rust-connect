@@ -1148,6 +1148,13 @@ async fn session_signal_stream(conn: &Connection) -> Result<MessageStream> {
 /// The `stream` is created by the CALLER (before Enable) so the
 /// AddMatch ordering against Enable is real.
 ///
+/// **A failed rearm deactivates.** The spec suspends the session on
+/// every SetPointerBarriers, so a rearm that could not re-set the
+/// barriers — or could not re-Enable afterwards — leaves capture
+/// dead for the rest of the session's life. The rearm's failure path
+/// therefore runs the same deactivation a portal `Disabled` does;
+/// see `deactivate_via_disabled_path`.
+///
 /// **Activated ordering.** The handler does (1) decode +
 /// `activated_tx.send` (sync, non-blocking) THEN (2) `.await`
 /// `receiver.handle_activated(activation_id)`. Step 1 queues the
@@ -1360,26 +1367,10 @@ fn spawn_signal_handler(
                             // empty so deactivate never ran).
                             warn!(event = "shareinputdevices_portal_disabled",
                                   "Portal Disabled received; deactivating");
-                            let cb = {
-                                let slot = on_disabled_slot
-                                    .lock()
-                                    .unwrap_or_else(|e| e.into_inner());
-                                slot.as_ref().cloned()
-                            };
-                            match cb {
-                                Some(cb) => cb(),
-                                None => {
-                                    pending_disabled.store(
-                                        true,
-                                        std::sync::atomic::Ordering::SeqCst,
-                                    );
-                                    warn!(
-                                        event = "shareinputdevices_portal_disabled_latched",
-                                        "Portal Disabled arrived before callback install; \
-                                         pending-disabled latch set, will fire on set_on_disabled"
-                                    );
-                                }
-                            }
+                            deactivate_via_disabled_path(
+                                &on_disabled_slot,
+                                &pending_disabled,
+                            );
                         }
                         "ZonesChanged" => {
                             let body = msg.body();
@@ -1417,7 +1408,20 @@ fn spawn_signal_handler(
                             ).await {
                                 warn!(error = %e,
                                       event = "shareinputdevices_zones_changed_rearm_failed",
-                                      "Re-GetZones + re-SetPointerBarriers + Enable failed");
+                                      "Rearm failed; deactivating the session");
+                                // A failed rearm leaves the session
+                                // DEAD, not merely stale: SetPointerBarriers
+                                // suspends the session, so a rearm that
+                                // could not re-set the barriers — or could
+                                // not re-Enable afterwards — leaves capture
+                                // off for the rest of the session's life.
+                                // Deactivate it the way a portal `Disabled`
+                                // does, so the plugin's own re-activation
+                                // path can rebuild the session.
+                                deactivate_via_disabled_path(
+                                    &on_disabled_slot,
+                                    &pending_disabled,
+                                );
                             }
                         }
                         _ => {}
@@ -1426,6 +1430,43 @@ fn spawn_signal_handler(
             }
         }
     });
+}
+
+/// Deactivate the session the way a portal `Disabled` does.
+///
+/// Two events leave the session dead and need the SAME teardown: a
+/// portal `Disabled` signal, and a rearm that failed (the rearm's
+/// GetZones, its SetPointerBarriers or its Enable). The spec says
+/// SetPointerBarriers suspends the session, so a rearm that could
+/// not re-set the barriers — or could not re-Enable afterwards —
+/// leaves capture off for the rest of the session's life; the portal
+/// also refuses a second SetPointerBarriers on a session the first
+/// rearm already re-enabled, which on GNOME turns a burst of two
+/// ZonesChanged into a dead session.
+///
+/// The teardown itself: invoke the installed `on_disabled` callback,
+/// or — when no callback is installed yet — latch the
+/// pending-disabled flag so `set_on_disabled` fires it on install
+/// (the latch's window is documented on `PortalSession::set_on_disabled`).
+fn deactivate_via_disabled_path(
+    on_disabled_slot: &DisabledCallbackSlot,
+    pending_disabled: &Arc<std::sync::atomic::AtomicBool>,
+) {
+    let cb = {
+        let slot = on_disabled_slot.lock().unwrap_or_else(|e| e.into_inner());
+        slot.as_ref().cloned()
+    };
+    match cb {
+        Some(cb) => cb(),
+        None => {
+            pending_disabled.store(true, std::sync::atomic::Ordering::SeqCst);
+            warn!(
+                event = "shareinputdevices_portal_disabled_latched",
+                "Portal Disabled arrived before callback install; \
+                 pending-disabled latch set, will fire on set_on_disabled"
+            );
+        }
+    }
 }
 
 fn handle_activated(
@@ -1482,6 +1523,12 @@ fn handle_activated(
 /// org.freedesktop.portal.Request — awaiting them on the signal
 /// stream could only ever time out (and drained real session signals
 /// while doing so). Same path-less rule shape as PortalSession::start.
+///
+/// Every failure — the GetZones, a refused SetPointerBarriers, the
+/// re-Enable — returns `Err`, and the caller (the signal handler's
+/// ZonesChanged arm) deactivates the session: the spec suspends the
+/// session on every SetPointerBarriers, so a rearm that did not
+/// finish leaves capture dead. See `deactivate_via_disabled_path`.
 async fn rearm_barriers(
     conn: &Connection,
     session_handle: &OwnedObjectPath,
@@ -1551,6 +1598,11 @@ async fn rearm_barriers(
     // SetPointerBarriers (inputcapturesession.cpp:251). Without this
     // the session stays suspended after any monitor change and
     // capture never fires again for the session's life.
+    //
+    // An Enable that fails here fails the WHOLE rearm, and the
+    // caller deactivates the session (the signal handler's
+    // ZonesChanged arm): a session left suspended is dead capture,
+    // and only a fresh session can capture again.
     let enable_body = (session_handle.clone(), Options::new().into_body());
     let _: () = call_input_capture(conn, "Enable", &enable_body)
         .await
