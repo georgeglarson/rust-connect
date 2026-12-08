@@ -501,3 +501,20 @@ display. `tests/cli_integration.rs` passes 15/15 with the localhost proxy
 exclusion set (`NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1`);
 without it the sandbox proxy answers 403 for `127.0.0.1` and 13 of its tests
 fail. Everything else is green.
+
+## Item 1 taken out (George, 2026-12-08)
+
+The fix-up's item 1 (a failed rearm deactivates the session through the
+`Disabled` path) is reverted, with its two tests and the fake's
+`refuse_rearm_barriers` / `fail_enable_from` knobs. The fix-up lane showed
+the cost: the plugin's re-activation is event-driven (peer state changes),
+so on a quiet desktop a torn-down session may stay down longer than a
+suspended one waits for the next `ZonesChanged`, and the shared path can
+blame the portal in the log for a failure it did not report. With no GNOME
+box to judge which is better, the failed-rearm case stays a known gap: no
+worse than before this PR, whose rearm never re-enabled at all.
+
+The strict-decode test now observes the rearm stopping before `Enable`
+(the ledger holds one `Enable`) instead of a deactivation. Mutation: the
+decode restored to `unwrap_or_default` turns it red (the rearm reaches its
+`Enable`).

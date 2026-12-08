@@ -141,16 +141,6 @@ struct FakePortalState {
     /// The zone_set GetZones returns — the portal's CURRENT zone
     /// set. It moves on when the monitor configuration changes.
     pub zone_set: u32,
-    /// When true, every SetPointerBarriers AFTER THE FIRST answers
-    /// response 0 with `failed_barriers = [the barrier's id]` — the
-    /// portal refusing the barrier. A GNOME portal refuses the
-    /// second SetPointerBarriers of a burst of two ZonesChanged,
-    /// because the first rearm already re-enabled the session.
-    pub refuse_rearm_barriers: bool,
-    /// The Nth and later `Enable` calls (counting from 1) answer
-    /// with a D-Bus error — the portal refusing to re-enable the
-    /// session after a rearm.
-    pub fail_enable_from: Option<usize>,
     /// When true, every SetPointerBarriers after the FIRST answers
     /// response 0 with `failed_barriers` as a STRING instead of the
     /// spec's `au` — a portal answering with the wrong type. The
@@ -381,12 +371,6 @@ impl FakePortal {
                 .filter(|c| matches!(c, Call::SetPointerBarriers { .. }))
                 .count();
             let is_rearm = ordinal > 1;
-            let mut failed_barriers = failed_barriers;
-            if is_rearm && guard.refuse_rearm_barriers {
-                // The portal refuses this barrier: the id lands in
-                // failed_barriers and the response code stays 0.
-                failed_barriers = barrier_id.into_iter().collect();
-            }
             let malformed = is_rearm && guard.malformed_failed_barriers;
             guard.calls.push(Call::SetPointerBarriers {
                 barrier_id,
@@ -424,25 +408,7 @@ impl FakePortal {
     ) -> zbus::fdo::Result<()> {
         let session_handle = session_handle.to_string();
         let mut guard = self.state.lock().unwrap();
-        // The Enable ordinal, counting from 1: the session's own
-        // Enable is the first, each ZonesChanged-driven rearm's is
-        // the next.
-        let ordinal = 1 + guard
-            .calls
-            .iter()
-            .filter(|c| matches!(c, Call::Enable { .. }))
-            .count();
-        let fail_from = guard.fail_enable_from;
         guard.calls.push(Call::Enable { session_handle });
-        drop(guard);
-        if let Some(from) = fail_from {
-            if ordinal >= from {
-                // The portal refuses to re-enable the session.
-                return Err(zbus::fdo::Error::Failed(
-                    "Enable refused by the fake portal".to_string(),
-                ));
-            }
-        }
         Ok(())
     }
 }
@@ -681,28 +647,6 @@ async fn emit_zones_changed(fake_conn: &zbus::Connection, session_handle: &str, 
         )
         .await
         .expect("emit ZonesChanged");
-}
-
-/// Report whether the deactivation callback fired, after giving the
-/// producer's signal handler time to run whatever it is going to run.
-async fn deactivated_after_settle(flag: &AtomicBool) -> bool {
-    tokio::time::sleep(Duration::from_millis(250)).await;
-    flag.load(Ordering::SeqCst)
-}
-
-/// Poll until the deactivation callback has fired, or the deadline
-/// passes. The rearm runs inside the producer's signal-handler task,
-/// so the deactivation lands asynchronously — a fixed sleep would
-/// race it.
-async fn wait_for_deactivated(flag: &AtomicBool) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        if flag.load(Ordering::SeqCst) {
-            return true;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    flag.load(Ordering::SeqCst)
 }
 
 // ============ TESTS ============
@@ -1234,7 +1178,7 @@ async fn zones_changed_rearm_calls_enable_again() {
         return;
     };
 
-    let (_session, fake_conn, disabled) = start_session_with_disabled_probe(&state).await;
+    let (_session, fake_conn, _disabled) = start_session_with_disabled_probe(&state).await;
 
     // The monitor changed: the portal moves its zone_set on and the
     // zone itself moves. The fake's GetZones must answer with the
@@ -1324,105 +1268,19 @@ async fn zones_changed_rearm_calls_enable_again() {
         "Enable must be called once for the initial barrier set and once after the \
          ZonesChanged rearm; got {enable_count}"
     );
-
-    // A rearm that SUCCEEDED leaves the session alive: the
-    // deactivation path belongs to the failures only.
-    assert!(
-        !deactivated_after_settle(&disabled).await,
-        "a successful rearm must not deactivate the session"
-    );
-}
-
-/// A rearm the portal REFUSES leaves the session DEAD: the spec
-/// suspends the session on every SetPointerBarriers, so a rearm
-/// that could not re-set the barriers leaves capture off for the
-/// rest of the session's life. The producer must deactivate the
-/// session — the same path a portal `Disabled` takes — so the
-/// plugin's own re-activation path can rebuild it.
-///
-/// A GNOME portal refuses the second SetPointerBarriers of a burst
-/// of two ZonesChanged, because the first rearm already re-enabled
-/// the session.
-#[tokio::test(flavor = "multi_thread")]
-async fn zones_changed_rearm_refused_by_the_portal_deactivates_the_session() {
-    let _bus_lock = BUS.lock().await;
-    let state = Arc::new(Mutex::new(FakePortalState {
-        version: 1,
-        supported_caps: 3,
-        session_handle: "/org/freedesktop/portal/desktop/session/rearm_refused".to_string(),
-        zones: vec![(1920, 1080, 0, 0)],
-        refuse_rearm_barriers: true,
-        ..Default::default()
-    }));
-    let Some(_daemon) = setup(state.clone()).await else {
-        return;
-    };
-
-    let (_session, fake_conn, disabled) = start_session_with_disabled_probe(&state).await;
-
-    emit_zones_changed(
-        &fake_conn,
-        "/org/freedesktop/portal/desktop/session/rearm_refused",
-        1,
-    )
-    .await;
-
-    assert!(
-        wait_for_deactivated(&disabled).await,
-        "a rearm the portal refused must deactivate the session — the spec \
-         suspends it on every SetPointerBarriers, so capture stays dead until \
-         the session is rebuilt"
-    );
-}
-
-/// The rearm's Enable is the last step before the session is armed
-/// again. A portal that refuses it leaves the session suspended —
-/// dead capture — so the producer must deactivate the session.
-#[tokio::test(flavor = "multi_thread")]
-async fn zones_changed_rearm_enable_refused_deactivates_the_session() {
-    let _bus_lock = BUS.lock().await;
-    let state = Arc::new(Mutex::new(FakePortalState {
-        version: 1,
-        supported_caps: 3,
-        session_handle: "/org/freedesktop/portal/desktop/session/rearm_enable_refused".to_string(),
-        zones: vec![(1920, 1080, 0, 0)],
-        // The session's own Enable (the first one) succeeds; the
-        // rearm's Enable is the second and is refused.
-        fail_enable_from: Some(2),
-        ..Default::default()
-    }));
-    let Some(_daemon) = setup(state.clone()).await else {
-        return;
-    };
-
-    let (_session, fake_conn, disabled) = start_session_with_disabled_probe(&state).await;
-
-    emit_zones_changed(
-        &fake_conn,
-        "/org/freedesktop/portal/desktop/session/rearm_enable_refused",
-        1,
-    )
-    .await;
-
-    assert!(
-        wait_for_deactivated(&disabled).await,
-        "a rearm whose Enable was refused must deactivate the session — the \
-         session stays suspended, so capture is dead until it is rebuilt"
-    );
 }
 
 /// The rearm decodes `failed_barriers` as strictly as `start()` does.
 /// A portal that answers the rearm's SetPointerBarriers with the
 /// wrong TYPE — the spec's `failed_barriers` is an `au`, not a
 /// string — must not be read as "every barrier accepted": the rearm
-/// fails, and the session deactivates.
+/// fails before it reaches Enable.
 ///
 /// The pre-fix decode (`unwrap_or_default`) turned the malformed
-/// value into an EMPTY list, which reads as success: the rearm
-/// carried on to Enable, the session stayed suspended-but-alive, and
-/// capture was dead without the plugin knowing.
+/// value into an EMPTY list, which reads as success, and the rearm
+/// carried on to Enable.
 #[tokio::test(flavor = "multi_thread")]
-async fn zones_changed_rearm_with_malformed_failed_barriers_deactivates_the_session() {
+async fn zones_changed_rearm_with_malformed_failed_barriers_stops_before_enable() {
     let _bus_lock = BUS.lock().await;
     let state = Arc::new(Mutex::new(FakePortalState {
         version: 1,
@@ -1436,7 +1294,7 @@ async fn zones_changed_rearm_with_malformed_failed_barriers_deactivates_the_sess
         return;
     };
 
-    let (_session, fake_conn, disabled) = start_session_with_disabled_probe(&state).await;
+    let (_session, fake_conn, _disabled) = start_session_with_disabled_probe(&state).await;
 
     emit_zones_changed(
         &fake_conn,
@@ -1446,9 +1304,29 @@ async fn zones_changed_rearm_with_malformed_failed_barriers_deactivates_the_sess
     .await;
 
     assert!(
-        wait_for_deactivated(&disabled).await,
-        "a rearm whose failed_barriers could not be decoded must fail the rearm \
-         and deactivate the session — a malformed answer is not 'every barrier \
-         accepted'"
+        wait_for_calls(&state, |calls| {
+            calls
+                .iter()
+                .filter(|c| matches!(c, Call::SetPointerBarriers { .. }))
+                .count()
+                == 2
+        })
+        .await,
+        "the rearm must reach its SetPointerBarriers"
+    );
+    // Give the rearm time to run past the decode, then check it
+    // stopped there.
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    let enables = state
+        .lock()
+        .unwrap()
+        .calls
+        .iter()
+        .filter(|c| matches!(c, Call::Enable { .. }))
+        .count();
+    assert_eq!(
+        enables, 1,
+        "a rearm whose failed_barriers could not be decoded must fail before \
+         Enable — a malformed answer is not 'every barrier accepted'"
     );
 }
