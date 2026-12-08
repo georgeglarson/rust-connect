@@ -943,12 +943,14 @@ impl Plugin for NotificationPlugin {
                 // Release the history guard before taking the dedupe guard to
                 // avoid nesting write locks across the plugin's other paths
                 // (cancel/dismiss acquire history then dedupe, not the other
-                // way around). The race window — another caller inserting a
-                // fresh dedupe entry for an id we just recorded as evicted —
-                // is benign: it costs one duplicate popup on the next re-send.
+                // way around). The evicted entries move to the shadow, so an
+                // id the phone re-sends still suppresses. The race window —
+                // another caller inserting a fresh dedupe entry for an id we
+                // just shelved — is benign: it costs one duplicate popup on
+                // the next re-send.
                 drop(history);
                 if !evicted_keys.is_empty() {
-                    self.shown.remove_live_keys(&evicted_keys);
+                    self.shown.shelve_live_keys(&evicted_keys);
                 }
             }
         }
@@ -2628,10 +2630,11 @@ mod dedupe_bound_tests {
     }
 
     /// Audit 2026-09-02 §C re-dump finding: the disconnect-surviving shadow
-    /// must also stay bounded. Its keyspace mirrors the live map's (same
-    /// (device, id) keys), which is bounded by history eviction coupling,
-    /// so merge-on-disconnect adds at most the live-map size for the
-    /// disconnecting device. Pre-fix, the shadow was unbounded.
+    /// must also stay bounded. The cap is per device
+    /// (`SHADOW_CAP_PER_DEVICE`), and it holds across disconnects — a peer
+    /// that reconnects with a fresh pile of ids must not grow the shadow
+    /// (and so the saved file) without bound. Pre-fix, the shadow was
+    /// unbounded across disconnects.
     #[tokio::test]
     async fn test_shadow_map_stays_bounded_under_unique_id_flood() {
         let plugin = make_plugin();
@@ -2655,6 +2658,7 @@ mod dedupe_bound_tests {
         }
 
         // Pre-disconnect: shadow empty (no disconnect yet, no merge).
+        // Nothing was shown, so the history eviction shelves nothing.
         assert_eq!(
             plugin.dedupe_shadow_size(),
             0,
@@ -2664,14 +2668,52 @@ mod dedupe_bound_tests {
         plugin.on_disconnected(dev).await;
 
         assert!(
-            plugin.dedupe_shadow_size() <= MAX_NOTIFICATION_HISTORY,
-            "shadow must be bounded by history cap (got {})",
+            plugin.dedupe_shadow_size() <= shown_memory::SHADOW_CAP_PER_DEVICE,
+            "shadow must be bounded by the per-device cap (got {})",
             plugin.dedupe_shadow_size()
         );
         assert_eq!(
             plugin.dedupe_size(),
             0,
             "live dedupe must be cleared for the device after disconnect"
+        );
+    }
+
+    /// The history cap bounds what the API serves, not what was on
+    /// screen: an id the phone re-sends after the eviction must still
+    /// suppress. Pre-fix, the evicted entry vanished and the re-send
+    /// posted a second popup.
+    #[tokio::test]
+    async fn test_an_evicted_shown_id_still_suppresses() {
+        let plugin = make_plugin();
+        let dev = "devabcdef0123456789abcdef01234567";
+        let sig = content_signature("TestApp", "Title", "Body");
+
+        for i in 0..(MAX_NOTIFICATION_HISTORY + 50) {
+            let id = format!("notif-{i}");
+            let packet = Packet::new(
+                "kdeconnect.notification".to_string(),
+                serde_json::json!({
+                    "id": id,
+                    "appName": "TestApp",
+                    "title": "Title",
+                    "text": "Body"
+                }),
+            );
+            plugin
+                .handle_packet(dev, packet)
+                .await
+                .expect("Value expected to be present");
+            // The popup was on screen, so the server gave us an id.
+            plugin.dedupe_record_shown(dev, &format!("notif-{i}"), 42, sig);
+        }
+
+        // notif-0 was evicted from the history; it was on screen, so its
+        // re-send must not pop a second time.
+        assert_eq!(
+            plugin.dedupe_track(dev, "notif-0", sig),
+            DesktopAction::Suppress,
+            "an id evicted from the history must still suppress: it was on screen"
         );
     }
 }
