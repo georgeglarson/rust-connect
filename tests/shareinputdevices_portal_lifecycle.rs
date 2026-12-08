@@ -138,6 +138,11 @@ struct FakePortalState {
     /// ("no pointer barriers can be set"); one real zone drives the
     /// sequence through SetPointerBarriers + Enable.
     pub zones: Vec<(u32, u32, i32, i32)>,
+    /// How many times `Enable` was called, per session handle. The
+    /// spec requires an Enable after EVERY SetPointerBarriers — the
+    /// initial one and each ZonesChanged-driven rearm — so the count
+    /// is the oracle for "the session is armed".
+    pub enable_calls: HashMap<String, u32>,
     /// If set, the fake hands THIS fd back from ConnectToEIS
     /// instead of /dev/null. The M4 wiring test installs one end of
     /// a UnixStream::pair() here so the production code's
@@ -378,9 +383,13 @@ impl FakePortal {
         session_handle: zbus::zvariant::OwnedObjectPath,
         _options: HashMap<String, OwnedValue>,
     ) -> zbus::fdo::Result<()> {
-        self.state.lock().unwrap().calls.push(Call::Enable {
-            session_handle: session_handle.to_string(),
-        });
+        let session_handle = session_handle.to_string();
+        let mut guard = self.state.lock().unwrap();
+        *guard
+            .enable_calls
+            .entry(session_handle.clone())
+            .or_insert(0) += 1;
+        guard.calls.push(Call::Enable { session_handle });
         Ok(())
     }
 }
@@ -502,6 +511,41 @@ fn barriers_failed_by_position_shape(
         }
     }
     failed
+}
+
+/// The kind of each recorded call, in order — the sequence the
+/// portal lifecycle is asserted on.
+fn call_kinds(calls: &[Call]) -> Vec<&'static str> {
+    calls
+        .iter()
+        .map(|c| match c {
+            Call::CreateSession { .. } => "CreateSession",
+            Call::ConnectToEIS { .. } => "ConnectToEIS",
+            Call::GetZones { .. } => "GetZones",
+            Call::SetPointerBarriers { .. } => "SetPointerBarriers",
+            Call::Enable { .. } => "Enable",
+            Call::Release { .. } => "Release",
+            Call::SessionClose => "SessionClose",
+        })
+        .collect()
+}
+
+/// Poll the fake's call ledger until `predicate` holds. The
+/// ZonesChanged-driven rearm runs inside the producer's signal
+/// handler task, so the test has to wait for it to land.
+async fn wait_for_calls(
+    state: &Arc<Mutex<FakePortalState>>,
+    predicate: impl Fn(&[Call]) -> bool,
+) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        let calls = state.lock().unwrap().calls.clone();
+        if predicate(&calls) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    false
 }
 
 // ============ TESTS ============
@@ -996,5 +1040,120 @@ async fn set_pointer_barriers_with_ai_position_is_refused_by_the_fake() {
         vec![1],
         "a barrier whose position is not the spec's (iiii) struct must land in \
          failed_barriers — mutter refuses it the same way"
+    );
+}
+
+/// ZonesChanged → the producer re-arms the barrier. The spec says
+/// setting pointer barriers immediately suspends the session and the
+/// application must call Enable() after the method, so the rearm has
+/// to Enable again — upstream does exactly that, in the response
+/// handler for EVERY SetPointerBarriers, initial and rearm alike
+/// (inputcapturesession.cpp:251).
+///
+/// Without the second Enable the session stays suspended for the rest
+/// of its life: on a real multi-monitor setup the first monitor
+/// change (hotplug, resolution/scale change, lid event) silently
+/// kills capture.
+#[tokio::test(flavor = "multi_thread")]
+async fn zones_changed_rearm_calls_enable_again() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/zones1".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+
+    let fake_conn = state
+        .lock()
+        .unwrap()
+        .conn
+        .clone()
+        .expect("setup() stores the fake's connection");
+
+    let conn = zbus::Connection::session().await.unwrap();
+    let (activated_tx, _activated_rx) = tokio::sync::mpsc::unbounded_channel::<
+        rust_connect::plugins::shareinputdevices::portal::ActivatedEvent,
+    >();
+
+    let _session = tokio::time::timeout(
+        Duration::from_secs(5),
+        rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
+            conn,
+            rust_connect::plugins::shareinputdevices::Edge::Left,
+            activated_tx,
+        ),
+    )
+    .await
+    .expect("PortalSession::start must complete well under the timeout")
+    .expect("PortalSession::start must succeed with one real zone");
+
+    // The fake announces a monitor change on the InputCapture
+    // interface at the desktop path, with our session handle as the
+    // first body element — the shape the producer's signal handler
+    // discriminates on. It must be emitted from the fake's own
+    // connection: the handler's match rule pins the sender to
+    // org.freedesktop.portal.Desktop.
+    let session_path = zbus::zvariant::ObjectPath::from_string_unchecked(
+        state.lock().unwrap().session_handle.clone(),
+    );
+    let mut options: HashMap<String, OwnedValue> = HashMap::new();
+    options.insert(
+        "zone_set".to_string(),
+        OwnedValue::try_from(zbus::zvariant::Value::U32(1)).expect("zone_set"),
+    );
+    let zones_changed_body = (session_path, options);
+    fake_conn
+        .emit_signal(
+            None::<&str>,
+            PORTAL_PATH_STR,
+            INPUT_CAPTURE_IFACE,
+            "ZonesChanged",
+            &zones_changed_body,
+        )
+        .await
+        .expect("emit ZonesChanged");
+
+    // The rearm must re-GetZones, re-SetPointerBarriers AND Enable
+    // again. The wait is on the whole sequence: the second
+    // SetPointerBarriers alone would be satisfied by a rearm that
+    // leaves the session suspended.
+    const EXPECTED: [&str; 8] = [
+        "CreateSession",
+        "ConnectToEIS",
+        "GetZones",
+        "SetPointerBarriers",
+        "Enable",
+        "GetZones",
+        "SetPointerBarriers",
+        "Enable",
+    ];
+    let rearmed = wait_for_calls(&state, |calls| {
+        let kinds = call_kinds(calls);
+        kinds.len() >= EXPECTED.len() && kinds[..EXPECTED.len()] == EXPECTED
+    })
+    .await;
+    let kinds = call_kinds(&state.lock().unwrap().calls);
+    assert!(
+        rearmed,
+        "the ZonesChanged-driven rearm must end in an Enable — the spec suspends \
+         the session on every SetPointerBarriers; ledger = {kinds:?}"
+    );
+
+    let enable_count = state
+        .lock()
+        .unwrap()
+        .enable_calls
+        .get("/org/freedesktop/portal/desktop/session/zones1")
+        .copied()
+        .unwrap_or(0);
+    assert_eq!(
+        enable_count, 2,
+        "Enable must be called once for the initial barrier set and once after the \
+         ZonesChanged rearm; got {enable_count}"
     );
 }

@@ -1545,6 +1545,16 @@ async fn rearm_barriers(
     }
     *current_zone_set.lock().unwrap_or_else(|e| e.into_inner()) = zones.zone_set;
     *barrier_origin.lock().unwrap_or_else(|e| e.into_inner()) = (barrier_rect.x1, barrier_rect.y1);
+    // The spec says setting pointer barriers immediately suspends the
+    // session and the application must call Enable() after this
+    // method; upstream calls enable() in barriersSet for every
+    // SetPointerBarriers (inputcapturesession.cpp:251). Without this
+    // the session stays suspended after any monitor change and
+    // capture never fires again for the session's life.
+    let enable_body = (session_handle.clone(), Options::new().into_body());
+    let _: () = call_input_capture(conn, "Enable", &enable_body)
+        .await
+        .map_err(|e| internal(format!("Enable(rearm) call: {e}")))?;
     info!(
         zone_set = zones.zone_set,
         event = "shareinputdevices_zones_changed_rearmed",
