@@ -149,28 +149,30 @@ fn open_private_new(path: &Path) -> std::io::Result<std::fs::File> {
 /// nowhere to put it.
 ///
 /// The pure part of the path: an empty runtime directory means there is
-/// nowhere to put it.
+/// nowhere to put it, and a relative one is no better — the file would
+/// land wherever the daemon's working directory happens to be, and the
+/// next start would not find it.
 fn shown_memory_path(runtime_dir: Option<&str>) -> Option<PathBuf> {
     let dir = runtime_dir.filter(|dir| !dir.is_empty())?;
-    Some(
-        PathBuf::from(dir)
-            .join("rust-connect")
-            .join("notifications-shown.json"),
-    )
+    let dir = Path::new(dir);
+    if !dir.is_absolute() {
+        return None;
+    }
+    Some(dir.join("rust-connect").join("notifications-shown.json"))
 }
 
 /// Where the shown-notification memory lives, or `None` when there is
 /// nowhere to put it.
 pub(crate) fn shown_memory_path_from_env() -> Option<PathBuf> {
-    let path = shown_memory_path(std::env::var("XDG_RUNTIME_DIR").ok().as_deref());
     #[cfg(any(test, feature = "test-helpers"))]
     {
-        // A test build must never touch the running daemon's file.
-        drop(path);
-        None
+        // A test build must never touch the running daemon's file, and
+        // must not read its environment either.
+        shown_memory_path(None)
     }
     #[cfg(not(any(test, feature = "test-helpers")))]
     {
+        let path = shown_memory_path(std::env::var("XDG_RUNTIME_DIR").ok().as_deref());
         if path.is_none() {
             tracing::warn!(
                 event = "notification_memory_unavailable",
@@ -247,6 +249,24 @@ mod tests {
         );
         assert_eq!(shown_memory_path(Some("")), None);
         assert_eq!(shown_memory_path(None), None);
+    }
+
+    /// The memory's path must be absolute. A relative one would put the
+    /// file wherever the daemon's working directory happens to be, and
+    /// the next start — in a different directory — would not find it.
+    #[test]
+    fn test_the_memory_path_must_be_absolute() {
+        assert_eq!(
+            shown_memory_path(Some("relative/dir")),
+            None,
+            "a relative runtime directory has no place to put the memory"
+        );
+        assert_eq!(
+            shown_memory_path(Some("/run/user/1000")),
+            Some(PathBuf::from(
+                "/run/user/1000/rust-connect/notifications-shown.json"
+            ))
+        );
     }
 
     /// A file that is not there is not a failure: the daemon has simply
