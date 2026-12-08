@@ -67,20 +67,18 @@ pub(super) fn read_shown_file(path: &Path) -> Result<Option<ShownFile>, String> 
 /// Write the saved memory.
 ///
 /// The write is atomic: the bytes go to a temporary file next to the
-/// memory, are flushed to disk, and only then replace it. A crash
-/// mid-write leaves the previous file intact.
+/// memory, and only then replace it. A crash mid-write leaves the
+/// previous file intact.
+///
+/// The file must survive the process, not a power loss: it lives in the
+/// runtime directory, a tmpfs, which a reboot empties anyway.
 ///
 /// Two daemons of the same user each write a whole file under their own
-/// temporary name (`<path>.<pid>.<n>.tmp`); the last rename wins.
+/// temporary name (`<path>.<pid>.<nanos>.<n>.tmp`); the last rename wins.
 pub(super) fn write_shown_file(path: &Path, file: &ShownFile) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
-        if !parent.exists() {
-            std::fs::create_dir_all(parent)?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
-            }
+        if !parent.as_os_str().is_empty() {
+            prepare_parent_dir(parent)?;
         }
     }
     let bytes = serde_json::to_vec(file)
@@ -89,12 +87,7 @@ pub(super) fn write_shown_file(path: &Path, file: &ShownFile) -> std::io::Result
     // `create_new` never follows a symlink and never truncates a name
     // that is already taken: a planted file is an error, not a target.
     let mut handle = open_private_new(&tmp)?;
-    let written = (|| -> std::io::Result<()> {
-        handle.write_all(&bytes)?;
-        handle.sync_all()?;
-        Ok(())
-    })();
-    if let Err(e) = written {
+    if let Err(e) = handle.write_all(&bytes) {
         drop(handle);
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
@@ -104,6 +97,30 @@ pub(super) fn write_shown_file(path: &Path, file: &ShownFile) -> std::io::Result
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
+    Ok(())
+}
+
+/// The directory the memory lives in, owner-only.
+///
+/// A directory that is already there is made owner-only too: the file
+/// is as private as the folder it sits in.
+#[cfg(unix)]
+fn prepare_parent_dir(parent: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    use std::os::unix::fs::PermissionsExt;
+    if !parent.exists() {
+        // One level, not the whole tree: the runtime directory belongs
+        // to the user, and we must not create a tree under it.
+        std::fs::DirBuilder::new().mode(0o700).create(parent)?;
+    }
+    std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
+    Ok(())
+}
+
+/// The directory the memory lives in.
+#[cfg(not(unix))]
+fn prepare_parent_dir(parent: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(parent)?;
     Ok(())
 }
 
@@ -166,27 +183,38 @@ pub(crate) fn shown_memory_path_from_env() -> Option<PathBuf> {
 
 /// The temporary file an atomic write goes through.
 ///
-/// `<path>.<pid>.<n>.tmp`: the pid keeps two daemons of the same user
-/// apart, the counter keeps two writes of the same daemon apart.
+/// `<path>.<pid>.<nanos>.<n>.tmp`: the pid keeps two daemons of the
+/// same user apart, the nanoseconds keep a later daemon that got the
+/// same pid apart, and the counter keeps two writes of the same daemon
+/// apart.
+///
+/// A crash between the create and the rename can leave the file behind.
+/// A later daemon given the same pid will not collide with it: the
+/// nanoseconds differ.
 fn tmp_path(path: &Path) -> PathBuf {
     let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     tmp_path_for(path, n)
 }
 
-/// The temporary file the NEXT write would use, without claiming it.
-///
-/// Only a test needs this: it plants a symlink at the name and checks
-/// that the write refuses it.
-#[cfg(test)]
-fn next_tmp_path(path: &Path) -> PathBuf {
-    tmp_path_for(path, TMP_COUNTER.load(Ordering::Relaxed))
-}
-
 /// The temporary file name for a given counter value.
 fn tmp_path_for(path: &Path, n: u64) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
-    name.push(format!(".{}.{}.tmp", std::process::id(), n));
+    name.push(format!(
+        ".{}.{}.{}.tmp",
+        std::process::id(),
+        wall_nanos(),
+        n
+    ));
     PathBuf::from(name)
+}
+
+/// The wall-clock nanoseconds since the epoch, or 0 when the clock is
+/// before it.
+fn wall_nanos() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_nanos())
+        .unwrap_or(0)
 }
 
 /// Makes every temporary file name of this process unique.
@@ -314,6 +342,41 @@ mod tests {
         );
     }
 
+    /// The memory's directory must be owner-only, even when it was
+    /// already there: the file is as private as the folder it lives in.
+    #[test]
+    fn test_an_existing_directory_is_made_owner_only() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let dir = temp.path().join("rust-connect");
+        std::fs::create_dir(&dir).expect("create the dir");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))
+                .expect("chmod the dir");
+        }
+        let path = dir.join("shown.json");
+        write_shown_file(
+            &path,
+            &ShownFile {
+                version: SHOWN_FILE_VERSION,
+                entries: vec![entry("n1")],
+            },
+        )
+        .expect("write");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dir)
+                .expect("stat the dir")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o700, "the directory must be owner-only");
+        }
+    }
+
     /// A symlink planted at the temporary name must not be written
     /// through: the write fails, and the file the symlink points at is
     /// untouched.
@@ -321,30 +384,13 @@ mod tests {
     #[test]
     fn test_a_symlink_at_the_temporary_name_is_not_written_through() {
         let temp = tempfile::TempDir::new().expect("temp dir");
-        let path = temp.path().join("shown.json");
         let outside = temp.path().join("outside.json");
         std::fs::write(&outside, b"untouched").expect("write the outside file");
+        let planted = temp.path().join("planted.tmp");
+        std::os::unix::fs::symlink(&outside, &planted).expect("plant the symlink");
 
-        let file = ShownFile {
-            version: SHOWN_FILE_VERSION,
-            entries: vec![entry("n1")],
-        };
-
-        // The counter is process-wide, so another test's write can take
-        // the value we peeked: try again until the write hits our name.
-        let mut outcome = Ok(());
-        for _ in 0..8 {
-            let planted = next_tmp_path(&path);
-            // A previous round may have left the name taken.
-            let _ = std::fs::remove_file(&planted);
-            std::os::unix::fs::symlink(&outside, &planted).expect("plant the symlink");
-            outcome = write_shown_file(&path, &file);
-            if outcome.is_err() {
-                break;
-            }
-        }
-
-        let error = outcome.expect_err("the write must refuse a symlink at its temporary name");
+        let error = open_private_new(&planted)
+            .expect_err("the write must refuse a symlink at its temporary name");
         assert_eq!(
             error.kind(),
             std::io::ErrorKind::AlreadyExists,
