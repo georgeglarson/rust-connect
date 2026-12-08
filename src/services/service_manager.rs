@@ -240,7 +240,7 @@ async fn start_discovery(
 /// its discovery port, so every candidate is tried.
 fn on_mdns_device_resolved(state: Arc<AppState>, peer: crate::protocol::mdns_discovery::MdnsPeer) {
     let udp_ports =
-        crate::protocol::types::peer_udp_ports(state.settings.udp_port);
+        crate::protocol::types::peer_udp_ports(state.connection_manager.discovery_udp_port());
     on_mdns_device_resolved_with_udp_ports(state, peer, udp_ports)
 }
 
@@ -498,14 +498,21 @@ mod tests {
         (state, temp_dir)
     }
 
-    /// `test_state` with exactly one setting changed: the UDP port the
-    /// identity unicast must target.
+    /// `test_state` with exactly one thing changed: the CONNECTION
+    /// MANAGER's discovery port — the one source the identity unicast
+    /// reads.
+    ///
+    /// `settings.udp_port` deliberately keeps its default here: the
+    /// point of the test that uses this helper is that the unicast
+    /// follows the connection manager, not the settings copy. A wrapper
+    /// that read `settings.udp_port` would aim at 1716 and the capture
+    /// socket would hear nothing.
     fn test_state_with_udp_port(port: u16) -> (Arc<AppState>, tempfile::TempDir) {
         let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
-        let mut settings = AppSettings::new_with_data_dir(temp_dir.path().to_path_buf());
-        settings.udp_port = port;
+        let settings = AppSettings::new_with_data_dir(temp_dir.path().to_path_buf());
         let state =
             Arc::new(AppState::new_without_input(settings).expect("Value expected to be present"));
+        state.connection_manager.set_discovery_udp_port(port);
         state.connection_manager.set_device_identity(OUR_ID, "Us");
         (state, temp_dir)
     }
@@ -889,7 +896,7 @@ mod tests {
             assert!(
                 !remaining.is_zero(),
                 "the production wrapper must unicast to the CONFIGURED discovery port \
-                 (settings.udp_port), i.e. the capture socket's port here, within 2 s"
+                 (the connection manager's), i.e. the capture socket's port here, within 2 s"
             );
             if let Some(received) = recv_identity(&capture, remaining).await {
                 if received.device_id == OUR_ID && received.tcp_port == Some(1764) {
