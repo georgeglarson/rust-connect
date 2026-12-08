@@ -30,6 +30,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use futures::StreamExt;
 use zbus::zvariant::OwnedValue;
 
 /// Process-wide serializing lock for the private dbus-daemon.
@@ -42,6 +43,7 @@ static BUS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const PORTAL_NAME: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH_STR: &str = "/org/freedesktop/portal/desktop";
 const REQUEST_IFACE: &str = "org.freedesktop.portal.Request";
+const INPUT_CAPTURE_IFACE: &str = "org.freedesktop.portal.InputCapture";
 
 struct DaemonGuard(Option<Child>);
 
@@ -96,7 +98,11 @@ enum Call {
     },
     SetPointerBarriers {
         barrier_id: Option<u32>,
-        position: Option<Vec<i32>>,
+        /// The barrier `position` decoded STRICTLY as the spec's
+        /// `(i32, i32, i32, i32)` struct — `None` when the value
+        /// arrived as anything else (notably the `ai` array upstream
+        /// kdeconnect-kde sends, inputcapturesession.cpp:230).
+        position: Option<(i32, i32, i32, i32)>,
         zone_set: u32,
     },
     Enable {
@@ -305,6 +311,17 @@ impl FakePortal {
         Ok(())
     }
 
+    /// `SetPointerBarriers(session_handle, options, barriers, zone_set)`
+    ///
+    /// The fake decodes each barrier's `position` STRICTLY as the
+    /// `(i32, i32, i32, i32)` struct the portal spec declares, and
+    /// reports the id of every barrier whose `position` is not that
+    /// struct in the Response's `failed_barriers` — exactly what
+    /// mutter does with `g_variant_get(position, "(iiii)", ...)`
+    /// (meta-input-capture-session.c:890). An `ai` array (upstream
+    /// kdeconnect-kde's shape, inputcapturesession.cpp:230) is
+    /// therefore refused here, as it is refused on a real GNOME
+    /// compositor.
     #[zbus(name = "SetPointerBarriers")]
     async fn set_pointer_barriers(
         &self,
@@ -315,30 +332,20 @@ impl FakePortal {
     ) -> zbus::fdo::Result<zbus::zvariant::OwnedObjectPath> {
         // Record the call incl. the first barrier's id + position so
         // the test can pin the wire encoding (the `aa{sv}` barrier
-        // entry is hand-built in portal.rs). Position must arrive as
-        // `ai` — QList<int> in upstream (inputcapturesession.cpp:230).
+        // entry is hand-built in portal.rs).
         let (barrier_id, position) = barriers
             .first()
             .map(|entry| {
                 let id = entry
                     .get("barrier_id")
                     .and_then(|v| u32::try_from(v.clone()).ok());
-                let pos = entry.get("position").and_then(|v| match &**v {
-                    zbus::zvariant::Value::Array(arr) => {
-                        let mut nums = Vec::new();
-                        for item in arr.iter() {
-                            match item {
-                                zbus::zvariant::Value::I32(n) => nums.push(*n),
-                                _ => return None,
-                            }
-                        }
-                        (nums.len() == 4).then_some(nums)
-                    }
-                    _ => None,
-                });
+                let pos = entry
+                    .get("position")
+                    .and_then(|v| <(i32, i32, i32, i32)>::try_from(v.clone()).ok());
                 (id, pos)
             })
             .unwrap_or((None, None));
+        let failed_barriers = barriers_failed_by_position_shape(&barriers);
         let (request_path, conn_for_signal) = {
             let mut guard = self.state.lock().unwrap();
             let _ = session_handle;
@@ -356,7 +363,7 @@ impl FakePortal {
         results.insert(
             "failed_barriers".to_string(),
             OwnedValue::try_from(zbus::zvariant::Value::Array(zbus::zvariant::Array::from(
-                Vec::<u32>::new(),
+                failed_barriers,
             )))
             .expect("failed_barriers OwnedValue"),
         );
@@ -467,6 +474,36 @@ async fn setup(state: Arc<Mutex<FakePortalState>>) -> Option<DaemonGuard> {
     Some(DaemonGuard(Some(daemon)))
 }
 
+// ============ TEST HELPERS ============
+
+/// The ids of the barriers whose `position` is NOT the spec's
+/// `(i32, i32, i32, i32)` struct.
+///
+/// Mutter refuses those and reports them in `failed_barriers`; the
+/// fake does the same, so the harness is a faithful oracle for
+/// portal acceptance instead of an always-agreeing stub.
+fn barriers_failed_by_position_shape(
+    barriers: &[HashMap<String, OwnedValue>],
+) -> Vec<u32> {
+    let mut failed = Vec::new();
+    for entry in barriers {
+        let position_ok = entry
+            .get("position")
+            .map(|v| <(i32, i32, i32, i32)>::try_from(v.clone()).is_ok())
+            .unwrap_or(false);
+        if position_ok {
+            continue;
+        }
+        if let Some(id) = entry
+            .get("barrier_id")
+            .and_then(|v| u32::try_from(v.clone()).ok())
+        {
+            failed.push(id);
+        }
+    }
+    failed
+}
+
 // ============ TESTS ============
 
 #[tokio::test(flavor = "multi_thread")]
@@ -535,10 +572,9 @@ async fn probe_fails_when_version_below_one() {
 /// Enable (ConnectToEIS strictly before Enable, spec), the
 /// capabilities=3 body, the session_handle carried through every
 /// call, and the hand-built `aa{sv}` barrier entry's wire contents —
-/// position as an `ai` array (QList<int> in upstream,
-/// inputcapturesession.cpp:230), with the Left-edge barrier on a
-/// single zone being the vertical line x=0 from y=0 to the INCLUSIVE
-/// bottom y=1079 (the QRect quirk barrier.rs replicates).
+/// position as the spec's `(iiii)` struct, with the Left-edge barrier
+/// on a single zone being the vertical line x=0 from y=0 to the
+/// INCLUSIVE bottom y=1079 (the QRect quirk barrier.rs replicates).
 #[tokio::test(flavor = "multi_thread")]
 async fn v1_session_records_call_sequence_in_spec_order() {
     let _bus_lock = BUS.lock().await;
@@ -658,10 +694,11 @@ async fn v1_session_records_call_sequence_in_spec_order() {
     {
         assert_eq!(*barrier_id, Some(1), "barrier_id must be 1");
         assert_eq!(
-            position.as_deref(),
-            Some(&[0, 0, 0, 1079][..]),
+            *position,
+            Some((0, 0, 0, 1079)),
             "Left-edge barrier on one 1920x1080 zone must be (0,0)-(0,1079) \
-             (inclusive bottom — the QRect quirk)"
+             (inclusive bottom — the QRect quirk), decoded strictly as the \
+             spec's (iiii) struct"
         );
         assert_eq!(
             *zone_set, 0,
@@ -847,4 +884,117 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
     );
 
     session.close().await.expect("explicit close must succeed");
+}
+
+/// The portal spec declares the barrier `position` as the struct
+/// `(iiii)`. Mutter decodes it with `g_variant_get(position, "(iiii)",
+/// ...)` (meta-input-capture-session.c:890) and refuses an `ai`
+/// array — the shape upstream kdeconnect-kde sends
+/// (inputcapturesession.cpp:230), which works on KDE only because
+/// Qt's demarshaller does not check aggregate type
+/// (qdbusdemarshaller.cpp:340-353).
+///
+/// The fake must refuse it the same way, so the harness is an oracle
+/// for portal acceptance instead of an always-agreeing stub: a
+/// producer that regressed to `ai` would otherwise keep passing
+/// every test in this file.
+#[tokio::test(flavor = "multi_thread")]
+async fn set_pointer_barriers_with_ai_position_is_refused_by_the_fake() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/ai1".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+
+    let conn = zbus::Connection::session().await.unwrap();
+
+    // Subscribe BEFORE the call: the fake emits the Response signal
+    // inline from the method handler, so a rule registered afterwards
+    // would miss it.
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(PORTAL_NAME)
+        .and_then(|b| b.interface(REQUEST_IFACE))
+        .and_then(|b| b.member("Response"))
+        .map(|b| b.build())
+        .expect("Response match rule");
+    let mut stream = zbus::MessageStream::for_match_rule(rule, &conn, Some(16))
+        .await
+        .expect("Response stream");
+
+    // `ai` — the array shape upstream sends.
+    let ai_position = zbus::zvariant::Value::Array(zbus::zvariant::Array::from(vec![
+        0i32, 0i32, 0i32, 1079i32,
+    ]));
+    let mut entry: HashMap<String, OwnedValue> = HashMap::new();
+    entry.insert(
+        "barrier_id".to_string(),
+        OwnedValue::try_from(zbus::zvariant::Value::U32(1)).expect("barrier_id"),
+    );
+    entry.insert(
+        "position".to_string(),
+        OwnedValue::try_from(ai_position).expect("position"),
+    );
+    let session_path = zbus::zvariant::ObjectPath::from_string_unchecked(
+        state.lock().unwrap().session_handle.clone(),
+    );
+    let body = (
+        session_path,
+        HashMap::<String, OwnedValue>::new(),
+        vec![entry],
+        0u32,
+    );
+    let reply = conn
+        .call_method(
+            Some(PORTAL_NAME),
+            PORTAL_PATH_STR,
+            Some(INPUT_CAPTURE_IFACE),
+            "SetPointerBarriers",
+            &body,
+        )
+        .await
+        .expect("SetPointerBarriers call");
+    let request_path = reply
+        .body()
+        .deserialize::<zbus::zvariant::OwnedObjectPath>()
+        .expect("request path");
+
+    let msg = tokio::time::timeout(Duration::from_secs(5), stream.next())
+        .await
+        .expect("Response signal must arrive")
+        .expect("stream must not close")
+        .expect("stream must not error");
+    assert_eq!(
+        msg.header().path().map(|p| p.as_str()).unwrap_or(""),
+        request_path.as_str(),
+        "the Response must land on the request path the call returned"
+    );
+    let (code, results): (u32, HashMap<String, OwnedValue>) = msg
+        .body()
+        .deserialize()
+        .expect("Response body");
+    assert_eq!(
+        code, 0,
+        "the fake answers the request itself; the refusal is reported in \
+         failed_barriers, not in the response code"
+    );
+    let failed: Vec<u32> = Vec::<u32>::try_from(
+        results
+            .get("failed_barriers")
+            .expect("failed_barriers")
+            .clone(),
+    )
+    .expect("failed_barriers must be an `au`");
+    assert_eq!(
+        failed,
+        vec![1],
+        "a barrier whose position is not the spec's (iiii) struct must land in \
+         failed_barriers — mutter refuses it the same way"
+    );
 }
