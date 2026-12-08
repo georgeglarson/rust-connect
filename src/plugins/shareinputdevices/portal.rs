@@ -47,9 +47,9 @@
 //!      then SetPointerBarriers(session_handle, {handle_token},
 //!      [{barrier_id:1, position:(x1,y1,x2,y2) as `(iiii)`}], zone_set) →
 //!      request → Response with results.failed_barriers = `au`. Empty
-//!      ⇒ success; non-empty ⇒ portal refused; the cpp logs and
-//!      continues (inputcapturesession.cpp:248-250) — same policy
-//!      here: log loudly, do not Enable.
+//!      ⇒ success; non-empty ⇒ portal refused; upstream logs and still
+//!      enables (inputcapturesession.cpp:248-251); this code
+//!      deliberately does not: log loudly, return an error, no Enable.
 //!   5. Enable(session_handle, {}). Now capture is armed.
 //!
 //! **Signals** we listen on the InputCapture interface (one stream,
@@ -62,12 +62,15 @@
 //!   knows the configured edge so the caller composes the final
 //!   `ShareInputDevicesRequest` body.
 //! - `Deactivated(o, a{sv})` → log; no wire side-effect on M2.
-//! - `Disabled(o, a{sv})` → same.
-//! - `ZonesChanged(o, a{sv})` → re-GetZones + re-SetPointerBarriers + Enable
-//!   (inputcapturesession.cpp:321-329). The portal says zones may be
-//!   invalidated by a monitor change; the cpp's only filter is
-//!   `options.zone_set >= m_currentZoneSet` (we follow the same:
-//!   discard if stale).
+//! - `Disabled(o, a{sv})` → deactivate the plugin's session through
+//!   the `on_disabled` callback, or set the pending-disabled latch
+//!   when no callback is installed yet.
+//! - `ZonesChanged(o, a{sv})` → Disable + re-GetZones +
+//!   re-SetPointerBarriers + Enable (inputcapturesession.cpp:321-329).
+//!   The portal says zones may be invalidated by a monitor change;
+//!   the cpp's only filter is `options.zone_set >= m_currentZoneSet`
+//!   (we follow the same: discard if stale). portal-gnome sends no
+//!   `zone_set`, so on GNOME the stale filter never applies.
 //!
 //! **Release path** (inputcapturesession.cpp:275-279): the M1
 //! release callback invokes `PortalSession::release(deltax, deltay)`
@@ -1161,9 +1164,10 @@ async fn session_signal_stream(conn: &Connection) -> Result<MessageStream> {
 /// Spawn the signal-handling task. It runs until the
 /// shutdown_rx fires OR the connection drops. Each signal is
 /// dispatched in order: Activated → tx (consumer) + drain EI gate
-/// if the receiver slot is populated; Deactivated/Disabled →
-/// logged; ZonesChanged → re-GetZones + re-SetPointerBarriers + Enable
-/// (filtered by zone_set id monotonicity — inputcapturesession.cpp:326).
+/// if the receiver slot is populated; Deactivated → logged; Disabled
+/// → deactivate (on_disabled or the pending latch); ZonesChanged →
+/// Disable + re-GetZones + re-SetPointerBarriers + Enable (filtered
+/// by zone_set id monotonicity — inputcapturesession.cpp:326).
 /// The `stream` is created by the CALLER (before Enable) so the
 /// AddMatch ordering against Enable is real.
 ///
