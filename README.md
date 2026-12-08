@@ -58,8 +58,9 @@ This is a **user** service, not a system one, and that is a requirement rather
 than a preference. Three parts of the daemon only work inside the desktop
 session:
 
-- Desktop notifications go through the session DBus, and the popup path checks
-  for `DISPLAY` or `WAYLAND_DISPLAY`.
+- Desktop notifications go through the session DBus, and the record of which
+  phone notifications are already on screen lives in the session's runtime
+  folder (`$XDG_RUNTIME_DIR/rust-connect/`).
 - The identity and paired-device state live in `~/.local/share/rust-connect`
   (`own.crt`, `own.key`, `device_id`, `paired.json`).
 - Received files land in `~/Downloads`.

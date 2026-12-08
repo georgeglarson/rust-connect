@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Phone notifications already on the desktop no longer pop up again when
+  rust-connect restarts. Which ones were shown is kept in
+  `$XDG_RUNTIME_DIR/rust-connect/notifications-shown.json` (the phone's id
+  and a hash of the content, never the text), and that folder is emptied at
+  reboot, so after a reboot the phone's notifications pop up once more. A
+  phone notification whose popup failed to appear is shown on its next
+  re-send instead of being treated as already shown. After a restart, a
+  cancel from the phone cannot close a popup shown before the restart.
+- Desktop notifications no longer need `DISPLAY` or `WAYLAND_DISPLAY` in the
+  daemon's environment, and a failure to show one is logged once per outage
+  instead of once per notification.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port

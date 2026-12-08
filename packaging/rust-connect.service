@@ -28,8 +28,9 @@ SyslogIdentifier=rust-connect
 # This is a USER unit (systemd --user), not a system unit. It must be, because
 # three things the daemon does are only reachable from inside the desktop
 # session:
-#   - plugins/notification.rs gates the desktop popup on DISPLAY/WAYLAND_DISPLAY
-#     and raises it through notify-rust, which needs the session DBus.
+#   - plugins/notification.rs raises the desktop popup through notify-rust,
+#     which needs the session DBus, and keeps its record of popups already
+#     shown in $XDG_RUNTIME_DIR, which systemd --user sets.
 #   - config/settings.rs resolves the data dir to ~/.local/share/rust-connect,
 #     holding own.crt, own.key, device_id and paired.json. Losing sight of it
 #     means minting a fresh identity on every boot and dropping every pairing.
