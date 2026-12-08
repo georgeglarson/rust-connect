@@ -1434,6 +1434,11 @@ fn spawn_signal_handler(
                                 &current_zone_set,
                                 &barrier_origin,
                             ).await {
+                                // A failed rearm leaves the session
+                                // suspended until the next
+                                // ZonesChanged — a known gap, see
+                                // docs/audits/2026-12-08-shareinputdevices-gnome-findings.md
+                                // § "Item 1 taken out".
                                 warn!(error = %e,
                                       event = "shareinputdevices_zones_changed_rearm_failed",
                                       "Re-GetZones + re-SetPointerBarriers + Enable failed");
@@ -1501,6 +1506,11 @@ fn handle_activated(
 /// org.freedesktop.portal.Request — awaiting them on the signal
 /// stream could only ever time out (and drained real session signals
 /// while doing so). Same path-less rule shape as PortalSession::start.
+///
+/// A failed rearm leaves the session suspended until the next
+/// ZonesChanged — a known gap, see
+/// docs/audits/2026-12-08-shareinputdevices-gnome-findings.md
+/// § "Item 1 taken out".
 async fn rearm_barriers(
     conn: &Connection,
     session_handle: &OwnedObjectPath,
