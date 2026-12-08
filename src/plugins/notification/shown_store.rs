@@ -130,23 +130,37 @@ fn open_private_new(path: &Path) -> std::io::Result<std::fs::File> {
 
 /// Where the shown-notification memory lives, or `None` when there is
 /// nowhere to put it.
+///
+/// The pure part of the path: an empty runtime directory means there is
+/// nowhere to put it.
+fn shown_memory_path(runtime_dir: Option<&str>) -> Option<PathBuf> {
+    let dir = runtime_dir.filter(|dir| !dir.is_empty())?;
+    Some(
+        PathBuf::from(dir)
+            .join("rust-connect")
+            .join("notifications-shown.json"),
+    )
+}
+
+/// Where the shown-notification memory lives, or `None` when there is
+/// nowhere to put it.
 pub(crate) fn shown_memory_path_from_env() -> Option<PathBuf> {
+    let path = shown_memory_path(std::env::var("XDG_RUNTIME_DIR").ok().as_deref());
     #[cfg(any(test, feature = "test-helpers"))]
     {
         // A test build must never touch the running daemon's file.
+        drop(path);
         None
     }
     #[cfg(not(any(test, feature = "test-helpers")))]
     {
-        let dir = std::env::var("XDG_RUNTIME_DIR").ok()?;
-        if dir.is_empty() {
-            return None;
+        if path.is_none() {
+            tracing::warn!(
+                event = "notification_memory_unavailable",
+                "XDG_RUNTIME_DIR is not set; the shown-notification memory will not survive a restart"
+            );
         }
-        Some(
-            PathBuf::from(dir)
-                .join("rust-connect")
-                .join("notifications-shown.json"),
-        )
+        path
     }
 }
 
@@ -191,6 +205,20 @@ mod tests {
             signature: 42,
             expires_unix: 1_700_000_000,
         }
+    }
+
+    /// The memory lives in the runtime directory, in a directory of its
+    /// own. An empty runtime directory means there is nowhere to put it.
+    #[test]
+    fn test_the_memory_path_is_inside_the_runtime_directory() {
+        assert_eq!(
+            shown_memory_path(Some("/run/user/1000")),
+            Some(PathBuf::from(
+                "/run/user/1000/rust-connect/notifications-shown.json"
+            ))
+        );
+        assert_eq!(shown_memory_path(Some("")), None);
+        assert_eq!(shown_memory_path(None), None);
     }
 
     /// A file that is not there is not a failure: the daemon has simply
