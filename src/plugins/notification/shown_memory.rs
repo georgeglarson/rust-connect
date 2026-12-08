@@ -36,16 +36,23 @@ pub(super) const DEDUPE_SHADOW_TTL: Duration = Duration::from_secs(24 * 3600);
 /// only pops up again.
 pub(super) const SHADOW_CAP_PER_DEVICE: usize = 500;
 
-/// The longest notification id the saved file holds. The peer controls
-/// the id, so the file must stay bounded: a longer id is not written,
-/// and such an id only pops up again after a restart.
-pub(super) const MAX_SAVED_ID_LEN: usize = 1024;
+/// The longest notification id the memory remembers. The peer controls
+/// the id: a longer one is never remembered, so it pops up on every
+/// re-send, and a cancel cannot close it.
+pub(super) const MAX_REMEMBERED_ID_LEN: usize = 1024;
 
 /// The last desktop post for one (device, notification id).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct DedupeEntry {
-    /// Hash of (app_name, title, text) — the content that is ON SCREEN.
-    /// It changes only when a post or a replace succeeds.
+    /// Hash of (app_name, title, text).
+    ///
+    /// When `replaces_id != 0` or `restored` is true, this is the
+    /// content that is ON SCREEN. Otherwise it is the content last
+    /// tried, and it suppresses nothing: there is no popup on screen to
+    /// suppress.
+    ///
+    /// `track()` never changes it; only `record_shown` does, and only
+    /// after a post or a replace succeeded.
     pub(super) signature: u64,
     /// The notification server's id for our post (0 = not yet shown: the
     /// freedesktop spec treats replaces_id 0 as "new notification").
@@ -133,11 +140,15 @@ impl ShownMemory {
     /// Decide the desktop action for an incoming (non-cancel) notification
     /// and track it.
     ///
-    /// An entry's `signature` is the content that is ON SCREEN — or, for a
-    /// restored entry, the content that was on screen before the restart.
-    /// It changes only when a post or a replace succeeds (`record_shown`),
-    /// so a replace that failed leaves the memory describing what the user
-    /// can still see.
+    /// An entry's `signature` describes what is ON SCREEN when
+    /// `replaces_id != 0` or `restored` is true. Otherwise it is the
+    /// content last tried, and it suppresses nothing: there is no popup
+    /// on screen to suppress.
+    ///
+    /// `track()` never changes an existing entry's signature; only
+    /// `record_shown` does, after a post or a replace succeeds. A
+    /// replace that failed therefore leaves the memory describing what
+    /// the user can still see.
     ///
     /// Only what is on screen is suppressed. An identical re-send
     /// suppresses when the earlier post actually appeared (the server gave
@@ -153,113 +164,49 @@ impl ShownMemory {
     /// subsequent re-sends hit the live path; expired entries are pruned
     /// when encountered.
     pub(super) fn track(&self, device_id: &str, id: &str, signature: u64) -> DesktopAction {
+        // The peer controls the id: a longer one is never remembered, so
+        // it pops up on every re-send and a cancel cannot close it.
+        if id.len() > MAX_REMEMBERED_ID_LEN {
+            return DesktopAction::Post;
+        }
         let key = (device_id.to_string(), id.to_string());
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
         let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
 
-        if let Some(entry) = live.get(&key) {
-            if entry.signature == signature {
-                return if entry.replaces_id != 0 || entry.restored {
-                    DesktopAction::Suppress
-                } else {
-                    DesktopAction::Post
-                };
-            }
-            // Changed content. A popup is on screen: replace it, and
-            // leave the entry alone — the content on screen changes only
-            // when the replace succeeds, and until then the old content
-            // is what the user sees.
-            let replaces_id = entry.replaces_id;
-            if replaces_id != 0 {
-                return DesktopAction::Replace(replaces_id);
-            }
-            // No popup on screen: post a fresh one. The entry then holds
-            // the new signature and is no longer "restored" — the old
-            // claim was about different content.
-            live.insert(
-                key,
-                DedupeEntry {
-                    signature,
-                    replaces_id: 0,
-                    restored: false,
-                },
+        if let Some(known) = live.get(&key).copied() {
+            return action_for(
+                known.signature,
+                known.replaces_id,
+                known.restored,
+                signature,
             );
-            return DesktopAction::Post;
         }
 
-        // Live-map miss: consult the shadow. An expired entry is removed
-        // when encountered (TTL is the self-heal guarantee).
-        let now = Instant::now();
+        // Live-map miss: the shadow may still know what was on screen.
         let shadow_hit = match shadow.get(&key).cloned() {
-            Some(entry) if entry.expires <= now => {
+            Some(entry) if entry.expires > Instant::now() => Some(entry),
+            Some(_) => {
+                // Expired: the TTL is the self-heal guarantee.
                 shadow.remove(&key);
                 None
             }
-            other => other,
+            None => None,
+        };
+        let Some(shadow_entry) = shadow_hit else {
+            live.insert(key, fresh_entry(signature));
+            return DesktopAction::Post;
         };
 
-        match shadow_hit {
-            Some(shadow_entry) if shadow_entry.signature == signature => {
-                // Same content: restore the shadow entry into the live map
-                // (with its restored flag) and suppress only if it was
-                // actually shown.
-                let replaces_id = shadow_entry.replaces_id;
-                let restored = shadow_entry.restored;
-                live.insert(
-                    key,
-                    DedupeEntry {
-                        signature: shadow_entry.signature,
-                        replaces_id,
-                        restored,
-                    },
-                );
-                if replaces_id != 0 || restored {
-                    DesktopAction::Suppress
-                } else {
-                    DesktopAction::Post
-                }
-            }
-            Some(shadow_entry) if shadow_entry.replaces_id != 0 => {
-                // The shadow knows what was on screen: replace it with the
-                // new content, but keep the old content in the entry until
-                // the replace succeeds — it is still what the user sees.
-                let replaces_id = shadow_entry.replaces_id;
-                live.insert(
-                    key,
-                    DedupeEntry {
-                        signature: shadow_entry.signature,
-                        replaces_id,
-                        restored: shadow_entry.restored,
-                    },
-                );
-                DesktopAction::Replace(replaces_id)
-            }
-            Some(_) => {
-                // Tracked but never shown (headless/failed post): restore
-                // and Post so the next show attempt re-establishes a live
-                // server id.
-                live.insert(
-                    key,
-                    DedupeEntry {
-                        signature,
-                        replaces_id: 0,
-                        restored: false,
-                    },
-                );
-                DesktopAction::Post
-            }
-            None => {
-                live.insert(
-                    key,
-                    DedupeEntry {
-                        signature,
-                        replaces_id: 0,
-                        restored: false,
-                    },
-                );
-                DesktopAction::Post
-            }
-        }
+        // The shadow's entry becomes the live one: it says what was on
+        // screen, and that is what the live map must hold.
+        let known = live_entry_of(&shadow_entry);
+        live.insert(key, known);
+        action_for(
+            known.signature,
+            known.replaces_id,
+            known.restored,
+            signature,
+        )
     }
 
     /// Fill in what a successful post or replace put on screen: the
@@ -500,7 +447,7 @@ impl ShownMemory {
                     // restart.
                     continue;
                 }
-                if id.len() > MAX_SAVED_ID_LEN {
+                if id.len() > MAX_REMEMBERED_ID_LEN {
                     // The peer controls the id and the file must stay
                     // bounded: a longer id is not remembered, so it only
                     // pops up again after a restart.
@@ -527,7 +474,7 @@ impl ShownMemory {
                     // Already forgotten.
                     continue;
                 }
-                if id.len() > MAX_SAVED_ID_LEN {
+                if id.len() > MAX_REMEMBERED_ID_LEN {
                     // The peer controls the id and the file must stay
                     // bounded: a longer id is not remembered, so it only
                     // pops up again after a restart.
@@ -549,6 +496,47 @@ impl ShownMemory {
             entries: entries.into_values().collect(),
         };
         shown_store::write_shown_file(&path, &file)
+    }
+}
+
+/// What to do with an incoming notification, given what the memory says
+/// is on screen.
+///
+/// The same content suppresses only when something is on screen to
+/// suppress: a server id, or an entry restored from the saved file.
+/// Other content replaces the popup we have, and posts a new one when we
+/// have none.
+fn action_for(on_screen: u64, replaces_id: u32, restored: bool, signature: u64) -> DesktopAction {
+    if on_screen == signature {
+        return if replaces_id != 0 || restored {
+            DesktopAction::Suppress
+        } else {
+            DesktopAction::Post
+        };
+    }
+    if replaces_id != 0 {
+        return DesktopAction::Replace(replaces_id);
+    }
+    DesktopAction::Post
+}
+
+/// A live entry for an id nothing was shown for: the content was tried,
+/// no popup came of it.
+fn fresh_entry(signature: u64) -> DedupeEntry {
+    DedupeEntry {
+        signature,
+        replaces_id: 0,
+        restored: false,
+    }
+}
+
+/// The live entry a shadow entry describes: the same content, the same
+/// server id, the same restored flag.
+fn live_entry_of(shadow_entry: &ShadowEntry) -> DedupeEntry {
+    DedupeEntry {
+        signature: shadow_entry.signature,
+        replaces_id: shadow_entry.replaces_id,
+        restored: shadow_entry.restored,
     }
 }
 
@@ -787,6 +775,79 @@ mod tests {
         );
     }
 
+    /// A remembered entry describes what was ON SCREEN. A re-send with
+    /// other content must not rewrite that: the memory still has to know
+    /// what the user can see, and the content that was on screen must
+    /// still suppress.
+    #[test]
+    fn test_track_does_not_rewrite_what_the_memory_knows() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        shown_store::write_shown_file(
+            &path,
+            &shown_store::ShownFile {
+                version: shown_store::SHOWN_FILE_VERSION,
+                entries: vec![shown_store::ShownFileEntry {
+                    device_id: DEV.to_string(),
+                    id: "n1".to_string(),
+                    signature: sig("a"),
+                    expires_unix: unix_now() + 3600,
+                }],
+            },
+        )
+        .expect("write");
+        let memory = ShownMemory::new();
+        memory.set_path(Some(path));
+        memory.load();
+
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Post,
+            "changed content must post: no popup id was saved, so there is none to replace"
+        );
+        // The entry is live now, and a live hit must not rewrite it
+        // either.
+        assert_eq!(
+            memory.track(DEV, "n1", sig("c")),
+            DesktopAction::Post,
+            "changed content must post: there is no popup to replace"
+        );
+        {
+            let live = memory.live.read().unwrap_or_else(|e| e.into_inner());
+            let entry = live
+                .get(&(DEV.to_string(), "n1".to_string()))
+                .expect("the entry must be live");
+            assert_eq!(
+                entry.signature,
+                sig("a"),
+                "track must not rewrite the signature of a known entry"
+            );
+        }
+        assert_eq!(
+            memory.track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "the content that was on screen must still suppress"
+        );
+    }
+
+    /// An entry that was never shown describes no popup, so it suppresses
+    /// nothing: the same content posts again, and so does other content.
+    #[test]
+    fn test_a_never_shown_entry_suppresses_nothing() {
+        let memory = ShownMemory::new();
+        assert_eq!(memory.track(DEV, "n1", sig("a")), DesktopAction::Post);
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Post,
+            "changed content must post: no popup is on screen"
+        );
+        assert_eq!(
+            memory.track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "nothing was on screen, so nothing may suppress"
+        );
+    }
+
     /// The shadow must stay bounded across disconnects: a peer that
     /// sends hundreds of unique ids and then disconnects must not grow
     /// the shadow (and so the saved file) without bound.
@@ -818,8 +879,8 @@ mod tests {
         let memory = ShownMemory::new();
         memory.set_path(Some(path.clone()));
 
-        let too_long = "x".repeat(MAX_SAVED_ID_LEN + 1);
-        let at_the_limit = "y".repeat(MAX_SAVED_ID_LEN);
+        let too_long = "x".repeat(MAX_REMEMBERED_ID_LEN + 1);
+        let at_the_limit = "y".repeat(MAX_REMEMBERED_ID_LEN);
         memory.track(DEV, &too_long, sig("a"));
         memory.record_shown(DEV, &too_long, 42, sig("a"));
         memory.track(DEV, &at_the_limit, sig("a"));
@@ -832,7 +893,7 @@ mod tests {
         assert!(
             file.entries
                 .iter()
-                .all(|entry| entry.id.len() <= MAX_SAVED_ID_LEN),
+                .all(|entry| entry.id.len() <= MAX_REMEMBERED_ID_LEN),
             "no id past the limit may be saved"
         );
         assert!(
