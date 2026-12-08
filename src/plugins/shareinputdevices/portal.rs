@@ -1499,6 +1499,31 @@ async fn rearm_barriers(
     let mut response_stream = MessageStream::for_match_rule(rule, conn, Some(16))
         .await
         .map_err(|e| internal(format!("rearm response stream: {e}")))?;
+    // Disable the session before re-arming it. Two monitor changes can
+    // land before the first rearm finishes: mutter disables the
+    // session on every monitor change and THEN emits ZonesChanged
+    // (`on_monitors_changed`, meta-input-capture-session.c:1163-1175),
+    // while portal-gnome only emits the signal
+    // (`on_session_zones_changed`, inputcapture.c:192-204) — so the
+    // second rearm can find the session ENABLED, and mutter refuses
+    // AddBarrier unless the session is INIT (`handle_add_barrier`,
+    // meta-input-capture-session.c:882-886), reporting the refused id
+    // in `failed_barriers` (inputcapture.c:1043-1090). The rearm then
+    // fails before its Enable and capture stays dead until the next
+    // monitor change. Disabling first puts the session back in the
+    // state mutter expects. The call cannot trip our `Disabled` arm:
+    // mutter never emits a Disabled signal for a client Disable, and
+    // KDE's SetPointerBarriers disables an enabled session itself
+    // (inputcapture.cpp:361-366), so neither desktop reports a
+    // Disabled we would have to act on.
+    let disable_body = (session_handle.clone(), Options::new().into_body());
+    if let Err(e) = call_input_capture::<_, ()>(conn, "Disable", &disable_body).await {
+        debug!(
+            error = %e,
+            event = "shareinputdevices_rearm_disable",
+            "Disable before rearm refused; the portal had already disabled the session"
+        );
+    }
     let zones_token = unique_token();
     let get_opts = Options::new().insert_str("handle_token", &zones_token);
     let get_body = (session_handle.clone(), get_opts.into_body());
