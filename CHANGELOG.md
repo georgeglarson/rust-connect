@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- TODO-COPY
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port

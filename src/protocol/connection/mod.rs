@@ -65,8 +65,8 @@ pub struct ConnectionManager {
     /// deployment that sets it sets it on every node, so the peer
     /// listens there too). Default 1716, set at boot by
     /// `AppState::new_inner`. Read through
-    /// [`ConnectionManager::discovery_udp_port`], which applies the
-    /// test-build port remap (`types::peer_udp_port`).
+    /// [`ConnectionManager::discovery_udp_port`]; the test-build port
+    /// remap (`types::peer_udp_port`) is applied by the caller.
     pub(crate) discovery_udp_port: std::sync::atomic::AtomicU16,
     /// Peer's last-known advertised `incomingCapabilities` (Task 2.3 gap D;
     /// `core/device.cpp:358-363` `Device::sendPacket`). Populated on a
