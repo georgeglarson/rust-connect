@@ -38,12 +38,13 @@ serde_json = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "std", "logging"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
 rustls-pki-types = { version = "1", features = ["alloc"] }
-# Desktop notifications
-notify-rust = "4"
+# Desktop notifications. Held at 4.18: 4.19 moved to zbus 6, which would
+# compile a second zbus major beside the direct zbus 5 below. Lift the pin
+# together with moving the MPRIS backend to zbus 6.
+notify-rust = "~4.18"
 
 # Session D-Bus for the MPRIS plugin (org.mpris.MediaPlayer2.* control).
-# zbus 5.14 is already in the tree as a notify-rust transitive dependency, so
-# this adds no new transitive crates.
+# notify-rust 4.18 also uses zbus 5, so the tree carries one zbus major.
 zbus = "5"
 
 # Process-group kill for runcommand timeout (killpg). Already in the tree as

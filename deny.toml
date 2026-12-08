@@ -9,10 +9,6 @@ ignore = [
     # proc-macro-error (via utoipa-gen): build-time OpenAPI codegen only,
     # never in the runtime attack surface; no safe upgrade exists.
     "RUSTSEC-2024-0370",
-    # quick-xml via tauri-winrt-notification: Windows-only transitive dep of
-    # notify-rust, not compiled on Linux/macOS targets.
-    "RUSTSEC-2026-0194",
-    "RUSTSEC-2026-0195",
     # paste (via if-watch -> netlink-packet-core, Task 2.2 vk #994):
     # build-time proc-macro codegen only, never in the runtime attack
     # surface. The advisory itself states "No safe upgrade is available!"
