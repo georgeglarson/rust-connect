@@ -14,8 +14,10 @@ use serde::{Deserialize, Serialize};
 
 /// The version of the saved file this build writes and understands. A
 /// file with another version is ignored — its contents mean something
-/// else.
-pub(super) const SHOWN_FILE_VERSION: u32 = 1;
+/// else. Version 1 used `DefaultHasher` for the content signature,
+/// which may change between Rust releases, so a version-1 file is
+/// ignored like any other version.
+pub(super) const SHOWN_FILE_VERSION: u32 = 2;
 
 /// The saved memory: which notifications were shown, and until when we
 /// remember them.

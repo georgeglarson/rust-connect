@@ -131,11 +131,32 @@ pub struct NotificationPlugin {
 }
 
 /// Hash of the user-visible content of a notification.
+///
+/// FNV-1a 64 over the bytes of the app name, a `0xFF` byte, the title, a
+/// `0xFF` byte and the text. `0xFF` never occurs in UTF-8, so the
+/// separator is unambiguous: "ab" with an empty title and "a" with the
+/// title "b" hash differently.
+///
+/// The value is saved to disk, and `DefaultHasher` may change between
+/// Rust releases, so this program defines the hash itself: a saved file
+/// must still mean the same thing after a toolchain upgrade.
 fn content_signature(app_name: &str, title: &str, text: &str) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (app_name, title, text).hash(&mut hasher);
-    hasher.finish()
+    const OFFSET_BASIS: u64 = 0xcbf29ce484222325;
+    const PRIME: u64 = 0x100000001b3;
+    const SEPARATOR: u8 = 0xFF;
+
+    let mut hash = OFFSET_BASIS;
+    let bytes = app_name
+        .bytes()
+        .chain(std::iter::once(SEPARATOR))
+        .chain(title.bytes())
+        .chain(std::iter::once(SEPARATOR))
+        .chain(text.bytes());
+    for byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(PRIME);
+    }
+    hash
 }
 
 /// Whether an incoming notification should be shown on the desktop.
@@ -990,6 +1011,22 @@ mod tests {
         assert_eq!(escape_markup("&lt;"), "&amp;lt;");
         assert_eq!(escape_markup("plain text"), "plain text");
         assert_eq!(escape_markup(""), "");
+    }
+
+    /// The content signature is written to disk and read back after a
+    /// restart, so it must not depend on the compiler: `DefaultHasher`
+    /// may change between Rust releases. These values are pinned.
+    #[test]
+    fn test_content_signature_is_pinned() {
+        assert_eq!(content_signature("", "", ""), 0x0a99c907b6f64763);
+        assert_eq!(
+            content_signature("Signal", "Alice", "hi"),
+            0x5cc761276b9361ac
+        );
+        // The separator keeps the fields apart: without it, these two
+        // would hash the same bytes.
+        assert_eq!(content_signature("ab", "", ""), 0xfdf42483ef9ca070);
+        assert_eq!(content_signature("a", "b", ""), 0xd2b371819297f98a);
     }
 
     /// History and broadcast events keep the raw peer text (they are JSON,
