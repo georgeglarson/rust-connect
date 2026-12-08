@@ -26,7 +26,7 @@
 
 use std::collections::HashMap;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -104,8 +104,20 @@ enum Call {
         /// kdeconnect-kde sends, inputcapturesession.cpp:230).
         position: Option<(i32, i32, i32, i32)>,
         zone_set: u32,
+        /// The barrier ids the fake answered with in `failed_barriers`
+        /// — the barriers the portal refused. Empty when every barrier
+        /// was accepted. Empty for the malformed answer too: the fake
+        /// answers that one with a string, so there is no list to
+        /// record.
+        refused: Vec<u32>,
     },
     Enable {
+        session_handle: String,
+    },
+    /// `Disable(session_handle)` — mutter's client-side disable. The
+    /// fake records the call whether or not mutter would have accepted
+    /// it.
+    Disable {
         session_handle: String,
     },
     /// `cursor_position` decoded STRICTLY as `(dd)` — `None` when the
@@ -147,6 +159,14 @@ struct FakePortalState {
     /// producer must read that as a refusal, not as "every barrier
     /// accepted".
     pub malformed_failed_barriers: bool,
+    /// Mutter's session state. The session sits in INIT until
+    /// `Enable` puts it in ENABLED; both `Disable` and a monitor
+    /// change take it back to INIT (mutter's `on_monitors_changed`
+    /// disables the session, meta-input-capture-session.c:1163-1175).
+    /// Mutter refuses AddBarrier on an ENABLED session
+    /// (meta-input-capture-session.c:882-886), so the fake refuses
+    /// too. Default false (INIT).
+    pub enabled: bool,
     /// If set, the fake hands THIS fd back from ConnectToEIS
     /// instead of /dev/null. The M4 wiring test installs one end of
     /// a UnixStream::pair() here so the production code's
@@ -337,6 +357,14 @@ impl FakePortal {
     /// kdeconnect-kde's shape, inputcapturesession.cpp:230) is
     /// therefore refused here, as it is refused on a real GNOME
     /// compositor.
+    ///
+    /// The fake ALSO refuses every barrier when the session is
+    /// ENABLED: mutter's `handle_add_barrier` refuses unless the
+    /// session is INIT ("Session already enabled",
+    /// meta-input-capture-session.c:882-886) and portal-gnome reports
+    /// each refused id in `failed_barriers` (inputcapture.c:1043-1090).
+    /// The response code stays 0 — the refusal is reported in
+    /// `failed_barriers`, exactly as the real portal reports it.
     #[zbus(name = "SetPointerBarriers")]
     async fn set_pointer_barriers(
         &self,
@@ -358,7 +386,7 @@ impl FakePortal {
                 (id, pos)
             })
             .unwrap_or((None, None));
-        let failed_barriers = barriers_failed_by_position_shape(&barriers);
+        let shape_failures = barriers_failed_by_position_shape(&barriers);
         let (request_path, conn_for_signal, failed_barriers, malformed) = {
             let mut guard = self.state.lock().unwrap();
             let _ = session_handle;
@@ -372,10 +400,38 @@ impl FakePortal {
                 .count();
             let is_rearm = ordinal > 1;
             let malformed = is_rearm && guard.malformed_failed_barriers;
+            // Read `enabled` under the same lock that records the
+            // call: the session state and the answer the fake gives
+            // must agree.
+            let enabled = guard.enabled;
+            // The refused ids, in barrier order, without duplicates:
+            // every barrier is refused on an ENABLED session, and the
+            // barriers whose position has the wrong shape are refused
+            // on any session.
+            let mut failed_barriers: Vec<u32> = Vec::new();
+            for entry in &barriers {
+                let Some(id) = entry
+                    .get("barrier_id")
+                    .and_then(|v| u32::try_from(v.clone()).ok())
+                else {
+                    continue;
+                };
+                if !(enabled || shape_failures.contains(&id)) {
+                    continue;
+                }
+                if !failed_barriers.contains(&id) {
+                    failed_barriers.push(id);
+                }
+            }
             guard.calls.push(Call::SetPointerBarriers {
                 barrier_id,
                 position,
                 zone_set,
+                refused: if malformed {
+                    Vec::new()
+                } else {
+                    failed_barriers.clone()
+                },
             });
             let id = guard.request_id.fetch_add(1, Ordering::SeqCst);
             let request_path = format!("/org/freedesktop/portal/desktop/request/{id}");
@@ -409,6 +465,30 @@ impl FakePortal {
         let session_handle = session_handle.to_string();
         let mut guard = self.state.lock().unwrap();
         guard.calls.push(Call::Enable { session_handle });
+        // Mutter's session leaves INIT and becomes ENABLED.
+        guard.enabled = true;
+        Ok(())
+    }
+
+    /// `Disable(session_handle, options)` — mutter's client-side
+    /// disable. Mutter answers "Session not enabled" when the session
+    /// is not enabled (`handle_disable`,
+    /// meta-input-capture-session.c:1029-1034) and otherwise takes the
+    /// session back to INIT. The call is recorded either way.
+    #[zbus(name = "Disable")]
+    async fn disable(
+        &self,
+        session_handle: zbus::zvariant::OwnedObjectPath,
+        _options: HashMap<String, OwnedValue>,
+    ) -> zbus::fdo::Result<()> {
+        let mut guard = self.state.lock().unwrap();
+        guard.calls.push(Call::Disable {
+            session_handle: session_handle.as_str().to_string(),
+        });
+        if !guard.enabled {
+            return Err(zbus::fdo::Error::Failed("Session not enabled".into()));
+        }
+        guard.enabled = false;
         Ok(())
     }
 }
@@ -558,6 +638,7 @@ fn call_kinds(calls: &[Call]) -> Vec<&'static str> {
             Call::GetZones { .. } => "GetZones",
             Call::SetPointerBarriers { .. } => "SetPointerBarriers",
             Call::Enable { .. } => "Enable",
+            Call::Disable { .. } => "Disable",
             Call::Release { .. } => "Release",
             Call::SessionClose => "SessionClose",
         })
@@ -582,16 +663,14 @@ async fn wait_for_calls(
     false
 }
 
-/// Start a portal session against the fake and install an
-/// `on_disabled` callback that flips the returned flag when the
-/// session is deactivated. The session is returned so the caller
-/// keeps it alive — dropping it closes the portal session.
-async fn start_session_with_disabled_probe(
+/// Start a portal session against the fake. The session is returned
+/// so the caller keeps it alive — dropping it closes the portal
+/// session.
+async fn start_session(
     state: &Arc<Mutex<FakePortalState>>,
 ) -> (
     rust_connect::plugins::shareinputdevices::portal::PortalSession,
     zbus::Connection,
-    Arc<AtomicBool>,
 ) {
     let fake_conn = state
         .lock()
@@ -614,12 +693,7 @@ async fn start_session_with_disabled_probe(
     .await
     .expect("PortalSession::start must complete well under the timeout")
     .expect("PortalSession::start must succeed with one real zone");
-    let disabled = Arc::new(AtomicBool::new(false));
-    let flag = disabled.clone();
-    session.set_on_disabled(Arc::new(move || {
-        flag.store(true, Ordering::SeqCst);
-    }));
-    (session, fake_conn, disabled)
+    (session, fake_conn)
 }
 
 /// Emit the portal's `ZonesChanged` signal on the InputCapture
@@ -628,14 +702,25 @@ async fn start_session_with_disabled_probe(
 /// discriminates on. The signal must come from the fake's own
 /// connection: the handler's match rule pins the sender to
 /// org.freedesktop.portal.Desktop.
-async fn emit_zones_changed(fake_conn: &zbus::Connection, session_handle: &str, zone_set: u32) {
+///
+/// `zone_set` is `None` for portal-gnome's shape: its
+/// `on_session_zones_changed` emits ZonesChanged with an EMPTY
+/// options dict, so there is no `zone_set` key at all
+/// (inputcapture.c:192-204).
+async fn emit_zones_changed(
+    fake_conn: &zbus::Connection,
+    session_handle: &str,
+    zone_set: Option<u32>,
+) {
     let session_path =
         zbus::zvariant::ObjectPath::from_string_unchecked(session_handle.to_string());
     let mut options: HashMap<String, OwnedValue> = HashMap::new();
-    options.insert(
-        "zone_set".to_string(),
-        OwnedValue::try_from(zbus::zvariant::Value::U32(zone_set)).expect("zone_set"),
-    );
+    if let Some(zone_set) = zone_set {
+        options.insert(
+            "zone_set".to_string(),
+            OwnedValue::try_from(zbus::zvariant::Value::U32(zone_set)).expect("zone_set"),
+        );
+    }
     let zones_changed_body = (session_path, options);
     fake_conn
         .emit_signal(
@@ -647,6 +732,21 @@ async fn emit_zones_changed(fake_conn: &zbus::Connection, session_handle: &str, 
         )
         .await
         .expect("emit ZonesChanged");
+}
+
+/// Model a monitor change: mutter's `on_monitors_changed` DISABLES the
+/// session (back to INIT, barriers cleared) and THEN emits
+/// ZonesChanged (meta-input-capture-session.c:1163-1175). Every test
+/// that emits ZonesChanged to model a monitor change goes through
+/// here, so the fake's session state and the signal stay in step.
+async fn monitors_changed(
+    state: &Arc<Mutex<FakePortalState>>,
+    fake_conn: &zbus::Connection,
+    session_handle: &str,
+    zone_set: Option<u32>,
+) {
+    state.lock().unwrap().enabled = false;
+    emit_zones_changed(fake_conn, session_handle, zone_set).await;
 }
 
 // ============ TESTS ============
@@ -824,6 +924,7 @@ async fn v1_session_records_call_sequence_in_spec_order() {
         barrier_id,
         position,
         zone_set,
+        ..
     } = &calls[3]
     {
         assert_eq!(*barrier_id, Some(1), "barrier_id must be 1");
@@ -848,9 +949,20 @@ async fn v1_session_records_call_sequence_in_spec_order() {
     }
     session.close().await.expect("explicit close must succeed");
     let calls = state.lock().unwrap().calls.clone();
-    assert!(
-        matches!(calls.last(), Some(Call::SessionClose)),
-        "explicit close must land Session.Close on the session object; got {calls:?}"
+    let kinds = call_kinds(&calls);
+    assert_eq!(
+        kinds,
+        vec![
+            "CreateSession",
+            "ConnectToEIS",
+            "GetZones",
+            "SetPointerBarriers",
+            "Enable",
+            "Disable",
+            "SessionClose"
+        ],
+        "explicit close must land Disable then Session.Close on the session object; \
+         got {calls:?}"
     );
 }
 
@@ -1164,6 +1276,12 @@ async fn set_pointer_barriers_with_ai_position_is_refused_by_the_fake() {
 /// of its life: on a real multi-monitor setup the first monitor
 /// change (hotplug, resolution/scale change, lid event) silently
 /// kills capture.
+///
+/// The rearm also DISABLES first: mutter's `handle_add_barrier`
+/// refuses unless the session is INIT
+/// (meta-input-capture-session.c:882-886), so a rearm that lands on
+/// an ENABLED session has its barrier refused and never reaches its
+/// Enable.
 #[tokio::test(flavor = "multi_thread")]
 async fn zones_changed_rearm_calls_enable_again() {
     let _bus_lock = BUS.lock().await;
@@ -1178,7 +1296,7 @@ async fn zones_changed_rearm_calls_enable_again() {
         return;
     };
 
-    let (_session, fake_conn, _disabled) = start_session_with_disabled_probe(&state).await;
+    let (_session, fake_conn) = start_session(&state).await;
 
     // The monitor changed: the portal moves its zone_set on and the
     // zone itself moves. The fake's GetZones must answer with the
@@ -1191,23 +1309,25 @@ async fn zones_changed_rearm_calls_enable_again() {
         guard.zones = vec![(1280, 1024, 100, 50)];
     }
 
-    emit_zones_changed(
+    monitors_changed(
+        &state,
         &fake_conn,
         "/org/freedesktop/portal/desktop/session/zones1",
-        1,
+        Some(1),
     )
     .await;
 
-    // The rearm must re-GetZones, re-SetPointerBarriers AND Enable
-    // again. The wait is on the whole sequence: the second
+    // The rearm must Disable, re-GetZones, re-SetPointerBarriers AND
+    // Enable again. The wait is on the whole sequence: the second
     // SetPointerBarriers alone would be satisfied by a rearm that
     // leaves the session suspended.
-    const EXPECTED: [&str; 8] = [
+    const EXPECTED: [&str; 9] = [
         "CreateSession",
         "ConnectToEIS",
         "GetZones",
         "SetPointerBarriers",
         "Enable",
+        "Disable",
         "GetZones",
         "SetPointerBarriers",
         "Enable",
@@ -1226,48 +1346,34 @@ async fn zones_changed_rearm_calls_enable_again() {
     );
     assert_eq!(
         kinds, EXPECTED,
-        "the ledger must be EXACTLY the eight calls of the session plus its rearm — \
+        "the ledger must be EXACTLY the nine calls of the session plus its rearm — \
          not a prefix of it"
     );
 
     // The rearm must carry the portal's CURRENT zone set and the
     // barrier the NEW geometry gives — the Left edge of a 1280x1024
     // zone at (100, 50), inclusive bottom 1073.
-    let barrier_sets: Vec<&Call> = calls
-        .iter()
-        .filter(|c| matches!(c, Call::SetPointerBarriers { .. }))
-        .collect();
-    assert_eq!(
-        barrier_sets.len(),
-        2,
-        "the session sets its barrier once and the rearm sets it again"
-    );
-    if let Call::SetPointerBarriers {
+    let Call::SetPointerBarriers {
         barrier_id,
         position,
         zone_set,
-    } = barrier_sets[1]
-    {
-        assert_eq!(
-            *zone_set, 1,
-            "the rearm must carry the zone_set GetZones returned — the portal's \
-             CURRENT zone set, which moved on with the monitor"
-        );
-        assert_eq!(
-            *position,
-            Some((100, 50, 100, 1073)),
-            "the rearm must carry the barrier the NEW geometry gives — the Left \
-             edge of a 1280x1024 zone at (100, 50), inclusive bottom 1073"
-        );
-        assert_eq!(*barrier_id, Some(1), "barrier_id must be 1");
-    }
-
-    let enable_count = kinds.iter().filter(|k| **k == "Enable").count();
+        ..
+    } = &calls[7]
+    else {
+        panic!("calls[7] must be the rearm's SetPointerBarriers; ledger = {kinds:?}");
+    };
     assert_eq!(
-        enable_count, 2,
-        "Enable must be called once for the initial barrier set and once after the \
-         ZonesChanged rearm; got {enable_count}"
+        *zone_set, 1,
+        "the rearm must carry the zone_set GetZones returned — the portal's \
+         CURRENT zone set, which moved on with the monitor"
     );
+    assert_eq!(
+        *position,
+        Some((100, 50, 100, 1073)),
+        "the rearm must carry the barrier the NEW geometry gives — the Left \
+         edge of a 1280x1024 zone at (100, 50), inclusive bottom 1073"
+    );
+    assert_eq!(*barrier_id, Some(1), "barrier_id must be 1");
 }
 
 /// The rearm decodes `failed_barriers` as strictly as `start()` does.
@@ -1294,12 +1400,16 @@ async fn zones_changed_rearm_with_malformed_failed_barriers_stops_before_enable(
         return;
     };
 
-    let (_session, fake_conn, _disabled) = start_session_with_disabled_probe(&state).await;
+    let (_session, fake_conn) = start_session(&state).await;
 
-    emit_zones_changed(
+    // The first monitor change: the rearm's SetPointerBarriers comes
+    // back with a malformed `failed_barriers`, so the rearm stops
+    // before its Enable.
+    monitors_changed(
+        &state,
         &fake_conn,
         "/org/freedesktop/portal/desktop/session/rearm_malformed",
-        1,
+        Some(1),
     )
     .await;
 
@@ -1314,19 +1424,187 @@ async fn zones_changed_rearm_with_malformed_failed_barriers_stops_before_enable(
         .await,
         "the rearm must reach its SetPointerBarriers"
     );
-    // Give the rearm time to run past the decode, then check it
-    // stopped there.
-    tokio::time::sleep(Duration::from_millis(250)).await;
-    let enables = state
-        .lock()
-        .unwrap()
-        .calls
-        .iter()
-        .filter(|c| matches!(c, Call::Enable { .. }))
-        .count();
+    // The second call's answer was already chosen under the lock — the
+    // fake reads `malformed_failed_barriers` while it holds it — so
+    // flipping the flag now cannot change the answer the first rearm
+    // already received.
+    state.lock().unwrap().malformed_failed_barriers = false;
+
+    // The second monitor change. The producer's signal handler handles
+    // one signal at a time, so this rearm starts only after the first
+    // one has returned — that is what makes the ledger below
+    // deterministic.
+    monitors_changed(
+        &state,
+        &fake_conn,
+        "/org/freedesktop/portal/desktop/session/rearm_malformed",
+        None,
+    )
+    .await;
+
+    assert!(
+        wait_for_calls(&state, |calls| {
+            calls
+                .iter()
+                .filter(|c| matches!(c, Call::Enable { .. }))
+                .count()
+                == 2
+        })
+        .await,
+        "the second rearm must reach its Enable"
+    );
+
+    let calls = state.lock().unwrap().calls.clone();
+    let kinds = call_kinds(&calls);
     assert_eq!(
-        enables, 1,
-        "a rearm whose failed_barriers could not be decoded must fail before \
-         Enable — a malformed answer is not 'every barrier accepted'"
+        kinds,
+        vec![
+            "CreateSession",
+            "ConnectToEIS",
+            "GetZones",
+            "SetPointerBarriers",
+            "Enable",
+            "Disable",
+            "GetZones",
+            "SetPointerBarriers",
+            "Disable",
+            "GetZones",
+            "SetPointerBarriers",
+            "Enable"
+        ],
+        "the ledger must show the FIRST rearm stopping before its Enable (no \
+         Enable between the second SetPointerBarriers and the second Disable) \
+         and the SECOND rearm finishing with one; got {kinds:?}"
+    );
+}
+
+/// Two monitor changes land before the first rearm finishes — a dock
+/// plug, a lid event. Mutter disables the session on every monitor
+/// change and then emits ZonesChanged
+/// (meta-input-capture-session.c:1163-1175), so the SECOND
+/// ZonesChanged's rearm can find the session ENABLED: the first rearm
+/// armed its barrier and enabled the session while the second
+/// monitor change's disable was still in flight.
+///
+/// Mutter refuses AddBarrier on an ENABLED session
+/// (`handle_add_barrier`, meta-input-capture-session.c:882-886) and
+/// portal-gnome reports the refused id in `failed_barriers`
+/// (inputcapture.c:1043-1090), so the second rearm's
+/// SetPointerBarriers is refused, the rearm errors before its Enable,
+/// and capture stays dead until the next monitor change.
+#[tokio::test(flavor = "multi_thread")]
+async fn zones_changed_burst_rearms_from_a_disabled_session() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/burst1".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+
+    let (_session, fake_conn) = start_session(&state).await;
+
+    {
+        let mut guard = state.lock().unwrap();
+        guard.zone_set = 1;
+        guard.zones = vec![(1280, 1024, 100, 50)];
+    }
+
+    // The first monitor change: mutter disables the session and then
+    // emits ZonesChanged.
+    monitors_changed(
+        &state,
+        &fake_conn,
+        "/org/freedesktop/portal/desktop/session/burst1",
+        None,
+    )
+    .await;
+
+    assert!(
+        wait_for_calls(&state, |calls| {
+            calls
+                .iter()
+                .filter(|c| matches!(c, Call::Enable { .. }))
+                .count()
+                >= 2
+        })
+        .await,
+        "the first rearm must finish before the second monitor change lands"
+    );
+
+    // The second monitor change's disable happened BEFORE the first
+    // rearm armed its barrier, so the session the second rearm finds
+    // is the one the first rearm enabled. Emit the signal WITHOUT
+    // touching `enabled`: that is the whole defect.
+    emit_zones_changed(
+        &fake_conn,
+        "/org/freedesktop/portal/desktop/session/burst1",
+        None,
+    )
+    .await;
+
+    let second_rearm_ran = wait_for_calls(&state, |calls| {
+        calls
+            .iter()
+            .filter(|c| matches!(c, Call::Enable { .. }))
+            .count()
+            >= 3
+    })
+    .await;
+    let calls = state.lock().unwrap().calls.clone();
+    let kinds = call_kinds(&calls);
+    assert!(
+        second_rearm_ran,
+        "the second rearm must reach its Enable — a rearm that starts on an \
+         ENABLED session has its barrier refused by mutter and stops short; \
+         ledger = {kinds:?}"
+    );
+
+    assert_eq!(
+        kinds,
+        vec![
+            "CreateSession",
+            "ConnectToEIS",
+            "GetZones",
+            "SetPointerBarriers",
+            "Enable",
+            "Disable",
+            "GetZones",
+            "SetPointerBarriers",
+            "Enable",
+            "Disable",
+            "GetZones",
+            "SetPointerBarriers",
+            "Enable"
+        ],
+        "both rearms must run to completion — each one disables the session \
+         first, so mutter accepts its barrier; got {kinds:?}"
+    );
+
+    let Call::SetPointerBarriers { refused, .. } = &calls[11] else {
+        panic!("calls[11] must be the second rearm's SetPointerBarriers; ledger = {kinds:?}");
+    };
+    assert!(
+        refused.is_empty(),
+        "the second rearm's barrier must be accepted — mutter refuses every \
+         barrier on an ENABLED session; refused = {refused:?}"
+    );
+
+    let Call::Disable { session_handle } = &calls[9] else {
+        panic!("calls[9] must be the second rearm's Disable; ledger = {kinds:?}");
+    };
+    assert_eq!(
+        session_handle,
+        "/org/freedesktop/portal/desktop/session/burst1",
+        "the rearm's Disable must carry the session handle the portal gave us"
+    );
+
+    assert!(
+        state.lock().unwrap().enabled,
+        "the session must be ENABLED again after the burst"
     );
 }
