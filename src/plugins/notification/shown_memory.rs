@@ -34,6 +34,10 @@ pub(super) struct DedupeEntry {
     /// The notification server's id for our post (0 = not yet shown: the
     /// freedesktop spec treats replaces_id 0 as "new notification").
     pub(super) replaces_id: u32,
+    /// The entry was restored from the saved file rather than posted by
+    /// this run: we showed it before a restart, so an identical re-send
+    /// must not pop up again.
+    pub(super) restored: bool,
 }
 
 /// A ghost of a past desktop post that survives `on_disconnected`. No
@@ -46,6 +50,8 @@ pub(super) struct ShadowEntry {
     pub(super) signature: u64,
     /// Server id of our last post (0 = tracked but never shown).
     pub(super) replaces_id: u32,
+    /// Same meaning as `DedupeEntry::restored`.
+    pub(super) restored: bool,
     /// Monotonic expiry; expired entries are pruned when encountered.
     pub(super) expires: Instant,
 }
@@ -93,6 +99,13 @@ impl ShownMemory {
     /// succeeds and fills it in), so a failed or headless show simply keeps
     /// the last decision — consistent, never a double-post.
     ///
+    /// Only what is on screen is suppressed. An identical re-send
+    /// suppresses when the earlier post actually appeared (the server gave
+    /// us an id) or when the entry was restored from the saved file; a
+    /// tracked-but-never-shown entry posts again, so a failed post is
+    /// retried instead of silently swallowed. Changed content replaces the
+    /// popup we have — and posts a new one when we have none.
+    ///
     /// On a live-map miss, consult the disconnect-surviving shadow so a
     /// reconnect resync (which Android re-sends as a full list) suppresses
     /// unchanged notifications and replaces changed ones via the saved
@@ -106,17 +119,30 @@ impl ShownMemory {
 
         if let Some(entry) = live.get(&key) {
             if entry.signature == signature {
-                return DesktopAction::Suppress;
+                return if entry.replaces_id != 0 || entry.restored {
+                    DesktopAction::Suppress
+                } else {
+                    DesktopAction::Post
+                };
             }
+            // Changed content: replace the popup that is on screen, or
+            // post a fresh one when we never got one. The entry then
+            // holds the new signature and is no longer "restored" — the
+            // old claim was about different content.
             let replaces_id = entry.replaces_id;
             live.insert(
                 key,
                 DedupeEntry {
                     signature,
                     replaces_id,
+                    restored: false,
                 },
             );
-            return DesktopAction::Replace(replaces_id);
+            return if replaces_id != 0 {
+                DesktopAction::Replace(replaces_id)
+            } else {
+                DesktopAction::Post
+            };
         }
 
         // Live-map miss: consult the shadow. An expired entry is removed
@@ -132,14 +158,24 @@ impl ShownMemory {
 
         match shadow_hit {
             Some(shadow_entry) if shadow_entry.signature == signature => {
+                // Same content: restore the shadow entry into the live map
+                // (with its restored flag) and suppress only if it was
+                // actually shown.
+                let replaces_id = shadow_entry.replaces_id;
+                let restored = shadow_entry.restored;
                 live.insert(
                     key,
                     DedupeEntry {
                         signature: shadow_entry.signature,
-                        replaces_id: shadow_entry.replaces_id,
+                        replaces_id,
+                        restored,
                     },
                 );
-                DesktopAction::Suppress
+                if replaces_id != 0 || restored {
+                    DesktopAction::Suppress
+                } else {
+                    DesktopAction::Post
+                }
             }
             Some(shadow_entry) if shadow_entry.replaces_id != 0 => {
                 let replaces_id = shadow_entry.replaces_id;
@@ -148,6 +184,7 @@ impl ShownMemory {
                     DedupeEntry {
                         signature,
                         replaces_id,
+                        restored: false,
                     },
                 );
                 DesktopAction::Replace(replaces_id)
@@ -161,6 +198,7 @@ impl ShownMemory {
                     DedupeEntry {
                         signature,
                         replaces_id: 0,
+                        restored: false,
                     },
                 );
                 DesktopAction::Post
@@ -171,6 +209,7 @@ impl ShownMemory {
                     DedupeEntry {
                         signature,
                         replaces_id: 0,
+                        restored: false,
                     },
                 );
                 DesktopAction::Post
@@ -237,6 +276,7 @@ impl ShownMemory {
                         ShadowEntry {
                             signature: v.signature,
                             replaces_id: v.replaces_id,
+                            restored: v.restored,
                             expires: now + DEDUPE_SHADOW_TTL,
                         },
                     )
@@ -279,5 +319,106 @@ impl ShownMemory {
     #[cfg(test)]
     pub(super) fn shadow_size(&self) -> usize {
         self.shadow.read().unwrap_or_else(|e| e.into_inner()).len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::expect_used)]
+    use super::*;
+
+    const DEV: &str = "devabcdef0123456789abcdef0123aaaa";
+
+    /// A stand-in for the plugin's content signature: distinct texts get
+    /// distinct values, the same text always gets the same one.
+    fn sig(text: &str) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// A notification whose post never landed (no server id) must post
+    /// again on an identical re-send: there is no popup on screen to
+    /// suppress.
+    #[test]
+    fn test_unshown_post_is_not_suppressed_live() {
+        let memory = ShownMemory::new();
+        assert_eq!(
+            memory.track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "first sight of an id must post"
+        );
+        assert_eq!(
+            memory.track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "a notification that never appeared must post again"
+        );
+    }
+
+    /// The same, across a disconnect: the shadow carries the entry, and a
+    /// shadow entry that never appeared must not suppress either.
+    #[test]
+    fn test_unshown_post_is_not_suppressed_after_disconnect() {
+        let memory = ShownMemory::new();
+        memory.track(DEV, "n1", sig("a"));
+        memory.on_disconnected(DEV);
+        assert_eq!(
+            memory.track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "a notification that never appeared must post again after a disconnect"
+        );
+    }
+
+    /// A notification that DID appear (the server gave us an id) is
+    /// suppressed on an identical re-send.
+    #[test]
+    fn test_shown_post_is_suppressed_live() {
+        let memory = ShownMemory::new();
+        memory.track(DEV, "n1", sig("a"));
+        memory.record_shown(DEV, "n1", 42);
+        assert_eq!(
+            memory.track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "an identical re-send of a shown notification must suppress"
+        );
+    }
+
+    /// The same, across a disconnect: the shadow carries the server id, so
+    /// the resync still suppresses.
+    #[test]
+    fn test_shown_post_is_suppressed_after_disconnect() {
+        let memory = ShownMemory::new();
+        memory.track(DEV, "n1", sig("a"));
+        memory.record_shown(DEV, "n1", 42);
+        memory.on_disconnected(DEV);
+        assert_eq!(
+            memory.track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "an identical re-send of a shown notification must suppress after a disconnect"
+        );
+    }
+
+    /// Changed content replaces the popup we already have — but only when
+    /// we actually have one.
+    #[test]
+    fn test_changed_content_replaces_only_what_is_on_screen() {
+        let memory = ShownMemory::new();
+        memory.track(DEV, "n1", sig("a"));
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Post,
+            "changed content with no server id must post"
+        );
+
+        let memory = ShownMemory::new();
+        memory.track(DEV, "n1", sig("a"));
+        memory.record_shown(DEV, "n1", 42);
+        assert_eq!(
+            memory.track(DEV, "n1", sig("b")),
+            DesktopAction::Replace(42),
+            "changed content must replace the popup that is on screen"
+        );
     }
 }

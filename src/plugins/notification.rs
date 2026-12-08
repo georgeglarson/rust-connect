@@ -1687,8 +1687,8 @@ mod cancel_semantics_tests {
     // Desktop dedupe (the swaync duplicate storm, 2026-08-03): a re-synced
     // notification list must not re-post every popup.
 
-    /// Unseen id → Post; identical re-send → Suppress; changed content →
-    /// Replace carrying the last known server id.
+    /// Unseen id → Post. An identical re-send suppresses only what is
+    /// actually on screen; changed content replaces the popup we have.
     #[test]
     fn test_dedupe_track_post_suppress_replace() {
         let plugin = make_plugin();
@@ -1703,21 +1703,27 @@ mod cancel_semantics_tests {
         );
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig1),
-            DesktopAction::Suppress,
-            "identical re-send must suppress"
+            DesktopAction::Post,
+            "an identical re-send of a notification that never appeared must post"
         );
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig2),
-            DesktopAction::Replace(0),
-            "changed content must replace (0 = not yet shown)"
+            DesktopAction::Post,
+            "changed content must post when there is no server id to replace"
         );
 
-        // Once a show lands, later replaces carry the real server id.
+        // Once a show lands, later replaces carry the real server id and
+        // an identical re-send suppresses.
         plugin.dedupe_record_shown(dev, "n1", 42);
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig1),
             DesktopAction::Replace(42),
             "the replace must carry the posted notification's server id"
+        );
+        assert_eq!(
+            plugin.dedupe_track(dev, "n1", sig1),
+            DesktopAction::Suppress,
+            "an identical re-send of a shown notification must suppress"
         );
     }
 
@@ -1734,6 +1740,7 @@ mod cancel_semantics_tests {
         // First link: post. Second link (the replace): the plugin instance
         // and its map persist, so the re-send suppresses.
         assert_eq!(plugin.dedupe_track(dev_a, "n1", sig), DesktopAction::Post);
+        plugin.dedupe_record_shown(dev_a, "n1", 42);
         assert_eq!(
             plugin.dedupe_track(dev_a, "n1", sig),
             DesktopAction::Suppress,
@@ -1756,8 +1763,8 @@ mod cancel_semantics_tests {
 
         post(&plugin, dev, "n1", false).await;
         assert_eq!(
-            plugin.dedupe_track(dev, "n1", sig),
-            DesktopAction::Suppress,
+            plugin.dedupe_size(),
+            1,
             "the posted notification must be tracked"
         );
 
@@ -1804,6 +1811,8 @@ mod cancel_semantics_tests {
         let sig = content_signature("Signal", "Alice", "hi");
 
         assert_eq!(plugin.dedupe_track(dev, "n1", sig), DesktopAction::Post);
+        // The popup was on screen, so the server gave us an id.
+        plugin.dedupe_record_shown(dev, "n1", 42);
         plugin.on_disconnected(dev).await;
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig),
@@ -1844,6 +1853,7 @@ mod cancel_semantics_tests {
         let sig = content_signature("Signal", "Alice", "hi");
 
         assert_eq!(plugin.dedupe_track(dev_a, "n1", sig), DesktopAction::Post);
+        plugin.dedupe_record_shown(dev_a, "n1", 42);
         plugin.on_disconnected(dev_a).await;
 
         // B's id is independent of A's shadow.
@@ -1882,6 +1892,7 @@ mod cancel_semantics_tests {
                 ShadowEntry {
                     signature: sig,
                     replaces_id: 0,
+                    restored: false,
                     expires: std::time::Instant::now()
                         .checked_sub(std::time::Duration::from_secs(1))
                         .expect("monotonic now is well past 1s after epoch"),
@@ -1910,6 +1921,7 @@ mod cancel_semantics_tests {
             ShadowEntry {
                 signature: content_signature("Signal", "t", "y"),
                 replaces_id: 7,
+                restored: false,
                 expires: std::time::Instant::now() + std::time::Duration::from_secs(3600),
             },
         );
@@ -1982,6 +1994,8 @@ mod cancel_semantics_tests {
 
         assert_eq!(plugin.dedupe_track(dev_a, "n1", sig), DesktopAction::Post);
         assert_eq!(plugin.dedupe_track(dev_b, "n2", sig), DesktopAction::Post);
+        plugin.dedupe_record_shown(dev_a, "n1", 42);
+        plugin.dedupe_record_shown(dev_b, "n2", 43);
 
         plugin.on_disconnected(dev_a).await;
         plugin.on_disconnected(dev_b).await;
@@ -2011,6 +2025,8 @@ mod cancel_semantics_tests {
         // First cycle: both ids arrive and are tracked.
         assert_eq!(plugin.dedupe_track(dev, "n1", sig1), DesktopAction::Post);
         assert_eq!(plugin.dedupe_track(dev, "n2", sig2), DesktopAction::Post);
+        plugin.dedupe_record_shown(dev, "n1", 42);
+        plugin.dedupe_record_shown(dev, "n2", 43);
 
         // Disconnect: both go into the shadow.
         plugin.on_disconnected(dev).await;
@@ -2264,15 +2280,33 @@ mod dedupe_bound_tests {
 
         // The first id was evicted from history (history holds
         // notif-50..notif-149). Its dedupe entry must be gone too.
+        let tracked = plugin.dedupe_size();
+        assert_eq!(
+            tracked, MAX_NOTIFICATION_HISTORY,
+            "the dedupe map holds one key per history entry"
+        );
         assert_eq!(
             plugin.dedupe_track(dev, "notif-0", sig),
             DesktopAction::Post,
             "an id evicted from history must not be in the dedupe map"
         );
-        // A still-present id (within the history window) is still tracked.
+        assert_eq!(
+            plugin.dedupe_size(),
+            tracked + 1,
+            "the re-sent evicted id must have created a fresh dedupe entry"
+        );
+        // A still-present id (within the history window) is still tracked:
+        // re-sending it re-uses its entry instead of creating one. (The
+        // action is `Post` either way — this plugin has no desktop, so
+        // nothing was ever shown and nothing is suppressed.)
         assert_eq!(
             plugin.dedupe_track(dev, "notif-149", sig),
-            DesktopAction::Suppress,
+            DesktopAction::Post,
+            "a still-present id was never shown, so it posts again"
+        );
+        assert_eq!(
+            plugin.dedupe_size(),
+            tracked + 1,
             "a still-present id must still be in the dedupe map"
         );
     }
