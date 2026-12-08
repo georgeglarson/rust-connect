@@ -238,6 +238,50 @@ mod tests {
         hasher.finish()
     }
 
+    /// The saved file must hold only what the shadow may hold: an
+    /// expired entry is forgotten, and an id past the limit is never
+    /// remembered. Both rules are also enforced where the entries come
+    /// from — `track()` refuses a long id, and a disconnect drops what
+    /// was never shown — so this pins the last line of defence.
+    #[test]
+    fn test_the_saved_file_holds_only_what_the_shadow_may_hold() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let memory = ShownMemory::new();
+        memory.set_path(Some(path.clone()));
+        {
+            let mut shadow = memory.shadow.write().unwrap_or_else(|e| e.into_inner());
+            shadow.insert(
+                (DEV.to_string(), "expired".to_string()),
+                ShadowEntry {
+                    signature: sig("a"),
+                    replaces_id: 42,
+                    restored: false,
+                    expires: Instant::now() - Duration::from_secs(1),
+                },
+            );
+            shadow.insert(
+                (DEV.to_string(), "x".repeat(MAX_REMEMBERED_ID_LEN + 1)),
+                ShadowEntry {
+                    signature: sig("a"),
+                    replaces_id: 42,
+                    restored: false,
+                    expires: Instant::now() + DEDUPE_SHADOW_TTL,
+                },
+            );
+        }
+        memory.save().expect("save");
+
+        let file = shown_store::read_shown_file(&path)
+            .expect("read must not fail")
+            .expect("the file must be there");
+        assert!(
+            file.entries.is_empty(),
+            "an expired entry and an id past the limit must not be saved: {:?}",
+            file.entries
+        );
+    }
+
     /// The saved file must hold the content that was ON SCREEN, not the
     /// content of a replace that failed.
     #[test]
