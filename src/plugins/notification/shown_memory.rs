@@ -271,9 +271,16 @@ impl ShownMemory {
     /// disconnect-surviving shadow so the resync suppresses unchanged
     /// notifications and replaces changed ones via the saved server id.
     ///
-    /// Lock order: live → drop live → shadow (alone). Taking the shadow
-    /// inside the live guard would be a fourth nesting level; the
-    /// lock-order rule forbids it here.
+    /// Only what was on screen is worth remembering: an entry whose post
+    /// never landed goes with the live map, the way the history eviction
+    /// drops it. It was never seen, so remembering it is waste — and the
+    /// shadow's cap would spend it on a notification that pushes a
+    /// notification that WAS on screen out.
+    ///
+    /// Lock order: live before shadow, everywhere. Here the live guard
+    /// is dropped before the shadow is taken: taking the shadow inside
+    /// the live guard would be a fourth nesting level, and the lock-order
+    /// rule forbids it.
     pub(super) fn on_disconnected(&self, device_id: &str) {
         let collected: Vec<((String, String), ShadowEntry)> = {
             let mut map = self.live.write().unwrap_or_else(|e| e.into_inner());
@@ -281,6 +288,7 @@ impl ShownMemory {
             let entries: Vec<_> = map
                 .iter()
                 .filter(|((dev, _), _)| dev.as_str() == device_id)
+                .filter(|(_, entry)| entry.replaces_id != 0 || entry.restored)
                 .map(|(k, v)| {
                     (
                         k.clone(),
@@ -890,6 +898,40 @@ mod tests {
             Some(42),
             "the shadow still names a popup on screen"
         );
+    }
+
+    /// Only what was on screen enters the shadow. A notification whose
+    /// post never landed was never seen, so remembering it is waste:
+    /// it must not push a notification that WAS on screen out of the
+    /// shadow.
+    #[test]
+    fn test_only_what_was_on_screen_enters_the_shadow() {
+        let memory = ShownMemory::new();
+        for i in 0..SHADOW_CAP_PER_DEVICE {
+            let id = format!("shown-{i}");
+            memory.track(DEV, &id, sig(&id));
+            memory.record_shown(DEV, &id, 42, sig(&id));
+        }
+        memory.on_disconnected(DEV);
+        for i in 0..100 {
+            let id = format!("unshown-{i}");
+            memory.track(DEV, &id, sig(&id));
+        }
+        memory.on_disconnected(DEV);
+
+        assert_eq!(
+            shadow_count_for(&memory, DEV),
+            SHADOW_CAP_PER_DEVICE,
+            "the shadow must hold only what was on screen"
+        );
+        for i in 0..SHADOW_CAP_PER_DEVICE {
+            let id = format!("shown-{i}");
+            assert_eq!(
+                memory.track(DEV, &id, sig(&id)),
+                DesktopAction::Suppress,
+                "a notification that was on screen must still suppress"
+            );
+        }
     }
 
     /// The shadow must stay bounded across disconnects: a peer that

@@ -2743,6 +2743,10 @@ mod dedupe_bound_tests {
     /// that reconnects with a fresh pile of ids must not grow the shadow
     /// (and so the saved file) without bound. Pre-fix, the shadow was
     /// unbounded across disconnects.
+    ///
+    /// Nothing here ever reached the desktop (the test plugin has no
+    /// desktop), so nothing was on screen: the shadow must stay empty,
+    /// and the live map must be cleared.
     #[tokio::test]
     async fn test_shadow_map_stays_bounded_under_unique_id_flood() {
         let plugin = make_plugin();
@@ -2775,10 +2779,10 @@ mod dedupe_bound_tests {
 
         plugin.on_disconnected(dev).await;
 
-        assert!(
-            plugin.dedupe_shadow_size() <= shown_memory::SHADOW_CAP_PER_DEVICE,
-            "shadow must be bounded by the per-device cap (got {})",
-            plugin.dedupe_shadow_size()
+        assert_eq!(
+            plugin.dedupe_shadow_size(),
+            0,
+            "only what was on screen enters the shadow, and nothing was"
         );
         assert_eq!(
             plugin.dedupe_size(),
