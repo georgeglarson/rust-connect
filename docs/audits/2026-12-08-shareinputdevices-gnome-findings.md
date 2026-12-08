@@ -693,3 +693,14 @@ Declined, with reasons:
 * The fake's Disable answers "Session not enabled" as mutter does, where
   the frontend would answer success; the producer ignores the answer
   either way, and the ledger records the call.
+
+Further corrections (bot review, 2026-12-08):
+
+* The F1 watched-fail list above names 10 failing tests, not 11.
+* `portal.rs` is not the only production file the PR touches:
+  `barrier.rs` loses the dead `Barrier::to_wire_entry`. `portal.rs` holds
+  the only behavior change.
+* "Every test that emits ZonesChanged to model a monitor change goes
+  through" `monitors_changed`, except the burst test's SECOND signal, which
+  calls `emit_zones_changed` directly on purpose: it keeps the fake's
+  session enabled to build the state the defect needs.
