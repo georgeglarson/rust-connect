@@ -84,6 +84,12 @@ impl AppState {
         let lifecycle = Arc::new(LifecycleManager::new(registry.clone(), broadcaster.clone()));
 
         let connection_manager = Arc::new(ConnectionManager::new(cert_manager.clone())?);
+        // The identity unicast (the mDNS resolve and the reverse-connection
+        // fallback) targets 1716 — where stock Android listens, and where
+        // it cannot be told otherwise — AND our configured `udp_port` when
+        // it differs. The connection manager is the ONE source both
+        // senders read.
+        connection_manager.set_discovery_udp_port(settings.udp_port);
         let packet_router = Arc::new(PacketRouter::new());
         // Wire the connection manager so `notify_disconnected` stands
         // down when a same-cert replacement is already live for the
@@ -271,6 +277,24 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
     use crate::device::types::{Device, DeviceType};
+
+    /// The connection manager must carry the CONFIGURED discovery port:
+    /// the identity unicast targets 1716 AND our configured `udp_port`
+    /// when it differs, and the connection manager is the one source
+    /// both senders read.
+    #[test]
+    fn test_state_carries_the_configured_discovery_port() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let mut settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        settings.udp_port = 50123;
+        let state = AppState::new_without_input(settings).unwrap();
+
+        assert_eq!(
+            state.connection_manager.discovery_udp_port(),
+            50123,
+            "the connection manager must carry the configured discovery port"
+        );
+    }
 
     /// Regression for the 2026-09-02 audit finding A2: `AppState::new`
     /// built the registry's paired-ids handle from one `PairingHandler`

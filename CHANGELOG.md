@@ -39,6 +39,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it the resolve leg would have been the one discovery path a spoofed
   announce could drive unthrottled. (vk #1101)
 
+### Fixed
+
+- The identity unicast (the mDNS resolve and the reverse-connection fallback
+  after a failed dial) still goes to UDP 1716, where stock phones listen, and
+  now also goes to the configured `udp_port` when that is different. Two nodes
+  that both set the same custom `udp_port` can now find each other this way,
+  and a custom-port node still reaches a stock phone.
+
 ## [0.2.0] - 2026-09-07
 
 ### Added

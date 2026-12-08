@@ -233,18 +233,27 @@ async fn start_discovery(
 /// reverse-connection fallback ever connected the peer. Now the unicast IS
 /// the path, and the registry learns about the peer from its TCP identity,
 /// like every other inbound link.
+///
+/// The unicast targets 1716 — where stock Android listens, and where it
+/// cannot be told otherwise — and, when our configured `udp_port`
+/// differs, that port as well; 1716 first. The peer never advertises
+/// its discovery port, so every candidate is tried.
 fn on_mdns_device_resolved(state: Arc<AppState>, peer: crate::protocol::mdns_discovery::MdnsPeer) {
-    on_mdns_device_resolved_with_udp_port(state, peer, crate::protocol::types::fallback_udp_port())
+    let udp_ports =
+        crate::protocol::types::peer_udp_ports(state.connection_manager.discovery_udp_port());
+    on_mdns_device_resolved_with_udp_ports(state, peer, udp_ports)
 }
 
 /// `on_mdns_device_resolved`'s real implementation, parameterized by the
-/// UDP port the unicast targets: 1716 in production, `TEST_UDP_PORT` in
-/// test builds, and a private capture socket in unit tests — the same seam
-/// `connect_to_device_with_fallback_port` has (2026-09-06 audit A2).
-fn on_mdns_device_resolved_with_udp_port(
+/// UDP ports the unicast targets: the discovery targets in production
+/// (`TEST_UDP_PORT` in test builds for every port inside the KDE
+/// Connect range), and private capture sockets in unit tests — the same
+/// seam `connect_to_device_with_fallback_ports` has (2026-09-06 audit
+/// A2).
+fn on_mdns_device_resolved_with_udp_ports(
     state: Arc<AppState>,
     peer: crate::protocol::mdns_discovery::MdnsPeer,
-    udp_port: u16,
+    udp_ports: Vec<u16>,
 ) {
     tokio::spawn(async move {
         let device_id = peer.device_id.clone();
@@ -336,22 +345,33 @@ fn on_mdns_device_resolved_with_udp_port(
                 return;
             }
         };
-        match crate::protocol::udp_unicast::unicast_identity(&our_identity, peer.address, udp_port)
+        // Every target port is tried, in order: the peer never advertises
+        // its discovery port, so the default (1716, where stock Android
+        // listens) and our configured port are both worth a datagram. A
+        // failure on one port does not skip the ports after it.
+        for udp_port in udp_ports {
+            match crate::protocol::udp_unicast::unicast_identity(
+                &our_identity,
+                peer.address,
+                udp_port,
+            )
             .await
-        {
-            Ok(target) => info!(
-                device_id = %device_id,
-                target = %target,
-                event = "mdns_identity_unicast_sent",
-                "Sent our identity to an mDNS-resolved peer; they dial us"
-            ),
-            Err(e) => warn!(
-                device_id = %device_id,
-                address = %peer.address,
-                error = %e,
-                event = "mdns_identity_unicast_failed",
-                "Failed to send our identity to an mDNS-resolved peer"
-            ),
+            {
+                Ok(target) => info!(
+                    device_id = %device_id,
+                    target = %target,
+                    event = "mdns_identity_unicast_sent",
+                    "Sent our identity to an mDNS-resolved peer; they dial us"
+                ),
+                Err(e) => warn!(
+                    device_id = %device_id,
+                    address = %peer.address,
+                    udp_port,
+                    error = %e,
+                    event = "mdns_identity_unicast_failed",
+                    "Failed to send our identity to an mDNS-resolved peer"
+                ),
+            }
         }
     });
 }
@@ -475,6 +495,25 @@ mod tests {
         let settings = AppSettings::new_with_data_dir(temp_dir.path().to_path_buf());
         let state =
             Arc::new(AppState::new_without_input(settings).expect("Value expected to be present"));
+        state.connection_manager.set_device_identity(OUR_ID, "Us");
+        (state, temp_dir)
+    }
+
+    /// `test_state` with exactly one thing changed: the CONNECTION
+    /// MANAGER's discovery port — the one source the identity unicast
+    /// reads.
+    ///
+    /// `settings.udp_port` deliberately keeps its default here: the
+    /// point of the test that uses this helper is that the unicast
+    /// follows the connection manager, not the settings copy. A wrapper
+    /// that read `settings.udp_port` would aim at 1716 and the capture
+    /// socket would hear nothing.
+    fn test_state_with_udp_port(port: u16) -> (Arc<AppState>, tempfile::TempDir) {
+        let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
+        let settings = AppSettings::new_with_data_dir(temp_dir.path().to_path_buf());
+        let state =
+            Arc::new(AppState::new_without_input(settings).expect("Value expected to be present"));
+        state.connection_manager.set_discovery_udp_port(port);
         state.connection_manager.set_device_identity(OUR_ID, "Us");
         (state, temp_dir)
     }
@@ -610,10 +649,10 @@ mod tests {
         // real bound port *(cypher, codex + qwen-38max)*.
         state.connection_manager.set_tcp_port(1764);
 
-        on_mdns_device_resolved_with_udp_port(
+        on_mdns_device_resolved_with_udp_ports(
             state.clone(),
             mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), srv_port),
-            udp_port,
+            vec![udp_port],
         );
 
         let received = recv_identity(&capture, std::time::Duration::from_secs(2))
@@ -640,17 +679,18 @@ mod tests {
 
     /// The #1101 scenario itself: kdeconnectd announcing SRV port 0. Before
     /// the change this dialed 127.0.0.1:0 (instant ECONNREFUSED), and only
-    /// the reverse-connection fallback — aimed at fallback_udp_port(), not
-    /// at this capture — ever told the peer about us.
+    /// the reverse-connection fallback — aimed at the discovery target
+    /// ports (`peer_udp_ports()`), not at this capture — ever told the
+    /// peer about us.
     #[tokio::test]
     async fn test_mdns_resolve_with_srv_port_zero_still_reaches_the_peer() {
         let (state, _t) = test_state();
         let (capture, udp_port) = capture_socket().await;
 
-        on_mdns_device_resolved_with_udp_port(
+        on_mdns_device_resolved_with_udp_ports(
             state.clone(),
             mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 0),
-            udp_port,
+            vec![udp_port],
         );
 
         let received = recv_identity(&capture, std::time::Duration::from_secs(2))
@@ -686,10 +726,10 @@ mod tests {
         let before = state.registry.get(&PEER_ID.to_string()).await.expect("get");
         let (capture, udp_port) = capture_socket().await;
 
-        on_mdns_device_resolved_with_udp_port(
+        on_mdns_device_resolved_with_udp_ports(
             state.clone(),
             mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
-            udp_port,
+            vec![udp_port],
         );
         recv_identity(&capture, std::time::Duration::from_secs(2))
             .await
@@ -714,10 +754,10 @@ mod tests {
         let (capture, udp_port) = capture_socket().await;
 
         // Foreign id, loopback source: another daemon on this host.
-        on_mdns_device_resolved_with_udp_port(
+        on_mdns_device_resolved_with_udp_ports(
             state.clone(),
             mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
-            udp_port,
+            vec![udp_port],
         );
 
         assert!(
@@ -738,7 +778,7 @@ mod tests {
         let mut me = mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716);
         me.device_id = OUR_ID.to_string();
 
-        on_mdns_device_resolved_with_udp_port(state.clone(), me, udp_port);
+        on_mdns_device_resolved_with_udp_ports(state.clone(), me, vec![udp_port]);
 
         assert!(
             recv_identity(&capture, std::time::Duration::from_millis(500))
@@ -763,10 +803,10 @@ mod tests {
             .connection_manager
             .mark_generation_for_test(PEER_ID, 1);
 
-        on_mdns_device_resolved_with_udp_port(
+        on_mdns_device_resolved_with_udp_ports(
             state.clone(),
             mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
-            udp_port,
+            vec![udp_port],
         );
 
         assert!(
@@ -779,8 +819,8 @@ mod tests {
     }
 
     /// The spec's first constraint, pinned at the production entry point:
-    /// the wrapper must route the unicast through `fallback_udp_port()`.
-    /// Every other test injects the port through the seam, so a wrapper
+    /// the wrapper must route the unicast through `peer_udp_ports()`.
+    /// Every other test injects the ports through the seam, so a wrapper
     /// written against `DEFAULT_UDP_PORT` — or a literal 1716 — would
     /// compile, pass them all, and hand a fixture identity to a live
     /// daemon on this host (the 2026-09-06 incident class)
@@ -793,7 +833,10 @@ mod tests {
     /// test-build service type), unicasting THIS module's shared OUR_ID
     /// to TEST_UDP_PORT. Those strays carry the real bound TCP port of
     /// their own listener — Linux ephemeral range, 32768-60999 — so the
-    /// marker here is 1764, which no ephemeral bind can produce, and the
+    /// marker here is 1764, which no ephemeral bind can produce and no
+    /// other test sends to TEST_UDP_PORT (the configured-port test below
+    /// uses 1763; `test_mdns_resolve_unicasts_our_identity_and_never_dials`
+    /// sets 1764 but sends only to its own capture socket), and the
     /// drain loop below skips anything that does not carry it (vk #1101
     /// review: the bare device_id assertion was proven satisfiable by a
     /// datagram this test never caused).
@@ -818,7 +861,7 @@ mod tests {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             assert!(
                 !remaining.is_zero(),
-                "the production wrapper must unicast to fallback_udp_port(), i.e. TEST_UDP_PORT \
+                "the production wrapper must unicast to peer_udp_ports(), i.e. TEST_UDP_PORT \
                  here, within 2 s"
             );
             if let Some(received) = recv_identity(&capture, remaining).await {
@@ -828,6 +871,99 @@ mod tests {
                 // A stray from a parallel test: not ours, keep waiting.
             }
         }
+    }
+
+    /// The mDNS resolve's identity unicast must reach the peer on the
+    /// CONFIGURED discovery port. The unicast targets 1716 (where stock
+    /// Android listens) AND our configured `udp_port` when it differs —
+    /// the peer never advertises its port, so both are tried. A wrapper
+    /// that aimed at the configured port alone would leave a stock phone
+    /// with no identity at all.
+    ///
+    /// The capture socket sits on an ephemeral port, so only this test's
+    /// own datagram can land there; the marker TCP port (1763, outside
+    /// the ephemeral range) pins the datagram's identity all the same. It is
+    /// NOT 1764: this test's wrapper also unicasts to TEST_UDP_PORT, and
+    /// 1764 is the marker the test above waits for there.
+    #[tokio::test]
+    async fn test_mdns_resolve_unicasts_to_the_configured_udp_port() {
+        let (capture, capture_port) = capture_socket().await;
+        let (state, _t) = test_state_with_udp_port(capture_port);
+        state.connection_manager.set_tcp_port(1763);
+
+        on_mdns_device_resolved(
+            state.clone(),
+            mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
+        );
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "the production wrapper must unicast to the CONFIGURED discovery port \
+                 (the connection manager's), i.e. the capture socket's port here, within 2 s"
+            );
+            if let Some(received) = recv_identity(&capture, remaining).await {
+                if received.device_id == OUR_ID && received.tcp_port == Some(1763) {
+                    break;
+                }
+                // A stray from a parallel test: not ours, keep waiting.
+            }
+        }
+    }
+
+    /// EVERY target port must receive our identity. The peer never
+    /// advertises its discovery port, so the unicast goes to the default
+    /// (1716, where stock Android listens) AND to our configured port;
+    /// aiming at one of them only would leave a peer on the other one
+    /// with no idea who we are.
+    #[tokio::test]
+    async fn test_mdns_resolve_unicasts_to_every_target_port() {
+        let (state, _t) = test_state();
+        let (first, first_port) = capture_socket().await;
+        let (second, second_port) = capture_socket().await;
+
+        on_mdns_device_resolved_with_udp_ports(
+            state.clone(),
+            mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
+            vec![first_port, second_port],
+        );
+
+        let first_received = recv_identity(&first, std::time::Duration::from_secs(2))
+            .await
+            .expect("the first target port must receive our identity");
+        let second_received = recv_identity(&second, std::time::Duration::from_secs(2))
+            .await
+            .expect("the second target port must receive our identity too");
+        assert_eq!(first_received.device_id, OUR_ID);
+        assert_eq!(second_received.device_id, OUR_ID);
+    }
+
+    /// A target port nothing listens on must not swallow the ports after
+    /// it: the datagram to the dead port is simply lost, and the peer may
+    /// well be on the next one.
+    #[tokio::test]
+    async fn test_mdns_resolve_unicasts_to_the_port_after_a_dead_one() {
+        let (state, _t) = test_state();
+        let (live, live_port) = capture_socket().await;
+        // Bind, read the port, drop: nothing listens there any more.
+        let dead = tokio::net::UdpSocket::bind("127.0.0.1:0")
+            .await
+            .expect("bind a socket to learn a free port");
+        let dead_port = dead.local_addr().expect("local_addr").port();
+        drop(dead);
+
+        on_mdns_device_resolved_with_udp_ports(
+            state.clone(),
+            mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
+            vec![dead_port, live_port],
+        );
+
+        let received = recv_identity(&live, std::time::Duration::from_secs(2))
+            .await
+            .expect("the port after a dead one must still receive our identity");
+        assert_eq!(received.device_id, OUR_ID);
     }
 
     /// vk #1101 review: the dial this leg replaced went through
@@ -842,19 +978,19 @@ mod tests {
         let (state, _t) = test_state();
         let (capture, udp_port) = capture_socket().await;
 
-        on_mdns_device_resolved_with_udp_port(
+        on_mdns_device_resolved_with_udp_ports(
             state.clone(),
             mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
-            udp_port,
+            vec![udp_port],
         );
         recv_identity(&capture, std::time::Duration::from_secs(2))
             .await
             .expect("the first resolve for an address is answered");
 
-        on_mdns_device_resolved_with_udp_port(
+        on_mdns_device_resolved_with_udp_ports(
             state.clone(),
             mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
-            udp_port,
+            vec![udp_port],
         );
         assert!(
             recv_identity(&capture, std::time::Duration::from_millis(500))
@@ -876,19 +1012,19 @@ mod tests {
             .expect("bind a second loopback capture");
         let second_port = second.local_addr().expect("local_addr").port();
 
-        on_mdns_device_resolved_with_udp_port(
+        on_mdns_device_resolved_with_udp_ports(
             state.clone(),
             mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
-            first_port,
+            vec![first_port],
         );
         recv_identity(&first, std::time::Duration::from_secs(2))
             .await
             .expect("the first address is answered");
 
-        on_mdns_device_resolved_with_udp_port(
+        on_mdns_device_resolved_with_udp_ports(
             state.clone(),
             mdns_peer(std::net::Ipv4Addr::new(127, 0, 0, 2).into(), 1716),
-            second_port,
+            vec![second_port],
         );
         assert!(
             recv_identity(&second, std::time::Duration::from_secs(2))

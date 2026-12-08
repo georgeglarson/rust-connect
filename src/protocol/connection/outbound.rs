@@ -98,29 +98,33 @@ impl ConnectionManager {
         addr: SocketAddr,
         expected_identity: Option<&Identity>,
     ) -> Result<(DeviceId, Identity, u64)> {
-        self.connect_to_device_with_fallback_port(
+        self.connect_to_device_with_fallback_ports(
             our_identity,
             addr,
             expected_identity,
-            crate::protocol::types::fallback_udp_port(),
+            &crate::protocol::types::peer_udp_ports(self.discovery_udp_port()),
         )
         .await
     }
 
     /// `connect_to_device`'s real implementation, parameterized by the UDP
-    /// port the reverse-connection fallback (gap 5) targets. The public
-    /// wrapper above passes `fallback_udp_port()`: `DEFAULT_UDP_PORT` in
-    /// production, `TEST_UDP_PORT` in test builds — a failing dial inside
-    /// `cargo test` used to unicast the fixture identity to `<peer>:1716`,
-    /// and on the daemon host that peer IP is 127.0.0.1, i.e. the live
-    /// daemon (2026-09-06 audit A2). The parameter itself exists so tests
-    /// can point the fallback at a private capture socket.
-    async fn connect_to_device_with_fallback_port(
+    /// ports the reverse-connection fallback (gap 5) targets. The public
+    /// wrapper above passes
+    /// `types::peer_udp_ports(self.discovery_udp_port())` — 1716 always
+    /// (stock Android listens there and cannot be told otherwise) and our
+    /// CONFIGURED discovery port as well when it differs, 1716 first. With
+    /// default settings that is `DEFAULT_UDP_PORT` in production and
+    /// `TEST_UDP_PORT` in test builds — a failing dial inside `cargo test`
+    /// used to unicast the fixture identity to `<peer>:1716`, and on the
+    /// daemon host that peer IP is 127.0.0.1, i.e. the live daemon
+    /// (2026-09-06 audit A2). The parameter itself exists so tests can
+    /// point the fallback at a private capture socket.
+    async fn connect_to_device_with_fallback_ports(
         &self,
         our_identity: &Identity,
         addr: SocketAddr,
         expected_identity: Option<&Identity>,
-        fallback_udp_port: u16,
+        fallback_ports: &[u16],
     ) -> Result<(DeviceId, Identity, u64)> {
         {
             let remote_ip = addr.ip().to_string();
@@ -152,14 +156,14 @@ impl ConnectionManager {
         {
             Ok(Ok(stream)) => stream,
             Ok(Err(e)) => {
-                send_reverse_connection_fallback(our_identity, addr.ip(), fallback_udp_port).await;
+                send_reverse_connection_fallback(our_identity, addr.ip(), fallback_ports).await;
                 return Err(Error::ConnectionError(format!(
                     "Failed to connect to {}: {}",
                     addr, e
                 )));
             }
             Err(_) => {
-                send_reverse_connection_fallback(our_identity, addr.ip(), fallback_udp_port).await;
+                send_reverse_connection_fallback(our_identity, addr.ip(), fallback_ports).await;
                 return Err(Error::ConnectionTimeout(format!(
                     "TCP connect to {} timed out",
                     addr
@@ -178,14 +182,14 @@ impl ConnectionManager {
         let identity_bytes = PacketSerializer::serialize(&identity_packet)?;
         let mut tcp_stream = tcp_stream;
         if let Err(e) = tcp_stream.write_all(&identity_bytes).await {
-            send_reverse_connection_fallback(our_identity, addr.ip(), fallback_udp_port).await;
+            send_reverse_connection_fallback(our_identity, addr.ip(), fallback_ports).await;
             return Err(Error::ConnectionError(format!(
                 "Failed to send plaintext identity: {}",
                 e
             )));
         }
         if let Err(e) = tcp_stream.flush().await {
-            send_reverse_connection_fallback(our_identity, addr.ip(), fallback_udp_port).await;
+            send_reverse_connection_fallback(our_identity, addr.ip(), fallback_ports).await;
             return Err(Error::ConnectionError(format!(
                 "Failed to flush plaintext identity: {}",
                 e
@@ -389,56 +393,66 @@ impl ConnectionManager {
 /// Reverse-connection fallback (parity-checklist.md gap 5; kde
 /// `lanlinkprovider.cpp` `connectError()` :343-354 and the
 /// `tcpSocketConnected()` write-failure leg :395-399): send OUR identity
-/// back to `peer_ip` as a UDP unicast on `udp_port`, the same
-/// `to_packet()`-less UDP shape the broadcaster uses (tcpPort present —
-/// Android silently drops an identity outside 1716-1764, live-proven
-/// 2026-07-29). Fires at most once per failed dial — no retry loop; the
-/// caller's own connection rate limit covers repeat attempts to the same
-/// address. Best-effort: every failure here is logged and swallowed, never
-/// masking the ORIGINAL dial failure the caller is already returning.
+/// back to `peer_ip` as a UDP unicast on every port in `udp_ports`, the
+/// same `to_packet()`-less UDP shape the broadcaster uses (tcpPort
+/// present — Android silently drops an identity outside 1716-1764,
+/// live-proven 2026-07-29). 1716 is always among them: stock Android
+/// listens on UDP 1716 and cannot be configured otherwise, and the
+/// handshake needs only one side's identity to land. Fires at most once
+/// per failed dial — one pass over the list, no retry loop; the caller's
+/// own connection rate limit covers repeat attempts to the same address.
+/// Best-effort: every failure here is logged and swallowed, never
+/// masking the ORIGINAL dial failure the caller is already returning, and
+/// a failure on one port never skips the ports after it.
 async fn send_reverse_connection_fallback(
     our_identity: &Identity,
     peer_ip: std::net::IpAddr,
-    udp_port: u16,
+    udp_ports: &[u16],
 ) {
     use crate::protocol::udp_unicast::{unicast_identity, UnicastError};
 
-    match unicast_identity(our_identity, peer_ip, udp_port).await {
-        Ok(target) => {
-            info!(
-                target = %target,
-                event = "reverse_fallback_sent",
-                "Sent reverse-connection identity fallback after a failed outbound dial"
-            );
-        }
-        Err(UnicastError::Build(e)) => {
-            warn!(
-                error = %e,
-                event = "reverse_fallback_build_failed",
-                "Failed to build the reverse-connection fallback identity"
-            );
-        }
-        Err(UnicastError::Serialize(e)) => {
-            warn!(
-                error = %e,
-                event = "reverse_fallback_serialize_failed",
-                "Failed to serialize the reverse-connection fallback identity"
-            );
-        }
-        Err(UnicastError::Bind(e)) => {
-            warn!(
-                error = %e,
-                event = "reverse_fallback_bind_failed",
-                "Failed to bind a UDP socket for the reverse-connection fallback"
-            );
-        }
-        Err(UnicastError::Send(e)) => {
-            warn!(
-                error = %e,
-                target = %SocketAddr::new(peer_ip, udp_port),
-                event = "reverse_fallback_send_failed",
-                "Failed to send the reverse-connection fallback identity"
-            );
+    // Every target port is tried, in order: the peer never advertises
+    // its discovery port, so the default (1716, where stock Android
+    // listens) and our configured port are both worth a datagram. A
+    // failure on one port does not skip the ports after it.
+    for &udp_port in udp_ports {
+        match unicast_identity(our_identity, peer_ip, udp_port).await {
+            Ok(target) => {
+                info!(
+                    target = %target,
+                    event = "reverse_fallback_sent",
+                    "Sent reverse-connection identity fallback after a failed outbound dial"
+                );
+            }
+            Err(UnicastError::Build(e)) => {
+                warn!(
+                    error = %e,
+                    event = "reverse_fallback_build_failed",
+                    "Failed to build the reverse-connection fallback identity"
+                );
+            }
+            Err(UnicastError::Serialize(e)) => {
+                warn!(
+                    error = %e,
+                    event = "reverse_fallback_serialize_failed",
+                    "Failed to serialize the reverse-connection fallback identity"
+                );
+            }
+            Err(UnicastError::Bind(e)) => {
+                warn!(
+                    error = %e,
+                    event = "reverse_fallback_bind_failed",
+                    "Failed to bind a UDP socket for the reverse-connection fallback"
+                );
+            }
+            Err(UnicastError::Send(e)) => {
+                warn!(
+                    error = %e,
+                    target = %SocketAddr::new(peer_ip, udp_port),
+                    event = "reverse_fallback_send_failed",
+                    "Failed to send the reverse-connection fallback identity"
+                );
+            }
         }
     }
 }
@@ -462,6 +476,85 @@ mod tests {
         )
     }
 
+    /// A capture socket standing in for a peer's discovery port.
+    async fn capture_socket() -> (tokio::net::UdpSocket, u16) {
+        let socket = tokio::net::UdpSocket::bind("127.0.0.1:0")
+            .await
+            .expect("bind capture socket");
+        let port = socket.local_addr().expect("local_addr").port();
+        (socket, port)
+    }
+
+    /// The identity the peer would receive, or `None` if nothing arrives
+    /// within `within`.
+    async fn recv_identity(
+        capture: &tokio::net::UdpSocket,
+        within: std::time::Duration,
+    ) -> Option<Identity> {
+        let mut buf = vec![0u8; 65536];
+        let (len, _) = tokio::time::timeout(within, capture.recv_from(&mut buf))
+            .await
+            .ok()?
+            .ok()?;
+        let packet = PacketSerializer::deserialize(&buf[..len]).ok()?;
+        Identity::from_packet(packet).ok()
+    }
+
+    /// EVERY target port must receive the fallback identity: the peer
+    /// never advertises its discovery port, so the fallback goes to the
+    /// default (1716, where stock Android listens) AND to our configured
+    /// port. Aiming at one of them only leaves a peer on the other one
+    /// unable to dial us back.
+    #[tokio::test]
+    async fn test_reverse_fallback_unicasts_to_every_target_port() {
+        let (first, first_port) = capture_socket().await;
+        let (second, second_port) = capture_socket().await;
+
+        let identity = test_identity();
+        send_reverse_connection_fallback(
+            &identity,
+            Ipv4Addr::LOCALHOST.into(),
+            &[first_port, second_port],
+        )
+        .await;
+
+        let first_received = recv_identity(&first, std::time::Duration::from_secs(2))
+            .await
+            .expect("the first target port must receive the fallback identity");
+        let second_received = recv_identity(&second, std::time::Duration::from_secs(2))
+            .await
+            .expect("the second target port must receive the fallback identity too");
+        assert_eq!(first_received.device_id, identity.device_id);
+        assert_eq!(second_received.device_id, identity.device_id);
+    }
+
+    /// A target port nothing listens on must not swallow the ports after
+    /// it: the datagram to the dead port is simply lost, and the peer may
+    /// well be on the next one.
+    #[tokio::test]
+    async fn test_reverse_fallback_unicasts_to_the_port_after_a_dead_one() {
+        let (live, live_port) = capture_socket().await;
+        // Bind, read the port, drop: nothing listens there any more.
+        let dead = tokio::net::UdpSocket::bind("127.0.0.1:0")
+            .await
+            .expect("bind a socket to learn a free port");
+        let dead_port = dead.local_addr().expect("local_addr").port();
+        drop(dead);
+
+        let identity = test_identity();
+        send_reverse_connection_fallback(
+            &identity,
+            Ipv4Addr::LOCALHOST.into(),
+            &[dead_port, live_port],
+        )
+        .await;
+
+        let received = recv_identity(&live, std::time::Duration::from_secs(2))
+            .await
+            .expect("the port after a dead one must still receive the fallback identity");
+        assert_eq!(received.device_id, identity.device_id);
+    }
+
     /// The identity sent back must be the SAME UDP-broadcast shape the
     /// discovery broadcaster uses (tcpPort present, no `to_tcp_packet()`
     /// stripping) — Android silently drops an identity with no tcpPort in
@@ -474,7 +567,8 @@ mod tests {
         let capture_port = capture.local_addr().expect("local_addr").port();
 
         let identity = test_identity();
-        send_reverse_connection_fallback(&identity, Ipv4Addr::LOCALHOST.into(), capture_port).await;
+        send_reverse_connection_fallback(&identity, Ipv4Addr::LOCALHOST.into(), &[capture_port])
+            .await;
 
         let mut buf = vec![0u8; 65536];
         let (len, _addr) = tokio::time::timeout(
@@ -515,7 +609,8 @@ mod tests {
         let capture_port = capture.local_addr().expect("local_addr").port();
 
         let identity = test_identity();
-        send_reverse_connection_fallback(&identity, Ipv6Addr::LOCALHOST.into(), capture_port).await;
+        send_reverse_connection_fallback(&identity, Ipv6Addr::LOCALHOST.into(), &[capture_port])
+            .await;
 
         let mut buf = vec![0u8; 65536];
         let (len, _addr) = tokio::time::timeout(
@@ -541,7 +636,7 @@ mod tests {
         // there); the send itself either no-ops or errors depending on
         // platform — either way this must not panic.
         let identity = test_identity();
-        send_reverse_connection_fallback(&identity, Ipv4Addr::LOCALHOST.into(), 0).await;
+        send_reverse_connection_fallback(&identity, Ipv4Addr::LOCALHOST.into(), &[0]).await;
     }
 
     /// Gap 5 behavioral test 1: a TCP dial that never connects (nothing
@@ -572,7 +667,7 @@ mod tests {
         let capture_port = capture.local_addr().expect("local_addr").port();
 
         let result = cm
-            .connect_to_device_with_fallback_port(&our_identity, dead_addr, None, capture_port)
+            .connect_to_device_with_fallback_ports(&our_identity, dead_addr, None, &[capture_port])
             .await;
         assert!(
             result.is_err(),
@@ -602,6 +697,55 @@ mod tests {
             second.is_err(),
             "the fallback must fire at most once per failed dial"
         );
+    }
+
+    /// The reverse-connection fallback must reach the peer on the
+    /// CONFIGURED discovery port. The unicast targets 1716 (where stock
+    /// Android listens) AND our configured `udp_port` when it differs —
+    /// the peer never advertises its port, so both are tried. A wrapper
+    /// that aimed at the configured port alone would leave a stock phone
+    /// with no identity at all.
+    #[tokio::test]
+    async fn test_connect_to_device_dial_failure_unicasts_to_the_configured_discovery_port() {
+        let temp_dir = tempfile::TempDir::new().expect("tempdir");
+        let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+        cert_manager.init().expect("init");
+        let cm = ConnectionManager::new(cert_manager).expect("new");
+        cm.set_device_identity("cfg-port-senderaaaaaaaaaaaaaaaaa", "Us");
+        let our_identity = cm.get_identity().expect("identity");
+
+        // Bind then immediately drop: guarantees nothing is listening at
+        // this exact port, so the TCP connect is refused (not merely slow).
+        let hermetic = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let dead_addr = hermetic.local_addr().expect("local_addr");
+        drop(hermetic);
+
+        let capture = tokio::net::UdpSocket::bind("127.0.0.1:0")
+            .await
+            .expect("bind capture");
+        let capture_port = capture.local_addr().expect("local_addr").port();
+        cm.set_discovery_udp_port(capture_port);
+
+        let result = cm.connect_to_device(&our_identity, dead_addr, None).await;
+        assert!(
+            result.is_err(),
+            "a refused dial must still surface as an error"
+        );
+
+        let mut buf = vec![0u8; 65536];
+        let (len, _addr) = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            capture.recv_from(&mut buf),
+        )
+        .await
+        .expect("the fallback datagram must arrive on the CONFIGURED discovery port")
+        .expect("recv_from");
+        let received =
+            Identity::from_packet(PacketSerializer::deserialize(&buf[..len]).expect("deserialize"))
+                .expect("valid identity");
+        assert_eq!(received.device_id, "cfg-port-senderaaaaaaaaaaaaaaaaa");
     }
 
     /// Gap 5 behavioral test 2: the plaintext-identity-write failure leg
@@ -680,7 +824,12 @@ mod tests {
         let unused_fallback_port = 1;
 
         let result = cm
-            .connect_to_device_with_fallback_port(&our_identity, addr, None, unused_fallback_port)
+            .connect_to_device_with_fallback_ports(
+                &our_identity,
+                addr,
+                None,
+                &[unused_fallback_port],
+            )
             .await;
         acceptor.await.expect("acceptor task");
 
@@ -733,7 +882,7 @@ mod tests {
         let capture_port = capture.local_addr().expect("local_addr").port();
 
         let result = cm
-            .connect_to_device_with_fallback_port(&our_identity, addr, None, capture_port)
+            .connect_to_device_with_fallback_ports(&our_identity, addr, None, &[capture_port])
             .await;
         assert!(result.is_ok(), "the dial must succeed: {result:?}");
 

@@ -12,7 +12,7 @@ use crate::device::types::DeviceId;
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::packet::PacketSerializer;
 use crate::protocol::transcript::{self, Direction};
-use crate::protocol::types::{ConnectionInfo, Identity, Packet};
+use crate::protocol::types::{ConnectionInfo, Identity, Packet, DEFAULT_UDP_PORT};
 use crate::utils::errors::{Error, Result};
 
 mod inbound;
@@ -60,6 +60,15 @@ pub struct ConnectionManager {
     /// any caller that never calls `set_tcp_port`, e.g. tests) preserves
     /// the prior DEFAULT_TCP_PORT behavior exactly.
     pub(crate) tcp_port: Arc<std::sync::RwLock<Option<u16>>>,
+    /// The configured discovery port the identity unicast targets. The
+    /// unicast goes to 1716 — where stock Android listens, and where it
+    /// cannot be told otherwise — AND to this port when it differs; this
+    /// value is the configured `settings.udp_port`. Default 1716, set at
+    /// boot by `AppState::new_inner`. Read through
+    /// [`ConnectionManager::discovery_udp_port`]; the target LIST and the
+    /// test-build port remap (`types::peer_udp_ports`) are applied by the
+    /// caller.
+    pub(crate) discovery_udp_port: std::sync::atomic::AtomicU16,
     /// Peer's last-known advertised `incomingCapabilities` (Task 2.3 gap D;
     /// `core/device.cpp:358-363` `Device::sendPacket`). Populated on a
     /// fresh identity exchange (`accept_incoming`, `connect_to_device`)
@@ -234,6 +243,7 @@ impl ConnectionManager {
             outgoing_caps: Arc::new(std::sync::RwLock::new(vec![])),
             generations: Arc::new(RwLock::new(HashMap::new())),
             tcp_port: Arc::new(std::sync::RwLock::new(None)),
+            discovery_udp_port: std::sync::atomic::AtomicU16::new(DEFAULT_UDP_PORT),
             peer_capabilities: Arc::new(RwLock::new(HashMap::new())),
             split_brain_policy: Arc::new(std::sync::RwLock::new(
                 crate::protocol::SplitBrainPolicy::default_for_build(),
@@ -358,6 +368,22 @@ impl ConnectionManager {
     /// `set_device_identity`/`set_capabilities`.
     pub fn set_tcp_port(&self, port: u16) {
         *self.tcp_port.write().unwrap_or_else(|e| e.into_inner()) = Some(port);
+    }
+
+    /// Records the configured UDP port our identity unicast must target,
+    /// alongside the default 1716. Call once at startup with
+    /// `settings.udp_port`.
+    pub fn set_discovery_udp_port(&self, port: u16) {
+        self.discovery_udp_port
+            .store(port, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The configured UDP port our identity unicast targets, as
+    /// configured — the target list and the test-build port remap happen
+    /// at the call site (`types::peer_udp_ports`), not here.
+    pub fn discovery_udp_port(&self) -> u16 {
+        self.discovery_udp_port
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn get_identity(&self) -> Option<Identity> {
