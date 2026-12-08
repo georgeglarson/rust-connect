@@ -57,6 +57,17 @@ fn test_deb_postinst_never_enables_the_unit_for_every_user() {
 /// is lost at every start and the phone's whole notification list pops
 /// again. The directory must exist before the sandbox forms (it is
 /// created owner-only) and be writable inside it.
+///
+/// The command that creates it must run OUTSIDE the sandbox: the
+/// runtime directory is not writable inside it, so a plain
+/// `ExecStartPre=` fails and the unit dies with status=226/NAMESPACE.
+fn unit_creates_the_memory_directory(unit: &str) -> bool {
+    unit.lines().any(|l| {
+        l.trim_start().starts_with("ExecStartPre=+")
+            && l.contains("install -d -m 0700 %t/rust-connect")
+    })
+}
+
 #[test]
 fn test_the_unit_lets_the_daemon_write_the_notification_memory() {
     let unit = read("packaging/rust-connect.service");
@@ -67,10 +78,21 @@ fn test_the_unit_lets_the_daemon_write_the_notification_memory() {
         "ReadWritePaths must include %t/rust-connect"
     );
     assert!(
-        unit.lines().any(|l| {
-            l.trim_start().starts_with("ExecStartPre=")
-                && l.contains("install -d -m 0700 %t/rust-connect")
-        }),
-        "the unit must create the memory directory, owner-only, before the sandbox forms"
+        unit_creates_the_memory_directory(&unit),
+        "the unit must create the memory directory, owner-only, outside the sandbox, before the sandbox forms"
+    );
+}
+
+/// The lint must catch a unit that runs the command inside the sandbox:
+/// the runtime directory is not writable there, so the unit would die
+/// with status=226/NAMESPACE and the memory would be lost at every
+/// start.
+#[test]
+fn test_the_lint_catches_a_unit_that_creates_the_directory_inside_the_sandbox() {
+    let unit = read("packaging/rust-connect.service");
+    let inside_the_sandbox = unit.replace("ExecStartPre=+", "ExecStartPre=");
+    assert!(
+        !unit_creates_the_memory_directory(&inside_the_sandbox),
+        "the lint must catch a unit that creates the memory directory inside the sandbox"
     );
 }
