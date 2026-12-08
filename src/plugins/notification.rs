@@ -309,7 +309,11 @@ impl NotificationPlugin {
 
     /// Persist the shown-notification memory. Called at shutdown, so the
     /// next start does not pop what we already popped.
-    pub async fn save_shown_memory(&self) {
+    ///
+    /// The write is synchronous on purpose: the memory file lives in the
+    /// runtime directory, a tmpfs, so the write and its fsync touch no
+    /// disk and cost nothing but a syscall or two.
+    pub fn save_shown_memory(&self) {
         if let Err(e) = self.shown.save() {
             warn!(
                 error = %e,
@@ -2399,6 +2403,31 @@ mod shown_memory_persistence_tests {
             plugin.dedupe_track(DEV, "max", sig("max")),
             DesktopAction::Suppress,
             "the clamped entry must still suppress"
+        );
+    }
+
+    /// A graceful restart while the device is still connected: the daemon
+    /// saves the memory at shutdown, with no disconnect, and the next
+    /// start suppresses the re-send.
+    #[tokio::test]
+    async fn test_a_graceful_restart_while_connected_keeps_the_memory() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post
+        );
+        plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
+        // The daemon shuts down here: no disconnect, just the save.
+        plugin_a.save_shown_memory();
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "a graceful restart must not pop what was already on screen"
         );
     }
 

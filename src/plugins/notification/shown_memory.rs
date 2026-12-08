@@ -457,10 +457,9 @@ impl ShownMemory {
                     (entry.device_id, entry.id),
                     ShadowEntry {
                         signature: entry.signature,
-                        // The popup id is deliberately not saved: it means
-                        // nothing after a restart, and it is the one thing
-                        // in the memory that could touch the user's
-                        // notification server.
+                        // The popup id is deliberately not saved: the file
+                        // must never be able to close an arbitrary popup
+                        // on the user's notification server.
                         replaces_id: 0,
                         restored: true,
                         expires: now + Duration::from_secs(remaining),
@@ -474,6 +473,10 @@ impl ShownMemory {
     ///
     /// Only what was on screen is worth remembering: an entry whose post
     /// never landed must be posted again after a restart, not suppressed.
+    ///
+    /// The file lives in `$XDG_RUNTIME_DIR`, a tmpfs, so the write and
+    /// the fsync touch no disk and the call does not stall the runtime
+    /// the way disk I/O would.
     pub(super) fn save(&self) -> std::io::Result<()> {
         let Some(path) = self.path() else {
             return Ok(());
@@ -492,8 +495,9 @@ impl ShownMemory {
             let live = self.live.read().unwrap_or_else(|e| e.into_inner());
             for ((device_id, id), entry) in live.iter() {
                 if entry.replaces_id == 0 && !entry.restored {
-                    // Never shown, or restored-and-never-re-shown: there
-                    // is nothing to remember.
+                    // Never shown and not restored: nothing to remember.
+                    // A restored entry is kept, so it survives a second
+                    // restart.
                     continue;
                 }
                 if id.len() > MAX_SAVED_ID_LEN {
