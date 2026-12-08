@@ -28,14 +28,15 @@ ignore = [
     "RUSTSEC-2026-0429",
     "RUSTSEC-2026-0545",
     "RUSTSEC-2026-0548",
-    # zvariant, zvariant_derive, zbus_names 5.x unmaintained (2026-12-08):
-    # not vulnerable, no patched 5.x release. Cleared by the zbus 6 move:
-    # OpenProject #176.
+    # zvariant / zvariant_derive 5.x and zbus_names 4.x unmaintained
+    # (2026-12-08): not vulnerable, no patched release. zbus 6 no longer
+    # depends on them, so the zbus 6 move clears all three: OpenProject #176.
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
-    # chrono unmaintained (2026-12-08): not vulnerable, no patched release.
-    # Cleared by replacing chrono: OpenProject #178.
+    # chrono unmaintained (2026-12-08): a direct runtime dependency, not
+    # vulnerable, no patched release. Keep this only while OpenProject #178
+    # (replace chrono) is open.
     "RUSTSEC-2026-0543",
 ]
 
