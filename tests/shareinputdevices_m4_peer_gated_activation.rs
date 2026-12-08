@@ -59,6 +59,12 @@ use rust_connect::protocol::ConnectionManager;
 
 use zbus::zvariant::OwnedValue;
 
+/// The strict barrier-`position` decoder the four portal fakes share.
+#[path = "common/portal_position.rs"]
+mod portal_position;
+
+use portal_position::{barriers_failed_by_position_shape, decode_spec_position};
+
 // ============ Private-bus plumbing (mirrors shareinputdevices_m4_wiring) ============
 
 const PORTAL_NAME: &str = "org.freedesktop.portal.Desktop";
@@ -118,7 +124,11 @@ enum Call {
     },
     SetPointerBarriers {
         barrier_id: Option<u32>,
-        position: Option<Vec<i32>>,
+        /// The barrier `position` decoded STRICTLY as the spec's
+        /// `(i32, i32, i32, i32)` struct — `None` when the value
+        /// arrived as anything else (notably the `ai` array upstream
+        /// kdeconnect-kde sends, inputcapturesession.cpp:230).
+        position: Option<(i32, i32, i32, i32)>,
         zone_set: u32,
     },
     Enable {
@@ -257,6 +267,14 @@ impl FakePortal {
         ))
     }
 
+    /// `SetPointerBarriers(session_handle, options, barriers, zone_set)`
+    ///
+    /// The fake decodes each barrier's `position` STRICTLY as the
+    /// `(i32, i32, i32, i32)` struct the portal spec declares, and
+    /// reports the id of every barrier whose `position` is not that
+    /// struct in the Response's `failed_barriers` — exactly what
+    /// mutter does with `g_variant_get(position, "(iiii)", ...)`
+    /// (meta-input-capture-session.c:890).
     #[zbus(name = "SetPointerBarriers")]
     async fn set_pointer_barriers(
         &self,
@@ -271,22 +289,11 @@ impl FakePortal {
                 let id = entry
                     .get("barrier_id")
                     .and_then(|v| u32::try_from(v.clone()).ok());
-                let pos = entry.get("position").and_then(|v| match &**v {
-                    zbus::zvariant::Value::Array(arr) => {
-                        let mut nums = Vec::new();
-                        for item in arr.iter() {
-                            match item {
-                                zbus::zvariant::Value::I32(n) => nums.push(*n),
-                                _ => return None,
-                            }
-                        }
-                        (nums.len() == 4).then_some(nums)
-                    }
-                    _ => None,
-                });
+                let pos = entry.get("position").and_then(decode_spec_position);
                 (id, pos)
             })
             .unwrap_or((None, None));
+        let failed_barriers = barriers_failed_by_position_shape(&barriers);
         let (request_path, conn_for_signal) = {
             let mut guard = self.state.lock().unwrap();
             guard.calls.push(Call::SetPointerBarriers {
@@ -303,7 +310,7 @@ impl FakePortal {
         results.insert(
             "failed_barriers".to_string(),
             OwnedValue::try_from(zbus::zvariant::Value::Array(zbus::zvariant::Array::from(
-                Vec::<u32>::new(),
+                failed_barriers,
             )))
             .expect("failed_barriers OwnedValue"),
         );

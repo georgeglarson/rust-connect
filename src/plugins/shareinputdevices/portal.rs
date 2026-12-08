@@ -45,11 +45,11 @@
 //!      with results.zones = `a(uuii)`, results.zone_set = `u`.
 //!   4. Compute the one barrier (pure: `barrier::plan_barrier`),
 //!      then SetPointerBarriers(session_handle, {handle_token},
-//!      [{barrier_id:1, position:[x1,y1,x2,y2] as `ai`}], zone_set) →
+//!      [{barrier_id:1, position:(x1,y1,x2,y2) as `(iiii)`}], zone_set) →
 //!      request → Response with results.failed_barriers = `au`. Empty
-//!      ⇒ success; non-empty ⇒ portal refused; the cpp logs and
-//!      continues (inputcapturesession.cpp:248-250) — same policy
-//!      here: log loudly, do not Enable.
+//!      ⇒ success; non-empty ⇒ portal refused; upstream logs and still
+//!      enables (inputcapturesession.cpp:248-251); this code
+//!      deliberately does not: log loudly, return an error, no Enable.
 //!   5. Enable(session_handle, {}). Now capture is armed.
 //!
 //! **Signals** we listen on the InputCapture interface (one stream,
@@ -62,12 +62,18 @@
 //!   knows the configured edge so the caller composes the final
 //!   `ShareInputDevicesRequest` body.
 //! - `Deactivated(o, a{sv})` → log; no wire side-effect on M2.
-//! - `Disabled(o, a{sv})` → same.
-//! - `ZonesChanged(o, a{sv})` → re-GetZones + re-SetPointerBarriers
-//!   (inputcapturesession.cpp:321-329). The portal says zones may be
-//!   invalidated by a monitor change; the cpp's only filter is
-//!   `options.zone_set >= m_currentZoneSet` (we follow the same:
-//!   discard if stale).
+//! - `Disabled(o, a{sv})` → deactivate the plugin's session through
+//!   the `on_disabled` callback, or set the pending-disabled latch
+//!   when no callback is installed yet.
+//! - `ZonesChanged(o, a{sv})` → Disable + re-GetZones +
+//!   re-SetPointerBarriers + Enable. Upstream re-gets zones on
+//!   ZonesChanged (inputcapturesession.cpp:321-329) and enables after
+//!   every barrier set; the Disable is ours, for mutter (see
+//!   `rearm_barriers`).
+//!   The portal says zones may be invalidated by a monitor change;
+//!   the cpp's only filter is `options.zone_set >= m_currentZoneSet`
+//!   (we follow the same: discard if stale). portal-gnome sends no
+//!   `zone_set`, so on GNOME the stale filter never applies.
 //!
 //! **Release path** (inputcapturesession.cpp:275-279): the M1
 //! release callback invokes `PortalSession::release(deltax, deltay)`
@@ -270,9 +276,9 @@ impl Options {
     /// Built from the Rust tuple, NOT via `StructureBuilder`: that
     /// route wraps each field in a variant and puts `(vv)` on the
     /// wire, which a real portal rejects when it decodes the field
-    /// as a `(dd)`. Identical trap to the barrier `position` field,
-    /// which went out as `(vvvv)` instead of `ai` — see
-    /// `barrier_position`.
+    /// as a `(dd)`. The barrier `position` field hit the same class
+    /// of trap with the wrong aggregate shape — it now goes out as
+    /// the spec's `(iiii)` struct; see `barrier_position`.
     pub fn insert_doubles(mut self, key: &str, x: f64, y: f64) -> Self {
         self.pairs.push((key.to_string(), Value::from((x, y))));
         self
@@ -381,16 +387,21 @@ fn decode_zones(results: &HashMap<String, OwnedValue>) -> Result<Zones> {
     Ok(Zones { zone_set, zones })
 }
 
-/// The `position` vardict value of a barrier entry: an `ai` array of
-/// `[x1, y1, x2, y2]`. Upstream sends `QVariant::fromValue(QList<int>
-/// {x1, y1, x2, y2})` (inputcapturesession.cpp:230), and Qt marshals
-/// QList<int> as a D-Bus ARRAY, not a struct — the StructureBuilder
-/// route is wrong here: it wraps each field in a variant, putting
-/// `(vvvv)` on the wire instead of `ai`.
+/// The `position` vardict value of a barrier entry: the `(iiii)`
+/// struct `[x1, y1, x2, y2]`.
+///
+/// The spec and the impl spec both declare `position (iiii)` — a
+/// struct, not an array. Mutter decodes it with
+/// `g_variant_get(position, "(iiii)", ...)`
+/// (meta-input-capture-session.c:890) and rejects an `ai`. Upstream
+/// kdeconnect-kde sends `ai` (inputcapturesession.cpp:230) and works
+/// on KDE only because Qt's demarshaller does not check aggregate type
+/// (qdbusdemarshaller.cpp:340-353).
+///
+/// Audit: `docs/audits/shareinputdevices-producer-audit-2026-09-20.md`,
+/// FINDING 1.
 fn barrier_position(rect: &barrier::Barrier) -> Value<'static> {
-    Value::Array(zbus::zvariant::Array::from(vec![
-        rect.x1, rect.y1, rect.x2, rect.y2,
-    ]))
+    Value::from((rect.x1, rect.y1, rect.x2, rect.y2))
 }
 
 /// The portal's failure code for a non-zero Response is a u32:
@@ -405,6 +416,45 @@ fn require_success(code: u32, where_: &str) -> Result<()> {
             "{where_} Response non-zero: {code} (1=user-cancelled, 2=other)"
         )))
     }
+}
+
+/// Decode the `failed_barriers` key of a SetPointerBarriers Response
+/// and refuse the call when the portal rejected a barrier.
+///
+/// A value that is not the spec's `au` is an ERROR, not an empty
+/// list — the pre-fix decode (`unwrap_or_default`) turned a malformed
+/// answer into "no barrier failed" and the caller carried on to
+/// Enable while the portal had refused the barrier.
+///
+/// An absent key is read as "none failed", as before this change.
+/// GNOME (inputcapture.c:1043-1090) and KDE always send the key, so
+/// this only matters for a portal that leaves it out.
+///
+/// `where_` names the call the answer belongs to ("SetPointerBarriers"
+/// or "SetPointerBarriers(rearm)") and goes into every message.
+fn check_failed_barriers(results: &HashMap<String, OwnedValue>, where_: &str) -> Result<()> {
+    let failed_v = results
+        .get("failed_barriers")
+        .map(|v| v.try_clone())
+        .transpose()
+        .map_err(|e| internal(format!("{where_} failed_barriers try_clone: {e}")))?;
+    let failed: Vec<u32> = match failed_v {
+        Some(v) => Vec::<u32>::try_from(v)
+            .map_err(|e| internal(format!("{where_} failed_barriers decode: {e}")))?,
+        None => Vec::new(),
+    };
+    if !failed.is_empty() {
+        warn!(
+            failed_barriers = ?failed,
+            context = where_,
+            event = "shareinputdevices_barriers_failed",
+            "Portal refused one or more barriers"
+        );
+        return Err(internal(format!(
+            "{where_} reported failed_barriers={failed:?}"
+        )));
+    }
+    Ok(())
 }
 
 /// Generate a unique-per-call token. The portal uses this as the
@@ -715,26 +765,7 @@ impl PortalSession {
         .await
         .map_err(|e| internal(format!("SetPointerBarriers Response: {e}")))?;
         require_success(code, "SetPointerBarriers")?;
-        let failed_v = results
-            .get("failed_barriers")
-            .map(|v| v.try_clone())
-            .transpose()
-            .map_err(|e| internal(format!("SetPointerBarriers failed_barriers try_clone: {e}")))?;
-        let failed: Vec<u32> = match failed_v {
-            Some(v) => Vec::<u32>::try_from(v)
-                .map_err(|e| internal(format!("SetPointerBarriers failed_barriers decode: {e}")))?,
-            None => Vec::new(),
-        };
-        if !failed.is_empty() {
-            warn!(
-                failed_barriers = ?failed,
-                event = "shareinputdevices_barriers_failed",
-                "Portal refused one or more barriers"
-            );
-            return Err(internal(format!(
-                "SetPointerBarriers reported failed_barriers={failed:?}"
-            )));
-        }
+        check_failed_barriers(&results, "SetPointerBarriers")?;
 
         // 6. Subscribe to the session signals BEFORE Enable (panel
         // 66ae8992): the portal can emit Activated/Disabled/
@@ -1137,9 +1168,10 @@ async fn session_signal_stream(conn: &Connection) -> Result<MessageStream> {
 /// Spawn the signal-handling task. It runs until the
 /// shutdown_rx fires OR the connection drops. Each signal is
 /// dispatched in order: Activated → tx (consumer) + drain EI gate
-/// if the receiver slot is populated; Deactivated/Disabled →
-/// logged; ZonesChanged → re-GetZones + re-SetPointerBarriers
-/// (filtered by zone_set id monotonicity — inputcapturesession.cpp:326).
+/// if the receiver slot is populated; Deactivated → logged; Disabled
+/// → deactivate (on_disabled or the pending latch); ZonesChanged →
+/// Disable + re-GetZones + re-SetPointerBarriers + Enable (filtered
+/// by zone_set id monotonicity — inputcapturesession.cpp:326).
 /// The `stream` is created by the CALLER (before Enable) so the
 /// AddMatch ordering against Enable is real.
 ///
@@ -1410,9 +1442,14 @@ fn spawn_signal_handler(
                                 &current_zone_set,
                                 &barrier_origin,
                             ).await {
+                                // A failed rearm leaves the session
+                                // suspended until the next
+                                // ZonesChanged — a known gap, see
+                                // docs/audits/2026-12-08-shareinputdevices-gnome-findings.md
+                                // § "Item 1 taken out".
                                 warn!(error = %e,
                                       event = "shareinputdevices_zones_changed_rearm_failed",
-                                      "Re-GetZones + re-SetPointerBarriers failed");
+                                      "Re-GetZones + re-SetPointerBarriers + Enable failed");
                             }
                         }
                         _ => {}
@@ -1477,6 +1514,11 @@ fn handle_activated(
 /// org.freedesktop.portal.Request — awaiting them on the signal
 /// stream could only ever time out (and drained real session signals
 /// while doing so). Same path-less rule shape as PortalSession::start.
+///
+/// A failed rearm leaves the session suspended until the next
+/// ZonesChanged — a known gap, see
+/// docs/audits/2026-12-08-shareinputdevices-gnome-findings.md
+/// § "Item 1 taken out".
 async fn rearm_barriers(
     conn: &Connection,
     session_handle: &OwnedObjectPath,
@@ -1494,6 +1536,38 @@ async fn rearm_barriers(
     let mut response_stream = MessageStream::for_match_rule(rule, conn, Some(16))
         .await
         .map_err(|e| internal(format!("rearm response stream: {e}")))?;
+    // Disable the session before re-arming it. Two monitor changes can
+    // land before the first rearm finishes: mutter disables the
+    // session on every monitor change and THEN emits ZonesChanged
+    // (`on_monitors_changed`, meta-input-capture-session.c:1163-1175),
+    // while portal-gnome only emits the signal
+    // (`on_session_zones_changed`, inputcapture.c:192-204) — so the
+    // second rearm can find the session ENABLED, and mutter refuses
+    // AddBarrier unless the session is INIT (`handle_add_barrier`,
+    // meta-input-capture-session.c:882-886), reporting the refused id
+    // in `failed_barriers` (inputcapture.c:1043-1090). The rearm then
+    // fails before its Enable and capture stays dead until the next
+    // monitor change. Disabling first puts the session back in the
+    // state mutter expects.
+    //
+    // The call cannot reach our `Disabled` arm, on any backend: the
+    // xdg-desktop-portal frontend marks the session disabled when our
+    // Disable arrives, before it passes the call on, and drops every
+    // Disabled the backend sends while the session is marked so
+    // (xdg-desktop-portal 1.20.3 input-capture.c, `handle_disable`
+    // 776-790 and `on_disabled_cb` 1022-1050). KWin does answer a
+    // disable with `disabled()`, which portal-kde forwards; the
+    // frontend drops it. The frontend also answers Disable as success
+    // whatever the backend does, so the error branch below sees only
+    // transport failures and sessions the frontend rejects.
+    let disable_body = (session_handle.clone(), Options::new().into_body());
+    if let Err(e) = call_input_capture::<_, ()>(conn, "Disable", &disable_body).await {
+        debug!(
+            error = %e,
+            event = "shareinputdevices_rearm_disable",
+            "Disable before rearm failed; continuing with the rearm"
+        );
+    }
     let zones_token = unique_token();
     let get_opts = Options::new().insert_str("handle_token", &zones_token);
     let get_body = (session_handle.clone(), get_opts.into_body());
@@ -1529,17 +1603,19 @@ async fn rearm_barriers(
     )
     .await?;
     require_success(code, "SetPointerBarriers(rearm)")?;
-    let failed: Vec<u32> = results
-        .get("failed_barriers")
-        .map(|v| Vec::<u32>::try_from(v.clone()).unwrap_or_default())
-        .unwrap_or_default();
-    if !failed.is_empty() {
-        return Err(internal(format!(
-            "SetPointerBarriers(rearm) failed: {failed:?}"
-        )));
-    }
+    check_failed_barriers(&results, "SetPointerBarriers(rearm)")?;
     *current_zone_set.lock().unwrap_or_else(|e| e.into_inner()) = zones.zone_set;
     *barrier_origin.lock().unwrap_or_else(|e| e.into_inner()) = (barrier_rect.x1, barrier_rect.y1);
+    // The spec says setting pointer barriers immediately suspends the
+    // session and the application must call Enable() after this
+    // method; upstream calls enable() in barriersSet for every
+    // SetPointerBarriers (inputcapturesession.cpp:251). Without this
+    // the session stays suspended after any monitor change and
+    // capture never fires again for the session's life.
+    let enable_body = (session_handle.clone(), Options::new().into_body());
+    let _: () = call_input_capture(conn, "Enable", &enable_body)
+        .await
+        .map_err(|e| internal(format!("Enable(rearm) call: {e}")))?;
     info!(
         zone_set = zones.zone_set,
         event = "shareinputdevices_zones_changed_rearmed",

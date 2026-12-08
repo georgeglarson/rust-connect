@@ -88,20 +88,6 @@ pub struct Barrier {
     pub y2: i32,
 }
 
-impl Barrier {
-    /// Build the wire-shape entry the portal's `SetPointerBarriers`
-    /// expects: a single-element dict with keys `barrier_id` (uint)
-    /// and `position` (array of 4 ints — QList<int> on the wire,
-    /// `ai`). Replicated from the cpp at
-    /// `inputcapturesession.cpp:227-231`.
-    pub fn to_wire_entry(&self, barrier_id: u32) -> serde_json::Value {
-        serde_json::json!({
-            "barrier_id": barrier_id,
-            "position": [self.x1, self.y1, self.x2, self.y2],
-        })
-    }
-}
-
 /// Pick the one zone that owns the configured edge and build the
 /// barrier rectangle on its outer boundary.
 ///
@@ -381,25 +367,6 @@ mod tests {
                 x2: 1919,
                 y2: 1000,
             }
-        );
-    }
-
-    #[test]
-    fn barrier_to_wire_entry_carries_barrier_id_and_position_tuple() {
-        // cpp :230: {barrier_id: 1, position: [x1,y1,x2,y2]}.
-        let barrier = Barrier {
-            x1: 0,
-            y1: 0,
-            x2: 0,
-            y2: 1079,
-        };
-        let entry = barrier.to_wire_entry(1);
-        assert_eq!(
-            entry,
-            serde_json::json!({
-                "barrier_id": 1u32,
-                "position": [0, 0, 0, 1079],
-            })
         );
     }
 

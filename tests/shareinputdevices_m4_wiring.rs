@@ -55,6 +55,14 @@ use rust_connect::plugins::shareinputdevices::portal::{ActivatedEvent, PortalSes
 use rust_connect::plugins::shareinputdevices::{Edge, ShareInputDevicesPlugin};
 use rust_connect::plugins::Plugin;
 
+/// The strict barrier-`position` decoder the four portal fakes share.
+#[path = "common/portal_position.rs"]
+mod portal_position;
+
+// This harness's fake records no barrier position, so it needs only
+// the shape check — not `decode_spec_position` itself.
+use portal_position::barriers_failed_by_position_shape;
+
 // ============ Test-private fake portal (mirrors shareinputdevices_portal_lifecycle) ============
 
 const PORTAL_NAME: &str = "org.freedesktop.portal.Desktop";
@@ -219,15 +227,24 @@ impl FakePortal {
         ))
     }
 
+    /// `SetPointerBarriers(session_handle, options, barriers, zone_set)`
+    ///
+    /// The fake decodes each barrier's `position` STRICTLY as the
+    /// `(i32, i32, i32, i32)` struct the portal spec declares, and
+    /// reports the id of every barrier whose `position` is not that
+    /// struct in the Response's `failed_barriers` — exactly what
+    /// mutter does with `g_variant_get(position, "(iiii)", ...)`
+    /// (meta-input-capture-session.c:890).
     #[zbus(name = "SetPointerBarriers")]
     async fn set_pointer_barriers(
         &self,
         _session_handle: zbus::zvariant::OwnedObjectPath,
         _options: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
-        _barriers: Vec<std::collections::HashMap<String, zbus::zvariant::OwnedValue>>,
+        barriers: Vec<std::collections::HashMap<String, zbus::zvariant::OwnedValue>>,
         _zone_set: u32,
     ) -> zbus::fdo::Result<zbus::zvariant::OwnedObjectPath> {
         use std::collections::HashMap;
+        let failed_barriers = barriers_failed_by_position_shape(&barriers);
         let (request_path, conn_for_signal) = {
             let guard = self.state.lock().unwrap();
             let id = guard.request_id.fetch_add(1, Ordering::SeqCst);
@@ -239,7 +256,7 @@ impl FakePortal {
         results.insert(
             "failed_barriers".to_string(),
             zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::Array(
-                zbus::zvariant::Array::from(Vec::<u32>::new()),
+                zbus::zvariant::Array::from(failed_barriers),
             ))
             .expect("failed_barriers OwnedValue"),
         );
