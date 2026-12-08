@@ -225,15 +225,20 @@ TCP port (`src/protocol/mdns_discovery.rs:263-278`), so
 `peer_udp_port(settings.udp_port)` is a GUESS that the peer runs the same
 `udp_port`. If one node is configured and the other is not, the datagram is
 dropped on the floor: `send_to` succeeds, nobody answers, no error is logged,
-and the peer never learns our identity. The symptom is "discovery is broken"
-with no diagnostic and no line in the journal saying which port we aimed at.
-Nothing checks the assumption; a one-line log of the chosen target would cost
-nothing and would make the failure legible.
+and the peer never learns our identity. The symptom is "discovery is broken".
+
+**Correction (review, 2026-12-08):** the journal does name the port. Both legs
+log the target address, port included, at info on a successful send
+(`outbound.rs:410-415` `reverse_fallback_sent`, `service_manager.rs:347-352`
+`mdns_identity_unicast_sent`) and at warn on a send error. What no log can say
+is which port the peer actually listens on, since that is not advertised.
 
 **2. The audit-A2 guard now covers only the exact default, and that is a hole
 this change opens.** `peer_udp_port` remaps 1716 onto 41716 and passes every
-other value through unchanged — including 1717-1764, which are the ports a
-production KDE Connect daemon listens on (`MIN_PORT..=MAX_PORT`). A test that
+other value through unchanged — including 1717-1764. **Correction (review,
+2026-12-08):** 1717-1764 is KDE Connect's TCP range (`MIN_PORT..=MAX_PORT`); its
+UDP discovery listener is on 1716 only, and no test configures a UDP port in
+that range, so the hole below is latent. A test that
 configures `udp_port = 1717` in a test build aims straight at a live daemon's
 port: the exact incident class the 2026-09-06 audit A2 write-up is about. The
 old code had no such hole (it always aimed at `TEST_UDP_PORT`). The same hole

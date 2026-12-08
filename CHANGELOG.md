@@ -13,7 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- TODO-COPY
+- The identity unicast (the mDNS resolve and the reverse-connection fallback
+  after a failed dial) now goes to the configured `udp_port` instead of always
+  the default 1716. A deployment that sets `udp_port` on every node now reaches
+  its peers on that port. Nodes with different `udp_port` settings still cannot
+  see each other.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port
