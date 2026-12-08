@@ -30,6 +30,11 @@ use super::shown_store;
 /// (Longer: nothing is lost — content-changed still Replace, new still
 /// Post, history/SSE re-populate regardless. Shorter: the morning
 /// reconnect would re-dump the whole pile.)
+///
+/// In memory the TTL runs on the monotonic clock, which stops during
+/// suspend; the saved file uses wall-clock time, so a restart after a
+/// long suspend can forget entries the running daemon would still
+/// hold.
 pub(super) const DEDUPE_SHADOW_TTL: Duration = Duration::from_secs(24 * 3600);
 
 /// The most entries per device the shadow (and so the saved file) holds.

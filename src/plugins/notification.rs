@@ -511,9 +511,14 @@ impl NotificationPlugin {
     }
 
     /// Decide the desktop action for an incoming (non-cancel) notification
-    /// and track it. The map records INTENT (replaces_id 0 until a show
-    /// succeeds and fills it in), so a failed or headless show simply keeps
-    /// the last decision — consistent, never a double-post.
+    /// and track it.
+    ///
+    /// An entry's `signature` describes what is ON SCREEN when
+    /// `replaces_id != 0` or `restored` is true. Otherwise it is the
+    /// content last tried, and it suppresses nothing: there is no popup
+    /// on screen to suppress. `track()` never changes an existing
+    /// entry's signature; only `record_shown` does, after a post or a
+    /// replace succeeds.
     ///
     /// On a live-map miss, consult the disconnect-surviving shadow so a
     /// reconnect resync (which Android re-sends as a full list) suppresses
@@ -1001,6 +1006,10 @@ mod tests {
     /// The content signature is written to disk and read back after a
     /// restart, so it must not depend on the compiler: `DefaultHasher`
     /// may change between Rust releases. These values are pinned.
+    ///
+    /// A change to these values must bump `SHOWN_FILE_VERSION`: the
+    /// saved file says what was on screen, and a file written by
+    /// another version means something else.
     #[test]
     fn test_content_signature_is_pinned() {
         assert_eq!(content_signature("", "", ""), 0x0a99c907b6f64763);

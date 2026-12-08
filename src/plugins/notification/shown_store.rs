@@ -37,8 +37,11 @@ pub(super) struct ShownFileEntry {
     pub(super) device_id: String,
     /// The phone's notification id.
     pub(super) id: String,
-    /// Hash of the visible content — enough to tell "same content" from
-    /// "changed content", useless for reconstructing what was said.
+    /// Hash of the visible content.
+    ///
+    /// The file holds no text — but the hash is unkeyed, so anyone who
+    /// can guess an app name, a title and a text can check them against
+    /// it. The file is as private as the folder it lives in: owner-only.
     pub(super) signature: u64,
     /// When we stop remembering it (unix seconds).
     pub(super) expires_unix: u64,
