@@ -419,8 +419,10 @@ impl ShownMemory {
     ///
     /// A file we cannot use is not fatal: the memory starts empty and the
     /// daemon keeps working, with one warning that names the path and the
-    /// reason. A file with an entry that expires impossibly far ahead is
-    /// skipped — its expiry would overflow the monotonic clock.
+    /// reason. An entry that expires impossibly far ahead is clamped to
+    /// the shadow TTL, not skipped — the clock may have stepped back
+    /// between the save and the load, and dropping the memory then would
+    /// pop every notification the phone still holds.
     pub(super) fn load(&self) {
         let Some(path) = self.path() else {
             return;
@@ -440,7 +442,6 @@ impl ShownMemory {
 
         let now_unix = unix_now();
         let now = Instant::now();
-        let mut skipped = 0usize;
         {
             let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
             for entry in file.entries {
@@ -448,13 +449,10 @@ impl ShownMemory {
                     // Already forgotten.
                     continue;
                 }
-                if entry.expires_unix > now_unix + DEDUPE_SHADOW_TTL.as_secs() {
-                    // Not believable: remember it for at most the TTL, so
-                    // the expiry cannot overflow the monotonic clock.
-                    skipped += 1;
-                    continue;
-                }
-                let remaining = entry.expires_unix - now_unix;
+                // Clamp, so a clock stepped back between save and load
+                // keeps the memory and the expiry cannot overflow the
+                // monotonic clock.
+                let remaining = (entry.expires_unix - now_unix).min(DEDUPE_SHADOW_TTL.as_secs());
                 shadow.insert(
                     (entry.device_id, entry.id),
                     ShadowEntry {
@@ -469,13 +467,6 @@ impl ShownMemory {
                     },
                 );
             }
-        }
-        if skipped > 0 {
-            warn!(
-                path = %path.display(),
-                count = skipped,
-                "Skipping saved shown-notification entries that expire impossibly far ahead"
-            );
         }
     }
 

@@ -2281,14 +2281,17 @@ mod shown_memory_persistence_tests {
         }
     }
 
-    /// A file that claims an entry lives until the end of time is not
-    /// believable; its expiry would overflow the monotonic clock. Skip it
-    /// and load the rest.
+    /// A file that claims an entry lives far longer than any entry can
+    /// is not believable — but it is not garbage either: the clock may
+    /// have stepped back between the save and the load. Clamp the entry
+    /// to the shadow TTL instead of dropping it: the memory survives, and
+    /// the expiry cannot overflow the monotonic clock.
     #[tokio::test]
-    async fn test_an_implausible_expiry_is_skipped() {
+    async fn test_an_implausible_expiry_is_clamped_not_skipped() {
         let temp = tempfile::TempDir::new().expect("temp dir");
         let path = temp.path().join("shown.json");
         let now = chrono::Utc::now().timestamp().max(0) as u64;
+        let ttl = shown_memory::DEDUPE_SHADOW_TTL.as_secs();
         shown_store::write_shown_file(
             &path,
             &shown_store::ShownFile {
@@ -2298,7 +2301,7 @@ mod shown_memory_persistence_tests {
                         device_id: DEV.to_string(),
                         id: "far".to_string(),
                         signature: sig("far"),
-                        expires_unix: u64::MAX,
+                        expires_unix: now + ttl + 3600,
                     },
                     shown_store::ShownFileEntry {
                         device_id: DEV.to_string(),
@@ -2313,14 +2316,52 @@ mod shown_memory_persistence_tests {
 
         let plugin = make_plugin().with_shown_memory(Some(path));
         assert_eq!(
+            plugin.dedupe_shadow_size(),
+            2,
+            "both entries must load: a clock that stepped back must not drop the memory"
+        );
+        assert_eq!(
             plugin.dedupe_track(DEV, "far", sig("far")),
-            DesktopAction::Post,
-            "an entry that expires at the end of time must be skipped"
+            DesktopAction::Suppress,
+            "the clamped entry must still suppress"
         );
         assert_eq!(
             plugin.dedupe_track(DEV, "near", sig("near")),
             DesktopAction::Suppress,
             "the valid entry must load"
+        );
+    }
+
+    /// An expiry at the end of time must not overflow the monotonic clock
+    /// when it becomes a remaining duration.
+    #[tokio::test]
+    async fn test_an_expiry_at_the_end_of_time_is_clamped() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        shown_store::write_shown_file(
+            &path,
+            &shown_store::ShownFile {
+                version: shown_store::SHOWN_FILE_VERSION,
+                entries: vec![shown_store::ShownFileEntry {
+                    device_id: DEV.to_string(),
+                    id: "max".to_string(),
+                    signature: sig("max"),
+                    expires_unix: u64::MAX,
+                }],
+            },
+        )
+        .expect("write");
+
+        let plugin = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin.dedupe_shadow_size(),
+            1,
+            "the entry must load, clamped to the shadow TTL"
+        );
+        assert_eq!(
+            plugin.dedupe_track(DEV, "max", sig("max")),
+            DesktopAction::Suppress,
+            "the clamped entry must still suppress"
         );
     }
 
