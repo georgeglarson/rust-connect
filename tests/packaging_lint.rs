@@ -51,3 +51,26 @@ fn test_deb_postinst_never_enables_the_unit_for_every_user() {
         offending
     );
 }
+
+/// The shown-notification memory lives in the runtime directory, and the
+/// unit's sandbox must let the daemon write there — otherwise the memory
+/// is lost at every start and the phone's whole notification list pops
+/// again. The directory must exist before the sandbox forms (it is
+/// created owner-only) and be writable inside it.
+#[test]
+fn test_the_unit_lets_the_daemon_write_the_notification_memory() {
+    let unit = read("packaging/rust-connect.service");
+    assert!(
+        unit.lines().any(|l| {
+            l.trim_start().starts_with("ReadWritePaths=") && l.contains("%t/rust-connect")
+        }),
+        "ReadWritePaths must include %t/rust-connect"
+    );
+    assert!(
+        unit.lines().any(|l| {
+            l.trim_start().starts_with("ExecStartPre=")
+                && l.contains("install -d -m 0700 %t/rust-connect")
+        }),
+        "the unit must create the memory directory, owner-only, before the sandbox forms"
+    );
+}
