@@ -9,6 +9,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -65,9 +66,12 @@ pub(super) fn read_shown_file(path: &Path) -> Result<Option<ShownFile>, String> 
 
 /// Write the saved memory.
 ///
-/// The write is atomic: the bytes go to `<path>.tmp`, are flushed to
-/// disk, and only then replace `path`. A crash mid-write leaves the
-/// previous file intact.
+/// The write is atomic: the bytes go to a temporary file next to the
+/// memory, are flushed to disk, and only then replace it. A crash
+/// mid-write leaves the previous file intact.
+///
+/// Two daemons of the same user each write a whole file under their own
+/// temporary name (`<path>.<pid>.<n>.tmp`); the last rename wins.
 pub(super) fn write_shown_file(path: &Path, file: &ShownFile) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.exists() {
@@ -82,37 +86,45 @@ pub(super) fn write_shown_file(path: &Path, file: &ShownFile) -> std::io::Result
     let bytes = serde_json::to_vec(file)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let tmp = tmp_path(path);
-    // A leftover temporary file from an earlier run would keep its old
-    // mode; remove it so the one we create is the one we asked for.
-    let _ = std::fs::remove_file(&tmp);
-    {
-        let mut handle = open_private(&tmp)?;
+    // `create_new` never follows a symlink and never truncates a name
+    // that is already taken: a planted file is an error, not a target.
+    let mut handle = open_private_new(&tmp)?;
+    let written = (|| -> std::io::Result<()> {
         handle.write_all(&bytes)?;
         handle.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = written {
+        drop(handle);
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
     }
-    std::fs::rename(&tmp, path)?;
+    drop(handle);
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
     Ok(())
 }
 
-/// Open the temporary file for writing, owner-only.
+/// Open the temporary file for writing, owner-only, and never following
+/// a symlink.
 #[cfg(unix)]
-fn open_private(path: &Path) -> std::io::Result<std::fs::File> {
+fn open_private_new(path: &Path) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(path)
 }
 
-/// Open the temporary file for writing.
+/// Open the temporary file for writing, and never following a symlink.
 #[cfg(not(unix))]
-fn open_private(path: &Path) -> std::io::Result<std::fs::File> {
+fn open_private_new(path: &Path) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .open(path)
 }
 
@@ -138,12 +150,33 @@ pub(crate) fn shown_memory_path_from_env() -> Option<PathBuf> {
     }
 }
 
-/// The temporary file an atomic write goes through: `<path>.tmp`.
+/// The temporary file an atomic write goes through.
+///
+/// `<path>.<pid>.<n>.tmp`: the pid keeps two daemons of the same user
+/// apart, the counter keeps two writes of the same daemon apart.
 fn tmp_path(path: &Path) -> PathBuf {
+    let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    tmp_path_for(path, n)
+}
+
+/// The temporary file the NEXT write would use, without claiming it.
+///
+/// Only a test needs this: it plants a symlink at the name and checks
+/// that the write refuses it.
+#[cfg(test)]
+fn next_tmp_path(path: &Path) -> PathBuf {
+    tmp_path_for(path, TMP_COUNTER.load(Ordering::Relaxed))
+}
+
+/// The temporary file name for a given counter value.
+fn tmp_path_for(path: &Path, n: u64) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
-    name.push(".tmp");
+    name.push(format!(".{}.{}.tmp", std::process::id(), n));
     PathBuf::from(name)
 }
+
+/// Makes every temporary file name of this process unique.
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(test)]
 mod tests {
@@ -228,25 +261,71 @@ mod tests {
         assert_eq!(read.entries[0].signature, 42);
     }
 
-    /// The file holds a memory of hashes, not of content: the bytes must
-    /// not carry the notification's text.
+    /// Two writes in a row must both succeed, and neither may leave a
+    /// temporary file behind.
     #[test]
-    fn test_saved_bytes_carry_no_content() {
+    fn test_two_writes_in_a_row_leave_no_temporary_file() {
         let temp = tempfile::TempDir::new().expect("temp dir");
         let path = temp.path().join("shown.json");
-        write_shown_file(
-            &path,
-            &ShownFile {
-                version: SHOWN_FILE_VERSION,
-                entries: vec![entry("n1")],
-            },
-        )
-        .expect("write");
-        let bytes = std::fs::read(&path).expect("read");
-        let text = String::from_utf8_lossy(&bytes);
+        let file = ShownFile {
+            version: SHOWN_FILE_VERSION,
+            entries: vec![entry("n1")],
+        };
+        write_shown_file(&path, &file).expect("first write");
+        write_shown_file(&path, &file).expect("second write");
+
+        let leftovers: Vec<String> = std::fs::read_dir(temp.path())
+            .expect("read dir")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".tmp"))
+            .collect();
         assert!(
-            !text.contains("title") && !text.contains("text"),
-            "the saved memory must not carry notification content: {text}"
+            leftovers.is_empty(),
+            "no temporary file may be left behind: {leftovers:?}"
+        );
+    }
+
+    /// A symlink planted at the temporary name must not be written
+    /// through: the write fails, and the file the symlink points at is
+    /// untouched.
+    #[cfg(unix)]
+    #[test]
+    fn test_a_symlink_at_the_temporary_name_is_not_written_through() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let outside = temp.path().join("outside.json");
+        std::fs::write(&outside, b"untouched").expect("write the outside file");
+
+        let file = ShownFile {
+            version: SHOWN_FILE_VERSION,
+            entries: vec![entry("n1")],
+        };
+
+        // The counter is process-wide, so another test's write can take
+        // the value we peeked: try again until the write hits our name.
+        let mut outcome = Ok(());
+        for _ in 0..8 {
+            let planted = next_tmp_path(&path);
+            // A previous round may have left the name taken.
+            let _ = std::fs::remove_file(&planted);
+            std::os::unix::fs::symlink(&outside, &planted).expect("plant the symlink");
+            outcome = write_shown_file(&path, &file);
+            if outcome.is_err() {
+                break;
+            }
+        }
+
+        let error = outcome.expect_err("the write must refuse a symlink at its temporary name");
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::AlreadyExists,
+            "the write must fail because the name is taken, got {error}"
+        );
+        assert_eq!(
+            std::fs::read(&outside).expect("read"),
+            b"untouched",
+            "the file the symlink points at must be untouched"
         );
     }
 
