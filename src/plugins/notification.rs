@@ -6,11 +6,12 @@
 use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::sync::RwLock;
 
 use notify_rust::Notification;
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
 use crate::protocol::types::Packet;
@@ -129,6 +130,8 @@ pub struct NotificationPlugin {
     max_icons_per_device: usize,
     cert_manager: Option<Arc<crate::protocol::crypto::CertificateManager>>,
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
+    /// Rate limiter for the "desktop notification failed" log line.
+    desktop_failures: DesktopFailureLog,
 }
 
 /// The last desktop post for one (device, notification id).
@@ -178,6 +181,49 @@ fn content_signature(app_name: &str, title: &str, text: &str) -> u64 {
     hasher.finish()
 }
 
+/// Whether an incoming notification should be shown on the desktop.
+///
+/// Issue #91: this used to also require `DISPLAY` or `WAYLAND_DISPLAY`
+/// to be set. That gate silenced every desktop notification on a host
+/// whose environment did not carry the display variables — a systemd
+/// user unit, a Wayland session whose env was not inherited, a
+/// container with a session bus but no display. The post goes to the
+/// SESSION BUS, not to the display env, so the gate told the truth
+/// about nothing: `show_desktop` alone decides, and a suppressed
+/// re-send stays suppressed.
+fn should_show(show_desktop: bool, action: DesktopAction) -> bool {
+    show_desktop && !matches!(action, DesktopAction::Suppress)
+}
+
+/// Rate-limits the "desktop notification failed" log line.
+///
+/// A notification server that is gone must not fill the journal with
+/// one WARN per incoming notification. The first failure warns (the
+/// operator needs to know the desktop path is broken); the following
+/// ones are debug until a post succeeds again, which re-arms the
+/// warning for the next outage.
+struct DesktopFailureLog {
+    /// True once a failure has been reported at WARN since the last
+    /// success.
+    warned: AtomicBool,
+}
+
+impl DesktopFailureLog {
+    /// Record a failure and report the level it must be logged at.
+    fn on_failure(&self) -> tracing::Level {
+        if self.warned.swap(true, Ordering::SeqCst) {
+            tracing::Level::DEBUG
+        } else {
+            tracing::Level::WARN
+        }
+    }
+
+    /// Record a success: the next failure is a fresh outage and warns.
+    fn on_success(&self) {
+        self.warned.store(false, Ordering::SeqCst);
+    }
+}
+
 /// Close a posted desktop notification by server id. notify-rust 4.12 only
 /// exposes close on a consuming handle (xdg/mod.rs:138) and we deliberately
 /// don't keep handles (see the show() site), so call CloseNotification over
@@ -221,6 +267,9 @@ impl NotificationPlugin {
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
             cert_manager: None,
             connection_manager: None,
+            desktop_failures: DesktopFailureLog {
+                warned: AtomicBool::new(false),
+            },
         }
     }
 
@@ -240,6 +289,9 @@ impl NotificationPlugin {
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
             cert_manager: None,
             connection_manager: None,
+            desktop_failures: DesktopFailureLog {
+                warned: AtomicBool::new(false),
+            },
         }
     }
 
@@ -914,10 +966,7 @@ impl Plugin for NotificationPlugin {
                     "Identical re-send suppressed (already posted)"
                 );
             }
-            if self.show_desktop
-                && (std::env::var("DISPLAY").is_ok() || std::env::var("WAYLAND_DISPLAY").is_ok())
-                && !matches!(action, DesktopAction::Suppress)
-            {
+            if should_show(self.show_desktop, action) {
                 let mut builder = Notification::new();
                 builder
                     .appname(app_name)
@@ -947,18 +996,28 @@ impl Plugin for NotificationPlugin {
                 // instead, so the await point actually yields.
                 match builder.show_async().await {
                     Ok(handle) => {
+                        self.desktop_failures.on_success();
                         if !id.is_empty() {
                             self.dedupe_record_shown(device_id, id, handle.id());
                         }
                     }
                     Err(e) => {
-                        debug!(error = %e, "Failed to show desktop notification");
+                        let level = self.desktop_failures.on_failure();
+                        if level == tracing::Level::WARN {
+                            warn!(
+                                error = %e,
+                                event = "desktop_notification_failed",
+                                "Failed to show desktop notification"
+                            );
+                        } else {
+                            debug!(
+                                error = %e,
+                                event = "desktop_notification_failed",
+                                "Failed to show desktop notification"
+                            );
+                        }
                     }
                 }
-            } else if !self.show_desktop
-                || (std::env::var("DISPLAY").is_err() && std::env::var("WAYLAND_DISPLAY").is_err())
-            {
-                debug!("No display server detected, skipping desktop notification");
             }
 
             self.plugin_events.broadcast(PluginEvent::Notification {
@@ -2474,6 +2533,82 @@ mod dedupe_bound_tests {
             plugin.dedupe_size(),
             0,
             "live dedupe must be cleared for the device after disconnect"
+        );
+    }
+}
+
+// =====================================================================
+// Task #171 part D — the desktop post must not be gated on
+// DISPLAY/WAYLAND_DISPLAY, and a failing notification server must not
+// flood the journal.
+// =====================================================================
+
+#[cfg(test)]
+mod task_171_desktop_show_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    /// The DISPLAY/WAYLAND_DISPLAY gate (issue #91) silenced every
+    /// desktop notification on a host whose environment did not carry
+    /// the display variables — a systemd user unit, or a Wayland
+    /// session whose env was not inherited. The post goes to the
+    /// session bus, not to the display env, so the gate told the truth
+    /// about nothing: `show_desktop` alone decides, and a suppressed
+    /// re-send stays suppressed.
+    #[test]
+    fn test_should_show_gates_only_on_the_desktop_flag_and_suppression() {
+        assert!(
+            should_show(true, DesktopAction::Post),
+            "a first-sight notification posts when desktop posting is on"
+        );
+        assert!(
+            should_show(true, DesktopAction::Replace(7)),
+            "a changed re-send replaces when desktop posting is on"
+        );
+        assert!(
+            !should_show(true, DesktopAction::Suppress),
+            "an identical re-send never reaches the desktop"
+        );
+        assert!(
+            !should_show(false, DesktopAction::Post),
+            "desktop posting turned off posts nothing"
+        );
+        assert!(
+            !should_show(false, DesktopAction::Replace(7)),
+            "desktop posting turned off replaces nothing"
+        );
+        assert!(
+            !should_show(false, DesktopAction::Suppress),
+            "desktop posting turned off suppresses trivially"
+        );
+    }
+
+    /// The notification server being down must not fill the journal
+    /// with one WARN per notification. The first failure warns; the
+    /// next ones are debug until a post succeeds again.
+    #[test]
+    fn test_desktop_failure_log_warns_once_then_debugs_until_a_success() {
+        let log = DesktopFailureLog {
+            warned: AtomicBool::new(false),
+        };
+
+        assert_eq!(
+            log.on_failure(),
+            tracing::Level::WARN,
+            "the first failure is the interesting one"
+        );
+        assert_eq!(
+            log.on_failure(),
+            tracing::Level::DEBUG,
+            "a repeat failure is the same story, only louder"
+        );
+
+        log.on_success();
+
+        assert_eq!(
+            log.on_failure(),
+            tracing::Level::WARN,
+            "a success resets the latch, so the next failure warns again"
         );
     }
 }
