@@ -138,11 +138,9 @@ struct FakePortalState {
     /// ("no pointer barriers can be set"); one real zone drives the
     /// sequence through SetPointerBarriers + Enable.
     pub zones: Vec<(u32, u32, i32, i32)>,
-    /// How many times `Enable` was called, per session handle. The
-    /// spec requires an Enable after EVERY SetPointerBarriers — the
-    /// initial one and each ZonesChanged-driven rearm — so the count
-    /// is the oracle for "the session is armed".
-    pub enable_calls: HashMap<String, u32>,
+    /// The zone_set GetZones returns — the portal's CURRENT zone
+    /// set. It moves on when the monitor configuration changes.
+    pub zone_set: u32,
     /// When true, every SetPointerBarriers AFTER THE FIRST answers
     /// response 0 with `failed_barriers = [the barrier's id]` — the
     /// portal refusing the barrier. A GNOME portal refuses the
@@ -280,12 +278,16 @@ impl FakePortal {
             (request_path, conn_for_signal)
         };
 
-        // Reply with the zones configured on the fake's state +
-        // zone_set=0. Empty zones = the production abort path ("no
-        // pointer barriers can be set", spec InputCapture.xml:138-139);
-        // a real zone drives the sequence through SetPointerBarriers
-        // and Enable.
-        let zones = self.state.lock().unwrap().zones.clone();
+        // Reply with the zones configured on the fake's state and the
+        // zone_set it carries — the portal's CURRENT zone set, which
+        // moves on when the monitor configuration changes. Empty
+        // zones = the production abort path ("no pointer barriers can
+        // be set", spec InputCapture.xml:138-139); a real zone drives
+        // the sequence through SetPointerBarriers and Enable.
+        let (zones, zone_set) = {
+            let guard = self.state.lock().unwrap();
+            (guard.zones.clone(), guard.zone_set)
+        };
         let mut results: HashMap<String, OwnedValue> = HashMap::new();
         results.insert(
             "zones".to_string(),
@@ -296,7 +298,8 @@ impl FakePortal {
         );
         results.insert(
             "zone_set".to_string(),
-            OwnedValue::try_from(zbus::zvariant::Value::U32(0)).expect("zone_set OwnedValue"),
+            OwnedValue::try_from(zbus::zvariant::Value::U32(zone_set))
+                .expect("zone_set OwnedValue"),
         );
         emit_response_signal(&conn_for_signal, &request_path, 0, results).await;
 
@@ -421,17 +424,19 @@ impl FakePortal {
     ) -> zbus::fdo::Result<()> {
         let session_handle = session_handle.to_string();
         let mut guard = self.state.lock().unwrap();
-        let count = guard
-            .enable_calls
-            .entry(session_handle.clone())
-            .or_insert(0);
-        *count += 1;
-        let ordinal = *count;
+        // The Enable ordinal, counting from 1: the session's own
+        // Enable is the first, each ZonesChanged-driven rearm's is
+        // the next.
+        let ordinal = 1 + guard
+            .calls
+            .iter()
+            .filter(|c| matches!(c, Call::Enable { .. }))
+            .count();
         let fail_from = guard.fail_enable_from;
         guard.calls.push(Call::Enable { session_handle });
         drop(guard);
         if let Some(from) = fail_from {
-            if ordinal as usize >= from {
+            if ordinal >= from {
                 // The portal refuses to re-enable the session.
                 return Err(zbus::fdo::Error::Failed(
                     "Enable refused by the fake portal".to_string(),
@@ -814,18 +819,7 @@ async fn v1_session_records_call_sequence_in_spec_order() {
     .expect("PortalSession::start must succeed with one real zone");
 
     let calls = state.lock().unwrap().calls.clone();
-    let kinds: Vec<&'static str> = calls
-        .iter()
-        .map(|c| match c {
-            Call::CreateSession { .. } => "CreateSession",
-            Call::ConnectToEIS { .. } => "ConnectToEIS",
-            Call::GetZones { .. } => "GetZones",
-            Call::SetPointerBarriers { .. } => "SetPointerBarriers",
-            Call::Enable { .. } => "Enable",
-            Call::Release { .. } => "Release",
-            Call::SessionClose => "SessionClose",
-        })
-        .collect();
+    let kinds = call_kinds(&calls);
     assert_eq!(
         kinds,
         vec![
@@ -942,18 +936,7 @@ async fn v1_session_aborts_on_empty_zones() {
     );
 
     let calls = state.lock().unwrap().calls.clone();
-    let kinds: Vec<&'static str> = calls
-        .iter()
-        .map(|c| match c {
-            Call::CreateSession { .. } => "CreateSession",
-            Call::ConnectToEIS { .. } => "ConnectToEIS",
-            Call::GetZones { .. } => "GetZones",
-            Call::SetPointerBarriers { .. } => "SetPointerBarriers",
-            Call::Enable { .. } => "Enable",
-            Call::Release { .. } => "Release",
-            Call::SessionClose => "SessionClose",
-        })
-        .collect();
+    let kinds = call_kinds(&calls);
     assert_eq!(
         kinds,
         vec!["CreateSession", "ConnectToEIS", "GetZones"],
@@ -1238,6 +1221,17 @@ async fn zones_changed_rearm_calls_enable_again() {
 
     let (_session, fake_conn, disabled) = start_session_with_disabled_probe(&state).await;
 
+    // The monitor changed: the portal moves its zone_set on and the
+    // zone itself moves. The fake's GetZones must answer with the
+    // CURRENT zone set — a fake that kept answering zone_set=0 and
+    // the old geometry would let a rearm that ignored the portal's
+    // zones pass.
+    {
+        let mut guard = state.lock().unwrap();
+        guard.zone_set = 1;
+        guard.zones = vec![(1280, 1024, 100, 50)];
+    }
+
     emit_zones_changed(
         &fake_conn,
         "/org/freedesktop/portal/desktop/session/zones1",
@@ -1264,20 +1258,52 @@ async fn zones_changed_rearm_calls_enable_again() {
         kinds.len() >= EXPECTED.len() && kinds[..EXPECTED.len()] == EXPECTED
     })
     .await;
-    let kinds = call_kinds(&state.lock().unwrap().calls);
+    let calls = state.lock().unwrap().calls.clone();
+    let kinds = call_kinds(&calls);
     assert!(
         rearmed,
         "the ZonesChanged-driven rearm must end in an Enable — the spec suspends \
          the session on every SetPointerBarriers; ledger = {kinds:?}"
     );
+    assert_eq!(
+        kinds, EXPECTED,
+        "the ledger must be EXACTLY the eight calls of the session plus its rearm — \
+         not a prefix of it"
+    );
 
-    let enable_count = state
-        .lock()
-        .unwrap()
-        .enable_calls
-        .get("/org/freedesktop/portal/desktop/session/zones1")
-        .copied()
-        .unwrap_or(0);
+    // The rearm must carry the portal's CURRENT zone set and the
+    // barrier the NEW geometry gives — the Left edge of a 1280x1024
+    // zone at (100, 50), inclusive bottom 1073.
+    let barrier_sets: Vec<&Call> = calls
+        .iter()
+        .filter(|c| matches!(c, Call::SetPointerBarriers { .. }))
+        .collect();
+    assert_eq!(
+        barrier_sets.len(),
+        2,
+        "the session sets its barrier once and the rearm sets it again"
+    );
+    if let Call::SetPointerBarriers {
+        barrier_id,
+        position,
+        zone_set,
+    } = barrier_sets[1]
+    {
+        assert_eq!(
+            *zone_set, 1,
+            "the rearm must carry the zone_set GetZones returned — the portal's \
+             CURRENT zone set, which moved on with the monitor"
+        );
+        assert_eq!(
+            *position,
+            Some((100, 50, 100, 1073)),
+            "the rearm must carry the barrier the NEW geometry gives — the Left \
+             edge of a 1280x1024 zone at (100, 50), inclusive bottom 1073"
+        );
+        assert_eq!(*barrier_id, Some(1), "barrier_id must be 1");
+    }
+
+    let enable_count = kinds.iter().filter(|k| **k == "Enable").count();
     assert_eq!(
         enable_count, 2,
         "Enable must be called once for the initial barrier set and once after the \
