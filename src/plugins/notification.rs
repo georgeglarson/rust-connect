@@ -116,11 +116,6 @@ pub struct NotificationPlugin {
     /// re-syncs in 5 minutes, 2026-08-03) and the disconnect-surviving
     /// shadow. See `shown_memory`.
     shown: Arc<ShownMemory>,
-    /// Test-only handle on the shadow map, so the TTL test can seed an
-    /// already-expired entry directly. The map itself is owned by
-    /// `shown`; this is a second handle on the same map.
-    #[cfg(test)]
-    dedupe_shadow: Arc<RwLock<HashMap<(String, String), ShadowEntry>>>,
     icon_root: PathBuf,
     icon_lru: Arc<RwLock<HashMap<String, VecDeque<String>>>>,
     max_icons_per_device: usize,
@@ -240,8 +235,6 @@ impl NotificationPlugin {
                 MAX_NOTIFICATION_HISTORY,
             ))),
             shown: shown.clone(),
-            #[cfg(test)]
-            dedupe_shadow: shown.shadow_map().clone(),
             icon_root: std::env::temp_dir().join("rust-connect-notification-icons"),
             icon_lru: Arc::new(RwLock::new(HashMap::new())),
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
@@ -264,8 +257,6 @@ impl NotificationPlugin {
                 MAX_NOTIFICATION_HISTORY,
             ))),
             shown: shown.clone(),
-            #[cfg(test)]
-            dedupe_shadow: shown.shadow_map().clone(),
             icon_root: std::env::temp_dir().join("rust-connect-notification-icons"),
             icon_lru: Arc::new(RwLock::new(HashMap::new())),
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
@@ -1976,7 +1967,8 @@ mod cancel_semantics_tests {
         // Seed an already-expired shadow entry directly.
         {
             let mut shadow = plugin
-                .dedupe_shadow
+                .shown
+                .shadow_map()
                 .write()
                 .unwrap_or_else(|e| e.into_inner());
             shadow.insert(
@@ -2005,7 +1997,8 @@ mod cancel_semantics_tests {
 
         // An unexpired entry, by contrast, persists across a missed lookup.
         let mut shadow = plugin
-            .dedupe_shadow
+            .shown
+            .shadow_map()
             .write()
             .unwrap_or_else(|e| e.into_inner());
         shadow.insert(
@@ -2247,32 +2240,40 @@ mod shown_memory_persistence_tests {
     }
 
     /// The saved memory holds no popup id, so a cancel for a restored
-    /// notification has nothing to close — and must not panic.
+    /// notification has nothing to close — and must not panic. The cancel
+    /// does forget the notification, so an identical re-send posts again.
     #[tokio::test]
     async fn test_cancel_of_a_restored_notification_has_no_popup_to_close() {
         let temp = tempfile::TempDir::new().expect("temp dir");
         let path = temp.path().join("shown.json");
 
         show_and_save(&path, "n1", "a").await;
-        show_and_save(&path, "n2", "c").await;
 
         let plugin_b = make_plugin().with_shown_memory(Some(path.clone()));
-        let desktop_id = plugin_b.dedupe_take(DEV, "n1");
-        assert!(
-            desktop_id.is_none() || desktop_id == Some(0),
-            "a restored entry carries no popup id, got {desktop_id:?}"
+        // The re-send is suppressed, and the entry is live now: it is the
+        // memory of what is on screen.
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "the restored notification must suppress"
         );
 
         // The cancel path with a restored entry: nothing to close, and no
         // panic on the way.
         let cancel = Packet::new(
             "kdeconnect.notification".to_string(),
-            serde_json::json!({ "id": "n2", "isCancel": true }),
+            serde_json::json!({ "id": "n1", "isCancel": true }),
         );
         plugin_b
             .handle_packet(DEV, cancel)
             .await
             .expect("the cancel must not fail");
+
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "the cancel forgot the notification: an identical re-send posts again"
+        );
     }
 
     /// The saved file must not carry what the notification said.
