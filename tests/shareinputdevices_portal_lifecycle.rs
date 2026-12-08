@@ -690,6 +690,21 @@ async fn deactivated_after_settle(flag: &AtomicBool) -> bool {
     flag.load(Ordering::SeqCst)
 }
 
+/// Poll until the deactivation callback has fired, or the deadline
+/// passes. The rearm runs inside the producer's signal-handler task,
+/// so the deactivation lands asynchronously — a fixed sleep would
+/// race it.
+async fn wait_for_deactivated(flag: &AtomicBool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if flag.load(Ordering::SeqCst) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    flag.load(Ordering::SeqCst)
+}
+
 // ============ TESTS ============
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1353,7 +1368,7 @@ async fn zones_changed_rearm_refused_by_the_portal_deactivates_the_session() {
     .await;
 
     assert!(
-        deactivated_after_settle(&disabled).await,
+        wait_for_deactivated(&disabled).await,
         "a rearm the portal refused must deactivate the session — the spec \
          suspends it on every SetPointerBarriers, so capture stays dead until \
          the session is rebuilt"
@@ -1390,7 +1405,7 @@ async fn zones_changed_rearm_enable_refused_deactivates_the_session() {
     .await;
 
     assert!(
-        deactivated_after_settle(&disabled).await,
+        wait_for_deactivated(&disabled).await,
         "a rearm whose Enable was refused must deactivate the session — the \
          session stays suspended, so capture is dead until it is rebuilt"
     );
@@ -1431,7 +1446,7 @@ async fn zones_changed_rearm_with_malformed_failed_barriers_deactivates_the_sess
     .await;
 
     assert!(
-        deactivated_after_settle(&disabled).await,
+        wait_for_deactivated(&disabled).await,
         "a rearm whose failed_barriers could not be decoded must fail the rearm \
          and deactivate the session — a malformed answer is not 'every barrier \
          accepted'"
