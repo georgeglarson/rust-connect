@@ -233,17 +233,18 @@ async fn start_discovery(
 /// reverse-connection fallback ever connected the peer. Now the unicast IS
 /// the path, and the registry learns about the peer from its TCP identity,
 /// like every other inbound link.
+///
+/// The unicast targets the PEER's discovery port: our own configured
+/// `settings.udp_port`, which a deployment sets on every node.
 fn on_mdns_device_resolved(state: Arc<AppState>, peer: crate::protocol::mdns_discovery::MdnsPeer) {
-    on_mdns_device_resolved_with_udp_port(
-        state,
-        peer,
-        crate::protocol::types::peer_udp_port(crate::protocol::types::DEFAULT_UDP_PORT),
-    )
+    let udp_port = crate::protocol::types::peer_udp_port(state.settings.udp_port);
+    on_mdns_device_resolved_with_udp_port(state, peer, udp_port)
 }
 
 /// `on_mdns_device_resolved`'s real implementation, parameterized by the
-/// UDP port the unicast targets: 1716 in production, `TEST_UDP_PORT` in
-/// test builds, and a private capture socket in unit tests — the same seam
+/// UDP port the unicast targets: the configured discovery port in
+/// production (`TEST_UDP_PORT` in test builds when it is the default), and
+/// a private capture socket in unit tests — the same seam
 /// `connect_to_device_with_fallback_port` has (2026-09-06 audit A2).
 fn on_mdns_device_resolved_with_udp_port(
     state: Arc<AppState>,
@@ -483,6 +484,18 @@ mod tests {
         (state, temp_dir)
     }
 
+    /// `test_state` with exactly one setting changed: the UDP port the
+    /// identity unicast must target.
+    fn test_state_with_udp_port(port: u16) -> (Arc<AppState>, tempfile::TempDir) {
+        let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
+        let mut settings = AppSettings::new_with_data_dir(temp_dir.path().to_path_buf());
+        settings.udp_port = port;
+        let state =
+            Arc::new(AppState::new_without_input(settings).expect("Value expected to be present"));
+        state.connection_manager.set_device_identity(OUR_ID, "Us");
+        (state, temp_dir)
+    }
+
     fn peer_identity(tcp_port: u16) -> Identity {
         let mut identity = Identity::new(
             PEER_ID.to_string(),
@@ -644,7 +657,7 @@ mod tests {
 
     /// The #1101 scenario itself: kdeconnectd announcing SRV port 0. Before
     /// the change this dialed 127.0.0.1:0 (instant ECONNREFUSED), and only
-    /// the reverse-connection fallback — aimed at fallback_udp_port(), not
+    /// the reverse-connection fallback — aimed at `peer_udp_port()`, not
     /// at this capture — ever told the peer about us.
     #[tokio::test]
     async fn test_mdns_resolve_with_srv_port_zero_still_reaches_the_peer() {
@@ -783,7 +796,7 @@ mod tests {
     }
 
     /// The spec's first constraint, pinned at the production entry point:
-    /// the wrapper must route the unicast through `fallback_udp_port()`.
+    /// the wrapper must route the unicast through `peer_udp_port()`.
     /// Every other test injects the port through the seam, so a wrapper
     /// written against `DEFAULT_UDP_PORT` — or a literal 1716 — would
     /// compile, pass them all, and hand a fixture identity to a live
@@ -822,8 +835,47 @@ mod tests {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             assert!(
                 !remaining.is_zero(),
-                "the production wrapper must unicast to fallback_udp_port(), i.e. TEST_UDP_PORT \
+                "the production wrapper must unicast to peer_udp_port(), i.e. TEST_UDP_PORT \
                  here, within 2 s"
+            );
+            if let Some(received) = recv_identity(&capture, remaining).await {
+                if received.device_id == OUR_ID && received.tcp_port == Some(1764) {
+                    break;
+                }
+                // A stray from a parallel test: not ours, keep waiting.
+            }
+        }
+    }
+
+    /// The mDNS resolve's identity unicast must reach the peer on the
+    /// CONFIGURED discovery port. We unicast to the PEER's discovery
+    /// port, and a deployment that sets `udp_port` sets it on every node
+    /// — so the peer listens there, not on the default. Before the
+    /// change the production wrapper aimed at the default regardless of
+    /// the setting, so a configured deployment's peer never received our
+    /// identity at all.
+    ///
+    /// The capture socket sits on an ephemeral port, so only this test's
+    /// own datagram can land there; the marker TCP port (1764, outside
+    /// the ephemeral range) pins the datagram's identity all the same.
+    #[tokio::test]
+    async fn test_mdns_resolve_unicasts_to_the_configured_udp_port() {
+        let (capture, capture_port) = capture_socket().await;
+        let (state, _t) = test_state_with_udp_port(capture_port);
+        state.connection_manager.set_tcp_port(1764);
+
+        on_mdns_device_resolved(
+            state.clone(),
+            mdns_peer(std::net::Ipv4Addr::LOCALHOST.into(), 1716),
+        );
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "the production wrapper must unicast to the CONFIGURED discovery port \
+                 (settings.udp_port), i.e. the capture socket's port here, within 2 s"
             );
             if let Some(received) = recv_identity(&capture, remaining).await {
                 if received.device_id == OUR_ID && received.tcp_port == Some(1764) {
