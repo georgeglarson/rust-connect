@@ -640,6 +640,13 @@ mod tests {
     #[test]
     fn test_peer_udp_ports_remap_every_in_range_port_onto_the_test_port() {
         assert_eq!(peer_udp_ports(1720), vec![TEST_UDP_PORT]);
+        // Both ends of the inclusive range, and the first port past it.
+        assert_eq!(peer_udp_ports(MIN_PORT), vec![TEST_UDP_PORT]);
+        assert_eq!(peer_udp_ports(MAX_PORT), vec![TEST_UDP_PORT]);
+        assert_eq!(
+            peer_udp_ports(MAX_PORT + 1),
+            vec![TEST_UDP_PORT, MAX_PORT + 1]
+        );
     }
 
     /// A configured port OUTSIDE the KDE Connect range passes through

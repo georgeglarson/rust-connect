@@ -691,3 +691,13 @@ identity; a dead port does not swallow the rest) and the port list itself.
 The claim "a node with a non-default `udp_port` can reach a stock phone"
 rests on the reasoning above plus the shape tests, not on an observed
 handshake. Someone with a phone should run that once.
+
+## Corrections to the record above (2026-12-08, after review)
+
+* The `TODO-COPY` changelog line was replaced by the written entry; it now
+  sits under `[Unreleased] / Fixed`.
+* The test table lists four new tests plus one renamed regression, not four
+  new tests.
+* `MIN_PORT..=MAX_PORT` is 1716-1764 inclusive, not 1717-1764. The guard
+  remaps the whole range in test builds; the in-range test checks both ends
+  and the first port past the range.

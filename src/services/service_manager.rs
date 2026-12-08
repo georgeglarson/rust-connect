@@ -366,6 +366,7 @@ fn on_mdns_device_resolved_with_udp_ports(
                 Err(e) => warn!(
                     device_id = %device_id,
                     address = %peer.address,
+                    udp_port,
                     error = %e,
                     event = "mdns_identity_unicast_failed",
                     "Failed to send our identity to an mDNS-resolved peer"
@@ -833,7 +834,9 @@ mod tests {
     /// to TEST_UDP_PORT. Those strays carry the real bound TCP port of
     /// their own listener — Linux ephemeral range, 32768-60999 — so the
     /// marker here is 1764, which no ephemeral bind can produce and no
-    /// other test sets (the configured-port test below uses 1763), and the
+    /// other test sends to TEST_UDP_PORT (the configured-port test below
+    /// uses 1763; `test_mdns_resolve_unicasts_our_identity_and_never_dials`
+    /// sets 1764 but sends only to its own capture socket), and the
     /// drain loop below skips anything that does not carry it (vk #1101
     /// review: the bare device_id assertion was proven satisfiable by a
     /// datagram this test never caused).

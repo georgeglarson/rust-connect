@@ -13,11 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The identity unicast (the mDNS resolve and the reverse-connection fallback
-  after a failed dial) still goes to UDP 1716, where stock phones listen, and
-  now also goes to the configured `udp_port` when that is different. Two nodes
-  that both set a custom `udp_port` can now find each other this way, and a
-  custom-port node still reaches a stock phone.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port
@@ -43,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one-second window the outbound dial it replaced already used. Without
   it the resolve leg would have been the one discovery path a spoofed
   announce could drive unthrottled. (vk #1101)
+
+### Fixed
+
+- The identity unicast (the mDNS resolve and the reverse-connection fallback
+  after a failed dial) still goes to UDP 1716, where stock phones listen, and
+  now also goes to the configured `udp_port` when that is different. Two nodes
+  that both set the same custom `udp_port` can now find each other this way,
+  and a custom-port node still reaches a stock phone.
 
 ## [0.2.0] - 2026-09-07
 
