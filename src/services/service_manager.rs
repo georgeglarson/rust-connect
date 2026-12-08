@@ -234,7 +234,11 @@ async fn start_discovery(
 /// the path, and the registry learns about the peer from its TCP identity,
 /// like every other inbound link.
 fn on_mdns_device_resolved(state: Arc<AppState>, peer: crate::protocol::mdns_discovery::MdnsPeer) {
-    on_mdns_device_resolved_with_udp_port(state, peer, crate::protocol::types::fallback_udp_port())
+    on_mdns_device_resolved_with_udp_port(
+        state,
+        peer,
+        crate::protocol::types::peer_udp_port(crate::protocol::types::DEFAULT_UDP_PORT),
+    )
 }
 
 /// `on_mdns_device_resolved`'s real implementation, parameterized by the

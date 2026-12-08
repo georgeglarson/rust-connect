@@ -27,21 +27,32 @@ pub const DEFAULT_UDP_PORT: u16 = 1716;
 #[cfg(any(test, feature = "test-helpers"))]
 pub const TEST_UDP_PORT: u16 = 41716;
 
-/// The UDP port the reverse-connection fallback unicasts our identity to
-/// when an outbound dial fails (`outbound.rs`). Production: 1716, which
-/// is what the references listen on. Test builds: [`TEST_UDP_PORT`], so a
-/// failing dial inside `cargo test` never hands a fixture identity to a
-/// live daemon on the same host — that was the leg that put
+/// The UDP port we unicast our identity to a peer on.
+///
+/// We unicast to the PEER'S discovery port. A deployment that sets
+/// `udp_port` sets it on every node, so the peer's port is our own
+/// configured `settings.udp_port` — not a hard-coded default. The
+/// default (1716) leaves production behaviour unchanged.
+///
+/// Test builds map the DEFAULT onto [`TEST_UDP_PORT`], so a `cargo test`
+/// run with default settings never hands a fixture identity to a live
+/// daemon listening on 1716 on the same host — that was the leg that put
 /// `svc-mgr-our-device-…` into the running daemon's registry on
-/// 2026-09-06.
-pub fn fallback_udp_port() -> u16 {
+/// 2026-09-06 (audit A2). A CONFIGURED port is honoured as-is in test
+/// builds too: only the default is remapped, because only the default
+/// names the port a production daemon actually listens on.
+pub fn peer_udp_port(configured: u16) -> u16 {
     #[cfg(any(test, feature = "test-helpers"))]
     {
-        TEST_UDP_PORT
+        if configured == DEFAULT_UDP_PORT {
+            TEST_UDP_PORT
+        } else {
+            configured
+        }
     }
     #[cfg(not(any(test, feature = "test-helpers")))]
     {
-        DEFAULT_UDP_PORT
+        configured
     }
 }
 
@@ -565,19 +576,27 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
 
-    /// 2026-09-06 audit A2: the reverse-connection fallback in test builds
-    /// must target a port no production daemon listens on. Fails before
-    /// the fix (`fallback_udp_port` did not exist; `outbound.rs` passed
+    /// 2026-09-06 audit A2: the identity unicast in test builds must
+    /// target a port no production daemon listens on. Fails before the
+    /// fix (`peer_udp_port` did not exist; `outbound.rs` passed
     /// `DEFAULT_UDP_PORT` unconditionally).
     #[test]
-    fn test_fallback_udp_port_never_targets_the_production_port_in_test_builds() {
-        assert_eq!(fallback_udp_port(), TEST_UDP_PORT);
-        assert_ne!(fallback_udp_port(), DEFAULT_UDP_PORT);
+    fn test_peer_udp_port_never_targets_the_production_port_in_test_builds() {
+        assert_eq!(peer_udp_port(DEFAULT_UDP_PORT), TEST_UDP_PORT);
+        assert_ne!(peer_udp_port(DEFAULT_UDP_PORT), DEFAULT_UDP_PORT);
         assert!(
             !(MIN_PORT..=MAX_PORT).contains(&TEST_UDP_PORT),
             "the test port must sit outside the KDE Connect range so a \
              production listener would drop it even if it heard it"
         );
+    }
+
+    /// A CONFIGURED port is the peer's port and is honoured as-is —
+    /// including in test builds. Only the default is remapped, because
+    /// only the default names the port a production daemon listens on.
+    #[test]
+    fn test_peer_udp_port_keeps_a_configured_port() {
+        assert_eq!(peer_udp_port(50123), 50123);
     }
 
     #[test]

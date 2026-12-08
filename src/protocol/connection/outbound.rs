@@ -102,7 +102,9 @@ impl ConnectionManager {
             our_identity,
             addr,
             expected_identity,
-            crate::protocol::types::fallback_udp_port(),
+            crate::protocol::types::peer_udp_port(
+                crate::protocol::types::DEFAULT_UDP_PORT,
+            ),
         )
         .await
     }
