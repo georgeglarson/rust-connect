@@ -27,32 +27,60 @@ pub const DEFAULT_UDP_PORT: u16 = 1716;
 #[cfg(any(test, feature = "test-helpers"))]
 pub const TEST_UDP_PORT: u16 = 41716;
 
-/// The UDP port we unicast our identity to a peer on.
+/// The UDP ports we unicast our identity to a peer on.
 ///
-/// We unicast to the PEER'S discovery port. A deployment that sets
-/// `udp_port` sets it on every node, so the peer's port is our own
-/// configured `settings.udp_port` — not a hard-coded default. The
-/// default (1716) leaves production behaviour unchanged.
+/// The rule (2026-12-08): ALWAYS send to [`DEFAULT_UDP_PORT`], and when
+/// our configured `udp_port` differs, ALSO send to it. 1716 first.
 ///
-/// Test builds map the DEFAULT onto [`TEST_UDP_PORT`], so a `cargo test`
-/// run with default settings never hands a fixture identity to a live
-/// daemon listening on 1716 on the same host — that was the leg that put
-/// `svc-mgr-our-device-…` into the running daemon's registry on
-/// 2026-09-06 (audit A2). A CONFIGURED port is honoured as-is in test
-/// builds too: only the default is remapped, because only the default
-/// names the port a production daemon actually listens on.
-pub fn peer_udp_port(configured: u16) -> u16 {
+/// Why 1716 is always included: stock Android listens on UDP 1716 and
+/// cannot be configured otherwise, so a node running on a custom
+/// `udp_port` would otherwise be unable to reach a phone at all. The
+/// handshake needs only ONE side's identity to land — the receiver dials
+/// the `tcpPort` carried inside it — so aiming at both ports costs one
+/// extra datagram and covers a peer on either port.
+pub fn discovery_targets(configured: u16) -> Vec<u16> {
+    if configured == DEFAULT_UDP_PORT {
+        vec![DEFAULT_UDP_PORT]
+    } else {
+        vec![DEFAULT_UDP_PORT, configured]
+    }
+}
+
+/// The ports the identity unicast actually goes to, in send order.
+///
+/// The same rule as [`discovery_targets`] (1716 always; the configured
+/// port too when it differs; 1716 first) with the test-build remap
+/// applied on top: every port inside the KDE Connect range
+/// ([`MIN_PORT`]..=[`MAX_PORT`]) becomes [`TEST_UDP_PORT`], and a port
+/// outside the range passes through unchanged. Duplicates are dropped,
+/// first occurrence wins.
+///
+/// Why the remap: a `cargo test` run on the daemon host must never hand
+/// a fixture identity to a live daemon listening on the same host — that
+/// was the leg that put `svc-mgr-our-device-…` into the running
+/// daemon's registry on 2026-09-06 (audit A2). The remap covers the
+/// WHOLE KDE Connect range, not just the exact default: 1717-1764 are
+/// ports a production daemon may hold, so a test that configured one
+/// would otherwise aim straight at it.
+pub fn peer_udp_ports(configured: u16) -> Vec<u16> {
     #[cfg(any(test, feature = "test-helpers"))]
     {
-        if configured == DEFAULT_UDP_PORT {
-            TEST_UDP_PORT
-        } else {
-            configured
+        let mut ports: Vec<u16> = Vec::new();
+        for port in discovery_targets(configured) {
+            let port = if (MIN_PORT..=MAX_PORT).contains(&port) {
+                TEST_UDP_PORT
+            } else {
+                port
+            };
+            if !ports.contains(&port) {
+                ports.push(port);
+            }
         }
+        ports
     }
     #[cfg(not(any(test, feature = "test-helpers")))]
     {
-        configured
+        discovery_targets(configured)
     }
 }
 
@@ -578,12 +606,12 @@ mod tests {
 
     /// 2026-09-06 audit A2: the identity unicast in test builds must
     /// target a port no production daemon listens on. Fails before the
-    /// fix (`peer_udp_port` did not exist; `outbound.rs` passed
+    /// fix (`peer_udp_ports` did not exist; `outbound.rs` passed
     /// `DEFAULT_UDP_PORT` unconditionally).
     #[test]
-    fn test_peer_udp_port_never_targets_the_production_port_in_test_builds() {
-        assert_eq!(peer_udp_port(DEFAULT_UDP_PORT), TEST_UDP_PORT);
-        assert_ne!(peer_udp_port(DEFAULT_UDP_PORT), DEFAULT_UDP_PORT);
+    fn test_peer_udp_ports_never_target_the_production_port_in_test_builds() {
+        assert_eq!(peer_udp_ports(DEFAULT_UDP_PORT), vec![TEST_UDP_PORT]);
+        assert_ne!(peer_udp_ports(DEFAULT_UDP_PORT), vec![DEFAULT_UDP_PORT]);
         assert!(
             !(MIN_PORT..=MAX_PORT).contains(&TEST_UDP_PORT),
             "the test port must sit outside the KDE Connect range so a \
@@ -591,12 +619,35 @@ mod tests {
         );
     }
 
-    /// A CONFIGURED port is the peer's port and is honoured as-is —
-    /// including in test builds. Only the default is remapped, because
-    /// only the default names the port a production daemon listens on.
+    /// The configured port IS the default: one target, 1716.
     #[test]
-    fn test_peer_udp_port_keeps_a_configured_port() {
-        assert_eq!(peer_udp_port(50123), 50123);
+    fn test_discovery_targets_carry_the_default_alone_when_it_is_configured() {
+        assert_eq!(discovery_targets(DEFAULT_UDP_PORT), vec![1716]);
+    }
+
+    /// A configured port is targeted IN ADDITION to 1716, and 1716 comes
+    /// first: stock Android listens on 1716 only, so it must always be
+    /// tried, and the configured port is tried after it.
+    #[test]
+    fn test_discovery_targets_add_the_configured_port_after_the_default() {
+        assert_eq!(discovery_targets(50123), vec![1716, 50123]);
+    }
+
+    /// Every port inside the KDE Connect range is remapped in test
+    /// builds — not just the exact default: 1717-1764 are ports a live
+    /// daemon may hold, and a test that configured one would aim
+    /// straight at it (2026-09-06 audit A2, same class).
+    #[test]
+    fn test_peer_udp_ports_remap_every_in_range_port_onto_the_test_port() {
+        assert_eq!(peer_udp_ports(1720), vec![TEST_UDP_PORT]);
+    }
+
+    /// A configured port OUTSIDE the KDE Connect range passes through
+    /// unchanged — it is the only port a configured deployment's peer
+    /// hears us on, and no production daemon listens there.
+    #[test]
+    fn test_peer_udp_ports_keep_a_configured_port_outside_the_range() {
+        assert_eq!(peer_udp_ports(50123), vec![TEST_UDP_PORT, 50123]);
     }
 
     #[test]
