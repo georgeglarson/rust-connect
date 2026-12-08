@@ -412,6 +412,44 @@ fn require_success(code: u32, where_: &str) -> Result<()> {
     }
 }
 
+/// Decode the `failed_barriers` key of a SetPointerBarriers Response
+/// and refuse the call when the portal rejected a barrier.
+///
+/// A value that is not the spec's `au` is an ERROR, not an empty
+/// list — the pre-fix decode (`unwrap_or_default`) turned a malformed
+/// answer into "no barrier failed" and the caller carried on to
+/// Enable while the portal had refused the barrier.
+///
+/// An absent key means "none failed". That matches upstream: both
+/// GNOME (inputcapture.c:1043-1090) and KDE always send the key.
+///
+/// `where_` names the call the answer belongs to ("SetPointerBarriers"
+/// or "SetPointerBarriers(rearm)") and goes into every message.
+fn check_failed_barriers(results: &HashMap<String, OwnedValue>, where_: &str) -> Result<()> {
+    let failed_v = results
+        .get("failed_barriers")
+        .map(|v| v.try_clone())
+        .transpose()
+        .map_err(|e| internal(format!("{where_} failed_barriers try_clone: {e}")))?;
+    let failed: Vec<u32> = match failed_v {
+        Some(v) => Vec::<u32>::try_from(v)
+            .map_err(|e| internal(format!("{where_} failed_barriers decode: {e}")))?,
+        None => Vec::new(),
+    };
+    if !failed.is_empty() {
+        warn!(
+            failed_barriers = ?failed,
+            context = where_,
+            event = "shareinputdevices_barriers_failed",
+            "Portal refused one or more barriers"
+        );
+        return Err(internal(format!(
+            "{where_} reported failed_barriers={failed:?}"
+        )));
+    }
+    Ok(())
+}
+
 /// Generate a unique-per-call token. The portal uses this as the
 /// last segment of the Request object's path, so collisions would
 /// race two callers' subscriptions onto one object. Random u64
@@ -720,26 +758,7 @@ impl PortalSession {
         .await
         .map_err(|e| internal(format!("SetPointerBarriers Response: {e}")))?;
         require_success(code, "SetPointerBarriers")?;
-        let failed_v = results
-            .get("failed_barriers")
-            .map(|v| v.try_clone())
-            .transpose()
-            .map_err(|e| internal(format!("SetPointerBarriers failed_barriers try_clone: {e}")))?;
-        let failed: Vec<u32> = match failed_v {
-            Some(v) => Vec::<u32>::try_from(v)
-                .map_err(|e| internal(format!("SetPointerBarriers failed_barriers decode: {e}")))?,
-            None => Vec::new(),
-        };
-        if !failed.is_empty() {
-            warn!(
-                failed_barriers = ?failed,
-                event = "shareinputdevices_barriers_failed",
-                "Portal refused one or more barriers"
-            );
-            return Err(internal(format!(
-                "SetPointerBarriers reported failed_barriers={failed:?}"
-            )));
-        }
+        check_failed_barriers(&results, "SetPointerBarriers")?;
 
         // 6. Subscribe to the session signals BEFORE Enable (panel
         // 66ae8992): the portal can emit Activated/Disabled/
@@ -1559,38 +1578,7 @@ async fn rearm_barriers(
     )
     .await?;
     require_success(code, "SetPointerBarriers(rearm)")?;
-    // Decode `failed_barriers` exactly as `start()` does: a value
-    // that is not the spec's `au` is an ERROR, not an empty list.
-    // The pre-fix decode (`unwrap_or_default`) turned a malformed
-    // value into "no barrier failed" — the rearm carried on to
-    // Enable while the portal had refused the barrier.
-    let failed_v = results
-        .get("failed_barriers")
-        .map(|v| v.try_clone())
-        .transpose()
-        .map_err(|e| {
-            internal(format!(
-                "SetPointerBarriers(rearm) failed_barriers try_clone: {e}"
-            ))
-        })?;
-    let failed: Vec<u32> = match failed_v {
-        Some(v) => Vec::<u32>::try_from(v).map_err(|e| {
-            internal(format!(
-                "SetPointerBarriers(rearm) failed_barriers decode: {e}"
-            ))
-        })?,
-        None => Vec::new(),
-    };
-    if !failed.is_empty() {
-        warn!(
-            failed_barriers = ?failed,
-            event = "shareinputdevices_barriers_failed",
-            "Portal refused one or more barriers (rearm)"
-        );
-        return Err(internal(format!(
-            "SetPointerBarriers(rearm) reported failed_barriers={failed:?}"
-        )));
-    }
+    check_failed_barriers(&results, "SetPointerBarriers(rearm)")?;
     *current_zone_set.lock().unwrap_or_else(|e| e.into_inner()) = zones.zone_set;
     *barrier_origin.lock().unwrap_or_else(|e| e.into_inner()) = (barrier_rect.x1, barrier_rect.y1);
     // The spec says setting pointer barriers immediately suspends the
