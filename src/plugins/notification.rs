@@ -3,6 +3,8 @@
 //! Single Responsibility: Handle kdeconnect.notification packets, show desktop
 //! notifications via notify-rust, and broadcast notification events.
 
+mod shown_memory;
+
 use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -20,18 +22,15 @@ use crate::utils::errors::Result;
 use super::plugin::Plugin;
 use super::tool::Tool;
 
+use shown_memory::DesktopAction;
+#[cfg(test)]
+use shown_memory::ShadowEntry;
+use shown_memory::ShownMemory;
+
 const MAX_NOTIFICATION_HISTORY: usize = 100;
 const MAX_ICONS_PER_DEVICE: usize = 64;
 const MAX_NOTIFICATION_ICON_BYTES: u64 = 512 * 1024;
 const ICON_DIR_NAME: &str = "notification-icons";
-
-/// Disconnect-surviving dedupe shadow TTL. Finite so a wrong shadow
-/// entry self-heals within a day; 24 h specifically to cover overnight
-/// suspend without a morning re-dump of unchanged notifications.
-/// (Longer: nothing is lost — content-changed still Replace, new still
-/// Post, history/SSE re-populate regardless. Shorter: the morning
-/// reconnect would re-dump the whole pile.)
-const DEDUPE_SHADOW_TTL: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
 /// Escape peer-controlled text for the freedesktop notification server, whose
 /// body is a limited HTML subset: unescaped title/text would let a paired
@@ -105,25 +104,19 @@ pub struct NotificationPlugin {
     plugin_events: Arc<PluginEventBroadcaster>,
     show_desktop: bool,
     history: Arc<RwLock<VecDeque<NotificationEntry>>>,
-    /// Dedupe state for the DESKTOP side: (device_id, notification id) →
-    /// what we last posted. Keyed by device, NOT by link — a re-sync after
-    /// a link replace (the test phone's 60s redial cadence, or any reconnect)
-    /// re-sends the phone's full notification list, and without this each
-    /// re-send posted a brand-new desktop popup (live: ~25 notifications
-    /// ×12 re-syncs in 5 minutes, 2026-08-03).
-    dedupe: Arc<RwLock<HashMap<(String, String), DedupeEntry>>>,
-    /// Disconnect-surviving dedupe shadow. Android re-sends its full
-    /// active-notification list on every reconnect; B4's `on_disconnected`
-    /// empties the live `dedupe` map for correctness, but without a
-    /// shadow every re-send would `Post` a fresh desktop popup
-    /// (~130/sleep-wake cycle, ~720 pile observed 2026-09-03).
-    ///
-    /// The shadow holds a content hash and the last server id per
-    /// (device, id) — never servable content. On a live-map miss,
-    /// `dedupe_track` consults the shadow and restores a live entry so
-    /// the resync suppresses (unchanged content) or replaces (changed
-    /// content with the saved server id). Short-lived by TTL
-    /// (`DEDUPE_SHADOW_TTL`).
+    /// What we already showed the user, so a re-send of the same
+    /// notification does not pop up again. Owns the live dedupe map
+    /// (keyed by device, NOT by link — a re-sync after a link replace, the
+    /// test phone's 60s redial cadence, or any reconnect re-sends the
+    /// phone's full notification list, and without this each re-send
+    /// posted a brand-new desktop popup: live ~25 notifications ×12
+    /// re-syncs in 5 minutes, 2026-08-03) and the disconnect-surviving
+    /// shadow. See `shown_memory`.
+    shown: Arc<ShownMemory>,
+    /// Test-only handle on the shadow map, so the TTL test can seed an
+    /// already-expired entry directly. The map itself is owned by
+    /// `shown`; this is a second handle on the same map.
+    #[cfg(test)]
     dedupe_shadow: Arc<RwLock<HashMap<(String, String), ShadowEntry>>>,
     icon_root: PathBuf,
     icon_lru: Arc<RwLock<HashMap<String, VecDeque<String>>>>,
@@ -132,45 +125,6 @@ pub struct NotificationPlugin {
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
     /// Rate limiter for the "desktop notification failed" log line.
     desktop_failures: DesktopFailureLog,
-}
-
-/// The last desktop post for one (device, notification id).
-#[derive(Debug, Clone, Copy)]
-struct DedupeEntry {
-    /// Hash of (app_name, title, text) — what the user would see.
-    signature: u64,
-    /// The notification server's id for our post (0 = not yet shown: the
-    /// freedesktop spec treats replaces_id 0 as "new notification").
-    replaces_id: u32,
-}
-
-/// A ghost of a past desktop post that survives `on_disconnected`. No
-/// servable content — a content hash and the last server id, with a
-/// TTL so a wrong entry self-heals. Populated from the live dedupe map
-/// at disconnect, consulted on a live-map miss during reconnect.
-#[derive(Debug, Clone, Copy)]
-struct ShadowEntry {
-    /// Same content signature as `DedupeEntry::signature`.
-    signature: u64,
-    /// Server id of our last post (0 = tracked but never shown).
-    replaces_id: u32,
-    /// Monotonic expiry; expired entries are pruned when encountered.
-    expires: std::time::Instant,
-}
-
-/// What the desktop side should do with an incoming notification.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DesktopAction {
-    /// First sight of this id: post a new desktop notification.
-    Post,
-    /// Identical re-send of an already-posted id: do nothing. This is the
-    /// usability extension BEYOND stock — kdeconnect-kde replaces on every
-    /// re-send, which still re-surfaces the popup in some notification
-    /// centers (swaync).
-    Suppress,
-    /// Same id, changed content: replace the existing desktop notification
-    /// (carries the server's replaces_id).
-    Replace(u32),
 }
 
 /// Hash of the user-visible content of a notification.
@@ -254,14 +208,16 @@ async fn close_desktop_notification(replaces_id: u32) {
 
 impl NotificationPlugin {
     pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
+        let shown = Arc::new(ShownMemory::new());
         Self {
             plugin_events,
             show_desktop: true,
             history: Arc::new(RwLock::new(VecDeque::with_capacity(
                 MAX_NOTIFICATION_HISTORY,
             ))),
-            dedupe: Arc::new(RwLock::new(HashMap::new())),
-            dedupe_shadow: Arc::new(RwLock::new(HashMap::new())),
+            shown: shown.clone(),
+            #[cfg(test)]
+            dedupe_shadow: shown.shadow_map().clone(),
             icon_root: std::env::temp_dir().join("rust-connect-notification-icons"),
             icon_lru: Arc::new(RwLock::new(HashMap::new())),
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
@@ -276,14 +232,16 @@ impl NotificationPlugin {
     /// Creates a notification plugin that records and broadcasts notifications
     /// without forwarding them to the desktop notification server.
     pub fn new_without_desktop(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
+        let shown = Arc::new(ShownMemory::new());
         Self {
             plugin_events,
             show_desktop: false,
             history: Arc::new(RwLock::new(VecDeque::with_capacity(
                 MAX_NOTIFICATION_HISTORY,
             ))),
-            dedupe: Arc::new(RwLock::new(HashMap::new())),
-            dedupe_shadow: Arc::new(RwLock::new(HashMap::new())),
+            shown: shown.clone(),
+            #[cfg(test)]
+            dedupe_shadow: shown.shadow_map().clone(),
             icon_root: std::env::temp_dir().join("rust-connect-notification-icons"),
             icon_lru: Arc::new(RwLock::new(HashMap::new())),
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
@@ -502,7 +460,7 @@ impl NotificationPlugin {
     /// bounded as history evicts. Not part of the public API.
     #[cfg(test)]
     pub fn dedupe_size(&self) -> usize {
-        self.dedupe.read().unwrap_or_else(|e| e.into_inner()).len()
+        self.shown.size()
     }
 
     /// Test accessor: number of (device_id, id) keys the disconnect-surviving
@@ -510,10 +468,7 @@ impl NotificationPlugin {
     /// shadow stays bounded. Not part of the public API.
     #[cfg(test)]
     pub fn dedupe_shadow_size(&self) -> usize {
-        self.dedupe_shadow
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .len()
+        self.shown.shadow_size()
     }
 
     /// Decide the desktop action for an incoming (non-cancel) notification
@@ -528,98 +483,12 @@ impl NotificationPlugin {
     /// subsequent re-sends hit the live path; expired entries are pruned
     /// when encountered.
     fn dedupe_track(&self, device_id: &str, id: &str, signature: u64) -> DesktopAction {
-        let key = (device_id.to_string(), id.to_string());
-        let mut dedupe = self.dedupe.write().unwrap_or_else(|e| e.into_inner());
-        let mut shadow = self
-            .dedupe_shadow
-            .write()
-            .unwrap_or_else(|e| e.into_inner());
-
-        if let Some(entry) = dedupe.get(&key) {
-            if entry.signature == signature {
-                return DesktopAction::Suppress;
-            }
-            let replaces_id = entry.replaces_id;
-            dedupe.insert(
-                key,
-                DedupeEntry {
-                    signature,
-                    replaces_id,
-                },
-            );
-            return DesktopAction::Replace(replaces_id);
-        }
-
-        // Live-map miss: consult the shadow. An expired entry is removed
-        // when encountered (TTL is the self-heal guarantee).
-        let now = std::time::Instant::now();
-        let shadow_hit = match shadow.get(&key).cloned() {
-            Some(entry) if entry.expires <= now => {
-                shadow.remove(&key);
-                None
-            }
-            other => other,
-        };
-
-        match shadow_hit {
-            Some(shadow_entry) if shadow_entry.signature == signature => {
-                dedupe.insert(
-                    key,
-                    DedupeEntry {
-                        signature: shadow_entry.signature,
-                        replaces_id: shadow_entry.replaces_id,
-                    },
-                );
-                DesktopAction::Suppress
-            }
-            Some(shadow_entry) if shadow_entry.replaces_id != 0 => {
-                let replaces_id = shadow_entry.replaces_id;
-                dedupe.insert(
-                    key,
-                    DedupeEntry {
-                        signature,
-                        replaces_id,
-                    },
-                );
-                DesktopAction::Replace(replaces_id)
-            }
-            Some(_) => {
-                // Tracked but never shown (headless/failed post): restore
-                // and Post so the next show attempt re-establishes a live
-                // server id.
-                dedupe.insert(
-                    key,
-                    DedupeEntry {
-                        signature,
-                        replaces_id: 0,
-                    },
-                );
-                DesktopAction::Post
-            }
-            None => {
-                dedupe.insert(
-                    key,
-                    DedupeEntry {
-                        signature,
-                        replaces_id: 0,
-                    },
-                );
-                DesktopAction::Post
-            }
-        }
+        self.shown.track(device_id, id, signature)
     }
 
     /// Fill in the server id after a successful post/replace.
     fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32) {
-        let key = (device_id.to_string(), id.to_string());
-        if let Some(entry) = self
-            .dedupe
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .get_mut(&key)
-        {
-            entry.replaces_id = replaces_id;
-        }
+        self.shown.record_shown(device_id, id, replaces_id);
     }
 
     /// Drop the dedupe entry for a cancelled notification, returning the
@@ -627,15 +496,7 @@ impl NotificationPlugin {
     /// and dismiss must forget the notification completely across
     /// disconnects (a future identical notification posts fresh).
     fn dedupe_take(&self, device_id: &str, id: &str) -> Option<u32> {
-        let key = (device_id.to_string(), id.to_string());
-        let mut dedupe = self.dedupe.write().unwrap_or_else(|e| e.into_inner());
-        let mut shadow = self
-            .dedupe_shadow
-            .write()
-            .unwrap_or_else(|e| e.into_inner());
-        let replaces_id = dedupe.remove(&key).map(|entry| entry.replaces_id);
-        shadow.remove(&key);
-        replaces_id
+        self.shown.take(device_id, id)
     }
 
     pub fn get_history(&self, device_id: Option<&str>, limit: usize) -> Vec<NotificationEntry> {
@@ -700,7 +561,7 @@ impl NotificationPlugin {
         // Our own dismiss: the popup is already gone from the desktop, so
         // just forget the dedupe entry — a future identical notification
         // must post fresh, not suppress.
-        let _ = self.dedupe_take(device_id, notification_id);
+        self.shown.forget(device_id, notification_id);
 
         self.plugin_events.broadcast(PluginEvent::Notification {
             device_id: device_id.to_string(),
@@ -735,58 +596,21 @@ impl Plugin for NotificationPlugin {
     /// Audit 2026-09-02 §C re-dump finding (2026-09-03): Android re-sends
     /// its full active-notification list on every reconnect; clearing the
     /// live dedupe map made every re-send `Post` a fresh desktop popup.
-    /// Before clearing, MERGE the device's live entries into the
-    /// disconnect-surviving shadow
-    /// (`dedupe_shadow`) so the resync suppresses unchanged notifications
-    /// and replaces changed ones via the saved server id. History, icons,
-    /// and the live dedupe clear are unchanged — the shadow holds only a
-    /// content hash and a server id, never servable state, so the
-    /// "nothing stays servable under its id" guarantee holds.
+    /// The handover to the disconnect-surviving shadow lives in
+    /// `ShownMemory::on_disconnected` (see there). History, icons, and the
+    /// live dedupe clear are unchanged — the shadow holds only a content
+    /// hash and a server id, never servable state, so the "nothing stays
+    /// servable under its id" guarantee holds.
     async fn on_disconnected(&self, device_id: &str) {
         self.history
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .retain(|entry| entry.device_id.as_str() != device_id);
 
-        // Lock order: history → dedupe → drop dedupe → shadow (alone).
-        // Collect the device's live entries, then clear (B4 unchanged).
-        // Taking the shadow inside the dedupe guard would be a fourth
-        // nesting level; the brief's lock-order rule forbids it here.
-        let collected: Vec<((String, String), ShadowEntry)> = {
-            let mut map = self.dedupe.write().unwrap_or_else(|e| e.into_inner());
-            let now = std::time::Instant::now();
-            let entries: Vec<_> = map
-                .iter()
-                .filter(|((dev, _), _)| dev.as_str() == device_id)
-                .map(|(k, v)| {
-                    (
-                        k.clone(),
-                        ShadowEntry {
-                            signature: v.signature,
-                            replaces_id: v.replaces_id,
-                            expires: now + DEDUPE_SHADOW_TTL,
-                        },
-                    )
-                })
-                .collect();
-            map.retain(|(dev, _), _| dev.as_str() != device_id);
-            entries
-        };
-
-        // Merge (insert/overwrite per key, leave others untouched) and
-        // prune expired entries for ALL devices — keeps the map tight
-        // without a timer, at the cost of one O(n) sweep per disconnect.
-        {
-            let mut shadow = self
-                .dedupe_shadow
-                .write()
-                .unwrap_or_else(|e| e.into_inner());
-            let now = std::time::Instant::now();
-            shadow.retain(|_, entry| entry.expires > now);
-            for (k, v) in collected {
-                shadow.insert(k, v);
-            }
-        }
+        // Lock order: history → live → drop live → shadow (alone). The
+        // history guard is released above, before the shown memory is
+        // touched.
+        self.shown.on_disconnected(device_id);
 
         let hashes = self
             .icon_lru
@@ -1084,10 +908,7 @@ impl Plugin for NotificationPlugin {
                 // is benign: it costs one duplicate popup on the next re-send.
                 drop(history);
                 if !evicted_keys.is_empty() {
-                    let mut dedupe = self.dedupe.write().unwrap_or_else(|e| e.into_inner());
-                    for key in &evicted_keys {
-                        dedupe.remove(key);
-                    }
+                    self.shown.remove_live_keys(&evicted_keys);
                 }
             }
         }
