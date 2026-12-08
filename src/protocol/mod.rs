@@ -94,7 +94,7 @@ impl SplitBrainPolicy {
     /// peer in the suite; the tests that pin the refusal opt in with
     /// `DiscoveryService::with_split_brain_policy` /
     /// `ConnectionManager::set_split_brain_policy`. Same gate as
-    /// `peer_udp_port` and the loopback bind.
+    /// `peer_udp_ports` and the loopback bind.
     pub fn default_for_build() -> Self {
         #[cfg(any(test, feature = "test-helpers"))]
         {

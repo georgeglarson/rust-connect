@@ -678,8 +678,9 @@ mod tests {
 
     /// The #1101 scenario itself: kdeconnectd announcing SRV port 0. Before
     /// the change this dialed 127.0.0.1:0 (instant ECONNREFUSED), and only
-    /// the reverse-connection fallback — aimed at `peer_udp_ports()`, not
-    /// at this capture — ever told the peer about us.
+    /// the reverse-connection fallback — aimed at the discovery target
+    /// ports (`peer_udp_ports()`), not at this capture — ever told the
+    /// peer about us.
     #[tokio::test]
     async fn test_mdns_resolve_with_srv_port_zero_still_reaches_the_peer() {
         let (state, _t) = test_state();
@@ -818,7 +819,7 @@ mod tests {
 
     /// The spec's first constraint, pinned at the production entry point:
     /// the wrapper must route the unicast through `peer_udp_ports()`.
-    /// Every other test injects the port through the seam, so a wrapper
+    /// Every other test injects the ports through the seam, so a wrapper
     /// written against `DEFAULT_UDP_PORT` — or a literal 1716 — would
     /// compile, pass them all, and hand a fixture identity to a live
     /// daemon on this host (the 2026-09-06 incident class)
@@ -869,12 +870,11 @@ mod tests {
     }
 
     /// The mDNS resolve's identity unicast must reach the peer on the
-    /// CONFIGURED discovery port. We unicast to the PEER's discovery
-    /// port, and a deployment that sets `udp_port` sets it on every node
-    /// — so the peer listens there, not on the default. Before the
-    /// change the production wrapper aimed at the default regardless of
-    /// the setting, so a configured deployment's peer never received our
-    /// identity at all.
+    /// CONFIGURED discovery port. The unicast targets 1716 (where stock
+    /// Android listens) AND our configured `udp_port` when it differs —
+    /// the peer never advertises its port, so both are tried. A wrapper
+    /// that aimed at the configured port alone would leave a stock phone
+    /// with no identity at all.
     ///
     /// The capture socket sits on an ephemeral port, so only this test's
     /// own datagram can land there; the marker TCP port (1764, outside

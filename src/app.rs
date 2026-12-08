@@ -84,10 +84,11 @@ impl AppState {
         let lifecycle = Arc::new(LifecycleManager::new(registry.clone(), broadcaster.clone()));
 
         let connection_manager = Arc::new(ConnectionManager::new(cert_manager.clone())?);
-        // The peer's discovery port is OUR configured `udp_port`: a
-        // deployment that sets it sets it on every node, so the identity
-        // unicast (the mDNS resolve and the reverse-connection fallback)
-        // must aim there and not at the default.
+        // The identity unicast (the mDNS resolve and the reverse-connection
+        // fallback) targets 1716 — where stock Android listens, and where
+        // it cannot be told otherwise — AND our configured `udp_port` when
+        // it differs. The connection manager is the ONE source both
+        // senders read.
         connection_manager.set_discovery_udp_port(settings.udp_port);
         let packet_router = Arc::new(PacketRouter::new());
         // Wire the connection manager so `notify_disconnected` stands
@@ -278,10 +279,9 @@ mod tests {
     use crate::device::types::{Device, DeviceType};
 
     /// The connection manager must carry the CONFIGURED discovery port:
-    /// we unicast our identity to the peer's discovery port, and a
-    /// deployment that sets `udp_port` sets it on every node — so the
-    /// peer listens there, not on the default the unicast would aim at
-    /// without this wiring.
+    /// the identity unicast targets 1716 AND our configured `udp_port`
+    /// when it differs, and the connection manager is the one source
+    /// both senders read.
     #[test]
     fn test_state_carries_the_configured_discovery_port() {
         let temp = tempfile::TempDir::new().unwrap();

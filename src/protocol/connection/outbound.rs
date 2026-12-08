@@ -700,12 +700,11 @@ mod tests {
     }
 
     /// The reverse-connection fallback must reach the peer on the
-    /// CONFIGURED discovery port. We unicast our identity to the PEER's
-    /// discovery port, and a deployment that sets `udp_port` sets it on
-    /// every node — so the peer listens there, not on the default.
-    /// Before the change the public wrapper aimed at the default port
-    /// regardless of the configuration, so a configured deployment's
-    /// peer never heard us at all.
+    /// CONFIGURED discovery port. The unicast targets 1716 (where stock
+    /// Android listens) AND our configured `udp_port` when it differs —
+    /// the peer never advertises its port, so both are tried. A wrapper
+    /// that aimed at the configured port alone would leave a stock phone
+    /// with no identity at all.
     #[tokio::test]
     async fn test_connect_to_device_dial_failure_unicasts_to_the_configured_discovery_port() {
         let temp_dir = tempfile::TempDir::new().expect("tempdir");
