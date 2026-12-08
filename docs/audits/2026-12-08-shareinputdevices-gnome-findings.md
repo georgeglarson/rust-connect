@@ -343,3 +343,161 @@ describes, and the fake refuses it too. The F2 sequence assertion is also
 not vacuous: under mutation M2 it goes red with the ledger showing exactly
 the missing `Enable`, and the wait is on the whole eight-call sequence, so a
 rearm that stopped anywhere short of the final `Enable` fails the test.
+
+---
+
+## Fix-up (review findings)
+
+Fix-up lane on the branch that carries the work above: the review findings
+on the first lane's own critique, turned into five changes. Commits, one per
+item: `89ea608` (1), `ab9624f` (2), `373d363` (3), `b655dca` (4), `b46d207`
+(5), `07884a7` (the test's deactivation wait).
+
+### Item 1 — a failed rearm deactivates the session
+
+**Change** (`src/plugins/shareinputdevices/portal.rs`): the `"Disabled"` arm's
+callback-or-latch body moved into `deactivate_via_disabled_path`, used by that
+arm unchanged; the `"ZonesChanged"` arm calls the same fn after the rearm
+error, whose warn text is now "Rearm failed; deactivating the session" (event
+name `shareinputdevices_zones_changed_rearm_failed` unchanged). The rearm's doc
+and the comment above its `Enable` say a failed rearm deactivates. Fake knobs:
+`refuse_rearm_barriers: bool` (every SetPointerBarriers after the first answers
+response 0 with `failed_barriers = [the barrier's id]`) and
+`fail_enable_from: Option<usize>` (the Nth and later `Enable` calls answer
+with a D-Bus error); both default off.
+
+**Tests** — `zones_changed_rearm_refused_by_the_portal_deactivates_the_session`
+(new), `zones_changed_rearm_enable_refused_deactivates_the_session` (new),
+`zones_changed_rearm_calls_enable_again` (changed: the callback does NOT run).
+
+**Watched fail** (the production change reverted, the tests in place):
+
+```
+test zones_changed_rearm_enable_refused_deactivates_the_session ... FAILED
+test zones_changed_rearm_refused_by_the_portal_deactivates_the_session ... FAILED
+thread 'zones_changed_rearm_enable_refused_deactivates_the_session' panicked at tests/shareinputdevices_portal_lifecycle.rs:1310:5:
+a rearm whose Enable was refused must deactivate the session — the session stays suspended, so capture is dead until it is rebuilt
+thread 'zones_changed_rearm_refused_by_the_portal_deactivates_the_session' panicked at tests/shareinputdevices_portal_lifecycle.rs:1272:5:
+a rearm the portal refused must deactivate the session — the spec suspends it on every SetPointerBarriers, so capture stays dead until the session is rebuilt
+test result: FAILED. 8 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+```
+
+**Mutation** — the `deactivate_via_disabled_path` call removed from the
+ZonesChanged arm: exactly the two new tests go red with the messages above,
+the happy-path test stays green.
+
+### Item 2 — the rearm decodes `failed_barriers` as strictly as `start()`
+
+**Change**: `rearm_barriers` uses `start()`'s `failed_v`/`failed` block, with
+`(rearm)` in each error message ("SetPointerBarriers(rearm) failed_barriers
+try_clone: …", "… decode: …", "… reported failed_barriers=…"); a value that
+is not the spec's `au` is an error, not an empty list.
+
+**Test** — `zones_changed_rearm_with_malformed_failed_barriers_deactivates_the_session`
+(new; the fake answers the rearm's SetPointerBarriers with `failed_barriers`
+as a string).
+
+**Watched fail**:
+
+```
+test zones_changed_rearm_with_malformed_failed_barriers_deactivates_the_session ... FAILED
+thread '...' panicked at tests/shareinputdevices_portal_lifecycle.rs:1361:5:
+a rearm whose failed_barriers could not be decoded must fail the rearm and deactivate the session — a malformed answer is not 'every barrier accepted'
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.53s
+```
+
+**Mutation** — the pre-fix `unwrap_or_default` decode restored: that test goes
+red with the message above, the other ten stay green.
+
+### Item 3 — the fakes check the exact `(iiii)` signature
+
+**Change** (all four `tests/shareinputdevices_*.rs` fakes): a
+`decode_spec_position` helper checks `value_signature() == "(iiii)"` BEFORE
+the tuple decode and returns `None` for anything else; both
+`barriers_failed_by_position_shape` and the recorded `position` use it.
+
+**Test** — `set_pointer_barriers_with_ai_position_is_refused_by_the_fake`
+(extended): one call carrying an `ai` array (id 1), a three-field `(iii)`
+struct (id 2) and a five-field `(iiiii)` struct (id 3); all three ids must
+land in `failed_barriers`.
+
+**Watched fail** — before the fix the fake's handler panicked inside zvariant's
+tuple decode and never answered:
+
+```
+thread 'zbus::Connection executor' panicked at .../zvariant-5.15.1/src/structure.rs:382:1:
+removal index (is 0) should be < len (is 0)
+thread 'set_pointer_barriers_with_ai_position_is_refused_by_the_fake' panicked at tests/shareinputdevices_portal_lifecycle.rs:1166:6:
+the fake must answer the SetPointerBarriers call — a handler that panics on the (iii) struct never replies: Elapsed(())
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.04s
+```
+
+**Mutation** — the signature check dropped from all four fakes: the same test
+goes red with the same panic; the other three harnesses stay green (they never
+send a wrong shape).
+
+### Item 4 — the rearm test models a real monitor change
+
+**Change**: the fake's returned `zone_set` is a field (`zone_set: u32`,
+default 0) and GetZones answers it; `enable_calls` and its increment are gone
+(the fake counts the `Enable` ordinal from the ledger, which is what
+`fail_enable_from` needs). The test moves the fake's zone_set to 1 and the zone
+to a different geometry before the ZonesChanged, asserts the rearm carries
+zone_set 1 and the barrier the new geometry gives, asserts the ledger is
+EXACTLY the eight calls of the session plus its rearm, counts `Enable` from
+the ledger, and the two other lifecycle tests reuse `call_kinds`.
+
+**Watched fail** — with the fake still answering the stale zone_set:
+
+```
+test zones_changed_rearm_calls_enable_again ... FAILED
+thread '...' panicked at tests/shareinputdevices_portal_lifecycle.rs:1312:9:
+assertion `left == right` failed: the rearm must carry the zone_set GetZones returned — the portal's CURRENT zone set, which moved on with the monitor
+  left: 0
+ right: 1
+```
+
+**Mutation** — GetZones' zone_set hardcoded back to 0: the same assertion goes
+red with the same message.
+
+### Item 5 — the dead `Barrier::to_wire_entry`
+
+**Change**: the function and its unit test are deleted; `serde_json` no longer
+appears in `barrier.rs`. `grep -rn to_wire_entry` found only the definition and
+its own test — no production caller. Deletion, not a behaviour change: the
+suite stays green (`cargo test --all-features --lib shareinputdevices` →
+59 passed).
+
+### The three cargo commands
+
+```
+$ cargo fmt --check
+(no output — clean; exit 0)
+
+$ cargo clippy --all-features --all-targets -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.18s
+(exit 0)
+
+$ NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1 cargo test --all-features --no-fail-fast
+   Doc-tests rust_connect
+
+running 5 tests
+test src/protocol/discovery.rs - protocol::discovery::DiscoveryService::new (line 72) - compile ... ok
+test src/protocol/discovery.rs - protocol::discovery::DiscoveryService::start_listening (line 392) - compile ... ok
+test src/lib.rs - (line 25) - compile ... ok
+test src/protocol/packet.rs - protocol::packet::PacketSerializer::serialize (line 33) ... ok
+test src/protocol/packet.rs - protocol::packet::PacketSerializer::deserialize (line 64) ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+error: 1 target failed:
+    `--test clipboard_x11`
+exit=101
+```
+
+One target fails: `tests/clipboard_x11.rs`, "backend set must succeed:
+Internal(\"xclip exited with exit status: 1\")" — this sandbox's missing X
+display. `tests/cli_integration.rs` passes 15/15 with the localhost proxy
+exclusion set (`NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1`);
+without it the sandbox proxy answers 403 for `127.0.0.1` and 13 of its tests
+fail. Everything else is green.
