@@ -123,7 +123,7 @@ impl ConnectionManager {
         our_identity: &Identity,
         addr: SocketAddr,
         expected_identity: Option<&Identity>,
-        fallback_udp_port: u16,
+        peer_udp_port: u16,
     ) -> Result<(DeviceId, Identity, u64)> {
         {
             let remote_ip = addr.ip().to_string();
@@ -155,14 +155,14 @@ impl ConnectionManager {
         {
             Ok(Ok(stream)) => stream,
             Ok(Err(e)) => {
-                send_reverse_connection_fallback(our_identity, addr.ip(), fallback_udp_port).await;
+                send_reverse_connection_fallback(our_identity, addr.ip(), peer_udp_port).await;
                 return Err(Error::ConnectionError(format!(
                     "Failed to connect to {}: {}",
                     addr, e
                 )));
             }
             Err(_) => {
-                send_reverse_connection_fallback(our_identity, addr.ip(), fallback_udp_port).await;
+                send_reverse_connection_fallback(our_identity, addr.ip(), peer_udp_port).await;
                 return Err(Error::ConnectionTimeout(format!(
                     "TCP connect to {} timed out",
                     addr
@@ -181,14 +181,14 @@ impl ConnectionManager {
         let identity_bytes = PacketSerializer::serialize(&identity_packet)?;
         let mut tcp_stream = tcp_stream;
         if let Err(e) = tcp_stream.write_all(&identity_bytes).await {
-            send_reverse_connection_fallback(our_identity, addr.ip(), fallback_udp_port).await;
+            send_reverse_connection_fallback(our_identity, addr.ip(), peer_udp_port).await;
             return Err(Error::ConnectionError(format!(
                 "Failed to send plaintext identity: {}",
                 e
             )));
         }
         if let Err(e) = tcp_stream.flush().await {
-            send_reverse_connection_fallback(our_identity, addr.ip(), fallback_udp_port).await;
+            send_reverse_connection_fallback(our_identity, addr.ip(), peer_udp_port).await;
             return Err(Error::ConnectionError(format!(
                 "Failed to flush plaintext identity: {}",
                 e
