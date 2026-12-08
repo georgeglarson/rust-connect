@@ -78,6 +78,11 @@ impl Daemon {
             "Released SFTP mounts and credentials"
         );
 
+        // Remember which desktop notifications we showed, so the next
+        // start does not pop the phone's whole list again. Runs last: it
+        // is the last thing the daemon knows that the next one needs.
+        self.state.plugins.notification.save_shown_memory().await;
+
         info!(event = "daemon_stopped", "Daemon stopped successfully");
         Ok(())
     }

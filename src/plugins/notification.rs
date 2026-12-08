@@ -4,6 +4,9 @@
 //! notifications via notify-rust, and broadcast notification events.
 
 mod shown_memory;
+mod shown_store;
+
+pub(crate) use shown_store::shown_memory_path_from_env;
 
 use std::collections::HashMap;
 use std::collections::VecDeque;
@@ -267,6 +270,31 @@ impl NotificationPlugin {
         plugin.connection_manager = Some(connection_manager);
         plugin.load_existing_icons();
         plugin
+    }
+
+    /// Give the plugin a file to remember what it showed across restarts,
+    /// and load what that file holds.
+    ///
+    /// Android re-sends its whole notification list on every reconnect;
+    /// without this memory a daemon restart pops every notification the
+    /// phone is still holding. The memory lives in the daemon's runtime
+    /// directory, so it dies with the machine — a reboot pops them once
+    /// more, which is what the user expects after a reboot.
+    pub fn with_shown_memory(self, path: Option<PathBuf>) -> Self {
+        self.shown.set_path(path);
+        self.shown.load();
+        self
+    }
+
+    /// Persist the shown-notification memory. Called at shutdown, so the
+    /// next start does not pop what we already popped.
+    pub async fn save_shown_memory(&self) {
+        if let Err(e) = self.shown.save() {
+            warn!(
+                error = %e,
+                "Failed to save the shown-notification memory"
+            );
+        }
     }
 
     fn valid_icon_hash(hash: &str) -> bool {
@@ -611,6 +639,15 @@ impl Plugin for NotificationPlugin {
         // history guard is released above, before the shown memory is
         // touched.
         self.shown.on_disconnected(device_id);
+
+        // Persist the memory now: a disconnect is the last moment we know
+        // which notifications were on screen.
+        if let Err(e) = self.shown.save() {
+            warn!(
+                error = %e,
+                "Failed to save the shown-notification memory"
+            );
+        }
 
         let hashes = self
             .icon_lru
@@ -2048,6 +2085,236 @@ mod cancel_semantics_tests {
             DesktopAction::Suppress,
             "n2 was not in the second cycle but is still in the shadow"
         );
+    }
+}
+
+// =====================================================================
+// Shown-notification memory across restarts. Android re-sends its whole
+// notification list on every reconnect, so a daemon restart used to pop
+// every notification the phone was still holding. The memory is saved to
+// a file and restored on the next start.
+// =====================================================================
+
+#[cfg(test)]
+mod shown_memory_persistence_tests {
+    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::expect_used)]
+
+    use super::*;
+
+    const DEV: &str = "devabcdef0123456789abcdef0123aaaa";
+
+    fn make_plugin() -> NotificationPlugin {
+        NotificationPlugin::new_without_desktop(Arc::new(PluginEventBroadcaster::new(16, "plugin")))
+    }
+
+    /// The content signature of a notification with the given body.
+    fn sig(text: &str) -> u64 {
+        content_signature("Signal", "t", text)
+    }
+
+    /// Show n1 (as if the desktop post landed) and save the memory.
+    async fn show_and_save(path: &std::path::Path, id: &str, text: &str) {
+        let plugin = make_plugin().with_shown_memory(Some(path.to_path_buf()));
+        assert_eq!(plugin.dedupe_track(DEV, id, sig(text)), DesktopAction::Post);
+        plugin.dedupe_record_shown(DEV, id, 7);
+        plugin.on_disconnected(DEV).await;
+    }
+
+    /// The whole point: after a restart, an identical re-send of a
+    /// notification we already showed pops nothing.
+    #[tokio::test]
+    async fn test_shown_notification_is_suppressed_after_a_restart() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        show_and_save(&path, "n1", "a").await;
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "a re-send of a notification shown before the restart must pop nothing"
+        );
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("b")),
+            DesktopAction::Post,
+            "changed content must post, not replace: the popup id was not saved"
+        );
+    }
+
+    /// A notification whose post never landed was never seen, so it must
+    /// not be remembered as shown.
+    #[tokio::test]
+    async fn test_a_post_that_never_appeared_is_not_saved() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n2", sig("a")),
+            DesktopAction::Post
+        );
+        // No `record_shown`: the desktop post never landed.
+        plugin_a.on_disconnected(DEV).await;
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n2", sig("a")),
+            DesktopAction::Post,
+            "a notification that never appeared must not be remembered as shown"
+        );
+    }
+
+    /// A restored entry must be remembered again on the next save, or the
+    /// second restart pops everything a second time.
+    #[tokio::test]
+    async fn test_a_restored_entry_survives_a_second_restart() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        show_and_save(&path, "n1", "a").await;
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "the first restart must suppress the re-send"
+        );
+        plugin_b.on_disconnected(DEV).await;
+
+        let plugin_c = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_c.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "the remembered notification must survive a second restart"
+        );
+    }
+
+    /// The saved memory holds no popup id, so a cancel for a restored
+    /// notification has nothing to close — and must not panic.
+    #[tokio::test]
+    async fn test_cancel_of_a_restored_notification_has_no_popup_to_close() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        show_and_save(&path, "n1", "a").await;
+        show_and_save(&path, "n2", "c").await;
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path.clone()));
+        let desktop_id = plugin_b.dedupe_take(DEV, "n1");
+        assert!(
+            desktop_id.is_none() || desktop_id == Some(0),
+            "a restored entry carries no popup id, got {desktop_id:?}"
+        );
+
+        // The cancel path with a restored entry: nothing to close, and no
+        // panic on the way.
+        let cancel = Packet::new(
+            "kdeconnect.notification".to_string(),
+            serde_json::json!({ "id": "n2", "isCancel": true }),
+        );
+        plugin_b
+            .handle_packet(DEV, cancel)
+            .await
+            .expect("the cancel must not fail");
+    }
+
+    /// The saved file must not carry what the notification said.
+    #[tokio::test]
+    async fn test_the_saved_memory_holds_no_notification_content() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin = make_plugin().with_shown_memory(Some(path.clone()));
+        let packet = Packet::new(
+            "kdeconnect.notification".to_string(),
+            serde_json::json!({
+                "id": "n1",
+                "appName": "Signal",
+                "title": "SecretTitle",
+                "text": "SecretText"
+            }),
+        );
+        plugin
+            .handle_packet(DEV, packet)
+            .await
+            .expect("the notification must be handled");
+        plugin.dedupe_record_shown(DEV, "n1", 7);
+        plugin.on_disconnected(DEV).await;
+
+        let bytes = std::fs::read(&path).expect("the memory must be saved");
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(
+            !text.contains("SecretTitle"),
+            "the saved memory must not carry the title: {text}"
+        );
+        assert!(
+            !text.contains("SecretText"),
+            "the saved memory must not carry the text: {text}"
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).expect("stat").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "the saved memory must be owner-only");
+        }
+    }
+
+    /// A file that claims an entry lives until the end of time is not
+    /// believable; its expiry would overflow the monotonic clock. Skip it
+    /// and load the rest.
+    #[tokio::test]
+    async fn test_an_implausible_expiry_is_skipped() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let now = chrono::Utc::now().timestamp().max(0) as u64;
+        shown_store::write_shown_file(
+            &path,
+            &shown_store::ShownFile {
+                version: shown_store::SHOWN_FILE_VERSION,
+                entries: vec![
+                    shown_store::ShownFileEntry {
+                        device_id: DEV.to_string(),
+                        id: "far".to_string(),
+                        signature: sig("far"),
+                        expires_unix: u64::MAX,
+                    },
+                    shown_store::ShownFileEntry {
+                        device_id: DEV.to_string(),
+                        id: "near".to_string(),
+                        signature: sig("near"),
+                        expires_unix: now + 600,
+                    },
+                ],
+            },
+        )
+        .expect("write");
+
+        let plugin = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin.dedupe_track(DEV, "far", sig("far")),
+            DesktopAction::Post,
+            "an entry that expires at the end of time must be skipped"
+        );
+        assert_eq!(
+            plugin.dedupe_track(DEV, "near", sig("near")),
+            DesktopAction::Suppress,
+            "the valid entry must load"
+        );
+    }
+
+    /// Without a path there is nowhere to save: the memory stays in RAM.
+    #[tokio::test]
+    async fn test_without_a_path_nothing_is_saved() {
+        let plugin = make_plugin();
+        assert!(
+            plugin.shown.save().is_ok(),
+            "saving without a path must be a no-op, not a failure"
+        );
+        plugin.shown.load();
+        assert_eq!(plugin.dedupe_size(), 0, "nothing was remembered");
     }
 }
 

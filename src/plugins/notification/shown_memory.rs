@@ -15,8 +15,13 @@
 //! (device, id) — never servable content.
 
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
+
+use tracing::warn;
+
+use super::shown_store;
 
 /// Disconnect-surviving dedupe shadow TTL. Finite so a wrong shadow
 /// entry self-heals within a day; 24 h specifically to cover overnight
@@ -77,6 +82,12 @@ pub(super) struct ShownMemory {
     live: Arc<RwLock<HashMap<(String, String), DedupeEntry>>>,
     /// The same, but surviving a disconnect.
     shadow: Arc<RwLock<HashMap<(String, String), ShadowEntry>>>,
+    /// Where the memory is persisted between restarts. `None` means the
+    /// memory lives in RAM only and dies with the daemon.
+    path: OnceLock<Option<PathBuf>>,
+    /// Serialises the writes: one writer at a time, and the rename
+    /// happens while the lock is held.
+    save_lock: Mutex<()>,
 }
 
 impl ShownMemory {
@@ -84,7 +95,20 @@ impl ShownMemory {
         Self {
             live: Arc::new(RwLock::new(HashMap::new())),
             shadow: Arc::new(RwLock::new(HashMap::new())),
+            path: OnceLock::new(),
+            save_lock: Mutex::new(()),
         }
+    }
+
+    /// Set where the memory is persisted. Set once, before the first load
+    /// or save; a later call is ignored.
+    pub(super) fn set_path(&self, path: Option<PathBuf>) {
+        let _ = self.path.set(path);
+    }
+
+    /// Where the memory is persisted, if anywhere.
+    fn path(&self) -> Option<PathBuf> {
+        self.path.get().cloned().flatten()
     }
 
     /// The shadow map itself. Only a test needs it: it seeds an
@@ -320,6 +344,140 @@ impl ShownMemory {
     pub(super) fn shadow_size(&self) -> usize {
         self.shadow.read().unwrap_or_else(|e| e.into_inner()).len()
     }
+
+    /// Load the memory that a previous run saved.
+    ///
+    /// A file we cannot use is not fatal: the memory starts empty and the
+    /// daemon keeps working, with one warning that names the path and the
+    /// reason. A file with an entry that expires impossibly far ahead is
+    /// skipped — its expiry would overflow the monotonic clock.
+    pub(super) fn load(&self) {
+        let Some(path) = self.path() else {
+            return;
+        };
+        let file = match shown_store::read_shown_file(&path) {
+            Ok(Some(file)) => file,
+            Ok(None) => return,
+            Err(reason) => {
+                warn!(
+                    path = %path.display(),
+                    reason = %reason,
+                    "Ignoring the saved shown-notification memory"
+                );
+                return;
+            }
+        };
+
+        let now_unix = unix_now();
+        let now = Instant::now();
+        let mut skipped = 0usize;
+        {
+            let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+            for entry in file.entries {
+                if entry.expires_unix <= now_unix {
+                    // Already forgotten.
+                    continue;
+                }
+                if entry.expires_unix > now_unix + DEDUPE_SHADOW_TTL.as_secs() {
+                    // Not believable: remember it for at most the TTL, so
+                    // the expiry cannot overflow the monotonic clock.
+                    skipped += 1;
+                    continue;
+                }
+                let remaining = entry.expires_unix - now_unix;
+                shadow.insert(
+                    (entry.device_id, entry.id),
+                    ShadowEntry {
+                        signature: entry.signature,
+                        // The popup id is deliberately not saved: it means
+                        // nothing after a restart, and it is the one thing
+                        // in the memory that could touch the user's
+                        // notification server.
+                        replaces_id: 0,
+                        restored: true,
+                        expires: now + Duration::from_secs(remaining),
+                    },
+                );
+            }
+        }
+        if skipped > 0 {
+            warn!(
+                path = %path.display(),
+                count = skipped,
+                "Skipping saved shown-notification entries that expire impossibly far ahead"
+            );
+        }
+    }
+
+    /// Persist the memory, so the next start knows what we already showed.
+    ///
+    /// Only what was on screen is worth remembering: an entry whose post
+    /// never landed must be posted again after a restart, not suppressed.
+    pub(super) fn save(&self) -> std::io::Result<()> {
+        let Some(path) = self.path() else {
+            return Ok(());
+        };
+        // One writer at a time: the bytes and the rename that publishes
+        // them must not interleave with another write's.
+        let _guard = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
+
+        let now_unix = unix_now();
+        let now = Instant::now();
+        let mut entries: HashMap<(String, String), shown_store::ShownFileEntry> = HashMap::new();
+
+        // The live map first: on a duplicate key the live entry wins,
+        // because it is the one this run actually knows about.
+        {
+            let live = self.live.read().unwrap_or_else(|e| e.into_inner());
+            for ((device_id, id), entry) in live.iter() {
+                if entry.replaces_id == 0 && !entry.restored {
+                    // Never shown, or restored-and-never-re-shown: there
+                    // is nothing to remember.
+                    continue;
+                }
+                entries.insert(
+                    (device_id.clone(), id.clone()),
+                    shown_store::ShownFileEntry {
+                        device_id: device_id.clone(),
+                        id: id.clone(),
+                        signature: entry.signature,
+                        expires_unix: now_unix + DEDUPE_SHADOW_TTL.as_secs(),
+                    },
+                );
+            }
+        }
+        {
+            let shadow = self.shadow.read().unwrap_or_else(|e| e.into_inner());
+            for ((device_id, id), entry) in shadow.iter() {
+                if entry.replaces_id == 0 && !entry.restored {
+                    continue;
+                }
+                if entry.expires <= now {
+                    // Already forgotten.
+                    continue;
+                }
+                entries
+                    .entry((device_id.clone(), id.clone()))
+                    .or_insert_with(|| shown_store::ShownFileEntry {
+                        device_id: device_id.clone(),
+                        id: id.clone(),
+                        signature: entry.signature,
+                        expires_unix: now_unix + entry.expires.duration_since(now).as_secs(),
+                    });
+            }
+        }
+
+        let file = shown_store::ShownFile {
+            version: shown_store::SHOWN_FILE_VERSION,
+            entries: entries.into_values().collect(),
+        };
+        shown_store::write_shown_file(&path, &file)
+    }
+}
+
+/// The current unix time in seconds.
+fn unix_now() -> u64 {
+    chrono::Utc::now().timestamp().max(0) as u64
 }
 
 #[cfg(test)]
