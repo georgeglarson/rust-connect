@@ -361,9 +361,7 @@ impl FakePortal {
                 let id = entry
                     .get("barrier_id")
                     .and_then(|v| u32::try_from(v.clone()).ok());
-                let pos = entry
-                    .get("position")
-                    .and_then(|v| <(i32, i32, i32, i32)>::try_from(v.clone()).ok());
+                let pos = entry.get("position").and_then(decode_spec_position);
                 (id, pos)
             })
             .unwrap_or((None, None));
@@ -535,6 +533,23 @@ async fn setup(state: Arc<Mutex<FakePortalState>>) -> Option<DaemonGuard> {
 
 // ============ TEST HELPERS ============
 
+/// The barrier `position` decoded as the spec's `(iiii)` struct —
+/// `None` when the value arrived as anything else.
+///
+/// The SIGNATURE is checked BEFORE the decode: zvariant's tuple
+/// conversion takes the struct's fields with `remove(0)` and never
+/// counts them (zvariant-5.15.1 structure.rs:331-337), so a
+/// three-field struct PANICS the decode and a five-field struct
+/// passes it. The signature is the fact the portal checks —
+/// `g_variant_get(position, "(iiii)", ...)`
+/// (meta-input-capture-session.c:890) refuses anything else.
+fn decode_spec_position(v: &OwnedValue) -> Option<(i32, i32, i32, i32)> {
+    if v.value_signature() != "(iiii)" {
+        return None;
+    }
+    <(i32, i32, i32, i32)>::try_from(v.clone()).ok()
+}
+
 /// The ids of the barriers whose `position` is NOT the spec's
 /// `(i32, i32, i32, i32)` struct.
 ///
@@ -546,8 +561,8 @@ fn barriers_failed_by_position_shape(barriers: &[HashMap<String, OwnedValue>]) -
     for entry in barriers {
         let position_ok = entry
             .get("position")
-            .map(|v| <(i32, i32, i32, i32)>::try_from(v.clone()).is_ok())
-            .unwrap_or(false);
+            .and_then(decode_spec_position)
+            .is_some();
         if position_ok {
             continue;
         }
@@ -1095,47 +1110,78 @@ async fn set_pointer_barriers_with_ai_position_is_refused_by_the_fake() {
         .await
         .expect("Response stream");
 
-    // `ai` — the array shape upstream sends.
+    // Three wrong shapes, one call:
+    //   id 1 — the `ai` array upstream kdeconnect-kde sends;
+    //   id 2 — a THREE-field struct `(iii)`: zvariant's tuple decode
+    //          takes the fields with `remove(0)` and never counts
+    //          them, so it PANICS on a short struct — the fake must
+    //          refuse it on the SIGNATURE, before the decode, or the
+    //          caller waits for a Response that never comes;
+    //   id 3 — a FIVE-field struct `(iiiii)`: the tuple decode
+    //          accepts it (it takes the first four fields), so only
+    //          the signature check refuses it.
     let ai_position =
         zbus::zvariant::Value::Array(zbus::zvariant::Array::from(vec![0i32, 0i32, 0i32, 1079i32]));
-    let mut entry: HashMap<String, OwnedValue> = HashMap::new();
-    entry.insert(
-        "barrier_id".to_string(),
-        OwnedValue::try_from(zbus::zvariant::Value::U32(1)).expect("barrier_id"),
-    );
-    entry.insert(
-        "position".to_string(),
-        OwnedValue::try_from(ai_position).expect("position"),
-    );
+    let three_position =
+        zbus::zvariant::Value::Structure(zbus::zvariant::Structure::from((0i32, 0i32, 0i32)));
+    let five_position = zbus::zvariant::Value::Structure(zbus::zvariant::Structure::from((
+        0i32, 0i32, 0i32, 0i32, 0i32,
+    )));
+    let mut entries: Vec<HashMap<String, OwnedValue>> = Vec::new();
+    for (id, position) in [
+        (1u32, ai_position),
+        (2u32, three_position),
+        (3u32, five_position),
+    ] {
+        let mut entry: HashMap<String, OwnedValue> = HashMap::new();
+        entry.insert(
+            "barrier_id".to_string(),
+            OwnedValue::try_from(zbus::zvariant::Value::U32(id)).expect("barrier_id"),
+        );
+        entry.insert(
+            "position".to_string(),
+            OwnedValue::try_from(position).expect("position"),
+        );
+        entries.push(entry);
+    }
     let session_path = zbus::zvariant::ObjectPath::from_string_unchecked(
         state.lock().unwrap().session_handle.clone(),
     );
     let body = (
         session_path,
         HashMap::<String, OwnedValue>::new(),
-        vec![entry],
+        entries,
         0u32,
     );
-    let reply = conn
-        .call_method(
-            Some(PORTAL_NAME),
-            PORTAL_PATH_STR,
-            Some(INPUT_CAPTURE_IFACE),
-            "SetPointerBarriers",
-            &body,
-        )
-        .await
-        .expect("SetPointerBarriers call");
-    let request_path = reply
-        .body()
-        .deserialize::<zbus::zvariant::OwnedObjectPath>()
-        .expect("request path");
-
-    let msg = tokio::time::timeout(Duration::from_secs(5), stream.next())
-        .await
-        .expect("Response signal must arrive")
-        .expect("stream must not close")
-        .expect("stream must not error");
+    // The fake MUST answer: a handler that panics on the (iii)
+    // struct never replies, and the caller would wait forever.
+    let (request_path, msg) = tokio::time::timeout(Duration::from_secs(5), async {
+        let reply = conn
+            .call_method(
+                Some(PORTAL_NAME),
+                PORTAL_PATH_STR,
+                Some(INPUT_CAPTURE_IFACE),
+                "SetPointerBarriers",
+                &body,
+            )
+            .await
+            .expect("SetPointerBarriers call");
+        let request_path = reply
+            .body()
+            .deserialize::<zbus::zvariant::OwnedObjectPath>()
+            .expect("request path");
+        let msg = stream
+            .next()
+            .await
+            .expect("stream must not close")
+            .expect("stream must not error");
+        (request_path, msg)
+    })
+    .await
+    .expect(
+        "the fake must answer the SetPointerBarriers call — a handler that \
+             panics on the (iii) struct never replies",
+    );
     assert_eq!(
         msg.header().path().map(|p| p.as_str()).unwrap_or(""),
         request_path.as_str(),
@@ -1157,9 +1203,11 @@ async fn set_pointer_barriers_with_ai_position_is_refused_by_the_fake() {
     .expect("failed_barriers must be an `au`");
     assert_eq!(
         failed,
-        vec![1],
-        "a barrier whose position is not the spec's (iiii) struct must land in \
-         failed_barriers — mutter refuses it the same way"
+        vec![1, 2, 3],
+        "every barrier whose position is not the spec's (iiii) struct must land \
+         in failed_barriers — mutter refuses it the same way. The (iii) struct \
+         (id 2) must be refused BEFORE the decode: the tuple decode panics on \
+         a short struct, and the fake must still answer."
     );
 }
 

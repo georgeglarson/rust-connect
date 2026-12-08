@@ -293,9 +293,7 @@ impl FakePortal {
                 let id = entry
                     .get("barrier_id")
                     .and_then(|v| u32::try_from(v.clone()).ok());
-                let pos = entry
-                    .get("position")
-                    .and_then(|v| <(i32, i32, i32, i32)>::try_from(v.clone()).ok());
+                let pos = entry.get("position").and_then(decode_spec_position);
                 (id, pos)
             })
             .unwrap_or((None, None));
@@ -338,6 +336,23 @@ impl FakePortal {
     }
 }
 
+/// The barrier `position` decoded as the spec's `(iiii)` struct —
+/// `None` when the value arrived as anything else.
+///
+/// The SIGNATURE is checked BEFORE the decode: zvariant's tuple
+/// conversion takes the struct's fields with `remove(0)` and never
+/// counts them (zvariant-5.15.1 structure.rs:331-337), so a
+/// three-field struct PANICS the decode and a five-field struct
+/// passes it. The signature is the fact the portal checks —
+/// `g_variant_get(position, "(iiii)", ...)`
+/// (meta-input-capture-session.c:890) refuses anything else.
+fn decode_spec_position(v: &OwnedValue) -> Option<(i32, i32, i32, i32)> {
+    if v.value_signature() != "(iiii)" {
+        return None;
+    }
+    <(i32, i32, i32, i32)>::try_from(v.clone()).ok()
+}
+
 /// The ids of the barriers whose `position` is NOT the spec's
 /// `(i32, i32, i32, i32)` struct.
 ///
@@ -349,8 +364,8 @@ fn barriers_failed_by_position_shape(barriers: &[HashMap<String, OwnedValue>]) -
     for entry in barriers {
         let position_ok = entry
             .get("position")
-            .map(|v| <(i32, i32, i32, i32)>::try_from(v.clone()).is_ok())
-            .unwrap_or(false);
+            .and_then(decode_spec_position)
+            .is_some();
         if position_ok {
             continue;
         }
