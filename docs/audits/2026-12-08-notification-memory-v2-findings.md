@@ -1345,8 +1345,8 @@ blocks and fires on timeout too), so it has to remember on its own what
 it showed — and every round of review adds a rule to that memory: a
 version, a per-device cap, a TTL, a stable hash, a pid-and-nanos
 temporary name, an absolute path, a directory mode, a cancel that looks
-in the shadow. The next round will add the seventh reason a popup was
-not closed. If the handle decision is ever revisited, all of it goes.
+in the shadow. The next round will add one more reason a popup was not
+closed. If the handle decision is ever revisited, all of it goes.
 
 **The rule says "what is on screen", and the daemon cannot know that.**
 `record_shown` runs when `show_async()` returns a handle: the server

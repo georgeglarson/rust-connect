@@ -170,7 +170,8 @@ pub(crate) fn shown_memory_path_from_env() -> Option<PathBuf> {
     #[cfg(any(test, feature = "test-helpers"))]
     {
         // A test build must never touch the running daemon's file, and
-        // must not read its environment either.
+        // must not read its environment either: no runtime directory, no
+        // path.
         shown_memory_path(None)
     }
     #[cfg(not(any(test, feature = "test-helpers")))]
