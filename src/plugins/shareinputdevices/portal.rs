@@ -63,7 +63,7 @@
 //!   `ShareInputDevicesRequest` body.
 //! - `Deactivated(o, a{sv})` → log; no wire side-effect on M2.
 //! - `Disabled(o, a{sv})` → same.
-//! - `ZonesChanged(o, a{sv})` → re-GetZones + re-SetPointerBarriers
+//! - `ZonesChanged(o, a{sv})` → re-GetZones + re-SetPointerBarriers + Enable
 //!   (inputcapturesession.cpp:321-329). The portal says zones may be
 //!   invalidated by a monitor change; the cpp's only filter is
 //!   `options.zone_set >= m_currentZoneSet` (we follow the same:
@@ -1143,7 +1143,7 @@ async fn session_signal_stream(conn: &Connection) -> Result<MessageStream> {
 /// shutdown_rx fires OR the connection drops. Each signal is
 /// dispatched in order: Activated → tx (consumer) + drain EI gate
 /// if the receiver slot is populated; Deactivated/Disabled →
-/// logged; ZonesChanged → re-GetZones + re-SetPointerBarriers
+/// logged; ZonesChanged → re-GetZones + re-SetPointerBarriers + Enable
 /// (filtered by zone_set id monotonicity — inputcapturesession.cpp:326).
 /// The `stream` is created by the CALLER (before Enable) so the
 /// AddMatch ordering against Enable is real.
@@ -1417,7 +1417,7 @@ fn spawn_signal_handler(
                             ).await {
                                 warn!(error = %e,
                                       event = "shareinputdevices_zones_changed_rearm_failed",
-                                      "Re-GetZones + re-SetPointerBarriers failed");
+                                      "Re-GetZones + re-SetPointerBarriers + Enable failed");
                             }
                         }
                         _ => {}

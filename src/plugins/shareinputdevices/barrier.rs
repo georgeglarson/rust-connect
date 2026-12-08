@@ -91,9 +91,10 @@ pub struct Barrier {
 impl Barrier {
     /// Build the wire-shape entry the portal's `SetPointerBarriers`
     /// expects: a single-element dict with keys `barrier_id` (uint)
-    /// and `position` (array of 4 ints — QList<int> on the wire,
-    /// `ai`). Replicated from the cpp at
-    /// `inputcapturesession.cpp:227-231`.
+    /// and `position` (four ints). On D-Bus the portal spec declares
+    /// `position` as the struct `(iiii)`, built by `portal.rs`
+    /// `barrier_position`; the cpp sends `ai`
+    /// (`inputcapturesession.cpp:227-231`), which only KDE accepts.
     pub fn to_wire_entry(&self, barrier_id: u32) -> serde_json::Value {
         serde_json::json!({
             "barrier_id": barrier_id,

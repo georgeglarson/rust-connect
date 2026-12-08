@@ -289,14 +289,16 @@ to tear the session down (Disable/Close) so the plugin's own re-activation
 path can rebuild it, rather than leaving a zombie that is armed on the wire
 but suspended.
 
-**The brief's ordering makes the failure mode sticky.** It mandates that the
-state be updated *before* the `Enable`. So `current_zone_set` already claims
-the new zone set while the session is still suspended. A later `ZonesChanged`
-carrying a *stale* zone_set is discarded by the monotonicity filter, so the
-session cannot be re-armed by a stale event, and if no further `ZonesChanged`
-arrives it stays suspended forever. Enable-first (or rolling the state back
-on failure) would not have this hole. The ordering was chosen for tidiness
-and it costs correctness on the error path.
+**Correction (review, 2026-12-08): the ordering does not make it sticky.**
+This paragraph first claimed that updating the state before `Enable` makes a
+failed rearm-Enable permanent. It does not. The monotonicity filter discards
+only a zone_set *below* the current one, and the portal's zone_set never goes
+down, so every later `ZonesChanged` passes the filter and retries the whole
+rearm, `Enable` included. If no further `ZonesChanged` arrives, the session
+stays suspended under either ordering. Enable-first would be worse: a lost
+`Enable` reply followed by a late `Activated` would pair the old barrier
+origin with the new barrier and send wrong exit deltas. The open question is
+the one above: tear down on a failed rearm-Enable, or not.
 
 **The fake's strictness is a policy, and it will outlive the reason for it.**
 If mutter later grew tolerance for `ai` — or if some compositor's portal
@@ -329,8 +331,13 @@ superseded.
 **What I tried to break and could not.** The strict decode is genuinely
 strict: zvariant's `TryFrom<Value> for i32` accepts only `Value::I32`, and
 the tuple conversion requires a `Structure`, so an `ai` array, a `(vvvv)`
-variant-wrapped struct, a `(uuuu)` struct, a three-field struct and a missing
-`position` are all refused — not just the `ai` the audit names. The
+variant-wrapped struct, a `(uuuu)` struct and a missing `position` are all
+refused — not just the `ai` the audit names. **Correction (review,
+2026-12-08):** a three-field struct is not refused cleanly. zvariant 5.15.1's
+tuple conversion takes fields with `remove(0)` and does not check the count
+(`structure.rs:331-337`), so a three-field struct panics the fake's handler
+(the test would see a 5 s response timeout), and a five-field struct is
+accepted. The producer sends only `(iiii)`, so no test reaches either case. The
 `(vvvv)` case matters because it is the trap the `insert_doubles` comment
 describes, and the fake refuses it too. The F2 sequence assertion is also
 not vacuous: under mutation M2 it goes red with the ledger showing exactly

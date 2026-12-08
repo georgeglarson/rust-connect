@@ -299,7 +299,8 @@ impl FakePortal {
     /// `StructureBuilder::add_field(Value::F64(..))` produces —
     /// fails this conversion and records `None`, exactly as the
     /// real portal would reject it. This is the same class of trap
-    /// the barrier `position` field hit (`(vvvv)` instead of `ai`).
+    /// as the barrier `position` field, sent as `ai` where the spec
+    /// says `(iiii)`.
     #[zbus(name = "Release")]
     async fn release(
         &self,
@@ -829,8 +830,9 @@ async fn v1_session_aborts_on_empty_zones() {
 /// Both halves have real failure modes. The shape half:
 /// `StructureBuilder::add_field(Value::F64(..))` wraps each field in
 /// a variant, putting `(vv)` on the wire where the spec says `(dd)`
-/// (InputCapture.xml:337-345, cpp :278 `QPointF`) — the identical
-/// trap the barrier `position` field hit as `(vvvv)` instead of `ai`.
+/// (InputCapture.xml:337-345, cpp :278 `QPointF`) — the same class
+/// of trap as the barrier `position` field, sent as `ai` where the
+/// spec says `(iiii)`.
 /// A real portal decodes `cursor_position` as `(dd)` and rejects the
 /// variant-wrapped form, so every Release would fail against a live
 /// compositor while every existing test stayed green: nothing
