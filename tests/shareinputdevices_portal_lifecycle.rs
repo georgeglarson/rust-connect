@@ -1380,13 +1380,16 @@ async fn zones_changed_rearm_with_malformed_failed_barriers_stops_before_enable(
     );
 }
 
-/// Two monitor changes land before the first rearm finishes — a dock
-/// plug, a lid event. Mutter disables the session on every monitor
-/// change and then emits ZonesChanged
-/// (meta-input-capture-session.c:1163-1175), so the SECOND
-/// ZonesChanged's rearm can find the session ENABLED: the first rearm
-/// armed its barrier and enabled the session while the second
-/// monitor change's disable was still in flight.
+/// Two monitor changes in quick succession — a dock plug, a lid
+/// event. Mutter disables the session on every monitor change and
+/// then emits ZonesChanged (meta-input-capture-session.c:1163-1175).
+/// When the second change's disable lands before the first rearm
+/// arms its barrier, the SECOND ZonesChanged's rearm finds the
+/// session the first rearm ENABLED.
+///
+/// The test builds that state directly instead of racing real signal
+/// delivery: it lets the first rearm finish, then emits the second
+/// ZonesChanged without disabling the fake's session.
 ///
 /// Mutter refuses AddBarrier on an ENABLED session
 /// (`handle_add_barrier`, meta-input-capture-session.c:882-886) and

@@ -66,7 +66,10 @@
 //!   the `on_disabled` callback, or set the pending-disabled latch
 //!   when no callback is installed yet.
 //! - `ZonesChanged(o, a{sv})` → Disable + re-GetZones +
-//!   re-SetPointerBarriers + Enable (inputcapturesession.cpp:321-329).
+//!   re-SetPointerBarriers + Enable. Upstream re-gets zones on
+//!   ZonesChanged (inputcapturesession.cpp:321-329) and enables after
+//!   every barrier set; the Disable is ours, for mutter (see
+//!   `rearm_barriers`).
 //!   The portal says zones may be invalidated by a monitor change;
 //!   the cpp's only filter is `options.zone_set >= m_currentZoneSet`
 //!   (we follow the same: discard if stale). portal-gnome sends no
@@ -423,8 +426,9 @@ fn require_success(code: u32, where_: &str) -> Result<()> {
 /// answer into "no barrier failed" and the caller carried on to
 /// Enable while the portal had refused the barrier.
 ///
-/// An absent key means "none failed". That matches upstream: both
-/// GNOME (inputcapture.c:1043-1090) and KDE always send the key.
+/// An absent key is read as "none failed", as before this change.
+/// GNOME (inputcapture.c:1043-1090) and KDE always send the key, so
+/// this only matters for a portal that leaves it out.
 ///
 /// `where_` names the call the answer belongs to ("SetPointerBarriers"
 /// or "SetPointerBarriers(rearm)") and goes into every message.
@@ -1544,17 +1548,24 @@ async fn rearm_barriers(
     // in `failed_barriers` (inputcapture.c:1043-1090). The rearm then
     // fails before its Enable and capture stays dead until the next
     // monitor change. Disabling first puts the session back in the
-    // state mutter expects. The call cannot trip our `Disabled` arm:
-    // mutter never emits a Disabled signal for a client Disable, and
-    // KDE's SetPointerBarriers disables an enabled session itself
-    // (inputcapture.cpp:361-366), so neither desktop reports a
-    // Disabled we would have to act on.
+    // state mutter expects.
+    //
+    // The call cannot reach our `Disabled` arm, on any backend: the
+    // xdg-desktop-portal frontend marks the session disabled when our
+    // Disable arrives, before it passes the call on, and drops every
+    // Disabled the backend sends while the session is marked so
+    // (xdg-desktop-portal 1.20.3 input-capture.c, `handle_disable`
+    // 776-790 and `on_disabled_cb` 1022-1050). KWin does answer a
+    // disable with `disabled()`, which portal-kde forwards; the
+    // frontend drops it. The frontend also answers Disable as success
+    // whatever the backend does, so the error branch below sees only
+    // transport failures and sessions the frontend rejects.
     let disable_body = (session_handle.clone(), Options::new().into_body());
     if let Err(e) = call_input_capture::<_, ()>(conn, "Disable", &disable_body).await {
         debug!(
             error = %e,
             event = "shareinputdevices_rearm_disable",
-            "Disable before rearm refused; the portal had already disabled the session"
+            "Disable before rearm failed; continuing with the rearm"
         );
     }
     let zones_token = unique_token();

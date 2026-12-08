@@ -652,3 +652,44 @@ unit test goes red with zvariant's panic on the three-field struct
   later removed: the `on_disabled` probe and the rearm-failure
   deactivation were both taken out, and the probe's helper is now plain
   `start_session`.
+
+## Review round 3 (main session)
+
+Comment, log and doc corrections only; no behavior change.
+
+* **The rearm Disable's safety argument was wrong for KDE.** KWin's
+  `disable()` emits `disabled()` and portal-kde forwards it, so "neither
+  desktop reports a Disabled" was false. What actually keeps our own
+  Disable from reaching the `Disabled` arm is the xdg-desktop-portal
+  frontend (1.20.3 `input-capture.c`): `handle_disable` marks the session
+  disabled before passing the call on (776-790), and `on_disabled_cb`
+  forwards a backend Disabled only while the session is enabled or active
+  (1022-1050). The comment now says that. On KDE the Disable also stops a
+  teardown: portal-kde's SetPointerBarriers disables an enabled session
+  itself (inputcapture.cpp:361-366), and without our Disable first that
+  Disabled would be forwarded while the frontend still had the session as
+  enabled.
+* **The Disable error log** no longer claims a cause. The frontend answers
+  Disable as success whatever the backend does, so an error there is a
+  transport failure or a session the frontend rejects.
+* **The module doc** no longer cites upstream for the Disable; it is ours,
+  for mutter.
+* **The burst test's doc** says it builds the enabled-session state
+  directly rather than racing signal delivery.
+
+Declined, with reasons:
+
+* *A Disable-first rearm that then fails kills a live session the earlier
+  rearm enabled.* Without the Disable, that second rearm on GNOME already
+  cleared the barrier (portal-gnome clears before adding, and mutter's
+  ClearBarriers has no state check, meta-input-capture-session.c:920-937)
+  and then had the new barrier refused: an enabled session with no barrier
+  captures nothing. Either way a failed rearm leaves capture off until the
+  next monitor change, the known gap recorded above, and no worse than
+  before this PR, whose rearm never enabled.
+* KDE's existing zone-change path (portal-kde disables an enabled session
+  before ZonesChanged, which the frontend forwards as Disabled while the
+  session is enabled) predates this change and is not touched here.
+* The fake's Disable answers "Session not enabled" as mutter does, where
+  the frontend would answer success; the producer ignores the answer
+  either way, and the ledger records the call.
