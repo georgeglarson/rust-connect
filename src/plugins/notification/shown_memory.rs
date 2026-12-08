@@ -407,9 +407,18 @@ impl ShownMemory {
                 return;
             }
         };
+        self.restore(file);
+    }
 
+    /// Put the entries of a saved file into the shadow.
+    ///
+    /// The peer wrote the file, so it is the peer that decides how much
+    /// of it the memory takes: an id past the limit is not remembered,
+    /// and each device's entries are capped.
+    fn restore(&self, file: shown_store::ShownFile) {
         let now_unix = unix_now();
         let now = Instant::now();
+        let mut devices: Vec<String> = Vec::new();
         {
             let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
             for entry in file.entries {
@@ -417,10 +426,18 @@ impl ShownMemory {
                     // Already forgotten.
                     continue;
                 }
+                if entry.id.len() > MAX_REMEMBERED_ID_LEN {
+                    // The peer controls the id: a longer one is never
+                    // remembered.
+                    continue;
+                }
                 // Clamp, so a clock stepped back between save and load
                 // keeps the memory and the expiry cannot overflow the
                 // monotonic clock.
                 let remaining = (entry.expires_unix - now_unix).min(DEDUPE_SHADOW_TTL.as_secs());
+                if !devices.contains(&entry.device_id) {
+                    devices.push(entry.device_id.clone());
+                }
                 shadow.insert(
                     (entry.device_id, entry.id),
                     ShadowEntry {
@@ -434,6 +451,11 @@ impl ShownMemory {
                     },
                 );
             }
+        }
+        // The peer wrote the file: cap what it put in, per device.
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        for device in &devices {
+            cap_device(&mut shadow, device);
         }
     }
 
@@ -512,12 +534,37 @@ impl ShownMemory {
             }
         }
 
+        let mut entries: Vec<shown_store::ShownFileEntry> = entries.into_values().collect();
+        cap_saved(&mut entries);
+
         let file = shown_store::ShownFile {
             version: shown_store::SHOWN_FILE_VERSION,
-            entries: entries.into_values().collect(),
+            entries,
         };
         shown_store::write_shown_file(&path, &file)
     }
+}
+
+/// Drop the entries past the cap, per device, keeping the ones that are
+/// forgotten last.
+///
+/// The file holds the live map and the shadow together, and the peer
+/// controls how many ids it sends: the file must stay bounded per
+/// device.
+fn cap_saved(entries: &mut Vec<shown_store::ShownFileEntry>) {
+    // Newest expiry first, so the entries that go are the ones that are
+    // forgotten soonest.
+    entries.sort_by(|a, b| {
+        a.device_id
+            .cmp(&b.device_id)
+            .then(b.expires_unix.cmp(&a.expires_unix))
+    });
+    let mut kept: HashMap<String, usize> = HashMap::new();
+    entries.retain(|entry| {
+        let count = kept.entry(entry.device_id.clone()).or_insert(0);
+        *count += 1;
+        *count <= SHADOW_CAP_PER_DEVICE
+    });
 }
 
 /// What to do with an incoming notification, given what the memory says
@@ -572,20 +619,17 @@ fn unix_now() -> u64 {
 /// dropped entry only pops up again, because nothing suppresses it any
 /// more.
 fn cap_device(shadow: &mut HashMap<(String, String), ShadowEntry>, device_id: &str) {
-    while shadow
+    let mut entries: Vec<(Instant, (String, String))> = shadow
         .iter()
         .filter(|((dev, _), _)| dev.as_str() == device_id)
-        .count()
-        > SHADOW_CAP_PER_DEVICE
-    {
-        let oldest = shadow
-            .iter()
-            .filter(|((dev, _), _)| dev.as_str() == device_id)
-            .min_by_key(|(_, entry)| entry.expires)
-            .map(|(key, _)| key.clone());
-        let Some(key) = oldest else {
-            break;
-        };
+        .map(|(key, entry)| (entry.expires, key.clone()))
+        .collect();
+    if entries.len() <= SHADOW_CAP_PER_DEVICE {
+        return;
+    }
+    entries.sort_by_key(|(expires, _)| *expires);
+    let excess = entries.len() - SHADOW_CAP_PER_DEVICE;
+    for (_, key) in entries.into_iter().take(excess) {
         shadow.remove(&key);
     }
 }
@@ -932,6 +976,125 @@ mod tests {
                 "a notification that was on screen must still suppress"
             );
         }
+    }
+
+    /// The saved file must stay bounded per device: the live map and
+    /// the shadow together must not write more than the cap.
+    #[test]
+    fn test_the_saved_file_is_bounded_per_device() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let memory = ShownMemory::new();
+        memory.set_path(Some(path.clone()));
+        for i in 0..SHADOW_CAP_PER_DEVICE {
+            let id = format!("shown-{i}");
+            memory.track(DEV, &id, sig(&id));
+            memory.record_shown(DEV, &id, 42, sig(&id));
+        }
+        memory.on_disconnected(DEV);
+        for i in 0..100 {
+            let id = format!("live-{i}");
+            memory.track(DEV, &id, sig(&id));
+            memory.record_shown(DEV, &id, 42, sig(&id));
+        }
+        memory.save().expect("save");
+
+        let file = shown_store::read_shown_file(&path)
+            .expect("read must not fail")
+            .expect("the file must be there");
+        assert_eq!(
+            file.entries.len(),
+            SHADOW_CAP_PER_DEVICE,
+            "the file must hold at most the cap for one device"
+        );
+    }
+
+    /// A file that holds more than the cap must not fill the shadow with
+    /// more than the cap: the peer controls the file's size.
+    #[test]
+    fn test_a_file_with_too_many_entries_is_capped_on_load() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let entries: Vec<shown_store::ShownFileEntry> = (0..SHADOW_CAP_PER_DEVICE + 100)
+            .map(|i| {
+                let id = format!("n{i}");
+                shown_store::ShownFileEntry {
+                    device_id: DEV.to_string(),
+                    id: id.clone(),
+                    signature: sig(&id),
+                    expires_unix: unix_now() + 3600,
+                }
+            })
+            .collect();
+        shown_store::write_shown_file(
+            &path,
+            &shown_store::ShownFile {
+                version: shown_store::SHOWN_FILE_VERSION,
+                entries,
+            },
+        )
+        .expect("write");
+
+        let memory = ShownMemory::new();
+        memory.set_path(Some(path));
+        memory.load();
+        assert_eq!(
+            memory.shadow_size(),
+            SHADOW_CAP_PER_DEVICE,
+            "the shadow must be capped per device"
+        );
+    }
+
+    /// An id past the limit is not remembered at all: the peer controls
+    /// the id, so a file that names one must not fill the memory with it.
+    #[test]
+    fn test_a_too_long_id_is_not_loaded() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let too_long = "x".repeat(MAX_REMEMBERED_ID_LEN + 1);
+        shown_store::write_shown_file(
+            &path,
+            &shown_store::ShownFile {
+                version: shown_store::SHOWN_FILE_VERSION,
+                entries: vec![shown_store::ShownFileEntry {
+                    device_id: DEV.to_string(),
+                    id: too_long,
+                    signature: sig("a"),
+                    expires_unix: unix_now() + 3600,
+                }],
+            },
+        )
+        .expect("write");
+
+        let memory = ShownMemory::new();
+        memory.set_path(Some(path));
+        memory.load();
+        assert_eq!(
+            memory.shadow_size(),
+            0,
+            "an id past the limit must not be loaded"
+        );
+    }
+
+    /// An id past the limit is never remembered: it pops up on every
+    /// re-send, and a cancel cannot close it.
+    #[test]
+    fn test_a_too_long_id_is_not_remembered() {
+        let memory = ShownMemory::new();
+        let too_long = "x".repeat(MAX_REMEMBERED_ID_LEN + 1);
+        assert_eq!(
+            memory.track(DEV, &too_long, sig("a")),
+            DesktopAction::Post,
+            "an id past the limit must post"
+        );
+        assert_eq!(memory.size(), 0, "the id must not be remembered");
+        memory.record_shown(DEV, &too_long, 42, sig("a"));
+        assert_eq!(
+            memory.track(DEV, &too_long, sig("a")),
+            DesktopAction::Post,
+            "an id past the limit must still post: it was never remembered"
+        );
+        assert_eq!(memory.size(), 0, "the id must not be remembered");
     }
 
     /// The shadow must stay bounded across disconnects: a peer that
