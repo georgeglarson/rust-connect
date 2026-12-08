@@ -153,6 +153,12 @@ struct FakePortalState {
     /// with a D-Bus error — the portal refusing to re-enable the
     /// session after a rearm.
     pub fail_enable_from: Option<usize>,
+    /// When true, every SetPointerBarriers after the FIRST answers
+    /// response 0 with `failed_barriers` as a STRING instead of the
+    /// spec's `au` — a portal answering with the wrong type. The
+    /// producer must read that as a refusal, not as "every barrier
+    /// accepted".
+    pub malformed_failed_barriers: bool,
     /// If set, the fake hands THIS fd back from ConnectToEIS
     /// instead of /dev/null. The M4 wiring test installs one end of
     /// a UnixStream::pair() here so the production code's
@@ -362,7 +368,7 @@ impl FakePortal {
             })
             .unwrap_or((None, None));
         let failed_barriers = barriers_failed_by_position_shape(&barriers);
-        let (request_path, conn_for_signal, failed_barriers) = {
+        let (request_path, conn_for_signal, failed_barriers, malformed) = {
             let mut guard = self.state.lock().unwrap();
             let _ = session_handle;
             // The SetPointerBarriers ordinal, counting from 1: the
@@ -373,12 +379,14 @@ impl FakePortal {
                 .iter()
                 .filter(|c| matches!(c, Call::SetPointerBarriers { .. }))
                 .count();
+            let is_rearm = ordinal > 1;
             let mut failed_barriers = failed_barriers;
-            if guard.refuse_rearm_barriers && ordinal > 1 {
+            if is_rearm && guard.refuse_rearm_barriers {
                 // The portal refuses this barrier: the id lands in
                 // failed_barriers and the response code stays 0.
                 failed_barriers = barrier_id.into_iter().collect();
             }
+            let malformed = is_rearm && guard.malformed_failed_barriers;
             guard.calls.push(Call::SetPointerBarriers {
                 barrier_id,
                 position,
@@ -387,16 +395,21 @@ impl FakePortal {
             let id = guard.request_id.fetch_add(1, Ordering::SeqCst);
             let request_path = format!("/org/freedesktop/portal/desktop/request/{id}");
             let conn_for_signal = guard.conn.as_ref().expect("conn").clone();
-            (request_path, conn_for_signal, failed_barriers)
+            (request_path, conn_for_signal, failed_barriers, malformed)
         };
         let mut results: HashMap<String, OwnedValue> = HashMap::new();
-        results.insert(
-            "failed_barriers".to_string(),
+        let failed_value = if malformed {
+            // A portal answering with the wrong TYPE: the spec's
+            // `failed_barriers` is an `au`, not a string.
+            OwnedValue::try_from(zbus::zvariant::Value::Str("not an au".to_string().into()))
+                .expect("failed_barriers OwnedValue")
+        } else {
             OwnedValue::try_from(zbus::zvariant::Value::Array(zbus::zvariant::Array::from(
                 failed_barriers,
             )))
-            .expect("failed_barriers OwnedValue"),
-        );
+            .expect("failed_barriers OwnedValue")
+        };
+        results.insert("failed_barriers".to_string(), failed_value);
         emit_response_signal(&conn_for_signal, &request_path, 0, results).await;
         Ok(zbus::zvariant::OwnedObjectPath::from(
             zbus::zvariant::ObjectPath::from_string_unchecked(request_path),
@@ -1306,5 +1319,47 @@ async fn zones_changed_rearm_enable_refused_deactivates_the_session() {
         deactivated_after_settle(&disabled).await,
         "a rearm whose Enable was refused must deactivate the session — the \
          session stays suspended, so capture is dead until it is rebuilt"
+    );
+}
+
+/// The rearm decodes `failed_barriers` as strictly as `start()` does.
+/// A portal that answers the rearm's SetPointerBarriers with the
+/// wrong TYPE — the spec's `failed_barriers` is an `au`, not a
+/// string — must not be read as "every barrier accepted": the rearm
+/// fails, and the session deactivates.
+///
+/// The pre-fix decode (`unwrap_or_default`) turned the malformed
+/// value into an EMPTY list, which reads as success: the rearm
+/// carried on to Enable, the session stayed suspended-but-alive, and
+/// capture was dead without the plugin knowing.
+#[tokio::test(flavor = "multi_thread")]
+async fn zones_changed_rearm_with_malformed_failed_barriers_deactivates_the_session() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/rearm_malformed".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        malformed_failed_barriers: true,
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+
+    let (_session, fake_conn, disabled) = start_session_with_disabled_probe(&state).await;
+
+    emit_zones_changed(
+        &fake_conn,
+        "/org/freedesktop/portal/desktop/session/rearm_malformed",
+        1,
+    )
+    .await;
+
+    assert!(
+        deactivated_after_settle(&disabled).await,
+        "a rearm whose failed_barriers could not be decoded must fail the rearm \
+         and deactivate the session — a malformed answer is not 'every barrier \
+         accepted'"
     );
 }

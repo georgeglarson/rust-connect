@@ -1581,13 +1581,36 @@ async fn rearm_barriers(
     )
     .await?;
     require_success(code, "SetPointerBarriers(rearm)")?;
-    let failed: Vec<u32> = results
+    // Decode `failed_barriers` exactly as `start()` does: a value
+    // that is not the spec's `au` is an ERROR, not an empty list.
+    // The pre-fix decode (`unwrap_or_default`) turned a malformed
+    // value into "no barrier failed" — the rearm carried on to
+    // Enable while the portal had refused the barrier.
+    let failed_v = results
         .get("failed_barriers")
-        .map(|v| Vec::<u32>::try_from(v.clone()).unwrap_or_default())
-        .unwrap_or_default();
+        .map(|v| v.try_clone())
+        .transpose()
+        .map_err(|e| {
+            internal(format!(
+                "SetPointerBarriers(rearm) failed_barriers try_clone: {e}"
+            ))
+        })?;
+    let failed: Vec<u32> = match failed_v {
+        Some(v) => Vec::<u32>::try_from(v).map_err(|e| {
+            internal(format!(
+                "SetPointerBarriers(rearm) failed_barriers decode: {e}"
+            ))
+        })?,
+        None => Vec::new(),
+    };
     if !failed.is_empty() {
+        warn!(
+            failed_barriers = ?failed,
+            event = "shareinputdevices_barriers_failed",
+            "Portal refused one or more barriers (rearm)"
+        );
         return Err(internal(format!(
-            "SetPointerBarriers(rearm) failed: {failed:?}"
+            "SetPointerBarriers(rearm) reported failed_barriers={failed:?}"
         )));
     }
     *current_zone_set.lock().unwrap_or_else(|e| e.into_inner()) = zones.zone_set;
