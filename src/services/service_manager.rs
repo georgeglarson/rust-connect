@@ -832,7 +832,8 @@ mod tests {
     /// test-build service type), unicasting THIS module's shared OUR_ID
     /// to TEST_UDP_PORT. Those strays carry the real bound TCP port of
     /// their own listener — Linux ephemeral range, 32768-60999 — so the
-    /// marker here is 1764, which no ephemeral bind can produce, and the
+    /// marker here is 1764, which no ephemeral bind can produce and no
+    /// other test sets (the configured-port test below uses 1763), and the
     /// drain loop below skips anything that does not carry it (vk #1101
     /// review: the bare device_id assertion was proven satisfiable by a
     /// datagram this test never caused).
@@ -877,13 +878,15 @@ mod tests {
     /// with no identity at all.
     ///
     /// The capture socket sits on an ephemeral port, so only this test's
-    /// own datagram can land there; the marker TCP port (1764, outside
-    /// the ephemeral range) pins the datagram's identity all the same.
+    /// own datagram can land there; the marker TCP port (1763, outside
+    /// the ephemeral range) pins the datagram's identity all the same. It is
+    /// NOT 1764: this test's wrapper also unicasts to TEST_UDP_PORT, and
+    /// 1764 is the marker the test above waits for there.
     #[tokio::test]
     async fn test_mdns_resolve_unicasts_to_the_configured_udp_port() {
         let (capture, capture_port) = capture_socket().await;
         let (state, _t) = test_state_with_udp_port(capture_port);
-        state.connection_manager.set_tcp_port(1764);
+        state.connection_manager.set_tcp_port(1763);
 
         on_mdns_device_resolved(
             state.clone(),
@@ -899,7 +902,7 @@ mod tests {
                  (the connection manager's), i.e. the capture socket's port here, within 2 s"
             );
             if let Some(received) = recv_identity(&capture, remaining).await {
-                if received.device_id == OUR_ID && received.tcp_port == Some(1764) {
+                if received.device_id == OUR_ID && received.tcp_port == Some(1763) {
                     break;
                 }
                 // A stray from a parallel test: not ours, keep waiting.
