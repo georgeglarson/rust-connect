@@ -232,13 +232,26 @@ impl ShownMemory {
     /// server id to close, if any. Also drops the shadow entry: cancel
     /// and dismiss must forget the notification completely across
     /// disconnects (a future identical notification posts fresh).
+    ///
+    /// The shadow counts too: an entry shelved by the history eviction
+    /// or handed over at a disconnect still names a popup on screen, and
+    /// the cancel has to close it. The live entry's id wins when it has
+    /// one; otherwise the shadow's; and an entry that names no popup
+    /// still reports that it existed.
     pub(super) fn take(&self, device_id: &str, id: &str) -> Option<u32> {
         let key = (device_id.to_string(), id.to_string());
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
         let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
-        let replaces_id = live.remove(&key).map(|entry| entry.replaces_id);
-        shadow.remove(&key);
-        replaces_id
+        let live_id = live.remove(&key).map(|entry| entry.replaces_id);
+        let shadow_id = shadow.remove(&key).map(|entry| entry.replaces_id);
+        match (live_id, shadow_id) {
+            (Some(live_id), Some(shadow_id)) => {
+                Some(if live_id != 0 { live_id } else { shadow_id })
+            }
+            (Some(live_id), None) => Some(live_id),
+            (None, Some(shadow_id)) => Some(shadow_id),
+            (None, None) => None,
+        }
     }
 
     /// Forget a notification completely (the desktop-dismiss path): drop
@@ -845,6 +858,37 @@ mod tests {
             memory.track(DEV, "n1", sig("a")),
             DesktopAction::Post,
             "nothing was on screen, so nothing may suppress"
+        );
+    }
+
+    /// A cancel must find the popup even when the entry only lives in
+    /// the shadow: an entry the history evicted, or that a disconnect
+    /// handed over, still names a popup on screen.
+    #[test]
+    fn test_a_cancel_finds_a_popup_the_shadow_holds() {
+        let memory = ShownMemory::new();
+        memory.track(DEV, "n1", sig("a"));
+        memory.record_shown(DEV, "n1", 42, sig("a"));
+        memory.shelve_live_keys(&[(DEV.to_string(), "n1".to_string())]);
+        assert_eq!(
+            memory.take(DEV, "n1"),
+            Some(42),
+            "the shelved entry still names a popup on screen"
+        );
+    }
+
+    /// The same after a disconnect: the handover put the entry in the
+    /// shadow, and the popup is still on screen.
+    #[test]
+    fn test_a_cancel_finds_a_popup_the_shadow_holds_after_a_disconnect() {
+        let memory = ShownMemory::new();
+        memory.track(DEV, "n1", sig("a"));
+        memory.record_shown(DEV, "n1", 42, sig("a"));
+        memory.on_disconnected(DEV);
+        assert_eq!(
+            memory.take(DEV, "n1"),
+            Some(42),
+            "the shadow still names a popup on screen"
         );
     }
 
