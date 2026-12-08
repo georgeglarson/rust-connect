@@ -459,3 +459,493 @@ reasons, but it means this whole feature is a workaround around a
 decision made elsewhere, and the workaround now has a file format, a
 version, a TTL, and a persistence layer. If the handle-keeping decision
 is ever revisited, all of this should be deleted, not merged around.
+
+---
+
+## Review round 1 (fix-up 1)
+
+Nine commits, one per item of the fix-up brief, on top of `3c7dc1c`.
+
+| Item | Commit | What it does |
+|---|---|---|
+| 1 | `72113c2` | A failed replace does not count as shown. |
+| 2 | `eabe3cf` | The shadow and the saved file are bounded. |
+| 3 | `4794f94` | A clock step back does not drop the memory. |
+| 4 | `f4103d4` | A content signature that does not change with the compiler. |
+| 5 | `9c2da86` | The atomic write gets a temporary file of its own. |
+| 6 | `06c8700` | Saving stays synchronous, and says why. |
+| 7 | `271b248` | One function for the memory path. |
+| 8 | `4e6cf7a` | The service unit lets the daemon write the memory. |
+| 9 | `953883f` | The test-only shadow handle is gone. |
+
+### 1. A failed replace does not count as shown
+
+**What changed.** An entry's `signature` is the content that is ON
+SCREEN, and it changes only when a post or a replace succeeds. Before
+this item, the changed-content branch wrote the new signature into the
+entry as soon as it *decided* to replace: a replace that failed (the
+notification server refused it, the bus was gone) left the memory
+claiming that the new content was on screen, so the next identical
+re-send was suppressed and the user never saw the update.
+
+- the live branch returns `Replace(id)` and leaves the entry alone;
+- the shadow branch inserts the shadow's own signature, its server id
+  and its `restored` flag;
+- `record_shown` takes the signature that was posted and is the only
+  place a signature changes. It also clears `restored`: what is on
+  screen now is not what was on screen before the restart.
+
+**Why.** The memory exists to answer one question — "did we already pop
+this up?" — and the answer has to be about the screen, not about the
+intent to post.
+
+**Tests.** `test_a_failed_replace_keeps_the_content_that_is_on_screen`,
+`..._after_a_disconnect` and `test_the_saved_file_holds_the_content_that_was_on_screen`
+(in `shown_memory.rs`); `test_dedupe_track_post_suppress_replace` was
+rewritten to the new rule.
+
+**Watched fail** (the live branch reverted, the API already changed):
+
+```
+---- test_dedupe_track_post_suppress_replace stdout ----
+assertion `left == right` failed: a replace that did not land must be repeated, not suppressed
+  left: Suppress
+ right: Replace(42)
+---- test_a_failed_replace_keeps_the_content_that_is_on_screen stdout ----
+assertion `left == right` failed: a replace that did not land must be repeated, not suppressed
+  left: Suppress
+ right: Replace(42)
+---- test_a_failed_replace_keeps_the_content_that_was_on_screen_after_a_disconnect stdout ----
+assertion `left == right` failed: a replace that did not land must be repeated, not suppressed
+  left: Suppress
+ right: Replace(42)
+---- test_the_saved_file_holds_the_content_that_was_on_screen stdout ----
+assertion `left == right` failed: the file must hold the content that was on screen
+  left: 16993177596579750922
+ right: 8186225505942432243
+test result: FAILED. 73 passed; 4 failed; 0 ignored; 0 measured; 1186 filtered out
+```
+
+**Mutations.**
+
+| Mutation | Result |
+|---|---|
+| The live branch writes the new signature again | 3 tests red: the two `failed_replace` tests and `test_the_saved_file_holds_the_content_that_was_on_screen` (`left: Suppress, right: Replace(42)`) |
+| The shadow branch writes the new signature | 1 test red: `test_a_failed_replace_keeps_the_content_that_was_on_screen_after_a_disconnect` |
+
+### 2. The shadow and the file are bounded
+
+**What changed.**
+
+- `SHADOW_CAP_PER_DEVICE = 500`: the most entries per device the shadow
+  (and so the saved file) holds. Past the cap, the soonest-expiring
+  entry goes first; a dropped entry only pops up again.
+- `cap_device` does the trimming, at the end of the merge in
+  `on_disconnected` and after shelving.
+- `remove_live_keys` became `shelve_live_keys`: an entry the history
+  evicted moves to the shadow instead of vanishing, but only if it is
+  worth remembering (`replaces_id != 0 || restored`). The history cap
+  bounds what the API serves, not what was on screen.
+- `save()` skips an id longer than `MAX_SAVED_ID_LEN = 1024` bytes.
+
+**Why.** The shadow was bounded per disconnect only — three disconnect
+cycles with 400 fresh ids each left 1200 entries behind, and the saved
+file held every one of them. The peer controls the ids, so both the
+shadow and the file needed a ceiling.
+
+**Tests.** `test_the_shadow_stays_bounded_across_disconnects` and
+`test_a_too_long_id_is_not_saved` (in `shown_memory.rs`);
+`test_an_evicted_shown_id_still_suppresses` (in `notification.rs`);
+`test_shadow_map_stays_bounded_under_unique_id_flood` now measures
+against `SHADOW_CAP_PER_DEVICE` and says why in its doc comment.
+
+**Watched fail:**
+
+```
+---- test_an_evicted_shown_id_still_suppresses stdout ----
+assertion `left == right` failed: an id evicted from the history must still suppress: it was on screen
+  left: Post
+ right: Suppress
+---- test_the_shadow_stays_bounded_across_disconnects stdout ----
+the shadow of one device must stay bounded (cycle 1, got 800)
+---- test_a_too_long_id_is_not_saved stdout ----
+the id past the limit must not be saved
+test result: FAILED. 77 passed; 3 failed; 0 ignored; 0 measured; 1186 filtered out
+```
+
+**Mutation.** Dropping the `cap_device` call in `on_disconnected`:
+1 test red — `test_the_shadow_stays_bounded_across_disconnects`
+("the shadow of one device must stay bounded (cycle 1, got 800)").
+
+### 3. A clock step back does not drop the memory
+
+**What changed.** An entry whose expiry was further ahead than the
+shadow TTL is no longer skipped on load: its remaining time is clamped
+to the TTL, and the `skipped` counter and its warning are gone. The
+comment now says what the clamp is for.
+
+**Why.** A clock that stepped back between the save and the load
+produces exactly that file, and skipping the entry dropped the whole
+memory: every notification the phone still holds popped up again.
+
+**Tests.** `test_an_implausible_expiry_is_clamped_not_skipped` (which
+replaced `test_an_implausible_expiry_is_skipped`, whose expectation
+this item inverted) and `test_an_expiry_at_the_end_of_time_is_clamped`.
+
+**Watched fail:**
+
+```
+---- test_an_implausible_expiry_is_clamped_not_skipped stdout ----
+assertion `left == right` failed: both entries must load: a clock that stepped back must not drop the memory
+  left: 1
+ right: 2
+---- test_an_expiry_at_the_end_of_time_is_clamped stdout ----
+assertion `left == right` failed: the entry must load, clamped to the shadow TTL
+  left: 0
+ right: 1
+test result: FAILED. 79 passed; 2 failed; 0 ignored; 0 measured; 1186 filtered out
+```
+
+**Mutation.** Restoring the skip: both tests red, with the counts
+above.
+
+### 4. A signature that does not change with the compiler
+
+**What changed.** `content_signature` is FNV-1a 64 over the bytes of
+the app name, a `0xFF` byte, the title, a `0xFF` byte and the text.
+`0xFF` never occurs in UTF-8, so the separator is unambiguous. The
+saved file is version 2 now; a version-1 file (which used
+`DefaultHasher`) is ignored like any other version.
+
+**Why.** The value is written to disk and read back after a restart,
+and `DefaultHasher` may change between Rust releases: after a toolchain
+upgrade the saved memory said "different content" about a notification
+the user is still looking at, and every one of them popped up again.
+
+**Tests.** `test_content_signature_is_pinned` pins four values.
+
+**Watched fail:**
+
+```
+---- test_content_signature_is_pinned stdout ----
+assertion `left == right` failed
+  left: 2545130394888487330
+ right: 763862646787557219
+```
+
+**Mutation.** Dropping the separators: the test is red (`left:
+14695981039346656037`), and the two field-boundary cases ("ab" with an
+empty title, "a" with the title "b") hash the same bytes — they
+collide.
+
+### 5. The temporary file
+
+**What changed.** The atomic write goes through
+`<path>.<pid>.<n>.tmp`, where `<n>` comes from a process-wide
+`AtomicU64`. The file is opened with `create_new` (mode 0600), so a
+name that is taken — a leftover file, a planted symlink — is an error
+and never a target. The pre-write `remove_file` is gone. A failed
+write, sync or rename removes the temporary file the write created.
+
+**Why.** The fixed `<path>.tmp`, opened with create+truncate, followed
+a symlink planted at that name and wrote through it, and two daemons of
+the same user fought over the one name.
+
+**Tests.** `test_two_writes_in_a_row_leave_no_temporary_file` and
+`test_a_symlink_at_the_temporary_name_is_not_written_through` (which
+plants a symlink at the name the next write would use, via a
+`#[cfg(test)]` helper, and checks that the file it points at is
+untouched and the write returned `AlreadyExists`).
+`test_saved_bytes_carry_no_content` is deleted — it could not fail,
+and `test_the_saved_memory_holds_no_notification_content` covers the
+invariant.
+
+**Watched fail** (the old fixed temp name and the old open restored):
+
+```
+---- test_a_symlink_at_the_temporary_name_is_not_written_through stdout ----
+the write must refuse a symlink at its temporary name: ()
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 1262 filtered out
+```
+
+`test_two_writes_in_a_row_leave_no_temporary_file` was green before
+this item as well: the old code removed its temporary file before each
+write, so it never left one behind either. It is a guard, not a
+witness.
+
+**Mutation.** Opening the temporary file with create+truncate again (so
+it follows a symlink): the symlink test is red with the same message.
+
+### 6. Saving stays synchronous, and says why
+
+**What changed.** `save_shown_memory` is a plain function now (it
+awaited nothing); `daemon.rs` drops the `.await`. `ShownMemory::save`'s
+doc says why that is fine: the file lives in `$XDG_RUNTIME_DIR`, a
+tmpfs, so the write and the fsync touch no disk. Two comments that
+said something the code does not do were fixed: the skip in `save()`
+(a restored entry IS kept, so it survives a second restart) and the
+popup id in `load()` (it is not saved because the file must never be
+able to close an arbitrary popup on the user's notification server).
+
+**Tests.** `test_a_graceful_restart_while_connected_keeps_the_memory`
+— plugin A shows n1, saves with no disconnect, plugin B on the same
+file suppresses the re-send. Nothing covered the graceful-restart path
+before this item: the old suite only ever saved through
+`on_disconnected`.
+
+**Watched fail** (the test written against the synchronous API, before
+the API changed):
+
+```
+warning: unused implementer of `futures::Future` that must be used
+---- test_a_graceful_restart_while_connected_keeps_the_memory stdout ----
+assertion `left == right` failed: a graceful restart must not pop what was already on screen
+  left: Post
+ right: Suppress
+```
+
+**Mutation.** Making `save_shown_memory` a no-op: the test is red with
+the same two values.
+
+### 7. The memory path
+
+**What changed.** `shown_memory_path(runtime_dir)` is a pure function:
+`None` or an empty directory means there is nowhere to put the memory,
+otherwise it is `<dir>/rust-connect/notifications-shown.json`.
+`shown_memory_path_from_env` calls it with `XDG_RUNTIME_DIR` and warns
+(`notification_memory_unavailable`) when there is nowhere to put the
+memory — before, the daemon forgot it silently.
+
+**Tests.** `test_the_memory_path_is_inside_the_runtime_directory`.
+
+**Watched fail.** The function did not exist, so the test did not
+compile:
+
+```
+error[E0425]: cannot find function `shown_memory_path` in this scope
+   --> src/plugins/notification/shown_store.rs:216:13
+error: could not compile `rust-connect` (lib test) due to 3 previous errors
+```
+
+**Mutation.** Dropping the `rust-connect` directory from the path: the
+test is red (`left: Some("/run/user/1000/notifications-shown.json")`,
+`right: Some("/run/user/1000/rust-connect/notifications-shown.json")`).
+
+### 8. The service unit
+
+**What changed.** The unit creates the memory directory before the
+sandbox forms and lets the daemon write there:
+
+```
+ExecStartPre=+/usr/bin/install -d -m 0700 %t/rust-connect
+ReadWritePaths=%h/.local/share/rust-connect %h/Downloads %t/rust-connect
+```
+
+**Why.** Under the unit the memory was lost at every start: the
+sandbox did not allow the write, and the directory did not exist before
+the namespace formed.
+
+**Tests.** `test_the_unit_lets_the_daemon_write_the_notification_memory`
+in `tests/packaging_lint.rs`.
+
+**Watched fail:**
+
+```
+---- test_the_unit_lets_the_daemon_write_the_notification_memory stdout ----
+ReadWritePaths must include %t/rust-connect
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
+```
+
+**Mutation.** Dropping `%t/rust-connect` from `ReadWritePaths`: the
+test is red with the same message.
+
+### 9. The test cleanup
+
+**What changed.** The `#[cfg(test)] dedupe_shadow` field and its two
+initialisers are gone; the TTL test asks the memory for its shadow map
+(`plugin.shown.shadow_map()`). The cancel test now says what it means
+to say: restore n1, re-send it (suppressed, so the entry is live),
+cancel it through `handle_packet` — no panic, nothing to close — and
+re-send it again: it posts, because the cancel forgot it.
+
+**Mutations.**
+
+| Mutation | Result |
+|---|---|
+| The cancel path stops taking the dedupe entry | 1 test red: `test_cancel_of_a_restored_notification_has_no_popup_to_close` (`left: Suppress, right: Post`) |
+| The TTL test seeds a map of its own | 1 test red: `test_shadow_entry_expires_after_ttl` (`left: 0, right: 1`) |
+
+### Test counts
+
+| Point | `plugins::notification` | lib total |
+|---|---|---|
+| Before this lane (`3c7dc1c`) | 74 | 1260 |
+| After this lane | 85 | 1271 |
+
+Fourteen test functions were added, two removed (one replaced, one
+deleted because it could not fail). The integration test
+`tests/packaging_lint.rs` went from 2 to 3.
+
+### The three commands
+
+`cargo test --all-features` (with `NO_PROXY=localhost,127.0.0.1
+no_proxy=localhost,127.0.0.1`, because `tests/cli_integration.rs`
+talks to a local daemon through the sandbox's proxy):
+
+```
+running 1271 tests
+test result: ok. 1271 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.63s
+...
+     Running tests/clipboard_x11.rs (...)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+...
+   Doc-tests rust_connect
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+error: 1 target failed:
+    `--test clipboard_x11`
+```
+
+The one failure is the sandbox's, not the change's:
+`tests/clipboard_x11.rs` needs an X display and there is none here
+(`backend set must succeed: Internal("xclip exited with exit status: 1")`).
+It fails the same way on the base commit; the run above was made with
+`--no-fail-fast`, so every other target is green:
+
+```
+test result: ok. 41 passed; ...   (tests/api_integration.rs)
+test result: ok. 15 passed; ...   (tests/cli_integration.rs)
+test result: ok. 3 passed; ...    (tests/packaging_lint.rs)
+test result: ok. 41 passed; ...   (tests/protocol_integration.rs)
+```
+
+`cargo clippy --all-features --all-targets -- -D warnings`:
+
+```
+   Compiling rust-connect v0.2.0 (/tmp/delegate-rust-connect-wip-task-171-v2-fixup-brief)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.95s
+```
+
+(exit 0, no warnings)
+
+`cargo fmt --check`:
+
+```
+(exit 0, no output)
+```
+
+### Critique — blunt (fix-up 1)
+
+**The fix-up makes the memory bigger, and the memory is the thing that
+was wrong.** Item 2 shelves every history eviction into the shadow, so
+the shadow now holds up to 500 entries per device — five times what the
+100-entry history cap allows — and the live map's 100 entries are on
+top of that. The daemon now remembers up to 600 notification ids per
+paired device, none of which the API can show the user. The cap bounds
+the memory; it does not make it small, and the entries it drops are the
+oldest, which is exactly the set the user is most likely to still care
+about.
+
+**`restored` is still a second way of saying "shown", and this lane
+made it worse.** The v2 critique called the flag a smell; item 1 added
+a third thing for it to be inconsistent with (the shadow branch now
+copies the shadow's `restored` into the live map, while the live branch
+leaves the entry alone). The flag's meaning now depends on which branch
+an entry came through, and nothing tests the combination
+(`restored: true` with a server id is unreachable today, but only by
+accident: `record_shown` clears the flag, and `load` never sets a
+server id). A single enum — `NeverShown`, `Shown`, `ShownBeforeRestart`
+— would make every one of these rules a match instead of a
+disjunction over two flags on two structs.
+
+**The temporary file now blocks the save after a crash.** `create_new`
+is the right answer for "a planted symlink must not be followed", but
+the temporary name is `<pid>.<counter>` and the counter restarts at 0
+in every process: if the kernel hands the next daemon the same pid,
+its first write lands on the name the crashed daemon left behind, the
+write fails with `AlreadyExists`, and the memory is not saved. The old
+code removed the leftover (at the price of following symlinks). The
+right answer is a name that cannot repeat — a random component — not a
+counter that resets.
+
+**The clamp is a band-aid over a wall-clock file.** The file stores an
+absolute expiry and is read against the wall clock, so the memory's
+contents depend on the clock at load time in a way nobody can see: a
+file that claims "expires in one second" is dropped, the same file
+read one second earlier is kept. Storing an *age* ("shown 3 hours
+ago") instead of an expiry would make the file immune to an NTP step
+entirely, and the clamp would not be needed.
+
+**The live map's entries are re-dated on every save.** `save()` gives
+every live entry a fresh `now + TTL`, while the shadow's entries keep
+their own expiry. So the file's live half never expires as long as the
+daemon runs and the entry stays live — the 24-hour TTL bounds the
+shadow, not the live map. A daemon that runs for a week and sees the
+same id every hour keeps that id in the file for a week.
+
+**The unit change is mostly symbolic.** `%t` is the user's own runtime
+directory, which is 0700 anyway, so `ReadWritePaths=%t/rust-connect`
+grants the daemon write access to a place it already owns. The
+`ExecStartPre` line is the part that matters (the directory must
+exist before `ProtectSystem=strict` forms the namespace) — but the
+daemon also creates the directory itself at 0700, so there are now two
+mechanisms that must agree about a directory neither of them owns.
+
+**The signature is stable across Rust releases and unstable across
+this program's releases.** Nothing ties the file version to the hash:
+change what goes into the signature (say, the icon hash) and every
+saved file silently means something else, with no test that says "the
+signature changed, so the version must change". The version bump
+worked by hand this time; nothing keeps it honest next time.
+
+**And the elephant is the same one.** This is still a side file that
+re-implements what the notification server already knows: it now has a
+version, a per-device cap, a TTL, a length limit, a stable hash, a
+pid-suffixed temporary name, a service unit line and a clamp. Every
+item in this round was a real defect, and every one of them is a
+symptom of the same design: the daemon throws away the notify-rust
+handle (because `NotificationHandle::on_close` blocks and fires on
+timeout too) and then has to remember, on its own, what it already
+showed. Fixing the handle would delete this file, the format, the
+cap and the review.
+
+---
+
+## Corrections to the record above
+
+**The critique's claim that a changed restored notification keeps
+`restored: true` is wrong.** It reads: "after a restored entry is
+re-posted because the content changed, the entry keeps `restored: true`
+even though it is now a live, on-screen notification." For the code as
+it stood at `3c7dc1c` that did not happen: every changed-content branch
+wrote `restored: false` — the live branch inserted a fresh entry with
+the flag cleared, and the shadow branch did the same. A re-posted
+restored entry was a normal entry. (The branches changed again in this
+round, item 1: the live branch with a server id now leaves the entry
+alone. The outcome is the same — a changed-content entry never carries
+`restored: true` onto the screen — but for a different reason, and the
+claim in the critique was wrong when it was written.)
+
+**The shadow was not bounded by the history cap.** The critique of the
+shadow says its "keyspace mirrors the live map's ... which is bounded by
+history eviction coupling, so merge-on-disconnect adds at most the
+live-map size for the disconnecting device", and the bound test above
+asserts `shadow <= MAX_NOTIFICATION_HISTORY`. That was true per
+disconnect and false in total: the shadow kept every device's entries
+across every disconnect, so three cycles of 400 fresh ids left 1200
+entries behind — and the saved file held all of them. The "memory is
+unbounded in the number of notifications" point in the same critique
+was right about the file and wrong about the shadow's ceiling. The
+shadow is now capped per device (`SHADOW_CAP_PER_DEVICE`), and the
+bound test measures that instead.
+
+**The bound test's own doc comment was wrong for the same reason.** It
+explained the shadow's ceiling as the history cap's ("its keyspace
+mirrors the live map's ... which is bounded by history eviction
+coupling, so merge-on-disconnect adds at most the live-map size for
+the disconnecting device") — a bound that holds for one disconnect and
+for no sequence of them. In that particular test the entries are never
+shown, so the history eviction shelves nothing and the shadow is empty
+until the disconnect merges the live map in; the pre-disconnect
+assertion still holds. The test now measures against the per-device
+cap and says so in its doc comment.
