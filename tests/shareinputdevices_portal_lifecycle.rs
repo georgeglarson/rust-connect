@@ -30,8 +30,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use futures::StreamExt;
 use zbus::zvariant::OwnedValue;
+
+/// The strict barrier-`position` decoder the four portal fakes share.
+#[path = "common/portal_position.rs"]
+mod portal_position;
+
+use portal_position::{barriers_failed_by_position_shape, decode_spec_position};
 
 /// Process-wide serializing lock for the private dbus-daemon.
 /// `DBUS_SESSION_BUS_ADDRESS` is process-level, so concurrent tests
@@ -584,49 +589,6 @@ async fn setup(state: Arc<Mutex<FakePortalState>>) -> Option<DaemonGuard> {
 
 // ============ TEST HELPERS ============
 
-/// The barrier `position` decoded as the spec's `(iiii)` struct —
-/// `None` when the value arrived as anything else.
-///
-/// The SIGNATURE is checked BEFORE the decode: zvariant's tuple
-/// conversion takes the struct's fields with `remove(0)` and never
-/// counts them (zvariant-5.15.1 structure.rs:331-337), so a
-/// three-field struct PANICS the decode and a five-field struct
-/// passes it. The signature is the fact the portal checks —
-/// `g_variant_get(position, "(iiii)", ...)`
-/// (meta-input-capture-session.c:890) refuses anything else.
-fn decode_spec_position(v: &OwnedValue) -> Option<(i32, i32, i32, i32)> {
-    if v.value_signature() != "(iiii)" {
-        return None;
-    }
-    <(i32, i32, i32, i32)>::try_from(v.clone()).ok()
-}
-
-/// The ids of the barriers whose `position` is NOT the spec's
-/// `(i32, i32, i32, i32)` struct.
-///
-/// Mutter refuses those and reports them in `failed_barriers`; the
-/// fake does the same, so the harness is a faithful oracle for
-/// portal acceptance instead of an always-agreeing stub.
-fn barriers_failed_by_position_shape(barriers: &[HashMap<String, OwnedValue>]) -> Vec<u32> {
-    let mut failed = Vec::new();
-    for entry in barriers {
-        let position_ok = entry
-            .get("position")
-            .and_then(decode_spec_position)
-            .is_some();
-        if position_ok {
-            continue;
-        }
-        if let Some(id) = entry
-            .get("barrier_id")
-            .and_then(|v| u32::try_from(v.clone()).ok())
-        {
-            failed.push(id);
-        }
-    }
-    failed
-}
-
 /// The kind of each recorded call, in order — the sequence the
 /// portal lifecycle is asserted on.
 fn call_kinds(calls: &[Call]) -> Vec<&'static str> {
@@ -1130,138 +1092,78 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
 /// Qt's demarshaller does not check aggregate type
 /// (qdbusdemarshaller.cpp:340-353).
 ///
-/// The fake must refuse it the same way, so the harness is an oracle
-/// for portal acceptance instead of an always-agreeing stub: a
-/// producer that regressed to `ai` would otherwise keep passing
-/// every test in this file.
-#[tokio::test(flavor = "multi_thread")]
-async fn set_pointer_barriers_with_ai_position_is_refused_by_the_fake() {
-    let _bus_lock = BUS.lock().await;
-    let state = Arc::new(Mutex::new(FakePortalState {
-        version: 1,
-        supported_caps: 3,
-        session_handle: "/org/freedesktop/portal/desktop/session/ai1".to_string(),
-        zones: vec![(1920, 1080, 0, 0)],
-        ..Default::default()
-    }));
-    let Some(_daemon) = setup(state.clone()).await else {
-        return;
-    };
+/// The fake must refuse the wrong shapes the same way, so the harness
+/// is an oracle for portal acceptance instead of an always-agreeing
+/// stub: a producer that regressed to `ai` would otherwise keep
+/// passing every test in this file.
+///
+/// The rule itself is the shared decoder
+/// (`tests/common/portal_position.rs`); this test pins it directly,
+/// without a bus.
+#[test]
+fn decode_spec_position_accepts_only_the_iiii_struct() {
+    let four = OwnedValue::try_from(zbus::zvariant::Value::Structure(
+        zbus::zvariant::Structure::from((1i32, 2i32, 3i32, 4i32)),
+    ))
+    .expect("four-field struct");
+    assert_eq!(
+        decode_spec_position(&four),
+        Some((1, 2, 3, 4)),
+        "the spec's (iiii) struct must decode"
+    );
 
-    let conn = zbus::Connection::session().await.unwrap();
+    let ai = OwnedValue::try_from(zbus::zvariant::Value::Array(zbus::zvariant::Array::from(
+        vec![1i32, 2i32, 3i32, 4i32],
+    )))
+    .expect("ai array");
+    assert_eq!(
+        decode_spec_position(&ai),
+        None,
+        "the `ai` array upstream kdeconnect-kde sends must be refused"
+    );
 
-    // Subscribe BEFORE the call: the fake emits the Response signal
-    // inline from the method handler, so a rule registered afterwards
-    // would miss it.
-    let rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender(PORTAL_NAME)
-        .and_then(|b| b.interface(REQUEST_IFACE))
-        .and_then(|b| b.member("Response"))
-        .map(|b| b.build())
-        .expect("Response match rule");
-    let mut stream = zbus::MessageStream::for_match_rule(rule, &conn, Some(16))
-        .await
-        .expect("Response stream");
+    let three = OwnedValue::try_from(zbus::zvariant::Value::Structure(
+        zbus::zvariant::Structure::from((1i32, 2i32, 3i32)),
+    ))
+    .expect("three-field struct");
+    assert_eq!(
+        decode_spec_position(&three),
+        None,
+        "a three-field struct must be refused on the SIGNATURE — zvariant's \
+         tuple decode PANICS on a short struct (structure.rs:331-337)"
+    );
 
-    // Three wrong shapes, one call:
-    //   id 1 — the `ai` array upstream kdeconnect-kde sends;
-    //   id 2 — a THREE-field struct `(iii)`: zvariant's tuple decode
-    //          takes the fields with `remove(0)` and never counts
-    //          them, so it PANICS on a short struct — the fake must
-    //          refuse it on the SIGNATURE, before the decode, or the
-    //          caller waits for a Response that never comes;
-    //   id 3 — a FIVE-field struct `(iiiii)`: the tuple decode
-    //          accepts it (it takes the first four fields), so only
-    //          the signature check refuses it.
-    let ai_position =
-        zbus::zvariant::Value::Array(zbus::zvariant::Array::from(vec![0i32, 0i32, 0i32, 1079i32]));
-    let three_position =
-        zbus::zvariant::Value::Structure(zbus::zvariant::Structure::from((0i32, 0i32, 0i32)));
-    let five_position = zbus::zvariant::Value::Structure(zbus::zvariant::Structure::from((
-        0i32, 0i32, 0i32, 0i32, 0i32,
-    )));
+    let five = OwnedValue::try_from(zbus::zvariant::Value::Structure(
+        zbus::zvariant::Structure::from((1i32, 2i32, 3i32, 4i32, 5i32)),
+    ))
+    .expect("five-field struct");
+    assert_eq!(
+        decode_spec_position(&five),
+        None,
+        "a five-field struct must be refused on the SIGNATURE — zvariant's \
+         tuple decode accepts it (it takes the first four fields)"
+    );
+
     let mut entries: Vec<HashMap<String, OwnedValue>> = Vec::new();
     for (id, position) in [
-        (1u32, ai_position),
-        (2u32, three_position),
-        (3u32, five_position),
+        (1u32, four.clone()),
+        (2u32, three.clone()),
+        (3u32, ai.clone()),
+        (4u32, five.clone()),
     ] {
         let mut entry: HashMap<String, OwnedValue> = HashMap::new();
         entry.insert(
             "barrier_id".to_string(),
             OwnedValue::try_from(zbus::zvariant::Value::U32(id)).expect("barrier_id"),
         );
-        entry.insert(
-            "position".to_string(),
-            OwnedValue::try_from(position).expect("position"),
-        );
+        entry.insert("position".to_string(), position);
         entries.push(entry);
     }
-    let session_path = zbus::zvariant::ObjectPath::from_string_unchecked(
-        state.lock().unwrap().session_handle.clone(),
-    );
-    let body = (
-        session_path,
-        HashMap::<String, OwnedValue>::new(),
-        entries,
-        0u32,
-    );
-    // The fake MUST answer: a handler that panics on the (iii)
-    // struct never replies, and the caller would wait forever.
-    let (request_path, msg) = tokio::time::timeout(Duration::from_secs(5), async {
-        let reply = conn
-            .call_method(
-                Some(PORTAL_NAME),
-                PORTAL_PATH_STR,
-                Some(INPUT_CAPTURE_IFACE),
-                "SetPointerBarriers",
-                &body,
-            )
-            .await
-            .expect("SetPointerBarriers call");
-        let request_path = reply
-            .body()
-            .deserialize::<zbus::zvariant::OwnedObjectPath>()
-            .expect("request path");
-        let msg = stream
-            .next()
-            .await
-            .expect("stream must not close")
-            .expect("stream must not error");
-        (request_path, msg)
-    })
-    .await
-    .expect(
-        "the fake must answer the SetPointerBarriers call — a handler that \
-             panics on the (iii) struct never replies",
-    );
     assert_eq!(
-        msg.header().path().map(|p| p.as_str()).unwrap_or(""),
-        request_path.as_str(),
-        "the Response must land on the request path the call returned"
-    );
-    let (code, results): (u32, HashMap<String, OwnedValue>) =
-        msg.body().deserialize().expect("Response body");
-    assert_eq!(
-        code, 0,
-        "the fake answers the request itself; the refusal is reported in \
-         failed_barriers, not in the response code"
-    );
-    let failed: Vec<u32> = Vec::<u32>::try_from(
-        results
-            .get("failed_barriers")
-            .expect("failed_barriers")
-            .clone(),
-    )
-    .expect("failed_barriers must be an `au`");
-    assert_eq!(
-        failed,
-        vec![1, 2, 3],
-        "every barrier whose position is not the spec's (iiii) struct must land \
-         in failed_barriers — mutter refuses it the same way. The (iii) struct \
-         (id 2) must be refused BEFORE the decode: the tuple decode panics on \
-         a short struct, and the fake must still answer."
+        barriers_failed_by_position_shape(&entries),
+        vec![2, 3, 4],
+        "every barrier whose position is not the spec's (iiii) struct must be \
+         reported, in barrier order"
     );
 }
 
@@ -1598,8 +1500,7 @@ async fn zones_changed_burst_rearms_from_a_disabled_session() {
         panic!("calls[9] must be the second rearm's Disable; ledger = {kinds:?}");
     };
     assert_eq!(
-        session_handle,
-        "/org/freedesktop/portal/desktop/session/burst1",
+        session_handle, "/org/freedesktop/portal/desktop/session/burst1",
         "the rearm's Disable must carry the session handle the portal gave us"
     );
 

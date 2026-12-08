@@ -55,6 +55,14 @@ use rust_connect::plugins::shareinputdevices::portal::{ActivatedEvent, PortalSes
 use rust_connect::plugins::shareinputdevices::{Edge, ShareInputDevicesPlugin};
 use rust_connect::plugins::Plugin;
 
+/// The strict barrier-`position` decoder the four portal fakes share.
+#[path = "common/portal_position.rs"]
+mod portal_position;
+
+// This harness's fake records no barrier position, so it needs only
+// the shape check — not `decode_spec_position` itself.
+use portal_position::barriers_failed_by_position_shape;
+
 // ============ Test-private fake portal (mirrors shareinputdevices_portal_lifecycle) ============
 
 const PORTAL_NAME: &str = "org.freedesktop.portal.Desktop";
@@ -281,51 +289,6 @@ impl FakePortal {
         }
         Ok(())
     }
-}
-
-/// The barrier `position` decoded as the spec's `(iiii)` struct —
-/// `None` when the value arrived as anything else.
-///
-/// The SIGNATURE is checked BEFORE the decode: zvariant's tuple
-/// conversion takes the struct's fields with `remove(0)` and never
-/// counts them (zvariant-5.15.1 structure.rs:331-337), so a
-/// three-field struct PANICS the decode and a five-field struct
-/// passes it. The signature is the fact the portal checks —
-/// `g_variant_get(position, "(iiii)", ...)`
-/// (meta-input-capture-session.c:890) refuses anything else.
-fn decode_spec_position(v: &zbus::zvariant::OwnedValue) -> Option<(i32, i32, i32, i32)> {
-    if v.value_signature() != "(iiii)" {
-        return None;
-    }
-    <(i32, i32, i32, i32)>::try_from(v.clone()).ok()
-}
-
-/// The ids of the barriers whose `position` is NOT the spec's
-/// `(i32, i32, i32, i32)` struct.
-///
-/// Mutter refuses those and reports them in `failed_barriers`; the
-/// fake does the same, so the harness is a faithful oracle for
-/// portal acceptance instead of an always-agreeing stub.
-fn barriers_failed_by_position_shape(
-    barriers: &[std::collections::HashMap<String, zbus::zvariant::OwnedValue>],
-) -> Vec<u32> {
-    let mut failed = Vec::new();
-    for entry in barriers {
-        let position_ok = entry
-            .get("position")
-            .and_then(decode_spec_position)
-            .is_some();
-        if position_ok {
-            continue;
-        }
-        if let Some(id) = entry
-            .get("barrier_id")
-            .and_then(|v| u32::try_from(v.clone()).ok())
-        {
-            failed.push(id);
-        }
-    }
-    failed
 }
 
 async fn emit_response_signal(
