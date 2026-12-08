@@ -302,15 +302,10 @@ impl NotificationPlugin {
     /// next start does not pop what we already popped.
     ///
     /// The write is synchronous on purpose: the memory file lives in the
-    /// runtime directory, a tmpfs, so the write and its fsync touch no
-    /// disk and cost nothing but a syscall or two.
+    /// runtime directory, a tmpfs, so the write touches no disk and
+    /// costs nothing but a syscall or two.
     pub fn save_shown_memory(&self) {
-        if let Err(e) = self.shown.save() {
-            warn!(
-                error = %e,
-                "Failed to save the shown-notification memory"
-            );
-        }
+        self.shown.save_logged();
     }
 
     fn valid_icon_hash(hash: &str) -> bool {
@@ -660,12 +655,7 @@ impl Plugin for NotificationPlugin {
 
         // Persist the memory now: a disconnect is the last moment we know
         // which notifications were on screen.
-        if let Err(e) = self.shown.save() {
-            warn!(
-                error = %e,
-                "Failed to save the shown-notification memory"
-            );
-        }
+        self.shown.save_logged();
 
         let hashes = self
             .icon_lru
