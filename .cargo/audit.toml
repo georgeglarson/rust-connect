@@ -2,5 +2,15 @@
 # deny.toml (with the same rationale) — the two tools do not share config.
 
 [advisories]
+# cargo-audit fails only on vulnerabilities; it reports unmaintained
+# crates as warnings, so only the zip advisories need listing here.
 ignore = [
+    # zip 0.6.6, build-dependency of utoipa-swagger-ui 6: see deny.toml.
+    # OpenProject #177.
+    "RUSTSEC-2026-0367",
+    "RUSTSEC-2026-0368",
+    "RUSTSEC-2026-0369",
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    "RUSTSEC-2026-0548",
 ]

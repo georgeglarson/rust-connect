@@ -16,6 +16,27 @@ ignore = [
     # unmaintained. Re-check when netlink-packet-core drops it (a fork,
     # pastey, already exists as the suggested replacement upstream).
     "RUSTSEC-2024-0436",
+    # zip 0.6.6 (build-dependency of utoipa-swagger-ui 6, 2026-12-08): it
+    # unpacks the Swagger UI zip that ships inside that crate, at build
+    # time, with its own extract function, not the affected
+    # ZipArchive::extract / ZipStreamReader paths. No attacker-supplied
+    # archive reaches it. Fixed only in zip >= 9.0.5, which needs
+    # utoipa-swagger-ui 10 + utoipa 6 + axum 0.8: OpenProject #177.
+    "RUSTSEC-2026-0367",
+    "RUSTSEC-2026-0368",
+    "RUSTSEC-2026-0369",
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    "RUSTSEC-2026-0548",
+    # zvariant, zvariant_derive, zbus_names 5.x unmaintained (2026-12-08):
+    # not vulnerable, no patched 5.x release. Cleared by the zbus 6 move:
+    # OpenProject #176.
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
+    # chrono unmaintained (2026-12-08): not vulnerable, no patched release.
+    # Cleared by replacing chrono: OpenProject #178.
+    "RUSTSEC-2026-0543",
 ]
 
 [licenses]
