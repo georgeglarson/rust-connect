@@ -334,9 +334,7 @@ impl FakePortal {
 /// Mutter refuses those and reports them in `failed_barriers`; the
 /// fake does the same, so the harness is a faithful oracle for
 /// portal acceptance instead of an always-agreeing stub.
-fn barriers_failed_by_position_shape(
-    barriers: &[HashMap<String, OwnedValue>],
-) -> Vec<u32> {
+fn barriers_failed_by_position_shape(barriers: &[HashMap<String, OwnedValue>]) -> Vec<u32> {
     let mut failed = Vec::new();
     for entry in barriers {
         let position_ok = entry

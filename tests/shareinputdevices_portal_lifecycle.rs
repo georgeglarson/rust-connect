@@ -491,9 +491,7 @@ async fn setup(state: Arc<Mutex<FakePortalState>>) -> Option<DaemonGuard> {
 /// Mutter refuses those and reports them in `failed_barriers`; the
 /// fake does the same, so the harness is a faithful oracle for
 /// portal acceptance instead of an always-agreeing stub.
-fn barriers_failed_by_position_shape(
-    barriers: &[HashMap<String, OwnedValue>],
-) -> Vec<u32> {
+fn barriers_failed_by_position_shape(barriers: &[HashMap<String, OwnedValue>]) -> Vec<u32> {
     let mut failed = Vec::new();
     for entry in barriers {
         let position_ok = entry
@@ -973,9 +971,8 @@ async fn set_pointer_barriers_with_ai_position_is_refused_by_the_fake() {
         .expect("Response stream");
 
     // `ai` — the array shape upstream sends.
-    let ai_position = zbus::zvariant::Value::Array(zbus::zvariant::Array::from(vec![
-        0i32, 0i32, 0i32, 1079i32,
-    ]));
+    let ai_position =
+        zbus::zvariant::Value::Array(zbus::zvariant::Array::from(vec![0i32, 0i32, 0i32, 1079i32]));
     let mut entry: HashMap<String, OwnedValue> = HashMap::new();
     entry.insert(
         "barrier_id".to_string(),
@@ -1019,10 +1016,8 @@ async fn set_pointer_barriers_with_ai_position_is_refused_by_the_fake() {
         request_path.as_str(),
         "the Response must land on the request path the call returned"
     );
-    let (code, results): (u32, HashMap<String, OwnedValue>) = msg
-        .body()
-        .deserialize()
-        .expect("Response body");
+    let (code, results): (u32, HashMap<String, OwnedValue>) =
+        msg.body().deserialize().expect("Response body");
     assert_eq!(
         code, 0,
         "the fake answers the request itself; the refusal is reported in \
