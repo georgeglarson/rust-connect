@@ -102,21 +102,22 @@ impl ConnectionManager {
             our_identity,
             addr,
             expected_identity,
-            crate::protocol::types::peer_udp_port(
-                crate::protocol::types::DEFAULT_UDP_PORT,
-            ),
+            crate::protocol::types::peer_udp_port(self.discovery_udp_port()),
         )
         .await
     }
 
     /// `connect_to_device`'s real implementation, parameterized by the UDP
     /// port the reverse-connection fallback (gap 5) targets. The public
-    /// wrapper above passes `fallback_udp_port()`: `DEFAULT_UDP_PORT` in
-    /// production, `TEST_UDP_PORT` in test builds — a failing dial inside
-    /// `cargo test` used to unicast the fixture identity to `<peer>:1716`,
-    /// and on the daemon host that peer IP is 127.0.0.1, i.e. the live
-    /// daemon (2026-09-06 audit A2). The parameter itself exists so tests
-    /// can point the fallback at a private capture socket.
+    /// wrapper above passes `types::peer_udp_port(self.discovery_udp_port())`
+    /// — our CONFIGURED discovery port, which is the peer's port too: a
+    /// deployment that sets `udp_port` sets it on every node. With default
+    /// settings that is `DEFAULT_UDP_PORT` in production and
+    /// `TEST_UDP_PORT` in test builds — a failing dial inside `cargo test`
+    /// used to unicast the fixture identity to `<peer>:1716`, and on the
+    /// daemon host that peer IP is 127.0.0.1, i.e. the live daemon
+    /// (2026-09-06 audit A2). The parameter itself exists so tests can
+    /// point the fallback at a private capture socket.
     async fn connect_to_device_with_fallback_port(
         &self,
         our_identity: &Identity,
@@ -604,6 +605,56 @@ mod tests {
             second.is_err(),
             "the fallback must fire at most once per failed dial"
         );
+    }
+
+    /// The reverse-connection fallback must reach the peer on the
+    /// CONFIGURED discovery port. We unicast our identity to the PEER's
+    /// discovery port, and a deployment that sets `udp_port` sets it on
+    /// every node — so the peer listens there, not on the default.
+    /// Before the change the public wrapper aimed at the default port
+    /// regardless of the configuration, so a configured deployment's
+    /// peer never heard us at all.
+    #[tokio::test]
+    async fn test_connect_to_device_dial_failure_unicasts_to_the_configured_discovery_port() {
+        let temp_dir = tempfile::TempDir::new().expect("tempdir");
+        let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+        cert_manager.init().expect("init");
+        let cm = ConnectionManager::new(cert_manager).expect("new");
+        cm.set_device_identity("cfg-port-senderaaaaaaaaaaaaaaaaa", "Us");
+        let our_identity = cm.get_identity().expect("identity");
+
+        // Bind then immediately drop: guarantees nothing is listening at
+        // this exact port, so the TCP connect is refused (not merely slow).
+        let hermetic = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let dead_addr = hermetic.local_addr().expect("local_addr");
+        drop(hermetic);
+
+        let capture = tokio::net::UdpSocket::bind("127.0.0.1:0")
+            .await
+            .expect("bind capture");
+        let capture_port = capture.local_addr().expect("local_addr").port();
+        cm.set_discovery_udp_port(capture_port);
+
+        let result = cm.connect_to_device(&our_identity, dead_addr, None).await;
+        assert!(
+            result.is_err(),
+            "a refused dial must still surface as an error"
+        );
+
+        let mut buf = vec![0u8; 65536];
+        let (len, _addr) = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            capture.recv_from(&mut buf),
+        )
+        .await
+        .expect("the fallback datagram must arrive on the CONFIGURED discovery port")
+        .expect("recv_from");
+        let received =
+            Identity::from_packet(PacketSerializer::deserialize(&buf[..len]).expect("deserialize"))
+                .expect("valid identity");
+        assert_eq!(received.device_id, "cfg-port-senderaaaaaaaaaaaaaaaaa");
     }
 
     /// Gap 5 behavioral test 2: the plaintext-identity-write failure leg
