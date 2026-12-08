@@ -84,6 +84,11 @@ impl AppState {
         let lifecycle = Arc::new(LifecycleManager::new(registry.clone(), broadcaster.clone()));
 
         let connection_manager = Arc::new(ConnectionManager::new(cert_manager.clone())?);
+        // The peer's discovery port is OUR configured `udp_port`: a
+        // deployment that sets it sets it on every node, so the identity
+        // unicast (the mDNS resolve and the reverse-connection fallback)
+        // must aim there and not at the default.
+        connection_manager.set_discovery_udp_port(settings.udp_port);
         let packet_router = Arc::new(PacketRouter::new());
         // Wire the connection manager so `notify_disconnected` stands
         // down when a same-cert replacement is already live for the
@@ -271,6 +276,25 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
     use crate::device::types::{Device, DeviceType};
+
+    /// The connection manager must carry the CONFIGURED discovery port:
+    /// we unicast our identity to the peer's discovery port, and a
+    /// deployment that sets `udp_port` sets it on every node — so the
+    /// peer listens there, not on the default the unicast would aim at
+    /// without this wiring.
+    #[test]
+    fn test_state_carries_the_configured_discovery_port() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let mut settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        settings.udp_port = 50123;
+        let state = AppState::new_without_input(settings).unwrap();
+
+        assert_eq!(
+            state.connection_manager.discovery_udp_port(),
+            50123,
+            "the connection manager must carry the configured discovery port"
+        );
+    }
 
     /// Regression for the 2026-09-02 audit finding A2: `AppState::new`
     /// built the registry's paired-ids handle from one `PairingHandler`
