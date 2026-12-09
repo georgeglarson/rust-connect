@@ -311,7 +311,7 @@ pub(crate) async fn notify_unpaired_once(
     device_id: &DeviceId,
     packet: &Packet,
     unpair_notified: &mut bool,
-) -> PairOutcome {
+) {
     debug!(
         device_id = %device_id,
         packet_type = %packet.packet_type,
@@ -340,7 +340,6 @@ pub(crate) async fn notify_unpaired_once(
             );
         }
     }
-    PairOutcome::Handled
 }
 
 #[cfg(test)]

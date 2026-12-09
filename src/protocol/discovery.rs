@@ -394,7 +394,9 @@ impl DiscoveryService {
     ///
     /// # Returns
     /// * `Ok((Identity, SocketAddr))` - Received identity and sender address
-    /// * `Err(Error)` - Failed to receive or parse packet
+    /// * `Err(Error)` - Failed to receive or parse packet, or the packet was
+    ///   our own broadcast (`ignored_own`) or a refused split-brain identity
+    ///   (`split_brain`)
     pub async fn listen(&self) -> Result<(Identity, SocketAddr)> {
         match self.receive().await? {
             Received::Peer(identity, addr) => Ok((identity, addr)),

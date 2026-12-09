@@ -74,17 +74,9 @@ pub async fn run_packet_loop(
                             }
                         }
                         if !pairing.is_paired(device_id).await {
-                            match notify_unpaired_once(
-                                cm,
-                                device_id,
-                                &packet,
-                                &mut unpair_notified,
-                            )
-                            .await
-                            {
-                                PairOutcome::Handled => continue,
-                                PairOutcome::Disconnect => return LoopResult::Disconnected,
-                            }
+                            notify_unpaired_once(cm, device_id, &packet, &mut unpair_notified)
+                                .await;
+                            continue;
                         }
                         match router.route(device_id, packet).await {
                             Ok(Some(packets)) => {
