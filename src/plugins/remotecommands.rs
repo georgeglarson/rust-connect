@@ -117,11 +117,17 @@ impl Plugin for RemoteCommandsPlugin {
     }
 
     async fn on_disconnected(&self, device_id: &str) {
-        if let Ok(mut commands) = self.commands.write() {
-            commands.remove(device_id);
+        match self.commands.write() {
+            Ok(mut commands) => {
+                commands.remove(device_id);
+            }
+            Err(_) => report_poisoned_write(device_id, "commands"),
         }
-        if let Ok(mut flags) = self.can_add_command.write() {
-            flags.remove(device_id);
+        match self.can_add_command.write() {
+            Ok(mut flags) => {
+                flags.remove(device_id);
+            }
+            Err(_) => report_poisoned_write(device_id, "can_add_command"),
         }
     }
 
@@ -183,11 +189,17 @@ impl Plugin for RemoteCommandsPlugin {
             "Received remote command list"
         );
 
-        if let Ok(mut cmds) = self.commands.write() {
-            cmds.insert(device_id.to_string(), commands.clone());
+        match self.commands.write() {
+            Ok(mut cmds) => {
+                cmds.insert(device_id.to_string(), commands.clone());
+            }
+            Err(_) => report_poisoned_write(device_id, "commands"),
         }
-        if let Ok(mut flags) = self.can_add_command.write() {
-            flags.insert(device_id.to_string(), can_add);
+        match self.can_add_command.write() {
+            Ok(mut flags) => {
+                flags.insert(device_id.to_string(), can_add);
+            }
+            Err(_) => report_poisoned_write(device_id, "can_add_command"),
         }
 
         self.plugin_events
@@ -198,6 +210,17 @@ impl Plugin for RemoteCommandsPlugin {
 
         Ok(None)
     }
+}
+
+/// A poisoned state lock means a writer panicked; the update the caller
+/// was about to make is dropped, so say so.
+fn report_poisoned_write(device_id: &str, lock: &'static str) {
+    warn!(
+        device_id = %device_id,
+        lock = lock,
+        event = "remotecommands_lock_poisoned",
+        "Remote commands state lock is poisoned; this update is dropped"
+    );
 }
 
 #[cfg(test)]
@@ -216,12 +239,6 @@ mod tests {
         Packet::new("kdeconnect.runcommand".to_string(), body)
     }
 
-    /// Loads the upstream-derived fixture literal at
-    /// tests/fixtures/upstream-wire/remotecommands/command_list.json (cited
-    /// against kdeconnect-kde plugins/runcommand/runcommandplugin.cpp:188-195).
-    /// `commandList` is a JSON STRING holding a map of key -> {name, command},
-    /// and `canAddCommand` rides along. The fixture is the same wire shape as
-    /// runcommand/command_list_populated.json (same packet type, same source).
     /// A poisoned state lock used to read as "this device has no commands"
     /// — the same answer as a device that has not sent a list yet. The two
     /// are not the same, and only the operator can act on it.
@@ -274,6 +291,39 @@ mod tests {
         );
     }
 
+    /// A poisoned lock on the write side used to drop the update
+    /// silently: the broadcast announced a list the API never had.
+    #[tokio::test]
+    async fn test_poisoned_lock_on_update_is_reported() {
+        let (plugin, _events) = setup();
+        let plugin = Arc::new(plugin);
+        let poisoned = plugin.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = poisoned.commands.write().expect("unpoisoned lock");
+            panic!("poison the lock");
+        })
+        .join();
+        let body = serde_json::json!({ "commandList": "{}", "canAddCommand": false });
+
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            plugin
+                .handle_packet("device1", runcommand_packet(body))
+                .await
+                .expect("handle_packet");
+        })
+        .await;
+        assert!(
+            has_event(&lines, "remotecommands_lock_poisoned"),
+            "a dropped update must be reported: {lines:?}"
+        );
+    }
+
+    /// Loads the upstream-derived fixture literal at
+    /// tests/fixtures/upstream-wire/remotecommands/command_list.json (cited
+    /// against kdeconnect-kde plugins/runcommand/runcommandplugin.cpp:188-195).
+    /// `commandList` is a JSON STRING holding a map of key -> {name, command},
+    /// and `canAddCommand` rides along. The fixture is the same wire shape as
+    /// runcommand/command_list_populated.json (same packet type, same source).
     #[tokio::test]
     async fn test_command_list_parsed() {
         let (plugin, _) = setup();
