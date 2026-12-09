@@ -1312,4 +1312,25 @@ mod tests {
             "the refusal must say the size exceeds the fd's length: {message}"
         );
     }
+
+    /// A size that exactly matches the fd's length is fine: the check
+    /// refuses only a claim BEYOND the fd, so it cannot catch a
+    /// legitimate keymap.
+    #[test]
+    fn keymap_size_matching_the_fd_length_is_accepted() {
+        use std::io::Write;
+
+        let mut file = tempfile::NamedTempFile::new().expect("tempfile");
+        file.write_all(b"0123456789").expect("write ten bytes");
+        let fd: OwnedFd = file
+            .as_file()
+            .try_clone()
+            .expect("duplicate the tempfile fd")
+            .into();
+
+        // Ten bytes of keymap text do not parse as xkb, so the state comes
+        // from the default RMLVO fallback — the point is that the size
+        // check let the read through.
+        assert!(build_xkb_state(&fd, 10).is_ok());
+    }
 }

@@ -1348,6 +1348,35 @@ mod tests {
         );
     }
 
+    /// The boundary: the last port that fits is kept, the first that does
+    /// not is refused. The check must not round the boundary the other
+    /// way either.
+    #[tokio::test]
+    async fn handle_packet_accepts_the_largest_port_that_fits() {
+        let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+        let mut packet = sftp_packet("192.168.1.50", "kdeconnect", "/");
+        packet.body["port"] = serde_json::json!(u16::MAX as u64);
+        plugin
+            .handle_packet("dev-1", packet)
+            .await
+            .expect("the largest port that fits must be accepted");
+        assert_eq!(
+            plugin
+                .get_connection("dev-1")
+                .expect("the credentials must be stored")
+                .port,
+            u16::MAX
+        );
+
+        let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+        let mut packet = sftp_packet("192.168.1.50", "kdeconnect", "/");
+        packet.body["port"] = serde_json::json!(u16::MAX as u64 + 1);
+        assert!(
+            plugin.handle_packet("dev-1", packet).await.is_err(),
+            "the first port that does not fit must be refused"
+        );
+    }
+
     #[test]
     fn sftp_connection_info_debug_redacts_password() {
         let info = sample_info();
