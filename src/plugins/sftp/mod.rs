@@ -987,10 +987,12 @@ impl Plugin for SftpPlugin {
         // The peer offers a u16 port. A value that does not fit is a bad
         // packet body: truncating it would mount against a port the peer
         // never offered (70000 as u16 is 4464).
-        let port = match packet.body.get("port").and_then(|v| v.as_u64()) {
-            Some(value) => u16::try_from(value)
-                .map_err(|_| Error::InvalidPacket(format!("sftp port out of range: {value}")))?,
-            None => 1740,
+        let port = match packet.body.get("port") {
+            None | Some(serde_json::Value::Null) => 1740,
+            Some(value) => value
+                .as_u64()
+                .and_then(|v| u16::try_from(v).ok())
+                .ok_or_else(|| Error::InvalidPacket(format!("sftp port out of range: {value}")))?,
         };
         let user = packet
             .body
@@ -1346,6 +1348,26 @@ mod tests {
             plugin.get_connection("dev-1").is_none(),
             "a refused port must not be stored"
         );
+    }
+
+    /// A present port that is not an unsigned integer (negative, a float,
+    /// a string) is refused too; only an absent port means the default.
+    #[tokio::test]
+    async fn handle_packet_rejects_a_port_of_the_wrong_type() {
+        for value in [
+            serde_json::json!(-1),
+            serde_json::json!(22.5),
+            serde_json::json!("22"),
+        ] {
+            let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+            let mut packet = sftp_packet("192.168.1.50", "kdeconnect", "/");
+            packet.body["port"] = value.clone();
+            assert!(
+                plugin.handle_packet("dev-1", packet).await.is_err(),
+                "port = {value} must be refused"
+            );
+            assert!(plugin.get_connection("dev-1").is_none());
+        }
     }
 
     /// The boundary: the last port that fits is kept, the first that does

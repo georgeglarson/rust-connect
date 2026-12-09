@@ -145,16 +145,18 @@ impl DigitizerPlugin {
 
 /// Read a peer-supplied integer field as an i32.
 ///
-/// Absent reads as `None`. A value outside i32 is a bad packet body:
-/// `as i32` used to wrap it (i32::MAX + 1 became i32::MIN), and the clamp
-/// into the session bounds then turned that wrap into a plausible-looking
-/// coordinate.
+/// Absent (or null) reads as `None`. A present value that is not an
+/// integer inside i32 is a bad packet body: `as i32` used to wrap it
+/// (i32::MAX + 1 became i32::MIN), and the clamp into the session bounds
+/// then turned that wrap into a plausible-looking coordinate.
 fn peer_i32(body: &serde_json::Value, key: &str) -> Result<Option<i32>> {
-    match body.get(key).and_then(|v| v.as_i64()) {
-        Some(value) => i32::try_from(value)
+    match body.get(key) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(value) => value
+            .as_i64()
+            .and_then(|v| i32::try_from(v).ok())
             .map(Some)
-            .map_err(|_| Error::InvalidPacket(format!("digitizer {key} out of range: {value}"))),
-        None => Ok(None),
+            .ok_or_else(|| Error::InvalidPacket(format!("digitizer {key} out of range: {value}"))),
     }
 }
 
@@ -173,11 +175,11 @@ fn build_digitizer_events(
     let active = body.get("active").and_then(|v| v.as_bool());
     let touching = body.get("touching").and_then(|v| v.as_bool());
     let tool = body.get("tool").and_then(|v| v.as_str());
-    let x = peer_i32(body, "x")?.map(|v| v.clamp(0, width - 1));
-    let y = peer_i32(body, "y")?.map(|v| v.clamp(0, height - 1));
     let pressure = body.get("pressure").and_then(|v| v.as_f64());
 
     if active == Some(false) {
+        // A release never reads the coordinates, so a bad one must not
+        // stop the release: the pen would stay down.
         events.push(InputEvent::new(
             EventType::KEY.0,
             KeyCode::BTN_TOOL_PEN.0,
@@ -205,6 +207,8 @@ fn build_digitizer_events(
             0,
         ));
     } else {
+        let x = peer_i32(body, "x")?.map(|v| v.clamp(0, width - 1));
+        let y = peer_i32(body, "y")?.map(|v| v.clamp(0, height - 1));
         if let Some(touching) = touching {
             if touching {
                 events.push(InputEvent::new(EventType::KEY.0, KeyCode::BTN_TOUCH.0, 1));
@@ -452,6 +456,37 @@ mod tests {
                     i32::MAX as i64 + 1
                 )),
                 "error must name the offending field and value: {message}"
+            );
+        }
+    }
+
+    /// A release (`active: false`) does not use the coordinates, so a bad
+    /// one must not stop it: the pen and touch buttons would stay down.
+    #[tokio::test]
+    async fn test_release_with_a_bad_coordinate_still_releases() {
+        let body = serde_json::json!({ "active": false, "x": i32::MAX as i64 + 1 });
+        let events = build_digitizer_events(&body, 1000, 1000).expect("the release goes through");
+        assert!(
+            events
+                .iter()
+                .any(|e| e.code() == KeyCode::BTN_TOUCH.0 && e.value() == 0),
+            "BTN_TOUCH is released"
+        );
+    }
+
+    /// A present coordinate that is not an integer (a float, a string, an
+    /// unsigned value past i64) is refused, not read as absent.
+    #[tokio::test]
+    async fn test_coordinate_of_the_wrong_type_is_refused() {
+        for value in [
+            serde_json::json!(1.5),
+            serde_json::json!("12"),
+            serde_json::json!(u64::MAX),
+        ] {
+            let body = serde_json::json!({ "x": value });
+            assert!(
+                build_digitizer_events(&body, 1000, 1000).is_err(),
+                "x = {value} must be refused"
             );
         }
     }

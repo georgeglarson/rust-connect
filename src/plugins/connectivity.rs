@@ -85,18 +85,21 @@ impl Plugin for ConnectivityPlugin {
         if let Some(signal_strengths) = packet.body.get("signalStrengths") {
             if let Some(obj) = signal_strengths.as_object() {
                 for (sub_id, info) in obj {
-                    // The peer reports a 0-4 signal strength. A value
-                    // outside i32 is a bad packet body: `as i32` used to
+                    // The peer reports a 0-4 signal strength. A present
+                    // value that is not an integer inside i32 is a bad
+                    // packet body: `as i32` used to
                     // wrap it, and the daemon then reported a negative
                     // strength for a phone that sent a huge one.
-                    let signal_strength = match info.get("signalStrength").and_then(|v| v.as_i64())
-                    {
-                        Some(value) => i32::try_from(value).map_err(|_| {
-                            Error::InvalidPacket(format!(
-                                "connectivity signalStrength out of range: {value}"
-                            ))
-                        })?,
-                        None => 0,
+                    let signal_strength = match info.get("signalStrength") {
+                        None | Some(serde_json::Value::Null) => 0,
+                        Some(value) => value
+                            .as_i64()
+                            .and_then(|v| i32::try_from(v).ok())
+                            .ok_or_else(|| {
+                                Error::InvalidPacket(format!(
+                                    "connectivity signalStrength out of range: {value}"
+                                ))
+                            })?,
                     };
                     let network_type = info
                         .get("networkType")
@@ -166,6 +169,29 @@ mod tests {
         .expect("connectivity/report.json parses");
         let packet = Packet::new("kdeconnect.connectivity_report".to_string(), body);
         assert!(plugin.handle_packet("device1", packet).await.is_ok());
+    }
+
+    /// A present signal strength that is not an integer is refused, not
+    /// reported as "no signal".
+    #[tokio::test]
+    async fn test_signal_strength_of_the_wrong_type_is_refused() {
+        for value in [
+            serde_json::json!(u64::MAX),
+            serde_json::json!(2.5),
+            serde_json::json!("3"),
+        ] {
+            let plugin = ConnectivityPlugin::new();
+            let packet = Packet::new(
+                "kdeconnect.connectivity_report".to_string(),
+                serde_json::json!({
+                    "signalStrengths": { "6": { "signalStrength": value.clone(), "networkType": "LTE" } }
+                }),
+            );
+            assert!(
+                plugin.handle_packet("device1", packet).await.is_err(),
+                "signalStrength = {value} must be refused"
+            );
+        }
     }
 
     /// A signal strength outside i32 is a bad packet body: `as i32` used

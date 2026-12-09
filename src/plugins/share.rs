@@ -42,18 +42,22 @@ pub struct BatchTotals {
 /// (compositefiletransferjob.cpp:59-66), so a packet carrying only one is
 /// legal and the missing half reads as zero. `None` means neither was present.
 pub fn parse_batch_totals(body: &serde_json::Value) -> Option<BatchTotals> {
-    let number_of_files = body.get("numberOfFiles").and_then(|v| v.as_u64());
-    let total_payload_size = body.get("totalPayloadSize").and_then(|v| v.as_u64());
-    if number_of_files.is_none() && total_payload_size.is_none() {
+    let present = |key: &str| !matches!(body.get(key), None | Some(serde_json::Value::Null));
+    if !present("numberOfFiles") && !present("totalPayloadSize") {
         return None;
     }
-    // A present value that does not fit its field's type is read as zero,
-    // and the rejection is reported so the caller can say so.
-    let rejected = number_of_files.is_some_and(|n| u32::try_from(n).is_err());
+    let number_of_files = body
+        .get("numberOfFiles")
+        .and_then(|v| v.as_u64())
+        .and_then(|n| u32::try_from(n).ok());
+    let total_payload_size = body.get("totalPayloadSize").and_then(|v| v.as_u64());
+    // A present value that does not fit its field's type (too large,
+    // negative, not a number) is read as zero, and the rejection is
+    // reported so the caller can say so.
+    let rejected = (present("numberOfFiles") && number_of_files.is_none())
+        || (present("totalPayloadSize") && total_payload_size.is_none());
     Some(BatchTotals {
-        number_of_files: number_of_files
-            .and_then(|n| u32::try_from(n).ok())
-            .unwrap_or(0),
+        number_of_files: number_of_files.unwrap_or(0),
         total_payload_size: total_payload_size.unwrap_or(0),
         rejected,
     })
@@ -1405,6 +1409,20 @@ mod tests {
                 .expect("a present total must parse");
         assert!(totals.rejected, "an out-of-range total must be flagged");
         assert_eq!(totals.number_of_files, 0, "the default stays 0");
+    }
+
+    /// A present total that is not an unsigned integer (negative, a float,
+    /// a string) is flagged too, not read as absent.
+    #[test]
+    fn test_parse_batch_totals_flags_a_value_of_the_wrong_type() {
+        for body in [
+            serde_json::json!({ "numberOfFiles": -1 }),
+            serde_json::json!({ "numberOfFiles": "3", "totalPayloadSize": 10 }),
+            serde_json::json!({ "numberOfFiles": 2, "totalPayloadSize": 1.5 }),
+        ] {
+            let totals = parse_batch_totals(&body).expect("a present total must parse");
+            assert!(totals.rejected, "{body} must be flagged");
+        }
     }
 
     /// A total that fits is not flagged.
