@@ -595,8 +595,8 @@ impl EiReceiver {
                         Err(e) => {
                             warn!(
                                 error = %e,
-                                event = "shareinputdevices_ei_keymap_parse_failed",
-                                "Failed to parse keymap (and fallback failed); keys will not be decoded"
+                                event = "shareinputdevices_ei_keymap_unusable",
+                                "Could not load the keyboard keymap; keys will not be decoded"
                             );
                         }
                     }
@@ -1329,9 +1329,14 @@ mod tests {
             .expect("duplicate the tempfile fd")
             .into();
 
-        // Ten bytes of keymap text do not parse as xkb, so the state comes
-        // from the default RMLVO fallback — the point is that the size
+        // Ten bytes of keymap text do not parse as xkb, so what happens next
+        // depends on the host's xkb data. The point is only that the size
         // check let the read through.
-        assert!(build_xkb_state(&fd, 10).is_ok());
+        if let Err(e) = build_xkb_state(&fd, 10) {
+            assert!(
+                !e.to_string().contains("exceeds the fd's length"),
+                "a size that matches the fd must not be refused: {e}"
+            );
+        }
     }
 }
