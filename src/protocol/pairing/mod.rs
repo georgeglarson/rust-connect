@@ -689,8 +689,11 @@ impl PairingHandler {
         };
 
         if removed {
-            let _ = self.cert_manager.delete_certificate(device_id);
-            let _ = self.cert_manager.delete_peer_certificate(device_id);
+            // The certificate cleanup can fail (an unwritable certificate
+            // directory, a vanished file). Its failure must be reported:
+            // the pin file left behind keeps the old device trusted, and a
+            // silent Ok would tell the caller the trust is gone.
+            let cert_error = self.delete_device_certificates(device_id);
             info!(
                 device_id = %device_id,
                 event = "device_unpaired",
@@ -716,10 +719,46 @@ impl PairingHandler {
                 });
             }
 
-            Ok(())
+            match cert_error {
+                Some(e) => Err(e),
+                None => Ok(()),
+            }
+        } else if self.cert_manager.has_peer_fingerprint(device_id) {
+            // Not paired in memory, but a pin is still on disk: an earlier
+            // unpair failed to remove it. Finish the cleanup rather than
+            // reporting "not paired" and leaving the old pin in force.
+            match self.delete_device_certificates(device_id) {
+                Some(e) => Err(e),
+                None => Ok(()),
+            }
         } else {
             Err(Error::DeviceNotPaired(device_id.clone()))
         }
+    }
+
+    /// Remove a device's certificate, private key and peer pin. Every
+    /// failure is logged; the first one is returned so the caller can
+    /// report that the trust anchor is still on disk.
+    fn delete_device_certificates(&self, device_id: &DeviceId) -> Option<Error> {
+        let mut first_error = None;
+        let results = [
+            self.cert_manager.delete_certificate(device_id),
+            self.cert_manager.delete_peer_certificate(device_id),
+        ];
+        for result in results {
+            if let Err(e) = result {
+                warn!(
+                    device_id = %device_id,
+                    error = %e,
+                    event = "unpair_cert_delete_failed",
+                    "TODO-COPY"
+                );
+                if first_error.is_none() {
+                    first_error = Some(e);
+                }
+            }
+        }
+        first_error
     }
 
     pub async fn is_paired(&self, device_id: &DeviceId) -> bool {

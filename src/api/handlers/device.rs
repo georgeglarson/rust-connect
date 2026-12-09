@@ -355,12 +355,16 @@ pub async fn unpair_device(
     // the test calls `kde_unpair` first; the rust side's pair_rejected_
     // unpair code path drops state before the harness's own DELETE
     // roundtrips, and the previous 500 broke the M2 dance.
-    if state.pairing_handler.is_paired(&device_id).await {
-        state
-            .pairing_handler
-            .unpair(&device_id)
-            .await
-            .map_err(api_err)?;
+    //
+    // The unpair runs unconditionally: an unpair whose certificate
+    // cleanup failed leaves the device unpaired in memory but its pin on
+    // disk, and only a further unpair can finish that cleanup.
+    // `unpair` answers DeviceNotPaired when there is nothing left to
+    // clean up — the idempotent 200.
+    match state.pairing_handler.unpair(&device_id).await {
+        Ok(()) => {}
+        Err(Error::DeviceNotPaired(_)) => {}
+        Err(e) => return Err(api_err(e)),
     }
 
     Ok(Json(ApiResponse::ok(PairResponse {
@@ -480,7 +484,19 @@ pub async fn delete_device(
         }
     }
 
-    let _ = state.pairing_handler.unpair(&device_id).await;
+    // The unpair is best-effort here: the device record goes away
+    // either way. A failed certificate cleanup is worth a log line — the
+    // pin it leaves behind keeps the old device trusted.
+    if let Err(e) = state.pairing_handler.unpair(&device_id).await {
+        if !matches!(e, Error::DeviceNotPaired(_)) {
+            tracing::warn!(
+                device_id = %device_id,
+                error = %e,
+                event = "delete_device_unpair_failed",
+                "TODO-COPY"
+            );
+        }
+    }
     let _ = state.registry.remove(&device_id).await;
     state.lifecycle.remove(&device_id).await;
 

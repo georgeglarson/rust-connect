@@ -1247,6 +1247,109 @@ async fn test_unpair_removes_peer_cert_and_fingerprint() {
     assert!(!cert_manager.has_peer_fingerprint("peer-1aaaaaaaaaaaaaaaaaaaaaaaaaa"));
 }
 
+/// True when this process can still write into a directory whose mode
+/// forbids it — root ignores the mode, so the read-only trick used to
+/// force a certificate-delete failure cannot fail there.
+fn bypasses_readonly_dir() -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::TempDir::new().expect("Value expected to be present");
+    let path = dir.path().to_path_buf();
+    let mut perms = std::fs::metadata(&path)
+        .expect("Value expected to be present")
+        .permissions();
+    perms.set_mode(0o500);
+    std::fs::set_permissions(&path, perms).expect("Value expected to be present");
+    let writable = std::fs::write(path.join("probe"), b"probe").is_ok();
+    let mut perms = std::fs::metadata(&path)
+        .expect("Value expected to be present")
+        .permissions();
+    perms.set_mode(0o700);
+    std::fs::set_permissions(&path, perms).expect("Value expected to be present");
+    writable
+}
+
+/// Set a directory's mode. Used to make the certificate files
+/// undeletable, and to put the directory back afterwards.
+fn set_dir_mode(path: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut perms = std::fs::metadata(path)
+        .expect("Value expected to be present")
+        .permissions();
+    perms.set_mode(mode);
+    std::fs::set_permissions(path, perms).expect("Value expected to be present");
+}
+
+/// A certificate cleanup that fails must be reported, not swallowed: the
+/// pin file stays on disk, so the old device keeps its trust anchor while
+/// the daemon believes the unpair succeeded. The retry must be able to
+/// finish the job.
+#[tokio::test]
+async fn test_unpair_reports_a_failed_certificate_cleanup() {
+    if bypasses_readonly_dir() {
+        eprintln!(
+            "skipping test_unpair_reports_a_failed_certificate_cleanup: this process ignores the \
+             read-only directory mode"
+        );
+        return;
+    }
+
+    let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
+    let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+    cert_manager.init().expect("Value expected to be present");
+
+    let device_id = "peer-1aaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let handler = PairingHandler::new(cert_manager.clone());
+    handler
+        .initiate_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+    stage_test_cert(&handler, &device_id).await;
+    handler
+        .accept_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+    assert!(cert_manager.has_peer_fingerprint(&device_id));
+
+    // The certificate directory becomes read-only: the pin files cannot be
+    // unlinked.
+    set_dir_mode(temp_dir.path(), 0o500);
+
+    let result = handler.unpair(&device_id).await;
+
+    // Put write access back before asserting and retrying.
+    set_dir_mode(temp_dir.path(), 0o700);
+
+    assert!(
+        result.is_err(),
+        "a failed certificate delete must be reported, not swallowed"
+    );
+    assert!(
+        !handler.is_paired(&device_id).await,
+        "the device is unpaired in memory regardless"
+    );
+    assert!(
+        cert_manager.has_peer_fingerprint(&device_id),
+        "the pin is still on disk — the old device would still be trusted"
+    );
+
+    // The retry clears the leftover pin.
+    handler
+        .unpair(&device_id)
+        .await
+        .expect("the second unpair must finish the cleanup");
+    assert!(!cert_manager.has_peer_fingerprint(&device_id));
+    assert!(!cert_manager.has_peer_certificate(&device_id));
+}
+
+/// A device that was never paired and left no pin behind is still
+/// reported as not paired.
+#[tokio::test]
+async fn test_unpair_of_a_never_paired_device_still_reports_not_paired() {
+    let (handler, _temp) = setup();
+    let result = handler.unpair(&"nonexistent".to_string()).await;
+    assert!(matches!(result, Err(Error::DeviceNotPaired(_))));
+}
+
 #[tokio::test]
 async fn test_list_known_peers() {
     let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
