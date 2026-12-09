@@ -212,7 +212,8 @@ impl Plugin for PresenterPlugin {
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
-        let req: PresenterRequest = packet.body_as("presenter")?;
+        // Input: an unusable field refuses the packet (plugins::peer_value).
+        let req: PresenterRequest = super::peer_value::action_body(device_id, &packet.body)?;
 
         self.events_received.fetch_add(1, Ordering::SeqCst);
 

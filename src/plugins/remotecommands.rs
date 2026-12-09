@@ -135,17 +135,28 @@ impl Plugin for RemoteCommandsPlugin {
         if packet.packet_type != "kdeconnect.runcommand" {
             return Ok(None);
         }
-        let Some(command_list_str) = packet.body.get("commandList").and_then(|v| v.as_str()) else {
+        // The phone's command list is only shown here (running one is a
+        // request back to the phone): an unusable value is replaced by the
+        // default, with a warning (plugins::peer_value).
+        use super::peer_value::display;
+        let Some(command_list_str) = display(
+            device_id,
+            &packet.body,
+            "commandList",
+            serde_json::Value::as_str,
+        ) else {
             return Ok(None);
         };
 
         // Rides along with every list (runcommandplugin.cpp:164-165); kde
         // reads it first (remotecommandsplugin.cpp:29-32).
-        let can_add = packet
-            .body
-            .get("canAddCommand")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
+        let can_add = display(
+            device_id,
+            &packet.body,
+            "canAddCommand",
+            serde_json::Value::as_bool,
+        )
+        .unwrap_or(false);
 
         // Parse ENTRY BY ENTRY. A whole-map deserialize meant one malformed
         // entry silently dropped every command the peer offered.

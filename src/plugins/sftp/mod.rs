@@ -965,6 +965,37 @@ impl Plugin for SftpPlugin {
         // sshfs session, password included, at any host (2026-09-02
         // audit, B1). The packet's `ip` is honored only when no connection
         // manager is wired (test constructions).
+        // Every value below drives the mount: an unusable one refuses the
+        // packet (plugins::peer_value).
+        use super::peer_value::action as read;
+        use serde_json::Value;
+        let body = &packet.body;
+        let string_list = |value: &Value| -> Option<Vec<String>> {
+            value
+                .as_array()?
+                .iter()
+                .map(|v| v.as_str().map(String::from))
+                .collect()
+        };
+        let port = read(device_id, body, "port", |v| {
+            v.as_u64().and_then(|v| u16::try_from(v).ok())
+        })?
+        .unwrap_or(1740);
+        let user = read(device_id, body, "user", Value::as_str)?
+            .unwrap_or("kdeconnect")
+            .to_string();
+        let password = read(device_id, body, "password", Value::as_str)?
+            .unwrap_or("")
+            .to_string();
+        let path = read(device_id, body, "path", Value::as_str)?
+            .unwrap_or("/")
+            .to_string();
+        let multi_paths: Vec<String> =
+            read(device_id, body, "multiPaths", string_list)?.unwrap_or_default();
+        let path_names: Vec<String> =
+            read(device_id, body, "pathNames", string_list)?.unwrap_or_default();
+        let claimed_ip = read(device_id, body, "ip", Value::as_str)?;
+
         let ip = match &self.connection_manager {
             Some(cm) => match cm.get_peer_addr(&device_id.to_string()).await {
                 Some(addr) => addr.ip().to_string(),
@@ -977,64 +1008,8 @@ impl Plugin for SftpPlugin {
                     return Ok(None);
                 }
             },
-            None => packet
-                .body
-                .get("ip")
-                .and_then(|v| v.as_str())
-                .unwrap_or("127.0.0.1")
-                .to_string(),
+            None => claimed_ip.unwrap_or("127.0.0.1").to_string(),
         };
-        // The peer offers a u16 port. A value that does not fit is a bad
-        // packet body: truncating it would mount against a port the peer
-        // never offered (70000 as u16 is 4464).
-        let port = match packet.body.get("port") {
-            None | Some(serde_json::Value::Null) => 1740,
-            Some(value) => value
-                .as_u64()
-                .and_then(|v| u16::try_from(v).ok())
-                .ok_or_else(|| Error::InvalidPacket(format!("sftp port out of range: {value}")))?,
-        };
-        let user = packet
-            .body
-            .get("user")
-            .and_then(|v| v.as_str())
-            .unwrap_or("kdeconnect")
-            .to_string();
-        let password = packet
-            .body
-            .get("password")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let path = packet
-            .body
-            .get("path")
-            .and_then(|v| v.as_str())
-            .unwrap_or("/")
-            .to_string();
-
-        let multi_paths: Vec<String> = packet
-            .body
-            .get("multiPaths")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let path_names: Vec<String> = packet
-            .body
-            .get("pathNames")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default();
-
         if let Err(reason) = validate_sshfs_fields(&user, &path) {
             warn!(
                 device_id = %device_id,
@@ -1341,7 +1316,7 @@ mod tests {
             .expect_err("a port outside u16 must be refused, not truncated");
         let message = error.to_string();
         assert!(
-            message.contains("sftp port out of range: 70000"),
+            message.contains("unusable value for port: 70000"),
             "error must name the offending port: {message}"
         );
         assert!(

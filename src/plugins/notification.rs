@@ -752,7 +752,8 @@ impl Plugin for NotificationPlugin {
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         if packet.packet_type == "kdeconnect.notification" {
-            let body: NotificationBody = packet.body_as("notification")?;
+            // Display-only: the notification is shown (plugins::peer_value).
+            let body: NotificationBody = super::peer_value::display_body(device_id, &packet.body)?;
             let app_name = body.app_name.as_deref().unwrap_or("unknown");
             let title = body.title.as_deref().unwrap_or("");
             let text = body.text.as_deref().unwrap_or("");

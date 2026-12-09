@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use tracing::info;
 
 use crate::protocol::types::Packet;
-use crate::utils::errors::{Error, Result};
+use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
 
@@ -82,30 +82,26 @@ impl Plugin for ConnectivityPlugin {
             return Ok(None);
         }
 
-        if let Some(signal_strengths) = packet.body.get("signalStrengths") {
-            if let Some(obj) = signal_strengths.as_object() {
+        // A connectivity report is only shown: an unusable value is
+        // replaced by the default, with a warning (plugins::peer_value).
+        use super::peer_value::display;
+        if let Some(obj) = display(
+            device_id,
+            &packet.body,
+            "signalStrengths",
+            serde_json::Value::as_object,
+        ) {
+            {
                 for (sub_id, info) in obj {
-                    // The peer reports a 0-4 signal strength. A present
-                    // value that is not an integer inside i32 is a bad
-                    // packet body: `as i32` used to
-                    // wrap it, and the daemon then reported a negative
-                    // strength for a phone that sent a huge one.
-                    let signal_strength = match info.get("signalStrength") {
-                        None | Some(serde_json::Value::Null) => 0,
-                        Some(value) => value
-                            .as_i64()
-                            .and_then(|v| i32::try_from(v).ok())
-                            .ok_or_else(|| {
-                                Error::InvalidPacket(format!(
-                                    "connectivity signalStrength out of range: {value}"
-                                ))
-                            })?,
-                    };
-                    let network_type = info
-                        .get("networkType")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("Unknown")
-                        .to_string();
+                    // The peer reports a 0-4 signal strength. `as i32` used
+                    // to wrap a huge one into a negative strength.
+                    let signal_strength =
+                        display(device_id, info, "signalStrength", super::peer_value::as_i32)
+                            .unwrap_or(0);
+                    let network_type =
+                        display(device_id, info, "networkType", serde_json::Value::as_str)
+                            .unwrap_or("Unknown")
+                            .to_string();
 
                     info!(
                         device_id = %device_id,
@@ -171,12 +167,15 @@ mod tests {
         assert!(plugin.handle_packet("device1", packet).await.is_ok());
     }
 
-    /// A present signal strength that is not an integer is refused, not
-    /// reported as "no signal".
+    /// A signal strength is only shown, so one that cannot be used (the
+    /// wrong type, or outside i32, which `as i32` used to wrap into a
+    /// negative strength) is reported as the default, 0, with a warning
+    /// naming the device (plugins::peer_value).
     #[tokio::test]
-    async fn test_signal_strength_of_the_wrong_type_is_refused() {
+    async fn test_unusable_signal_strength_reads_as_the_default_with_a_warning() {
         for value in [
             serde_json::json!(u64::MAX),
+            serde_json::json!(i32::MAX as i64 + 1),
             serde_json::json!(2.5),
             serde_json::json!("3"),
         ] {
@@ -187,42 +186,19 @@ mod tests {
                     "signalStrengths": { "6": { "signalStrength": value.clone(), "networkType": "LTE" } }
                 }),
             );
+            let lines = crate::utils::log_capture::capture_logs_async(|| async {
+                assert!(plugin.handle_packet("device1", packet).await.is_ok());
+            })
+            .await;
+            let report = plugin.get_report("device1").expect("the report is kept");
+            assert_eq!(report.signal_strength, 0, "signalStrength = {value}");
+            assert_eq!(report.network_type, "LTE");
             assert!(
-                plugin.handle_packet("device1", packet).await.is_err(),
-                "signalStrength = {value} must be refused"
+                crate::utils::log_capture::has_event(&lines, "peer_value_defaulted")
+                    && lines.join("\n").contains("device1"),
+                "signalStrength = {value} is reported: {lines:?}"
             );
         }
-    }
-
-    /// A signal strength outside i32 is a bad packet body: `as i32` used
-    /// to wrap it (i32::MAX + 1 became i32::MIN), so the daemon reported
-    /// a negative signal strength for a phone that sent a huge one.
-    #[tokio::test]
-    async fn test_signal_strength_outside_i32_is_refused() {
-        let plugin = ConnectivityPlugin::new();
-        let packet = Packet::new(
-            "kdeconnect.connectivity_report".to_string(),
-            serde_json::json!({
-                "signalStrengths": {
-                    "6": {
-                        "signalStrength": i32::MAX as i64 + 1,
-                        "networkType": "LTE"
-                    }
-                }
-            }),
-        );
-        let error = plugin
-            .handle_packet("device1", packet)
-            .await
-            .expect_err("a signal strength outside i32 must be refused");
-        let message = error.to_string();
-        assert!(
-            message.contains(&format!(
-                "connectivity signalStrength out of range: {}",
-                i32::MAX as i64 + 1
-            )),
-            "error must name the offending field and value: {message}"
-        );
     }
 
     #[tokio::test]

@@ -152,13 +152,20 @@ impl Plugin for SmsPlugin {
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
-        let messages: Vec<SmsMessage> = match packet.body_as("messages payload") {
-            Ok(msgs) => msgs,
-            Err(_) => {
-                let payload: SmsMessagePayload = packet.body_as("messages payload")?;
-                payload.messages
+        // Display-only: the messages are shown (plugins::peer_value). Each
+        // message is read on its own, so one bad field costs that field,
+        // and a message that cannot be read at all costs only itself.
+        let raw: Vec<serde_json::Value> = match &packet.body {
+            serde_json::Value::Array(messages) => messages.clone(),
+            body => {
+                super::peer_value::display(device_id, body, "messages", |v| v.as_array().cloned())
+                    .unwrap_or_default()
             }
         };
+        let messages: Vec<SmsMessage> = raw
+            .iter()
+            .filter_map(|message| super::peer_value::display_body(device_id, message).ok())
+            .collect();
 
         info!(
             device_id = %device_id,
@@ -256,8 +263,17 @@ mod tests {
             "kdeconnect.sms.messages".to_string(),
             serde_json::json!({"messages": "not an array"}),
         );
-        let result = plugin.handle_packet("test", packet).await;
-        assert!(result.is_err());
+        // Messages are display-only (plugins::peer_value): an unusable
+        // list is replaced by the default, empty, with a warning.
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            assert!(plugin.handle_packet("test", packet).await.is_ok());
+        })
+        .await;
+        assert!(
+            crate::utils::log_capture::has_event(&lines, "peer_value_defaulted"),
+            "{lines:?}"
+        );
+        assert!(plugin.get_threads("test").is_empty());
     }
 
     #[tokio::test]

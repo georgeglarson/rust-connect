@@ -282,7 +282,9 @@ impl Plugin for SendNotificationsPlugin {
         if packet.packet_type != "kdeconnect.notification.request" {
             return Ok(None);
         }
-        let req: NotificationRequest = packet.body_as("notification request")?;
+        // A request (a reply, a cancel): an unusable field refuses the
+        // packet (plugins::peer_value).
+        let req: NotificationRequest = super::peer_value::action_body(device_id, &packet.body)?;
 
         if let Some(dismissed_id) = req.cancel.as_deref() {
             // The peer dismissed a notification we sent it. kdeconnect-android

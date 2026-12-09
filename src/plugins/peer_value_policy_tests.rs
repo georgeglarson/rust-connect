@@ -1,0 +1,279 @@
+//! Each plugin parse site follows plugins::peer_value: an unusable value
+//! that drives an action refuses the packet; an unusable display-only
+//! value is replaced by its default, with a warning. One row per site
+//! whose handling changed.
+
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+
+use super::Plugin;
+use crate::protocol::types::Packet;
+use crate::utils::log_capture::{capture_logs_async, has_event};
+
+const DEVICE: &str = "policytest-aaaaaaaaaaaaaaaaaaaaaa";
+
+fn events() -> Arc<crate::plugins::events::PluginEventBroadcaster> {
+    Arc::new(crate::plugins::events::PluginEventBroadcaster::new(
+        16, "plugin",
+    ))
+}
+
+/// Drive one packet; return whether it was refused and the log.
+async fn drive(plugin: &dyn Plugin, packet_type: &str, body: Value) -> (bool, Vec<String>) {
+    let packet = Packet::new(packet_type.to_string(), body);
+    let mut refused = false;
+    let lines = capture_logs_async(|| async {
+        refused = plugin.handle_packet(DEVICE, packet).await.is_err();
+    })
+    .await;
+    (refused, lines)
+}
+
+async fn assert_refused(plugin: &dyn Plugin, packet_type: &str, body: Value) {
+    let (refused, lines) = drive(plugin, packet_type, body.clone()).await;
+    assert!(refused, "{packet_type} {body} must be refused: {lines:?}");
+    assert!(
+        has_event(&lines, "peer_value_refused") && lines.join("\n").contains(DEVICE),
+        "{packet_type} {body}: the refusal names the device: {lines:?}"
+    );
+}
+
+async fn assert_defaulted(plugin: &dyn Plugin, packet_type: &str, body: Value) {
+    let (refused, lines) = drive(plugin, packet_type, body.clone()).await;
+    assert!(
+        !refused,
+        "{packet_type} {body} must not be refused: {lines:?}"
+    );
+    assert!(
+        has_event(&lines, "peer_value_defaulted") && lines.join("\n").contains(DEVICE),
+        "{packet_type} {body}: the default is reported with the device: {lines:?}"
+    );
+}
+
+#[tokio::test]
+async fn clipboard_refuses_unusable_content_or_timestamp() {
+    let plugin = super::clipboard::ClipboardPlugin::new(events());
+    assert_refused(&plugin, "kdeconnect.clipboard", json!({"content": 5})).await;
+    assert_refused(
+        &plugin,
+        "kdeconnect.clipboard.connect",
+        json!({"timestamp": "soon", "content": "c"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn mpris_refuses_the_whole_command_packet() {
+    let plugin = super::mpris::MprisPlugin::new(events());
+    for body in [
+        json!({"player": 5}),
+        json!({"player": "p", "action": "Play", "setVolume": "loud"}),
+        json!({"player": "p", "Seek": "x"}),
+        json!({"player": "p", "requestNowPlaying": "yes"}),
+        json!({"player": "p", "albumArtUrl": 5}),
+    ] {
+        assert_refused(&plugin, "kdeconnect.mpris.request", body).await;
+    }
+}
+
+#[tokio::test]
+async fn mpris_player_info_defaults_an_unusable_field() {
+    let plugin = super::mpris::MprisPlugin::new(events());
+    assert_defaulted(
+        &plugin,
+        "kdeconnect.mpris",
+        json!({"player": "p", "title": 5, "isPlaying": true}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn runcommand_refuses_an_unusable_request() {
+    let plugin = super::runcommand::RuncommandPlugin::new();
+    assert_refused(&plugin, "kdeconnect.runcommand.request", json!({"key": 5})).await;
+    assert_refused(
+        &plugin,
+        "kdeconnect.runcommand.request",
+        json!({"requestCommandList": "yes"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn remotecommands_defaults_an_unusable_list() {
+    let plugin = super::remotecommands::RemoteCommandsPlugin::new(events());
+    assert_defaulted(&plugin, "kdeconnect.runcommand", json!({"commandList": 5})).await;
+    assert_defaulted(
+        &plugin,
+        "kdeconnect.runcommand",
+        json!({"commandList": "{}", "canAddCommand": "yes"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn pausemusic_refuses_an_unusable_call_event() {
+    let plugin = super::pausemusic::PausemusicPlugin::new();
+    assert_refused(&plugin, "kdeconnect.telephony", json!({"event": 5})).await;
+    assert_refused(
+        &plugin,
+        "kdeconnect.telephony",
+        json!({"event": "ringing", "isCancel": 1}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn telephony_defaults_an_unusable_display_field() {
+    let plugin = super::telephony::TelephonyPlugin::new(events());
+    assert_defaulted(
+        &plugin,
+        "kdeconnect.telephony",
+        json!({"event": "ringing", "contactName": 5}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn sftp_refuses_unusable_mount_values() {
+    let plugin = super::sftp::SftpPlugin::new();
+    for body in [
+        json!({"ip": "127.0.0.1", "port": 1739, "user": 5, "password": "p", "path": "/"}),
+        json!({"ip": "127.0.0.1", "port": 1739, "user": "u", "password": "p", "path": "/", "multiPaths": ["/a", 5]}),
+        json!({"ip": 5, "port": 1739, "user": "u", "password": "p", "path": "/"}),
+    ] {
+        assert_refused(&plugin, "kdeconnect.sftp", body).await;
+    }
+}
+
+#[tokio::test]
+async fn share_refuses_unusable_text_url_or_filename() {
+    let plugin = super::share::SharePlugin::new();
+    for body in [
+        json!({"text": 5}),
+        json!({"url": []}),
+        json!({"filename": 5}),
+    ] {
+        assert_refused(&plugin, "kdeconnect.share.request", body).await;
+    }
+}
+
+#[tokio::test]
+async fn systemvolume_request_refuses_before_changing_anything() {
+    use super::systemvolume::backend::{LocalSinkState, MockBackend};
+    let plugin = super::systemvolume::SystemVolumePlugin::new();
+    let backend = MockBackend::new().with_sinks(vec![LocalSinkState {
+        name: "s".into(),
+        ..Default::default()
+    }]);
+    plugin.set_backend(backend.clone()).await;
+    assert_refused(
+        &plugin,
+        "kdeconnect.systemvolume.request",
+        json!({"name": "s", "muted": true, "volume": "loud"}),
+    )
+    .await;
+    assert!(
+        backend.calls.lock().expect("test value").is_empty(),
+        "a refused request changes nothing: {:?}",
+        backend.calls.lock().expect("test value")
+    );
+}
+
+#[tokio::test]
+async fn systemvolume_sink_report_defaults_an_unusable_value() {
+    let plugin = super::systemvolume::SystemVolumePlugin::new();
+    assert_defaulted(&plugin, "kdeconnect.systemvolume", json!({"sinkList": 5})).await;
+}
+
+#[tokio::test]
+async fn lock_refuses_a_command_and_defaults_a_report() {
+    let plugin = super::lock::LockPlugin::new();
+    assert_refused(
+        &plugin,
+        "kdeconnect.lock.request",
+        json!({"setLocked": "yes"}),
+    )
+    .await;
+    assert_defaulted(&plugin, "kdeconnect.lock", json!({"isLocked": "yes"})).await;
+}
+
+#[tokio::test]
+async fn digitizer_refuses_unusable_session_and_pen_values() {
+    let plugin = super::digitizer::DigitizerPlugin::new();
+    assert_refused(
+        &plugin,
+        "kdeconnect.digitizer.session",
+        json!({"action": 5}),
+    )
+    .await;
+    for body in [
+        json!({"active": "no"}),
+        json!({"tool": 5}),
+        json!({"pressure": "hard"}),
+    ] {
+        let mut refused = false;
+        let lines = capture_logs_async(|| async {
+            refused = super::digitizer::build_digitizer_events(DEVICE, &body, 100, 100).is_err();
+        })
+        .await;
+        assert!(refused, "{body} must be refused: {lines:?}");
+        assert!(has_event(&lines, "peer_value_refused"), "{lines:?}");
+    }
+}
+
+#[tokio::test]
+async fn contacts_refuses_an_unusable_vcard() {
+    let plugin = super::contacts::ContactsPlugin::new();
+    assert_refused(
+        &plugin,
+        "kdeconnect.contacts.response_vcards",
+        json!({"uids": ["1"], "1": 5}),
+    )
+    .await;
+    assert_refused(
+        &plugin,
+        "kdeconnect.contacts.response_uids_timestamps",
+        json!({"uids": ["1", 2]}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn notification_defaults_an_unusable_display_field() {
+    let plugin = super::notification::NotificationPlugin::new_without_desktop(events());
+    assert_defaulted(
+        &plugin,
+        "kdeconnect.notification",
+        json!({"id": "n1", "appName": "a", "title": 5, "text": "t"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn remotekeyboard_defaults_an_unusable_state() {
+    let plugin = super::remotekeyboard::RemoteKeyboardPlugin::new(events());
+    assert_defaulted(
+        &plugin,
+        "kdeconnect.mousepad.keyboardstate",
+        json!({"state": "on"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn sms_keeps_a_message_without_its_unusable_field() {
+    let plugin = super::sms::SmsPlugin::new();
+    assert_defaulted(
+        &plugin,
+        "kdeconnect.sms.messages",
+        json!({"messages": [{"messageID": 1, "threadID": 7, "body": 5, "date": 1}]}),
+    )
+    .await;
+    assert_eq!(
+        plugin.get_thread(DEVICE, 7).len(),
+        1,
+        "the message is kept, minus its body"
+    );
+}

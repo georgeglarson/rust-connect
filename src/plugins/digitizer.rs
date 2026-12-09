@@ -13,7 +13,7 @@ use tracing::{error, info};
 
 use crate::plugins::plugin::Plugin;
 use crate::protocol::types::Packet;
-use crate::utils::errors::{Error, Result};
+use crate::utils::errors::Result;
 
 /// Tool names AS THEY APPEAR ON THE WIRE. Android sends the Kotlin enum's
 /// `.name`, which is capitalized: kdeconnect-android
@@ -149,15 +149,11 @@ impl DigitizerPlugin {
 /// integer inside i32 is a bad packet body: `as i32` used to wrap it
 /// (i32::MAX + 1 became i32::MIN), and the clamp into the session bounds
 /// then turned that wrap into a plausible-looking coordinate.
-fn peer_i32(body: &serde_json::Value, key: &str) -> Result<Option<i32>> {
-    match body.get(key) {
-        None | Some(serde_json::Value::Null) => Ok(None),
-        Some(value) => value
-            .as_i64()
-            .and_then(|v| i32::try_from(v).ok())
-            .map(Some)
-            .ok_or_else(|| Error::InvalidPacket(format!("digitizer {key} out of range: {value}"))),
-    }
+///
+/// Digitizer values drive input, so an unusable one refuses the packet
+/// (plugins::peer_value).
+fn peer_i32(device_id: &str, body: &serde_json::Value, key: &str) -> Result<Option<i32>> {
+    super::peer_value::action(device_id, body, key, super::peer_value::as_i32)
 }
 
 /// Build the uinput event batch for one `kdeconnect.digitizer` body.
@@ -165,21 +161,21 @@ fn peer_i32(body: &serde_json::Value, key: &str) -> Result<Option<i32>> {
 /// Pure on purpose: no session, no `/dev/uinput`, so the wire-shape mapping
 /// is testable on any machine. Returns an empty vec when the body carries
 /// nothing actionable; a non-empty batch always ends with SYN_REPORT.
-fn build_digitizer_events(
+pub(super) fn build_digitizer_events(
+    device_id: &str,
     body: &serde_json::Value,
     width: i32,
     height: i32,
 ) -> Result<Vec<InputEvent>> {
+    use super::peer_value::action as read;
+    use serde_json::Value;
     let mut events = Vec::new();
 
-    let active = body.get("active").and_then(|v| v.as_bool());
-    let touching = body.get("touching").and_then(|v| v.as_bool());
-    let tool = body.get("tool").and_then(|v| v.as_str());
-    let pressure = body.get("pressure").and_then(|v| v.as_f64());
+    let active = read(device_id, body, "active", Value::as_bool)?;
 
     if active == Some(false) {
-        // A release never reads the coordinates, so a bad one must not
-        // stop the release: the pen would stay down.
+        // A release reads nothing else, so no other bad value can stop
+        // the release: the pen would stay down.
         events.push(InputEvent::new(
             EventType::KEY.0,
             KeyCode::BTN_TOOL_PEN.0,
@@ -207,8 +203,11 @@ fn build_digitizer_events(
             0,
         ));
     } else {
-        let x = peer_i32(body, "x")?.map(|v| v.clamp(0, width - 1));
-        let y = peer_i32(body, "y")?.map(|v| v.clamp(0, height - 1));
+        let touching = read(device_id, body, "touching", Value::as_bool)?;
+        let tool = read(device_id, body, "tool", Value::as_str)?;
+        let pressure = read(device_id, body, "pressure", Value::as_f64)?;
+        let x = peer_i32(device_id, body, "x")?.map(|v| v.clamp(0, width - 1));
+        let y = peer_i32(device_id, body, "y")?.map(|v| v.clamp(0, height - 1));
         if let Some(touching) = touching {
             if touching {
                 events.push(InputEvent::new(EventType::KEY.0, KeyCode::BTN_TOUCH.0, 1));
@@ -294,12 +293,14 @@ impl Plugin for DigitizerPlugin {
         let body = &packet.body;
 
         if packet.packet_type == "kdeconnect.digitizer.session" {
-            if let Some(action) = body.get("action").and_then(|v| v.as_str()) {
+            let action =
+                super::peer_value::action(device_id, body, "action", serde_json::Value::as_str)?;
+            if let Some(action) = action {
                 if action == "start" {
-                    let width = peer_i32(body, "width")?.unwrap_or(0);
-                    let height = peer_i32(body, "height")?.unwrap_or(0);
-                    let resolution_x = peer_i32(body, "resolutionX")?.unwrap_or(0);
-                    let resolution_y = peer_i32(body, "resolutionY")?.unwrap_or(0);
+                    let width = peer_i32(device_id, body, "width")?.unwrap_or(0);
+                    let height = peer_i32(device_id, body, "height")?.unwrap_or(0);
+                    let resolution_x = peer_i32(device_id, body, "resolutionX")?.unwrap_or(0);
+                    let resolution_y = peer_i32(device_id, body, "resolutionY")?.unwrap_or(0);
 
                     if width > 0 && height > 0 {
                         if let Err(e) =
@@ -315,7 +316,8 @@ impl Plugin for DigitizerPlugin {
         } else if packet.packet_type == "kdeconnect.digitizer" {
             let mut sessions = self.sessions.write().unwrap_or_else(|e| e.into_inner());
             if let Some(session) = sessions.get_mut(device_id) {
-                let events = build_digitizer_events(body, session.width, session.height)?;
+                let events =
+                    build_digitizer_events(device_id, body, session.width, session.height)?;
                 if !events.is_empty() {
                     if let Err(e) = session.device.emit(&events) {
                         error!(device_id = %device_id, error = %e, "Failed to emit digitizer events");
@@ -364,7 +366,7 @@ mod tests {
             .expect("digitizer/pen_stroke.json"),
         )
         .expect("digitizer/pen_stroke.json parses");
-        let events = build_digitizer_events(&body, 1000, 1000).expect("digitizer events");
+        let events = build_digitizer_events("d", &body, 1000, 1000).expect("digitizer events");
         assert_eq!(key_value(&events, KeyCode::BTN_TOOL_PEN.0), Some(1));
         assert_eq!(key_value(&events, KeyCode::BTN_TOOL_RUBBER.0), Some(0));
     }
@@ -382,7 +384,7 @@ mod tests {
             .expect("digitizer/rubber_stroke.json"),
         )
         .expect("digitizer/rubber_stroke.json parses");
-        let events = build_digitizer_events(&body, 1000, 1000).expect("digitizer events");
+        let events = build_digitizer_events("d", &body, 1000, 1000).expect("digitizer events");
         assert_eq!(key_value(&events, KeyCode::BTN_TOOL_PEN.0), Some(0));
         assert_eq!(key_value(&events, KeyCode::BTN_TOOL_RUBBER.0), Some(1));
     }
@@ -393,7 +395,7 @@ mod tests {
     #[tokio::test]
     async fn test_lowercase_pen_activates_nothing() {
         let body = serde_json::json!({ "touching": true, "tool": "pen" });
-        let events = build_digitizer_events(&body, 1000, 1000).expect("digitizer events");
+        let events = build_digitizer_events("d", &body, 1000, 1000).expect("digitizer events");
         assert_eq!(key_value(&events, KeyCode::BTN_TOOL_PEN.0), Some(0));
         assert_eq!(key_value(&events, KeyCode::BTN_TOOL_RUBBER.0), Some(0));
     }
@@ -402,7 +404,7 @@ mod tests {
     #[tokio::test]
     async fn test_active_false_releases_everything() {
         let body = serde_json::json!({ "active": false });
-        let events = build_digitizer_events(&body, 1000, 1000).expect("digitizer events");
+        let events = build_digitizer_events("d", &body, 1000, 1000).expect("digitizer events");
         assert_eq!(key_value(&events, KeyCode::BTN_TOOL_PEN.0), Some(0));
         assert_eq!(key_value(&events, KeyCode::BTN_TOOL_RUBBER.0), Some(0));
         assert_eq!(key_value(&events, KeyCode::BTN_TOUCH.0), Some(0));
@@ -417,7 +419,7 @@ mod tests {
     #[tokio::test]
     async fn test_coordinates_clamped_to_session_bounds() {
         let body = serde_json::json!({ "tool": "Pen", "x": 99999, "y": -5 });
-        let events = build_digitizer_events(&body, 800, 600).expect("digitizer events");
+        let events = build_digitizer_events("d", &body, 800, 600).expect("digitizer events");
         assert_eq!(abs_value(&events, AbsoluteAxisCode::ABS_X.0), Some(799));
         assert_eq!(abs_value(&events, AbsoluteAxisCode::ABS_Y.0), Some(0));
     }
@@ -428,15 +430,15 @@ mod tests {
     #[tokio::test]
     async fn test_coordinate_at_i32_min_is_clamped_not_refused() {
         let body = serde_json::json!({ "x": i32::MIN });
-        let events = build_digitizer_events(&body, 800, 600).expect("digitizer events");
+        let events = build_digitizer_events("d", &body, 800, 600).expect("digitizer events");
         assert_eq!(abs_value(&events, AbsoluteAxisCode::ABS_X.0), Some(0));
     }
 
     /// A body with nothing actionable produces no batch, hence no SYN.
     #[tokio::test]
     async fn test_empty_body_produces_no_events() {
-        let events =
-            build_digitizer_events(&serde_json::json!({}), 800, 600).expect("digitizer events");
+        let events = build_digitizer_events("d", &serde_json::json!({}), 800, 600)
+            .expect("digitizer events");
         assert!(events.is_empty());
     }
 
@@ -447,12 +449,12 @@ mod tests {
     async fn test_coordinate_outside_i32_is_refused() {
         for (key, field) in [("x", "x"), ("y", "y")] {
             let body = serde_json::json!({ key: i32::MAX as i64 + 1 });
-            let error = build_digitizer_events(&body, 1000, 1000)
+            let error = build_digitizer_events("d", &body, 1000, 1000)
                 .expect_err("a coordinate outside i32 must be refused");
             let message = error.to_string();
             assert!(
                 message.contains(&format!(
-                    "digitizer {field} out of range: {}",
+                    "unusable value for {field}: {}",
                     i32::MAX as i64 + 1
                 )),
                 "error must name the offending field and value: {message}"
@@ -465,7 +467,8 @@ mod tests {
     #[tokio::test]
     async fn test_release_with_a_bad_coordinate_still_releases() {
         let body = serde_json::json!({ "active": false, "x": i32::MAX as i64 + 1 });
-        let events = build_digitizer_events(&body, 1000, 1000).expect("the release goes through");
+        let events =
+            build_digitizer_events("d", &body, 1000, 1000).expect("the release goes through");
         assert!(
             events
                 .iter()
@@ -485,7 +488,7 @@ mod tests {
         ] {
             let body = serde_json::json!({ "x": value });
             assert!(
-                build_digitizer_events(&body, 1000, 1000).is_err(),
+                build_digitizer_events("d", &body, 1000, 1000).is_err(),
                 "x = {value} must be refused"
             );
         }
@@ -519,7 +522,7 @@ mod tests {
             let message = error.to_string();
             assert!(
                 message.contains(&format!(
-                    "digitizer {field} out of range: {}",
+                    "unusable value for {field}: {}",
                     i32::MAX as i64 + 1
                 )),
                 "error must name the offending field and value: {message}"

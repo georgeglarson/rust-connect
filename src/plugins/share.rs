@@ -699,15 +699,27 @@ impl Plugin for SharePlugin {
         // batch, so read them here too.
         self.record_batch_totals(device_id, &packet.body);
 
-        let has_file =
-            packet.payload_transfer_info.is_some() || packet.body.get("filename").is_some();
+        // Text, url and filename each drive an action (a copy, an open, a
+        // file write): an unusable one refuses the packet
+        // (plugins::peer_value).
+        use super::peer_value::action as read;
+        let text = read(device_id, &packet.body, "text", serde_json::Value::as_str)?;
+        let url = read(device_id, &packet.body, "url", serde_json::Value::as_str)?;
+        let filename = read(
+            device_id,
+            &packet.body,
+            "filename",
+            serde_json::Value::as_str,
+        )?;
+
+        let has_file = packet.payload_transfer_info.is_some() || filename.is_some();
 
         if !has_file {
-            if let Some(text) = packet.body.get("text").and_then(|v| v.as_str()) {
+            if let Some(text) = text {
                 self.receive_text(device_id, text).await;
                 return Ok(None);
             }
-            if let Some(url) = packet.body.get("url").and_then(|v| v.as_str()) {
+            if let Some(url) = url {
                 self.receive_url(device_id, url).await;
                 return Ok(None);
             }
@@ -719,11 +731,7 @@ impl Plugin for SharePlugin {
             return Ok(None);
         }
 
-        let filename = packet
-            .body
-            .get("filename")
-            .and_then(|v| v.as_str())
-            .unwrap_or("shared_file");
+        let filename = filename.unwrap_or("shared_file");
 
         // payloadSize / payloadTransferInfo are TOP-LEVEL packet fields
         // (NetworkPacket.kt), not body keys — reading them from the body is
@@ -803,7 +811,7 @@ impl Plugin for SharePlugin {
                     });
                 }
                 Err(e) => {
-                    warn!(error = %e, event = "share_parse_transfer_info", "Failed to parse payloadTransferInfo");
+                    warn!(device_id = %device_id, error = %e, event = "share_parse_transfer_info", "Refusing a share: its payloadTransferInfo did not parse");
                 }
             }
         }

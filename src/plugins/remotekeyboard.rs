@@ -80,47 +80,41 @@ impl Plugin for RemoteKeyboardPlugin {
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         match packet.packet_type.as_str() {
             "kdeconnect.mousepad.echo" => {
-                match serde_json::from_value::<RemoteKeyboardEcho>(packet.body.clone()) {
-                    Ok(echo) => {
-                        if echo.key.is_none() || echo.is_ack.is_none() {
-                            // kde drops these outright
-                            // (remotekeyboardplugin.cpp:64-67). We forward
-                            // them with a warning instead, so a peer sending
-                            // malformed echoes shows up in the logs rather
-                            // than vanishing.
-                            warn!(
-                                device_id = %device_id,
-                                has_key = echo.key.is_some(),
-                                has_is_ack = echo.is_ack.is_some(),
-                                event = "remotekeyboard_echo_incomplete",
-                                "Echo packet missing isAck and/or key"
-                            );
-                        }
-                        self.plugin_events
-                            .broadcast(PluginEvent::RemoteKeyboardEcho {
-                                device_id: device_id.to_string(),
-                                key: echo.key,
-                                is_ack: echo.is_ack.unwrap_or(false),
-                                special_key: echo.special_key,
-                                shift: echo.shift,
-                                ctrl: echo.ctrl,
-                                alt: echo.alt,
-                                super_key: echo.super_key,
-                            });
-                    }
-                    Err(e) => {
+                // Display-only: the echo is shown (plugins::peer_value).
+                // An unreadable echo was already reported by display_body.
+                if let Ok(echo) =
+                    super::peer_value::display_body::<RemoteKeyboardEcho>(device_id, &packet.body)
+                {
+                    if echo.key.is_none() || echo.is_ack.is_none() {
+                        // kde drops these outright
+                        // (remotekeyboardplugin.cpp:64-67). We forward
+                        // them with a warning instead, so a peer sending
+                        // malformed echoes shows up in the logs rather
+                        // than vanishing.
                         warn!(
                             device_id = %device_id,
-                            error = %e,
-                            event = "remotekeyboard_echo_parse_failed",
-                            "Malformed mousepad echo packet"
+                            has_key = echo.key.is_some(),
+                            has_is_ack = echo.is_ack.is_some(),
+                            event = "remotekeyboard_echo_incomplete",
+                            "Echo packet missing isAck and/or key"
                         );
                     }
+                    self.plugin_events
+                        .broadcast(PluginEvent::RemoteKeyboardEcho {
+                            device_id: device_id.to_string(),
+                            key: echo.key,
+                            is_ack: echo.is_ack.unwrap_or(false),
+                            special_key: echo.special_key,
+                            shift: echo.shift,
+                            ctrl: echo.ctrl,
+                            alt: echo.alt,
+                            super_key: echo.super_key,
+                        });
                 }
             }
             "kdeconnect.mousepad.keyboardstate" => {
                 if let Ok(state) =
-                    serde_json::from_value::<RemoteKeyboardState>(packet.body.clone())
+                    super::peer_value::display_body::<RemoteKeyboardState>(device_id, &packet.body)
                 {
                     self.plugin_events
                         .broadcast(PluginEvent::RemoteKeyboardState {

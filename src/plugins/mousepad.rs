@@ -918,7 +918,8 @@ impl Plugin for MousepadPlugin {
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
-        let req: MousepadRequest = packet.body_as("mousepad")?;
+        // Input: an unusable field refuses the packet (plugins::peer_value).
+        let req: MousepadRequest = super::peer_value::action_body(device_id, &packet.body)?;
 
         self.events_received.fetch_add(1, Ordering::SeqCst);
 

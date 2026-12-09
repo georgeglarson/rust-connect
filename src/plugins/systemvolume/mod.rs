@@ -599,7 +599,11 @@ impl SystemVolumePlugin {
         // Full state. Upstream clears its map before refilling
         // (SystemVolumePlugin.kt:33-42), so this replaces rather than
         // merges.
-        if let Some(list) = body.get("sinkList").and_then(|v| v.as_array()) {
+        // The phone's sinks are only shown here: an unusable value is
+        // replaced by the default, with a warning (plugins::peer_value).
+        use crate::plugins::peer_value::display;
+        use serde_json::Value;
+        if let Some(list) = display(device_id, body, "sinkList", Value::as_array) {
             let mut parsed: HashMap<String, SinkState> = HashMap::new();
             for entry in list {
                 match serde_json::from_value::<SinkState>(entry.clone()) {
@@ -637,7 +641,7 @@ impl SystemVolumePlugin {
         }
 
         // Otherwise a per-sink delta keyed by `name` (pulse.cpp:72,79,86).
-        let Some(name) = body.get("name").and_then(|v| v.as_str()) else {
+        let Some(name) = display(device_id, body, "name", Value::as_str) else {
             warn!(
                 device_id = %device_id,
                 event = "systemvolume_update_unkeyed",
@@ -659,13 +663,13 @@ impl SystemVolumePlugin {
             return Ok(None);
         };
 
-        if let Some(volume) = body.get("volume").and_then(|v| v.as_i64()) {
+        if let Some(volume) = display(device_id, body, "volume", Value::as_i64) {
             sink.volume = Some(volume);
         }
-        if let Some(muted) = body.get("muted").and_then(|v| v.as_bool()) {
+        if let Some(muted) = display(device_id, body, "muted", Value::as_bool) {
             sink.muted = Some(muted);
         }
-        if let Some(enabled) = body.get("enabled").and_then(|v| v.as_bool()) {
+        if let Some(enabled) = display(device_id, body, "enabled", Value::as_bool) {
             sink.enabled = Some(enabled);
         }
 
@@ -716,8 +720,19 @@ impl SystemVolumePlugin {
 
         let body = &packet.body;
 
+        // Every value here changes this machine's audio (or asks for a
+        // reply): read them all first, so an unusable one refuses the
+        // whole packet (plugins::peer_value).
+        use crate::plugins::peer_value::action as read;
+        use serde_json::Value;
+        let request_sinks = read(device_id, body, "requestSinks", Value::as_bool)?;
+        let name = read(device_id, body, "name", Value::as_str)?;
+        let volume = read(device_id, body, "volume", Value::as_i64)?;
+        let muted = read(device_id, body, "muted", Value::as_bool)?;
+        let enabled = read(device_id, body, "enabled", Value::as_bool)?;
+
         // requestSinks path
-        if body.get("requestSinks").and_then(|v| v.as_bool()) == Some(true) {
+        if request_sinks == Some(true) {
             let sinks = match backend.list_sinks().await {
                 Ok(sinks) => sinks,
                 Err(e) => {
@@ -744,7 +759,7 @@ impl SystemVolumePlugin {
         // Per-sink control path. Pulse.cpp:43-54: `volume` ALSO
         // clears mute (setMuted(false)), and `enabled` is a
         // default-sink bit.
-        let Some(name) = body.get("name").and_then(|v| v.as_str()) else {
+        let Some(name) = name else {
             warn!(
                 device_id = %device_id,
                 event = "systemvolume_request_unkeyed",
@@ -755,7 +770,7 @@ impl SystemVolumePlugin {
 
         // Upstream applies volume FIRST (pulse.cpp:43-46), then
         // muted (49), then enabled (51). We mirror.
-        if let Some(volume) = body.get("volume").and_then(|v| v.as_i64()) {
+        if let Some(volume) = volume {
             // B6 (2026-09-02 audit): clamp to the sink's own ceiling
             // (pulse.cpp:71,94 — `max_volume`) and to 0, before the value
             // reaches pactl. The MPRIS backend clamps for the same reason.
@@ -788,7 +803,7 @@ impl SystemVolumePlugin {
                 );
             }
         }
-        if let Some(muted) = body.get("muted").and_then(|v| v.as_bool()) {
+        if let Some(muted) = muted {
             if let Err(e) = backend.set_muted(name, muted).await {
                 warn!(
                     device_id = %device_id,
@@ -800,7 +815,7 @@ impl SystemVolumePlugin {
                 return Ok(None);
             }
         }
-        if let Some(enabled) = body.get("enabled").and_then(|v| v.as_bool()) {
+        if let Some(enabled) = enabled {
             if let Err(e) = backend.set_default(name, enabled).await {
                 warn!(
                     device_id = %device_id,

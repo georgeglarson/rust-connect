@@ -92,10 +92,20 @@ impl Plugin for LockPlugin {
 
         let mut replies = Vec::new();
 
+        // isLocked and lockResult only report the phone's state, so an
+        // unusable one is replaced by the default (absent), with a warning;
+        // setLocked is a command, so an unusable one refuses the packet
+        // (plugins::peer_value).
+        use super::peer_value::{action, display};
+        use serde_json::Value;
+        let set_locked = action(device_id, &packet.body, "setLocked", Value::as_bool)?;
+        let is_locked = display(device_id, &packet.body, "isLocked", Value::as_bool);
+        let lock_result = display(device_id, &packet.body, "lockResult", Value::as_bool);
+
         // Peer reporting ITS lock state. Upstream field is `isLocked`
         // (lockdeviceplugin.cpp:116, sendState). The old code read `locked`,
         // which no upstream emits, so every upstream packet parsed as false.
-        if let Some(is_locked) = packet.body.get("isLocked").and_then(|v| v.as_bool()) {
+        if let Some(is_locked) = is_locked {
             self.states
                 .write()
                 .await
@@ -109,7 +119,7 @@ impl Plugin for LockPlugin {
         // Result of a setLocked WE sent (lockdeviceplugin.cpp:82-95). Upstream
         // raises a desktop notification; we have no notification surface for
         // it, so log at the level that makes a failed remote lock findable.
-        if let Some(ok) = packet.body.get("lockResult").and_then(|v| v.as_bool()) {
+        if let Some(ok) = lock_result {
             if ok {
                 tracing::info!(device_id = %device_id, event = "remote_lock_result",
                                "Remote lock succeeded");
@@ -124,7 +134,7 @@ impl Plugin for LockPlugin {
         // Upstream answers a lock attempt with lockResult; answering `false` is
         // both contract-faithful and true. Silence would leave the peer
         // waiting on a reply its own code expects.
-        if let Some(set_locked) = packet.body.get("setLocked").and_then(|v| v.as_bool()) {
+        if let Some(set_locked) = set_locked {
             if set_locked {
                 tracing::warn!(
                     device_id = %device_id, event = "lock_unsupported",

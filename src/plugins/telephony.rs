@@ -147,7 +147,8 @@ impl Plugin for TelephonyPlugin {
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
-        let info: TelephonyInfo = packet.body_as("telephony")?;
+        // Display-only: the call is shown (plugins::peer_value).
+        let info: TelephonyInfo = super::peer_value::display_body(device_id, &packet.body)?;
 
         // Mask by CHARACTER, not by byte: phoneNumber is peer-controlled and
         // a byte slice panics when the tail splits a multi-byte character.
