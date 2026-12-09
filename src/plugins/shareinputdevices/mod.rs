@@ -1184,7 +1184,7 @@ async fn do_activate(
     // Build a channel for Activated events. The PortalSession
     // owns the sender; we own the receiver and turn each event
     // into a kdeconnect.shareinputdevices.request packet.
-    let (activated_tx, mut activated_rx) = mpsc::unbounded_channel::<portal::ActivatedEvent>();
+    let (activated_tx, activated_rx) = mpsc::unbounded_channel::<portal::ActivatedEvent>();
     // The session is `mut` so we can call `take_ei_fd`
     // (`PortalSession::take_ei_fd` takes `&mut self` and an
     // `Arc<PortalSession>` doesn't implement `DerefMut`). We
@@ -1348,8 +1348,7 @@ async fn do_activate(
     // stops waiting. The constant is named so the rationale is
     // auditable without grep.
     const BOOT_PATH_PUMP_DELIVERY_TIMEOUT: Duration = Duration::from_secs(5);
-    let mut wire_rx = match tokio::time::timeout(BOOT_PATH_PUMP_DELIVERY_TIMEOUT, wire_rx_rx).await
-    {
+    let wire_rx = match tokio::time::timeout(BOOT_PATH_PUMP_DELIVERY_TIMEOUT, wire_rx_rx).await {
         Ok(Ok(rx)) => rx,
         Ok(Err(_)) => {
             warn!(
@@ -1664,6 +1663,26 @@ async fn do_activate(
     // Cloned so the `'static` task can hold it.
     let pairing_handler_for_consumer: Option<Arc<crate::protocol::pairing::PairingHandler>> =
         pairing_handler.cloned();
+    spawn_wire_consumer(
+        activated_rx,
+        wire_rx,
+        cm_for_consumer,
+        pairing_handler_for_consumer,
+        edge,
+    );
+}
+
+/// Spawn the unified wire consumer: the task that turns the portal's
+/// Activated events into `kdeconnect.shareinputdevices.request` packets and
+/// the EI wire bodies into `kdeconnect.mousepad.request` packets, and fans
+/// both out to the capable consumers.
+fn spawn_wire_consumer(
+    mut activated_rx: mpsc::UnboundedReceiver<portal::ActivatedEvent>,
+    mut wire_rx: mpsc::UnboundedReceiver<ei::WireBody>,
+    cm_for_consumer: Option<Arc<crate::protocol::ConnectionManager>>,
+    pairing_handler_for_consumer: Option<Arc<crate::protocol::pairing::PairingHandler>>,
+    edge: Edge,
+) {
     tokio::spawn(async move {
         let mut activated_closed = false;
         let mut wire_closed = false;
