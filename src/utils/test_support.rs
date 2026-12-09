@@ -28,3 +28,47 @@ pub(crate) fn bypasses_readonly_dir() -> bool {
     set_dir_mode(&path, 0o700);
     writable
 }
+
+/// A ConnectionManager holding a live in-process TLS link over loopback
+/// to `peer_id`, so `get_peer_addr(peer_id)` hands out 127.0.0.1. The
+/// handle keeps the far end alive; the TempDir holds the certificates.
+pub(crate) async fn live_link(
+    our_id: &str,
+    peer_id: &str,
+) -> (
+    std::sync::Arc<crate::protocol::ConnectionManager>,
+    tokio::task::JoinHandle<()>,
+    tempfile::TempDir,
+) {
+    use crate::protocol::{CertificateManager, ConnectionManager};
+    use std::sync::Arc;
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let certs = Arc::new(CertificateManager::new(temp.path().to_path_buf()));
+    certs.init().expect("init certificates");
+    let server_cm = Arc::new(ConnectionManager::new(certs.clone()).expect("server cm"));
+    server_cm.set_device_identity(our_id, "Us");
+    let client_cm = Arc::new(ConnectionManager::new(certs).expect("client cm"));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind loopback");
+    let addr = listener.local_addr().expect("listener addr");
+
+    let server = server_cm.clone();
+    let accepted_peer = peer_id.to_string();
+    let handle = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("accept the link");
+        server
+            .accept_test(accepted_peer, stream)
+            .await
+            .expect("accept_test");
+        std::future::pending::<()>().await;
+    });
+
+    client_cm
+        .connect(&peer_id.to_string(), addr)
+        .await
+        .expect("connect the link");
+    (client_cm, handle, temp)
+}

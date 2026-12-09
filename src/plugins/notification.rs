@@ -460,11 +460,12 @@ impl NotificationPlugin {
             };
         let cert_manager = self.cert_manager.clone()?;
         let connection_manager = self.connection_manager.as_ref()?;
+        let link_peer_ip = connection_manager
+            .get_peer_addr(&device_id.to_string())
+            .await
+            .map(|address| address.ip());
         if transfer_info.ip.is_none() {
-            transfer_info.ip = connection_manager
-                .get_peer_addr(&device_id.to_string())
-                .await
-                .map(|address| address.ip().to_string());
+            transfer_info.ip = link_peer_ip.map(|ip| ip.to_string());
         }
         transfer_info.ip.as_ref()?;
 
@@ -476,7 +477,8 @@ impl NotificationPlugin {
         let transfer = crate::protocol::payload_transfer::PayloadTransfer::new(
             cert_manager,
             device_id.to_string(),
-        );
+        )
+        .with_link_peer_ip(link_peer_ip);
         match transfer
             .receive_file(&transfer_info, payload_size, &path)
             .await
@@ -1018,6 +1020,46 @@ mod tests {
             .await
             .unwrap_or_else(|_| panic!("{label}: timed out waiting for the event"))
             .unwrap_or_else(|e| panic!("{label}: broadcast channel closed: {e:?}"))
+    }
+
+    /// The icon receive must be handed the link's address: an icon
+    /// announced at the phone's own link address is dialled. (Without the
+    /// address the receive refuses every dial.)
+    #[tokio::test]
+    async fn test_icon_receive_dials_the_link_peer_address() {
+        let device_id = "0123456789abcdef0123456789abcdef";
+        let (cm, _server, _certs) =
+            crate::utils::test_support::live_link("notif-daemon-aaaaaaaaaaaaaaaaaaa", device_id)
+                .await;
+        let transfer_listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind the transfer port");
+        let port = transfer_listener.local_addr().expect("addr").port();
+        let icon_dir = tempfile::tempdir().expect("tempdir");
+        let mut plugin =
+            make_plugin().with_test_icon_store(icon_dir.path().to_path_buf(), MAX_ICONS_PER_DEVICE);
+        plugin.cert_manager = Some(cm.cert_manager.clone());
+        plugin.connection_manager = Some(cm);
+        let plugin = Arc::new(plugin);
+        let hash = "fedcba9876543210fedcba9876543210";
+        let mut packet = Packet::new("kdeconnect.notification".to_string(), serde_json::json!({}));
+        packet.payload_size = Some(crate::protocol::types::PayloadSize::Known(16));
+        packet.payload_transfer_info = Some(serde_json::json!({ "port": port }));
+
+        let receive = {
+            let plugin = plugin.clone();
+            tokio::spawn(async move { plugin.receive_icon(device_id, hash, &packet).await })
+        };
+        // Bounds one failure mode, a receive that never dials; a dial
+        // lands in microseconds.
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            transfer_listener.accept(),
+        )
+        .await
+        .expect("the link's own address must be dialled")
+        .expect("accept the dial");
+        receive.abort();
     }
 
     /// A payloadTransferInfo the phone sent that does not parse used to

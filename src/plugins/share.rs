@@ -445,6 +445,7 @@ impl SharePlugin {
         payload_size: crate::protocol::types::PayloadSize,
         max_file_size_bytes: u64,
         cert_manager: Arc<crate::protocol::crypto::CertificateManager>,
+        link_peer_ip: Option<std::net::IpAddr>,
     ) {
         use crate::protocol::types::PayloadSize;
 
@@ -481,7 +482,8 @@ impl SharePlugin {
             return;
         }
 
-        let transfer = PayloadTransfer::new(cert_manager, device_id.clone());
+        let transfer =
+            PayloadTransfer::new(cert_manager, device_id.clone()).with_link_peer_ip(link_peer_ip);
         let result = match payload_size {
             PayloadSize::Known(size) => {
                 transfer
@@ -785,6 +787,10 @@ impl Plugin for SharePlugin {
                     let device_id = device_id.to_string();
                     let filename = filename.to_string();
                     let max_file_size_bytes = self.max_file_size_bytes;
+                    let link_peer_ip = match &self.connection_manager {
+                        Some(cm) => cm.get_peer_addr(&device_id).await.map(|addr| addr.ip()),
+                        None => None,
+                    };
 
                     tokio::spawn(async move {
                         // Held until the transfer finishes, then released.
@@ -798,6 +804,7 @@ impl Plugin for SharePlugin {
                             payload_size,
                             max_file_size_bytes,
                             cert_manager,
+                            link_peer_ip,
                         )
                         .await;
                     });
@@ -995,42 +1002,44 @@ mod tests {
         tokio::task::JoinHandle<()>,
         tempfile::TempDir,
     ) {
-        use crate::protocol::{CertificateManager, ConnectionManager};
+        crate::utils::test_support::live_link(LINK_OUR_ID, LINK_PEER_ID).await
+    }
 
-        let temp = tempfile::TempDir::new().expect("Value expected to be present");
-        let certs = Arc::new(CertificateManager::new(temp.path().to_path_buf()));
-        certs.init().expect("Value expected to be present");
-        let server_cm =
-            Arc::new(ConnectionManager::new(certs.clone()).expect("Value expected to be present"));
-        server_cm.set_device_identity(LINK_OUR_ID, "Us");
-        let client_cm =
-            Arc::new(ConnectionManager::new(certs).expect("Value expected to be present"));
-
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+    /// The spawned receive must be handed the link's address: a transfer
+    /// announced at the phone's own link address is dialled. (Without the
+    /// address the receive refuses every dial.)
+    #[tokio::test]
+    async fn test_share_receive_dials_the_link_peer_address() {
+        let (cm, _server, temp) = cm_with_live_link().await;
+        let transfer_listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
-            .expect("Value expected to be present");
-        let addr = listener.local_addr().expect("Value expected to be present");
+            .expect("bind the transfer port");
+        let port = transfer_listener.local_addr().expect("addr").port();
+        let plugin = SharePlugin::new()
+            .with_download_dir(temp.path().join("downloads"))
+            .with_cert_manager(cm.cert_manager.clone())
+            .with_connection_manager(cm);
 
-        let server = server_cm.clone();
-        let handle = tokio::spawn(async move {
-            let (stream, _) = listener
-                .accept()
-                .await
-                .expect("Value expected to be present");
-            server
-                .accept_test(LINK_PEER_ID.to_string(), stream)
-                .await
-                .expect("Value expected to be present");
-            loop {
-                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            }
-        });
-
-        client_cm
-            .connect(&LINK_PEER_ID.to_string(), addr)
+        let announcement = Packet::new(
+            "kdeconnect.share.request".to_string(),
+            serde_json::json!({"filename": "photo.jpg"}),
+        )
+        .with_payload_size(16)
+        .with_payload_transfer_info(serde_json::json!({ "port": port }));
+        plugin
+            .handle_packet(LINK_PEER_ID, announcement)
             .await
-            .expect("Value expected to be present");
-        (client_cm, handle, temp)
+            .expect("handle the announcement");
+
+        // Bounds one failure mode, a receive that never dials; a dial
+        // lands in microseconds.
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            transfer_listener.accept(),
+        )
+        .await
+        .expect("the link's own address must be dialled")
+        .expect("accept the dial");
     }
 
     fn port_only_info() -> PayloadTransferInfo {
