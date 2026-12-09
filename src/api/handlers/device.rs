@@ -493,7 +493,7 @@ pub async fn delete_device(
                 device_id = %device_id,
                 error = %e,
                 event = "delete_device_unpair_failed",
-                "TODO-COPY"
+                "Unpairing a deleted device failed; its certificate pin may still be on disk"
             );
         }
     }

@@ -494,7 +494,7 @@ impl SftpPlugin {
                             mount_point = %mp.display(),
                             error = %detail,
                             event = "sftp_cleanup_unmount_failed",
-                            "TODO-COPY"
+                            "Unmounting the phone's filesystem failed during cleanup; it is still mounted"
                         );
                         unmount_failed = true;
                     }

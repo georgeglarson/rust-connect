@@ -751,7 +751,7 @@ impl PairingHandler {
                     device_id = %device_id,
                     error = %e,
                     event = "unpair_cert_delete_failed",
-                    "TODO-COPY"
+                    "Could not delete a certificate file while unpairing"
                 );
                 if first_error.is_none() {
                     first_error = Some(e);
