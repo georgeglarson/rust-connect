@@ -279,6 +279,67 @@ impl PairingHandler {
             .write()
             .await
             .insert(device_id.clone(), StagedCert { generation, der });
+        // The request may have been rejected, accepted or replaced between
+        // the caller's lookup and this insert; then nothing would ever reap
+        // the cert. Checked after the insert, so a removal that lands
+        // after the check finds the cert and takes it with the request.
+        if let Some(generation) = generation {
+            if !self.request_is_pending(device_id, generation).await {
+                self.retire_staged_cert(device_id, generation).await;
+            }
+        }
+    }
+
+    /// Whether the request of `generation` is still pending for the device.
+    async fn request_is_pending(&self, device_id: &DeviceId, generation: u64) -> bool {
+        // Lock order: `outgoing`, then `incoming`, each dropped before the
+        // next is taken.
+        let in_outgoing = self
+            .outgoing
+            .read()
+            .await
+            .get(device_id)
+            .is_some_and(|r| r.generation == generation);
+        in_outgoing
+            || self
+                .incoming
+                .read()
+                .await
+                .get(device_id)
+                .is_some_and(|r| r.generation == generation)
+    }
+
+    /// Drop a device's staged cert only if it was staged for the request
+    /// of `generation` exactly.
+    async fn retire_staged_cert(&self, device_id: &DeviceId, generation: u64) {
+        let mut certs = self.pending_certs.write().await;
+        if certs
+            .get(device_id)
+            .is_some_and(|staged| staged.generation == Some(generation))
+        {
+            certs.remove(device_id);
+        }
+    }
+
+    /// Take the device's staged cert for an accept. With a request, only
+    /// the cert staged for that request (or for none); without one, only
+    /// a cert staged for no request. A cert staged for another request
+    /// stays where it is.
+    async fn take_staged_cert(
+        &self,
+        device_id: &DeviceId,
+        generation: Option<u64>,
+    ) -> Option<Vec<u8>> {
+        let mut certs = self.pending_certs.write().await;
+        let ours = certs.get(device_id).is_some_and(|staged| match generation {
+            Some(generation) => staged.belongs_to(generation),
+            None => staged.generation.is_none(),
+        });
+        if ours {
+            certs.remove(device_id).map(|staged| staged.der)
+        } else {
+            None
+        }
     }
 
     fn new_generation(&self) -> u64 {
@@ -323,7 +384,8 @@ impl PairingHandler {
         }
 
         {
-            let total = self.outgoing.read().await.len() + self.incoming.read().await.len();
+            let outgoing_count = self.outgoing.read().await.len();
+            let total = outgoing_count + self.incoming.read().await.len();
             if total >= self.max_pending {
                 return Err(Error::PairingRejected(format!(
                     "Too many pending pairing requests (max {})",
@@ -341,8 +403,16 @@ impl PairingHandler {
         };
         let pair_timestamp = request.pair_timestamp;
 
-        let mut outgoing = self.outgoing.write().await;
-        outgoing.insert(device_id.clone(), request);
+        let displaced = self
+            .outgoing
+            .write()
+            .await
+            .insert(device_id.clone(), request);
+        // A second initiate replaces the first request; its cert goes with it.
+        if let Some(displaced) = displaced {
+            self.retire_staged_cert(device_id, displaced.generation)
+                .await;
+        }
 
         info!(
             device_id = %device_id,
@@ -453,7 +523,8 @@ impl PairingHandler {
             }
         }
 
-        let total = self.outgoing.read().await.len() + self.incoming.read().await.len();
+        let outgoing_count = self.outgoing.read().await.len();
+        let total = outgoing_count + self.incoming.read().await.len();
         if total >= self.max_pending {
             return Err(Error::PairingRejected(format!(
                 "Too many pending pairing requests (max {})",
@@ -473,9 +544,16 @@ impl PairingHandler {
         };
         let generation = request.generation;
 
-        {
-            let mut incoming = self.incoming.write().await;
-            incoming.insert(device_id.clone(), request);
+        let displaced = self
+            .incoming
+            .write()
+            .await
+            .insert(device_id.clone(), request);
+        // A concurrent request can land between the duplicate check above
+        // and this insert; the one replaced takes its cert with it.
+        if let Some(displaced) = displaced {
+            self.retire_staged_cert(device_id, displaced.generation)
+                .await;
         }
 
         // Second staging point: the request now exists, so the cert has an
@@ -505,7 +583,7 @@ impl PairingHandler {
         Ok(())
     }
 
-    async fn remove_pending_request(&self, device_id: &DeviceId) -> Result<bool> {
+    async fn remove_pending_request(&self, device_id: &DeviceId) -> Result<Option<u64>> {
         // The map guards are taken and dropped BEFORE any pending_certs
         // await: an `if let` scrutinee temporary lives for the whole body,
         // so `if let Some(req) = self.outgoing.write().await.remove(..)`
@@ -535,7 +613,7 @@ impl PairingHandler {
                     .await;
                 return Err(Error::PairingTimeout(device_id.clone()));
             }
-            return Ok(true);
+            return Ok(Some(request.generation));
         }
 
         let incoming_removed = {
@@ -553,10 +631,10 @@ impl PairingHandler {
                     .await;
                 return Err(Error::PairingTimeout(device_id.clone()));
             }
-            return Ok(true);
+            return Ok(Some(request.generation));
         }
 
-        Ok(false)
+        Ok(None)
     }
 
     /// Identity anchor pre-flight (vk #1056): true when a pending peer
@@ -579,11 +657,9 @@ impl PairingHandler {
 
     pub async fn accept_pairing(&self, device_id: &DeviceId) -> Result<()> {
         let _pair_op = self.pair_ops.lock().await;
-        let had_request = self.remove_pending_request(device_id).await?;
-
-        if !had_request {
+        let Some(generation) = self.remove_pending_request(device_id).await? else {
             return Err(Error::NoPendingPairRequest(device_id.clone()));
-        }
+        };
 
         // Verify-before-write: the peer's certificate is persisted HERE, at
         // confirmation time, as the only write path — never at request time.
@@ -594,13 +670,10 @@ impl PairingHandler {
         // take and check under one write lock, so a concurrent
         // reject_pairing that won the race leaves `None` here and the
         // gate refuses — a peek-then-remove gate would pass on a cert
-        // that no longer exists.
-        let pending_cert = self
-            .pending_certs
-            .write()
-            .await
-            .remove(device_id)
-            .map(|staged| staged.der);
+        // that no longer exists. Only the cert staged for the request just
+        // removed: a newer request from the same device may have staged
+        // its own since.
+        let pending_cert = self.take_staged_cert(device_id, Some(generation)).await;
 
         // Identity anchor gate (vk #1056): refuse the accept unless we
         // have some peer certificate to bind the pairing to. The anchor
@@ -677,19 +750,14 @@ impl PairingHandler {
         }
 
         let _pair_op = self.pair_ops.lock().await;
-        let _ = self.remove_pending_request(device_id).await;
+        let generation = self.remove_pending_request(device_id).await.ok().flatten();
 
         // Same identity anchor gate as accept_pairing (vk #1056),
         // same remove-first atomicity (panel ae22e5d6): force_accept
         // has no pending-request prerequisite, but the anchor
         // requirement is identical — a first-time peer must not be
         // admitted without one.
-        let pending_cert = self
-            .pending_certs
-            .write()
-            .await
-            .remove(device_id)
-            .map(|staged| staged.der);
+        let pending_cert = self.take_staged_cert(device_id, generation).await;
         if pending_cert.is_none() && !self.cert_manager.has_peer_fingerprint(device_id) {
             warn!(
                 device_id = %device_id,

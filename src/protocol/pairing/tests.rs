@@ -2641,7 +2641,12 @@ async fn test_expiry_sweep_keeps_a_cert_staged_for_a_newer_request() {
         let handler = handler.clone();
         tokio::spawn(async move { handler.cleanup_expired().await })
     };
-    while handler.outgoing.read().await.contains_key(&device_id) {
+    // `try_read`, never an await on `outgoing` while `incoming` is held.
+    while handler
+        .outgoing
+        .try_read()
+        .map_or(true, |outgoing| outgoing.contains_key(&device_id))
+    {
         tokio::task::yield_now().await;
     }
 
@@ -2652,13 +2657,14 @@ async fn test_expiry_sweep_keeps_a_cert_staged_for_a_newer_request() {
     fresh.generation = handler.new_generation();
     let fresh_generation = fresh.generation;
     incoming.insert(device_id.clone(), fresh);
-    handler
-        .stage_cert(
-            &device_id,
-            Some(fresh_generation),
-            make_external_cert_der(&device_id),
-        )
-        .await;
+    // Staged directly: `stage_cert` would read `incoming`, held here.
+    handler.pending_certs.write().await.insert(
+        device_id.clone(),
+        StagedCert {
+            generation: Some(fresh_generation),
+            der: make_external_cert_der(&device_id),
+        },
+    );
     drop(incoming);
 
     let removed = sweeper.await.expect("join").expect("sweep");
@@ -2676,8 +2682,7 @@ async fn test_expiry_sweep_keeps_a_cert_staged_for_a_newer_request() {
 /// paired, pin on disk" and deleted the pin, and the accept, which
 /// passed its identity gate on that same pin, then marked the device
 /// paired with no pin. A paired device must have its pin.
-#[tokio::test]
-async fn test_unpair_and_accept_do_not_interleave() {
+async fn unpair_then_accept_with_paired_held(force: bool) {
     let (handler, _temp) = setup();
     let handler = Arc::new(handler);
     let device_id = "acceptrace-aaaaaaaaaaaaaaaaaaaaaa".to_string();
@@ -2700,6 +2705,9 @@ async fn test_unpair_and_accept_do_not_interleave() {
         .expect("second pair request");
 
     // Hold `paired`: the unpair queues on it first, then the accept.
+    // Current-thread runtime: the spawned tasks run only at these yields,
+    // and each one's path to `paired` (or to the serializing lock) has no
+    // other contended await.
     let paired_guard = handler.paired.write().await;
     let unpair = {
         let (handler, id) = (handler.clone(), device_id.clone());
@@ -2710,19 +2718,165 @@ async fn test_unpair_and_accept_do_not_interleave() {
     }
     let accept = {
         let (handler, id) = (handler.clone(), device_id.clone());
-        tokio::spawn(async move { handler.accept_pairing(&id).await })
+        tokio::spawn(async move {
+            if force {
+                handler.force_accept_pairing(&id).await
+            } else {
+                handler.accept_pairing(&id).await
+            }
+        })
     };
     for _ in 0..16 {
         tokio::task::yield_now().await;
     }
+    assert!(
+        !unpair.is_finished() && !accept.is_finished(),
+        "both calls must be parked while `paired` is held"
+    );
     drop(paired_guard);
-    let _ = unpair.await.expect("unpair task");
+    unpair
+        .await
+        .expect("unpair task")
+        .expect("unpair removes the pin");
     let _ = accept.await.expect("accept task");
 
-    if handler.is_paired(&device_id).await {
-        assert!(
-            handler.cert_manager.has_peer_fingerprint(&device_id),
-            "the device is paired but its pin was deleted"
-        );
+    assert_eq!(
+        handler.is_paired(&device_id).await,
+        handler.cert_manager.has_peer_fingerprint(&device_id),
+        "paired with no pin (or a pin left without a pairing)"
+    );
+}
+
+#[tokio::test]
+async fn test_unpair_and_accept_do_not_interleave() {
+    unpair_then_accept_with_paired_held(false).await;
+}
+
+#[tokio::test]
+async fn test_unpair_and_force_accept_do_not_interleave() {
+    unpair_then_accept_with_paired_held(true).await;
+}
+
+/// An accept takes only the cert staged for the request it removed. A
+/// newer request from the same device that staged its cert after that
+/// removal keeps it; the accept must not pin it.
+#[tokio::test]
+async fn test_accept_does_not_take_a_newer_requests_cert() {
+    let (handler, _temp) = setup();
+    let handler = Arc::new(handler);
+    let device_id = "takerace-aaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    handler
+        .receive_pair_request(&device_id, Some(1_700_000_000))
+        .await
+        .expect("pair request");
+    // Request A has no cert staged (the accept will refuse on that), so
+    // only a newer request's cert could make it pin anything.
+
+    // Hold the staged certs: the accept removes request A, then parks.
+    let mut certs = handler.pending_certs.write().await;
+    let accept = {
+        let (handler, id) = (handler.clone(), device_id.clone());
+        tokio::spawn(async move { handler.accept_pairing(&id).await })
+    };
+    while handler
+        .incoming
+        .try_read()
+        .map_or(true, |incoming| incoming.contains_key(&device_id))
+    {
+        tokio::task::yield_now().await;
     }
+    // Request B arrives and stages its cert.
+    let mut newer = PairingRequest::new(device_id.clone());
+    newer.timeout = Duration::seconds(PAIR_ACCEPT_TIMEOUT_SECS);
+    newer.generation = handler.new_generation();
+    let newer_generation = newer.generation;
+    handler
+        .incoming
+        .try_write()
+        .expect("incoming is free")
+        .insert(device_id.clone(), newer);
+    certs.insert(
+        device_id.clone(),
+        StagedCert {
+            generation: Some(newer_generation),
+            der: make_external_cert_der(&device_id),
+        },
+    );
+    drop(certs);
+
+    let result = accept.await.expect("accept task");
+    assert!(
+        result.is_err(),
+        "request A had no cert of its own: {result:?}"
+    );
+    assert!(!handler.cert_manager.has_peer_fingerprint(&device_id));
+    assert!(
+        handler
+            .pending_certs
+            .read()
+            .await
+            .get(&device_id)
+            .is_some_and(|staged| staged.generation == Some(newer_generation)),
+        "request B keeps its cert"
+    );
+}
+
+/// A second initiate replaces the first outgoing request; the cert staged
+/// for the first goes with it, or nothing would ever reap it.
+#[tokio::test]
+async fn test_reinitiate_retires_the_replaced_requests_cert() {
+    let (handler, _temp) = setup();
+    let device_id = "reinit-aaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    handler.initiate_pairing(&device_id).await.expect("first");
+    stage_test_cert(&handler, &device_id).await;
+    handler.initiate_pairing(&device_id).await.expect("second");
+    assert!(
+        !handler.pending_certs.read().await.contains_key(&device_id),
+        "the replaced request's cert must not outlive it"
+    );
+}
+
+/// A pair request publishes itself, then stages its cert. If the request
+/// is rejected in between, the cert staged after must not stay behind.
+#[tokio::test]
+async fn test_cert_staged_after_its_request_was_rejected_is_dropped() {
+    let (handler, _temp) = setup();
+    let handler = Arc::new(handler);
+    let device_id = "stagerace-aaaaaaaaaaaaaaaaaaaaaaa".to_string();
+
+    // Hold the staged certs: the request lands in `incoming`, then the
+    // staging parks.
+    let certs = handler.pending_certs.write().await;
+    let receive = {
+        let (handler, id) = (handler.clone(), device_id.clone());
+        tokio::spawn(async move {
+            handler
+                .receive_pair_request_with_cert(
+                    &id,
+                    Some(1_700_000_000),
+                    Some(make_external_cert_der(&id)),
+                )
+                .await
+        })
+    };
+    while !handler
+        .incoming
+        .try_read()
+        .is_ok_and(|incoming| incoming.contains_key(&device_id))
+    {
+        tokio::task::yield_now().await;
+    }
+    // The reject lands in the gap (its cert removal found nothing staged).
+    handler
+        .incoming
+        .try_write()
+        .expect("incoming is free")
+        .remove(&device_id);
+    drop(certs);
+
+    let _ = receive.await.expect("receive task");
+    assert!(
+        !handler.pending_certs.read().await.contains_key(&device_id),
+        "a cert whose request is gone must not stay staged"
+    );
 }
