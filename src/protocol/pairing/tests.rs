@@ -2613,3 +2613,116 @@ async fn test_pending_outgoing_timestamp_none_when_request_expired() {
         "an expired request must not be re-sent on connect"
     );
 }
+
+// -- The pairing races left open by #172.
+
+/// The expiry sweep releases `outgoing` before it takes `incoming`. A
+/// fresh request for the same device can stage its cert in that gap; the
+/// sweep must drop only the cert of the request that expired, not the
+/// fresh one (a later accept would otherwise pin nothing).
+#[tokio::test]
+async fn test_expiry_sweep_keeps_a_cert_staged_for_a_newer_request() {
+    let temp_dir = tempfile::TempDir::new().expect("tempdir");
+    let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+    cert_manager.init().expect("init");
+    // Outgoing requests expire the moment they are made.
+    let handler =
+        Arc::new(PairingHandler::new(cert_manager).with_timeout(Duration::milliseconds(-1)));
+    let device_id = "sweeprace-aaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    handler
+        .initiate_pairing(&device_id)
+        .await
+        .expect("initiate");
+
+    // Hold `incoming`, so the sweep stops after it has taken the expired
+    // outgoing request and before it reaches the staged certs.
+    let mut incoming = handler.incoming.write().await;
+    let sweeper = {
+        let handler = handler.clone();
+        tokio::spawn(async move { handler.cleanup_expired().await })
+    };
+    while handler.outgoing.read().await.contains_key(&device_id) {
+        tokio::task::yield_now().await;
+    }
+
+    // In the gap: a fresh incoming request from the same device, with its
+    // cert staged.
+    let mut fresh = PairingRequest::new(device_id.clone());
+    fresh.timeout = Duration::seconds(PAIR_ACCEPT_TIMEOUT_SECS);
+    fresh.generation = handler.new_generation();
+    let fresh_generation = fresh.generation;
+    incoming.insert(device_id.clone(), fresh);
+    handler
+        .stage_cert(
+            &device_id,
+            Some(fresh_generation),
+            make_external_cert_der(&device_id),
+        )
+        .await;
+    drop(incoming);
+
+    let removed = sweeper.await.expect("join").expect("sweep");
+    assert_eq!(removed, 1, "the expired outgoing request is swept");
+    assert!(
+        handler.pending_certs.read().await.contains_key(&device_id),
+        "the cert staged for the fresh request must survive the sweep"
+    );
+}
+
+/// Accept and unpair for one device must not interleave. Here the
+/// device still has its pin on disk from an earlier pairing (an unpair
+/// whose cleanup failed) and a new pair request pending. An unpair that
+/// checked `paired` before the accept marked the device paired saw "not
+/// paired, pin on disk" and deleted the pin, and the accept, which
+/// passed its identity gate on that same pin, then marked the device
+/// paired with no pin. A paired device must have its pin.
+#[tokio::test]
+async fn test_unpair_and_accept_do_not_interleave() {
+    let (handler, _temp) = setup();
+    let handler = Arc::new(handler);
+    let device_id = "acceptrace-aaaaaaaaaaaaaaaaaaaaaa".to_string();
+
+    // A full pairing writes the pin; dropping the in-memory entry leaves
+    // the pin behind, the state a failed unpair cleanup leaves.
+    handler
+        .receive_pair_request(&device_id, Some(1_700_000_000))
+        .await
+        .expect("pair request");
+    stage_test_cert(&handler, &device_id).await;
+    handler.accept_pairing(&device_id).await.expect("accept");
+    handler.paired.write().await.remove(&device_id);
+    assert!(handler.cert_manager.has_peer_fingerprint(&device_id));
+    // A new pair request, with no cert staged: the accept will anchor on
+    // the pin already on disk.
+    handler
+        .receive_pair_request(&device_id, Some(1_700_000_001))
+        .await
+        .expect("second pair request");
+
+    // Hold `paired`: the unpair queues on it first, then the accept.
+    let paired_guard = handler.paired.write().await;
+    let unpair = {
+        let (handler, id) = (handler.clone(), device_id.clone());
+        tokio::spawn(async move { handler.unpair(&id).await })
+    };
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+    let accept = {
+        let (handler, id) = (handler.clone(), device_id.clone());
+        tokio::spawn(async move { handler.accept_pairing(&id).await })
+    };
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+    drop(paired_guard);
+    let _ = unpair.await.expect("unpair task");
+    let _ = accept.await.expect("accept task");
+
+    if handler.is_paired(&device_id).await {
+        assert!(
+            handler.cert_manager.has_peer_fingerprint(&device_id),
+            "the device is paired but its pin was deleted"
+        );
+    }
+}

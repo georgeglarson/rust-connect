@@ -55,6 +55,23 @@ pub const PAIR_REQUEST_TIMEOUT_SECS: i64 = 30;
 /// 25 seconds; the requester times out at 30, so the accepter gives up first).
 pub const PAIR_ACCEPT_TIMEOUT_SECS: i64 = 25;
 
+/// A peer cert captured at handshake time, waiting for its pairing to be
+/// accepted.
+#[derive(Clone)]
+struct StagedCert {
+    /// The pending request it was staged for, `None` when there was none.
+    generation: Option<u64>,
+    der: Vec<u8>,
+}
+
+impl StagedCert {
+    /// Whether this cert goes with the request of `generation`: staged for
+    /// that request, or for no request at all.
+    fn belongs_to(&self, generation: u64) -> bool {
+        self.generation.is_none_or(|g| g == generation)
+    }
+}
+
 pub struct PairingHandler {
     cert_manager: Arc<CertificateManager>,
     outgoing: Arc<RwLock<HashMap<DeviceId, PairingRequest>>>,
@@ -64,7 +81,16 @@ pub struct PairingHandler {
     /// pending. Verify-before-write: the cert reaches disk
     /// (`store_peer_certificate`) exclusively inside accept_pairing, after
     /// the pairing is confirmed — never at request time.
-    pending_certs: Arc<RwLock<HashMap<DeviceId, Vec<u8>>>>,
+    pending_certs: Arc<RwLock<HashMap<DeviceId, StagedCert>>>,
+    /// Source of `PairingRequest::generation`.
+    next_generation: std::sync::atomic::AtomicU64,
+    /// Serializes accept, force-accept and unpair. Each of them reads and
+    /// writes both the `paired` map and the cert files on disk, in steps
+    /// with awaits between them; interleaved for one device, an unpair
+    /// could delete the pin an accept had just written, leaving the
+    /// device paired with no pin. Taken first, before any map lock, and
+    /// never while one is held.
+    pair_ops: tokio::sync::Mutex<()>,
     /// Requester-side timeout (outgoing requests).
     timeout: Duration,
     /// Accepter-side timeout (incoming requests).
@@ -115,6 +141,8 @@ impl PairingHandler {
             incoming: Arc::new(RwLock::new(HashMap::new())),
             paired: Arc::new(RwLock::new(HashMap::new())),
             pending_certs: Arc::new(RwLock::new(HashMap::new())),
+            next_generation: std::sync::atomic::AtomicU64::new(1),
+            pair_ops: tokio::sync::Mutex::new(()),
             timeout: Duration::seconds(PAIR_REQUEST_TIMEOUT_SECS),
             accept_timeout: Duration::seconds(PAIR_ACCEPT_TIMEOUT_SECS),
             max_pending: 10,
@@ -222,11 +250,53 @@ impl PairingHandler {
 
     /// Record the peer's certificate (captured at TLS handshake time) for a
     /// pending pairing. Held in memory only; persisted on accept.
+    ///
+    /// The cert is tagged with the device's current pending request, so
+    /// the expiry of an older request cannot drop it.
     pub async fn set_pending_peer_cert(&self, device_id: &DeviceId, cert_der: Vec<u8>) {
+        // Lock order: `outgoing`, then `incoming`, each dropped before the
+        // next is taken.
+        let outgoing_generation = self
+            .outgoing
+            .read()
+            .await
+            .get(device_id)
+            .map(|r| r.generation);
+        let generation = match outgoing_generation {
+            Some(generation) => Some(generation),
+            None => self
+                .incoming
+                .read()
+                .await
+                .get(device_id)
+                .map(|r| r.generation),
+        };
+        self.stage_cert(device_id, generation, cert_der).await;
+    }
+
+    async fn stage_cert(&self, device_id: &DeviceId, generation: Option<u64>, der: Vec<u8>) {
         self.pending_certs
             .write()
             .await
-            .insert(device_id.clone(), cert_der);
+            .insert(device_id.clone(), StagedCert { generation, der });
+    }
+
+    fn new_generation(&self) -> u64 {
+        self.next_generation
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Drop a device's staged cert if it belongs to the request with
+    /// `generation` (or to no request at all). A cert staged for a newer
+    /// request of the same device stays.
+    async fn drop_staged_cert_for(&self, device_id: &DeviceId, generation: u64) {
+        let mut certs = self.pending_certs.write().await;
+        if certs
+            .get(device_id)
+            .is_some_and(|staged| staged.belongs_to(generation))
+        {
+            certs.remove(device_id);
+        }
     }
 
     /// Initiate an outgoing pairing request. Returns the v8 timestamp that
@@ -267,6 +337,7 @@ impl PairingHandler {
             created_at: Utc::now(),
             timeout: self.timeout,
             pair_timestamp: Utc::now().timestamp(),
+            generation: self.new_generation(),
         };
         let pair_timestamp = request.pair_timestamp;
 
@@ -347,7 +418,7 @@ impl PairingHandler {
 
         {
             let outgoing = self.outgoing.read().await;
-            if outgoing.contains_key(device_id) {
+            if let Some(outgoing_generation) = outgoing.get(device_id).map(|r| r.generation) {
                 info!(
                     device_id = %device_id,
                     event = "pair_request_auto_accept",
@@ -363,7 +434,8 @@ impl PairingHandler {
                 // (duplicate, max-pending) would orphan in pending_certs
                 // with no expiry path to reap it.
                 if let Some(cert_der) = cert_der {
-                    self.set_pending_peer_cert(device_id, cert_der).await;
+                    self.stage_cert(device_id, Some(outgoing_generation), cert_der)
+                        .await;
                 }
                 return self.accept_pairing(device_id).await;
             }
@@ -397,7 +469,9 @@ impl PairingHandler {
             created_at: Utc::now(),
             timeout: self.accept_timeout,
             pair_timestamp,
+            generation: self.new_generation(),
         };
+        let generation = request.generation;
 
         {
             let mut incoming = self.incoming.write().await;
@@ -407,7 +481,7 @@ impl PairingHandler {
         // Second staging point: the request now exists, so the cert has an
         // expiry path and cannot orphan (see the auto-accept arm above).
         if let Some(cert_der) = cert_der {
-            self.set_pending_peer_cert(device_id, cert_der).await;
+            self.stage_cert(device_id, Some(generation), cert_der).await;
         }
 
         // Surface the SAS in the journal at request time: every accept
@@ -457,7 +531,8 @@ impl PairingHandler {
                 // sweep, never before it (receive_pair_request_with_cert
                 // stages post-cleanup_expired; the API accept path stages
                 // immediately before accept_pairing).
-                self.pending_certs.write().await.remove(device_id);
+                self.drop_staged_cert_for(device_id, request.generation)
+                    .await;
                 return Err(Error::PairingTimeout(device_id.clone()));
             }
             return Ok(true);
@@ -474,7 +549,8 @@ impl PairingHandler {
                     event = "pairing_expired",
                     "Incoming pairing request has expired"
                 );
-                self.pending_certs.write().await.remove(device_id);
+                self.drop_staged_cert_for(device_id, request.generation)
+                    .await;
                 return Err(Error::PairingTimeout(device_id.clone()));
             }
             return Ok(true);
@@ -502,6 +578,7 @@ impl PairingHandler {
     }
 
     pub async fn accept_pairing(&self, device_id: &DeviceId) -> Result<()> {
+        let _pair_op = self.pair_ops.lock().await;
         let had_request = self.remove_pending_request(device_id).await?;
 
         if !had_request {
@@ -518,7 +595,12 @@ impl PairingHandler {
         // reject_pairing that won the race leaves `None` here and the
         // gate refuses — a peek-then-remove gate would pass on a cert
         // that no longer exists.
-        let pending_cert = self.pending_certs.write().await.remove(device_id);
+        let pending_cert = self
+            .pending_certs
+            .write()
+            .await
+            .remove(device_id)
+            .map(|staged| staged.der);
 
         // Identity anchor gate (vk #1056): refuse the accept unless we
         // have some peer certificate to bind the pairing to. The anchor
@@ -594,6 +676,7 @@ impl PairingHandler {
             )));
         }
 
+        let _pair_op = self.pair_ops.lock().await;
         let _ = self.remove_pending_request(device_id).await;
 
         // Same identity anchor gate as accept_pairing (vk #1056),
@@ -601,7 +684,12 @@ impl PairingHandler {
         // has no pending-request prerequisite, but the anchor
         // requirement is identical — a first-time peer must not be
         // admitted without one.
-        let pending_cert = self.pending_certs.write().await.remove(device_id);
+        let pending_cert = self
+            .pending_certs
+            .write()
+            .await
+            .remove(device_id)
+            .map(|staged| staged.der);
         if pending_cert.is_none() && !self.cert_manager.has_peer_fingerprint(device_id) {
             warn!(
                 device_id = %device_id,
@@ -682,6 +770,7 @@ impl PairingHandler {
     }
 
     pub async fn unpair(&self, device_id: &DeviceId) -> Result<()> {
+        let _pair_op = self.pair_ops.lock().await;
         self.pending_certs.write().await.remove(device_id);
         let removed = {
             let mut paired = self.paired.write().await;
@@ -845,7 +934,7 @@ impl PairingHandler {
         // to an already-stored one.
         let peer_cert_der = {
             let pending = self.pending_certs.read().await;
-            pending.get(device_id).cloned()
+            pending.get(device_id).map(|staged| staged.der.clone())
         };
         let peer_cert_der = match peer_cert_der {
             Some(der) => der,
@@ -927,7 +1016,7 @@ impl PairingHandler {
         // remove_pending_request's expiry arms keep; this sweep is the other
         // lazy-expiry path, invoked from initiate_pairing /
         // receive_pair_request).
-        let mut expired_ids: Vec<DeviceId> = Vec::new();
+        let mut expired_ids: Vec<(DeviceId, u64)> = Vec::new();
 
         // Lock order in this handler: `outgoing` before `incoming`, never
         // the reverse. initiate_pairing and receive_pair_request hold an
@@ -944,7 +1033,7 @@ impl PairingHandler {
         outgoing.retain(|id, req| {
             if req.is_expired() {
                 debug!(device_id = %id, event = "outgoing_pairing_expired_cleaned", "Cleaned up expired outgoing pairing request");
-                expired_ids.push(id.clone());
+                expired_ids.push((id.clone(), req.generation));
                 removed += 1;
                 false
             } else {
@@ -957,7 +1046,7 @@ impl PairingHandler {
         incoming.retain(|id, req| {
             if req.is_expired() {
                 debug!(device_id = %id, event = "incoming_pairing_expired_cleaned", "Cleaned up expired incoming pairing request");
-                expired_ids.push(id.clone());
+                expired_ids.push((id.clone(), req.generation));
                 removed += 1;
                 false
             } else {
@@ -966,9 +1055,18 @@ impl PairingHandler {
         });
 
         if removed > 0 {
+            // Only the cert staged for the request that expired. The sweep
+            // releases `outgoing` before it takes `incoming`, so a fresh
+            // request for the same device can stage its own cert in
+            // between; that one stays.
             let mut certs = self.pending_certs.write().await;
-            for id in &expired_ids {
-                certs.remove(id);
+            for (id, generation) in &expired_ids {
+                if certs
+                    .get(id)
+                    .is_some_and(|staged| staged.belongs_to(*generation))
+                {
+                    certs.remove(id);
+                }
             }
             info!(
                 removed = removed,
