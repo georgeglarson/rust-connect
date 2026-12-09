@@ -3,8 +3,8 @@
 //! Single Responsibility: Write the memory to the file and read it
 //! back, so a restart does not pop what the user already saw.
 //!
-//! The file holds a content hash and a server id per (device, id) —
-//! never the content itself.
+//! The file holds a content hash and an expiry per (device, id), never
+//! the content itself and never a popup id.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -145,9 +145,10 @@ impl ShownMemory {
 
     /// Put the entries of a saved file into the shadow.
     ///
-    /// The peer wrote the file, so it is the peer that decides how much
-    /// of it the memory takes: an id past the limit is not remembered,
-    /// and each device's entries are capped.
+    /// This daemon wrote the file, into an owner-only folder, but the
+    /// ids in it came from the phones: an id past the limit is not
+    /// remembered, and each device's entries are capped, as they are
+    /// when they first arrive.
     fn restore(&self, file: shown_store::ShownFile) {
         let now_unix = unix_now();
         let now = Instant::now();
@@ -185,7 +186,7 @@ impl ShownMemory {
                 );
             }
         }
-        // The peer wrote the file: cap what it put in, per device.
+        // The ids came from the phones: cap them per device.
         let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
         for device in &devices {
             cap_device(&mut shadow, device);
