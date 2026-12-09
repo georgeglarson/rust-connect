@@ -258,20 +258,27 @@ impl ProcessRingBackend {
 
     /// Some(was_muted) when pactl is usable — the state to restore after.
     async fn unmute_default_sink() -> Option<bool> {
-        let out = tokio::process::Command::new("pactl")
-            .args(["get-sink-mute", "@DEFAULT_SINK@"])
-            .output()
-            .await
-            .ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let was_muted = String::from_utf8_lossy(&out.stdout).contains("yes");
+        let out = match run_pactl("pactl", &["get-sink-mute", "@DEFAULT_SINK@"]).await {
+            Ok(out) => out,
+            Err(error) => {
+                warn!(
+                    error = %error,
+                    event = "findthisdevice_get_mute_failed",
+                    "Could not read the default sink's mute state; ringing without unmuting"
+                );
+                return None;
+            }
+        };
+        let was_muted = out.contains("yes");
         if was_muted {
-            let _ = tokio::process::Command::new("pactl")
-                .args(["set-sink-mute", "@DEFAULT_SINK@", "0"])
-                .output()
-                .await;
+            if let Err(error) = run_pactl("pactl", &["set-sink-mute", "@DEFAULT_SINK@", "0"]).await
+            {
+                warn!(
+                    error = %error,
+                    event = "findthisdevice_unmute_failed",
+                    "Could not unmute the default sink; the ring may be silent"
+                );
+            }
         }
         Some(was_muted)
     }
@@ -279,12 +286,38 @@ impl ProcessRingBackend {
     async fn restore_mute(was_muted: bool) {
         if was_muted {
             // findthisdeviceplugin.cpp:45-50 re-mutes what it unmuted.
-            let _ = tokio::process::Command::new("pactl")
-                .args(["set-sink-mute", "@DEFAULT_SINK@", "1"])
-                .output()
-                .await;
+            if let Err(error) = run_pactl("pactl", &["set-sink-mute", "@DEFAULT_SINK@", "1"]).await
+            {
+                warn!(
+                    error = %error,
+                    event = "findthisdevice_remute_failed",
+                    "Could not re-mute the default sink after ringing"
+                );
+            }
         }
     }
+}
+
+/// Run a pactl invocation and return its stdout. The error string says
+/// why it failed: the binary could not be run, or it exited non-zero
+/// (with its stderr). The program is a parameter so the tests can drive
+/// a missing binary and a failing one; production always passes
+/// "pactl".
+async fn run_pactl(program: &str, args: &[&str]) -> std::result::Result<String, String> {
+    let output = tokio::process::Command::new(program)
+        .args(args)
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if stderr.is_empty() {
+            format!("pactl exited with status {}", output.status)
+        } else {
+            format!("pactl exited with status {}: {stderr}", output.status)
+        });
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
 fn which_exists(bin: &str) -> bool {
@@ -529,6 +562,30 @@ mod tests {
         assert_eq!(
             ProcessRingBackend::choose_player([false, false, false, true]),
             Some(("aplay", &["-q"][..]))
+        );
+    }
+
+    // -----------------------------------------------------------------
+    // pactl invocation: a missing binary and a failing binary must both
+    // be reported, not silently swallowed.
+    // -----------------------------------------------------------------
+
+    #[tokio::test]
+    async fn test_run_pactl_reports_a_missing_binary() {
+        let err = run_pactl("rust-connect-no-such-pactl", &["get-sink-mute"])
+            .await
+            .expect_err("a pactl that cannot be run must be an error");
+        assert!(!err.is_empty(), "the error carries a reason: {err}");
+    }
+
+    #[tokio::test]
+    async fn test_run_pactl_reports_a_non_zero_exit() {
+        let err = run_pactl("false", &["get-sink-mute"])
+            .await
+            .expect_err("a pactl that exits non-zero must be an error");
+        assert!(
+            err.contains("status"),
+            "the error carries the exit status: {err}"
         );
     }
 
