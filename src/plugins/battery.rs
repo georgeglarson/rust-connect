@@ -88,7 +88,8 @@ impl Plugin for BatteryPlugin {
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
-        let info: BatteryInfo = packet.body_as("battery")?;
+        // Display-only (plugins::peer_value).
+        let info: BatteryInfo = super::peer_value::display_body(device_id, &packet.body)?;
 
         info!(
             device_id = %device_id,

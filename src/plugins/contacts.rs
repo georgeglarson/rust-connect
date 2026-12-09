@@ -97,6 +97,15 @@ impl Default for ContactsPlugin {
     }
 }
 
+/// A JSON array of strings; `None` when it is not one.
+fn string_list(value: &serde_json::Value) -> Option<Vec<&str>> {
+    value
+        .as_array()?
+        .iter()
+        .map(serde_json::Value::as_str)
+        .collect()
+}
+
 impl ContactsPlugin {
     pub fn new() -> Self {
         Self {
@@ -146,46 +155,29 @@ impl ContactsPlugin {
 
     /// Parse a uids/timestamps response body into (uid -> timestamp).
     /// Wire shape: kdeconnect-android ContactsPlugin.kt:110-119.
-    /// Returns None when the `uids` key is absent or not an array (malformed —
-    /// ignore the packet). A present-but-empty array is a VALID report (the
-    /// phone has zero contacts) and must clear the device's stored state,
-    /// not be ignored (kdeconnect-kde delete-unreported, contactsplugin.cpp:125-129).
+    /// `Ok(None)` when the `uids` key is absent (ignore the packet). A
+    /// present-but-empty array is a VALID report (the phone has zero
+    /// contacts) and must clear the device's stored state, not be ignored
+    /// (kdeconnect-kde delete-unreported, contactsplugin.cpp:125-129).
+    ///
+    /// The report rewrites the stored contacts and decides which vCards to
+    /// fetch, so an unusable value (uids not a list of strings, a timestamp
+    /// that is neither a string nor a number) refuses the packet
+    /// (plugins::peer_value). An absent timestamp is normal and stays "".
     fn parse_uids_timestamps(
         device_id: &str,
         body: &serde_json::Value,
-    ) -> Option<HashMap<String, String>> {
+    ) -> Result<Option<HashMap<String, String>>> {
+        let Some(uids) = super::peer_value::action(device_id, body, "uids", string_list)? else {
+            return Ok(None);
+        };
         let mut out = HashMap::new();
-        let uids = body.get("uids").and_then(|u| u.as_array())?;
-        // The phone sent timestamps we cannot read (a bool, an object, an
-        // array). Say so, once per packet: this used to be
-        // indistinguishable from a field the phone never sent.
-        let mut unreadable = 0usize;
-        let mut first_unreadable: Option<&str> = None;
-        for uid in uids.iter().filter_map(|u| u.as_str()) {
-            let ts = match body.get(uid) {
-                Some(value) => match Self::timestamp_string(value) {
-                    Some(ts) => ts,
-                    None => {
-                        unreadable += 1;
-                        first_unreadable.get_or_insert(uid);
-                        String::default()
-                    }
-                },
-                // No timestamp for this uid: normal. Stay silent.
-                None => String::default(),
-            };
+        for uid in uids {
+            let ts = super::peer_value::action(device_id, body, uid, Self::timestamp_string)?
+                .unwrap_or_default();
             out.insert(uid.to_string(), ts);
         }
-        if let Some(uid) = first_unreadable {
-            warn!(
-                device_id = %device_id,
-                count = unreadable,
-                first_uid = ?uid,
-                event = "contacts_timestamp_invalid",
-                "Contact timestamps did not parse; storing them as empty"
-            );
-        }
-        Some(out)
+        Ok(Some(out))
     }
 
     /// Minimal, dependency-free vCard field extraction: FN -> name,
@@ -356,7 +348,7 @@ impl Plugin for ContactsPlugin {
             "kdeconnect.contacts.response_uids_timestamps" => {
                 // Body: {"uids": ["1","3"], "1": "1721950000000", ...}
                 // (kdeconnect-android ContactsPlugin.kt:110-119)
-                let Some(reported) = Self::parse_uids_timestamps(device_id, &packet.body) else {
+                let Some(reported) = Self::parse_uids_timestamps(device_id, &packet.body)? else {
                     info!(
                         device_id = %device_id,
                         event = "contacts_uids_malformed",
@@ -422,7 +414,10 @@ impl Plugin for ContactsPlugin {
             "kdeconnect.contacts.response_vcards" => {
                 // Body: {"uids": ["1","3"], "1": "BEGIN:VCARD...", ...}
                 // (kdeconnect-android ContactsPlugin.kt:140-155)
-                let Some(uids) = packet.body.get("uids").and_then(|u| u.as_array()) else {
+                // The vCards are stored: an unusable value refuses the
+                // packet (plugins::peer_value).
+                use super::peer_value::action as read;
+                let Some(uids) = read(device_id, &packet.body, "uids", string_list)? else {
                     warn!(
                         device_id = %device_id,
                         event = "contacts_vcards_malformed",
@@ -431,11 +426,16 @@ impl Plugin for ContactsPlugin {
                     return Ok(None);
                 };
 
+                let mut vcards = Vec::new();
+                for uid in uids {
+                    if let Some(vcard) =
+                        read(device_id, &packet.body, uid, serde_json::Value::as_str)?
+                    {
+                        vcards.push((uid, vcard));
+                    }
+                }
                 let mut parsed = Vec::new();
-                for uid in uids.iter().filter_map(|u| u.as_str()) {
-                    let Some(vcard) = packet.body.get(uid).and_then(|v| v.as_str()) else {
-                        continue;
-                    };
+                for (uid, vcard) in vcards {
                     let (name, phone_numbers, emails) = Self::parse_vcard_fields(vcard);
                     parsed.push((
                         uid.to_string(),
@@ -1249,39 +1249,38 @@ mod tests {
         assert_eq!(stored_bytes, expected_bytes);
     }
 
-    /// A timestamp field the phone sent but we cannot read is a peer
-    /// bug, and it used to be indistinguishable from a field the phone
-    /// never sent: both became the same empty default, silently.
+    /// A timestamp the phone sent but we cannot read refuses the whole
+    /// report: it decides which vCards are fetched and which stored ones
+    /// are pruned (plugins::peer_value). A uid cannot forge a log line.
     #[tokio::test]
-    async fn test_present_but_unparseable_timestamp_is_reported() {
-        let plugin = ContactsPlugin::new();
+    async fn test_present_but_unparseable_timestamp_refuses_the_report() {
+        let plugin = Arc::new(ContactsPlugin::new());
         let packet = Packet::new(
             "kdeconnect.contacts.response_uids_timestamps".to_string(),
-            serde_json::json!({ "uids": ["2\nforged", "1", "3"], "1": true, "2\nforged": [], "3": {} }),
+            serde_json::json!({ "uids": ["2\nforged", "1"], "1": "100", "2\nforged": [] }),
         );
+        let handler = plugin.clone();
         let lines = capture_logs_async(move || async move {
-            plugin
-                .handle_packet("device1", packet)
-                .await
-                .expect("handle_packet");
+            assert!(
+                handler.handle_packet("device1", packet).await.is_err(),
+                "the report is refused"
+            );
         })
         .await;
-        let reports: Vec<&String> = lines
-            .iter()
-            .filter(|line| line.contains("contacts_timestamp_invalid"))
-            .collect();
-        assert_eq!(
-            reports.len(),
-            1,
-            "one report per packet, not one per uid: {lines:?}"
-        );
-        assert!(
-            reports[0].contains("count=3"),
-            "the report counts them: {lines:?}"
-        );
+        assert!(has_event(&lines, "peer_value_refused"), "{lines:?}");
         assert!(
             !lines.iter().any(|line| line.starts_with("forged")),
             "a uid cannot start a log line of its own: {lines:?}"
+        );
+        assert!(
+            plugin.get_contacts("device1").is_empty()
+                && plugin
+                    .devices
+                    .read()
+                    .expect("test value")
+                    .get("device1")
+                    .is_none_or(|state| state.timestamps.is_empty()),
+            "nothing from a refused report is stored"
         );
     }
 
@@ -1306,7 +1305,7 @@ mod tests {
             "the capture must have seen the packet at all: {lines:?}"
         );
         assert!(
-            !has_event(&lines, "contacts_timestamp_invalid"),
+            !has_event(&lines, "peer_value_refused"),
             "an absent timestamp must not be reported: {lines:?}"
         );
     }

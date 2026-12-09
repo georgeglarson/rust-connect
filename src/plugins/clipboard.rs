@@ -1009,7 +1009,15 @@ impl Plugin for ClipboardPlugin {
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         match packet.packet_type.as_str() {
             "kdeconnect.clipboard" => {
-                let Some(content) = packet.body.get("content").and_then(|v| v.as_str()) else {
+                // The content is written to the clipboard: an unusable one
+                // refuses the packet (plugins::peer_value).
+                let content = super::peer_value::action(
+                    device_id,
+                    &packet.body,
+                    "content",
+                    serde_json::Value::as_str,
+                )?;
+                let Some(content) = content else {
                     debug!(
                         device_id = %device_id,
                         event = "clipboard_no_content",
@@ -1034,13 +1042,23 @@ impl Plugin for ClipboardPlugin {
                 // absent (ClipboardPlugin.kt:53). Our own REST API uses a
                 // content-less {timestamp: 1} as a pull trigger
                 // (api/handlers/plugins/clipboard.rs:106-109).
-                let timestamp = packet
-                    .body
-                    .get("timestamp")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(0);
-
-                let Some(content) = packet.body.get("content").and_then(|v| v.as_str()) else {
+                // Both gate a write to the clipboard: an unusable one refuses
+                // the packet (plugins::peer_value).
+                let timestamp = super::peer_value::action(
+                    device_id,
+                    &packet.body,
+                    "timestamp",
+                    // Milliseconds since the epoch: a negative one is unusable.
+                    |v| v.as_i64().filter(|t| *t >= 0),
+                )?
+                .unwrap_or(0);
+                let content = super::peer_value::action(
+                    device_id,
+                    &packet.body,
+                    "content",
+                    serde_json::Value::as_str,
+                )?;
+                let Some(content) = content else {
                     debug!(
                         device_id = %device_id,
                         event = "clipboard_connect_no_content",

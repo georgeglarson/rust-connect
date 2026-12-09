@@ -29,6 +29,7 @@ tower-http = { version = "0.6", features = ["cors", "trace"] }
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_path_to_error = "0.1"
 
 # TLS (rustls + ring, TLSv1.2 pinned to match Android/Conscrypt — interop
 # proven live both roles 2026-07-29 by examples/tls_probe.rs).

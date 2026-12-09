@@ -1927,7 +1927,10 @@ impl Plugin for ShareInputDevicesPlugin {
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
-        let release: ShareInputDevicesRelease = packet.body_as("shareinputdevices release")?;
+        // Moves the pointer back: an unusable field refuses the packet
+        // (plugins::peer_value).
+        let release: ShareInputDevicesRelease =
+            crate::plugins::peer_value::action_body(device_id, &packet.body)?;
         debug!(
             device_id = %device_id,
             release_deltax = release.release_deltax,

@@ -135,28 +135,43 @@ impl Plugin for RemoteCommandsPlugin {
         if packet.packet_type != "kdeconnect.runcommand" {
             return Ok(None);
         }
-        let Some(command_list_str) = packet.body.get("commandList").and_then(|v| v.as_str()) else {
+        // The phone's command list is only shown here (running one is a
+        // request back to the phone): an unusable value is replaced by the
+        // default, with a warning (plugins::peer_value).
+        use super::peer_value::display;
+        let Some(command_list_str) = display(
+            device_id,
+            &packet.body,
+            "commandList",
+            serde_json::Value::as_str,
+        ) else {
             return Ok(None);
         };
 
         // Rides along with every list (runcommandplugin.cpp:164-165); kde
         // reads it first (remotecommandsplugin.cpp:29-32).
-        let can_add = packet
-            .body
-            .get("canAddCommand")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
+        let can_add = display(
+            device_id,
+            &packet.body,
+            "canAddCommand",
+            serde_json::Value::as_bool,
+        )
+        .unwrap_or(false);
 
         // Parse ENTRY BY ENTRY. A whole-map deserialize meant one malformed
         // entry silently dropped every command the peer offered.
         let entries: serde_json::Map<String, serde_json::Value> =
             match serde_json::from_str(command_list_str) {
                 Ok(map) => map,
-                Err(e) => {
+                Err(_) => {
+                    // Display-only: reported like any unusable display value
+                    // (plugins::peer_value), without serde's text, which
+                    // quotes what the peer sent.
                     warn!(
                         device_id = %device_id,
-                        error = %e,
-                        event = "remotecommands_list_parse_failed",
+                        key = "commandList",
+                        value = "not a JSON object",
+                        event = "peer_value_defaulted",
                         "commandList is not a JSON object, keeping the previous list"
                     );
                     return Ok(None);
@@ -165,19 +180,10 @@ impl Plugin for RemoteCommandsPlugin {
 
         let mut commands: HashMap<String, RemoteCommand> = HashMap::new();
         for (key, value) in entries {
-            match serde_json::from_value::<RemoteCommand>(value) {
-                Ok(command) => {
-                    commands.insert(key, command);
-                }
-                Err(e) => {
-                    warn!(
-                        device_id = %device_id,
-                        command_key = %key,
-                        error = %e,
-                        event = "remotecommands_entry_skipped",
-                        "Skipping malformed commandList entry"
-                    );
-                }
+            if let Some(command) =
+                super::peer_value::display_entry::<RemoteCommand>(device_id, &key, &value)
+            {
+                commands.insert(key, command);
             }
         }
 

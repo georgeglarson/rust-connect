@@ -703,19 +703,49 @@ impl Plugin for SharePlugin {
             self.record_batch_totals(device_id, &packet.body);
             return Ok(None);
         }
+        // Text, url and filename each drive an action (a copy, an open, a
+        // file write): an unusable one refuses the packet
+        // (plugins::peer_value), before anything (the batch totals
+        // included) is recorded.
+        use super::peer_value::action as read;
+        let text = read(device_id, &packet.body, "text", serde_json::Value::as_str)?;
+        let url = read(device_id, &packet.body, "url", serde_json::Value::as_str)?;
+        let filename = read(
+            device_id,
+            &packet.body,
+            "filename",
+            serde_json::Value::as_str,
+        )?;
+
+        // The transfer info decides what is dialled and written: one that
+        // does not parse refuses the packet, before anything is recorded.
+        let transfer_info = match packet.payload_transfer_info.clone() {
+            Some(value) => Some(
+                serde_json::from_value::<PayloadTransferInfo>(value).map_err(|_| {
+                    super::peer_value::refuse(
+                        device_id,
+                        "payloadTransferInfo",
+                        "not the expected type or range",
+                    )
+                })?,
+            ),
+            None => None,
+        };
+
         // Upstream senders also put the totals on every request packet in a
         // batch, so read them here too.
         self.record_batch_totals(device_id, &packet.body);
 
+        // A `filename` key, even null, marks a file share (as before).
         let has_file =
             packet.payload_transfer_info.is_some() || packet.body.get("filename").is_some();
 
         if !has_file {
-            if let Some(text) = packet.body.get("text").and_then(|v| v.as_str()) {
+            if let Some(text) = text {
                 self.receive_text(device_id, text).await;
                 return Ok(None);
             }
-            if let Some(url) = packet.body.get("url").and_then(|v| v.as_str()) {
+            if let Some(url) = url {
                 self.receive_url(device_id, url).await;
                 return Ok(None);
             }
@@ -727,11 +757,7 @@ impl Plugin for SharePlugin {
             return Ok(None);
         }
 
-        let filename = packet
-            .body
-            .get("filename")
-            .and_then(|v| v.as_str())
-            .unwrap_or("shared_file");
+        let filename = filename.unwrap_or("shared_file");
 
         // payloadSize / payloadTransferInfo are TOP-LEVEL packet fields
         // (NetworkPacket.kt), not body keys — reading them from the body is
@@ -745,77 +771,69 @@ impl Plugin for SharePlugin {
             "Received share request"
         );
 
-        if let Some(transfer_info_val) = packet.payload_transfer_info {
-            match serde_json::from_value::<PayloadTransferInfo>(transfer_info_val) {
-                Ok(transfer_info) => {
-                    let Some(transfer_info) =
-                        self.resolve_transfer_info(device_id, transfer_info).await
-                    else {
-                        return Ok(None);
-                    };
+        if let Some(transfer_info) = transfer_info {
+            let Some(transfer_info) = self.resolve_transfer_info(device_id, transfer_info).await
+            else {
+                return Ok(None);
+            };
 
-                    let Some(payload_size) = packet.payload_size else {
-                        warn!(
+            let Some(payload_size) = packet.payload_size else {
+                warn!(
                             event = "share_missing_payload_size",
                             "payloadTransferInfo present but payloadSize missing — refusing unbounded receive"
                         );
-                        return Ok(None);
-                    };
+                return Ok(None);
+            };
 
-                    let Some(cert_manager) = self.cert_manager.clone() else {
-                        error!(
+            let Some(cert_manager) = self.cert_manager.clone() else {
+                error!(
                             event = "share_no_cert_manager",
                             "SharePlugin has no certificate manager — refusing payload receive (would be plaintext)"
                         );
-                        return Ok(None);
-                    };
+                return Ok(None);
+            };
 
-                    info!(
-                        ip = ?transfer_info.ip,
-                        port = transfer_info.port,
-                        payload_size = %payload_size,
-                        event = "share_payload_transfer",
-                        "Starting file receive via payload transfer"
-                    );
+            info!(
+                ip = ?transfer_info.ip,
+                port = transfer_info.port,
+                payload_size = %payload_size,
+                event = "share_payload_transfer",
+                "Starting file receive via payload transfer"
+            );
 
-                    let Some(permits) = self.try_acquire_transfer_permits(device_id).await else {
-                        warn!(
-                            device_id = %device_id,
-                            filename = %filename,
-                            event = "share_transfer_limit",
-                            "Too many concurrent incoming transfers — dropping request"
-                        );
-                        return Ok(None);
-                    };
+            let Some(permits) = self.try_acquire_transfer_permits(device_id).await else {
+                warn!(
+                    device_id = %device_id,
+                    filename = %filename,
+                    event = "share_transfer_limit",
+                    "Too many concurrent incoming transfers — dropping request"
+                );
+                return Ok(None);
+            };
 
-                    let received_files = self.received_files.clone();
-                    let download_dir = self.download_dir.clone();
-                    let device_id = device_id.to_string();
-                    let filename = filename.to_string();
-                    let max_file_size_bytes = self.max_file_size_bytes;
-                    let connection_manager = self.connection_manager.clone();
+            let received_files = self.received_files.clone();
+            let download_dir = self.download_dir.clone();
+            let device_id = device_id.to_string();
+            let filename = filename.to_string();
+            let max_file_size_bytes = self.max_file_size_bytes;
+            let connection_manager = self.connection_manager.clone();
 
-                    tokio::spawn(async move {
-                        // Held until the transfer finishes, then released.
-                        let _permits = permits;
-                        Self::receive_file_async(
-                            received_files,
-                            download_dir,
-                            device_id,
-                            filename,
-                            transfer_info,
-                            payload_size,
-                            max_file_size_bytes,
-                            cert_manager,
-                            connection_manager,
-                        )
-                        .await;
-                    });
-                }
-                Err(e) => {
-                    warn!(error = %e, event = "share_parse_transfer_info", "Failed to parse payloadTransferInfo");
-                }
-            }
+            tokio::spawn(async move {
+                // Held until the transfer finishes, then released.
+                let _permits = permits;
+                Self::receive_file_async(
+                    received_files,
+                    download_dir,
+                    device_id,
+                    filename,
+                    transfer_info,
+                    payload_size,
+                    max_file_size_bytes,
+                    cert_manager,
+                    connection_manager,
+                )
+                .await;
+            });
         }
 
         Ok(None)
