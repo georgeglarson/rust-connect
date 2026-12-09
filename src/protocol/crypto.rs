@@ -1973,4 +1973,69 @@ mod tests {
             "serial must be 20 bytes (RFC 3280)"
         );
     }
+
+    // -- T3 (OpenProject #172): the post-handshake pin check alone.
+    //
+    // `verify_peer_certificate` is the pin check that runs after the TLS
+    // handshake: with a fingerprint on disk the presented certificate must
+    // match it, and without one there is nothing to compare against.
+
+    #[test]
+    fn test_verify_peer_certificate_without_stored_fingerprint_accepts_cert() {
+        let (manager, _temp_dir) = setup();
+        let device_id = "pin-dev-aaaaaaaaaaaaaaaaaaaaaaaa";
+
+        let (cert_pem, _key_pem) = manager
+            .generate_certificate(device_id, "Pin Test")
+            .expect("generate test certificate");
+        let cert_der = openssl::x509::X509::from_pem(&cert_pem)
+            .expect("parse certificate PEM")
+            .to_der()
+            .expect("encode certificate as DER");
+
+        assert!(!manager.has_peer_fingerprint(device_id));
+        manager
+            .verify_peer_certificate(device_id, &cert_der)
+            .expect("with no pinned fingerprint there is nothing to mismatch");
+    }
+
+    #[test]
+    fn test_verify_peer_certificate_rejects_certificate_that_differs_from_pin() {
+        let (manager, _temp_dir) = setup();
+        let device_id = "pin-dev-b-aaaaaaaaaaaaaaaaaaaaaa";
+
+        let (cert_pem, _key_pem) = manager
+            .generate_certificate(device_id, "Pin Test")
+            .expect("generate test certificate");
+        let cert_der = openssl::x509::X509::from_pem(&cert_pem)
+            .expect("parse certificate PEM")
+            .to_der()
+            .expect("encode certificate as DER");
+
+        let (other_pem, _other_key_pem) = manager
+            .generate_certificate(device_id, "Impostor")
+            .expect("generate test certificate");
+        let other_der = openssl::x509::X509::from_pem(&other_pem)
+            .expect("parse certificate PEM")
+            .to_der()
+            .expect("encode certificate as DER");
+
+        // Pin certificate A for the device.
+        manager
+            .store_peer_certificate(device_id, &cert_der)
+            .expect("store peer certificate");
+        assert!(manager.has_peer_fingerprint(device_id));
+
+        manager
+            .verify_peer_certificate(device_id, &cert_der)
+            .expect("the pinned certificate must verify");
+
+        let error = manager
+            .verify_peer_certificate(device_id, &other_der)
+            .expect_err("a certificate that is not the pinned one must be rejected");
+        assert!(
+            error.to_string().contains("fingerprint mismatch"),
+            "unexpected error: {error}"
+        );
+    }
 }

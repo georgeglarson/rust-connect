@@ -875,6 +875,88 @@ mod tests {
         assert_eq!(tokio::fs::read(&selected).await.unwrap(), b"second");
     }
 
+    // -- T5 (OpenProject #172): a create failure that is NOT a name
+    // collision must not be retried as one.
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_unique_destination_permission_failure_is_not_treated_as_collision() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = TempDir::new().expect("tempdir");
+        let directory = temp.path().join("read-only");
+        tokio::fs::create_dir(&directory).await.unwrap();
+        tokio::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o555))
+            .await
+            .unwrap();
+
+        // A privileged process ignores the directory's write bit, so the
+        // create would succeed and the permission path could not be
+        // exercised at all. Probe for that instead of guessing from the uid.
+        let probe = directory.join("probe");
+        let probe_created = tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&probe)
+            .await
+            .is_ok();
+        if probe_created {
+            tokio::fs::remove_file(&probe).await.ok();
+            tokio::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755))
+                .await
+                .unwrap();
+            println!(
+                "skipping: this process can create files in a read-only directory (privileged)"
+            );
+            return;
+        }
+
+        let desired = directory.join("report.pdf");
+        let error = create_unique_destination(&desired)
+            .await
+            .expect_err("a read-only directory must fail the create");
+        let rendered = error.to_string();
+
+        // The create failure is reported as itself, naming the FIRST
+        // candidate: it is not a name collision, so it must not be retried
+        // against "report (1).pdf".
+        assert!(
+            rendered.contains("Failed to create destination file"),
+            "the underlying create failure must be reported: {rendered}"
+        );
+        assert!(
+            rendered.ends_with(&desired.display().to_string()),
+            "the error must name the first candidate: {rendered}"
+        );
+        let first_collision = directory.join("report (1).pdf");
+        assert!(
+            !rendered.contains(&first_collision.display().to_string()),
+            "a permission failure must not be retried as a name collision: {rendered}"
+        );
+
+        // Restore the write bit so the temp dir can be cleaned up.
+        tokio::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755))
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_unique_destination_collision_uses_first_candidate() {
+        let temp = TempDir::new().expect("tempdir");
+        let desired = temp.path().join("report.pdf");
+        tokio::fs::write(&desired, b"original").await.unwrap();
+
+        let (mut file, selected) = create_unique_destination(&desired).await.unwrap();
+        file.write_all(b"second").await.unwrap();
+        drop(file);
+
+        assert_eq!(
+            selected,
+            temp.path().join("report (1).pdf"),
+            "an existing name must fall back to the FIRST collision candidate"
+        );
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn test_unique_destination_skips_symlink_without_following_it() {
