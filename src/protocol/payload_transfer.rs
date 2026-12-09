@@ -20,7 +20,7 @@ use std::net::SocketAddr;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 use crate::protocol::connection::tls;
 use crate::protocol::crypto::CertificateManager;
@@ -193,6 +193,10 @@ pub struct PayloadTransferInfo {
 pub struct PayloadTransfer {
     cert_manager: std::sync::Arc<CertificateManager>,
     device_id: String,
+    /// The IP of the device's established link. A receive dials only this
+    /// address: the transfer address comes from the peer, and without the
+    /// check a paired phone could point the daemon at any host on the LAN.
+    link_peer_ip: Option<std::net::IpAddr>,
 }
 
 impl PayloadTransfer {
@@ -200,7 +204,29 @@ impl PayloadTransfer {
         Self {
             cert_manager,
             device_id,
+            link_peer_ip: None,
         }
+    }
+
+    /// Set the IP of the device's established link, the only address a
+    /// receive will dial. With none set, every receive is refused.
+    pub fn with_link_peer_ip(mut self, ip: Option<std::net::IpAddr>) -> Self {
+        self.link_peer_ip = ip;
+        self
+    }
+
+    /// Log a refused transfer address, naming the device, and build the
+    /// error to return.
+    fn refuse_address(&self, transfer_ip: &str, reason: String) -> Error {
+        warn!(
+            device_id = %self.device_id,
+            transfer_ip = %transfer_ip,
+            link_ip = ?self.link_peer_ip,
+            reason = %reason,
+            event = "payload_transfer_address_refused",
+            "Refusing a payload transfer address"
+        );
+        Error::ConnectionError(reason)
     }
 
     async fn connect_receiver(
@@ -216,16 +242,33 @@ impl PayloadTransfer {
         // IPv6 literal ("::1") is valid `ip` text (the link peer-address
         // fallback produces exactly that) but "ip:port" string interpolation
         // is not — "[addr]:port" bracketing is what SocketAddr::new adds.
-        let ip: std::net::IpAddr = ip
-            .parse()
-            .map_err(|e| Error::ConnectionError(format!("Invalid transfer address: {}", e)))?;
+        let ip: std::net::IpAddr = match ip.parse::<std::net::IpAddr>() {
+            // An IPv4-mapped IPv6 address is checked, and dialled, as the
+            // IPv4 address it names.
+            Ok(ip) => ip.to_canonical(),
+            Err(e) => {
+                return Err(self.refuse_address(ip, format!("Invalid transfer address: {e}")));
+            }
+        };
         // The peer names the address, so it is the peer's choice — not
         // ours. Apply the same LAN-only rule the inbound link applies
         // (Android tcpPacketReceived) before dialling it.
         if !crate::protocol::is_private_address(&ip) {
-            return Err(Error::ConnectionError(format!(
-                "Refusing payload transfer to a non-local IP: {ip}"
-            )));
+            return Err(self.refuse_address(
+                &ip.to_string(),
+                format!("Refusing payload transfer to a non-local IP: {ip}"),
+            ));
+        }
+        // And only the phone itself: the address must be the one its
+        // established link comes from.
+        if self.link_peer_ip.map(|link| link.to_canonical()) != Some(ip) {
+            return Err(self.refuse_address(
+                &ip.to_string(),
+                format!(
+                    "Refusing payload transfer to {ip}: not the address of {}'s link",
+                    self.device_id
+                ),
+            ));
         }
         let addr = SocketAddr::new(ip, transfer_info.port);
 
@@ -1158,7 +1201,8 @@ mod tls_tests {
         info.ip = Some("127.0.0.1".to_string()); // loopback for the test
 
         let dest = t_b.path().join("dest.bin");
-        let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string());
+        let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
+            .with_link_peer_ip(Some("127.0.0.1".parse().expect("ip")));
         let result = receiver.receive_file(&info, declared_size, &dest).await;
 
         let send_result = tokio::time::timeout(std::time::Duration::from_secs(5), send_handle)
@@ -1170,6 +1214,119 @@ mod tls_tests {
 
         let got = tokio::fs::read(&dest).await.unwrap_or_default();
         (result, got, dest)
+    }
+
+    /// Dial a receive at `transfer_ip` while the device's link is at
+    /// `link_ip`. A spawned acceptor on the transfer address records a dial
+    /// and drops the connection (so the TLS handshake ends at once); it is
+    /// aborted once `receive_file` returns, and the flag says whether the
+    /// dial happened.
+    async fn dial_with_link(
+        transfer_ip: &str,
+        link_ip: Option<&str>,
+    ) -> (Result<u64>, bool, Vec<String>) {
+        let (_cm_a, cm_b, _t_a, t_b) = paired_pair();
+        let listener =
+            std::net::TcpListener::bind((transfer_ip, 0)).expect("bind the transfer address");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let port = listener.local_addr().expect("addr").port();
+        // Accept and drop at once: a dial then fails its TLS handshake on
+        // EOF straight away instead of waiting out the handshake timeout.
+        let listener = tokio::net::TcpListener::from_std(listener).expect("tokio listener");
+        let dialled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let acceptor = {
+            let dialled = dialled.clone();
+            tokio::spawn(async move {
+                if let Ok((stream, _)) = listener.accept().await {
+                    dialled.store(true, std::sync::atomic::Ordering::SeqCst);
+                    drop(stream);
+                }
+            })
+        };
+        let info = PayloadTransferInfo {
+            ip: Some(transfer_ip.to_string()),
+            port,
+            available_streams: 0,
+            total_streams: 0,
+        };
+        let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
+            .with_link_peer_ip(link_ip.map(|ip| ip.parse().expect("ip")));
+        let dest = t_b.path().join("dest.bin");
+        let mut result = None;
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            result = Some(receiver.receive_file(&info, 16, &dest).await);
+        })
+        .await;
+        acceptor.abort();
+        let dialled = dialled.load(std::sync::atomic::Ordering::SeqCst);
+        (result.expect("receive ran"), dialled, lines)
+    }
+
+    #[tokio::test]
+    async fn test_receive_refuses_an_address_other_than_the_link_peer() {
+        // 127.0.0.2 is on the LAN (loopback), so only the link check stops it.
+        let (result, dialled, lines) = dial_with_link("127.0.0.2", Some("127.0.0.1")).await;
+        assert!(
+            result.is_err(),
+            "a foreign transfer address must be refused"
+        );
+        assert!(!dialled, "the foreign address must never be dialled");
+        assert!(
+            crate::utils::log_capture::has_event(&lines, "payload_transfer_address_refused"),
+            "the refusal is logged: {lines:?}"
+        );
+        assert!(
+            lines.join("\n").contains(SENDER_ID),
+            "the warning names the device: {lines:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_receive_refuses_when_the_device_has_no_link() {
+        let (result, dialled, _lines) = dial_with_link("127.0.0.1", None).await;
+        assert!(result.is_err(), "no link address means no dial");
+        assert!(!dialled, "nothing is dialled without a link address");
+    }
+
+    #[tokio::test]
+    async fn test_receive_dials_the_link_peer_written_as_ipv4_mapped_ipv6() {
+        // A dual-stack link reports its peer as ::ffff:a.b.c.d; the phone
+        // names the same host as a.b.c.d.
+        let (_result, dialled, lines) = dial_with_link("127.0.0.1", Some("::ffff:127.0.0.1")).await;
+        assert!(dialled, "the link peer's own address is dialled: {lines:?}");
+    }
+
+    #[tokio::test]
+    async fn test_receive_dials_an_ipv4_mapped_transfer_address_of_the_link_peer() {
+        // The port-only fallback writes a dual-stack link's address as
+        // ::ffff:a.b.c.d; the LAN check must see the IPv4 address in it.
+        let (_result, dialled, lines) = dial_with_link("::ffff:127.0.0.1", Some("127.0.0.1")).await;
+        assert!(dialled, "the mapped link address is dialled: {lines:?}");
+    }
+
+    #[tokio::test]
+    async fn test_non_lan_transfer_address_refusal_names_the_device() {
+        let (_cm_a, cm_b, _t_a, t_b) = paired_pair();
+        let info = PayloadTransferInfo {
+            ip: Some("8.8.8.8".to_string()),
+            port: 1739,
+            available_streams: 0,
+            total_streams: 0,
+        };
+        let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
+            .with_link_peer_ip(Some("127.0.0.1".parse().expect("ip")));
+        let dest = t_b.path().join("dest.bin");
+        let mut result = None;
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            result = Some(receiver.receive_file(&info, 16, &dest).await);
+        })
+        .await;
+        assert!(result.expect("ran").is_err());
+        assert!(
+            crate::utils::log_capture::has_event(&lines, "payload_transfer_address_refused")
+                && lines.join("\n").contains(SENDER_ID),
+            "a non-LAN refusal is logged with the device: {lines:?}"
+        );
     }
 
     #[tokio::test]
@@ -1224,7 +1381,8 @@ mod tls_tests {
         info.ip = Some("127.0.0.1".to_string());
 
         let dest = t_b.path().join("dest.bin");
-        let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string());
+        let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
+            .with_link_peer_ip(Some("127.0.0.1".parse().expect("ip")));
         let result = receiver
             .receive_file_streaming(&info, max_bytes, &dest)
             .await;

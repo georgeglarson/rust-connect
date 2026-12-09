@@ -282,6 +282,38 @@ mod receive_security {
         (cm_a, cm_b, t_a, t_b)
     }
 
+    /// A ConnectionManager with a live loopback link to the sender: a
+    /// receive dials only the address of the device's own link.
+    async fn link_to_sender() -> (
+        Arc<rust_connect::protocol::ConnectionManager>,
+        tokio::task::JoinHandle<()>,
+        tempfile::TempDir,
+    ) {
+        use rust_connect::protocol::ConnectionManager;
+
+        let temp = tempfile::TempDir::new().unwrap();
+        let certs = Arc::new(CertificateManager::new(temp.path().to_path_buf()));
+        certs.init().unwrap();
+        let server_cm = Arc::new(ConnectionManager::new(certs.clone()).unwrap());
+        server_cm.set_device_identity(RECEIVER_ID, "Receiver");
+        let client_cm = Arc::new(ConnectionManager::new(certs).unwrap());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            server_cm
+                .accept_test(SENDER_ID.to_string(), stream)
+                .await
+                .unwrap();
+            std::future::pending::<()>().await;
+        });
+        client_cm
+            .connect(&SENDER_ID.to_string(), addr)
+            .await
+            .unwrap();
+        (client_cm, handle, temp)
+    }
+
     /// Offer `content` from a loopback payload-TLS sender, hand the plugin a
     /// share request for `filename`, and wait for the spawned receive task to
     /// record the file. Returns the plugin for further assertions.
@@ -298,8 +330,10 @@ mod receive_security {
             .unwrap();
         info.ip = Some("127.0.0.1".to_string()); // loopback for the test
 
+        let (link, link_server, _link_certs) = link_to_sender().await;
         let plugin = SharePlugin::new()
             .with_cert_manager(cm_receiver)
+            .with_connection_manager(link)
             .with_download_dir(download_dir.to_path_buf());
         let packet = Packet::new(
             "kdeconnect.share.request".to_string(),
@@ -315,6 +349,7 @@ mod receive_security {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         send_handle.abort();
+        link_server.abort();
         plugin
     }
 

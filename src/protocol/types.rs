@@ -524,6 +524,12 @@ pub struct PairingRequest {
     /// this exact value (Android PairingHandler.pairingTimestamp), so the
     /// timestamp from the pair packet is recorded here, not re-sampled.
     pub pair_timestamp: i64,
+    /// Which request this is, among all the requests one pairing handler
+    /// has created. A staged peer cert carries the generation of the
+    /// request it was staged for, so expiring one request never drops a
+    /// cert staged for a newer request from the same device. 0 for a
+    /// request built outside a handler.
+    pub generation: u64,
 }
 
 impl PairingRequest {
@@ -533,6 +539,7 @@ impl PairingRequest {
             created_at: Utc::now(),
             timeout: chrono::Duration::minutes(30),
             pair_timestamp: Utc::now().timestamp(),
+            generation: 0,
         }
     }
 
