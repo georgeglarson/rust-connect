@@ -2796,3 +2796,91 @@ async fn test_capability_gating_wired_from_real_identity_exchange() {
     let received = remote_handle.await.expect("Value expected to be present");
     assert_eq!(received.packet_type, "kdeconnect.ping");
 }
+
+// -- T1 (OpenProject #172): the 32 MiB steady-state cap is not pinned.
+//
+// `read_steady_line` counts the DELIMITER against the cap: the check is
+// `buf.len() + take > max_len`, and `take` includes the trailing `\n`.
+// So a line of exactly `MAX_STEADY_PACKET_SIZE` bytes INCLUDING the newline
+// is the largest legal one, and one byte more is skipped.
+
+/// A reader over `data` that hands the whole slice to `fill_buf` at once.
+fn steady_reader(data: &[u8]) -> BufReader<&[u8]> {
+    BufReader::new(data)
+}
+
+#[tokio::test]
+async fn test_steady_line_returns_one_mib_line_whole() {
+    let mut data = vec![b'a'; 1024 * 1024];
+    data.push(b'\n');
+    let mut reader = steady_reader(&data);
+    let mut buf = Vec::new();
+
+    match read_steady_line(&mut reader, &mut buf, MAX_STEADY_PACKET_SIZE)
+        .await
+        .expect("Value expected to be present")
+    {
+        SteadyLine::Line(n) => assert_eq!(n, 1024 * 1024 + 1),
+        SteadyLine::OversizeSkipped => panic!("a 1 MiB line must not be skipped"),
+        SteadyLine::Eof => panic!("a 1 MiB line must not read as EOF"),
+    }
+    assert_eq!(buf.len(), 1024 * 1024 + 1);
+    assert_eq!(buf[buf.len() - 1], b'\n');
+    assert!(buf[..buf.len() - 1].iter().all(|&b| b == b'a'));
+}
+
+#[tokio::test]
+async fn test_steady_line_at_cap_including_newline_is_returned_whole() {
+    // Exactly MAX_STEADY_PACKET_SIZE bytes WITH the delimiter is legal: the
+    // cap rejects only what EXCEEDS it.
+    let mut data = vec![b'a'; MAX_STEADY_PACKET_SIZE - 1];
+    data.push(b'\n');
+    let mut reader = steady_reader(&data);
+    let mut buf = Vec::new();
+
+    match read_steady_line(&mut reader, &mut buf, MAX_STEADY_PACKET_SIZE)
+        .await
+        .expect("Value expected to be present")
+    {
+        SteadyLine::Line(n) => assert_eq!(n, MAX_STEADY_PACKET_SIZE),
+        SteadyLine::OversizeSkipped => panic!("a line at the cap must not be skipped"),
+        SteadyLine::Eof => panic!("a line at the cap must not read as EOF"),
+    }
+    assert_eq!(buf.len(), MAX_STEADY_PACKET_SIZE);
+    assert_eq!(buf[buf.len() - 1], b'\n');
+}
+
+#[tokio::test]
+async fn test_steady_line_one_byte_over_cap_is_skipped_and_reader_resyncs() {
+    // One byte over the cap (delimiter included): the line is consumed and
+    // DISCARDED, and the NEXT line in the same reader still comes back whole
+    // — the link must survive a peer's oversized packet.
+    let mut data = vec![b'a'; MAX_STEADY_PACKET_SIZE];
+    data.push(b'\n');
+    data.extend_from_slice(b"next line\n");
+    let mut reader = steady_reader(&data);
+    let mut buf = Vec::new();
+
+    match read_steady_line(&mut reader, &mut buf, MAX_STEADY_PACKET_SIZE)
+        .await
+        .expect("Value expected to be present")
+    {
+        SteadyLine::OversizeSkipped => {}
+        SteadyLine::Line(n) => panic!("an over-cap line must be skipped, got a line of {n} bytes"),
+        SteadyLine::Eof => panic!("an over-cap line must not read as EOF"),
+    }
+    assert!(
+        buf.is_empty(),
+        "a skipped line must leave nothing in the caller's buffer"
+    );
+
+    match read_steady_line(&mut reader, &mut buf, MAX_STEADY_PACKET_SIZE)
+        .await
+        .expect("Value expected to be present")
+    {
+        SteadyLine::Line(n) => assert_eq!(n, b"next line\n".len()),
+        SteadyLine::OversizeSkipped => panic!("the reader must resync on the next line"),
+        SteadyLine::Eof => panic!("the reader must resync on the next line"),
+    }
+    assert_eq!(buf, b"next line\n");
+}
