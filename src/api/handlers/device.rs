@@ -248,7 +248,8 @@ pub async fn pair_device(
         let device_id_clone = device_id.clone();
         tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            state_clone.send_plugin_init_packets(&device_id_clone).await;
+            crate::services::plugin_init::send_plugin_init_packets(&state_clone, &device_id_clone)
+                .await;
         });
 
         Ok(Json(ApiResponse::ok(PairResponse {

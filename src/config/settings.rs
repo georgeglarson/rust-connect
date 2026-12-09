@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+use crate::config::api_key;
 use crate::protocol::{DEFAULT_TCP_PORT, DEFAULT_UDP_PORT};
 use crate::utils::errors::{Error, Result};
 
@@ -136,78 +137,7 @@ impl AppSettings {
             return;
         }
 
-        let key_path = self.data_dir.join("api_key");
-        if key_path.exists() {
-            match std::fs::read_to_string(&key_path) {
-                Ok(key_content) => {
-                    let key = key_content.trim();
-                    if uuid::Uuid::parse_str(key).is_ok() {
-                        self.api_keys = vec![key.to_string()];
-                        return;
-                    }
-                    // The file holds something that is not a key: it is
-                    // about to be replaced, which invalidates every
-                    // client using the old key. Say so.
-                    tracing::warn!(
-                        path = %key_path.display(),
-                        event = "api_key_invalid",
-                        "The API key file does not hold a valid key; generating a new key"
-                    );
-                }
-                Err(e) => {
-                    tracing::warn!(
-                        path = %key_path.display(),
-                        error = %e,
-                        event = "api_key_unreadable",
-                        "Could not read the API key file; generating a new key"
-                    );
-                }
-            }
-        }
-
-        let key = uuid::Uuid::new_v4().to_string();
-        if let Err(e) = Self::persist_api_key(&key_path, &key) {
-            tracing::warn!(
-                path = %key_path.display(),
-                error = %e,
-                event = "api_key_persist_failed",
-                "Failed to persist API key to disk"
-            );
-        }
-        self.api_keys = vec![key];
-    }
-
-    pub(crate) fn persist_api_key(path: &std::path::Path, key: &str) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        #[cfg(unix)]
-        {
-            use std::io::Write;
-            use std::os::unix::fs::OpenOptionsExt;
-            use std::os::unix::fs::PermissionsExt;
-            // Create with the mode up front: write-then-chmod leaves a
-            // world-readable window, and a crash mid-way leaves the secret
-            // permanently loose.
-            // For a pre-existing loose file, .mode() is ignored — tighten
-            // BEFORE truncating and writing the new secret.
-            if path.exists() {
-                std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-            }
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(path)?;
-            file.write_all(key.as_bytes())?;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-        }
-        #[cfg(not(unix))]
-        {
-            std::fs::write(path, key)?;
-        }
-        Ok(())
+        self.api_keys = vec![api_key::load_or_generate(&self.data_dir)];
     }
 
     pub fn with_cert_dir(mut self, path: PathBuf) -> Self {
@@ -232,14 +162,8 @@ impl AppSettings {
         let mut settings: AppSettings = toml::from_str(&content)?;
 
         if settings.api_keys.is_empty() {
-            let key_path = settings.data_dir.join("api_key");
-            if key_path.exists() {
-                if let Ok(key_content) = std::fs::read_to_string(&key_path) {
-                    let key = key_content.trim();
-                    if uuid::Uuid::parse_str(key).is_ok() {
-                        settings.api_keys = vec![key.to_string()];
-                    }
-                }
+            if let Some(key) = api_key::read_valid(&settings.data_dir) {
+                settings.api_keys = vec![key];
             }
         }
 
@@ -689,7 +613,7 @@ command = "loginctl lock-session"
 
         let _settings1 = AppSettings::default().with_data_dir(data_dir.clone());
         let key1 = uuid::Uuid::new_v4().to_string();
-        AppSettings::persist_api_key(&data_dir.join("api_key"), &key1)
+        crate::config::api_key::persist(&data_dir.join("api_key"), &key1)
             .expect("Value expected to be present");
 
         let settings2 = AppSettings::default().with_data_dir(data_dir.clone());
@@ -720,7 +644,7 @@ command = "loginctl lock-session"
         let data_dir = temp.path().to_path_buf();
         let custom_key = uuid::Uuid::new_v4().to_string();
 
-        AppSettings::persist_api_key(&data_dir.join("api_key"), &custom_key)
+        crate::config::api_key::persist(&data_dir.join("api_key"), &custom_key)
             .expect("Value expected to be present");
 
         let key_path = data_dir.join("api_key");
@@ -735,7 +659,8 @@ command = "loginctl lock-session"
         let data_dir = temp.path().to_path_buf();
         let key_path = data_dir.join("api_key");
 
-        AppSettings::persist_api_key(&key_path, "test-key").expect("Value expected to be present");
+        crate::config::api_key::persist(&key_path, "test-key")
+            .expect("Value expected to be present");
 
         #[cfg(unix)]
         {
@@ -827,7 +752,8 @@ command = "loginctl lock-session"
         let temp = tempfile::TempDir::new().expect("Value expected to be present");
         let key_path = temp.path().join("deep/nested/api_key");
 
-        AppSettings::persist_api_key(&key_path, "some-key").expect("Value expected to be present");
+        crate::config::api_key::persist(&key_path, "some-key")
+            .expect("Value expected to be present");
         assert!(key_path.exists());
     }
 
@@ -837,7 +763,7 @@ command = "loginctl lock-session"
         let data_dir = temp.path().to_path_buf();
 
         let persisted_key = uuid::Uuid::new_v4().to_string();
-        AppSettings::persist_api_key(&data_dir.join("api_key"), &persisted_key)
+        crate::config::api_key::persist(&data_dir.join("api_key"), &persisted_key)
             .expect("Value expected to be present");
 
         let toml_content = format!(
@@ -881,7 +807,7 @@ command = "loginctl lock-session"
         let data_dir = temp.path().to_path_buf();
 
         let persisted_key = uuid::Uuid::new_v4().to_string();
-        AppSettings::persist_api_key(&data_dir.join("api_key"), &persisted_key)
+        crate::config::api_key::persist(&data_dir.join("api_key"), &persisted_key)
             .expect("Value expected to be present");
 
         let key_path = data_dir.join("api_key");

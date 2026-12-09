@@ -16,6 +16,8 @@ use crate::protocol::crypto::CertificateManager;
 use crate::protocol::types::PairingRequest;
 use crate::utils::errors::{Error, Result};
 
+pub(crate) mod link_packets;
+
 /// Optional broadcaster wired at construction (Task #1042 fix lane E —
 /// pairing-event seam). When set, `accept_pairing` /
 /// `force_accept_pairing` emit `DeviceEvent::Paired` and `unpair`
