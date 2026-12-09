@@ -176,7 +176,6 @@ impl SftpPlugin {
         self
     }
 
-    #[allow(clippy::expect_used)]
     /// Wire the connection manager so the sshfs target is the address of
     /// the TLS link the credentials arrived on, never the packet's `ip`.
     pub fn with_connection_manager(

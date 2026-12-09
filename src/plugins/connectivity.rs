@@ -42,7 +42,6 @@ impl ConnectivityPlugin {
         }
     }
 
-    #[allow(clippy::expect_used)]
     pub fn get_report(&self, device_id: &str) -> Option<ConnectivityReport> {
         let reports = self.reports.read().unwrap_or_else(|e| e.into_inner());
         reports.get(device_id).cloned()

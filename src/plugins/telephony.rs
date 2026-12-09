@@ -81,7 +81,6 @@ impl TelephonyPlugin {
         }
     }
 
-    #[allow(clippy::expect_used)]
     pub fn get_calls(&self, device_id: &str) -> Vec<TelephonyInfo> {
         let calls = self.calls.read().unwrap_or_else(|e| e.into_inner());
         calls.get(device_id).cloned().unwrap_or_default()

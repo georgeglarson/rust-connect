@@ -89,7 +89,6 @@ impl SmsPlugin {
         }
     }
 
-    #[allow(clippy::expect_used)]
     pub fn get_threads(&self, device_id: &str) -> Vec<SmsThread> {
         let threads = self.threads.read().unwrap_or_else(|e| e.into_inner());
         threads
@@ -113,7 +112,6 @@ impl SmsPlugin {
             .collect()
     }
 
-    #[allow(clippy::expect_used)]
     pub fn get_thread(&self, device_id: &str, thread_id: i64) -> Vec<SmsMessage> {
         let threads = self.threads.read().unwrap_or_else(|e| e.into_inner());
         threads

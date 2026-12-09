@@ -802,13 +802,11 @@ impl MprisPlugin {
         });
     }
 
-    #[allow(clippy::expect_used)]
     pub fn get_players(&self, device_id: &str) -> Vec<MprisInfo> {
         let players = self.players.read().unwrap_or_else(|e| e.into_inner());
         players.get(device_id).cloned().unwrap_or_default()
     }
 
-    #[allow(clippy::expect_used)]
     pub fn all_players(&self) -> HashMap<String, Vec<MprisInfo>> {
         self.players
             .read()
@@ -825,7 +823,6 @@ impl MprisPlugin {
     // Remote role: phone is the player host (pre-existing logic).
     // -----------------------------------------------------------------
 
-    #[allow(clippy::expect_used)]
     async fn handle_remote_update(
         &self,
         device_id: &str,
