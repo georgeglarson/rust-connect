@@ -1288,6 +1288,10 @@ mod tests {
         })
         .await;
         assert!(
+            has_event(&lines, "contacts_uids_received"),
+            "the capture must have seen the packet at all: {lines:?}"
+        );
+        assert!(
             !has_event(&lines, "contacts_timestamp_invalid"),
             "an absent timestamp must not be reported: {lines:?}"
         );

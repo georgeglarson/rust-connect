@@ -3,9 +3,8 @@
 //! Single Responsibility: Store and look up plugins by capability.
 
 use std::collections::HashMap;
-use std::sync::Arc;
-
 use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
 
 use futures::FutureExt;
 use tokio::sync::RwLock;

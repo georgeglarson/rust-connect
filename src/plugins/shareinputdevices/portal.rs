@@ -1751,6 +1751,9 @@ mod activated_id_tests {
     fn test_a_usable_activation_id_is_not_reported() {
         let opts = HashMap::from([("activation_id".to_string(), OwnedValue::from(7u32))]);
         let lines = capture_logs(|| {
+            // A marker, so the "no event" assertion below cannot pass
+            // vacuously on an empty capture.
+            tracing::info!(event = "portal_test_marker", "the capture is live");
             let id = activated_u32(
                 &opts,
                 "activation_id",
@@ -1759,6 +1762,10 @@ mod activated_id_tests {
             );
             assert_eq!(id, 7, "a usable activation id is kept");
         });
+        assert!(
+            has_event(&lines, "portal_test_marker"),
+            "the capture must have been live: {lines:?}"
+        );
         assert!(
             !has_event(&lines, "portal_activation_id_invalid"),
             "a usable activation id must not be reported: {lines:?}"

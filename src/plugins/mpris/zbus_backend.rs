@@ -942,8 +942,15 @@ mod tests {
     fn test_absent_metadata_field_stays_silent() {
         let md = HashMap::new();
         let lines = capture_logs(|| {
+            // A marker, so the "no event" assertion below cannot pass
+            // vacuously on an empty capture.
+            tracing::info!(event = "mpris_test_marker", "the capture is live");
             assert!(meta_string(&md, "xesam:title", "vlc").is_empty());
         });
+        assert!(
+            has_event(&lines, "mpris_test_marker"),
+            "the capture must have been live: {lines:?}"
+        );
         assert!(
             !has_event(&lines, "mpris_property_unreadable"),
             "an absent property must not be reported: {lines:?}"
