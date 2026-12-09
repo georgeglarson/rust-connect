@@ -2405,4 +2405,84 @@ async fn test_overlapping_initiations_never_report_a_bogus_cleanup_count() {
     for result in joined {
         result.expect("an initiate/cleanup task panicked");
     }
+
+// -- T2 (OpenProject #172): the queued pair request on connect.
+//
+// The connection orchestrator re-sends a queued pair_request when a link
+// comes up (src/services/connection_orchestrator.rs:72). It gets the
+// timestamp from `pending_outgoing_timestamp`, so that lookup has to
+// report the timestamp of the request that is actually queued — and
+// nothing at all when there is no live request to re-send.
+
+const PENDING_TS_DEVICE: &str = "pending-ts-device-aaaaaaaaaaaaaa";
+
+#[tokio::test]
+async fn test_pending_outgoing_timestamp_none_when_nothing_queued() {
+    let (handler, _temp) = setup();
+
+    assert_eq!(
+        handler
+            .pending_outgoing_timestamp(&PENDING_TS_DEVICE.to_string())
+            .await,
+        None,
+        "no queued pair request must report no timestamp"
+    );
+}
+
+#[tokio::test]
+async fn test_pending_outgoing_timestamp_is_the_queued_request_timestamp() {
+    let (handler, _temp) = setup();
+    let device_id = PENDING_TS_DEVICE.to_string();
+
+    let pair_timestamp = handler
+        .initiate_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+
+    // The timestamp the queue holds is the one the pair packet carries.
+    let queued = handler
+        .outgoing
+        .read()
+        .await
+        .get(&device_id)
+        .expect("the pair request must be queued")
+        .pair_timestamp;
+    assert_eq!(queued, pair_timestamp);
+
+    let seen = handler.pending_outgoing_timestamp(&device_id).await;
+    assert_eq!(
+        seen,
+        Some(pair_timestamp),
+        "the queued request's own timestamp must be reported"
+    );
+    assert_ne!(
+        seen.expect("Value expected to be present"),
+        0,
+        "the pair timestamp must not be the 0 sentinel (that means 'no SAS')"
+    );
+}
+
+#[tokio::test]
+async fn test_pending_outgoing_timestamp_none_when_request_expired() {
+    let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
+    let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+    cert_manager.init().expect("Value expected to be present");
+    // A zero timeout expires the request the moment it is queued.
+    let handler = PairingHandler::new(cert_manager).with_timeout(Duration::milliseconds(0));
+
+    let device_id = PENDING_TS_DEVICE.to_string();
+    handler
+        .initiate_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+
+    // The expiry is measured against the wall clock, so let it move past the
+    // request's creation instant before looking it up.
+    tokio::time::sleep(tokio::time::Duration::from_millis(1)).await;
+
+    assert_eq!(
+        handler.pending_outgoing_timestamp(&device_id).await,
+        None,
+        "an expired request must not be re-sent on connect"
+    );
 }
