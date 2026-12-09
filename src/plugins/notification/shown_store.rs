@@ -4,8 +4,10 @@
 //! desktop notifications were shown before the last restart.
 //!
 //! The file holds a hash of what was shown, never the content: no
-//! titles, no texts, no popup ids. A notification id and a content hash
-//! are enough to answer "did we already pop this up?".
+//! titles, no texts. A notification id and a content hash are enough to
+//! answer "did we already pop this up?". The popup ids are kept with the
+//! notification server that handed them out, so a restart can still
+//! close a popup the same server shows.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -28,6 +30,11 @@ pub(super) struct ShownFile {
     pub(super) version: u32,
     /// The remembered notifications.
     pub(super) entries: Vec<ShownFileEntry>,
+    /// The notification server the popup ids came from: the bus GUID and
+    /// the server's unique name on it. Absent in older files, and when
+    /// the daemon never learned it; then no popup id is used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) server: Option<String>,
 }
 
 /// One remembered notification.
@@ -45,6 +52,15 @@ pub(super) struct ShownFileEntry {
     pub(super) signature: u64,
     /// When we stop remembering it (unix seconds).
     pub(super) expires_unix: u64,
+    /// The server's id for the popup (0: none). Used only when `server`
+    /// is still the server that owns the notification name.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(super) popup_id: u32,
+}
+
+/// Whether a popup id is the "none" id, which the file leaves out.
+fn is_zero(popup_id: &u32) -> bool {
+    *popup_id == 0
 }
 
 /// Read the saved memory.
@@ -238,6 +254,7 @@ mod tests {
             id: id.to_string(),
             signature: 42,
             expires_unix: 1_700_000_000,
+            popup_id: 0,
         }
     }
 
@@ -310,6 +327,7 @@ mod tests {
             &path,
             &ShownFile {
                 version: SHOWN_FILE_VERSION + 1,
+                server: None,
                 entries: vec![],
             },
         )
@@ -327,6 +345,7 @@ mod tests {
         let path = temp.path().join("shown.json");
         let file = ShownFile {
             version: SHOWN_FILE_VERSION,
+            server: None,
             entries: vec![entry("n1"), entry("n2")],
         };
         write_shown_file(&path, &file).expect("write");
@@ -349,6 +368,7 @@ mod tests {
         let path = temp.path().join("shown.json");
         let file = ShownFile {
             version: SHOWN_FILE_VERSION,
+            server: None,
             entries: vec![entry("n1")],
         };
         write_shown_file(&path, &file).expect("first write");
@@ -384,6 +404,7 @@ mod tests {
             &path,
             &ShownFile {
                 version: SHOWN_FILE_VERSION,
+                server: None,
                 entries: vec![entry("n1")],
             },
         )
@@ -438,6 +459,7 @@ mod tests {
             &path,
             &ShownFile {
                 version: SHOWN_FILE_VERSION,
+                server: None,
                 entries: vec![entry("n1")],
             },
         )

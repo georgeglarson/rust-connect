@@ -16,6 +16,12 @@
 //! never cancels a phone notification the user did not touch. Only a
 //! signal whose sender is the server running now is believed.
 //!
+//! The ids are kept with the server that handed them out (`server_key`:
+//! the bus's GUID and the server's unique name, which the bus never hands
+//! out twice). When a watch starts, after a daemon restart or after a
+//! watch ended, the ids are used again only if that same server still
+//! owns the name; until then nothing uses them.
+//!
 //! Known limit: a server that sends `NotificationClosed` only to the
 //! client that posted the popup (dunst does) never reaches this watch,
 //! which has its own bus connection. swaync broadcasts it (checked live
@@ -96,6 +102,7 @@ const BUS_NAME: &str = "org.freedesktop.DBus";
 ///   is gone) it is ignored.
 async fn dispatch(
     plugin: &NotificationPlugin,
+    bus_guid: &str,
     owner: &mut Option<String>,
     message: &zbus::Message,
 ) {
@@ -113,14 +120,17 @@ async fn dispatch(
             if name != SERVER_NAME {
                 return;
             }
+            *owner = Some(new_owner).filter(|owner| !owner.is_empty());
+            let server = owner.as_deref().map(|owner| server_key(bus_guid, owner));
             if !old_owner.is_empty() {
-                plugin.forget_popups();
+                plugin.popup_server_replaced(server.as_deref());
                 info!(
                     event = "notification_server_changed",
                     "The notification server changed; forgetting its popup ids"
                 );
+            } else {
+                plugin.popup_server_appeared(server.as_deref());
             }
-            *owner = Some(new_owner).filter(|owner| !owner.is_empty());
         }
         (Some(SERVER_NAME), Some("NotificationClosed")) => {
             if owner.is_none() || sender != *owner {
@@ -240,9 +250,9 @@ impl NotificationPlugin {
 /// Keep the dismissal watch running: when the session bus is missing or
 /// the watch ends, try again after a wait that grows to `BACKOFF_MAX`.
 ///
-/// The popup ids are forgotten when a watch ends and again when the next
-/// one starts: the notification server may have changed while nobody was
-/// watching, and popups may have been posted in between.
+/// When a watch ends its popup ids are held back, and the next watch
+/// uses them again only if the same server still owns the name: the
+/// server may have changed while nobody was watching.
 async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
     let mut pending = BACKOFF_START;
     loop {
@@ -257,7 +267,7 @@ async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
                 None
             }
         };
-        plugin.forget_popups();
+        plugin.suspend_popups();
         let wait = retry_wait(pending, ran_for);
         pending = grown(wait);
         // A watch that ran and ended is news; a host with no session bus
@@ -353,24 +363,62 @@ async fn watch_once(
             },
         }
     };
-    // Ids held now may come from a server that left before this watch
-    // subscribed; the owner just learned would not know them.
-    plugin.forget_popups();
+    let bus_guid = connection.server_guid().to_string();
+    // Ids held now (restored from the saved file, or kept from a watch
+    // that ended) are kept only if they came from the server that owns
+    // the name now, and no owner change came while we asked.
+    plugin.verify_popup_server(server_to_confirm(&bus_guid, owner.as_deref(), &early).as_deref());
     info!(
         event = "desktop_close_watch_started",
         "Watching for desktop notification dismissals"
     );
     let started = Instant::now();
     for message in &early {
-        dispatch(plugin, &mut owner, message).await;
+        dispatch(plugin, &bus_guid, &mut owner, message).await;
     }
     drop(early);
     while let Some(message) = messages.next().await {
         if let Ok(message) = message {
-            dispatch(plugin, &mut owner, &message).await;
+            dispatch(plugin, &bus_guid, &mut owner, &message).await;
         }
     }
     Some(started.elapsed())
+}
+
+/// The server the watch confirms at start: the queried owner, unless an
+/// owner change was buffered while it asked (then the buffered closes may
+/// come from another server, so nothing is confirmed).
+fn server_to_confirm(
+    bus_guid: &str,
+    owner: Option<&str>,
+    early: &[zbus::Message],
+) -> Option<String> {
+    if early.iter().any(changes_the_server) {
+        return None;
+    }
+    owner.map(|owner| server_key(bus_guid, owner))
+}
+
+/// Whether a message is the bus announcing a new owner of the
+/// notification name.
+fn changes_the_server(message: &zbus::Message) -> bool {
+    let header = message.header();
+    let from_bus = header.sender().map(|name| name.as_str()) == Some(BUS_NAME);
+    let is_change = header.interface().map(|name| name.as_str()) == Some(BUS_NAME)
+        && header.member().map(|name| name.as_str()) == Some("NameOwnerChanged");
+    from_bus
+        && is_change
+        && message
+            .body()
+            .deserialize::<(String, String, String)>()
+            .is_ok_and(|(name, _, _)| name == SERVER_NAME)
+}
+
+/// What names one notification server: the bus it runs on (its GUID, new
+/// for every bus daemon) and its unique name there (never reused while
+/// that bus runs).
+fn server_key(bus_guid: &str, owner: &str) -> String {
+    format!("{bus_guid} {owner}")
 }
 
 #[cfg(test)]
@@ -385,6 +433,10 @@ mod tests {
 
     const DEV: &str = "devabcdef0123456789abcdef0123aaaa";
     const NOTIF_ID: &str = "0|com.signal|1|null|10203";
+    /// The test bus's GUID.
+    const GUID: &str = "0123456789abcdef0123456789abcdef";
+    /// The notification server that posted the popups, on the test bus.
+    const SERVER: &str = "0123456789abcdef0123456789abcdef :1.20";
 
     fn make_plugin() -> NotificationPlugin {
         NotificationPlugin::new_without_desktop(Arc::new(PluginEventBroadcaster::new(16, "plugin")))
@@ -467,7 +519,7 @@ mod tests {
             .on_disconnected("devabcdef0123456789abcdef0123bbbb")
             .await;
         shown(&plugin, DEV, 7).await;
-        plugin.forget_popups();
+        plugin.shown.forget_popups();
         assert_eq!(plugin.desktop_closed_target(5, 2), None);
         assert_eq!(plugin.desktop_closed_target(7, 2), None);
         let same = content_signature("Signal", "Alice", "hi");
@@ -513,7 +565,7 @@ mod tests {
             DesktopAction::Post
         );
         let epoch = plugin.shown.epoch();
-        plugin.forget_popups();
+        plugin.shown.forget_popups();
         plugin
             .shown
             .record_shown_since(DEV, NOTIF_ID, 7, signature, epoch);
@@ -611,6 +663,7 @@ mod tests {
         let mut owner = Some(":1.20".to_string());
         dispatch(
             &plugin,
+            GUID,
             &mut owner,
             &name_owner_changed(BUS_NAME, ":1.20", ":1.99"),
         )
@@ -628,6 +681,7 @@ mod tests {
         let mut owner = None;
         dispatch(
             &plugin,
+            GUID,
             &mut owner,
             &name_owner_changed(BUS_NAME, "", ":1.99"),
         )
@@ -635,6 +689,7 @@ mod tests {
         assert_eq!(owner.as_deref(), Some(":1.99"));
         dispatch(
             &plugin,
+            GUID,
             &mut owner,
             &name_owner_changed(":1.5", ":1.99", ":1.6"),
         )
@@ -657,20 +712,38 @@ mod tests {
 
         let mut owner = Some(":1.20".to_string());
         let lines = crate::utils::log_capture::capture_logs_async(|| async {
-            dispatch(&plugin, &mut owner, &notification_closed(":1.5", 7, 2)).await;
+            dispatch(
+                &plugin,
+                GUID,
+                &mut owner,
+                &notification_closed(":1.5", 7, 2),
+            )
+            .await;
         })
         .await;
         assert!(!handled(&lines), "another client: ignored: {lines:?}");
 
         let mut none = None;
         let lines = crate::utils::log_capture::capture_logs_async(|| async {
-            dispatch(&plugin, &mut none, &notification_closed(":1.20", 7, 2)).await;
+            dispatch(
+                &plugin,
+                GUID,
+                &mut none,
+                &notification_closed(":1.20", 7, 2),
+            )
+            .await;
         })
         .await;
         assert!(!handled(&lines), "no server known: ignored: {lines:?}");
 
         let lines = crate::utils::log_capture::capture_logs_async(|| async {
-            dispatch(&plugin, &mut owner, &notification_closed(":1.20", 7, 2)).await;
+            dispatch(
+                &plugin,
+                GUID,
+                &mut owner,
+                &notification_closed(":1.20", 7, 2),
+            )
+            .await;
         })
         .await;
         assert!(handled(&lines), "the running server: handled: {lines:?}");
@@ -695,5 +768,282 @@ mod tests {
         assert!(!plugin
             .desktop_watch_started
             .load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    /// A plugin that keeps its memory in `path`, as after a daemon start.
+    fn plugin_at(path: &std::path::Path) -> NotificationPlugin {
+        make_plugin().with_shown_memory(Some(path.to_path_buf()))
+    }
+
+    fn key() -> Option<(String, String)> {
+        Some((DEV.to_string(), NOTIF_ID.to_string()))
+    }
+
+    /// The daemon restarted; the notification server did not. A popup
+    /// the old process posted can still be dismissed, once the watch has
+    /// checked that the same server owns the name.
+    #[tokio::test]
+    async fn test_a_restart_under_the_same_server_keeps_a_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shown.json");
+        let before = plugin_at(&path);
+        before.verify_popup_server(Some(SERVER));
+        shown(&before, DEV, 7).await;
+        drop(before);
+
+        let after = plugin_at(&path);
+        assert_eq!(
+            after.desktop_closed_target(7, 2),
+            None,
+            "not before the owner is checked"
+        );
+        after.verify_popup_server(Some(SERVER));
+        assert_eq!(after.desktop_closed_target(7, 2), key());
+    }
+
+    /// Another server owns the name after the restart: the saved ids are
+    /// its predecessor's, and name nothing. The popup still counts as
+    /// shown.
+    #[tokio::test]
+    async fn test_a_restart_under_another_server_has_no_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shown.json");
+        let before = plugin_at(&path);
+        before.verify_popup_server(Some(SERVER));
+        shown(&before, DEV, 7).await;
+        drop(before);
+
+        let after = plugin_at(&path);
+        let other = "0123456789abcdef0123456789abcdef :1.99";
+        after.verify_popup_server(Some(other));
+        assert_eq!(after.desktop_closed_target(7, 2), None);
+        // A later watch restart under that server finds nothing to take
+        // back either.
+        after.suspend_popups();
+        after.verify_popup_server(Some(other));
+        assert_eq!(
+            after.desktop_closed_target(7, 2),
+            None,
+            "a forgotten id stays forgotten"
+        );
+        assert_eq!(
+            after.dedupe_track(DEV, NOTIF_ID, content_signature("Signal", "Alice", "hi")),
+            DesktopAction::Suppress
+        );
+    }
+
+    /// The old process never learned the server: nothing was saved to
+    /// compare, so the ids are not used.
+    #[tokio::test]
+    async fn test_a_restart_with_no_saved_server_has_no_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shown.json");
+        let before = plugin_at(&path);
+        shown(&before, DEV, 7).await;
+        drop(before);
+
+        let after = plugin_at(&path);
+        // No server runs either: nothing saved and nothing running are
+        // not the same server.
+        after.verify_popup_server(None);
+        assert_eq!(after.desktop_closed_target(7, 2), None);
+        after.verify_popup_server(Some(SERVER));
+        assert_eq!(after.desktop_closed_target(7, 2), None);
+    }
+
+    /// The watch ended and started again on the same bus, with the same
+    /// server: the ids are kept; while no watch runs, they name nothing.
+    #[tokio::test]
+    async fn test_a_watch_restart_under_the_same_server_keeps_a_target() {
+        let plugin = make_plugin();
+        plugin.verify_popup_server(Some(SERVER));
+        shown(&plugin, DEV, 7).await;
+        plugin.suspend_popups();
+        assert_eq!(plugin.desktop_closed_target(7, 2), None);
+        plugin.verify_popup_server(Some(SERVER));
+        assert_eq!(plugin.desktop_closed_target(7, 2), key());
+    }
+
+    /// A server that took the free name is the one the next restart
+    /// compares against.
+    #[tokio::test]
+    async fn test_a_server_that_appears_is_remembered() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shown.json");
+        let before = plugin_at(&path);
+        let mut owner = None;
+        dispatch(
+            &before,
+            GUID,
+            &mut owner,
+            &name_owner_changed(BUS_NAME, "", ":1.20"),
+        )
+        .await;
+        shown(&before, DEV, 7).await;
+        drop(before);
+
+        let after = plugin_at(&path);
+        after.verify_popup_server(Some(SERVER));
+        assert_eq!(after.desktop_closed_target(7, 2), key());
+    }
+
+    /// A replacing server is the one the next restart compares against.
+    #[tokio::test]
+    async fn test_a_replacing_server_is_remembered() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shown.json");
+        let before = plugin_at(&path);
+        before.verify_popup_server(Some("0123456789abcdef0123456789abcdef :1.5"));
+        let mut owner = Some(":1.5".to_string());
+        dispatch(
+            &before,
+            GUID,
+            &mut owner,
+            &name_owner_changed(BUS_NAME, ":1.5", ":1.20"),
+        )
+        .await;
+        shown(&before, DEV, 7).await;
+        drop(before);
+
+        let after = plugin_at(&path);
+        after.verify_popup_server(Some(SERVER));
+        assert_eq!(after.desktop_closed_target(7, 2), key());
+    }
+
+    /// Unique names start over on a new bus, so the same name on another
+    /// bus is another server.
+    #[test]
+    fn test_the_same_unique_name_on_another_bus_is_another_server() {
+        assert_eq!(server_key(GUID, ":1.20"), SERVER);
+        assert_ne!(
+            server_key("fedcba9876543210fedcba9876543210", ":1.20"),
+            server_key(GUID, ":1.20")
+        );
+    }
+
+    /// A popup posted before the watch confirmed the server (after a
+    /// restart) has an id from a server nobody checked: once the watch
+    /// confirms the saved server, that id still names nothing.
+    #[tokio::test]
+    async fn test_a_popup_posted_before_the_server_is_confirmed_has_no_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shown.json");
+        let before = plugin_at(&path);
+        before.verify_popup_server(Some(SERVER));
+        shown(&before, DEV, 7).await;
+        drop(before);
+
+        let after = plugin_at(&path);
+        let changed = content_signature("Signal", "Alice", "bye");
+        assert_eq!(
+            after.dedupe_track(DEV, NOTIF_ID, changed),
+            DesktopAction::Post
+        );
+        after.dedupe_record_shown(DEV, NOTIF_ID, 9, changed);
+        after.verify_popup_server(Some(SERVER));
+        assert_eq!(after.desktop_closed_target(9, 2), None);
+    }
+
+    /// The same while a watch is down: a popup posted then has no target
+    /// when the next watch confirms the same server.
+    #[tokio::test]
+    async fn test_a_popup_posted_while_no_watch_runs_has_no_target() {
+        let plugin = make_plugin();
+        plugin.verify_popup_server(Some(SERVER));
+        plugin.suspend_popups();
+        shown(&plugin, DEV, 9).await;
+        plugin.verify_popup_server(Some(SERVER));
+        assert_eq!(plugin.desktop_closed_target(9, 2), None);
+        // Once confirmed, a popup posted from then on is a target again.
+        shown(&plugin, DEV, 11).await;
+        assert_eq!(plugin.desktop_closed_target(11, 2), key());
+    }
+
+    /// An owner change buffered while the watch asked for the owner means
+    /// the buffered closes may come from another server: the watch
+    /// forgets instead of confirming.
+    #[test]
+    fn test_an_owner_change_during_setup_confirms_no_server() {
+        let quiet = [notification_closed(":1.20", 7, 2)];
+        assert_eq!(
+            server_to_confirm(GUID, Some(":1.20"), &quiet),
+            Some(SERVER.to_string())
+        );
+        let changed = [
+            name_owner_changed(BUS_NAME, "", ":1.5"),
+            notification_closed(":1.5", 7, 2),
+            name_owner_changed(BUS_NAME, ":1.5", ":1.20"),
+        ];
+        assert_eq!(server_to_confirm(GUID, Some(":1.20"), &changed), None);
+        let other_name =
+            [
+                zbus::Message::signal("/org/freedesktop/DBus", BUS_NAME, "NameOwnerChanged")
+                    .and_then(|builder| builder.sender(BUS_NAME))
+                    .and_then(|builder| builder.build(&("org.example.Other", "", ":1.7")))
+                    .expect("a NameOwnerChanged message"),
+            ];
+        assert_eq!(
+            server_to_confirm(GUID, Some(":1.20"), &other_name),
+            Some(SERVER.to_string()),
+            "another name's owner changing is not ours"
+        );
+        assert_eq!(server_to_confirm(GUID, None, &quiet), None);
+    }
+
+    /// A replaced server leaves its new name and none of the old server's
+    /// ids. (That the two change in one step, so a concurrent save cannot
+    /// pair them, is a lock-scope property this test does not observe.)
+    #[tokio::test]
+    async fn test_a_replaced_server_labels_only_its_own_ids() {
+        let plugin = make_plugin();
+        plugin.verify_popup_server(Some("0123456789abcdef0123456789abcdef :1.5"));
+        shown(&plugin, DEV, 7).await;
+        plugin.popup_server_replaced(Some(SERVER));
+        assert_eq!(plugin.shown.server().as_deref(), Some(SERVER));
+        assert_eq!(plugin.desktop_closed_target(7, 2), None);
+    }
+
+    /// A notification re-sent with changed content before the server is
+    /// confirmed is posted beside its old popup, and the new popup's id is
+    /// not kept (the server is unconfirmed). Once the same server is
+    /// confirmed, the old popup's saved id comes back: of the two popups,
+    /// it is the one whose id the confirmed server handed out, so closing
+    /// it reaches the phone and a cancel from the phone closes it.
+    #[tokio::test]
+    async fn test_a_repost_before_the_server_is_confirmed_keeps_the_saved_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shown.json");
+        let before = plugin_at(&path);
+        before.verify_popup_server(Some(SERVER));
+        shown(&before, DEV, 7).await;
+        drop(before);
+
+        let after = plugin_at(&path);
+        let changed = content_signature("Signal", "Alice", "bye");
+        assert_eq!(
+            after.dedupe_track(DEV, NOTIF_ID, changed),
+            DesktopAction::Post
+        );
+        after.dedupe_record_shown(DEV, NOTIF_ID, 9, changed);
+        after.verify_popup_server(Some(SERVER));
+        assert_eq!(after.desktop_closed_target(9, 2), None);
+        assert_eq!(after.desktop_closed_target(7, 2), key());
+    }
+
+    /// The same while no watch runs: the parked id comes back.
+    #[tokio::test]
+    async fn test_a_repost_while_no_watch_runs_keeps_the_parked_id() {
+        let plugin = make_plugin();
+        plugin.verify_popup_server(Some(SERVER));
+        shown(&plugin, DEV, 7).await;
+        plugin.suspend_popups();
+        let changed = content_signature("Signal", "Alice", "bye");
+        assert_eq!(
+            plugin.dedupe_track(DEV, NOTIF_ID, changed),
+            DesktopAction::Post
+        );
+        plugin.dedupe_record_shown(DEV, NOTIF_ID, 9, changed);
+        plugin.verify_popup_server(Some(SERVER));
+        assert_eq!(plugin.dedupe_take(DEV, NOTIF_ID), Some(7));
     }
 }
