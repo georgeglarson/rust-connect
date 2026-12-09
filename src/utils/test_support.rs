@@ -72,3 +72,46 @@ pub(crate) async fn live_link(
         .expect("connect the link");
     (client_cm, handle, temp)
 }
+
+/// Like [`live_link`], but the far end's ConnectionManager is handed back
+/// too, so a test can read what was sent over the link
+/// (`recv_packet(peer_id)` on the far end).
+pub(crate) async fn live_link_pair(
+    our_id: &str,
+    peer_id: &str,
+) -> (
+    std::sync::Arc<crate::protocol::ConnectionManager>,
+    std::sync::Arc<crate::protocol::ConnectionManager>,
+    tempfile::TempDir,
+) {
+    use crate::protocol::{CertificateManager, ConnectionManager};
+    use std::sync::Arc;
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let certs = Arc::new(CertificateManager::new(temp.path().to_path_buf()));
+    certs.init().expect("init certificates");
+    let far_end = Arc::new(ConnectionManager::new(certs.clone()).expect("far-end cm"));
+    far_end.set_device_identity(our_id, "Us");
+    let near_end = Arc::new(ConnectionManager::new(certs).expect("near-end cm"));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind loopback");
+    let addr = listener.local_addr().expect("listener addr");
+    let peer = peer_id.to_string();
+    let accept = async {
+        let (stream, _) = listener.accept().await.expect("accept the link");
+        far_end
+            .accept_test(peer.clone(), stream)
+            .await
+            .expect("accept_test");
+    };
+    let connect = async {
+        near_end
+            .connect(&peer, addr)
+            .await
+            .expect("connect the link");
+    };
+    tokio::join!(accept, connect);
+    (near_end, far_end, temp)
+}

@@ -413,17 +413,27 @@ impl ShownMemory {
     }
 
     /// Forget every popup id: the notification server that handed them
-    /// out is gone, and a new one numbers its popups afresh, so an old id
-    /// would name somebody else's popup. Everything the memory holds goes
-    /// (as at a reboot): the new server shows none of what the old one
-    /// did, so the phone's next re-send posts again.
+    /// out may be gone, and a new one numbers its popups afresh, so an old
+    /// id could name somebody else's popup.
+    ///
+    /// What was on screen is kept as if restored from the saved file (the
+    /// state after a daemon restart): an unchanged re-send still shows
+    /// nothing, and neither a cancel from the phone nor a desktop
+    /// dismissal can reach the popup any more. A new notification server
+    /// is treated like a login without a reboot in the 12-08 design.
     pub(super) fn forget_popups(&self) {
         // Lock order: live before shadow, both held, so a save never sees
-        // one map cleared and the other not.
+        // one map changed and the other not.
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
         let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
-        live.clear();
-        shadow.clear();
+        for entry in live.values_mut().filter(|entry| entry.replaces_id != 0) {
+            entry.replaces_id = 0;
+            entry.restored = true;
+        }
+        for entry in shadow.values_mut().filter(|entry| entry.replaces_id != 0) {
+            entry.replaces_id = 0;
+            entry.restored = true;
+        }
     }
 }
 

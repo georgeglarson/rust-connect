@@ -13,7 +13,12 @@
 //! The popup ids belong to the notification server that handed them
 //! out. When that server is replaced (swaync restarted), every id we
 //! hold is forgotten, so a new popup that happens to reuse an old id
-//! never cancels a phone notification the user did not touch.
+//! never cancels a phone notification the user did not touch. Only a
+//! signal whose sender is the server running now is believed.
+//!
+//! Known limit: a server that sends `NotificationClosed` only to the
+//! client that posted the popup (dunst does) never reaches this watch,
+//! which has its own bus connection; swaync and GNOME broadcast it.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -55,14 +60,84 @@ pub fn dismiss_request_packet(notification_id: &str) -> Packet {
     )
 }
 
-/// The wait before the next try, given the last wait and how long the
-/// last watch ran: doubled up to `BACKOFF_MAX`, and back to
-/// `BACKOFF_START` after a healthy run.
-fn next_backoff(last: Duration, ran_for: Duration) -> Duration {
-    if ran_for >= HEALTHY_RUN {
+/// The wait before the next try. `pending` is the wait the last failure
+/// earned; `ran_for` is how long the last watch read signals (`None`
+/// when it never got that far). A watch that ran for `HEALTHY_RUN` was
+/// healthy, and the wait starts over.
+fn retry_wait(pending: Duration, ran_for: Option<Duration>) -> Duration {
+    if ran_for.is_some_and(|ran| ran >= HEALTHY_RUN) {
         BACKOFF_START
     } else {
-        (last * 2).min(BACKOFF_MAX)
+        pending
+    }
+}
+
+/// The wait the next failure earns after waiting `wait`: doubled, up to
+/// `BACKOFF_MAX`.
+fn grown(wait: Duration) -> Duration {
+    (wait * 2).min(BACKOFF_MAX)
+}
+
+/// The D-Bus name the notification server owns.
+const SERVER_NAME: &str = "org.freedesktop.Notifications";
+/// The sender of every message the bus itself sends.
+const BUS_NAME: &str = "org.freedesktop.DBus";
+
+/// Act on one message the watch received, in the order the bus sent
+/// them. `owner` is the unique name of the notification server running
+/// now, kept up to date here.
+///
+/// - `NameOwnerChanged` for the server's name, from the bus: the server
+///   changed. Its popup ids are forgotten when there was one before (a
+///   server starting where none ran had no ids to forget).
+/// - `NotificationClosed` from the server running now: handled. From
+///   anyone else (a directed signal from another client, a server that
+///   is gone) it is ignored.
+async fn dispatch(
+    plugin: &NotificationPlugin,
+    owner: &mut Option<String>,
+    message: &zbus::Message,
+) {
+    let header = message.header();
+    let sender = header.sender().map(|name| name.as_str().to_string());
+    let interface = header.interface().map(|name| name.as_str().to_string());
+    let member = header.member().map(|name| name.as_str().to_string());
+    match (interface.as_deref(), member.as_deref()) {
+        (Some(BUS_NAME), Some("NameOwnerChanged")) if sender.as_deref() == Some(BUS_NAME) => {
+            let Ok((name, old_owner, new_owner)) =
+                message.body().deserialize::<(String, String, String)>()
+            else {
+                return;
+            };
+            if name != SERVER_NAME {
+                return;
+            }
+            if !old_owner.is_empty() {
+                plugin.forget_popups();
+                info!(
+                    event = "notification_server_changed",
+                    "The notification server changed; forgetting its popup ids"
+                );
+            }
+            *owner = Some(new_owner).filter(|owner| !owner.is_empty());
+        }
+        (Some(SERVER_NAME), Some("NotificationClosed")) => {
+            if owner.is_none() || sender != *owner {
+                debug!(
+                    event = "desktop_close_from_another_sender",
+                    "Ignoring a notification-closed signal not sent by the notification server"
+                );
+                return;
+            }
+            match message.body().deserialize::<(u32, u32)>() {
+                Ok((popup_id, reason)) => plugin.on_desktop_closed(popup_id, reason).await,
+                Err(_) => debug!(
+                    event = "desktop_close_read_failed",
+                    "A notification-closed signal did not carry an id and a reason"
+                ),
+            }
+        }
+        _ => {}
     }
 }
 
@@ -164,116 +239,108 @@ impl NotificationPlugin {
 /// Keep the dismissal watch running: when the session bus is missing or
 /// the watch ends, try again after a wait that grows to `BACKOFF_MAX`.
 ///
-/// Each time the watch ends, the popup ids are forgotten: the
-/// notification server may have changed while nobody was watching.
+/// The popup ids are forgotten when a watch ends and again when the next
+/// one starts: the notification server may have changed while nobody was
+/// watching, and popups may have been posted in between.
 async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
-    let mut backoff = BACKOFF_START;
+    let mut pending = BACKOFF_START;
+    let mut first = true;
     loop {
-        let started = Instant::now();
-        match zbus::Connection::session().await {
-            Ok(connection) => {
-                watch_once(&plugin, &connection).await;
-                plugin.forget_popups();
-            }
+        let ran_for = match zbus::Connection::session().await {
+            Ok(connection) => watch_once(&plugin, &connection, !first).await,
             Err(error) => {
                 debug!(
                     error = %error,
                     event = "desktop_close_watch_unavailable",
                     "No session bus to watch desktop dismissals"
                 );
+                None
             }
-        }
-        backoff = next_backoff(backoff, started.elapsed());
+        };
+        first = false;
+        plugin.forget_popups();
+        let wait = retry_wait(pending, ran_for);
+        pending = grown(wait);
         warn!(
-            backoff_ms = backoff.as_millis() as u64,
+            wait_ms = wait.as_millis() as u64,
             event = "desktop_close_watch_retry",
             "The desktop dismissal watch stopped; trying again"
         );
-        tokio::time::sleep(backoff).await;
+        tokio::time::sleep(wait).await;
     }
 }
 
-/// One run of the watch on one bus connection. Returns when the bus
-/// drops either subscription or one cannot be made.
-async fn watch_once(plugin: &NotificationPlugin, connection: &zbus::Connection) {
-    let closed_rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender("org.freedesktop.Notifications")
-        .and_then(|builder| builder.interface("org.freedesktop.Notifications"))
-        .and_then(|builder| builder.path("/org/freedesktop/Notifications"))
-        .and_then(|builder| builder.member("NotificationClosed"))
-        .map(|builder| builder.build());
-    let owner_rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender("org.freedesktop.DBus")
-        .and_then(|builder| builder.interface("org.freedesktop.DBus"))
-        .and_then(|builder| builder.member("NameOwnerChanged"))
-        .and_then(|builder| builder.arg(0, "org.freedesktop.Notifications"))
-        .map(|builder| builder.build());
-    let (closed_rule, owner_rule) = match (closed_rule, owner_rule) {
-        (Ok(closed), Ok(owner)) => (closed, owner),
-        (Err(error), _) | (_, Err(error)) => {
-            warn!(
-                error = %error,
-                event = "desktop_close_watch_unavailable",
-                "Cannot build the desktop dismissal match rules"
-            );
-            return;
-        }
-    };
-    // The server-change watch is subscribed first: a change that lands
-    // while the dismissal watch is being set up is still seen.
-    let mut owners = match zbus::MessageStream::for_match_rule(owner_rule, connection, None).await {
-        Ok(stream) => stream,
+/// One run of the watch on one bus connection. Returns how long it read
+/// signals, or `None` when it could not start.
+///
+/// One stream carries both signals, so they are handled in the order the
+/// bus sent them: a server change is never handled after a close the new
+/// server sent, or before one the old server sent.
+async fn watch_once(
+    plugin: &NotificationPlugin,
+    connection: &zbus::Connection,
+    forget_on_start: bool,
+) -> Option<Duration> {
+    let rules = [
+        zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender(SERVER_NAME)
+            .and_then(|builder| builder.interface(SERVER_NAME))
+            .and_then(|builder| builder.path("/org/freedesktop/Notifications"))
+            .and_then(|builder| builder.member("NotificationClosed"))
+            .map(|builder| builder.build()),
+        zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender(BUS_NAME)
+            .and_then(|builder| builder.interface(BUS_NAME))
+            .and_then(|builder| builder.member("NameOwnerChanged"))
+            .and_then(|builder| builder.arg(0, SERVER_NAME))
+            .map(|builder| builder.build()),
+    ];
+    let bus = match zbus::fdo::DBusProxy::new(connection).await {
+        Ok(bus) => bus,
         Err(error) => {
+            warn!(error = %error, event = "desktop_close_watch_unavailable", "No D-Bus proxy");
+            return None;
+        }
+    };
+    for rule in rules {
+        let added = match rule {
+            Ok(rule) => bus.add_match_rule(rule).await,
+            Err(error) => Err(error.into()),
+        };
+        if let Err(error) = added {
             warn!(
                 error = %error,
                 event = "desktop_close_watch_unavailable",
-                "Cannot watch for a notification server change"
+                "Cannot subscribe to the desktop dismissal signals"
             );
-            return;
+            return None;
         }
+    }
+    let mut messages = zbus::MessageStream::from(connection);
+    let mut owner = match zbus::names::BusName::try_from(SERVER_NAME) {
+        Ok(name) => bus
+            .get_name_owner(name)
+            .await
+            .ok()
+            .map(|owner| owner.as_str().to_string()),
+        Err(_) => None,
     };
-    let mut closes = match zbus::MessageStream::for_match_rule(closed_rule, connection, None).await
-    {
-        Ok(stream) => stream,
-        Err(error) => {
-            warn!(
-                error = %error,
-                event = "desktop_close_watch_unavailable",
-                "Cannot watch for desktop dismissals"
-            );
-            return;
-        }
-    };
+    if forget_on_start {
+        plugin.forget_popups();
+    }
     info!(
         event = "desktop_close_watch_started",
         "Watching for desktop notification dismissals"
     );
-    loop {
-        tokio::select! {
-            message = closes.next() => {
-                let Some(message) = message else { return };
-                let Ok(message) = message else { continue };
-                match message.body().deserialize::<(u32, u32)>() {
-                    Ok((popup_id, reason)) => plugin.on_desktop_closed(popup_id, reason).await,
-                    Err(_) => debug!(
-                        event = "desktop_close_read_failed",
-                        "A notification-closed signal did not carry an id and a reason"
-                    ),
-                }
-            }
-            change = owners.next() => {
-                let Some(_) = change else { return };
-                // The notification server changed: its ids went with it.
-                plugin.forget_popups();
-                info!(
-                    event = "notification_server_changed",
-                    "The notification server changed; forgetting its popup ids"
-                );
-            }
+    let started = Instant::now();
+    while let Some(message) = messages.next().await {
+        if let Ok(message) = message {
+            dispatch(plugin, &mut owner, &message).await;
         }
     }
+    Some(started.elapsed())
 }
 
 #[cfg(test)]
@@ -281,6 +348,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::super::content_signature;
+    use super::super::DesktopAction;
     use super::*;
     use crate::plugins::events::PluginEventBroadcaster;
     use crate::plugins::Plugin;
@@ -356,7 +424,8 @@ mod tests {
 
     /// After a notification-server change, an old id names nothing: the
     /// new server's popup with that number is not ours. The phone's
-    /// cancel finds no popup to close either.
+    /// cancel finds no popup to close either. What was on screen is kept
+    /// as after a restart: an unchanged re-send still shows nothing.
     #[tokio::test]
     async fn test_a_server_change_forgets_every_popup_id() {
         let plugin = make_plugin();
@@ -370,9 +439,20 @@ mod tests {
         plugin.forget_popups();
         assert_eq!(plugin.desktop_closed_target(5, 2), None);
         assert_eq!(plugin.desktop_closed_target(7, 2), None);
-        assert_eq!(plugin.dedupe_take(DEV, NOTIF_ID), None);
-        assert_eq!(plugin.dedupe_size(), 0);
-        assert_eq!(plugin.dedupe_shadow_size(), 0);
+        let same = content_signature("Signal", "Alice", "hi");
+        assert_eq!(
+            plugin.dedupe_track(DEV, NOTIF_ID, same),
+            DesktopAction::Suppress
+        );
+        assert_eq!(
+            plugin.dedupe_track("devabcdef0123456789abcdef0123bbbb", NOTIF_ID, same),
+            DesktopAction::Suppress
+        );
+        assert_eq!(
+            plugin.dedupe_take(DEV, NOTIF_ID),
+            Some(0),
+            "no popup to close"
+        );
     }
 
     /// The phone cannot be told (no connection here): the notification
@@ -391,9 +471,11 @@ mod tests {
     #[tokio::test]
     async fn test_a_delivered_dismissal_clears_the_notification() {
         let device_id = "0123456789abcdef0123456789abcdef";
-        let (cm, _server, _certs) =
-            crate::utils::test_support::live_link("notif-daemon-aaaaaaaaaaaaaaaaaaa", device_id)
-                .await;
+        let (cm, phone, _certs) = crate::utils::test_support::live_link_pair(
+            "notif-daemon-aaaaaaaaaaaaaaaaaaa",
+            device_id,
+        )
+        .await;
         let mut plugin = make_plugin();
         plugin.connection_manager = Some(cm);
         shown(&plugin, device_id, 7).await;
@@ -410,6 +492,13 @@ mod tests {
         assert!(plugin.get_history(Some(device_id), 10).is_empty());
         assert_eq!(plugin.dedupe_size(), 0);
         assert_eq!(plugin.desktop_closed_target(7, 2), None);
+        // The far end of the link (the phone) received the dismissal.
+        let packet = phone
+            .recv_packet(&device_id.to_string())
+            .await
+            .expect("the phone receives a packet");
+        assert_eq!(packet.packet_type, "kdeconnect.notification.request");
+        assert_eq!(packet.body, serde_json::json!({ "cancel": NOTIF_ID }));
     }
 
     /// The dismissal is the packet the phone understands: a `cancel`
@@ -423,11 +512,110 @@ mod tests {
 
     #[test]
     fn test_the_retry_wait_doubles_to_a_cap_and_resets_after_a_healthy_run() {
-        let short = Duration::from_millis(10);
-        assert_eq!(next_backoff(BACKOFF_START, short), BACKOFF_START * 2);
-        assert_eq!(next_backoff(BACKOFF_MAX, short), BACKOFF_MAX);
-        assert_eq!(next_backoff(Duration::from_secs(20), short), BACKOFF_MAX);
-        assert_eq!(next_backoff(BACKOFF_MAX, HEALTHY_RUN), BACKOFF_START);
+        let short = Some(Duration::from_millis(10));
+        // The first failure waits BACKOFF_START, then each doubles.
+        assert_eq!(retry_wait(BACKOFF_START, None), BACKOFF_START);
+        assert_eq!(grown(BACKOFF_START), BACKOFF_START * 2);
+        assert_eq!(grown(Duration::from_secs(20)), BACKOFF_MAX);
+        assert_eq!(grown(BACKOFF_MAX), BACKOFF_MAX);
+        // A short run, or one that never read a signal however long its
+        // setup took, keeps the grown wait.
+        assert_eq!(retry_wait(BACKOFF_MAX, short), BACKOFF_MAX);
+        assert_eq!(retry_wait(BACKOFF_MAX, None), BACKOFF_MAX);
+        // A healthy run starts over.
+        assert_eq!(retry_wait(BACKOFF_MAX, Some(HEALTHY_RUN)), BACKOFF_START);
+    }
+
+    fn name_owner_changed(sender: &str, old: &str, new: &str) -> zbus::Message {
+        zbus::Message::signal("/org/freedesktop/DBus", BUS_NAME, "NameOwnerChanged")
+            .and_then(|builder| builder.sender(sender))
+            .and_then(|builder| builder.build(&(SERVER_NAME, old, new)))
+            .expect("a NameOwnerChanged message")
+    }
+
+    fn notification_closed(sender: &str, popup_id: u32, reason: u32) -> zbus::Message {
+        zbus::Message::signal(
+            "/org/freedesktop/Notifications",
+            SERVER_NAME,
+            "NotificationClosed",
+        )
+        .and_then(|builder| builder.sender(sender))
+        .and_then(|builder| builder.build(&(popup_id, reason)))
+        .expect("a NotificationClosed message")
+    }
+
+    /// The bus says the server was replaced: its ids are forgotten and
+    /// the new owner is the one believed from now on.
+    #[tokio::test]
+    async fn test_a_server_replaced_on_the_bus_forgets_the_popup_ids() {
+        let plugin = make_plugin();
+        shown(&plugin, DEV, 7).await;
+        let mut owner = Some(":1.20".to_string());
+        dispatch(
+            &plugin,
+            &mut owner,
+            &name_owner_changed(BUS_NAME, ":1.20", ":1.99"),
+        )
+        .await;
+        assert_eq!(owner.as_deref(), Some(":1.99"));
+        assert_eq!(plugin.desktop_closed_target(7, 2), None);
+    }
+
+    /// A server starting where none ran had no ids: nothing is forgotten.
+    /// Nor does anyone but the bus get to say the server changed.
+    #[tokio::test]
+    async fn test_a_server_start_or_a_forged_change_forgets_nothing() {
+        let plugin = make_plugin();
+        shown(&plugin, DEV, 7).await;
+        let mut owner = None;
+        dispatch(
+            &plugin,
+            &mut owner,
+            &name_owner_changed(BUS_NAME, "", ":1.99"),
+        )
+        .await;
+        assert_eq!(owner.as_deref(), Some(":1.99"));
+        dispatch(
+            &plugin,
+            &mut owner,
+            &name_owner_changed(":1.5", ":1.99", ":1.6"),
+        )
+        .await;
+        assert_eq!(owner.as_deref(), Some(":1.99"));
+        assert!(plugin.desktop_closed_target(7, 2).is_some());
+    }
+
+    /// Only the server running now may say a popup closed.
+    #[tokio::test]
+    async fn test_only_the_running_server_may_close_a_popup() {
+        let plugin = make_plugin();
+        shown(&plugin, DEV, 7).await;
+        let handled = |lines: &[String]| {
+            crate::utils::log_capture::has_event(
+                lines,
+                "notification_desktop_dismiss_not_delivered",
+            )
+        };
+
+        let mut owner = Some(":1.20".to_string());
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            dispatch(&plugin, &mut owner, &notification_closed(":1.5", 7, 2)).await;
+        })
+        .await;
+        assert!(!handled(&lines), "another client: ignored: {lines:?}");
+
+        let mut none = None;
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            dispatch(&plugin, &mut none, &notification_closed(":1.20", 7, 2)).await;
+        })
+        .await;
+        assert!(!handled(&lines), "no server known: ignored: {lines:?}");
+
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            dispatch(&plugin, &mut owner, &notification_closed(":1.20", 7, 2)).await;
+        })
+        .await;
+        assert!(handled(&lines), "the running server: handled: {lines:?}");
     }
 
     /// A plugin built the way the tests and `AppState::new` build it
