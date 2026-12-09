@@ -13,24 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Phone notifications already on the desktop no longer pop up again when
-  rust-connect restarts, whether it was stopped cleanly or crashed. Which
-  ones were shown is kept in
-  `$XDG_RUNTIME_DIR/rust-connect/notifications-shown.json` (the phone's id
-  and a hash of the content, never the text), written each time a popup
-  appears, when the phone disconnects and when the daemon shuts down. The
-  folder is emptied at reboot, so after a reboot the phone's notifications
-  pop up once more. The memory holds at most 500 notifications per phone;
-  past that, the ones closest to expiring are forgotten and pop up again if
-  the phone re-sends them. The packaged systemd unit creates the folder and
-  lets the daemon write to it. A phone notification whose popup failed to
-  appear is shown on its next re-send instead of being treated as already
-  shown. After a restart, a cancel from the phone cannot close a popup
-  shown before the restart, and a changed notification appears as a new
-  popup beside the old one instead of replacing it.
-- Desktop notifications no longer need `DISPLAY` or `WAYLAND_DISPLAY` in the
-  daemon's environment, and a failure to show one is logged once per outage
-  instead of once per notification.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port
@@ -59,6 +41,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Phone notifications already on the desktop no longer pop up again when
+  rust-connect restarts, whether it was stopped cleanly or crashed. Which
+  ones were shown is kept in
+  `$XDG_RUNTIME_DIR/rust-connect/notifications-shown.json` (the phone's id
+  and a hash of the content, never the text), written each time a popup
+  appears, when the phone disconnects and when the daemon shuts down. The
+  folder is emptied at reboot, so after a reboot the phone's notifications
+  pop up once more. The memory holds at most 500 notifications per phone;
+  past that, the ones closest to expiring are forgotten and pop up again if
+  the phone re-sends them. The packaged systemd unit creates the folder and
+  lets the daemon write to it. A phone notification whose popup failed to
+  appear is shown on its next re-send instead of being treated as already
+  shown. After a restart, a cancel from the phone cannot close a popup
+  shown before the restart, and a changed notification appears as a new
+  popup beside the old one instead of replacing it.
+- Desktop notifications no longer need `DISPLAY` or `WAYLAND_DISPLAY` in the
+  daemon's environment, and a failure to show one is logged as a warning
+  once per outage (later failures in the same outage log at debug level)
+  instead of a warning per notification.
 - The identity unicast (the mDNS resolve and the reverse-connection fallback
   after a failed dial) still goes to UDP 1716, where stock phones listen, and
   now also goes to the configured `udp_port` when that is different. Two nodes
