@@ -532,9 +532,15 @@ impl NotificationPlugin {
 
     /// Fill in the server id and the on-screen content after a successful
     /// post/replace.
+    ///
+    /// The memory is saved at once, so a daemon that dies without a
+    /// shutdown (a crash, a SIGKILL) still knows what it showed. The file
+    /// is on tmpfs and posts come at human pace, so this is one small
+    /// write per popup.
     fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
         self.shown
             .record_shown(device_id, id, replaces_id, signature);
+        self.shown.save_logged();
     }
 
     /// Drop the dedupe entry for a cancelled notification, returning the
@@ -2408,7 +2414,9 @@ mod shown_memory_persistence_tests {
 
     /// A graceful restart while the device is still connected: the daemon
     /// saves the memory at shutdown, with no disconnect, and the next
-    /// start suppresses the re-send.
+    /// start suppresses the re-send. Each popup is already saved when it
+    /// lands, so what only the shutdown save writes down is a change made
+    /// since: here, a cancel.
     #[tokio::test]
     async fn test_a_graceful_restart_while_connected_keeps_the_memory() {
         let temp = tempfile::TempDir::new().expect("temp dir");
@@ -2420,6 +2428,14 @@ mod shown_memory_persistence_tests {
             DesktopAction::Post
         );
         plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n2", sig("b")),
+            DesktopAction::Post
+        );
+        plugin_a.dedupe_record_shown(DEV, "n2", 8, sig("b"));
+        // The phone cancels n2 after the last save: only the shutdown
+        // save writes that down.
+        assert_eq!(plugin_a.dedupe_take(DEV, "n2"), Some(8));
         // The daemon shuts down here: no disconnect, just the save.
         plugin_a.save_shown_memory();
 
@@ -2428,6 +2444,36 @@ mod shown_memory_persistence_tests {
             plugin_b.dedupe_track(DEV, "n1", sig("a")),
             DesktopAction::Suppress,
             "a graceful restart must not pop what was already on screen"
+        );
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n2", sig("b")),
+            DesktopAction::Post,
+            "the shutdown save must write down the cancel made since the last save"
+        );
+    }
+
+    /// A daemon that dies without a shutdown (a crash, a SIGKILL) must
+    /// not pop what was already on screen either: each popup that lands
+    /// is saved at once.
+    #[tokio::test]
+    async fn test_a_crash_after_a_post_keeps_the_memory() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post
+        );
+        plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
+        // The daemon dies here: no disconnect, no shutdown save.
+        drop(plugin_a);
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "a popup that landed must be remembered without a shutdown"
         );
     }
 
