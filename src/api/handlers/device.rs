@@ -355,12 +355,20 @@ pub async fn unpair_device(
     // the test calls `kde_unpair` first; the rust side's pair_rejected_
     // unpair code path drops state before the harness's own DELETE
     // roundtrips, and the previous 500 broke the M2 dance.
-    if state.pairing_handler.is_paired(&device_id).await {
-        state
-            .pairing_handler
-            .unpair(&device_id)
-            .await
-            .map_err(api_err)?;
+    //
+    // An unpair whose certificate cleanup failed leaves the device
+    // unpaired in memory but its pin on disk, and only a further unpair
+    // can finish that cleanup, so it runs for leftover files too. It does
+    // not run for a device that is neither: `unpair` drops a staged peer
+    // cert, which would break a pending incoming request's later accept.
+    let has_work = state.pairing_handler.is_paired(&device_id).await
+        || state.pairing_handler.has_leftover_certificates(&device_id);
+    if has_work {
+        match state.pairing_handler.unpair(&device_id).await {
+            Ok(()) => {}
+            Err(Error::DeviceNotPaired(_)) => {}
+            Err(e) => return Err(api_err(e)),
+        }
     }
 
     Ok(Json(ApiResponse::ok(PairResponse {
@@ -480,7 +488,19 @@ pub async fn delete_device(
         }
     }
 
-    let _ = state.pairing_handler.unpair(&device_id).await;
+    // The unpair is best-effort here: the device record goes away
+    // either way. A failed certificate cleanup is worth a log line — the
+    // pin it leaves behind keeps the old device trusted.
+    if let Err(e) = state.pairing_handler.unpair(&device_id).await {
+        if !matches!(e, Error::DeviceNotPaired(_)) {
+            tracing::warn!(
+                device_id = %device_id,
+                error = %e,
+                event = "delete_device_unpair_failed",
+                "Unpairing a deleted device failed; its certificate pin may still be on disk"
+            );
+        }
+    }
     let _ = state.registry.remove(&device_id).await;
     state.lifecycle.remove(&device_id).await;
 

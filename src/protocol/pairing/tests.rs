@@ -1,4 +1,5 @@
 use super::*;
+use crate::utils::test_support::{bypasses_readonly_dir, set_dir_mode};
 
 fn setup() -> (PairingHandler, tempfile::TempDir) {
     let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
@@ -1245,6 +1246,129 @@ async fn test_unpair_removes_peer_cert_and_fingerprint() {
 
     assert!(!cert_manager.has_peer_certificate("peer-1aaaaaaaaaaaaaaaaaaaaaaaaaa"));
     assert!(!cert_manager.has_peer_fingerprint("peer-1aaaaaaaaaaaaaaaaaaaaaaaaaa"));
+}
+
+/// A certificate cleanup that fails must be reported, not swallowed: the
+/// pin file stays on disk, so the old device keeps its trust anchor while
+/// the daemon believes the unpair succeeded. The retry must be able to
+/// finish the job.
+#[tokio::test]
+async fn test_unpair_reports_a_failed_certificate_cleanup() {
+    if bypasses_readonly_dir() {
+        eprintln!(
+            "skipping test_unpair_reports_a_failed_certificate_cleanup: this process ignores the \
+             read-only directory mode"
+        );
+        return;
+    }
+
+    let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
+    let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+    cert_manager.init().expect("Value expected to be present");
+
+    let device_id = "peer-1aaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let handler = PairingHandler::new(cert_manager.clone());
+    handler
+        .initiate_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+    stage_test_cert(&handler, &device_id).await;
+    handler
+        .accept_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+    assert!(cert_manager.has_peer_fingerprint(&device_id));
+
+    // The certificate directory becomes read-only: the pin files cannot be
+    // unlinked.
+    set_dir_mode(temp_dir.path(), 0o500);
+
+    let result = handler.unpair(&device_id).await;
+
+    // Put write access back before asserting and retrying.
+    set_dir_mode(temp_dir.path(), 0o700);
+
+    assert!(
+        result.is_err(),
+        "a failed certificate delete must be reported, not swallowed"
+    );
+    assert!(
+        !handler.is_paired(&device_id).await,
+        "the device is unpaired in memory regardless"
+    );
+    assert!(
+        cert_manager.has_peer_fingerprint(&device_id),
+        "the pin is still on disk — the old device would still be trusted"
+    );
+
+    // The retry clears the leftover pin.
+    handler
+        .unpair(&device_id)
+        .await
+        .expect("the second unpair must finish the cleanup");
+    assert!(!cert_manager.has_peer_fingerprint(&device_id));
+    assert!(!cert_manager.has_peer_certificate(&device_id));
+}
+
+/// A failed unpair can leave the per-device certificate or key behind
+/// after the pin itself is gone. The retry must still find and remove
+/// them, not answer "not paired" with files left on disk.
+#[tokio::test]
+async fn test_unpair_retry_removes_a_leftover_device_certificate() {
+    let (handler, temp_dir) = setup();
+    let device_id = "leftoveraaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let cert_file = temp_dir.path().join(format!("{device_id}.crt"));
+    std::fs::write(&cert_file, "leftover").expect("write leftover cert");
+    assert!(!handler.is_paired(&device_id).await);
+
+    handler
+        .unpair(&device_id)
+        .await
+        .expect("an unpair with a leftover file must finish the cleanup");
+    assert!(!cert_file.exists(), "the leftover certificate is removed");
+}
+
+/// A pin whose existence cannot be checked (the certificate directory
+/// is not searchable) must not be read as "gone": the unpair attempts
+/// the delete and reports its failure.
+#[tokio::test]
+async fn test_unpair_reports_a_pin_it_cannot_check() {
+    if bypasses_readonly_dir() {
+        eprintln!(
+            "skipping test_unpair_reports_a_pin_it_cannot_check: this process ignores the \
+             directory mode"
+        );
+        return;
+    }
+    let temp_dir = tempfile::TempDir::new().expect("tempdir");
+    let cert_dir = temp_dir.path().join("certs");
+    let cert_manager = Arc::new(CertificateManager::new(cert_dir.clone()));
+    cert_manager.init().expect("init");
+    let device_id = "hiddenpinaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    std::fs::write(cert_dir.join(format!("{device_id}_fingerprint.txt")), "ab").expect("write pin");
+    let handler = PairingHandler::new(cert_manager.clone());
+
+    // No search permission: stat of any file inside fails.
+    set_dir_mode(&cert_dir, 0o600);
+    let leftover = handler.has_leftover_certificates(&device_id);
+    let result = handler.unpair(&device_id).await;
+    set_dir_mode(&cert_dir, 0o700);
+
+    assert!(leftover, "an unreadable pin counts as still there");
+    assert!(
+        result.is_err() && !matches!(result, Err(Error::DeviceNotPaired(_))),
+        "the failed delete is reported, not \"not paired\": {result:?}"
+    );
+    assert!(cert_manager.has_peer_fingerprint(&device_id));
+}
+
+/// A device that was never paired and left no pin behind is still
+/// reported as not paired.
+#[tokio::test]
+async fn test_unpair_of_a_never_paired_device_still_reports_not_paired() {
+    let (handler, _temp) = setup();
+    let result = handler.unpair(&"nonexistent".to_string()).await;
+    assert!(matches!(result, Err(Error::DeviceNotPaired(_))));
 }
 
 #[tokio::test]

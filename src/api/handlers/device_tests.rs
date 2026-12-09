@@ -262,6 +262,34 @@ async fn test_unpair_unreachable_device_still_succeeds() {
     assert!(!state.pairing_handler.is_paired(&device_id).await);
 }
 
+/// An unpair of a device that is not paired and left nothing on disk
+/// must not touch a pending incoming request: dropping its staged peer
+/// certificate would make the later accept fail its identity check.
+#[tokio::test]
+async fn test_unpair_of_an_unpaired_device_keeps_its_pending_request() {
+    let (state, _t) = test_state();
+    let device_id = "pendingaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    state
+        .pairing_handler
+        .receive_pair_request(&device_id, Some(1_700_000_000))
+        .await
+        .expect("pair request");
+    state
+        .pairing_handler
+        .set_pending_peer_cert(&device_id, make_test_peer_cert_der(&device_id))
+        .await;
+
+    let result = unpair_device(State(state.clone()), Path(device_id.clone())).await;
+    assert!(result.is_ok(), "idempotent unpair: {:?}", result.err());
+
+    state
+        .pairing_handler
+        .accept_pairing(&device_id)
+        .await
+        .expect("the pending request can still be accepted");
+    assert!(state.pairing_handler.is_paired(&device_id).await);
+}
+
 /// Android acceptPairing (PairingHandler.kt:176-189): the pairing
 /// completes onSend success — over a live link the accept packet goes
 /// out and we end paired.

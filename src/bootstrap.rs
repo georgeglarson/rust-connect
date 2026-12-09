@@ -8,6 +8,7 @@ use tracing::{info, warn};
 
 use crate::app::AppState;
 use crate::config::settings::AppSettings;
+use crate::utils::deferred_logs::DeferredLogs;
 use crate::utils::{init_logging_from_env, Result};
 
 /// Which config file `load_config` should open, if any. Pure resolution —
@@ -21,6 +22,9 @@ enum EffectiveConfig {
     Default(std::path::PathBuf),
     /// Explicit `--config` path that does not exist (warns, uses defaults).
     Missing(String),
+    /// Explicit `--config` path that cannot be stat'ed at all (warns,
+    /// uses defaults).
+    Unreadable { path: String, error: String },
     /// No flag and no default file.
     None,
 }
@@ -36,10 +40,17 @@ fn effective_config_path(
     match config_path {
         Some(path) => {
             let path_buf = std::path::PathBuf::from(path);
-            if path_buf.exists() {
-                EffectiveConfig::Explicit(path_buf)
-            } else {
-                EffectiveConfig::Missing(path.to_string())
+            // `exists()` reads a stat error (an unreadable parent, a
+            // permission error) as absence: the explicit path would be
+            // reported as "not found" and the daemon would silently boot
+            // with the defaults. `try_exists()` tells the two apart.
+            match path_buf.try_exists() {
+                Ok(true) => EffectiveConfig::Explicit(path_buf),
+                Ok(false) => EffectiveConfig::Missing(path.to_string()),
+                Err(e) => EffectiveConfig::Unreadable {
+                    path: path.to_string(),
+                    error: e.to_string(),
+                },
             }
         }
         None => match default_path.try_exists() {
@@ -67,7 +78,45 @@ fn effective_config_path(
 /// (`~/.config/rust-connect/config.toml`) is loaded when it exists — the
 /// shipped systemd unit passes no `--config`, so without this fallback the
 /// documented "edit config.toml and restart" flow configures nothing.
+///
+/// The warnings raised while loading go nowhere: the logging subscriber is
+/// not installed yet. They are captured and returned alongside the settings
+/// so the caller can replay them once the subscriber exists.
 pub fn load_config(
+    config_path: Option<&str>,
+    port: Option<u16>,
+    api_port: Option<u16>,
+    log_level: Option<&str>,
+    device_name: Option<&str>,
+    no_api: bool,
+    idle_timeout_secs: Option<u64>,
+) -> Result<(AppSettings, DeferredLogs)> {
+    let (outcome, deferred) = DeferredLogs::capture(|| {
+        load_settings(
+            config_path,
+            port,
+            api_port,
+            log_level,
+            device_name,
+            no_api,
+            idle_timeout_secs,
+        )
+    });
+
+    match outcome {
+        Ok(settings) => Ok((settings, deferred)),
+        Err(e) => {
+            // The daemon aborts on a config error, so no subscriber will
+            // ever exist to replay into — print the captured lines instead
+            // of dropping them.
+            deferred.write_to_stderr();
+            Err(e)
+        }
+    }
+}
+
+/// The configuration load itself, run under the deferred-log capture.
+fn load_settings(
     config_path: Option<&str>,
     port: Option<u16>,
     api_port: Option<u16>,
@@ -92,6 +141,14 @@ pub fn load_config(
                 path = path.as_str(),
                 event = "config_not_found",
                 "Config file not found, using defaults"
+            );
+        }
+        EffectiveConfig::Unreadable { path, error } => {
+            warn!(
+                path = path.as_str(),
+                error = %error,
+                event = "config_explicit_path_unreadable",
+                "Cannot stat the --config path; using defaults"
             );
         }
         EffectiveConfig::None => {}
@@ -121,8 +178,12 @@ pub fn load_config(
 }
 
 /// Creates and initializes application state from settings.
-pub async fn create_state(settings: AppSettings) -> Result<Arc<AppState>> {
+pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Result<Arc<AppState>> {
     init_logging_from_env(&settings.log_level, settings.log_max_files);
+
+    // The warnings raised while the configuration was loaded went nowhere —
+    // the subscriber did not exist yet. Replay them now that it does.
+    deferred.replay();
 
     settings.validate()?;
 
@@ -260,6 +321,8 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::test_support::set_dir_mode;
+    use std::path::PathBuf;
 
     /// Panel P1 (review-20260820T235242Z, codex + grok-46): without
     /// `--config`, the default config path was never read, so a documented
@@ -303,6 +366,95 @@ mod tests {
         }
     }
 
+    /// A `--config` path inside a directory this process cannot search.
+    /// The returned flag says whether the mode is enforced here — root
+    /// ignores it, and then there is nothing to test. The caller must
+    /// restore the directory's mode (`set_dir_mode(&locked, 0o700)`).
+    fn unreadable_explicit_path(temp: &tempfile::TempDir) -> (PathBuf, PathBuf, bool) {
+        let locked = temp.path().join("locked");
+        std::fs::create_dir_all(&locked).expect("mkdir");
+        set_dir_mode(&locked, 0o000);
+        let explicit = locked.join("config.toml");
+        let enforced = explicit.try_exists().is_err();
+        (locked, explicit, enforced)
+    }
+
+    /// An explicit `--config` path whose parent cannot be read is not a
+    /// missing file: the stat fails with a permission error, and reading
+    /// that as "not found" hides the misconfiguration behind a silent
+    /// fall back to the defaults.
+    #[test]
+    fn test_effective_config_path_reports_an_unreadable_explicit_path() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let (locked, explicit, enforced) = unreadable_explicit_path(&temp);
+
+        let default_path = temp.path().join("default.toml");
+        let resolved = effective_config_path(Some(explicit.to_str().expect("utf8")), &default_path);
+
+        // Put the directory back before asserting, so a failure cannot
+        // leave an unreadable directory behind.
+        set_dir_mode(&locked, 0o700);
+
+        if !enforced {
+            eprintln!(
+                "skipping test_effective_config_path_reports_an_unreadable_explicit_path: this \
+                 process ignores the read-only directory mode"
+            );
+            return;
+        }
+
+        match resolved {
+            EffectiveConfig::Unreadable { path, error } => {
+                assert_eq!(path, explicit.to_str().expect("utf8"));
+                assert!(!error.is_empty(), "the stat error is carried: {error}");
+            }
+            _ => panic!("expected Unreadable for an unreadable explicit path"),
+        }
+    }
+
+    /// An unreadable explicit path falls back to the defaults — and says
+    /// so, so the operator knows the config they asked for was not read.
+    #[test]
+    fn test_load_config_reports_an_unreadable_explicit_path() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let (locked, explicit, enforced) = unreadable_explicit_path(&temp);
+
+        let outcome = load_config(
+            Some(explicit.to_str().expect("utf8")),
+            None,
+            None,
+            None,
+            None,
+            false,
+            None,
+        );
+
+        set_dir_mode(&locked, 0o700);
+
+        if !enforced {
+            eprintln!(
+                "skipping test_load_config_reports_an_unreadable_explicit_path: this process \
+                 ignores the read-only directory mode"
+            );
+            return;
+        }
+
+        let (settings, deferred) = outcome.expect("load_config should fall back to the defaults");
+        assert_eq!(
+            settings.api_port,
+            AppSettings::default().api_port,
+            "the defaults must be used"
+        );
+        assert!(
+            deferred
+                .lines()
+                .iter()
+                .any(|(_, line)| line.contains("config_explicit_path_unreadable")),
+            "the unreadable path must be reported: {:?}",
+            deferred.lines()
+        );
+    }
+
     /// The resolver feeds `load_config` end to end: an explicit config file
     /// is actually parsed and applied.
     #[test]
@@ -315,7 +467,7 @@ mod tests {
         )
         .expect("write config");
 
-        let settings = load_config(
+        let (settings, _deferred) = load_config(
             Some(explicit.to_str().expect("utf8 path")),
             None,
             None,
@@ -328,5 +480,31 @@ mod tests {
 
         assert_eq!(settings.device_name, "from-default-path");
         assert_eq!(settings.api_port, 19090);
+    }
+
+    /// The warnings raised while the configuration is loaded used to go
+    /// nowhere: the logging subscriber is installed afterwards. They must
+    /// be captured and handed back so the caller can replay them.
+    #[test]
+    fn test_load_config_captures_the_missing_config_warning() {
+        let (_settings, deferred) = load_config(
+            Some("/nonexistent/path.toml"),
+            None,
+            None,
+            None,
+            None,
+            false,
+            None,
+        )
+        .expect("load_config should succeed with defaults");
+
+        assert!(
+            deferred
+                .lines()
+                .iter()
+                .any(|(_, line)| line.contains("Config file not found")),
+            "the missing-config warning must be captured: {:?}",
+            deferred.lines()
+        );
     }
 }

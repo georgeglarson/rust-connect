@@ -138,18 +138,41 @@ impl AppSettings {
 
         let key_path = self.data_dir.join("api_key");
         if key_path.exists() {
-            if let Ok(key_content) = std::fs::read_to_string(&key_path) {
-                let key = key_content.trim();
-                if uuid::Uuid::parse_str(key).is_ok() {
-                    self.api_keys = vec![key.to_string()];
-                    return;
+            match std::fs::read_to_string(&key_path) {
+                Ok(key_content) => {
+                    let key = key_content.trim();
+                    if uuid::Uuid::parse_str(key).is_ok() {
+                        self.api_keys = vec![key.to_string()];
+                        return;
+                    }
+                    // The file holds something that is not a key: it is
+                    // about to be replaced, which invalidates every
+                    // client using the old key. Say so.
+                    tracing::warn!(
+                        path = %key_path.display(),
+                        event = "api_key_invalid",
+                        "The API key file does not hold a valid key; generating a new key"
+                    );
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        path = %key_path.display(),
+                        error = %e,
+                        event = "api_key_unreadable",
+                        "Could not read the API key file; generating a new key"
+                    );
                 }
             }
         }
 
         let key = uuid::Uuid::new_v4().to_string();
         if let Err(e) = Self::persist_api_key(&key_path, &key) {
-            tracing::warn!(error = %e, "Failed to persist API key to disk");
+            tracing::warn!(
+                path = %key_path.display(),
+                error = %e,
+                event = "api_key_persist_failed",
+                "Failed to persist API key to disk"
+            );
         }
         self.api_keys = vec![key];
     }
@@ -305,6 +328,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::deferred_logs::DeferredLogs;
 
     #[test]
     fn test_default_settings() {
@@ -353,6 +377,77 @@ mod tests {
         let settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
         assert_eq!(settings.api_keys.len(), 1);
         assert!(!settings.api_keys[0].is_empty());
+    }
+
+    /// An API key file that does not hold a key is replaced silently.
+    /// The replacement invalidates every client that used the old key,
+    /// so it must be reported.
+    #[test]
+    fn test_ensure_api_key_reports_an_invalid_key_file() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let mut settings = AppSettings::default().with_data_dir(temp.path().to_path_buf());
+        std::fs::write(temp.path().join("api_key"), "not-a-uuid")
+            .expect("Value expected to be present");
+
+        let (_, deferred) = DeferredLogs::capture(|| {
+            settings.ensure_api_key();
+        });
+
+        assert!(
+            deferred
+                .lines()
+                .iter()
+                .any(|(_, line)| line.contains("api_key_invalid")),
+            "the invalid key file must be reported: {:?}",
+            deferred.lines()
+        );
+    }
+
+    /// An API key file that cannot be read is replaced silently too.
+    #[test]
+    fn test_ensure_api_key_reports_an_unreadable_key_file() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let mut settings = AppSettings::default().with_data_dir(temp.path().to_path_buf());
+        // A directory where the key file belongs: reading it fails.
+        std::fs::create_dir_all(temp.path().join("api_key")).expect("Value expected to be present");
+
+        let (_, deferred) = DeferredLogs::capture(|| {
+            settings.ensure_api_key();
+        });
+
+        assert!(
+            deferred
+                .lines()
+                .iter()
+                .any(|(_, line)| line.contains("api_key_unreadable")),
+            "the unreadable key file must be reported: {:?}",
+            deferred.lines()
+        );
+    }
+
+    /// A new key that cannot be saved is lost at the next restart, and
+    /// every client is locked out again; the failure must be reported.
+    #[test]
+    fn test_ensure_api_key_reports_a_failed_save() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        // The data dir sits under a regular file, so it cannot be created.
+        let blocker = temp.path().join("not-a-dir");
+        std::fs::write(&blocker, "").expect("write blocker");
+        let mut settings = AppSettings::default().with_data_dir(blocker.join("data"));
+
+        let (_, deferred) = DeferredLogs::capture(|| {
+            settings.ensure_api_key();
+        });
+
+        assert!(
+            deferred
+                .lines()
+                .iter()
+                .any(|(_, line)| line.contains("api_key_persist_failed")),
+            "the failed save must be reported: {:?}",
+            deferred.lines()
+        );
+        assert_eq!(settings.api_keys.len(), 1, "a key is still generated");
     }
 
     #[test]

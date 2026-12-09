@@ -477,34 +477,95 @@ impl SftpPlugin {
     /// Idempotent — safe to call on an already-cleaned device. Used by
     /// the unpair and delete handlers and the daemon shutdown path.
     pub async fn cleanup_device(&self, device_id: &str) {
+        self.cleanup_device_with(device_id, mount_point_is_live)
+            .await;
+    }
+
+    /// `cleanup_device` with the mount-table check passed in, so a test
+    /// can stand in for /proc/self/mountinfo (the same seam
+    /// `cleanup_mount_on_disconnect` takes).
+    async fn cleanup_device_with(&self, device_id: &str, is_live: fn(&std::path::Path) -> bool) {
         let mp = self.mount_point(device_id);
+        // A failed unmount can leave the mount in place, and the state
+        // table must then say so: reporting "unmounted" for a live mount
+        // hides it from the API. A failed unmount of a path that is not
+        // mounted (the empty directory a failed mount leaves) is not a
+        // mount, so the live-mount check decides. The state is written
+        // before the lock is handed on, so a timed-out unmount that
+        // finishes later corrects it rather than being overwritten.
         // Serialize with a mount or disconnect cleanup racing for the
         // same path (PR #40 review round 2).
         match self.acquire_mount_lock(device_id).await {
             Ok(guard) => {
+                let mut unmount_failed = false;
                 let leftover = if mp.exists() {
-                    let (outcome, leftover) = self.unmount_via_mounter_tracked(mp).await;
-                    let _ = outcome;
+                    let (outcome, leftover) = self.unmount_via_mounter_tracked(mp.clone()).await;
+                    let failure = match outcome {
+                        Ok(UnmountOutcome::Failed(detail)) => Some(detail),
+                        Err(e) => Some(e.to_string()),
+                        Ok(_) => None,
+                    };
+                    if let Some(detail) = failure {
+                        warn!(
+                            device_id = %device_id,
+                            mount_point = %mp.display(),
+                            error = %detail,
+                            event = "sftp_cleanup_unmount_failed",
+                            "Unmounting the phone's filesystem failed during cleanup"
+                        );
+                        unmount_failed = true;
+                    }
                     leftover
                 } else {
                     None
                 };
+                let still_mounted = unmount_failed && is_live(&mp);
+                self.set_mount_state(
+                    device_id,
+                    if still_mounted {
+                        MountState::Mounted
+                    } else {
+                        MountState::Unmounted
+                    },
+                );
+                // A timed-out unmount keeps running; when it does release
+                // the mount, the state follows.
+                let leftover = leftover.map(|task| {
+                    let mounts = Arc::clone(&self.mounts);
+                    let device = device_id.to_string();
+                    tokio::spawn(async move {
+                        if let Ok(Ok(UnmountOutcome::Unmounted)) = task.await {
+                            let mut mounts = mounts.write().unwrap_or_else(|e| e.into_inner());
+                            if mounts.get(&device) == Some(&MountState::Mounted) {
+                                mounts.insert(device, MountState::Unmounted);
+                            }
+                        }
+                    })
+                });
                 Self::hand_lock_to_leftover_task(guard, leftover);
             }
             Err(msg) => {
                 // An in-flight operation holds the path (usually the
                 // orphaned unmount draining); the tables still get
                 // cleaned below — the bounded wait must not stall
-                // unpair/delete/shutdown (PR #40 review round 3).
+                // unpair/delete/shutdown (PR #40 review round 3). The
+                // unmount was skipped, so the mount table decides.
                 warn!(
                     device_id = %device_id,
                     error = %msg,
                     event = "sftp_cleanup_lock_busy",
                     "Skipping unmount during device cleanup"
                 );
+                self.set_mount_state(
+                    device_id,
+                    if is_live(&mp) {
+                        MountState::Mounted
+                    } else {
+                        MountState::Unmounted
+                    },
+                );
             }
         }
-        self.set_mount_state(device_id, MountState::Unmounted);
         if let Ok(mut connections) = self.connections.write() {
             connections.remove(device_id);
         }
@@ -1432,6 +1493,83 @@ mod tests {
         assert!(released[0].ends_with(":failed"), "got {released:?}");
     }
 
+    /// An unmount that times out during cleanup leaves the mount Mounted
+    /// while it is still live; when the leftover command then succeeds,
+    /// the state follows it to Unmounted rather than staying stale.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn cleanup_device_records_a_late_unmount() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let plugin = SftpPlugin::with_mounter(
+            Arc::new(crate::plugins::events::PluginEventBroadcaster::new(
+                8, "test",
+            )),
+            dir.path().to_path_buf(),
+            Arc::new(SleepyRunner {
+                sleep_for: std::time::Duration::from_millis(300),
+            }),
+        )
+        .with_mount_timeout(std::time::Duration::from_millis(50));
+        plugin.set_mount_state("late", MountState::Mounted);
+        std::fs::create_dir_all(plugin.mount_point("late")).expect("mount directory");
+
+        plugin.cleanup_device_with("late", |_| true).await;
+        assert_eq!(
+            plugin.get_mount_status("late").state,
+            MountState::Mounted,
+            "the timed-out unmount has not released the mount yet"
+        );
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while plugin.get_mount_status("late").state == MountState::Mounted
+            && std::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert_eq!(
+            plugin.get_mount_status("late").state,
+            MountState::Unmounted,
+            "the late unmount must be recorded"
+        );
+    }
+
+    /// A runner whose every command fails to start (a missing fusermount
+    /// binary, say).
+    struct FailingRunner;
+
+    impl CommandRunner for FailingRunner {
+        fn which(&self, name: &str) -> Option<PathBuf> {
+            Some(PathBuf::from(format!("/usr/bin/{name}")))
+        }
+        fn run_with_stdin(
+            &self,
+            _program: &Path,
+            _args: &[OsString],
+            _stdin_payload: Option<&str>,
+        ) -> Result<CommandOutput> {
+            Err(Error::Internal("could not start fusermount".to_string()))
+        }
+    }
+
+    /// An unmount that errors out (rather than exiting non-zero) is a
+    /// failed unmount too: a live mount stays Mounted.
+    #[tokio::test]
+    async fn cleanup_device_keeps_the_mount_state_when_the_unmount_errors() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let plugin = SftpPlugin::with_mounter(
+            Arc::new(crate::plugins::events::PluginEventBroadcaster::new(
+                8, "test",
+            )),
+            dir.path().to_path_buf(),
+            Arc::new(FailingRunner),
+        );
+        plugin.set_mount_state("dev1", MountState::Mounted);
+        std::fs::create_dir_all(plugin.mount_point("dev1")).expect("mount directory");
+
+        plugin.cleanup_device_with("dev1", |_| true).await;
+
+        assert_eq!(plugin.get_mount_status("dev1").state, MountState::Mounted);
+    }
+
     #[tokio::test]
     async fn mount_reports_timeout_instead_of_hanging_on_dead_sshfs() {
         let dir = tempfile::TempDir::new().expect("tempdir");
@@ -1630,6 +1768,60 @@ mod tests {
         let log = argv_log.lock().unwrap();
         let last = log.last().expect("at least one spawn");
         assert!(last.iter().any(|a| a == "-u"));
+    }
+
+    /// A failed unmount must not be reported as unmounted: the mount is
+    /// still there, and a state table that says "unmounted" hides a live
+    /// mount from the API and from the startup sweep.
+    #[tokio::test]
+    async fn cleanup_device_keeps_the_mount_state_when_the_unmount_fails() {
+        let runner = ScriptedRunner::with_outcomes(
+            MountOutcome::Mounted,
+            UnmountOutcome::Failed("fusermount3: mount is busy".to_string()),
+        );
+        let argv_log = runner.argv_log.clone();
+        let (plugin, _d) = test_plugin_with_runner(runner);
+        plugin
+            .mount_device("dev1", &sample_info())
+            .await
+            .expect("mount");
+        assert_eq!(plugin.get_mount_status("dev1").state, MountState::Mounted);
+
+        plugin.cleanup_device_with("dev1", |_| true).await;
+
+        assert!(
+            argv_log
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .any(|argv| argv.iter().any(|a| a == "-u")),
+            "cleanup must have tried the unmount"
+        );
+        assert_eq!(
+            plugin.get_mount_status("dev1").state,
+            MountState::Mounted,
+            "a failed unmount of a live mount must not be reported as unmounted"
+        );
+    }
+
+    /// A failed unmount of a path that is not mounted (the empty directory
+    /// a failed mount leaves behind) is not a mount: the state is
+    /// Unmounted.
+    #[tokio::test]
+    async fn cleanup_device_reports_unmounted_when_nothing_is_mounted() {
+        let runner = ScriptedRunner::with_outcomes(
+            MountOutcome::Mounted,
+            UnmountOutcome::Failed("fusermount3: entry not found".to_string()),
+        );
+        let (plugin, _d) = test_plugin_with_runner(runner);
+        plugin
+            .mount_device("dev1", &sample_info())
+            .await
+            .expect("mount");
+
+        plugin.cleanup_device_with("dev1", |_| false).await;
+
+        assert_eq!(plugin.get_mount_status("dev1").state, MountState::Unmounted);
     }
 
     #[tokio::test]

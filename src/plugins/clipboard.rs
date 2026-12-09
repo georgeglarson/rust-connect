@@ -701,7 +701,25 @@ impl ClipboardCore {
                 );
                 return false;
             }
-            state.timestamp = timestamp;
+            // A phone may send a timestamp from the future (a skewed
+            // clock, or a hostile `i64::MAX`). Storing it verbatim makes
+            // every later timestamp-gated write a no-op (`update_content`
+            // and the next `clipboard.connect` only accept a timestamp
+            // newer than the stored one) until a local copy or a plain
+            // clipboard packet replaces it. Clamp to now; the content is
+            // still accepted.
+            let now = chrono::Utc::now().timestamp_millis();
+            let stored_ts = timestamp.min(now);
+            if stored_ts != timestamp {
+                debug!(
+                    device_id = %device_id,
+                    packet_ts = timestamp,
+                    stored_ts = stored_ts,
+                    event = "clipboard_connect_timestamp_clamped",
+                    "Clamped a future clipboard timestamp to now"
+                );
+            }
+            state.timestamp = stored_ts;
             state.content = Some(content.clone());
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
@@ -1355,6 +1373,60 @@ mod tests {
 
         assert_eq!(plugin.get_content().as_deref(), Some("synced text"));
         assert_eq!(mock.writes(), vec!["synced text".to_string()]);
+    }
+
+    /// A phone that sends a far-future timestamp must not freeze the
+    /// daemon's clipboard: every later write (the REST API's write path)
+    /// is gated on "newer than the stored timestamp", so a stored
+    /// `i64::MAX` makes every subsequent update a no-op.
+    #[tokio::test]
+    async fn test_connect_with_future_timestamp_does_not_freeze_local_writes() {
+        let (plugin, _mock) = make_plugin_with_mock();
+
+        let future = Packet::new(
+            "kdeconnect.clipboard.connect".to_string(),
+            serde_json::json!({ "content": "from phone", "timestamp": i64::MAX }),
+        );
+        plugin
+            .handle_packet("phone", future)
+            .await
+            .expect("Value expected to be present");
+        assert_eq!(plugin.get_content().as_deref(), Some("from phone"));
+
+        // The clamp stored "now", and `update_content` only accepts a
+        // strictly newer timestamp: wait for the clock to tick past it
+        // so the write below is a genuine later write. The wait is
+        // bounded, so a regression that stores an unreachable timestamp
+        // fails the assertion below instead of hanging the suite.
+        let clamped = plugin.core.read_state().timestamp;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        while chrono::Utc::now().timestamp_millis() <= clamped
+            && std::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+
+        // The later local write must still land.
+        plugin.update_content(None, "local".to_string(), None);
+        assert_eq!(plugin.get_content().as_deref(), Some("local"));
+    }
+
+    /// The clamp must leave an honest past timestamp alone: it is stored
+    /// verbatim so the "older than ours" gate keeps working.
+    #[tokio::test]
+    async fn test_connect_with_past_timestamp_is_stored_unchanged() {
+        let (plugin, _mock) = make_plugin_with_mock();
+
+        let honest = Packet::new(
+            "kdeconnect.clipboard.connect".to_string(),
+            serde_json::json!({ "content": "past", "timestamp": 1_700_000_000_000i64 }),
+        );
+        plugin
+            .handle_packet("phone", honest)
+            .await
+            .expect("Value expected to be present");
+
+        assert_eq!(plugin.core.read_state().timestamp, 1_700_000_000_000i64);
     }
 
     #[tokio::test]
