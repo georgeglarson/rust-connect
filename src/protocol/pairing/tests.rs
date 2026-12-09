@@ -2334,16 +2334,24 @@ async fn test_concurrent_pair_requests_and_initiations_do_not_deadlock() {
         tasks.push(tokio::spawn(async move {
             for i in 0..ITERATIONS {
                 let id = format!("in{:02}{:028}", t, i);
-                let _ = incoming_side.receive_pair_request(&id, Some(1)).await;
-                let _ = incoming_side.reject_pairing(&id).await;
+                // At most six requests are pending at once (one per task),
+                // under the default cap of 10, so every call must succeed.
+                incoming_side
+                    .receive_pair_request(&id, Some(1))
+                    .await
+                    .expect("pair request");
+                incoming_side.reject_pairing(&id).await.expect("reject");
             }
         }));
         let outgoing_side = handler.clone();
         tasks.push(tokio::spawn(async move {
             for i in 0..ITERATIONS {
                 let id = format!("out{:02}{:027}", t, i);
-                let _ = outgoing_side.initiate_pairing(&id).await;
-                let _ = outgoing_side.handle_pair_response(&id, false).await;
+                outgoing_side.initiate_pairing(&id).await.expect("initiate");
+                outgoing_side
+                    .handle_pair_response(&id, false)
+                    .await
+                    .expect("pair response");
             }
         }));
     }
@@ -2379,11 +2387,13 @@ async fn test_overlapping_initiations_never_report_a_bogus_cleanup_count() {
         tasks.push(tokio::spawn(async move {
             for i in 0..ITERATIONS {
                 let id = format!("ov{:02}{:028}", t, i);
-                let _ = h.initiate_pairing(&id).await;
+                h.initiate_pairing(&id).await.expect("initiate");
                 // Nothing here is expired, so a sweep must report 0.
                 let removed = h.cleanup_expired().await.expect("sweep");
                 assert_eq!(removed, 0, "bogus cleanup count {removed}");
-                let _ = h.handle_pair_response(&id, false).await;
+                h.handle_pair_response(&id, false)
+                    .await
+                    .expect("pair response");
             }
         }));
     }
