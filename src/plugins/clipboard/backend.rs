@@ -100,25 +100,32 @@ fn binary_in_path(name: &str) -> bool {
 /// write path (see write_to_session). wl-copy reads the selection from stdin
 /// and forks to serve it, so wait() returns promptly.
 fn wl_write(content: &str) -> Result<()> {
-    use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let mut child = Command::new("wl-copy")
+    let child = Command::new("wl-copy")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| Error::io(format!("failed to spawn wl-copy: {e}"), None))?;
+    feed_and_wait(child, "wl-copy", content)
+}
+
+/// Write `content` to a clipboard tool's stdin, close it, and wait for the
+/// tool to exit successfully.
+fn feed_and_wait(mut child: std::process::Child, name: &str, content: &str) -> Result<()> {
+    use std::io::Write;
+
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(content.as_bytes())
-            .map_err(|e| Error::io(format!("failed to write to wl-copy: {e}"), None))?;
+            .map_err(|e| Error::io(format!("failed to write to {name}: {e}"), None))?;
     }
     let status = child
         .wait()
-        .map_err(|e| Error::io(format!("failed to wait on wl-copy: {e}"), None))?;
+        .map_err(|e| Error::io(format!("failed to wait on {name}: {e}"), None))?;
     if !status.success() {
-        return Err(Error::io(format!("wl-copy exited with {status}"), None));
+        return Err(Error::io(format!("{name} exited with {status}"), None));
     }
     Ok(())
 }
@@ -217,37 +224,16 @@ impl X11Clipboard {
 /// both in this session, same as the comment on `wl_write` already
 /// documents for wl-copy).
 fn x11_write(tool: X11Tool, content: &str) -> Result<()> {
-    use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let mut child = Command::new(tool.binary_name())
+    let child = Command::new(tool.binary_name())
         .args(tool.write_args())
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| Error::io(format!("failed to spawn {}: {e}", tool.binary_name()), None))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(content.as_bytes()).map_err(|e| {
-            Error::io(
-                format!("failed to write to {}: {e}", tool.binary_name()),
-                None,
-            )
-        })?;
-    }
-    let status = child.wait().map_err(|e| {
-        Error::io(
-            format!("failed to wait on {}: {e}", tool.binary_name()),
-            None,
-        )
-    })?;
-    if !status.success() {
-        return Err(Error::io(
-            format!("{} exited with {status}", tool.binary_name()),
-            None,
-        ));
-    }
-    Ok(())
+    feed_and_wait(child, tool.binary_name(), content)
 }
 
 impl ClipboardBackend for X11Clipboard {

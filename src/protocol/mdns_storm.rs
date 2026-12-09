@@ -124,6 +124,7 @@ pub(crate) async fn sample_metrics(
                 event = "mdns_metrics_get_failed",
                 "mDNS get_metrics command failed; skipping sample"
             );
+            report(record_sample(last_metrics, None));
             return;
         }
     };
@@ -134,50 +135,82 @@ pub(crate) async fn sample_metrics(
                 event = "mdns_metrics_recv_failed",
                 "mDNS metrics snapshot unavailable; skipping sample"
             );
+            report(record_sample(last_metrics, None));
             return;
         }
     };
 
-    // First sample is silent — store as baseline, no comparison.
-    let Some(prev) = last_metrics.take() else {
-        *last_metrics = Some(cur);
-        return;
+    report(record_sample(last_metrics, Some(cur)));
+}
+
+/// What one sample did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SampleOutcome {
+    /// The fetch failed.
+    Skipped,
+    /// No baseline to compare against: this sample is the baseline.
+    Baseline,
+    /// Compared, under the threshold.
+    Quiet { sends: i64 },
+    /// Compared, at or above the threshold.
+    Storm(StormReport),
+}
+
+/// Pure: fold one fetched snapshot (`None` when the fetch failed) into the
+/// baseline, and say what the sample found.
+pub(crate) fn record_sample(
+    last_metrics: &mut Option<mdns_sd::Metrics>,
+    fetched: Option<mdns_sd::Metrics>,
+) -> SampleOutcome {
+    let Some(cur) = fetched else {
+        return SampleOutcome::Skipped;
     };
-
-    let report = storm_verdict(&prev, &cur, MDNS_STORM_THRESHOLD_PER_MIN);
+    let outcome = match last_metrics.as_ref() {
+        None => SampleOutcome::Baseline,
+        Some(prev) => match storm_verdict(prev, &cur, MDNS_STORM_THRESHOLD_PER_MIN) {
+            Some(report) => SampleOutcome::Storm(report),
+            None => SampleOutcome::Quiet {
+                sends: SEND_COUNTERS
+                    .iter()
+                    .map(|k| {
+                        let p = prev.get(*k).copied().unwrap_or(0);
+                        let c = cur.get(*k).copied().unwrap_or(0);
+                        c.saturating_sub(p)
+                    })
+                    .sum(),
+            },
+        },
+    };
     *last_metrics = Some(cur);
+    outcome
+}
 
-    if let Some(report) = report {
-        let deltas = report
-            .deltas
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join(",");
-        warn!(
-            sends_per_minute = report.sends,
-            threshold = MDNS_STORM_THRESHOLD_PER_MIN,
-            deltas = %deltas,
-            event = "mdns_send_storm",
-            "mDNS send rate exceeded storm threshold"
-        );
-    } else {
-        let sends: i64 = SEND_COUNTERS
-            .iter()
-            .map(|k| {
-                let p = prev.get(*k).copied().unwrap_or(0);
-                let c = last_metrics
-                    .as_ref()
-                    .and_then(|m| m.get(*k).copied())
-                    .unwrap_or(0);
-                c.saturating_sub(p)
-            })
-            .sum();
-        debug!(
-            sends_per_minute = sends,
-            event = "mdns_metrics",
-            "mDNS metrics sample"
-        );
+/// Log what a sample found.
+fn report(outcome: SampleOutcome) {
+    match outcome {
+        SampleOutcome::Skipped | SampleOutcome::Baseline => {}
+        SampleOutcome::Storm(report) => {
+            let deltas = report
+                .deltas
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join(",");
+            warn!(
+                sends_per_minute = report.sends,
+                threshold = MDNS_STORM_THRESHOLD_PER_MIN,
+                deltas = %deltas,
+                event = "mdns_send_storm",
+                "mDNS send rate exceeded storm threshold"
+            );
+        }
+        SampleOutcome::Quiet { sends } => {
+            debug!(
+                sends_per_minute = sends,
+                event = "mdns_metrics",
+                "mDNS metrics sample"
+            );
+        }
     }
 }
 
