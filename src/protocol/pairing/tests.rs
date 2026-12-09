@@ -2405,6 +2405,7 @@ async fn test_overlapping_initiations_never_report_a_bogus_cleanup_count() {
     for result in joined {
         result.expect("an initiate/cleanup task panicked");
     }
+}
 
 // -- T2 (OpenProject #172): the queued pair request on connect.
 //
