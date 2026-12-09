@@ -550,7 +550,8 @@ impl SharePlugin {
     /// kdeconnect-kde also copies the text to the session clipboard
     /// (shareplugin.cpp:161-163) and Android does the same
     /// (SharePlugin.java:249-250). We deliberately do not: our clipboard
-    /// backend is Wayland-only (plugins/clipboard/backend.rs), so the behaviour would
+    /// backend depends on the session (Wayland or X11, picked in
+    /// plugins/clipboard/mod.rs), so the behaviour would
     /// vary silently by session type, and the event stream is the surface
     /// this daemon's consumers actually read.
     async fn receive_text(&self, device_id: &str, text: &str) {

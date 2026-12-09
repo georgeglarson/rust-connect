@@ -517,7 +517,8 @@ impl ShareInputDevicesPlugin {
     }
 
     /// Wire the connection manager. Mirrors the same pattern in
-    /// `ClipboardPlugin::with_connection_manager` and share.rs:218-224. M1 holds it but
+    /// `ClipboardPlugin::with_connection_manager` and
+    /// `SharePlugin::with_connection_manager`. M1 holds it but
     /// never calls it.
     pub fn with_connection_manager(mut self, cm: Arc<crate::protocol::ConnectionManager>) -> Self {
         self.connection_manager = Some(cm);
