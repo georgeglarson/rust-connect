@@ -29,7 +29,14 @@ impl ConnectionManager {
         &self,
         tcp_stream: TcpStream,
     ) -> Result<(DeviceId, Identity, u64)> {
-        let peer_addr = tcp_stream.peer_addr().ok();
+        // Fail closed: a peer address we cannot read means we cannot tell
+        // whether the peer is on the LAN, so the LAN-only check below has
+        // nothing to judge and the connection is refused outright.
+        let peer_addr = tcp_stream.peer_addr().map_err(|e| {
+            Error::ConnectionError(format!(
+                "Cannot read the peer address ({e}); refusing the connection"
+            ))
+        })?;
         let local_addr = tcp_stream.local_addr().ok();
         trace!(peer = ?peer_addr, event = "accept_incoming_start", "Starting accept_incoming");
 
@@ -40,13 +47,11 @@ impl ConnectionManager {
 
         // Android tcpPacketReceived (LanLinkProvider.java:138-141): refuse
         // connections from non-local (non-private) IPs.
-        if let Some(addr) = peer_addr {
-            if !crate::protocol::is_private_address(&addr.ip()) {
-                return Err(Error::ConnectionError(format!(
-                    "Discarding connection from a non-local IP: {}",
-                    addr.ip()
-                )));
-            }
+        if !crate::protocol::is_private_address(&peer_addr.ip()) {
+            return Err(Error::ConnectionError(format!(
+                "Discarding connection from a non-local IP: {}",
+                peer_addr.ip()
+            )));
         }
 
         let mut reader = BufReader::new(tcp_stream);
@@ -243,7 +248,7 @@ impl ConnectionManager {
                 info: Mutex::new(ConnectionInfo::new(device_id.clone(), generation)),
                 generation,
                 peer_cert: peer_cert_der.clone(),
-                peer_addr,
+                peer_addr: Some(peer_addr),
                 local_addr,
             };
 

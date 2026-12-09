@@ -176,7 +176,6 @@ impl SftpPlugin {
         self
     }
 
-    #[allow(clippy::expect_used)]
     /// Wire the connection manager so the sshfs target is the address of
     /// the TLS link the credentials arrived on, never the packet's `ip`.
     pub fn with_connection_manager(
@@ -985,11 +984,16 @@ impl Plugin for SftpPlugin {
                 .unwrap_or("127.0.0.1")
                 .to_string(),
         };
-        let port = packet
-            .body
-            .get("port")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(1740) as u16;
+        // The peer offers a u16 port. A value that does not fit is a bad
+        // packet body: truncating it would mount against a port the peer
+        // never offered (70000 as u16 is 4464).
+        let port = match packet.body.get("port") {
+            None | Some(serde_json::Value::Null) => 1740,
+            Some(value) => value
+                .as_u64()
+                .and_then(|v| u16::try_from(v).ok())
+                .ok_or_else(|| Error::InvalidPacket(format!("sftp port out of range: {value}")))?,
+        };
         let user = packet
             .body
             .get("user")
@@ -1319,6 +1323,80 @@ mod tests {
             .await
             .expect("handle_packet");
         assert!(plugin.get_connection("dev-1").is_none());
+    }
+
+    /// The peer's `port` is a u16 on the wire. A value outside that range
+    /// used to be truncated by `as u16`: 70000 became 4464, so the mount
+    /// went to a port the peer never offered. A port that does not fit is
+    /// a bad packet body, not something to guess at.
+    #[tokio::test]
+    async fn handle_packet_rejects_port_outside_u16() {
+        let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+        let mut packet = sftp_packet("192.168.1.50", "kdeconnect", "/");
+        packet.body["port"] = serde_json::json!(70_000u64);
+
+        let error = plugin
+            .handle_packet("dev-1", packet)
+            .await
+            .expect_err("a port outside u16 must be refused, not truncated");
+        let message = error.to_string();
+        assert!(
+            message.contains("sftp port out of range: 70000"),
+            "error must name the offending port: {message}"
+        );
+        assert!(
+            plugin.get_connection("dev-1").is_none(),
+            "a refused port must not be stored"
+        );
+    }
+
+    /// A present port that is not an unsigned integer (negative, a float,
+    /// a string) is refused too; only an absent port means the default.
+    #[tokio::test]
+    async fn handle_packet_rejects_a_port_of_the_wrong_type() {
+        for value in [
+            serde_json::json!(-1),
+            serde_json::json!(22.5),
+            serde_json::json!("22"),
+        ] {
+            let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+            let mut packet = sftp_packet("192.168.1.50", "kdeconnect", "/");
+            packet.body["port"] = value.clone();
+            assert!(
+                plugin.handle_packet("dev-1", packet).await.is_err(),
+                "port = {value} must be refused"
+            );
+            assert!(plugin.get_connection("dev-1").is_none());
+        }
+    }
+
+    /// The boundary: the last port that fits is kept, the first that does
+    /// not is refused. The check must not round the boundary the other
+    /// way either.
+    #[tokio::test]
+    async fn handle_packet_accepts_the_largest_port_that_fits() {
+        let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+        let mut packet = sftp_packet("192.168.1.50", "kdeconnect", "/");
+        packet.body["port"] = serde_json::json!(u16::MAX as u64);
+        plugin
+            .handle_packet("dev-1", packet)
+            .await
+            .expect("the largest port that fits must be accepted");
+        assert_eq!(
+            plugin
+                .get_connection("dev-1")
+                .expect("the credentials must be stored")
+                .port,
+            u16::MAX
+        );
+
+        let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+        let mut packet = sftp_packet("192.168.1.50", "kdeconnect", "/");
+        packet.body["port"] = serde_json::json!(u16::MAX as u64 + 1);
+        assert!(
+            plugin.handle_packet("dev-1", packet).await.is_err(),
+            "the first port that does not fit must be refused"
+        );
     }
 
     #[test]

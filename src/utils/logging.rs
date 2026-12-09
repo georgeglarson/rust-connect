@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use tracing::warn;
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::rolling::Rotation;
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
@@ -46,6 +47,56 @@ fn stdout_is_tty() -> bool {
     std::io::stdout().is_terminal()
 }
 
+/// Build the log filter from the `RUST_LOG` value, falling back to the
+/// configured level.
+///
+/// Returns the filter to use and the text of a rejection, if the value
+/// could not be parsed. An unset or empty `RUST_LOG` is not a mistake —
+/// the configured level is simply used, silently.
+fn env_filter_or_default(raw: Option<&str>, default_level: &str) -> (EnvFilter, Option<String>) {
+    // An empty value parses as "errors only" in `EnvFilter`, which is not
+    // what anyone setting `RUST_LOG=` means: treat it as unset.
+    let Some(value) = raw.filter(|v| !v.trim().is_empty()) else {
+        return (EnvFilter::new(default_level), None);
+    };
+    match EnvFilter::try_new(value) {
+        Ok(filter) => (filter, None),
+        Err(e) => (EnvFilter::new(default_level), Some(e.to_string())),
+    }
+}
+
+/// Read `RUST_LOG` and build the filter from it. A value that is not
+/// valid Unicode is a rejection too, not "unset".
+fn filter_from_env(default_level: &str) -> (EnvFilter, Option<(String, String)>) {
+    match std::env::var("RUST_LOG") {
+        Ok(value) => {
+            let (filter, rejection) = env_filter_or_default(Some(&value), default_level);
+            (filter, rejection.map(|error| (value, error)))
+        }
+        Err(std::env::VarError::NotPresent) => (EnvFilter::new(default_level), None),
+        Err(std::env::VarError::NotUnicode(raw)) => (
+            EnvFilter::new(default_level),
+            Some((
+                format!("{raw:?}"),
+                "RUST_LOG is not valid Unicode".to_string(),
+            )),
+        ),
+    }
+}
+
+/// Report a `RUST_LOG` the daemon could not parse. Called once the
+/// subscriber is installed. The line also goes to stderr, because the
+/// configured level may filter out a warning (`error` does).
+fn report_rejected_rust_log(value: &str, error: &str) {
+    eprintln!("RUST_LOG={value} was rejected ({error}); using the configured log level");
+    warn!(
+        rust_log = %value,
+        error = %error,
+        event = "rust_log_rejected",
+        "RUST_LOG was rejected; using the configured log level"
+    );
+}
+
 impl LogFormat {
     pub fn parse_log_level(s: &str) -> Self {
         match s.to_lowercase().as_str() {
@@ -56,8 +107,7 @@ impl LogFormat {
 }
 
 pub fn init_logging(format: LogFormat, default_level: &str, max_log_files: usize) {
-    let env_filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_level));
+    let (env_filter, rejection) = filter_from_env(default_level);
 
     let is_systemd = std::env::var("INVOCATION_ID").is_ok();
 
@@ -117,7 +167,16 @@ pub fn init_logging(format: LogFormat, default_level: &str, max_log_files: usize
                 }
             }
         }
+
+        // The subscriber is installed by now, so the rejection is
+        // actually seen by whoever set RUST_LOG.
+        if let Some((value, error)) = rejection {
+            report_rejected_rust_log(&value, &error);
+        }
     } else {
+        // `init_logging_with_file` installs the subscriber and reports
+        // the rejection itself — reporting it here as well would print
+        // the same line twice.
         init_logging_with_file(format, default_level, None, max_log_files);
         // Always also write to stdout when not under systemd
         let _ = tracing_subscriber::registry()
@@ -140,8 +199,7 @@ pub fn init_logging_with_file(
     log_dir: Option<PathBuf>,
     max_log_files: usize,
 ) {
-    let env_filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_level));
+    let (env_filter, rejection) = filter_from_env(default_level);
 
     let log_dir = log_dir.unwrap_or_else(|| {
         dirs::data_dir()
@@ -240,6 +298,12 @@ pub fn init_logging_with_file(
             }
         }
     }
+
+    // The subscriber is installed by now, so the rejection is actually
+    // seen by whoever set RUST_LOG.
+    if let Some((value, error)) = rejection {
+        report_rejected_rust_log(&value, &error);
+    }
 }
 
 fn leak_guard(_guard: WorkerGuard) {
@@ -254,67 +318,67 @@ pub fn init_logging_from_env(default_level: &str, max_log_files: usize) {
     init_logging(format, default_level, max_log_files);
 }
 
-/// Test-only: run `f` with a subscriber that writes the log output into a
-/// buffer, and return what it wrote. The subscriber is scoped to the
-/// call, so the tests that assert on log events stay independent of each
-/// other. The guard lives across the await, so the returned future is
-/// not `Send`: await it in place, never hand it to `tokio::spawn`.
-#[cfg(test)]
-pub(crate) async fn capture_logs<F, Fut>(f: F) -> String
-where
-    F: FnOnce() -> Fut,
-    Fut: std::future::Future<Output = ()>,
-{
-    use std::sync::{Arc, Mutex};
-
-    /// A writer that appends to a shared buffer.
-    #[derive(Clone)]
-    struct BufferWriter(Arc<Mutex<Vec<u8>>>);
-
-    impl std::io::Write for BufferWriter {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for BufferWriter {
-        type Writer = BufferWriter;
-        fn make_writer(&'a self) -> Self::Writer {
-            self.clone()
-        }
-    }
-
-    let buffer = Arc::new(Mutex::new(Vec::<u8>::new()));
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(BufferWriter(Arc::clone(&buffer)))
-        .with_max_level(tracing::Level::TRACE)
-        .without_time()
-        .with_ansi(false)
-        .finish();
-
-    // `set_default` (not `with_default`) because the guard has to live
-    // across the await: `with_default` scopes the subscriber to a
-    // synchronous closure.
-    let guard = tracing::subscriber::set_default(subscriber);
-    f().await;
-    drop(guard);
-
-    let captured = buffer.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    String::from_utf8(captured).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+
+    /// rest-g2: a RUST_LOG the daemon cannot parse must be reported, not
+    /// silently replaced by the configured level — the user asked for
+    /// something and got something else without being told.
+    #[test]
+    fn test_env_filter_reports_a_malformed_rust_log() {
+        let (filter, rejection) = env_filter_or_default(Some("rust_connect=debgu"), "info");
+        assert!(rejection.is_some(), "a malformed RUST_LOG must be reported");
+        assert_eq!(
+            filter.max_level_hint(),
+            Some(tracing::level_filters::LevelFilter::INFO),
+            "the configured level is used instead"
+        );
+    }
+
+    /// A RUST_LOG that parses is used as it is, with nothing to report.
+    #[test]
+    fn test_env_filter_accepts_a_valid_rust_log() {
+        let (filter, rejection) = env_filter_or_default(Some("debug"), "info");
+        assert!(
+            rejection.is_none(),
+            "a valid RUST_LOG has nothing to report"
+        );
+        assert_eq!(
+            filter.max_level_hint(),
+            Some(tracing::level_filters::LevelFilter::DEBUG),
+            "the RUST_LOG level is used"
+        );
+    }
+
+    /// No RUST_LOG at all is not a mistake: the configured level is used,
+    /// silently.
+    #[test]
+    fn test_env_filter_without_rust_log_is_silent() {
+        let (filter, rejection) = env_filter_or_default(None, "info");
+        assert!(
+            rejection.is_none(),
+            "an unset RUST_LOG has nothing to report"
+        );
+        assert_eq!(
+            filter.max_level_hint(),
+            Some(tracing::level_filters::LevelFilter::INFO)
+        );
+    }
+
+    /// An empty RUST_LOG means "unset", not EnvFilter's errors-only
+    /// default.
+    #[test]
+    fn test_env_filter_treats_an_empty_rust_log_as_unset() {
+        let (filter, rejection) = env_filter_or_default(Some(""), "info");
+        assert!(rejection.is_none());
+        assert_eq!(
+            filter.max_level_hint(),
+            Some(tracing::level_filters::LevelFilter::INFO)
+        );
+    }
 
     #[test]
     fn test_log_format_from_str() {

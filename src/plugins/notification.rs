@@ -446,7 +446,18 @@ impl NotificationPlugin {
             return None;
         }
         let mut transfer_info: crate::protocol::payload_transfer::PayloadTransferInfo =
-            serde_json::from_value(packet.payload_transfer_info.clone()?).ok()?;
+            match serde_json::from_value(packet.payload_transfer_info.clone()?) {
+                Ok(transfer_info) => transfer_info,
+                Err(e) => {
+                    warn!(
+                        device_id = %device_id,
+                        error = %e,
+                        event = "notification_payload_info_invalid",
+                        "Notification payload transfer info did not parse; showing it without the icon"
+                    );
+                    return None;
+                }
+            };
         let cert_manager = self.cert_manager.clone()?;
         let connection_manager = self.connection_manager.as_ref()?;
         if transfer_info.ip.is_none() {
@@ -990,6 +1001,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::log_capture::{capture_logs_async, has_event};
 
     fn make_plugin() -> NotificationPlugin {
         NotificationPlugin::new_without_desktop(Arc::new(PluginEventBroadcaster::new(16, "plugin")))
@@ -1006,6 +1018,35 @@ mod tests {
             .await
             .unwrap_or_else(|_| panic!("{label}: timed out waiting for the event"))
             .unwrap_or_else(|e| panic!("{label}: broadcast channel closed: {e:?}"))
+    }
+
+    /// A payloadTransferInfo the phone sent that does not parse used to
+    /// be dropped without a word: the notification was shown without its
+    /// icon and nobody could tell why.
+    #[tokio::test]
+    async fn test_unparseable_payload_transfer_info_is_reported() {
+        let icon_dir = tempfile::tempdir().expect("tempdir");
+        let plugin =
+            make_plugin().with_test_icon_store(icon_dir.path().to_path_buf(), MAX_ICONS_PER_DEVICE);
+        let device_id = "0123456789abcdef0123456789abcdef";
+        let hash = "fedcba9876543210fedcba9876543210";
+        let mut packet = Packet::new("kdeconnect.notification".to_string(), serde_json::json!({}));
+        packet.payload_size = Some(crate::protocol::types::PayloadSize::Known(1024));
+        // `port` is a u16 on the wire; 99999 does not fit.
+        packet.payload_transfer_info = Some(serde_json::json!({ "port": 99_999u64 }));
+
+        let lines = capture_logs_async(move || async move {
+            let icon = plugin.receive_icon(device_id, hash, &packet).await;
+            assert!(
+                icon.is_none(),
+                "an unparseable transfer info must not produce an icon"
+            );
+        })
+        .await;
+        assert!(
+            has_event(&lines, "notification_payload_info_invalid"),
+            "an unparseable payload transfer info must be reported: {lines:?}"
+        );
     }
 
     #[test]

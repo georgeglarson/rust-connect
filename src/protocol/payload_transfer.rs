@@ -219,6 +219,14 @@ impl PayloadTransfer {
         let ip: std::net::IpAddr = ip
             .parse()
             .map_err(|e| Error::ConnectionError(format!("Invalid transfer address: {}", e)))?;
+        // The peer names the address, so it is the peer's choice — not
+        // ours. Apply the same LAN-only rule the inbound link applies
+        // (Android tcpPacketReceived) before dialling it.
+        if !crate::protocol::is_private_address(&ip) {
+            return Err(Error::ConnectionError(format!(
+                "Refusing payload transfer to a non-local IP: {ip}"
+            )));
+        }
         let addr = SocketAddr::new(ip, transfer_info.port);
 
         let tcp_stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
@@ -765,6 +773,35 @@ mod tests {
         let dest = std::path::Path::new("/tmp/test_recv.txt");
         let result = transfer.receive_file(&info, 1024, dest).await;
         assert!(result.is_err());
+    }
+
+    /// protocol-c2: the payload leg dials the address the PEER names, so
+    /// it needs the same LAN-only rule the inbound link applies. Without
+    /// it a paired phone could point the transfer at any host on the
+    /// internet and have the daemon connect to it.
+    #[tokio::test]
+    async fn test_receive_file_refuses_a_non_local_transfer_address() {
+        let (transfer, temp) = setup();
+        let info = PayloadTransferInfo {
+            // TEST-NET-1 (RFC 5737): routable-looking, but not local.
+            ip: Some("192.0.2.1".to_string()),
+            port: 1740,
+            available_streams: 1,
+            total_streams: 1,
+        };
+        let dest = temp.path().join("payload.bin");
+        let err = transfer
+            .receive_file(&info, 1024, &dest)
+            .await
+            .expect_err("a non-local transfer address must be refused");
+        assert!(
+            err.to_string().contains("non-local"),
+            "unexpected error: {err}"
+        );
+        assert!(
+            !dest.exists(),
+            "a refused transfer must not leave a file behind"
+        );
     }
 
     /// A bare IPv6 literal in payloadTransferInfo — exactly what the link

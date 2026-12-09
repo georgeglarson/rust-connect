@@ -167,11 +167,7 @@ impl PacketRouter {
                     }
                 }
                 Err(panic) => {
-                    let panic_msg = panic
-                        .downcast_ref::<&str>()
-                        .map(|s| (*s).to_string())
-                        .or_else(|| panic.downcast_ref::<String>().cloned())
-                        .unwrap_or_else(|| "unknown panic payload".to_string());
+                    let panic_msg = crate::utils::panic::payload_message(panic);
                     error!(
                         device_id = %device_id,
                         packet_type = %packet_type,

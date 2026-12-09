@@ -595,8 +595,8 @@ impl EiReceiver {
                         Err(e) => {
                             warn!(
                                 error = %e,
-                                event = "shareinputdevices_ei_keymap_parse_failed",
-                                "Failed to parse keymap (and fallback failed); keys will not be decoded"
+                                event = "shareinputdevices_ei_keymap_unusable",
+                                "Could not load the keyboard keymap; keys will not be decoded"
                             );
                         }
                     }
@@ -979,11 +979,30 @@ fn build_xkb_state(fd: &OwnedFd, size: u32) -> Result<xkb::State, Error> {
     // `try_clone` here exists only to satisfy `File`'s `From<OwnedFd>`
     // (the reis API hands us `&OwnedFd`, not an owned one); the
     // positionless read is what does the actual safety work.
-    let mut buf = vec![0u8; size as usize];
     let file = std::fs::File::from(fd.try_clone().map_err(|e| Error::Xkb {
         size,
         err: format!("keymap fd try_clone: {e}"),
     })?);
+    // The compositor claims how many bytes the keymap has; the fd says
+    // how many it actually has. Size the buffer from the CLAIM only
+    // after the fd has confirmed it: allocating the claimed size first
+    // meant a compositor that misreported the size (it comes over the
+    // local EI socket, not from the phone) could have a gigabyte
+    // allocated before the read failed.
+    let len = file
+        .metadata()
+        .map_err(|e| Error::Xkb {
+            size,
+            err: format!("keymap fd metadata: {e}"),
+        })?
+        .len();
+    if size as u64 > len {
+        return Err(Error::Xkb {
+            size,
+            err: format!("keymap size {size} exceeds the fd's length {len}"),
+        });
+    }
+    let mut buf = vec![0u8; size as usize];
     file.read_exact_at(&mut buf, 0).map_err(|e| Error::Xkb {
         size,
         err: format!("keymap fd read: {e}"),
@@ -1265,5 +1284,59 @@ mod tests {
         let body = serde_json::json!({"dx": 1.0, "dy": 2.0});
         let v = WireBody::Motion(body.clone()).into_json();
         assert_eq!(v, body);
+    }
+
+    /// The compositor says how many bytes the keymap has; the fd says
+    /// how many it actually has. A claim beyond the fd's length used to
+    /// allocate the claimed size first and only then fail the read, so
+    /// a misreported size could have a gigabyte allocated before the
+    /// refusal. The refusal must name the mismatch.
+    #[test]
+    fn keymap_size_beyond_the_fd_length_is_refused_before_allocating() {
+        use std::io::Write;
+
+        let mut file = tempfile::NamedTempFile::new().expect("tempfile");
+        file.write_all(b"0123456789").expect("write ten bytes");
+        let fd: OwnedFd = file
+            .as_file()
+            .try_clone()
+            .expect("duplicate the tempfile fd")
+            .into();
+
+        let error = match build_xkb_state(&fd, 1_000_000) {
+            Ok(_) => panic!("a keymap size beyond the fd's length must be refused"),
+            Err(e) => e,
+        };
+        let message = error.to_string();
+        assert!(
+            message.contains("exceeds"),
+            "the refusal must say the size exceeds the fd's length: {message}"
+        );
+    }
+
+    /// A size that exactly matches the fd's length is fine: the check
+    /// refuses only a claim BEYOND the fd, so it cannot catch a
+    /// legitimate keymap.
+    #[test]
+    fn keymap_size_matching_the_fd_length_is_accepted() {
+        use std::io::Write;
+
+        let mut file = tempfile::NamedTempFile::new().expect("tempfile");
+        file.write_all(b"0123456789").expect("write ten bytes");
+        let fd: OwnedFd = file
+            .as_file()
+            .try_clone()
+            .expect("duplicate the tempfile fd")
+            .into();
+
+        // Ten bytes of keymap text do not parse as xkb, so what happens next
+        // depends on the host's xkb data. The point is only that the size
+        // check let the read through.
+        if let Err(e) = build_xkb_state(&fd, 10) {
+            assert!(
+                !e.to_string().contains("exceeds the fd's length"),
+                "a size that matches the fd must not be refused: {e}"
+            );
+        }
     }
 }

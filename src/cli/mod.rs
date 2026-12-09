@@ -33,6 +33,18 @@ const PAIR_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// files larger than this are rejected client-side before reading.
 const MAX_SHARE_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
+/// A daemon reply that does not carry the device list is a MALFORMED
+/// reply, not an empty device list — the two must not look the same to
+/// the user.
+const NO_DEVICES_LIST: &str = "daemon reply has no \"devices\" list";
+/// A daemon reply that does not carry the device count is malformed for
+/// the same reason.
+const NO_TOTAL: &str = "daemon reply has no \"total\"";
+/// A daemon reply without the number of devices a clipboard reached must
+/// not be reported as "sent to 0 devices": that reads like a successful
+/// send that reached nobody.
+const NO_DEVICES_COUNT: &str = "daemon reply has no \"devices\" count";
+
 #[derive(Parser, Debug)]
 #[command(
     name = "rust-connect",
@@ -225,12 +237,17 @@ impl Cli {
                 let from_config = file_settings
                     .as_ref()
                     .and_then(|s| s.api_keys.first().cloned());
-                let from_key_file = read_api_key_file(
-                    &file_settings
-                        .as_ref()
-                        .map(|s| s.data_dir.clone())
-                        .unwrap_or_else(default_data_dir),
-                );
+                // The key file is only the fallback: with a key in the
+                // config, a broken key file must not stop the CLI.
+                let from_key_file = match from_config {
+                    Some(_) => None,
+                    None => read_api_key_file(
+                        &file_settings
+                            .as_ref()
+                            .map(|s| s.data_dir.clone())
+                            .unwrap_or_else(default_data_dir),
+                    )?,
+                };
                 from_config.or(from_key_file).ok_or_else(|| {
                     CliError::Usage(format!(
                         "no API key: pass --api-key, set RUST_CONNECT_API_KEY, \
@@ -258,14 +275,31 @@ fn default_data_dir() -> PathBuf {
 }
 
 /// Read the persisted API key from `<data_dir>/api_key` (whitespace-trimmed).
-fn read_api_key_file(data_dir: &Path) -> Option<String> {
-    let content = std::fs::read_to_string(data_dir.join("api_key")).ok()?;
+///
+/// A MISSING key file is not an error: the daemon writes it on first
+/// run, so "start the daemon once" is the right advice. A key file that
+/// exists but is empty or unreadable is a different matter — the same
+/// advice would not help, so it is reported as a usage error.
+fn read_api_key_file(data_dir: &Path) -> Result<Option<String>, CliError> {
+    let path = data_dir.join("api_key");
+    let content = match std::fs::read_to_string(&path) {
+        Ok(content) => content,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(CliError::Usage(format!(
+                "cannot read the API key file {}: {e}",
+                path.display()
+            )));
+        }
+    };
     let key = content.trim();
     if key.is_empty() {
-        None
-    } else {
-        Some(key.to_string())
+        return Err(CliError::Usage(format!(
+            "the API key file {} is empty",
+            path.display()
+        )));
     }
+    Ok(Some(key.to_string()))
 }
 
 /// Entry point for client mode: resolve settings, build the HTTP client,
@@ -328,8 +362,12 @@ fn fetch_all_devices(client: &ApiClient) -> Result<serde_json::Value, CliError> 
             .get("devices")
             .and_then(|d| d.as_array())
             .cloned()
-            .unwrap_or_default();
-        let total = data.get("total").and_then(|t| t.as_u64()).unwrap_or(0) as usize;
+            .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
+        let total = data
+            .get("total")
+            .and_then(|t| t.as_u64())
+            .and_then(|t| usize::try_from(t).ok())
+            .ok_or_else(|| CliError::Api(NO_TOTAL.to_string()))?;
         let batch_len = batch.len();
         all.extend(batch);
         if all.len() >= total || batch_len < PAGE_SIZE {
@@ -353,7 +391,7 @@ fn resolve_device_id(client: &ApiClient, id_or_prefix: &str) -> Result<String, C
                 .filter_map(|d| d.get("id").and_then(|v| v.as_str()))
                 .collect()
         })
-        .unwrap_or_default();
+        .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
     match_device_id(&ids, id_or_prefix)
 }
 
@@ -424,7 +462,7 @@ fn cmd_devices(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(
         .get("devices")
         .and_then(|d| d.as_array())
         .cloned()
-        .unwrap_or_default();
+        .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
 
     let mut rows = Vec::with_capacity(devices.len());
     for device in &devices {
@@ -760,10 +798,12 @@ fn cmd_clipboard(
             if json {
                 writeln!(out, "{body}")?;
             } else {
-                let devices = envelope_data(&body)
-                    .ok()
-                    .and_then(|d| d.get("devices").and_then(|v| v.as_u64()))
-                    .unwrap_or(0);
+                // The count is the whole point of the line; a reply
+                // without it must not be reported as "sent to 0 devices".
+                let devices = envelope_data(&body)?
+                    .get("devices")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| CliError::Api(NO_DEVICES_COUNT.to_string()))?;
                 writeln!(out, "Clipboard sent to {devices} device(s).")?;
             }
         }
@@ -879,16 +919,91 @@ mod tests {
         assert_eq!(opts.api_url, DEFAULT_API_URL);
     }
 
+    /// A key in the config is used even when the data dir's key file is
+    /// broken: the key file is only the fallback.
+    #[test]
+    fn test_resolve_opts_config_key_wins_over_a_broken_key_file() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        std::fs::create_dir_all(&data_dir).expect("data dir");
+        std::fs::write(data_dir.join("api_key"), "  \n").expect("empty key file");
+        let config = temp.path().join("config.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "api_keys = [\"config-key\"]\ndata_dir = {:?}\n",
+                data_dir.display().to_string()
+            ),
+        )
+        .expect("config");
+        let cli = parse(&[
+            "rust-connect",
+            "devices",
+            "--config",
+            config.to_str().expect("utf-8 path"),
+        ])
+        .expect("parse");
+
+        let opts = cli
+            .resolve_client_opts()
+            .expect("the config key must be used");
+        assert_eq!(opts.api_key, "config-key");
+    }
+
     #[test]
     fn test_read_api_key_file() {
         let temp = tempfile::TempDir::new().expect("tempdir");
-        assert!(read_api_key_file(temp.path()).is_none());
+        // A missing key file is not an error: the daemon writes it on
+        // first run, so the CLI's advice stands.
+        assert!(read_api_key_file(temp.path())
+            .expect("a missing key file is not an error")
+            .is_none());
 
         std::fs::write(temp.path().join("api_key"), "  some-key\n").expect("write");
-        assert_eq!(read_api_key_file(temp.path()).as_deref(), Some("some-key"));
+        assert_eq!(
+            read_api_key_file(temp.path())
+                .expect("a readable key file is not an error")
+                .as_deref(),
+            Some("some-key")
+        );
+    }
 
+    /// rest-g3: an empty key file is a broken key file, not a missing
+    /// one — the advice to "start the daemon once" would not help.
+    #[test]
+    fn test_read_api_key_file_empty_is_an_error() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
         std::fs::write(temp.path().join("api_key"), "  \n").expect("write");
-        assert!(read_api_key_file(temp.path()).is_none());
+        let err = read_api_key_file(temp.path()).expect_err("an empty key file is an error");
+        assert!(
+            err.to_string().contains("is empty"),
+            "unexpected error: {err}"
+        );
+    }
+
+    /// rest-g3: a key file that exists but cannot be read is a broken
+    /// key file too — and "start the daemon once" would not help
+    /// either.
+    #[cfg(unix)]
+    #[test]
+    fn test_read_api_key_file_unreadable_is_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let path = temp.path().join("api_key");
+        std::fs::write(&path, "some-key").expect("write");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+        if std::fs::read_to_string(&path).is_ok() {
+            // Root ignores the permissions: the read would succeed and
+            // the test would prove nothing.
+            return;
+        }
+
+        let err = read_api_key_file(temp.path()).expect_err("an unreadable key file is an error");
+        assert!(
+            err.to_string().contains("cannot read the API key file"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]

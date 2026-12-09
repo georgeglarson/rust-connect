@@ -41,18 +41,36 @@ impl RemoteCommandsPlugin {
     }
 
     pub fn get_commands(&self, device_id: &str) -> Option<HashMap<String, RemoteCommand>> {
-        self.commands
-            .read()
-            .ok()
-            .and_then(|c| c.get(device_id).cloned())
+        let commands = match self.commands.read() {
+            Ok(commands) => commands,
+            Err(_) => {
+                // A poisoned lock means a writer panicked; the state is
+                // not trustworthy, but "no commands" is the same answer
+                // as "no list yet", so say which one this is.
+                warn!(
+                    device_id = %device_id,
+                    event = "remotecommands_lock_poisoned",
+                    "Remote commands state lock is poisoned; answering as empty"
+                );
+                return None;
+            }
+        };
+        commands.get(device_id).cloned()
     }
 
     pub fn can_add_command(&self, device_id: &str) -> bool {
-        self.can_add_command
-            .read()
-            .ok()
-            .and_then(|c| c.get(device_id).copied())
-            .unwrap_or(false)
+        let flags = match self.can_add_command.read() {
+            Ok(flags) => flags,
+            Err(_) => {
+                warn!(
+                    device_id = %device_id,
+                    event = "remotecommands_lock_poisoned",
+                    "Remote commands state lock is poisoned; answering as empty"
+                );
+                return false;
+            }
+        };
+        flags.get(device_id).copied().unwrap_or(false)
     }
 }
 
@@ -99,11 +117,17 @@ impl Plugin for RemoteCommandsPlugin {
     }
 
     async fn on_disconnected(&self, device_id: &str) {
-        if let Ok(mut commands) = self.commands.write() {
-            commands.remove(device_id);
+        match self.commands.write() {
+            Ok(mut commands) => {
+                commands.remove(device_id);
+            }
+            Err(_) => report_poisoned_write(device_id, "commands"),
         }
-        if let Ok(mut flags) = self.can_add_command.write() {
-            flags.remove(device_id);
+        match self.can_add_command.write() {
+            Ok(mut flags) => {
+                flags.remove(device_id);
+            }
+            Err(_) => report_poisoned_write(device_id, "can_add_command"),
         }
     }
 
@@ -165,11 +189,17 @@ impl Plugin for RemoteCommandsPlugin {
             "Received remote command list"
         );
 
-        if let Ok(mut cmds) = self.commands.write() {
-            cmds.insert(device_id.to_string(), commands.clone());
+        match self.commands.write() {
+            Ok(mut cmds) => {
+                cmds.insert(device_id.to_string(), commands.clone());
+            }
+            Err(_) => report_poisoned_write(device_id, "commands"),
         }
-        if let Ok(mut flags) = self.can_add_command.write() {
-            flags.insert(device_id.to_string(), can_add);
+        match self.can_add_command.write() {
+            Ok(mut flags) => {
+                flags.insert(device_id.to_string(), can_add);
+            }
+            Err(_) => report_poisoned_write(device_id, "can_add_command"),
         }
 
         self.plugin_events
@@ -182,11 +212,23 @@ impl Plugin for RemoteCommandsPlugin {
     }
 }
 
+/// A poisoned state lock means a writer panicked; the update the caller
+/// was about to make is dropped, so say so.
+fn report_poisoned_write(device_id: &str, lock: &'static str) {
+    warn!(
+        device_id = %device_id,
+        lock = lock,
+        event = "remotecommands_lock_poisoned",
+        "Remote commands state lock is poisoned; this update is dropped"
+    );
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::log_capture::{capture_logs, has_event};
 
     fn setup() -> (RemoteCommandsPlugin, Arc<PluginEventBroadcaster>) {
         let broadcaster = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
@@ -195,6 +237,85 @@ mod tests {
 
     fn runcommand_packet(body: serde_json::Value) -> Packet {
         Packet::new("kdeconnect.runcommand".to_string(), body)
+    }
+
+    /// A poisoned state lock used to read as "this device has no commands"
+    /// — the same answer as a device that has not sent a list yet. The two
+    /// are not the same, and only the operator can act on it.
+    #[test]
+    fn test_poisoned_commands_lock_is_reported() {
+        let (plugin, _events) = setup();
+        let plugin = Arc::new(plugin);
+        let poisoned = plugin.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = poisoned.commands.write().expect("unpoisoned lock");
+            panic!("poison the lock");
+        })
+        .join();
+
+        let lines = capture_logs(|| {
+            assert!(
+                plugin.get_commands("device1").is_none(),
+                "a poisoned lock answers as empty"
+            );
+        });
+        assert!(
+            has_event(&lines, "remotecommands_lock_poisoned"),
+            "a poisoned lock must be reported: {lines:?}"
+        );
+    }
+
+    /// The same for the can-add-command flag: a poisoned lock answers
+    /// "no", which is the same answer as a device that cannot add
+    /// commands.
+    #[test]
+    fn test_poisoned_can_add_lock_is_reported() {
+        let (plugin, _events) = setup();
+        let plugin = Arc::new(plugin);
+        let poisoned = plugin.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = poisoned.can_add_command.write().expect("unpoisoned lock");
+            panic!("poison the lock");
+        })
+        .join();
+
+        let lines = capture_logs(|| {
+            assert!(
+                !plugin.can_add_command("device1"),
+                "a poisoned lock answers as empty"
+            );
+        });
+        assert!(
+            has_event(&lines, "remotecommands_lock_poisoned"),
+            "a poisoned lock must be reported: {lines:?}"
+        );
+    }
+
+    /// A poisoned lock on the write side used to drop the update
+    /// silently: the broadcast announced a list the API never had.
+    #[tokio::test]
+    async fn test_poisoned_lock_on_update_is_reported() {
+        let (plugin, _events) = setup();
+        let plugin = Arc::new(plugin);
+        let poisoned = plugin.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = poisoned.commands.write().expect("unpoisoned lock");
+            panic!("poison the lock");
+        })
+        .join();
+        let body = serde_json::json!({ "commandList": "{}", "canAddCommand": false });
+
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            plugin
+                .handle_packet("device1", runcommand_packet(body))
+                .await
+                .expect("handle_packet");
+        })
+        .await;
+        assert!(
+            has_event(&lines, "remotecommands_lock_poisoned"),
+            "a dropped update must be reported: {lines:?}"
+        );
     }
 
     /// Loads the upstream-derived fixture literal at

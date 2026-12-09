@@ -479,7 +479,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use crate::utils::logging::capture_logs;
+    use crate::utils::log_capture::capture_logs_async;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use tokio::sync::Notify;
 
@@ -988,7 +988,7 @@ mod tests {
         let concrete = Arc::new(FailingUninhibitBackend::new());
         let backend: Arc<dyn ScreensaverBackend> = concrete.clone();
 
-        let logs = capture_logs(|| async {
+        let logs = capture_logs_async(|| async {
             ScreensaverInhibitPlugin::bounded_uninhibit(
                 &backend,
                 "device1",
@@ -997,7 +997,8 @@ mod tests {
             )
             .await;
         })
-        .await;
+        .await
+        .join("\n");
 
         assert_eq!(concrete.calls(), vec![42], "the backend was called");
         assert!(

@@ -5,6 +5,7 @@
 use socket2::SockRef;
 use std::time::Duration;
 use tokio::net::TcpStream;
+use tracing::warn;
 
 /// TCP_KEEPIDLE (Linux): seconds of idle time before the first keepalive
 /// probe. Named so callers deriving a bounded "dead link must surface
@@ -25,22 +26,44 @@ pub const TCP_USER_TIMEOUT: Duration = Duration::from_secs(30);
 /// On Linux: 30s idle, 10s interval, 3 retries.
 /// On other platforms: OS defaults.
 pub fn configure_keepalive(stream: &TcpStream) {
-    let sock_ref = SockRef::from(stream);
-    let _ = sock_ref.set_keepalive(true);
+    apply_keepalive(&SockRef::from(stream));
+}
+
+/// Apply the keepalive options to `sock_ref`.
+///
+/// Split out of `configure_keepalive` so the failure path is reachable:
+/// a TCP socket accepts every option, an AF_UNIX socket rejects the
+/// TCP-level ones, and a rejected option must be reported rather than
+/// dropped.
+fn apply_keepalive(sock_ref: &SockRef) {
+    if let Err(e) = sock_ref.set_keepalive(true) {
+        report_option_failure("SO_KEEPALIVE", &e);
+    }
     #[cfg(target_os = "linux")]
     {
-        let _ = sock_ref.set_tcp_keepalive(
+        if let Err(e) = sock_ref.set_tcp_keepalive(
             &socket2::TcpKeepalive::new()
                 .with_time(KEEPALIVE_IDLE)
                 .with_interval(KEEPALIVE_INTERVAL)
                 .with_retries(KEEPALIVE_RETRIES),
-        );
-        let _ = sock_ref.set_tcp_user_timeout(Some(TCP_USER_TIMEOUT));
+        ) {
+            report_option_failure("TCP_KEEPIDLE/TCP_KEEPINTVL/TCP_KEEPCNT", &e);
+        }
+        if let Err(e) = sock_ref.set_tcp_user_timeout(Some(TCP_USER_TIMEOUT)) {
+            report_option_failure("TCP_USER_TIMEOUT", &e);
+        }
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = sock_ref.set_keepalive(true);
-    }
+}
+
+/// Report a keepalive option the socket refused. A dropped `setsockopt`
+/// error means the link can die without the daemon ever noticing.
+fn report_option_failure(option: &str, error: &std::io::Error) {
+    warn!(
+        option = option,
+        error = %error,
+        event = "keepalive_option_failed",
+        "Could not set a TCP keepalive option; a dead idle link may go unnoticed"
+    );
 }
 
 #[cfg(test)]
@@ -48,6 +71,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::log_capture::capture_logs;
 
     /// Assert via the socket that configure_keepalive actually applies the
     /// options — this is the test that would have caught "the module existed
@@ -101,5 +125,28 @@ mod tests {
                 "TCP_USER_TIMEOUT must bound unacknowledged keepalive probes"
             );
         }
+    }
+
+    /// A socket that rejects the keepalive options (an AF_UNIX socket has
+    /// no TCP keepalive at all) must be reported, not swallowed: a dropped
+    /// `setsockopt` error means a half-dead link stays "connected" until
+    /// something else notices.
+    #[cfg(unix)]
+    #[test]
+    fn test_keepalive_option_failures_are_reported() {
+        let socket =
+            std::os::unix::net::UnixDatagram::unbound().expect("Value expected to be present");
+        let sock_ref = SockRef::from(&socket);
+
+        let logs = capture_logs(|| apply_keepalive(&sock_ref)).join("\n");
+
+        assert!(
+            logs.contains("keepalive_option_failed"),
+            "a rejected keepalive option must be reported, got: {logs}"
+        );
+        assert!(
+            logs.contains("option=\"TCP_USER_TIMEOUT\""),
+            "the failing option must be named, got: {logs}"
+        );
     }
 }

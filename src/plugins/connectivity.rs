@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use tracing::info;
 
 use crate::protocol::types::Packet;
-use crate::utils::errors::Result;
+use crate::utils::errors::{Error, Result};
 
 use super::plugin::Plugin;
 
@@ -42,7 +42,6 @@ impl ConnectivityPlugin {
         }
     }
 
-    #[allow(clippy::expect_used)]
     pub fn get_report(&self, device_id: &str) -> Option<ConnectivityReport> {
         let reports = self.reports.read().unwrap_or_else(|e| e.into_inner());
         reports.get(device_id).cloned()
@@ -86,10 +85,22 @@ impl Plugin for ConnectivityPlugin {
         if let Some(signal_strengths) = packet.body.get("signalStrengths") {
             if let Some(obj) = signal_strengths.as_object() {
                 for (sub_id, info) in obj {
-                    let signal_strength = info
-                        .get("signalStrength")
-                        .and_then(|v| v.as_i64())
-                        .unwrap_or(0) as i32;
+                    // The peer reports a 0-4 signal strength. A present
+                    // value that is not an integer inside i32 is a bad
+                    // packet body: `as i32` used to
+                    // wrap it, and the daemon then reported a negative
+                    // strength for a phone that sent a huge one.
+                    let signal_strength = match info.get("signalStrength") {
+                        None | Some(serde_json::Value::Null) => 0,
+                        Some(value) => value
+                            .as_i64()
+                            .and_then(|v| i32::try_from(v).ok())
+                            .ok_or_else(|| {
+                                Error::InvalidPacket(format!(
+                                    "connectivity signalStrength out of range: {value}"
+                                ))
+                            })?,
+                    };
                     let network_type = info
                         .get("networkType")
                         .and_then(|v| v.as_str())
@@ -158,6 +169,60 @@ mod tests {
         .expect("connectivity/report.json parses");
         let packet = Packet::new("kdeconnect.connectivity_report".to_string(), body);
         assert!(plugin.handle_packet("device1", packet).await.is_ok());
+    }
+
+    /// A present signal strength that is not an integer is refused, not
+    /// reported as "no signal".
+    #[tokio::test]
+    async fn test_signal_strength_of_the_wrong_type_is_refused() {
+        for value in [
+            serde_json::json!(u64::MAX),
+            serde_json::json!(2.5),
+            serde_json::json!("3"),
+        ] {
+            let plugin = ConnectivityPlugin::new();
+            let packet = Packet::new(
+                "kdeconnect.connectivity_report".to_string(),
+                serde_json::json!({
+                    "signalStrengths": { "6": { "signalStrength": value.clone(), "networkType": "LTE" } }
+                }),
+            );
+            assert!(
+                plugin.handle_packet("device1", packet).await.is_err(),
+                "signalStrength = {value} must be refused"
+            );
+        }
+    }
+
+    /// A signal strength outside i32 is a bad packet body: `as i32` used
+    /// to wrap it (i32::MAX + 1 became i32::MIN), so the daemon reported
+    /// a negative signal strength for a phone that sent a huge one.
+    #[tokio::test]
+    async fn test_signal_strength_outside_i32_is_refused() {
+        let plugin = ConnectivityPlugin::new();
+        let packet = Packet::new(
+            "kdeconnect.connectivity_report".to_string(),
+            serde_json::json!({
+                "signalStrengths": {
+                    "6": {
+                        "signalStrength": i32::MAX as i64 + 1,
+                        "networkType": "LTE"
+                    }
+                }
+            }),
+        );
+        let error = plugin
+            .handle_packet("device1", packet)
+            .await
+            .expect_err("a signal strength outside i32 must be refused");
+        let message = error.to_string();
+        assert!(
+            message.contains(&format!(
+                "connectivity signalStrength out of range: {}",
+                i32::MAX as i64 + 1
+            )),
+            "error must name the offending field and value: {message}"
+        );
     }
 
     #[tokio::test]
