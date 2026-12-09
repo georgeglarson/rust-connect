@@ -25,7 +25,9 @@ mod persist;
 use super::shown_store;
 
 /// Disconnect-surviving dedupe shadow TTL. Finite so a wrong shadow
-/// entry self-heals within a day; 24 h specifically to cover overnight
+/// entry self-heals within a day of the phone last sending it (each
+/// re-send that is suppressed keeps the entry live, and each save and
+/// disconnect renews it); 24 h specifically to cover overnight
 /// suspend without a morning re-dump of unchanged notifications.
 /// (Longer: nothing is lost — content-changed still Replace, new still
 /// Post, history/SSE re-populate regardless. Shorter: the morning
@@ -78,7 +80,8 @@ pub(super) struct ShadowEntry {
     /// Same content signature as `DedupeEntry::signature`: the content
     /// that was on screen.
     pub(super) signature: u64,
-    /// Server id of our last post (0 = tracked but never shown).
+    /// Server id of our last post (0 = restored from the saved file,
+    /// which holds no popup id).
     pub(super) replaces_id: u32,
     /// Same meaning as `DedupeEntry::restored`.
     pub(super) restored: bool,
@@ -260,13 +263,6 @@ impl ShownMemory {
         }
     }
 
-    /// Forget a notification completely (the desktop-dismiss path): drop
-    /// the live and the shadow entry, so a future identical notification
-    /// posts fresh instead of suppressing.
-    pub(super) fn forget(&self, device_id: &str, id: &str) {
-        let _ = self.take(device_id, id);
-    }
-
     /// Hand a device's live entries over to the shadow and clear its live
     /// entries.
     ///
@@ -283,10 +279,9 @@ impl ShownMemory {
     /// shadow's cap would spend it on a notification that pushes a
     /// notification that WAS on screen out.
     ///
-    /// Lock order: live before shadow, everywhere. Here the live guard
-    /// is dropped before the shadow is taken: taking the shadow inside
-    /// the live guard would be a fourth nesting level, and the lock-order
-    /// rule forbids it.
+    /// Lock order: live before shadow, everywhere; `track` and `take`
+    /// hold both. Here the live guard is simply dropped before the shadow
+    /// is taken, since the two steps need not be atomic.
     pub(super) fn on_disconnected(&self, device_id: &str) {
         let collected: Vec<((String, String), ShadowEntry)> = {
             let mut map = self.live.write().unwrap_or_else(|e| e.into_inner());

@@ -79,8 +79,8 @@ impl Daemon {
         );
 
         // Remember which desktop notifications we showed, so the next
-        // start does not pop the phone's whole list again. Runs last: it
-        // is the last thing the daemon knows that the next one needs.
+        // start does not pop the phone's whole list again. The plugin
+        // saves as things change; this is the final flush, and runs last.
         self.state.plugins.notification.save_shown_memory();
 
         info!(event = "daemon_stopped", "Daemon stopped successfully");

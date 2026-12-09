@@ -298,8 +298,10 @@ impl NotificationPlugin {
         self
     }
 
-    /// Persist the shown-notification memory. Called at shutdown, so the
-    /// next start does not pop what we already popped.
+    /// Persist the shown-notification memory. Called at shutdown as the
+    /// final flush: each popup, cancel, dismiss and disconnect already
+    /// saves, and this one writes down anything since (none of the saves
+    /// covers for another).
     ///
     /// The write is synchronous on purpose: the memory file lives in the
     /// runtime directory, a tmpfs, so the write touches no disk and
@@ -547,8 +549,15 @@ impl NotificationPlugin {
     /// server id to close, if any. Also drops the shadow entry: cancel
     /// and dismiss must forget the notification completely across
     /// disconnects (a future identical notification posts fresh).
+    ///
+    /// A forgotten entry is saved at once, like a recorded popup: a daemon
+    /// that dies before the next save must not restore it as shown.
     fn dedupe_take(&self, device_id: &str, id: &str) -> Option<u32> {
-        self.shown.take(device_id, id)
+        let taken = self.shown.take(device_id, id);
+        if taken.is_some() {
+            self.shown.save_logged();
+        }
+        taken
     }
 
     pub fn get_history(&self, device_id: Option<&str>, limit: usize) -> Vec<NotificationEntry> {
@@ -612,8 +621,9 @@ impl NotificationPlugin {
 
         // Our own dismiss: the popup is already gone from the desktop, so
         // just forget the dedupe entry — a future identical notification
-        // must post fresh, not suppress.
-        self.shown.forget(device_id, notification_id);
+        // must post fresh, not suppress. Saved at once, so a daemon that
+        // dies before the next save does not restore it as shown.
+        self.dedupe_take(device_id, notification_id);
 
         self.plugin_events.broadcast(PluginEvent::Notification {
             device_id: device_id.to_string(),
@@ -2436,6 +2446,11 @@ mod shown_memory_persistence_tests {
         // The phone cancels n2 after the last save: only the shutdown
         // save writes that down.
         assert_eq!(plugin_a.dedupe_take(DEV, "n2"), Some(8));
+        // n3's post never appeared: there is nothing to remember.
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n3", sig("c")),
+            DesktopAction::Post
+        );
         // The daemon shuts down here: no disconnect, just the save.
         plugin_a.save_shown_memory();
 
@@ -2449,6 +2464,11 @@ mod shown_memory_persistence_tests {
             plugin_b.dedupe_track(DEV, "n2", sig("b")),
             DesktopAction::Post,
             "the shutdown save must write down the cancel made since the last save"
+        );
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n3", sig("c")),
+            DesktopAction::Post,
+            "a post that never appeared must not be saved as shown"
         );
     }
 
@@ -2474,6 +2494,51 @@ mod shown_memory_persistence_tests {
             plugin_b.dedupe_track(DEV, "n1", sig("a")),
             DesktopAction::Suppress,
             "a popup that landed must be remembered without a shutdown"
+        );
+    }
+
+    /// A cancel from the phone must reach the file at once: a daemon that
+    /// dies before the next save must not restore the cancelled entry and
+    /// suppress an identical re-send with nothing on screen.
+    #[tokio::test]
+    async fn test_a_crash_after_a_cancel_keeps_the_cancel() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        plugin_a.dedupe_track(DEV, "n1", sig("a"));
+        plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
+        assert_eq!(plugin_a.dedupe_take(DEV, "n1"), Some(7));
+        // The daemon dies here: no disconnect, no shutdown save.
+        drop(plugin_a);
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "a cancelled notification must not be restored as shown"
+        );
+    }
+
+    /// The same for our own dismiss: the popup is gone, and a daemon that
+    /// dies right after must not restore it as shown.
+    #[tokio::test]
+    async fn test_a_crash_after_a_dismiss_keeps_the_dismiss() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        plugin_a.dedupe_track(DEV, "n1", sig("a"));
+        plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
+        plugin_a.dismiss(DEV, "n1");
+        // The daemon dies here: no disconnect, no shutdown save.
+        drop(plugin_a);
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "a dismissed notification must not be restored as shown"
         );
     }
 
