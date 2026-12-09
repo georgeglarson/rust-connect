@@ -1217,9 +1217,10 @@ mod tls_tests {
     }
 
     /// Dial a receive at `transfer_ip` while the device's link is at
-    /// `link_ip`. A std listener sits on the transfer address: a connect
-    /// completes in the kernel backlog before `receive_file` returns, so a
-    /// non-blocking accept afterwards shows whether the dial happened.
+    /// `link_ip`. A spawned acceptor on the transfer address records a dial
+    /// and drops the connection (so the TLS handshake ends at once); it is
+    /// aborted once `receive_file` returns, and the flag says whether the
+    /// dial happened.
     async fn dial_with_link(
         transfer_ip: &str,
         link_ip: Option<&str>,
