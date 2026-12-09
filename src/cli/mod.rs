@@ -242,7 +242,7 @@ impl Cli {
                         .as_ref()
                         .map(|s| s.data_dir.clone())
                         .unwrap_or_else(default_data_dir),
-                );
+                )?;
                 from_config.or(from_key_file).ok_or_else(|| {
                     CliError::Usage(format!(
                         "no API key: pass --api-key, set RUST_CONNECT_API_KEY, \
@@ -270,14 +270,31 @@ fn default_data_dir() -> PathBuf {
 }
 
 /// Read the persisted API key from `<data_dir>/api_key` (whitespace-trimmed).
-fn read_api_key_file(data_dir: &Path) -> Option<String> {
-    let content = std::fs::read_to_string(data_dir.join("api_key")).ok()?;
+///
+/// A MISSING key file is not an error: the daemon writes it on first
+/// run, so "start the daemon once" is the right advice. A key file that
+/// exists but is empty or unreadable is a different matter — the same
+/// advice would not help, so it is reported as a usage error.
+fn read_api_key_file(data_dir: &Path) -> Result<Option<String>, CliError> {
+    let path = data_dir.join("api_key");
+    let content = match std::fs::read_to_string(&path) {
+        Ok(content) => content,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(CliError::Usage(format!(
+                "cannot read the API key file {}: {e}",
+                path.display()
+            )));
+        }
+    };
     let key = content.trim();
     if key.is_empty() {
-        None
-    } else {
-        Some(key.to_string())
+        return Err(CliError::Usage(format!(
+            "the API key file {} is empty",
+            path.display()
+        )));
     }
+    Ok(Some(key.to_string()))
 }
 
 /// Entry point for client mode: resolve settings, build the HTTP client,
@@ -899,13 +916,57 @@ mod tests {
     #[test]
     fn test_read_api_key_file() {
         let temp = tempfile::TempDir::new().expect("tempdir");
-        assert!(read_api_key_file(temp.path()).is_none());
+        // A missing key file is not an error: the daemon writes it on
+        // first run, so the CLI's advice stands.
+        assert!(read_api_key_file(temp.path())
+            .expect("a missing key file is not an error")
+            .is_none());
 
         std::fs::write(temp.path().join("api_key"), "  some-key\n").expect("write");
-        assert_eq!(read_api_key_file(temp.path()).as_deref(), Some("some-key"));
+        assert_eq!(
+            read_api_key_file(temp.path())
+                .expect("a readable key file is not an error")
+                .as_deref(),
+            Some("some-key")
+        );
+    }
 
+    /// rest-g3: an empty key file is a broken key file, not a missing
+    /// one — the advice to "start the daemon once" would not help.
+    #[test]
+    fn test_read_api_key_file_empty_is_an_error() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
         std::fs::write(temp.path().join("api_key"), "  \n").expect("write");
-        assert!(read_api_key_file(temp.path()).is_none());
+        let err = read_api_key_file(temp.path()).expect_err("an empty key file is an error");
+        assert!(
+            err.to_string().contains("is empty"),
+            "unexpected error: {err}"
+        );
+    }
+
+    /// rest-g3: a key file that exists but cannot be read is a broken
+    /// key file too — and "start the daemon once" would not help
+    /// either.
+    #[cfg(unix)]
+    #[test]
+    fn test_read_api_key_file_unreadable_is_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let path = temp.path().join("api_key");
+        std::fs::write(&path, "some-key").expect("write");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+        if std::fs::read_to_string(&path).is_ok() {
+            // Root ignores the permissions: the read would succeed and
+            // the test would prove nothing.
+            return;
+        }
+
+        let err = read_api_key_file(temp.path()).expect_err("an unreadable key file is an error");
+        assert!(
+            err.to_string().contains("cannot read the API key file"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]
