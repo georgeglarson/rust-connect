@@ -1,5 +1,6 @@
 #![warn(clippy::unwrap_used)]
 #![allow(clippy::expect_used)]
+#![deny(unsafe_code)]
 
 //! Rust Connect - A modern, API-first reimplementation of KDE Connect
 //!

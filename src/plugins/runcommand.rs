@@ -396,6 +396,7 @@ impl RuncommandPlugin {
                     // already be gone if the command exited right at the
                     // deadline, and the kill_on_drop backstop covers the
                     // direct child regardless.
+                    #[allow(unsafe_code)]
                     unsafe {
                         libc::killpg(pid as libc::pid_t, libc::SIGKILL);
                     }

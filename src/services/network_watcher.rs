@@ -178,6 +178,7 @@ fn read_boottime() -> Option<Duration> {
     // SAFETY: `ts` is a valid, correctly-sized out-parameter for
     // clock_gettime; CLOCK_BOOTTIME has been available since Linux
     // 2.6.39, long predating anything this daemon targets.
+    #[allow(unsafe_code)]
     let rc = unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) };
     if rc != 0 {
         // Essentially unreachable on Linux (EFAULT/EINVAL only, both
