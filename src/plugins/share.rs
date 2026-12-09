@@ -33,6 +33,8 @@ use super::{PluginEvent, PluginEventBroadcaster};
 pub struct BatchTotals {
     pub number_of_files: u32,
     pub total_payload_size: u64,
+    /// A present value did not fit its field's type and was read as zero.
+    pub rejected: bool,
 }
 
 /// Read the batch-progress keys off a packet body. Either key may be absent:
@@ -45,11 +47,15 @@ pub fn parse_batch_totals(body: &serde_json::Value) -> Option<BatchTotals> {
     if number_of_files.is_none() && total_payload_size.is_none() {
         return None;
     }
+    // A present value that does not fit its field's type is read as zero,
+    // and the rejection is reported so the caller can say so.
+    let rejected = number_of_files.is_some_and(|n| u32::try_from(n).is_err());
     Some(BatchTotals {
         number_of_files: number_of_files
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(0),
         total_payload_size: total_payload_size.unwrap_or(0),
+        rejected,
     })
 }
 
@@ -253,6 +259,13 @@ impl SharePlugin {
         let Some(totals) = parse_batch_totals(body) else {
             return;
         };
+        if totals.rejected {
+            warn!(
+                device_id = %device_id,
+                event = "share_batch_totals_invalid",
+                "Share batch totals out of range; treating them as 0"
+            );
+        }
         {
             let mut map = self.batch_totals.write().unwrap_or_else(|e| e.into_inner());
             if !map.contains_key(device_id) && map.len() >= MAX_TRANSFER_DEVICES {
@@ -800,6 +813,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::log_capture::{capture_logs_async, has_event};
 
     #[tokio::test]
     async fn test_share_plugin() {
@@ -1347,7 +1361,8 @@ mod tests {
             parse_batch_totals(&body),
             Some(BatchTotals {
                 number_of_files: 3,
-                total_payload_size: 123_456
+                total_payload_size: 123_456,
+                rejected: false
             })
         );
     }
@@ -1358,14 +1373,16 @@ mod tests {
             parse_batch_totals(&serde_json::json!({ "numberOfFiles": 2 })),
             Some(BatchTotals {
                 number_of_files: 2,
-                total_payload_size: 0
+                total_payload_size: 0,
+                rejected: false
             })
         );
         assert_eq!(
             parse_batch_totals(&serde_json::json!({ "totalPayloadSize": 99u64 })),
             Some(BatchTotals {
                 number_of_files: 0,
-                total_payload_size: 99
+                total_payload_size: 99,
+                rejected: false
             })
         );
     }
@@ -1375,6 +1392,51 @@ mod tests {
         assert_eq!(
             parse_batch_totals(&serde_json::json!({ "filename": "a.jpg" })),
             None
+        );
+    }
+
+    /// A `numberOfFiles` the peer sent that does not fit in u32 used to
+    /// become 0 without a word. The parse reports the rejection so the
+    /// caller can say so; the value itself still reads as 0.
+    #[test]
+    fn test_parse_batch_totals_reports_a_value_that_did_not_fit() {
+        let totals =
+            parse_batch_totals(&serde_json::json!({ "numberOfFiles": u32::MAX as u64 + 1 }))
+                .expect("a present total must parse");
+        assert!(totals.rejected, "an out-of-range total must be flagged");
+        assert_eq!(totals.number_of_files, 0, "the default stays 0");
+    }
+
+    /// A total that fits is not flagged.
+    #[test]
+    fn test_parse_batch_totals_does_not_flag_a_value_that_fits() {
+        let totals = parse_batch_totals(&serde_json::json!({ "numberOfFiles": 3u64 }))
+            .expect("a present total must parse");
+        assert!(!totals.rejected, "a fitting total must not be flagged");
+    }
+
+    /// The rejection has to reach the log: the daemon's operator is the
+    /// only one who can tell the phone to stop sending nonsense.
+    #[tokio::test]
+    async fn test_batch_totals_out_of_range_is_reported() {
+        let plugin = SharePlugin::new();
+        let packet = Packet::new(
+            "kdeconnect.share.request.update".to_string(),
+            serde_json::json!({
+                "numberOfFiles": u32::MAX as u64 + 1,
+                "totalPayloadSize": 123456u64,
+            }),
+        );
+        let lines = capture_logs_async(move || async move {
+            plugin
+                .handle_packet("phone-1", packet)
+                .await
+                .expect("handling must not error");
+        })
+        .await;
+        assert!(
+            has_event(&lines, "share_batch_totals_invalid"),
+            "an out-of-range total must be reported: {lines:?}"
         );
     }
 
@@ -1393,7 +1455,8 @@ mod tests {
             plugin.batch_totals("phone-1"),
             Some(BatchTotals {
                 number_of_files: 3,
-                total_payload_size: 123_456
+                total_payload_size: 123_456,
+                rejected: false
             })
         );
         match rx.try_recv().expect("an event must have been broadcast") {
@@ -1423,7 +1486,8 @@ mod tests {
             plugin.batch_totals("phone-1"),
             Some(BatchTotals {
                 number_of_files: 3,
-                total_payload_size: 123_456
+                total_payload_size: 123_456,
+                rejected: false
             })
         );
     }
