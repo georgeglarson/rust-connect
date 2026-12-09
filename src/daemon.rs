@@ -36,7 +36,7 @@ impl Daemon {
         no_api: bool,
         idle_timeout_secs: Option<u64>,
     ) -> Result<Self> {
-        let settings = bootstrap::load_config(
+        let (settings, deferred) = bootstrap::load_config(
             config_path,
             port,
             api_port,
@@ -46,7 +46,7 @@ impl Daemon {
             idle_timeout_secs,
         )?;
 
-        let state = bootstrap::create_state(settings).await?;
+        let state = bootstrap::create_state(settings, deferred).await?;
 
         Ok(Self { state })
     }

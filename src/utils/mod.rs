@@ -1,5 +1,6 @@
 //! Utility modules for Rust Connect
 
+pub mod deferred_logs;
 pub mod errors;
 pub mod logging;
 

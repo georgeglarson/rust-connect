@@ -8,6 +8,7 @@ use tracing::{info, warn};
 
 use crate::app::AppState;
 use crate::config::settings::AppSettings;
+use crate::utils::deferred_logs::DeferredLogs;
 use crate::utils::{init_logging_from_env, Result};
 
 /// Which config file `load_config` should open, if any. Pure resolution —
@@ -67,7 +68,45 @@ fn effective_config_path(
 /// (`~/.config/rust-connect/config.toml`) is loaded when it exists — the
 /// shipped systemd unit passes no `--config`, so without this fallback the
 /// documented "edit config.toml and restart" flow configures nothing.
+///
+/// The warnings raised while loading go nowhere: the logging subscriber is
+/// not installed yet. They are captured and returned alongside the settings
+/// so the caller can replay them once the subscriber exists.
 pub fn load_config(
+    config_path: Option<&str>,
+    port: Option<u16>,
+    api_port: Option<u16>,
+    log_level: Option<&str>,
+    device_name: Option<&str>,
+    no_api: bool,
+    idle_timeout_secs: Option<u64>,
+) -> Result<(AppSettings, DeferredLogs)> {
+    let (outcome, deferred) = DeferredLogs::capture(|| {
+        load_settings(
+            config_path,
+            port,
+            api_port,
+            log_level,
+            device_name,
+            no_api,
+            idle_timeout_secs,
+        )
+    });
+
+    match outcome {
+        Ok(settings) => Ok((settings, deferred)),
+        Err(e) => {
+            // The daemon aborts on a config error, so no subscriber will
+            // ever exist to replay into — print the captured lines instead
+            // of dropping them.
+            deferred.write_to_stderr();
+            Err(e)
+        }
+    }
+}
+
+/// The configuration load itself, run under the deferred-log capture.
+fn load_settings(
     config_path: Option<&str>,
     port: Option<u16>,
     api_port: Option<u16>,
@@ -121,8 +160,12 @@ pub fn load_config(
 }
 
 /// Creates and initializes application state from settings.
-pub async fn create_state(settings: AppSettings) -> Result<Arc<AppState>> {
+pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Result<Arc<AppState>> {
     init_logging_from_env(&settings.log_level, settings.log_max_files);
+
+    // The warnings raised while the configuration was loaded went nowhere —
+    // the subscriber did not exist yet. Replay them now that it does.
+    deferred.replay();
 
     settings.validate()?;
 
@@ -315,7 +358,7 @@ mod tests {
         )
         .expect("write config");
 
-        let settings = load_config(
+        let (settings, _deferred) = load_config(
             Some(explicit.to_str().expect("utf8 path")),
             None,
             None,
@@ -328,5 +371,31 @@ mod tests {
 
         assert_eq!(settings.device_name, "from-default-path");
         assert_eq!(settings.api_port, 19090);
+    }
+
+    /// The warnings raised while the configuration is loaded used to go
+    /// nowhere: the logging subscriber is installed afterwards. They must
+    /// be captured and handed back so the caller can replay them.
+    #[test]
+    fn test_load_config_captures_the_missing_config_warning() {
+        let (_settings, deferred) = load_config(
+            Some("/nonexistent/path.toml"),
+            None,
+            None,
+            None,
+            None,
+            false,
+            None,
+        )
+        .expect("load_config should succeed with defaults");
+
+        assert!(
+            deferred
+                .lines()
+                .iter()
+                .any(|(_, line)| line.contains("Config file not found")),
+            "the missing-config warning must be captured: {:?}",
+            deferred.lines()
+        );
     }
 }
