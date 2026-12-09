@@ -865,8 +865,11 @@ impl MprisPlugin {
                 // playerList with an unbounded number of names and every
                 // unknown name became one reply packet — a 32 MiB packet of
                 // ~11M names turned into ~9.75 GiB of replies. Each unknown
-                // name is asked about once, and at most
-                // MAX_PLAYERS_PER_DEVICE of them per packet.
+                // name is asked about once, and only as many as the device
+                // has room for: a detail reply for a player past
+                // MAX_PLAYERS_PER_DEVICE would be refused by the per-player
+                // cap below anyway.
+                let budget = MAX_PLAYERS_PER_DEVICE.saturating_sub(device_players.len());
                 let mut unknown: HashSet<&str> = HashSet::new();
                 let mut asked = 0usize;
                 let mut skipped = 0usize;
@@ -881,7 +884,7 @@ impl MprisPlugin {
                     if !unknown.insert(player_name.as_str()) {
                         continue;
                     }
-                    if asked >= MAX_PLAYERS_PER_DEVICE {
+                    if asked >= budget {
                         skipped += 1;
                         continue;
                     }
@@ -1633,6 +1636,73 @@ mod tests {
             responses.len(),
             3,
             "a playerList below the cap is asked about in full"
+        );
+    }
+
+    /// H2 review: duplicates must not use up the request budget. 40
+    /// copies of one name followed by a second name asks about both.
+    #[tokio::test]
+    async fn test_player_list_duplicates_do_not_use_up_the_cap() {
+        let plugin = MprisPlugin::new(Arc::new(PluginEventBroadcaster::new(8, "test")));
+        let mut names = vec!["A"; MAX_PLAYERS_PER_DEVICE + 8];
+        names.push("B");
+        let packet = Packet::new(
+            "kdeconnect.mpris".to_string(),
+            serde_json::json!({ "playerList": names }),
+        );
+        let responses = plugin
+            .handle_packet("phone1", packet)
+            .await
+            .expect("handle")
+            .expect("player detail requests");
+        let asked: Vec<&str> = responses
+            .iter()
+            .map(|p| p.body["player"].as_str().expect("player name"))
+            .collect();
+        assert_eq!(asked, vec!["A", "B"]);
+        for p in &responses {
+            assert_eq!(p.body["requestNowPlaying"], true);
+            assert_eq!(p.body["requestVolume"], true);
+        }
+    }
+
+    /// H2 review: a device already holding MAX_PLAYERS_PER_DEVICE players
+    /// has no room for another, so a list naming one more asks nothing:
+    /// the detail reply would be refused at the per-player cap anyway.
+    #[tokio::test]
+    async fn test_player_list_asks_nothing_when_the_device_is_full() {
+        let plugin = MprisPlugin::new(Arc::new(PluginEventBroadcaster::new(8, "test")));
+        let mut names: Vec<String> = (0..MAX_PLAYERS_PER_DEVICE)
+            .map(|i| format!("p{i}"))
+            .collect();
+        for name in &names {
+            plugin
+                .handle_packet(
+                    "phone1",
+                    Packet::new(
+                        "kdeconnect.mpris".to_string(),
+                        serde_json::json!({ "player": name, "isPlaying": false }),
+                    ),
+                )
+                .await
+                .expect("handle");
+        }
+        names.push("one-more".to_string());
+        let responses = plugin
+            .handle_packet(
+                "phone1",
+                Packet::new(
+                    "kdeconnect.mpris".to_string(),
+                    serde_json::json!({ "playerList": names }),
+                ),
+            )
+            .await
+            .expect("handle")
+            .unwrap_or_default();
+        assert!(
+            responses.is_empty(),
+            "a full device must not be asked about another player: {} requests",
+            responses.len()
         );
     }
 
