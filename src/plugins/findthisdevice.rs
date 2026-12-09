@@ -312,9 +312,9 @@ async fn run_pactl(program: &str, args: &[&str]) -> std::result::Result<String, 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(if stderr.is_empty() {
-            format!("pactl exited with status {}", output.status)
+            format!("{program} exited with status {}", output.status)
         } else {
-            format!("pactl exited with status {}: {stderr}", output.status)
+            format!("{program} exited with status {}: {stderr}", output.status)
         });
     }
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
