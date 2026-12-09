@@ -654,22 +654,39 @@ mod tests {
         );
     }
 
+    /// Spawn `sh -c script` with piped stdin and stdout, and wait for the
+    /// script's "closed" line: by then its stdin is closed, so a write to
+    /// it fails at once whatever the pipe's size.
+    #[cfg(target_os = "linux")]
+    fn tool_with_stdin_closed(script: &str) -> (std::process::Child, u32) {
+        use std::io::BufRead;
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", script])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn sh");
+        let stdout = child.stdout.take().expect("stdout");
+        let mut line = String::new();
+        std::io::BufReader::new(stdout)
+            .read_line(&mut line)
+            .expect("read the closed line");
+        assert_eq!(line.trim(), "closed");
+        let pid = child.id();
+        // A process that exists shows here; without procfs the reap check
+        // below would pass for nothing.
+        assert!(std::path::Path::new(&format!("/proc/{pid}")).exists());
+        (child, pid)
+    }
+
     /// A tool that exits without reading its stdin fails the write; the
     /// child is still reaped (no zombie) and the write error is returned.
     #[cfg(target_os = "linux")]
     #[test]
     fn test_a_failed_write_leaves_no_zombie() {
-        let child = std::process::Command::new("sh")
-            .args(["-c", "exit 0"])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .expect("spawn sh");
-        let pid = child.id();
-        // More than a pipe holds, so the write cannot finish unread.
-        let content = "x".repeat(1 << 20);
-        let err = feed_and_wait(child, "sh", &content).expect_err("write fails");
+        let (child, pid) = tool_with_stdin_closed("exec 0<&-; echo closed");
+        let err = feed_and_wait(child, "sh", "content").expect_err("write fails");
         assert!(err.to_string().contains("failed to write to sh"), "{err}");
         assert!(
             !std::path::Path::new(&format!("/proc/{pid}")).exists(),
@@ -682,17 +699,9 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn test_a_failed_write_kills_a_tool_that_keeps_running() {
-        let child = std::process::Command::new("sh")
-            .args(["-c", "exec 0<&-; sleep 60"])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .expect("spawn sh");
-        let pid = child.id();
+        let (child, pid) = tool_with_stdin_closed("exec 0<&-; echo closed; exec sleep 60");
         let started = std::time::Instant::now();
-        let content = "x".repeat(1 << 20);
-        let err = feed_and_wait(child, "sh", &content).expect_err("write fails");
+        let err = feed_and_wait(child, "sh", "content").expect_err("write fails");
         assert!(err.to_string().contains("failed to write to sh"), "{err}");
         assert!(
             started.elapsed() < std::time::Duration::from_secs(30),
