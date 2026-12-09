@@ -70,36 +70,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
-
-    /// A writer that appends to a shared buffer, so a test can read back
-    /// the log lines the scope under test emitted.
-    #[derive(Clone)]
-    struct BufferWriter(std::sync::Arc<std::sync::Mutex<String>>);
-
-    impl std::io::Write for BufferWriter {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            let mut guard = self.0.lock().expect("log buffer lock");
-            guard.push_str(&String::from_utf8_lossy(buf));
-            Ok(buf.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    /// Run `f` with a subscriber that collects the log lines it emits.
-    fn capture_logs(f: impl FnOnce()) -> String {
-        let buffer = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
-        let writer = BufferWriter(buffer.clone());
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(move || writer.clone())
-            .with_ansi(false)
-            .finish();
-        tracing::subscriber::with_default(subscriber, f);
-        let guard = buffer.lock().expect("log buffer lock");
-        guard.clone()
-    }
+    use crate::utils::test_log_capture::LogCapture;
 
     /// Assert via the socket that configure_keepalive actually applies the
     /// options — this is the test that would have caught "the module existed
@@ -166,7 +137,9 @@ mod tests {
             std::os::unix::net::UnixDatagram::unbound().expect("Value expected to be present");
         let sock_ref = SockRef::from(&socket);
 
-        let logs = capture_logs(|| apply_keepalive(&sock_ref));
+        let capture = LogCapture::start();
+        apply_keepalive(&sock_ref);
+        let logs = capture.logs();
 
         assert!(
             logs.contains("keepalive_option_failed"),

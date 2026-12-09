@@ -5,6 +5,8 @@ pub mod errors;
 pub mod logging;
 #[cfg(test)]
 pub mod test_support;
+#[cfg(test)]
+pub(crate) mod test_log_capture;
 
 // Re-export commonly used types
 pub use errors::{Error, Result};

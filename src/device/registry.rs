@@ -5,12 +5,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 
 use tokio::sync::RwLock;
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 use crate::device::types::{Device, DeviceId, DeviceState};
 use crate::utils::errors::{Error, Result};
@@ -61,6 +62,14 @@ pub struct DeviceRegistry {
     /// race, or a reader can open the temp path mid-write. One lock per
     /// registry makes the whole sequence atomic relative to itself.
     save_lock: tokio::sync::Mutex<()>,
+    /// Whether the last save to disk failed.
+    ///
+    /// A save runs per discovery datagram, so a persistent failure (an
+    /// unwritable data dir, a full disk) would otherwise put the same
+    /// warning in the log on every datagram. The flag marks the
+    /// transition instead: the failure is reported once, and the recovery
+    /// is reported once.
+    save_failed: AtomicBool,
 }
 
 impl Default for DeviceRegistry {
@@ -76,6 +85,7 @@ impl DeviceRegistry {
             persist_path: None,
             paired_ids: None,
             save_lock: tokio::sync::Mutex::new(()),
+            save_failed: AtomicBool::new(false),
         }
     }
 
@@ -85,6 +95,7 @@ impl DeviceRegistry {
             persist_path: Some(persist_path),
             paired_ids: None,
             save_lock: tokio::sync::Mutex::new(()),
+            save_failed: AtomicBool::new(false),
         }
     }
 
@@ -175,6 +186,34 @@ impl DeviceRegistry {
         }
     }
 
+    /// Save the device list to disk, reporting the outcome.
+    ///
+    /// A save runs per discovery datagram, so a persistent failure would
+    /// otherwise repeat the same warning on every datagram. Only the
+    /// TRANSITION is reported: the first failure, and the first success
+    /// after a failure.
+    async fn save_logged(&self) {
+        match self.save_to_disk().await {
+            Ok(()) => {
+                if self.save_failed.swap(false, Ordering::SeqCst) {
+                    info!(
+                        event = "device_registry_save_recovered",
+                        "Saving the device list works again"
+                    );
+                }
+            }
+            Err(e) => {
+                if !self.save_failed.swap(true, Ordering::SeqCst) {
+                    warn!(
+                        error = %e,
+                        event = "device_registry_save_failed",
+                        "Could not save the device list; will keep trying"
+                    );
+                }
+            }
+        }
+    }
+
     pub async fn upsert_device(&self, device: Device) -> Result<()> {
         let should_save = {
             let mut devices = self.devices.write().await;
@@ -216,7 +255,7 @@ impl DeviceRegistry {
         };
 
         if should_save {
-            self.save_to_disk().await.ok();
+            self.save_logged().await;
         }
         Ok(())
     }
@@ -234,7 +273,7 @@ impl DeviceRegistry {
         };
 
         if should_save {
-            self.save_to_disk().await.ok();
+            self.save_logged().await;
         }
         Ok(())
     }
@@ -303,7 +342,7 @@ impl DeviceRegistry {
         };
 
         if should_save {
-            self.save_to_disk().await.ok();
+            self.save_logged().await;
         }
         Ok(device)
     }
@@ -425,7 +464,7 @@ impl DeviceRegistry {
         }
 
         if should_save && !pruned.is_empty() {
-            self.save_to_disk().await.ok();
+            self.save_logged().await;
         }
 
         pruned
@@ -437,6 +476,7 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
     use crate::device::types::DeviceType;
+    use crate::utils::test_log_capture::LogCapture;
 
     fn test_device(id: &str) -> Device {
         Device::new(
@@ -914,6 +954,70 @@ mod tests {
         );
         assert!(registry.contains(&"connected-old".to_string()).await);
         Ok(())
+    }
+
+    /// rest-3: a save that fails must be reported, and — because a save runs
+    /// per discovery datagram — reported once per failure streak rather than
+    /// once per datagram. The recovery must be reported too, so a silent
+    /// failure does not look like a healthy daemon.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_save_failure_is_reported_once_and_the_recovery_too() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        if std::fs::metadata(temp.path()).expect("metadata").uid() == 0 {
+            // Root owns the temp dir, so it ignores the directory
+            // permissions: the save would succeed and the test would
+            // prove nothing.
+            return;
+        }
+        let data_dir = temp.path().join("data");
+        std::fs::create_dir_all(&data_dir).expect("data dir");
+        let registry = DeviceRegistry::with_persistence(data_dir.join("devices.json"));
+
+        // An unwritable data dir: every save fails from here on.
+        std::fs::set_permissions(&data_dir, std::fs::Permissions::from_mode(0o500)).expect("chmod");
+
+        let capture = LogCapture::start();
+        registry
+            .upsert_device(test_device("dev-1"))
+            .await
+            .expect("upsert");
+        registry
+            .upsert_device(test_device("dev-2"))
+            .await
+            .expect("upsert");
+        let failure_logs = capture.logs();
+
+        assert!(
+            registry.save_failed.load(Ordering::SeqCst),
+            "the failed save must be recorded"
+        );
+        assert_eq!(
+            failure_logs.matches("device_registry_save_failed").count(),
+            1,
+            "the failure must be reported once, not once per save: {failure_logs}"
+        );
+
+        // The data dir works again: the next save recovers.
+        std::fs::set_permissions(&data_dir, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+
+        let capture = LogCapture::start();
+        registry
+            .upsert_device(test_device("dev-3"))
+            .await
+            .expect("upsert");
+        let recovery_logs = capture.logs();
+
+        assert!(
+            !registry.save_failed.load(Ordering::SeqCst),
+            "a successful save must clear the failure flag"
+        );
+        assert!(
+            recovery_logs.contains("device_registry_save_recovered"),
+            "the recovery must be reported: {recovery_logs}"
+        );
     }
 }
 
