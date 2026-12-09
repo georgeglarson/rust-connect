@@ -253,11 +253,7 @@ impl PairingHandler {
         }
 
         {
-            // Two statements: a guard held across the second acquisition
-            // closes a lock-order cycle with cleanup_expired (#172 H1).
-            let outgoing_len = self.outgoing.read().await.len();
-            let incoming_len = self.incoming.read().await.len();
-            let total = outgoing_len + incoming_len;
+            let total = self.outgoing.read().await.len() + self.incoming.read().await.len();
             if total >= self.max_pending {
                 return Err(Error::PairingRejected(format!(
                     "Too many pending pairing requests (max {})",
@@ -385,10 +381,7 @@ impl PairingHandler {
             }
         }
 
-        // Two statements, as in initiate_pairing (#172 H1).
-        let outgoing_len = self.outgoing.read().await.len();
-        let incoming_len = self.incoming.read().await.len();
-        let total = outgoing_len + incoming_len;
+        let total = self.outgoing.read().await.len() + self.incoming.read().await.len();
         if total >= self.max_pending {
             return Err(Error::PairingRejected(format!(
                 "Too many pending pairing requests (max {})",
@@ -890,10 +883,15 @@ impl PairingHandler {
         // receive_pair_request).
         let mut expired_ids: Vec<DeviceId> = Vec::new();
 
-        // Removals are counted inside the closures: re-reading `outgoing`
-        // while the `incoming` write guard is held deadlocked against
-        // callers holding `outgoing` while waiting for `incoming`, and
-        // underflowed when an insert landed in between (#172 H1).
+        // Lock order in this handler: `outgoing` before `incoming`, never
+        // the reverse. initiate_pairing and receive_pair_request hold an
+        // `outgoing` read guard while they read `incoming`; this sweep
+        // used to re-read `outgoing` under the `incoming` write guard to
+        // count removals, and with tokio's write-preferring RwLock a third
+        // task queued on `outgoing.write()` closed the cycle and parked
+        // every pairing call for good. Removals are counted inside the
+        // closures instead (which also removes the subtraction that
+        // underflowed when an insert landed between the two reads; #172).
         let mut removed = 0usize;
 
         let mut outgoing = self.outgoing.write().await;
@@ -921,9 +919,6 @@ impl PairingHandler {
             }
         });
 
-        // `incoming` stays held through the cert removal below, as before:
-        // a fresh request for a reaped id must not stage its cert in
-        // between and then lose it to this sweep.
         if removed > 0 {
             let mut certs = self.pending_certs.write().await;
             for id in &expired_ids {

@@ -2349,11 +2349,12 @@ async fn test_concurrent_pair_requests_and_initiations_do_not_deadlock() {
     }
 
     let all = futures::future::join_all(tasks);
-    let finished = tokio::time::timeout(std::time::Duration::from_secs(60), all).await;
-    assert!(
-        finished.is_ok(),
-        "pairing calls wedged: concurrent pair requests and initiations deadlocked"
-    );
+    let joined = tokio::time::timeout(std::time::Duration::from_secs(60), all)
+        .await
+        .expect("pairing calls wedged: concurrent pair requests and initiations deadlocked");
+    for result in joined {
+        result.expect("a pairing task panicked");
+    }
 }
 
 /// protocol-g2 (#172 audit): `cleanup_expired` computed its removal count
@@ -2363,8 +2364,12 @@ async fn test_concurrent_pair_requests_and_initiations_do_not_deadlock() {
 /// calls are enough.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn test_overlapping_initiations_never_report_a_bogus_cleanup_count() {
-    let (handler, _temp) = setup();
-    let handler = Arc::new(handler);
+    // A timeout far longer than the run, so a slow machine never sees a
+    // request genuinely expire and the sweep's correct answer stays 0.
+    let temp_dir = tempfile::TempDir::new().expect("temp dir");
+    let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+    cert_manager.init().expect("cert manager init");
+    let handler = Arc::new(PairingHandler::new(cert_manager).with_timeout(Duration::seconds(3600)));
     const TASKS: usize = 4;
     const ITERATIONS: usize = 3000;
 
@@ -2383,7 +2388,11 @@ async fn test_overlapping_initiations_never_report_a_bogus_cleanup_count() {
         }));
     }
 
-    for task in tasks {
-        task.await.expect("an initiate/cleanup task panicked");
+    let all = futures::future::join_all(tasks);
+    let joined = tokio::time::timeout(std::time::Duration::from_secs(60), all)
+        .await
+        .expect("initiate/cleanup tasks wedged");
+    for result in joined {
+        result.expect("an initiate/cleanup task panicked");
     }
 }
