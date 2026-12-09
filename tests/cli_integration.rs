@@ -223,6 +223,41 @@ fn test_devices_json_merged_output() {
     assert_eq!(parsed["devices"], serde_json::json!([]));
 }
 
+/// rest-7: a daemon reply without a "devices" list is a malformed reply,
+/// not an empty device list. Reading it as "no devices" made a broken
+/// daemon indistinguishable from a daemon with nothing paired.
+#[test]
+fn test_devices_reply_without_a_devices_list_is_an_error() {
+    let server = MockServer::start(|_, _| (200, envelope(serde_json::json!({}))));
+
+    let mut out = Vec::new();
+    let err = execute(&server.client(), &Command::Devices, false, &mut out)
+        .expect_err("a daemon reply without a devices list must be an error");
+    assert!(
+        err.to_string().contains("no \"devices\" list"),
+        "unexpected error: {err}"
+    );
+}
+
+/// rest-7: the same for the "total" the reply must carry.
+#[test]
+fn test_devices_reply_without_a_total_is_an_error() {
+    let server = MockServer::start(|_, _| {
+        (
+            200,
+            envelope(serde_json::json!({ "devices": [] })),
+        )
+    });
+
+    let mut out = Vec::new();
+    let err = execute(&server.client(), &Command::Devices, false, &mut out)
+        .expect_err("a daemon reply without a total must be an error");
+    assert!(
+        err.to_string().contains("no \"total\""),
+        "unexpected error: {err}"
+    );
+}
+
 #[test]
 fn test_pair_shows_sas_and_polls_until_paired() {
     let server = MockServer::start(|request_line, _| {

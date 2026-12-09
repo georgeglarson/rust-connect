@@ -33,6 +33,14 @@ const PAIR_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// files larger than this are rejected client-side before reading.
 const MAX_SHARE_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
+/// A daemon reply that does not carry the device list is a MALFORMED
+/// reply, not an empty device list — the two must not look the same to
+/// the user.
+const NO_DEVICES_LIST: &str = "daemon reply has no \"devices\" list";
+/// A daemon reply that does not carry the device count is malformed for
+/// the same reason.
+const NO_TOTAL: &str = "daemon reply has no \"total\"";
+
 #[derive(Parser, Debug)]
 #[command(
     name = "rust-connect",
@@ -328,8 +336,11 @@ fn fetch_all_devices(client: &ApiClient) -> Result<serde_json::Value, CliError> 
             .get("devices")
             .and_then(|d| d.as_array())
             .cloned()
-            .unwrap_or_default();
-        let total = data.get("total").and_then(|t| t.as_u64()).unwrap_or(0) as usize;
+            .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
+        let total = data
+            .get("total")
+            .and_then(|t| t.as_u64())
+            .ok_or_else(|| CliError::Api(NO_TOTAL.to_string()))? as usize;
         let batch_len = batch.len();
         all.extend(batch);
         if all.len() >= total || batch_len < PAGE_SIZE {
@@ -353,7 +364,7 @@ fn resolve_device_id(client: &ApiClient, id_or_prefix: &str) -> Result<String, C
                 .filter_map(|d| d.get("id").and_then(|v| v.as_str()))
                 .collect()
         })
-        .unwrap_or_default();
+        .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
     match_device_id(&ids, id_or_prefix)
 }
 
@@ -424,7 +435,7 @@ fn cmd_devices(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(
         .get("devices")
         .and_then(|d| d.as_array())
         .cloned()
-        .unwrap_or_default();
+        .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
 
     let mut rows = Vec::with_capacity(devices.len());
     for device in &devices {
