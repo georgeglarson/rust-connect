@@ -1622,12 +1622,14 @@ mod tests {
             .expect("Value expected to be present")
             .expect("dial must succeed");
 
-        // A port nothing listens on: bound to learn a free port, then
-        // dropped so the connect is refused.
-        let dead_port = {
-            let probe = std::net::TcpListener::bind("127.0.0.1:0").expect("bind probe");
-            probe.local_addr().expect("probe addr").port()
-        };
+        // A port bound but never listened on: a connect to it is refused,
+        // and no other process can take the port while the socket is held.
+        // (Binding a listener and dropping it freed the port for anyone.)
+        let dead_socket = tokio::net::TcpSocket::new_v4().expect("socket");
+        dead_socket
+            .bind("127.0.0.1:0".parse().expect("addr"))
+            .expect("bind the dead port");
+        let dead_port = dead_socket.local_addr().expect("dead port").port();
 
         let download_dir = temp.path().join("downloads");
         std::fs::create_dir_all(&download_dir).expect("Value expected to be present");
@@ -1657,20 +1659,35 @@ mod tests {
             .expect("the announcement must arrive on the link");
         assert_eq!(received.packet_type, "kdeconnect.share.request");
 
-        plugin
-            .handle_packet(&device_id, received)
-            .await
-            .expect("handling the announcement must not error");
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            plugin
+                .handle_packet(&device_id, received)
+                .await
+                .expect("handling the announcement must not error");
 
-        // The spawned receive fails on the refused connect and cleans up:
-        // the download dir stays empty and nothing is recorded as received.
-        for _ in 0..40 {
-            let entries = std::fs::read_dir(&download_dir)
-                .expect("Value expected to be present")
-                .count();
-            assert_eq!(entries, 0, "no partial payload file may survive");
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
+            // The spawned receive holds its transfer permit until it has
+            // finished, cleanup included: once every permit is free again,
+            // the receive is over. (The receive creates its file before it
+            // connects, so sampling the directory while it ran could see
+            // that file and fail.)
+            let all_permits = plugin
+                .global_transfer_permits
+                .acquire_many(MAX_TRANSFERS_GLOBAL as u32)
+                .await
+                .expect("the permits are never closed");
+            drop(all_permits);
+        })
+        .await;
+        // The receive did run and fail: otherwise the permits were free
+        // all along and the checks below would prove nothing.
+        assert!(
+            crate::utils::log_capture::has_event(&lines, "file_receive_failed"),
+            "the receive must have run and failed: {lines:?}"
+        );
+        let entries = std::fs::read_dir(&download_dir)
+            .expect("Value expected to be present")
+            .count();
+        assert_eq!(entries, 0, "no partial payload file may survive");
         assert!(
             plugin.received_files().await.is_empty(),
             "a failed transfer must not be recorded as received"

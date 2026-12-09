@@ -13,7 +13,6 @@
 //! Skips cleanly (passes) when Xvfb or xclip is not on PATH.
 
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -31,20 +30,31 @@ impl Drop for XvfbGuard {
     }
 }
 
-/// Bounded poll for Xvfb's X11 socket to appear, mirroring
-/// tests/mpris_bus_recovery.rs's wait_for_socket.
-async fn wait_for_x_socket(display_num: u32) {
-    let path = PathBuf::from(format!("/tmp/.X11-unix/X{display_num}"));
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    loop {
-        if path.exists() {
-            return;
-        }
-        if std::time::Instant::now() >= deadline {
-            panic!("Xvfb socket {} never appeared", path.display());
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+/// Start Xvfb on a display it picks itself: `-displayfd 1` has it choose
+/// a free display (one whose socket and lock it can create) and write the
+/// number to stdout once it accepts connections. Reading that line is the
+/// readiness wait, so no display number is guessed and no socket path is
+/// polled. (A guessed number collided with stale sockets and locks left by
+/// earlier runs; this test deletes neither.)
+fn start_xvfb() -> (XvfbGuard, String) {
+    use std::io::BufRead;
+    let mut child = Command::new("Xvfb")
+        .args(["-displayfd", "1", "-screen", "0", "1024x768x24"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn Xvfb");
+    let stdout = child.stdout.take().expect("Xvfb stdout piped");
+    let guard = XvfbGuard(Some(child));
+    let mut line = String::new();
+    std::io::BufReader::new(stdout)
+        .read_line(&mut line)
+        .expect("read Xvfb's display number");
+    let display_num: u32 = line
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("Xvfb exited without a display (wrote {line:?})"));
+    (guard, format!(":{display_num}"))
 }
 
 /// Independent read, NOT going through the backend under test — this is
@@ -97,21 +107,7 @@ async fn x11_backend_roundtrips_with_independent_xclip() {
         return;
     }
 
-    // A display number derived from the pid keeps concurrent test runs
-    // from colliding on the same Xvfb socket.
-    let display_num = 100 + (std::process::id() % 800);
-    let display = format!(":{display_num}");
-
-    let xvfb = XvfbGuard(Some(
-        Command::new("Xvfb")
-            .arg(&display)
-            .args(["-screen", "0", "1024x768x24"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn Xvfb"),
-    ));
-    wait_for_x_socket(display_num).await;
+    let (xvfb, display) = start_xvfb();
 
     // SAFETY: process-wide env mutation, done once, before any X11
     // connection exists anywhere in this process. This file is
