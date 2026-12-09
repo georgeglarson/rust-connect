@@ -2424,9 +2424,11 @@ mod shown_memory_persistence_tests {
 
     /// A graceful restart while the device is still connected: the daemon
     /// saves the memory at shutdown, with no disconnect, and the next
-    /// start suppresses the re-send. Each popup is already saved when it
-    /// lands, so what only the shutdown save writes down is a change made
-    /// since: here, a cancel.
+    /// start suppresses the re-send. Every change (a popup, a cancel, a
+    /// dismiss, a disconnect) already saves as it happens, so the
+    /// shutdown save is a final flush; this test pins what a restart
+    /// restores: the shown entry, not the cancelled one, not the one
+    /// whose post never appeared.
     #[tokio::test]
     async fn test_a_graceful_restart_while_connected_keeps_the_memory() {
         let temp = tempfile::TempDir::new().expect("temp dir");
@@ -2443,8 +2445,7 @@ mod shown_memory_persistence_tests {
             DesktopAction::Post
         );
         plugin_a.dedupe_record_shown(DEV, "n2", 8, sig("b"));
-        // The phone cancels n2 after the last save: only the shutdown
-        // save writes that down.
+        // The phone cancels n2: the cancel is saved at once.
         assert_eq!(plugin_a.dedupe_take(DEV, "n2"), Some(8));
         // n3's post never appeared: there is nothing to remember.
         assert_eq!(
@@ -2463,7 +2464,7 @@ mod shown_memory_persistence_tests {
         assert_eq!(
             plugin_b.dedupe_track(DEV, "n2", sig("b")),
             DesktopAction::Post,
-            "the shutdown save must write down the cancel made since the last save"
+            "a cancelled notification must not be restored as shown"
         );
         assert_eq!(
             plugin_b.dedupe_track(DEV, "n3", sig("c")),
