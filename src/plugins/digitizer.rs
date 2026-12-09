@@ -294,14 +294,8 @@ impl Plugin for DigitizerPlugin {
                 if action == "start" {
                     let width = peer_i32(body, "width")?.unwrap_or(0);
                     let height = peer_i32(body, "height")?.unwrap_or(0);
-                    let resolution_x = body
-                        .get("resolutionX")
-                        .and_then(|v| v.as_i64())
-                        .unwrap_or(0) as i32;
-                    let resolution_y = body
-                        .get("resolutionY")
-                        .and_then(|v| v.as_i64())
-                        .unwrap_or(0) as i32;
+                    let resolution_x = peer_i32(body, "resolutionX")?.unwrap_or(0);
+                    let resolution_y = peer_i32(body, "resolutionY")?.unwrap_or(0);
 
                     if width > 0 && height > 0 {
                         if let Err(e) =
@@ -467,7 +461,12 @@ mod tests {
     /// start instead of saying why.
     #[tokio::test]
     async fn test_session_dimension_outside_i32_is_refused() {
-        for (key, field) in [("width", "width"), ("height", "height")] {
+        for (key, field) in [
+            ("width", "width"),
+            ("height", "height"),
+            ("resolutionX", "resolutionX"),
+            ("resolutionY", "resolutionY"),
+        ] {
             let plugin = DigitizerPlugin::new();
             let packet = Packet::new(
                 "kdeconnect.digitizer.session".to_string(),
