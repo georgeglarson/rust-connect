@@ -184,40 +184,44 @@ impl Plugin for SmsPlugin {
         );
 
         if let Ok(mut threads) = self.threads.write() {
-            for msg in messages {
-                trace!(
-                    thread_id = msg.thread_id.unwrap_or(0),
-                    event = "sms_received",
-                    "Received individual SMS message"
-                );
-                let key = (device_id.to_string(), msg.thread_id.unwrap_or(0));
-                if !threads.contains_key(&key) {
-                    // New thread: evict this device's oldest thread (by its
-                    // newest message date) once the per-device cap is hit.
-                    let device_threads = threads.iter().filter(|(k, _)| k.0 == device_id).count();
-                    if device_threads >= MAX_SMS_THREADS_PER_DEVICE {
-                        if let Some(oldest) = threads
-                            .iter()
-                            .filter(|(k, _)| k.0 == device_id)
-                            .min_by_key(|(_, msgs)| {
-                                msgs.iter().filter_map(|m| m.date).max().unwrap_or(0)
-                            })
-                            .map(|(k, _)| k.clone())
-                        {
-                            threads.remove(&oldest);
-                        }
-                    }
-                }
-                let thread = threads.entry(key).or_default();
-                thread.push(msg);
-                if thread.len() > MAX_SMS_MESSAGES_PER_THREAD {
-                    let excess = thread.len() - MAX_SMS_MESSAGES_PER_THREAD;
-                    thread.drain(..excess);
-                }
-            }
+            store_messages(&mut threads, device_id, messages);
         }
 
         Ok(None)
+    }
+}
+
+/// Store a batch of received messages: one thread per (device, thread id),
+/// capped per device and per thread.
+fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<SmsMessage>) {
+    for msg in messages {
+        trace!(
+            thread_id = msg.thread_id.unwrap_or(0),
+            event = "sms_received",
+            "Received individual SMS message"
+        );
+        let key = (device_id.to_string(), msg.thread_id.unwrap_or(0));
+        if !threads.contains_key(&key) {
+            // New thread: evict this device's oldest thread (by its
+            // newest message date) once the per-device cap is hit.
+            let device_threads = threads.iter().filter(|(k, _)| k.0 == device_id).count();
+            if device_threads >= MAX_SMS_THREADS_PER_DEVICE {
+                if let Some(oldest) = threads
+                    .iter()
+                    .filter(|(k, _)| k.0 == device_id)
+                    .min_by_key(|(_, msgs)| msgs.iter().filter_map(|m| m.date).max().unwrap_or(0))
+                    .map(|(k, _)| k.clone())
+                {
+                    threads.remove(&oldest);
+                }
+            }
+        }
+        let thread = threads.entry(key).or_default();
+        thread.push(msg);
+        if thread.len() > MAX_SMS_MESSAGES_PER_THREAD {
+            let excess = thread.len() - MAX_SMS_MESSAGES_PER_THREAD;
+            thread.drain(..excess);
+        }
     }
 }
 
