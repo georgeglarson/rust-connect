@@ -883,12 +883,23 @@ impl PairingHandler {
         // receive_pair_request).
         let mut expired_ids: Vec<DeviceId> = Vec::new();
 
+        // Lock order in this handler: `outgoing` before `incoming`, never
+        // the reverse. initiate_pairing and receive_pair_request hold an
+        // `outgoing` read guard while they read `incoming`; this sweep
+        // used to re-read `outgoing` under the `incoming` write guard to
+        // count removals, and with tokio's write-preferring RwLock a third
+        // task queued on `outgoing.write()` closed the cycle and parked
+        // every pairing call for good. Removals are counted inside the
+        // closures instead (which also removes the subtraction that
+        // underflowed when an insert landed between the two reads; #172).
+        let mut removed = 0usize;
+
         let mut outgoing = self.outgoing.write().await;
-        let before_out = outgoing.len();
         outgoing.retain(|id, req| {
             if req.is_expired() {
                 debug!(device_id = %id, event = "outgoing_pairing_expired_cleaned", "Cleaned up expired outgoing pairing request");
                 expired_ids.push(id.clone());
+                removed += 1;
                 false
             } else {
                 true
@@ -897,19 +908,17 @@ impl PairingHandler {
         drop(outgoing);
 
         let mut incoming = self.incoming.write().await;
-        let before_in = incoming.len();
         incoming.retain(|id, req| {
             if req.is_expired() {
                 debug!(device_id = %id, event = "incoming_pairing_expired_cleaned", "Cleaned up expired incoming pairing request");
                 expired_ids.push(id.clone());
+                removed += 1;
                 false
             } else {
                 true
             }
         });
 
-        let removed =
-            (before_out - self.outgoing.read().await.len()) + (before_in - incoming.len());
         if removed > 0 {
             let mut certs = self.pending_certs.write().await;
             for id in &expired_ids {
