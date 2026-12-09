@@ -652,24 +652,36 @@ pub const MAX_PLAYERS_PER_DEVICE: usize = 32;
 /// title would otherwise hold that much per player.
 pub const MAX_PLAYER_FIELD_BYTES: usize = 1024;
 
-/// Cut `value` to at most MAX_PLAYER_FIELD_BYTES, on a character boundary.
-/// True when it was cut.
-fn cap_field(value: &mut String) -> bool {
+/// The first MAX_PLAYER_FIELD_BYTES of `value`, cut on a character
+/// boundary. Borrowed, so a long list can be compared without copying it.
+fn capped_str(value: &str) -> &str {
     if value.len() <= MAX_PLAYER_FIELD_BYTES {
-        return false;
+        return value;
     }
     let mut end = MAX_PLAYER_FIELD_BYTES;
     while !value.is_char_boundary(end) {
         end -= 1;
     }
-    value.truncate(end);
+    &value[..end]
+}
+
+/// Cut `value` to capped_str's length and give back the memory past it
+/// (truncate alone keeps the allocation). True when it was cut.
+fn cap_field(value: &mut String) -> bool {
+    let len = capped_str(value).len();
+    if len == value.len() {
+        return false;
+    }
+    value.truncate(len);
+    value.shrink_to_fit();
     true
 }
 
 /// Cut every string field of a phone's player report to
 /// MAX_PLAYER_FIELD_BYTES. Returns the wire names of the fields that were
-/// cut. The playerList's length is capped separately, once it has been
-/// used to prune and ask (see handle_remote_update).
+/// cut. The playerList is left whole here: its names are asked about as
+/// the phone sent them, and only the copy kept is capped (see
+/// handle_remote_update).
 fn cap_player_fields(info: &mut MprisInfo) -> Vec<&'static str> {
     let mut capped = Vec::new();
     let fields: [(&'static str, &mut Option<String>); 6] = [
@@ -685,16 +697,29 @@ fn cap_player_fields(info: &mut MprisInfo) -> Vec<&'static str> {
             capped.push(name);
         }
     }
-    if let Some(list) = info.player_list.as_mut() {
-        let mut any = false;
-        for name in list.iter_mut() {
-            any |= cap_field(name);
-        }
-        if any {
-            capped.push("playerList");
-        }
-    }
     capped
+}
+
+/// The playerList as it is kept: at most MAX_PLAYERS_PER_DEVICE names,
+/// each capped. Pushes what was cut onto `capped`.
+fn kept_player_list(list: &[String], capped: &mut Vec<&'static str>) -> Vec<String> {
+    if list.len() > MAX_PLAYERS_PER_DEVICE {
+        capped.push("playerList length");
+    }
+    let mut cut = false;
+    let kept = list
+        .iter()
+        .take(MAX_PLAYERS_PER_DEVICE)
+        .map(|name| {
+            let mut name = name.clone();
+            cut |= cap_field(&mut name);
+            name
+        })
+        .collect();
+    if cut {
+        capped.push("playerList");
+    }
+    kept
 }
 
 pub struct MprisPlugin {
@@ -887,12 +912,13 @@ impl MprisPlugin {
             .write()
             .unwrap_or_else(|e| e.into_inner());
         let players = warned.entry(device_id.to_string()).or_default();
-        if players.contains(player) {
+        // Once the set is full, a player it cannot remember is not warned
+        // about at all: warning without remembering would warn on every
+        // packet.
+        if players.contains(player) || players.len() >= MAX_PLAYERS_PER_DEVICE {
             return;
         }
-        if players.len() < MAX_PLAYERS_PER_DEVICE {
-            players.insert(player.to_string());
-        }
+        players.insert(player.to_string());
         warn!(
             device_id = %device_id,
             player = ?player,
@@ -929,10 +955,11 @@ impl MprisPlugin {
             if let Some(list) = &info.player_list {
                 let device_players = players.entry(device_id.to_string()).or_default();
 
-                // Remove players not in the new list
+                // Remove players not in the new list. Stored names are
+                // capped, so each listed name is compared as it is kept.
                 device_players.retain(|p| {
                     if let Some(name) = &p.player {
-                        list.contains(name)
+                        list.iter().any(|listed| capped_str(listed) == name)
                     } else {
                         false
                     }
@@ -952,9 +979,13 @@ impl MprisPlugin {
                 let mut asked = 0usize;
                 let mut skipped = 0usize;
                 for player_name in list {
+                    // A player is known by its name as kept (capped); the
+                    // request asks with the name the phone sent, so the
+                    // phone can match it.
+                    let kept_name = capped_str(player_name);
                     if device_players
                         .iter()
-                        .any(|p| p.player.as_deref() == Some(player_name.as_str()))
+                        .any(|p| p.player.as_deref() == Some(kept_name))
                     {
                         continue;
                     }
@@ -963,13 +994,13 @@ impl MprisPlugin {
                     // millions-entry table under the players lock. Names
                     // counted here may repeat.
                     if asked >= budget {
-                        if !unknown.contains(player_name.as_str()) {
+                        if !unknown.contains(kept_name) {
                             skipped += 1;
                         }
                         continue;
                     }
                     // A name repeated in this packet is one player.
-                    if !unknown.insert(player_name.as_str()) {
+                    if !unknown.insert(kept_name) {
                         continue;
                     }
                     asked += 1;
@@ -996,11 +1027,8 @@ impl MprisPlugin {
             // The list has been used to prune and ask; what is kept of it
             // (on the stored player, and in the event) is capped like the
             // players themselves.
-            if let Some(list) = info.player_list.as_mut() {
-                if list.len() > MAX_PLAYERS_PER_DEVICE {
-                    list.truncate(MAX_PLAYERS_PER_DEVICE);
-                    capped.push("playerList length");
-                }
+            if let Some(list) = info.player_list.take() {
+                info.player_list = Some(kept_player_list(&list, &mut capped));
             }
 
             // Handle individual player update
@@ -1723,13 +1751,105 @@ mod tests {
             MAX_PLAYERS_PER_DEVICE,
             "the stored list is capped"
         );
-        assert!(list.iter().all(|n| n.len() <= MAX_PLAYER_FIELD_BYTES));
+        for (kept, sent) in list.iter().zip(&names) {
+            assert!(
+                kept.len() <= MAX_PLAYER_FIELD_BYTES
+                    && kept.len() > MAX_PLAYER_FIELD_BYTES - 2
+                    && sent.starts_with(kept.as_str()),
+                "each kept name is a cut prefix of the name sent"
+            );
+        }
         let warnings = lines
             .iter()
             .filter(|l| l.contains("mpris_player_fields_capped"))
             .collect::<Vec<_>>();
         assert_eq!(warnings.len(), 1, "one warning per player: {lines:?}");
         assert!(warnings[0].contains("phone1"), "{warnings:?}");
+    }
+
+    /// Cutting gives back the memory past the cut: truncate alone keeps
+    /// the whole allocation, and the stored player and every queued event
+    /// would hold it.
+    #[test]
+    fn test_cap_field_releases_the_memory_past_the_cut() {
+        let mut value = "x".repeat(MAX_PLAYER_FIELD_BYTES * 64);
+        assert!(cap_field(&mut value));
+        assert_eq!(value.len(), MAX_PLAYER_FIELD_BYTES);
+        assert!(
+            value.capacity() <= MAX_PLAYER_FIELD_BYTES,
+            "{}",
+            value.capacity()
+        );
+    }
+
+    /// A listed name longer than the cap is asked about as the phone sent
+    /// it; once its player is stored (capped), the same list neither
+    /// prunes it nor asks again.
+    #[tokio::test]
+    async fn test_long_listed_name_is_asked_in_full_and_then_known() {
+        let plugin = MprisPlugin::new(Arc::new(PluginEventBroadcaster::new(8, "test")));
+        let long = "p".repeat(MAX_PLAYER_FIELD_BYTES + 100);
+        let list = Packet::new(
+            "kdeconnect.mpris".to_string(),
+            serde_json::json!({ "playerList": [long.clone()] }),
+        );
+        let asked = plugin
+            .handle_packet("phone1", list.clone())
+            .await
+            .expect("handle")
+            .expect("a request for the unknown player");
+        assert_eq!(asked.len(), 1);
+        assert_eq!(
+            asked[0].body["player"],
+            serde_json::json!(long),
+            "asked in full"
+        );
+
+        let reply = Packet::new(
+            "kdeconnect.mpris".to_string(),
+            serde_json::json!({ "player": long.clone(), "title": "t", "isPlaying": true }),
+        );
+        plugin.handle_packet("phone1", reply).await.expect("handle");
+        assert_eq!(plugin.get_players("phone1").len(), 1);
+
+        let again = plugin.handle_packet("phone1", list).await.expect("handle");
+        assert!(again.is_none(), "known by its kept name: not asked again");
+        assert_eq!(
+            plugin.get_players("phone1").len(),
+            1,
+            "and not pruned by the list it is in"
+        );
+    }
+
+    /// Past MAX_PLAYERS_PER_DEVICE warned players, no more warnings: one
+    /// that cannot be remembered would otherwise warn on every packet.
+    #[tokio::test]
+    async fn test_capped_field_warnings_are_bounded_per_device() {
+        let plugin = MprisPlugin::new(Arc::new(PluginEventBroadcaster::new(8, "test")));
+        let long = "t".repeat(MAX_PLAYER_FIELD_BYTES + 1);
+        let mut lines = Vec::new();
+        for _ in 0..2 {
+            for i in 0..(MAX_PLAYERS_PER_DEVICE + 8) {
+                let packet = Packet::new(
+                    "kdeconnect.mpris".to_string(),
+                    serde_json::json!({ "player": format!("p{i}"), "title": long.clone() }),
+                );
+                lines.extend(
+                    crate::utils::log_capture::capture_logs_async(|| async {
+                        plugin
+                            .handle_packet("phone1", packet)
+                            .await
+                            .expect("handle");
+                    })
+                    .await,
+                );
+            }
+        }
+        let warnings = lines
+            .iter()
+            .filter(|l| l.contains("mpris_player_fields_capped"))
+            .count();
+        assert_eq!(warnings, MAX_PLAYERS_PER_DEVICE);
     }
 
     /// H2 (OpenProject #172): a `playerList` carrying an unbounded number
