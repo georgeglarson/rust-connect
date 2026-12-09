@@ -54,7 +54,7 @@ async fn test_init_send_waits_for_a_link_instead_of_firing_blind() {
     mark_paired(&state, &device_id).await;
 
     let started = Instant::now();
-    state.send_plugin_init_packets(&device_id).await;
+    rust_connect::services::plugin_init::send_plugin_init_packets(&state, &device_id).await;
     let elapsed = started.elapsed();
 
     assert!(
@@ -86,7 +86,7 @@ async fn test_init_send_stays_bounded_across_repeated_calls() {
 
     let started = Instant::now();
     for _ in 0..3 {
-        state.send_plugin_init_packets(&device_id).await;
+        rust_connect::services::plugin_init::send_plugin_init_packets(&state, &device_id).await;
     }
     assert!(
         started.elapsed() < Duration::from_secs(60),
