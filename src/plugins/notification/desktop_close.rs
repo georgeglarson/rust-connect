@@ -1003,12 +1003,14 @@ mod tests {
         assert_eq!(plugin.desktop_closed_target(7, 2), None);
     }
 
-    /// A notification re-posted while the server is unconfirmed supersedes
-    /// the popup its saved id named: once the server is confirmed, that
-    /// old id is not handed back to the entry (an update would replace,
-    /// and a cancel close, the old popup and leave the new one on screen).
+    /// A notification re-sent with changed content before the server is
+    /// confirmed is posted beside its old popup, and the new popup's id is
+    /// not kept (the server is unconfirmed). Once the same server is
+    /// confirmed, the old popup's saved id comes back: of the two popups,
+    /// it is the one whose id the confirmed server handed out, so closing
+    /// it reaches the phone and a cancel from the phone closes it.
     #[tokio::test]
-    async fn test_a_repost_before_the_server_is_confirmed_drops_the_saved_id() {
+    async fn test_a_repost_before_the_server_is_confirmed_keeps_the_saved_id() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shown.json");
         let before = plugin_at(&path);
@@ -1024,13 +1026,13 @@ mod tests {
         );
         after.dedupe_record_shown(DEV, NOTIF_ID, 9, changed);
         after.verify_popup_server(Some(SERVER));
-        assert_eq!(after.desktop_closed_target(7, 2), None);
-        assert_eq!(after.dedupe_take(DEV, NOTIF_ID), Some(0));
+        assert_eq!(after.desktop_closed_target(9, 2), None);
+        assert_eq!(after.desktop_closed_target(7, 2), key());
     }
 
-    /// The same while no watch runs: a re-post supersedes the parked id.
+    /// The same while no watch runs: the parked id comes back.
     #[tokio::test]
-    async fn test_a_repost_while_no_watch_runs_drops_the_parked_id() {
+    async fn test_a_repost_while_no_watch_runs_keeps_the_parked_id() {
         let plugin = make_plugin();
         plugin.verify_popup_server(Some(SERVER));
         shown(&plugin, DEV, 7).await;
@@ -1042,6 +1044,6 @@ mod tests {
         );
         plugin.dedupe_record_shown(DEV, NOTIF_ID, 9, changed);
         plugin.verify_popup_server(Some(SERVER));
-        assert_eq!(plugin.desktop_closed_target(7, 2), None);
+        assert_eq!(plugin.dedupe_take(DEV, NOTIF_ID), Some(7));
     }
 }

@@ -190,12 +190,6 @@ impl ShownMemory {
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
         // An id from a server the watch has not confirmed (after a
         // restart, or while no watch runs) is not kept either.
-        // A popup recorded for an entry supersedes any id parked for it:
-        // that id names the popup this one replaced on screen.
-        self.pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&key);
         let confirmed = self
             .server
             .lock()
@@ -499,9 +493,11 @@ impl ShownMemory {
         let mut server = self.server.lock().unwrap_or_else(|e| e.into_inner());
         if current.is_some() && server.key.as_deref() == current {
             for (key, popup_id) in pending.drain() {
-                // Only an entry still on screen with no id takes its id
-                // back: one posted again since has a newer id, and one
-                // cancelled since is gone.
+                // Only an entry still held with no id takes its id back
+                // (one cancelled since is gone). An entry re-posted while
+                // the server was unconfirmed also has no id: of its two
+                // popups, the parked one is the one whose id this server
+                // handed out, so it is the one the entry follows.
                 if let Some(entry) = live.get_mut(&key) {
                     if entry.replaces_id == 0 && entry.restored {
                         entry.replaces_id = popup_id;
