@@ -978,15 +978,18 @@ impl Plugin for SftpPlugin {
                 .collect()
         };
         let port = read(device_id, body, "port", |v| {
-            v.as_u64().and_then(|v| u16::try_from(v).ok())
+            v.as_u64()
+                .and_then(|v| u16::try_from(v).ok())
+                .filter(|port| *port != 0)
         })?
         .unwrap_or(1740);
         let user = read(device_id, body, "user", Value::as_str)?
             .unwrap_or("kdeconnect")
             .to_string();
-        let password = read(device_id, body, "password", Value::as_str)?
-            .unwrap_or("")
-            .to_string();
+        let password =
+            crate::plugins::peer_value::secret(device_id, body, "password", Value::as_str)?
+                .unwrap_or("")
+                .to_string();
         let path = read(device_id, body, "path", Value::as_str)?
             .unwrap_or("/")
             .to_string();

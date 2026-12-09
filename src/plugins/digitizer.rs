@@ -204,7 +204,9 @@ pub(super) fn build_digitizer_events(
         ));
     } else {
         let touching = read(device_id, body, "touching", Value::as_bool)?;
-        let tool = read(device_id, body, "tool", Value::as_str)?;
+        let tool = read(device_id, body, "tool", |v| {
+            v.as_str().filter(|t| *t == TOOL_PEN || *t == TOOL_RUBBER)
+        })?;
         // Pressure is 0.0-1.0; outside it the packet is refused, not clamped.
         let pressure = read(device_id, body, "pressure", |v| {
             v.as_f64().filter(|p| (0.0..=1.0).contains(p))
@@ -296,8 +298,9 @@ impl Plugin for DigitizerPlugin {
         let body = &packet.body;
 
         if packet.packet_type == "kdeconnect.digitizer.session" {
-            let action =
-                super::peer_value::action(device_id, body, "action", serde_json::Value::as_str)?;
+            let action = super::peer_value::action(device_id, body, "action", |v| {
+                v.as_str().filter(|a| *a == "start" || *a == "end")
+            })?;
             if let Some(action) = action {
                 if action == "start" {
                     let width = peer_i32(device_id, body, "width")?.unwrap_or(0);
@@ -394,13 +397,13 @@ mod tests {
 
     /// Regression: lowercase "pen" is what this plugin used to compare
     /// against, and it has never appeared on the wire. It must activate
-    /// nothing, so a future "let's accept both" edit has to argue for itself.
+    /// nothing, so a future "let's accept both" edit has to argue for
+    /// itself. A tool outside "Pen"/"Rubber" is unusable: the packet is
+    /// refused and emits nothing (plugins::peer_value).
     #[tokio::test]
     async fn test_lowercase_pen_activates_nothing() {
         let body = serde_json::json!({ "touching": true, "tool": "pen" });
-        let events = build_digitizer_events("d", &body, 1000, 1000).expect("digitizer events");
-        assert_eq!(key_value(&events, KeyCode::BTN_TOOL_PEN.0), Some(0));
-        assert_eq!(key_value(&events, KeyCode::BTN_TOOL_RUBBER.0), Some(0));
+        assert!(build_digitizer_events("d", &body, 1000, 1000).is_err());
     }
 
     /// `active: false` ends the stroke: every button released, axes zeroed.

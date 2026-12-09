@@ -1458,12 +1458,15 @@ mod tests {
         for (requested, refused) in [
             (10_000_000_i64, true),
             (-5, true),
-            (65_536, false),
+            // The sink's own ceiling, not DEFAULT_MAX_VOLUME (65_536):
+            // 40_000 is over it and refused, 30_000 is its maximum.
+            (40_000, true),
+            (30_000, false),
             (0, false),
         ] {
             let backend = MockBackend::new().with_sinks(vec![LocalSinkState {
                 name: "s1".to_string(),
-                max_volume: Some(65_536),
+                max_volume: Some(30_000),
                 volume: Some(0),
                 muted: Some(false),
                 enabled: Some(true),
@@ -1473,13 +1476,20 @@ mod tests {
             let plugin = SystemVolumePlugin::new();
             plugin.set_backend(backend).await;
             plugin.disable_watcher_for_test();
+            // The phone asks for the sinks first; that is what fills the
+            // per-sink ceilings the check reads.
+            plugin
+                .handle_packet("phone1", request_packet(json!({ "requestSinks": true })))
+                .await
+                .expect("requestSinks");
+            let before = backend_arc.calls().len();
             let result = plugin
                 .handle_packet(
                     "phone1",
                     request_packet(json!({ "name": "s1", "volume": requested, "muted": true })),
                 )
                 .await;
-            let calls = backend_arc.calls();
+            let calls = backend_arc.calls()[before..].to_vec();
             if refused {
                 assert!(result.is_err(), "volume {requested} must be refused");
                 assert!(

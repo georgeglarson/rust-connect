@@ -79,6 +79,37 @@ pub(crate) fn action<'a, T>(
     }
 }
 
+/// Like [`action`], for a secret: a refusal names the value's type only
+/// (a password sent as a number must not be written to the log).
+pub(crate) fn secret<'a, T>(
+    device_id: &str,
+    body: &'a Value,
+    key: &str,
+    read: impl FnOnce(&'a Value) -> Option<T>,
+) -> Result<Option<T>> {
+    if !body.is_object() {
+        return Err(refuse(device_id, "body", &kind(body)));
+    }
+    match body.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => match read(value) {
+            Some(read) => Ok(Some(read)),
+            None => Err(refuse(device_id, key, type_name(value))),
+        },
+    }
+}
+
+fn type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a string",
+        Value::Array(_) => "a list",
+        Value::Object(_) => "an object",
+    }
+}
+
 /// Read a display-only value. Absent, null or unusable: `None`, with a
 /// warning naming the device and key when it was unusable.
 pub(crate) fn display<'a, T>(
@@ -111,6 +142,11 @@ pub(crate) fn action_body<T: serde::de::DeserializeOwned>(
     device_id: &str,
     body: &Value,
 ) -> Result<T> {
+    // Serde reads a JSON list into a struct by position; a body must be
+    // an object with named fields.
+    if !body.is_object() {
+        return Err(refuse(device_id, "body", &kind(body)));
+    }
     serde_path_to_error::deserialize(body)
         .map_err(|e| refuse(device_id, &e.path().to_string(), &serde_reason(e.inner())))
 }
@@ -124,6 +160,9 @@ pub(crate) fn display_body<T: serde::de::DeserializeOwned>(
     device_id: &str,
     body: &Value,
 ) -> Result<T> {
+    if !body.is_object() {
+        return Err(refuse(device_id, "body", &kind(body)));
+    }
     let mut current = body.clone();
     // Warned only once the body is read: a packet refused for a required
     // field reports the refusal, not defaults it never applied.

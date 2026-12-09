@@ -34,7 +34,9 @@ async fn assert_refused(plugin: &dyn Plugin, packet_type: &str, body: Value) {
     let (refused, lines) = drive(plugin, packet_type, body.clone()).await;
     assert!(refused, "{packet_type} {body} must be refused: {lines:?}");
     assert!(
-        has_event(&lines, "peer_value_refused") && lines.join("\n").contains(DEVICE),
+        lines
+            .iter()
+            .any(|l| l.contains("peer_value_refused") && l.contains(DEVICE)),
         "{packet_type} {body}: the refusal names the device: {lines:?}"
     );
 }
@@ -46,8 +48,14 @@ async fn assert_defaulted(plugin: &dyn Plugin, packet_type: &str, body: Value) {
         "{packet_type} {body} must not be refused: {lines:?}"
     );
     assert!(
-        has_event(&lines, "peer_value_defaulted") && lines.join("\n").contains(DEVICE),
+        lines
+            .iter()
+            .any(|l| l.contains("peer_value_defaulted") && l.contains(DEVICE)),
         "{packet_type} {body}: the default is reported with the device: {lines:?}"
+    );
+    assert!(
+        !has_event(&lines, "peer_value_refused"),
+        "{packet_type} {body}: defaulted, not refused: {lines:?}"
     );
 }
 
@@ -372,4 +380,63 @@ async fn share_refuses_transfer_info_that_does_not_parse() {
     assert!(has_event(&lines, "peer_value_refused"), "{lines:?}");
     assert!(!lines.join("\n").contains("secret-ish"), "{lines:?}");
     assert!(plugin.batch_totals(DEVICE).is_none(), "nothing recorded");
+}
+
+#[tokio::test]
+async fn typed_bodies_must_be_objects() {
+    let plugin = super::presenter::PresenterPlugin::new_without_input();
+    assert_refused(&plugin, "kdeconnect.presenter", json!([5.0, 5.0, false])).await;
+}
+
+#[tokio::test]
+async fn sftp_refuses_port_zero_and_never_logs_a_password() {
+    let plugin = super::sftp::SftpPlugin::new();
+    assert_refused(
+        &plugin,
+        "kdeconnect.sftp",
+        json!({"ip": "127.0.0.1", "port": 0, "user": "u", "password": "p", "path": "/"}),
+    )
+    .await;
+    let (refused, lines) = drive(
+        &plugin,
+        "kdeconnect.sftp",
+        json!({"ip": "127.0.0.1", "port": 1739, "user": "u", "password": 482913, "path": "/"}),
+    )
+    .await;
+    assert!(refused, "{lines:?}");
+    assert!(!lines.join("\n").contains("482913"), "{lines:?}");
+}
+
+#[tokio::test]
+async fn mousepad_refuses_a_move_too_large_for_the_device() {
+    let plugin = super::mousepad::MousepadPlugin::new_without_input();
+    assert_refused(&plugin, "kdeconnect.mousepad.request", json!({"dx": 1e12})).await;
+}
+
+#[tokio::test]
+async fn digitizer_refuses_an_unknown_session_action() {
+    let plugin = super::digitizer::DigitizerPlugin::new();
+    assert_refused(
+        &plugin,
+        "kdeconnect.digitizer.session",
+        json!({"action": "pause"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn mpris_refuses_an_unknown_loop_status() {
+    let plugin = super::mpris::MprisPlugin::new(events());
+    assert_refused(
+        &plugin,
+        "kdeconnect.mpris.request",
+        json!({"player": "p", "setLoopStatus": "Forever"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn sms_refuses_a_body_that_holds_no_messages() {
+    let plugin = super::sms::SmsPlugin::new();
+    assert_refused(&plugin, "kdeconnect.sms.messages", json!("x")).await;
 }

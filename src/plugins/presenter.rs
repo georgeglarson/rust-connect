@@ -219,7 +219,9 @@ impl Plugin for PresenterPlugin {
         for (key, delta) in [("dx", req.dx), ("dy", req.dy)] {
             if let Some(delta) = delta {
                 let scaled = delta * POINTER_SCALE;
-                if !(scaled.is_finite() && scaled.abs() <= f64::from(i32::MAX)) {
+                // One pixel of headroom: the carried remainder (under one
+                // pixel) is added before the cast.
+                if !(scaled.is_finite() && scaled.abs() <= f64::from(i32::MAX) - 1.0) {
                     return Err(super::peer_value::refuse(
                         device_id,
                         key,

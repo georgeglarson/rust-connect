@@ -157,6 +157,15 @@ impl Plugin for SmsPlugin {
         // and a message that cannot be read at all costs only itself.
         let raw: Vec<serde_json::Value> = match &packet.body {
             serde_json::Value::Array(messages) => messages.clone(),
+            // A body that is neither the list nor an object holding it has
+            // nothing to read: refused, as main refused it.
+            body if !body.is_object() => {
+                return Err(super::peer_value::refuse(
+                    device_id,
+                    "body",
+                    &super::peer_value::kind(body),
+                ))
+            }
             body => {
                 super::peer_value::display(device_id, body, "messages", |v| v.as_array().cloned())
                     .unwrap_or_default()

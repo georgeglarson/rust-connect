@@ -920,6 +920,19 @@ impl Plugin for MousepadPlugin {
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         // Input: an unusable field refuses the packet (plugins::peer_value).
         let req: MousepadRequest = super::peer_value::action_body(device_id, &packet.body)?;
+        // A relative move that does not fit an i32 would saturate in the
+        // cast: unusable, refused.
+        for (key, delta) in [("dx", req.dx), ("dy", req.dy)] {
+            if let Some(delta) = delta {
+                if !(delta.is_finite() && delta.abs() <= f64::from(i32::MAX)) {
+                    return Err(super::peer_value::refuse(
+                        device_id,
+                        key,
+                        &delta.to_string(),
+                    ));
+                }
+            }
+        }
         // 0 is "no special key" (upstream's guard is 0 < code < 33); any
         // other code with no key behind it is unusable, not a fall-through
         // to `key`.

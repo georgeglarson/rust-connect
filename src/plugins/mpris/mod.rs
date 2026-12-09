@@ -1111,7 +1111,10 @@ impl MprisPlugin {
         let action = read(device_id, body, "action", |v| {
             v.as_str().filter(|a| ALLOWED_ACTIONS.contains(a))
         })?;
-        let loop_status = read(device_id, body, "setLoopStatus", Value::as_str)?;
+        let loop_status = read(device_id, body, "setLoopStatus", |v| {
+            v.as_str()
+                .filter(|s| matches!(*s, "None" | "Track" | "Playlist"))
+        })?;
         let shuffle = read(device_id, body, "setShuffle", Value::as_bool)?;
         let volume = read(device_id, body, "setVolume", |v| {
             v.as_i64().filter(|v| (0..=100).contains(v))
