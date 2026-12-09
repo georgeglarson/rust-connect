@@ -476,7 +476,7 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
     use crate::device::types::DeviceType;
-    use crate::utils::test_log_capture::LogCapture;
+    use crate::utils::log_capture::capture_logs_async;
 
     fn test_device(id: &str) -> Device {
         Device::new(
@@ -979,16 +979,18 @@ mod tests {
         // An unwritable data dir: every save fails from here on.
         std::fs::set_permissions(&data_dir, std::fs::Permissions::from_mode(0o500)).expect("chmod");
 
-        let capture = LogCapture::start();
-        registry
-            .upsert_device(test_device("dev-1"))
-            .await
-            .expect("upsert");
-        registry
-            .upsert_device(test_device("dev-2"))
-            .await
-            .expect("upsert");
-        let failure_logs = capture.logs();
+        let failure_logs = capture_logs_async(|| async {
+            registry
+                .upsert_device(test_device("dev-1"))
+                .await
+                .expect("upsert");
+            registry
+                .upsert_device(test_device("dev-2"))
+                .await
+                .expect("upsert");
+        })
+        .await
+        .join("\n");
 
         assert!(
             registry.save_failed.load(Ordering::SeqCst),
@@ -1003,12 +1005,14 @@ mod tests {
         // The data dir works again: the next save recovers.
         std::fs::set_permissions(&data_dir, std::fs::Permissions::from_mode(0o700)).expect("chmod");
 
-        let capture = LogCapture::start();
-        registry
-            .upsert_device(test_device("dev-3"))
-            .await
-            .expect("upsert");
-        let recovery_logs = capture.logs();
+        let recovery_logs = capture_logs_async(|| async {
+            registry
+                .upsert_device(test_device("dev-3"))
+                .await
+                .expect("upsert");
+        })
+        .await
+        .join("\n");
 
         assert!(
             !registry.save_failed.load(Ordering::SeqCst),

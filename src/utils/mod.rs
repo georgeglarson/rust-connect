@@ -5,8 +5,6 @@ pub mod errors;
 pub mod logging;
 #[cfg(test)]
 pub mod test_support;
-#[cfg(test)]
-pub(crate) mod test_log_capture;
 
 /// Render a panic's payload as a message.
 pub mod panic;

@@ -70,7 +70,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use crate::utils::test_log_capture::LogCapture;
+    use crate::utils::log_capture::capture_logs;
 
     /// Assert via the socket that configure_keepalive actually applies the
     /// options — this is the test that would have caught "the module existed
@@ -137,9 +137,7 @@ mod tests {
             std::os::unix::net::UnixDatagram::unbound().expect("Value expected to be present");
         let sock_ref = SockRef::from(&socket);
 
-        let capture = LogCapture::start();
-        apply_keepalive(&sock_ref);
-        let logs = capture.logs();
+        let logs = capture_logs(|| apply_keepalive(&sock_ref)).join("\n");
 
         assert!(
             logs.contains("keepalive_option_failed"),
