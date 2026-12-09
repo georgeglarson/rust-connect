@@ -1279,6 +1279,7 @@ fn spawn_signal_handler(
                                 &msg.body(),
                                 &activated_tx,
                                 &barrier_origin,
+                                &session_handle,
                             ) {
                                 // Step 2: drain the EI gate. The slot
                                 // is None while the M4 wiring is
@@ -1460,10 +1461,34 @@ fn spawn_signal_handler(
     });
 }
 
+/// One u32 out of an `Activated` signal's options map.
+///
+/// The portal's contract is a u32; a missing or mistyped value is
+/// answered as 0.
+fn activated_u32(
+    opts: &HashMap<String, OwnedValue>,
+    key: &str,
+    event: &'static str,
+    handle: &OwnedObjectPath,
+) -> u32 {
+    match opts.get(key).and_then(|v| u32::try_from(v.clone()).ok()) {
+        Some(id) => id,
+        None => {
+            warn!(
+                session = %handle,
+                event = event,
+                "InputCapture Activated carried no usable {key}; using 0"
+            );
+            0
+        }
+    }
+}
+
 fn handle_activated(
     body: &zbus::message::Body,
     activated_tx: &mpsc::UnboundedSender<ActivatedEvent>,
     barrier_origin: &Arc<Mutex<(i32, i32)>>,
+    handle: &OwnedObjectPath,
 ) -> Option<u32> {
     let (_, opts): (OwnedObjectPath, HashMap<String, OwnedValue>) = match body.deserialize() {
         Ok(v) => v,
@@ -1473,14 +1498,13 @@ fn handle_activated(
             return None;
         }
     };
-    let activation_id = opts
-        .get("activation_id")
-        .and_then(|v| u32::try_from(v.clone()).ok())
-        .unwrap_or(0);
-    let barrier_id = opts
-        .get("barrier_id")
-        .and_then(|v| u32::try_from(v.clone()).ok())
-        .unwrap_or(0);
+    let activation_id = activated_u32(
+        &opts,
+        "activation_id",
+        "portal_activation_id_invalid",
+        handle,
+    );
+    let barrier_id = activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", handle);
     let cursor_position = opts.get("cursor_position").cloned();
     let (cursor_x, cursor_y) = match cursor_position.and_then(|v| <(f64, f64)>::try_from(v).ok()) {
         Some((x, y)) => (x, y),
@@ -1647,6 +1671,99 @@ where
         )
         .await?;
     msg.body().deserialize::<R>()
+}
+
+#[cfg(test)]
+mod activated_id_tests {
+    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::expect_used)]
+    use super::*;
+    use crate::utils::log_capture::{capture_logs, has_event};
+
+    fn handle() -> OwnedObjectPath {
+        OwnedObjectPath::try_from("/org/freedesktop/portal/desktop").expect("session handle")
+    }
+
+    /// A missing or mistyped `activation_id` is answered as 0 — the
+    /// signal still has to carry an id — but it used to be
+    /// indistinguishable from a portal that sent one.
+    #[test]
+    fn test_missing_activation_id_is_reported() {
+        let opts = HashMap::new();
+        let lines = capture_logs(|| {
+            let id = activated_u32(
+                &opts,
+                "activation_id",
+                "portal_activation_id_invalid",
+                &handle(),
+            );
+            assert_eq!(id, 0, "a missing activation id still answers as 0");
+        });
+        assert!(
+            has_event(&lines, "portal_activation_id_invalid"),
+            "a missing activation id must be reported: {lines:?}"
+        );
+        assert!(
+            lines.iter().any(|line| line
+                .contains("InputCapture Activated carried no usable activation_id; using 0")),
+            "the report must carry the message: {lines:?}"
+        );
+    }
+
+    /// A mistyped one is the same shape of problem.
+    #[test]
+    fn test_mistyped_activation_id_is_reported() {
+        let opts = HashMap::from([(
+            "activation_id".to_string(),
+            OwnedValue::from(zbus::zvariant::Str::from("not a number")),
+        )]);
+        let lines = capture_logs(|| {
+            let id = activated_u32(
+                &opts,
+                "activation_id",
+                "portal_activation_id_invalid",
+                &handle(),
+            );
+            assert_eq!(id, 0, "a mistyped activation id still answers as 0");
+        });
+        assert!(
+            has_event(&lines, "portal_activation_id_invalid"),
+            "a mistyped activation id must be reported: {lines:?}"
+        );
+    }
+
+    /// The barrier id gets its own event name.
+    #[test]
+    fn test_missing_barrier_id_is_reported() {
+        let opts = HashMap::new();
+        let lines = capture_logs(|| {
+            let id = activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", &handle());
+            assert_eq!(id, 0, "a missing barrier id still answers as 0");
+        });
+        assert!(
+            has_event(&lines, "portal_barrier_id_invalid"),
+            "a missing barrier id must be reported: {lines:?}"
+        );
+    }
+
+    /// A value the portal sent the way it promises is not reported.
+    #[test]
+    fn test_a_usable_activation_id_is_not_reported() {
+        let opts = HashMap::from([("activation_id".to_string(), OwnedValue::from(7u32))]);
+        let lines = capture_logs(|| {
+            let id = activated_u32(
+                &opts,
+                "activation_id",
+                "portal_activation_id_invalid",
+                &handle(),
+            );
+            assert_eq!(id, 7, "a usable activation id is kept");
+        });
+        assert!(
+            !has_event(&lines, "portal_activation_id_invalid"),
+            "a usable activation id must not be reported: {lines:?}"
+        );
+    }
 }
 
 #[cfg(test)]
