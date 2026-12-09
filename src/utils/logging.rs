@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use tracing::warn;
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::rolling::Rotation;
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
@@ -46,6 +47,33 @@ fn stdout_is_tty() -> bool {
     std::io::stdout().is_terminal()
 }
 
+/// Build the log filter from the `RUST_LOG` value, falling back to the
+/// configured level.
+///
+/// Returns the filter to use and the text of a rejection, if the value
+/// could not be parsed. An unset or empty `RUST_LOG` is not a mistake —
+/// the configured level is simply used, silently.
+fn env_filter_or_default(raw: Option<&str>, default_level: &str) -> (EnvFilter, Option<String>) {
+    let Some(value) = raw else {
+        return (EnvFilter::new(default_level), None);
+    };
+    match EnvFilter::try_new(value) {
+        Ok(filter) => (filter, None),
+        Err(e) => (EnvFilter::new(default_level), Some(e.to_string())),
+    }
+}
+
+/// Report a `RUST_LOG` the daemon could not parse. Called once the
+/// subscriber is installed, so the warning is actually seen.
+fn report_rejected_rust_log(value: &str, error: &str) {
+    warn!(
+        rust_log = %value,
+        error = %error,
+        event = "rust_log_rejected",
+        "RUST_LOG was rejected; using the configured log level"
+    );
+}
+
 impl LogFormat {
     pub fn parse_log_level(s: &str) -> Self {
         match s.to_lowercase().as_str() {
@@ -56,8 +84,8 @@ impl LogFormat {
 }
 
 pub fn init_logging(format: LogFormat, default_level: &str, max_log_files: usize) {
-    let env_filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_level));
+    let raw_log = std::env::var("RUST_LOG").ok();
+    let (env_filter, rejection) = env_filter_or_default(raw_log.as_deref(), default_level);
 
     let is_systemd = std::env::var("INVOCATION_ID").is_ok();
 
@@ -117,7 +145,16 @@ pub fn init_logging(format: LogFormat, default_level: &str, max_log_files: usize
                 }
             }
         }
+
+        // The subscriber is installed by now, so the rejection is
+        // actually seen by whoever set RUST_LOG.
+        if let Some(error) = rejection {
+            report_rejected_rust_log(raw_log.as_deref().unwrap_or_default(), &error);
+        }
     } else {
+        // `init_logging_with_file` installs the subscriber and reports
+        // the rejection itself — reporting it here as well would print
+        // the same line twice.
         init_logging_with_file(format, default_level, None, max_log_files);
         // Always also write to stdout when not under systemd
         let _ = tracing_subscriber::registry()
@@ -140,8 +177,8 @@ pub fn init_logging_with_file(
     log_dir: Option<PathBuf>,
     max_log_files: usize,
 ) {
-    let env_filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_level));
+    let raw_log = std::env::var("RUST_LOG").ok();
+    let (env_filter, rejection) = env_filter_or_default(raw_log.as_deref(), default_level);
 
     let log_dir = log_dir.unwrap_or_else(|| {
         dirs::data_dir()
@@ -240,6 +277,12 @@ pub fn init_logging_with_file(
             }
         }
     }
+
+    // The subscriber is installed by now, so the rejection is actually
+    // seen by whoever set RUST_LOG.
+    if let Some(error) = rejection {
+        report_rejected_rust_log(raw_log.as_deref().unwrap_or_default(), &error);
+    }
 }
 
 fn leak_guard(_guard: WorkerGuard) {
@@ -315,6 +358,36 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+
+    /// rest-g2: a RUST_LOG the daemon cannot parse must be reported, not
+    /// silently replaced by the configured level — the user asked for
+    /// something and got something else without being told.
+    #[test]
+    fn test_env_filter_reports_a_malformed_rust_log() {
+        let (_filter, rejection) = env_filter_or_default(Some("rust_connect=debgu"), "info");
+        assert!(rejection.is_some(), "a malformed RUST_LOG must be reported");
+    }
+
+    /// A RUST_LOG that parses is used as it is, with nothing to report.
+    #[test]
+    fn test_env_filter_accepts_a_valid_rust_log() {
+        let (_filter, rejection) = env_filter_or_default(Some("debug"), "info");
+        assert!(
+            rejection.is_none(),
+            "a valid RUST_LOG has nothing to report"
+        );
+    }
+
+    /// No RUST_LOG at all is not a mistake: the configured level is used,
+    /// silently.
+    #[test]
+    fn test_env_filter_without_rust_log_is_silent() {
+        let (_filter, rejection) = env_filter_or_default(None, "info");
+        assert!(
+            rejection.is_none(),
+            "an unset RUST_LOG has nothing to report"
+        );
+    }
 
     #[test]
     fn test_log_format_from_str() {
