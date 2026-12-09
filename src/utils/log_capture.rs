@@ -68,7 +68,7 @@ fn lines(buffer: &Arc<Mutex<Vec<u8>>>) -> Vec<String> {
 ///
 /// The lines are the `tracing_subscriber` "full" format with the timestamp,
 /// target and thread ids stripped, so an assertion reads like the log a
-/// human sees: `WARN contacts: Contact timestamp did not parse; …`.
+/// human sees: `WARN Contact timestamps did not parse; …`.
 pub fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
     let buffer = Arc::new(Mutex::new(Vec::new()));
     let subscriber = recorder(buffer.clone());
@@ -78,9 +78,12 @@ pub fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
 
 /// The async twin of `capture_logs`.
 ///
-/// The subscriber is still thread-scoped, so it only sees the events the
-/// future emits while it is polled on this thread — which is what a
-/// current-thread runtime does.
+/// The subscriber is installed on this thread for as long as the future
+/// runs. It records every event raised on this thread in that time,
+/// including events from other tasks the same runtime thread polls, and
+/// misses events raised on other threads. A current-thread runtime
+/// (`#[tokio::test]`) keeps the code under test on this thread; an
+/// absence assertion (`!has_event`) is only as good as that.
 pub async fn capture_logs_async<F, Fut>(f: F) -> Vec<String>
 where
     F: FnOnce() -> Fut,
@@ -100,7 +103,7 @@ where
 pub fn has_event(lines: &[String], event: &str) -> bool {
     lines
         .iter()
-        .any(|line| line.contains(&format!("event=\"{event}\"")))
+        .any(|line| line.contains(&format!(" event=\"{event}\"")))
 }
 
 #[cfg(test)]

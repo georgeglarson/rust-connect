@@ -32,8 +32,9 @@ pub fn configure_keepalive(stream: &TcpStream) {
 /// Apply the keepalive options to `sock_ref`.
 ///
 /// Split out of `configure_keepalive` so the failure path is reachable:
-/// a TCP socket accepts every option, an AF_UNIX socket rejects all of
-/// them, and a rejected option must be reported rather than dropped.
+/// a TCP socket accepts every option, an AF_UNIX socket rejects the
+/// TCP-level ones, and a rejected option must be reported rather than
+/// dropped.
 fn apply_keepalive(sock_ref: &SockRef) {
     if let Err(e) = sock_ref.set_keepalive(true) {
         report_option_failure("SO_KEEPALIVE", &e);
@@ -46,7 +47,7 @@ fn apply_keepalive(sock_ref: &SockRef) {
                 .with_interval(KEEPALIVE_INTERVAL)
                 .with_retries(KEEPALIVE_RETRIES),
         ) {
-            report_option_failure("TCP_KEEPIDLE", &e);
+            report_option_failure("TCP_KEEPIDLE/TCP_KEEPINTVL/TCP_KEEPCNT", &e);
         }
         if let Err(e) = sock_ref.set_tcp_user_timeout(Some(TCP_USER_TIMEOUT)) {
             report_option_failure("TCP_USER_TIMEOUT", &e);
@@ -144,7 +145,7 @@ mod tests {
             "a rejected keepalive option must be reported, got: {logs}"
         );
         assert!(
-            logs.contains("option="),
+            logs.contains("option=\"TCP_USER_TIMEOUT\""),
             "the failing option must be named, got: {logs}"
         );
     }
