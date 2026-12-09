@@ -84,6 +84,21 @@ impl CommandExecutor {
         key: &str,
         command: &str,
     ) -> ExecutedCommand {
+        let result = self.run(device_id, key, command).await;
+        // Keep every outcome, a command that never started included: the
+        // history holds the most recent `MAX_EXECUTED_RECORDS` executions,
+        // the oldest dropped first.
+        if let Ok(mut executed) = self.executed.write() {
+            if executed.len() >= MAX_EXECUTED_RECORDS {
+                executed.remove(0);
+            }
+            executed.push(result.clone());
+        }
+        result
+    }
+
+    /// Run one command and report how it went.
+    async fn run(&self, device_id: &str, key: &str, command: &str) -> ExecutedCommand {
         let device_id = device_id.to_string();
         let key = key.to_string();
         let command = command.to_string();
@@ -213,14 +228,6 @@ impl CommandExecutor {
             }
         };
 
-        // Keep the outcome: the history holds the most recent
-        // `MAX_EXECUTED_RECORDS` executions, the oldest dropped first.
-        if let Ok(mut executed) = self.executed.write() {
-            if executed.len() >= MAX_EXECUTED_RECORDS {
-                executed.remove(0);
-            }
-            executed.push(result.clone());
-        }
         result
     }
 }
@@ -257,4 +264,23 @@ async fn read_capped<R: tokio::io::AsyncRead + Unpin>(pipe: Option<R>) -> Vec<u8
         }
     }
     buf
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A command that never starts is still kept in the history, like
+    /// every other outcome.
+    #[tokio::test]
+    async fn test_a_command_that_fails_to_start_is_kept_in_the_history() {
+        let executor = CommandExecutor::new(Duration::from_secs(5));
+        // A NUL byte in an argument makes the spawn itself fail.
+        let result = executor.execute("dev", "k", "echo a\0b").await;
+        assert!(!result.success);
+        let history = executor.executed_commands();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].key, "k");
+        assert!(!history[0].success);
+    }
 }
