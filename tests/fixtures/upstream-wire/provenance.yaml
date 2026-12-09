@@ -242,7 +242,7 @@ fixtures:
     source_lines: "188-195"
     extraction_date: "2026-08-06"
     note: "Upstream sends canAddCommand=true; rust plugin intentionally sends false (one-way allowlist). Recorded as INTENTIONAL-DIVERGENCE in runcommand ledger row."
-    used_by: "src/plugins/runcommand.rs::test_advertisement_wire_shape_empty_allowlist"
+    used_by: "src/plugins/runcommand/mod.rs::test_advertisement_wire_shape_empty_allowlist"
 
   - file: runcommand/command_list_populated.json
     kind: upstream-derived
@@ -251,7 +251,7 @@ fixtures:
     source_file: plugins/runcommand/runcommandplugin.cpp
     source_lines: "188-195"
     extraction_date: "2026-08-06"
-    used_by: "src/plugins/runcommand.rs::test_advertisement_wire_shape_populated"
+    used_by: "src/plugins/runcommand/mod.rs::test_advertisement_wire_shape_populated"
 
   - file: runcommand/request_command_list.json
     kind: upstream-derived
@@ -260,7 +260,7 @@ fixtures:
     source_file: src/main/java/org/kde/kdeconnect/plugins/runcommand/RunCommandPlugin.java
     source_lines: "258-262"
     extraction_date: "2026-08-06"
-    used_by: "src/plugins/runcommand.rs::test_request_command_list_exact_phone_shape"
+    used_by: "src/plugins/runcommand/mod.rs::test_request_command_list_exact_phone_shape"
 
   - file: runcommand/request_key.json
     kind: upstream-derived
@@ -269,7 +269,7 @@ fixtures:
     source_file: src/main/java/org/kde/kdeconnect/plugins/runcommand/RunCommandPlugin.java
     source_lines: "251-256"
     extraction_date: "2026-08-06"
-    used_by: "src/plugins/runcommand.rs::test_blocked_by_default_exact_phone_shape"
+    used_by: "src/plugins/runcommand/mod.rs::test_blocked_by_default_exact_phone_shape"
 
   - file: findmyphone/ring_request.json
     kind: upstream-derived

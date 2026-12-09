@@ -4,14 +4,14 @@
 //! notifications via notify-rust, and broadcast notification events.
 
 mod desktop_close;
+mod icons;
 mod shown_memory;
 mod shown_store;
 
 pub(crate) use shown_store::shown_memory_path_from_env;
 
-use std::collections::HashMap;
 use std::collections::VecDeque;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::sync::RwLock;
@@ -25,6 +25,8 @@ use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
 use super::tool::Tool;
+
+use icons::IconCache;
 
 pub use desktop_close::dismiss_request_packet;
 use shown_memory::DesktopAction;
@@ -118,9 +120,8 @@ pub struct NotificationPlugin {
     /// re-syncs in 5 minutes, 2026-08-03) and the disconnect-surviving
     /// shadow. See `shown_memory`.
     shown: Arc<ShownMemory>,
-    icon_root: PathBuf,
-    icon_lru: Arc<RwLock<HashMap<String, VecDeque<String>>>>,
-    max_icons_per_device: usize,
+    /// The cached notification icons of every device (see `icons`).
+    icons: IconCache,
     cert_manager: Option<Arc<crate::protocol::crypto::CertificateManager>>,
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
     /// Rate limiter for the "desktop notification failed" log line.
@@ -240,9 +241,10 @@ impl NotificationPlugin {
                 MAX_NOTIFICATION_HISTORY,
             ))),
             shown: shown.clone(),
-            icon_root: std::env::temp_dir().join("rust-connect-notification-icons"),
-            icon_lru: Arc::new(RwLock::new(HashMap::new())),
-            max_icons_per_device: MAX_ICONS_PER_DEVICE,
+            icons: IconCache::new(
+                std::env::temp_dir().join("rust-connect-notification-icons"),
+                MAX_ICONS_PER_DEVICE,
+            ),
             cert_manager: None,
             connection_manager: None,
             desktop_watch_started: AtomicBool::new(false),
@@ -263,9 +265,10 @@ impl NotificationPlugin {
                 MAX_NOTIFICATION_HISTORY,
             ))),
             shown: shown.clone(),
-            icon_root: std::env::temp_dir().join("rust-connect-notification-icons"),
-            icon_lru: Arc::new(RwLock::new(HashMap::new())),
-            max_icons_per_device: MAX_ICONS_PER_DEVICE,
+            icons: IconCache::new(
+                std::env::temp_dir().join("rust-connect-notification-icons"),
+                MAX_ICONS_PER_DEVICE,
+            ),
             cert_manager: None,
             connection_manager: None,
             desktop_watch_started: AtomicBool::new(false),
@@ -284,10 +287,10 @@ impl NotificationPlugin {
         connection_manager: Arc<crate::protocol::ConnectionManager>,
     ) -> Self {
         let mut plugin = Self::new(plugin_events);
-        plugin.icon_root = data_dir.join(ICON_DIR_NAME);
+        plugin.icons = plugin.icons.with_root(data_dir.join(ICON_DIR_NAME));
         plugin.cert_manager = Some(cert_manager);
         plugin.connection_manager = Some(connection_manager);
-        plugin.load_existing_icons();
+        plugin.icons.load_existing();
         plugin
     }
 
@@ -317,29 +320,6 @@ impl NotificationPlugin {
         self.shown.save_logged();
     }
 
-    fn valid_icon_hash(hash: &str) -> bool {
-        hash.len() == 32 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
-    }
-
-    fn valid_device_component(device_id: &str) -> bool {
-        (32..=38).contains(&device_id.len())
-            && device_id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-    }
-
-    fn icon_path_unchecked(&self, device_id: &str, hash: &str) -> PathBuf {
-        self.icon_root
-            .join(device_id)
-            .join(hash.to_ascii_lowercase())
-    }
-
-    fn is_regular_icon(path: &Path) -> bool {
-        std::fs::symlink_metadata(path)
-            .map(|metadata| metadata.file_type().is_file())
-            .unwrap_or(false)
-    }
-
     fn icon_api_url(device_id: &str, hash: &str) -> String {
         format!(
             "/api/v1/devices/{device_id}/notification-icons/{}",
@@ -350,78 +330,7 @@ impl NotificationPlugin {
     /// Resolve a cached icon without trusting URL path components supplied by
     /// the caller. The API handler serves only paths admitted here.
     pub fn icon_path(&self, device_id: &str, hash: &str) -> Option<PathBuf> {
-        if !Self::valid_device_component(device_id) || !Self::valid_icon_hash(hash) {
-            return None;
-        }
-        let path = self.icon_path_unchecked(device_id, hash);
-        Self::is_regular_icon(&path).then_some(path)
-    }
-
-    fn record_icon(&self, device_id: &str, hash: &str) {
-        let normalized = hash.to_ascii_lowercase();
-        let evicted = {
-            let mut all = self.icon_lru.write().unwrap_or_else(|e| e.into_inner());
-            let queue = all.entry(device_id.to_string()).or_default();
-            queue.retain(|entry| entry != &normalized);
-            queue.push_back(normalized);
-            let mut evicted = Vec::new();
-            while queue.len() > self.max_icons_per_device {
-                if let Some(oldest) = queue.pop_front() {
-                    evicted.push(oldest);
-                }
-            }
-            evicted
-        };
-        for oldest in evicted {
-            let _ = std::fs::remove_file(self.icon_path_unchecked(device_id, &oldest));
-        }
-    }
-
-    /// Restore and enforce the per-device disk cap at startup. Modification
-    /// order is the persisted LRU approximation; symlinks and malformed names
-    /// are never admitted or served.
-    fn load_existing_icons(&self) {
-        let Ok(device_dirs) = std::fs::read_dir(&self.icon_root) else {
-            return;
-        };
-        for device_dir in device_dirs.flatten() {
-            let device_id = device_dir.file_name().to_string_lossy().into_owned();
-            if !Self::valid_device_component(&device_id)
-                || !device_dir.file_type().is_ok_and(|kind| kind.is_dir())
-            {
-                continue;
-            }
-            let Ok(files) = std::fs::read_dir(device_dir.path()) else {
-                continue;
-            };
-            let mut icons: Vec<(std::time::SystemTime, String)> = files
-                .flatten()
-                .filter_map(|entry| {
-                    let hash = entry.file_name().to_string_lossy().into_owned();
-                    if !Self::valid_icon_hash(&hash)
-                        || !entry.file_type().is_ok_and(|kind| kind.is_file())
-                    {
-                        return None;
-                    }
-                    let modified = entry
-                        .metadata()
-                        .and_then(|metadata| metadata.modified())
-                        .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
-                    Some((modified, hash.to_ascii_lowercase()))
-                })
-                .collect();
-            icons.sort_by_key(|(modified, _)| *modified);
-            while icons.len() > self.max_icons_per_device {
-                let (_, oldest) = icons.remove(0);
-                let _ = std::fs::remove_file(self.icon_path_unchecked(&device_id, &oldest));
-            }
-            if !icons.is_empty() {
-                self.icon_lru
-                    .write()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(device_id, icons.into_iter().map(|(_, hash)| hash).collect());
-            }
-        }
+        self.icons.icon_path(device_id, hash)
     }
 
     async fn receive_icon(
@@ -430,14 +339,16 @@ impl NotificationPlugin {
         payload_hash: &str,
         packet: &Packet,
     ) -> Option<PathBuf> {
-        if !Self::valid_device_component(device_id) || !Self::valid_icon_hash(payload_hash) {
+        if !IconCache::valid_device_component(device_id)
+            || !IconCache::valid_icon_hash(payload_hash)
+        {
             debug!(device_id = %device_id, payload_hash = %payload_hash, "Ignoring invalid notification icon key");
             return None;
         }
 
-        let path = self.icon_path_unchecked(device_id, payload_hash);
-        if Self::is_regular_icon(&path) {
-            self.record_icon(device_id, payload_hash);
+        let path = self.icons.icon_path_unchecked(device_id, payload_hash);
+        if IconCache::is_regular_icon(&path) {
+            self.icons.record(device_id, payload_hash);
             return Some(path);
         }
 
@@ -496,7 +407,7 @@ impl NotificationPlugin {
             .await
         {
             Ok(_) => {
-                self.record_icon(device_id, payload_hash);
+                self.icons.record(device_id, payload_hash);
                 Some(path)
             }
             Err(error) => {
@@ -508,17 +419,16 @@ impl NotificationPlugin {
 
     #[cfg(test)]
     fn with_test_icon_store(mut self, data_dir: PathBuf, cap: usize) -> Self {
-        self.icon_root = data_dir.join(ICON_DIR_NAME);
-        self.max_icons_per_device = cap;
+        self.icons = self
+            .icons
+            .with_root(data_dir.join(ICON_DIR_NAME))
+            .with_max_per_device(cap);
         self
     }
 
     #[cfg(test)]
     fn store_test_icon(&self, device_id: &str, hash: &str, bytes: &[u8]) {
-        let path = self.icon_path_unchecked(device_id, hash);
-        std::fs::create_dir_all(path.parent().expect("icon parent")).expect("create icon dir");
-        std::fs::write(path, bytes).expect("write icon");
-        self.record_icon(device_id, hash);
+        self.icons.store(device_id, hash, bytes);
     }
 
     /// Test accessor: number of (device_id, id) keys the desktop dedupe map
@@ -748,17 +658,7 @@ impl Plugin for NotificationPlugin {
         // which notifications were on screen.
         self.shown.save_logged();
 
-        let hashes = self
-            .icon_lru
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(device_id)
-            .unwrap_or_default();
-        for hash in hashes {
-            if let Some(path) = self.icon_path(device_id, &hash) {
-                let _ = std::fs::remove_file(path);
-            }
-        }
+        self.icons.clear_device(device_id);
     }
 
     fn name(&self) -> &str {
@@ -822,7 +722,7 @@ impl Plugin for NotificationPlugin {
                 action(device_id, &packet.body, "isCancel", Value::as_bool)?;
                 action(device_id, &packet.body, "id", Value::as_str)?;
                 action(device_id, &packet.body, "payloadHash", |v| {
-                    v.as_str().filter(|hash| Self::valid_icon_hash(hash))
+                    v.as_str().filter(|hash| IconCache::valid_icon_hash(hash))
                 })?;
             }
             let body: NotificationBody = super::peer_value::display_body(device_id, &packet.body)?;
@@ -840,7 +740,7 @@ impl Plugin for NotificationPlugin {
             let icon_hash = body
                 .payload_hash
                 .as_deref()
-                .filter(|hash| Self::valid_icon_hash(hash))
+                .filter(|hash| IconCache::valid_icon_hash(hash))
                 .map(|hash| hash.to_ascii_lowercase());
             let icon_path = match icon_hash.as_deref() {
                 Some(hash) => self.receive_icon(device_id, hash, &packet).await,

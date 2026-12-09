@@ -208,7 +208,7 @@ Per the brief + vk #1007 human ruling, these are **NOT** unwalled in M4
 and are NOT planned to be unwalled without a separate decision:
 
 - **runcommand** (Phase 7) — production allowlist is empty by design
-  (`src/plugins/runcommand.rs`); `allow_command` is a code API for
+  (`src/plugins/runcommand/mod.rs`); `allow_command` is a code API for
   tests, not a user-configurable knob. vk #1007 says so; the wall is
   a security property, not a coverage gap.
 - **remotesystemvolume-out** (Phase 8) — needs a per-instance

@@ -444,7 +444,7 @@ fi
 # allowlist is empty). Recorded with the policy text.
 log "=== Phase 7: runcommand both directions ==="
 log "WALL phase 7: vk #1007 — rust production allowlist is empty."
-log "  src/plugins/runcommand.rs: empty allowlist in production; allow_command"
+log "  src/plugins/runcommand/mod.rs: empty allowlist in production; allow_command"
 log "  is a code API exercised by tests only. Recorded as wall, NOT a fix."
 if [[ "$SAB_SKIP_RUNCOMMAND_TRIGGER" == "1" ]]; then
     log "SABOTAGE=skip-runcommand-trigger: NOT calling remotecommands.triggerCommand (would also be a wall)"
