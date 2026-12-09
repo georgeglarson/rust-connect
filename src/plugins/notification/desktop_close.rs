@@ -990,8 +990,9 @@ mod tests {
         assert_eq!(server_to_confirm(GUID, None, &quiet), None);
     }
 
-    /// The server label is replaced together with the ids: a save never
-    /// pairs the new server's name with ids recorded under the old one.
+    /// A replaced server leaves its new name and none of the old server's
+    /// ids. (That the two change in one step, so a concurrent save cannot
+    /// pair them, is a lock-scope property this test does not observe.)
     #[tokio::test]
     async fn test_a_replaced_server_labels_only_its_own_ids() {
         let plugin = make_plugin();
@@ -999,6 +1000,48 @@ mod tests {
         shown(&plugin, DEV, 7).await;
         plugin.popup_server_replaced(Some(SERVER));
         assert_eq!(plugin.shown.server().as_deref(), Some(SERVER));
+        assert_eq!(plugin.desktop_closed_target(7, 2), None);
+    }
+
+    /// A notification re-posted while the server is unconfirmed supersedes
+    /// the popup its saved id named: once the server is confirmed, that
+    /// old id is not handed back to the entry (an update would replace,
+    /// and a cancel close, the old popup and leave the new one on screen).
+    #[tokio::test]
+    async fn test_a_repost_before_the_server_is_confirmed_drops_the_saved_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shown.json");
+        let before = plugin_at(&path);
+        before.verify_popup_server(Some(SERVER));
+        shown(&before, DEV, 7).await;
+        drop(before);
+
+        let after = plugin_at(&path);
+        let changed = content_signature("Signal", "Alice", "bye");
+        assert_eq!(
+            after.dedupe_track(DEV, NOTIF_ID, changed),
+            DesktopAction::Post
+        );
+        after.dedupe_record_shown(DEV, NOTIF_ID, 9, changed);
+        after.verify_popup_server(Some(SERVER));
+        assert_eq!(after.desktop_closed_target(7, 2), None);
+        assert_eq!(after.dedupe_take(DEV, NOTIF_ID), Some(0));
+    }
+
+    /// The same while no watch runs: a re-post supersedes the parked id.
+    #[tokio::test]
+    async fn test_a_repost_while_no_watch_runs_drops_the_parked_id() {
+        let plugin = make_plugin();
+        plugin.verify_popup_server(Some(SERVER));
+        shown(&plugin, DEV, 7).await;
+        plugin.suspend_popups();
+        let changed = content_signature("Signal", "Alice", "bye");
+        assert_eq!(
+            plugin.dedupe_track(DEV, NOTIF_ID, changed),
+            DesktopAction::Post
+        );
+        plugin.dedupe_record_shown(DEV, NOTIF_ID, 9, changed);
+        plugin.verify_popup_server(Some(SERVER));
         assert_eq!(plugin.desktop_closed_target(7, 2), None);
     }
 }

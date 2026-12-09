@@ -137,9 +137,12 @@ pub(super) struct ServerLabel {
     /// The server (see `desktop_close::server_key`); `None` when it is not
     /// known.
     pub(super) key: Option<String>,
-    /// The watch saw this server owning the name, and no watch has ended
-    /// since. A popup id the server hands out while this is false comes
-    /// from a server nobody checked, and is not kept.
+    /// A watch is following the name: it started after the last restore,
+    /// and has not ended (every owner change since is seen and handled).
+    /// A popup id the server hands out while this is false comes from a
+    /// server nobody checked, and is not kept. True before the first
+    /// watch: the ids recorded then are forgotten when it starts, since no
+    /// saved server matches.
     pub(super) confirmed: bool,
 }
 
@@ -187,6 +190,12 @@ impl ShownMemory {
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
         // An id from a server the watch has not confirmed (after a
         // restart, or while no watch runs) is not kept either.
+        // A popup recorded for an entry supersedes any id parked for it:
+        // that id names the popup this one replaced on screen.
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&key);
         let confirmed = self
             .server
             .lock()
@@ -1071,8 +1080,8 @@ mod tests {
         assert_eq!(after.take(DEV, "n1"), Some(0));
     }
 
-    /// A watch that ends parks the id the entry holds now, not an older
-    /// one.
+    /// A watch that ends parks the id the entry holds now (the live
+    /// entry's), not the shadow's older one.
     #[test]
     fn test_a_watch_end_parks_the_newest_id() {
         let memory = ShownMemory::new();
