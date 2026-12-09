@@ -192,8 +192,12 @@ impl DeviceRegistry {
     /// otherwise repeat the same warning on every datagram. Only the
     /// TRANSITION is reported: the first failure, and the first success
     /// after a failure.
+    ///
+    /// The flag is updated under the save lock, so the transitions follow
+    /// the order the saves hit the disk.
     async fn save_logged(&self) {
-        match self.save_to_disk().await {
+        let _save_guard = self.save_lock.lock().await;
+        match self.write_snapshot().await {
             Ok(()) => {
                 if self.save_failed.swap(false, Ordering::SeqCst) {
                     info!(
@@ -367,11 +371,6 @@ impl DeviceRegistry {
     }
 
     pub async fn save_to_disk(&self) -> Result<()> {
-        let path = match &self.persist_path {
-            Some(p) => p.clone(),
-            None => return Err(Error::ConfigError("No persist path configured".to_string())),
-        };
-
         // Serialize the whole snapshot+write+rename sequence. Two
         // concurrent callers otherwise race on the SAME `path.with_extension
         // ("tmp")`: one's `write` can land between the other's `write` and
@@ -380,7 +379,15 @@ impl DeviceRegistry {
         // call (not just the rename) so the file on disk always matches one
         // caller's own snapshot, never an interleaving of two.
         let _save_guard = self.save_lock.lock().await;
+        self.write_snapshot().await
+    }
 
+    /// The body of `save_to_disk`; the caller holds `save_lock`.
+    async fn write_snapshot(&self) -> Result<()> {
+        let path = match &self.persist_path {
+            Some(p) => p.clone(),
+            None => return Err(Error::ConfigError("No persist path configured".to_string())),
+        };
         let devices = self.devices.read().await;
         // Gate on TRUE pairing, not `Device::is_paired()` — that method
         // returns true for `Connected`/`Disconnected` too, meaning "reached

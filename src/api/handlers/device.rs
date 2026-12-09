@@ -653,16 +653,15 @@ pub async fn disconnect_device(
     })))
 }
 
-/// Body for `GET /api/v1/devices/{device_id}/state`. `state` and
-/// `state_since` are nullable: a brand-new device never recorded any
-/// transition has no rendered state to surface. An UNKNOWN device is
-/// not a pair of nulls — that is a 404, like every other device
-/// endpoint.
+/// Body for `GET /api/v1/devices/{device_id}/state`. A successful
+/// response always carries both `state` and `state_since`; an unknown
+/// device is a 404, like every other device endpoint. The fields stay
+/// `Option` in the schema so existing clients that accept `null` keep
+/// working.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DeviceStateResponse {
     pub device_id: String,
-    /// `null` for a device that never recorded a transition; the legacy
-    /// literal emitted the key either way.
+    /// Never `null` on a 200 (see the struct doc).
     pub state: Option<String>,
     pub state_since: Option<DateTime<Utc>>,
 }
@@ -690,14 +689,9 @@ pub async fn get_device_state(
     // An unknown device must answer like every other device endpoint
     // answers for one: 404. Swallowing the not-found error into `null`
     // made "no such device" indistinguishable from "no state recorded".
-    let device_state = state
+    let (device_state, state_since) = state
         .lifecycle
-        .get_state(&device_id)
-        .await
-        .map_err(api_err)?;
-    let state_since = state
-        .lifecycle
-        .get_state_since(&device_id)
+        .get_state_with_since(&device_id)
         .await
         .map_err(api_err)?;
 

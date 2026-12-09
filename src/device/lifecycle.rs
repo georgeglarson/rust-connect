@@ -98,6 +98,16 @@ impl LifecycleManager {
         Ok(device.state)
     }
 
+    /// The state and the time it was entered, read from one registry
+    /// snapshot so the pair always belongs together.
+    pub async fn get_state_with_since(
+        &self,
+        device_id: &DeviceId,
+    ) -> Result<(DeviceState, chrono::DateTime<chrono::Utc>)> {
+        let device = self.registry.get(device_id).await?;
+        Ok((device.state, device.state_since))
+    }
+
     pub async fn get_state_since(
         &self,
         device_id: &DeviceId,
