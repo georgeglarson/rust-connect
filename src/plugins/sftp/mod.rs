@@ -1218,35 +1218,7 @@ mod tests {
         tokio::task::JoinHandle<()>,
         tempfile::TempDir,
     ) {
-        use crate::protocol::{CertificateManager, ConnectionManager};
-
-        let temp = tempfile::TempDir::new().expect("tempdir");
-        let certs = Arc::new(CertificateManager::new(temp.path().to_path_buf()));
-        certs.init().expect("init");
-        let server_cm = Arc::new(ConnectionManager::new(certs.clone()).expect("cm"));
-        server_cm.set_device_identity(LINK_OUR_ID, "Us");
-        let client_cm = Arc::new(ConnectionManager::new(certs).expect("cm"));
-
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind");
-        let addr = listener.local_addr().expect("addr");
-        let server = server_cm.clone();
-        let handle = tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.expect("accept");
-            server
-                .accept_test(LINK_PEER_ID.to_string(), stream)
-                .await
-                .expect("accept_test");
-            loop {
-                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            }
-        });
-        client_cm
-            .connect(&LINK_PEER_ID.to_string(), addr)
-            .await
-            .expect("connect");
-        (client_cm, handle, temp)
+        crate::utils::test_support::live_link(LINK_OUR_ID, LINK_PEER_ID).await
     }
 
     fn sftp_packet(ip: &str, user: &str, path: &str) -> Packet {

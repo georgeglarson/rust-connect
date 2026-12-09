@@ -433,7 +433,7 @@ impl SharePlugin {
         device_sem.try_acquire_owned().ok().map(|d| (global, d))
     }
 
-    // The eight parameters are one logical job; bundling them into a struct
+    // The nine parameters are one logical job; bundling them into a struct
     // would only rename the plumbing. Matches the loader.rs precedent.
     #[allow(clippy::too_many_arguments)]
     async fn receive_file_async(

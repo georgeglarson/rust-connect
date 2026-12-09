@@ -1228,9 +1228,23 @@ mod tls_tests {
         let listener =
             std::net::TcpListener::bind((transfer_ip, 0)).expect("bind the transfer address");
         listener.set_nonblocking(true).expect("nonblocking");
+        let port = listener.local_addr().expect("addr").port();
+        // Accept and drop at once: a dial then fails its TLS handshake on
+        // EOF straight away instead of waiting out the handshake timeout.
+        let listener = tokio::net::TcpListener::from_std(listener).expect("tokio listener");
+        let dialled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let acceptor = {
+            let dialled = dialled.clone();
+            tokio::spawn(async move {
+                if let Ok((stream, _)) = listener.accept().await {
+                    dialled.store(true, std::sync::atomic::Ordering::SeqCst);
+                    drop(stream);
+                }
+            })
+        };
         let info = PayloadTransferInfo {
             ip: Some(transfer_ip.to_string()),
-            port: listener.local_addr().expect("addr").port(),
+            port,
             available_streams: 0,
             total_streams: 0,
         };
@@ -1242,7 +1256,8 @@ mod tls_tests {
             result = Some(receiver.receive_file(&info, 16, &dest).await);
         })
         .await;
-        let dialled = listener.accept().is_ok();
+        acceptor.abort();
+        let dialled = dialled.load(std::sync::atomic::Ordering::SeqCst);
         (result.expect("receive ran"), dialled, lines)
     }
 

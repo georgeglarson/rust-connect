@@ -1,8 +1,8 @@
 //! Test-only helpers
 //!
-//! Single Responsibility: the filesystem tricks the tests need to make a
-//! file undeletable, and to notice when the process under test is not
-//! subject to the filesystem's permission bits.
+//! Single Responsibility: the fixtures tests share — the filesystem
+//! tricks that make a file undeletable (and notice when the process is
+//! not subject to permission bits), and a live loopback link to a peer.
 
 use std::path::Path;
 
