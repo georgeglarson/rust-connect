@@ -425,6 +425,31 @@ mod tests {
         );
     }
 
+    /// A new key that cannot be saved is lost at the next restart, and
+    /// every client is locked out again; the failure must be reported.
+    #[test]
+    fn test_ensure_api_key_reports_a_failed_save() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        // The data dir sits under a regular file, so it cannot be created.
+        let blocker = temp.path().join("not-a-dir");
+        std::fs::write(&blocker, "").expect("write blocker");
+        let mut settings = AppSettings::default().with_data_dir(blocker.join("data"));
+
+        let (_, deferred) = DeferredLogs::capture(|| {
+            settings.ensure_api_key();
+        });
+
+        assert!(
+            deferred
+                .lines()
+                .iter()
+                .any(|(_, line)| line.contains("api_key_persist_failed")),
+            "the failed save must be reported: {:?}",
+            deferred.lines()
+        );
+        assert_eq!(settings.api_keys.len(), 1, "a key is still generated");
+    }
+
     #[test]
     fn test_new_uses_hostname() {
         let temp = tempfile::TempDir::new().expect("tempdir");
