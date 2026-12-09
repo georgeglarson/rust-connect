@@ -61,6 +61,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `rust-connect` commands that take a device refuse an empty device
+  argument. An empty string matched every device id as a prefix, so with
+  one device known, `unpair ""` unpaired it.
+- A failed write to `wl-copy`, `xclip` or `xsel` no longer leaves the tool
+  behind as a zombie process; the tool is stopped and reaped, and the
+  write error is reported as before.
+- The mDNS send-storm sensor no longer reports a false storm, or a
+  negative send rate, after a failed metrics fetch or a counter reset:
+  either one starts a new baseline instead of being compared.
+- A file or icon transfer from a phone linked over an IPv6 link-local
+  address is dialled on the link's interface (its scope id is kept); the
+  dial used to fail.
+
 - Phone notifications already on the desktop no longer pop up again when
   rust-connect restarts, whether it was stopped cleanly or crashed, as long
   as `$XDG_RUNTIME_DIR` is set (without it the daemon warns at start and

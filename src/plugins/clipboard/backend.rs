@@ -100,25 +100,39 @@ fn binary_in_path(name: &str) -> bool {
 /// write path (see write_to_session). wl-copy reads the selection from stdin
 /// and forks to serve it, so wait() returns promptly.
 fn wl_write(content: &str) -> Result<()> {
-    use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let mut child = Command::new("wl-copy")
+    let child = Command::new("wl-copy")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| Error::io(format!("failed to spawn wl-copy: {e}"), None))?;
+    feed_and_wait(child, "wl-copy", content)
+}
+
+/// Write `content` to a clipboard tool's stdin, close it, and wait for the
+/// tool to exit successfully.
+///
+/// When the write fails the tool is killed and reaped before the write
+/// error is returned: a tool left unwaited stays a zombie, one per failed
+/// write, for the daemon's lifetime.
+fn feed_and_wait(mut child: std::process::Child, name: &str, content: &str) -> Result<()> {
+    use std::io::Write;
+
     if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(content.as_bytes())
-            .map_err(|e| Error::io(format!("failed to write to wl-copy: {e}"), None))?;
+        if let Err(e) = stdin.write_all(content.as_bytes()) {
+            drop(stdin);
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::io(format!("failed to write to {name}: {e}"), None));
+        }
     }
     let status = child
         .wait()
-        .map_err(|e| Error::io(format!("failed to wait on wl-copy: {e}"), None))?;
+        .map_err(|e| Error::io(format!("failed to wait on {name}: {e}"), None))?;
     if !status.success() {
-        return Err(Error::io(format!("wl-copy exited with {status}"), None));
+        return Err(Error::io(format!("{name} exited with {status}"), None));
     }
     Ok(())
 }
@@ -217,37 +231,16 @@ impl X11Clipboard {
 /// both in this session, same as the comment on `wl_write` already
 /// documents for wl-copy).
 fn x11_write(tool: X11Tool, content: &str) -> Result<()> {
-    use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let mut child = Command::new(tool.binary_name())
+    let child = Command::new(tool.binary_name())
         .args(tool.write_args())
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| Error::io(format!("failed to spawn {}: {e}", tool.binary_name()), None))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(content.as_bytes()).map_err(|e| {
-            Error::io(
-                format!("failed to write to {}: {e}", tool.binary_name()),
-                None,
-            )
-        })?;
-    }
-    let status = child.wait().map_err(|e| {
-        Error::io(
-            format!("failed to wait on {}: {e}", tool.binary_name()),
-            None,
-        )
-    })?;
-    if !status.success() {
-        return Err(Error::io(
-            format!("{} exited with {status}", tool.binary_name()),
-            None,
-        ));
-    }
-    Ok(())
+    feed_and_wait(child, tool.binary_name(), content)
 }
 
 impl ClipboardBackend for X11Clipboard {
@@ -659,5 +652,61 @@ mod tests {
             1,
             "clean shutdown must not trigger a restart"
         );
+    }
+
+    /// Spawn `sh -c script` with piped stdin and stdout, and wait for the
+    /// script's "closed" line: by then its stdin is closed, so a write to
+    /// it fails at once whatever the pipe's size.
+    #[cfg(target_os = "linux")]
+    fn tool_with_stdin_closed(script: &str) -> (std::process::Child, u32) {
+        use std::io::BufRead;
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", script])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn sh");
+        let stdout = child.stdout.take().expect("stdout");
+        let mut line = String::new();
+        std::io::BufReader::new(stdout)
+            .read_line(&mut line)
+            .expect("read the closed line");
+        assert_eq!(line.trim(), "closed");
+        let pid = child.id();
+        // A process that exists shows here; without procfs the reap check
+        // below would pass for nothing.
+        assert!(std::path::Path::new(&format!("/proc/{pid}")).exists());
+        (child, pid)
+    }
+
+    /// A tool that exits without reading its stdin fails the write; the
+    /// child is still reaped (no zombie) and the write error is returned.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_a_failed_write_leaves_no_zombie() {
+        let (child, pid) = tool_with_stdin_closed("exec 0<&-; echo closed");
+        let err = feed_and_wait(child, "sh", "content").expect_err("write fails");
+        assert!(err.to_string().contains("failed to write to sh"), "{err}");
+        assert!(
+            !std::path::Path::new(&format!("/proc/{pid}")).exists(),
+            "the child was not reaped"
+        );
+    }
+
+    /// A tool that closed its stdin but keeps running is killed, not waited
+    /// out: the call returns well before the tool would have exited.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_a_failed_write_kills_a_tool_that_keeps_running() {
+        let (child, pid) = tool_with_stdin_closed("exec 0<&-; echo closed; exec sleep 60");
+        let started = std::time::Instant::now();
+        let err = feed_and_wait(child, "sh", "content").expect_err("write fails");
+        assert!(err.to_string().contains("failed to write to sh"), "{err}");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(30),
+            "waited for the tool to exit on its own"
+        );
+        assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
     }
 }

@@ -129,13 +129,26 @@ pub struct PayloadTransferInfo {
     pub total_streams: usize,
 }
 
+/// The address a receive dials: the link's peer IP, with its scope id, and
+/// the port the transfer announced. A link-local IPv6 peer is reachable
+/// only through the interface its scope id names.
+fn dial_target(link_peer: SocketAddr, port: u16) -> SocketAddr {
+    match link_peer {
+        SocketAddr::V6(v6) if v6.ip().to_ipv4_mapped().is_none() => SocketAddr::V6(
+            std::net::SocketAddrV6::new(*v6.ip(), port, 0, v6.scope_id()),
+        ),
+        other => SocketAddr::new(other.ip().to_canonical(), port),
+    }
+}
+
 pub struct PayloadTransfer {
     cert_manager: std::sync::Arc<CertificateManager>,
     device_id: String,
-    /// The IP of the device's established link. A receive dials only this
-    /// address: the transfer address comes from the peer, and without the
-    /// check a paired phone could point the daemon at any host on the LAN.
-    link_peer_ip: Option<std::net::IpAddr>,
+    /// The peer address of the device's established link. A receive dials
+    /// only its IP: the transfer address comes from the peer, and without
+    /// the check a paired phone could point the daemon at any host on the
+    /// LAN.
+    link_peer: Option<SocketAddr>,
 }
 
 impl PayloadTransfer {
@@ -143,14 +156,15 @@ impl PayloadTransfer {
         Self {
             cert_manager,
             device_id,
-            link_peer_ip: None,
+            link_peer: None,
         }
     }
 
-    /// Set the IP of the device's established link, the only address a
-    /// receive will dial. With none set, every receive is refused.
-    pub fn with_link_peer_ip(mut self, ip: Option<std::net::IpAddr>) -> Self {
-        self.link_peer_ip = ip;
+    /// Set the peer address of the device's established link; its IP is
+    /// the only address a receive will dial. With none set, every receive
+    /// is refused.
+    pub fn with_link_peer(mut self, peer: Option<SocketAddr>) -> Self {
+        self.link_peer = peer;
         self
     }
 
@@ -160,7 +174,7 @@ impl PayloadTransfer {
         warn!(
             device_id = %self.device_id,
             transfer_ip = %transfer_ip,
-            link_ip = ?self.link_peer_ip,
+            link_ip = ?self.link_peer.map(|peer| peer.ip()),
             reason = %reason,
             event = "payload_transfer_address_refused",
             "Refusing a payload transfer address"
@@ -200,7 +214,7 @@ impl PayloadTransfer {
         }
         // And only the phone itself: the address must be the one its
         // established link comes from.
-        if self.link_peer_ip.map(|link| link.to_canonical()) != Some(ip) {
+        let Some(link_peer) = self.link_peer.filter(|link| link.ip().to_canonical() == ip) else {
             return Err(self.refuse_address(
                 &ip.to_string(),
                 format!(
@@ -208,8 +222,8 @@ impl PayloadTransfer {
                     self.device_id
                 ),
             ));
-        }
-        let addr = SocketAddr::new(ip, transfer_info.port);
+        };
+        let addr = dial_target(link_peer, transfer_info.port);
 
         let tcp_stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
             .await
@@ -1001,7 +1015,7 @@ mod tls_tests {
 
         let dest = t_b.path().join("dest.bin");
         let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
-            .with_link_peer_ip(Some("127.0.0.1".parse().expect("ip")));
+            .with_link_peer(Some("127.0.0.1:1716".parse().expect("addr")));
         let result = receiver.receive_file(&info, declared_size, &dest).await;
 
         let send_result = tokio::time::timeout(std::time::Duration::from_secs(5), send_handle)
@@ -1049,7 +1063,7 @@ mod tls_tests {
             total_streams: 0,
         };
         let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
-            .with_link_peer_ip(link_ip.map(|ip| ip.parse().expect("ip")));
+            .with_link_peer(link_ip.map(|ip| SocketAddr::new(ip.parse().expect("ip"), 1716)));
         let dest = t_b.path().join("dest.bin");
         let mut result = None;
         let lines = crate::utils::log_capture::capture_logs_async(|| async {
@@ -1113,7 +1127,7 @@ mod tls_tests {
             total_streams: 0,
         };
         let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
-            .with_link_peer_ip(Some("127.0.0.1".parse().expect("ip")));
+            .with_link_peer(Some("127.0.0.1:1716".parse().expect("addr")));
         let dest = t_b.path().join("dest.bin");
         let mut result = None;
         let lines = crate::utils::log_capture::capture_logs_async(|| async {
@@ -1181,7 +1195,7 @@ mod tls_tests {
 
         let dest = t_b.path().join("dest.bin");
         let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
-            .with_link_peer_ip(Some("127.0.0.1".parse().expect("ip")));
+            .with_link_peer(Some("127.0.0.1:1716".parse().expect("addr")));
         let result = receiver
             .receive_file_streaming(&info, max_bytes, &dest)
             .await;
@@ -1235,5 +1249,36 @@ mod tls_tests {
             !dest.exists(),
             "partial file must be deleted when the stream exceeds the cap"
         );
+    }
+
+    /// A link-local link peer keeps its scope id in the dial: without it
+    /// the kernel cannot tell which interface fe80:: is on.
+    #[test]
+    fn test_a_link_local_peer_is_dialled_with_its_scope_id() {
+        let link: SocketAddr = "[fe80::1%3]:1716".parse().expect("addr");
+        match dial_target(link, 4000) {
+            SocketAddr::V6(v6) => {
+                assert_eq!(
+                    v6.ip(),
+                    &"fe80::1".parse::<std::net::Ipv6Addr>().expect("ip")
+                );
+                assert_eq!(v6.port(), 4000);
+                assert_eq!(v6.scope_id(), 3);
+            }
+            other => panic!("dialled {other}"),
+        }
+    }
+
+    /// An IPv4 link, or one written as IPv4-mapped IPv6, is dialled as
+    /// IPv4.
+    #[test]
+    fn test_an_ipv4_link_peer_is_dialled_as_ipv4() {
+        for link in ["192.168.1.5:1716", "[::ffff:192.168.1.5]:1716"] {
+            let link: SocketAddr = link.parse().expect("addr");
+            assert_eq!(
+                dial_target(link, 4000),
+                "192.168.1.5:4000".parse::<SocketAddr>().expect("addr")
+            );
+        }
     }
 }

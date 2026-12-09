@@ -11,7 +11,7 @@ use std::time::Duration;
 use mdns_sd::ServiceDaemon;
 use tracing::{debug, warn};
 
-/// Per-minute outbound-send threshold above which the storm sensor logs
+/// Per-minute outbound-send threshold at or above which the storm sensor logs
 /// `event = "mdns_send_storm"` at WARN. Set to 600/min ≈ 10/s; steady
 /// state on laptop measured 2026-09-06 is ≈0.8/s, so this is ~12× normal
 /// headroom but well below the ~6000/min observed in the 2026-09-04 storm.
@@ -109,9 +109,9 @@ pub(crate) fn storm_verdict(
 
 /// One tick of the storm sampler: ask the daemon for a metrics snapshot,
 /// compare it against the previous one (if any), and log accordingly.
-/// Always a DEBUG on success and a WARN on storm. Every failure path logs
-/// once at DEBUG and skips the sample — `last_metrics` is left untouched
-/// so the next tick still has a valid baseline.
+/// A DEBUG on a compared sample and a WARN on storm. Every failure path
+/// logs once at DEBUG and drops the baseline, so the next snapshot only
+/// becomes the new baseline (see `record_sample`).
 pub(crate) async fn sample_metrics(
     daemon: &Arc<ServiceDaemon>,
     last_metrics: &mut Option<mdns_sd::Metrics>,
@@ -124,6 +124,7 @@ pub(crate) async fn sample_metrics(
                 event = "mdns_metrics_get_failed",
                 "mDNS get_metrics command failed; skipping sample"
             );
+            report(record_sample(last_metrics, None));
             return;
         }
     };
@@ -134,50 +135,98 @@ pub(crate) async fn sample_metrics(
                 event = "mdns_metrics_recv_failed",
                 "mDNS metrics snapshot unavailable; skipping sample"
             );
+            report(record_sample(last_metrics, None));
             return;
         }
     };
 
-    // First sample is silent — store as baseline, no comparison.
-    let Some(prev) = last_metrics.take() else {
-        *last_metrics = Some(cur);
-        return;
+    report(record_sample(last_metrics, Some(cur)));
+}
+
+/// What one sample did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SampleOutcome {
+    /// The fetch failed.
+    Skipped,
+    /// No baseline to compare against: this sample is the baseline.
+    Baseline,
+    /// A send counter went down (the daemon restarted or reset it): this
+    /// sample is the new baseline, and nothing is compared.
+    Reset,
+    /// Compared, under the threshold.
+    Quiet { sends: i64 },
+    /// Compared, at or above the threshold.
+    Storm(StormReport),
+}
+
+/// Pure: fold one fetched snapshot (`None` when the fetch failed) into the
+/// baseline, and say what the sample found.
+pub(crate) fn record_sample(
+    last_metrics: &mut Option<mdns_sd::Metrics>,
+    fetched: Option<mdns_sd::Metrics>,
+) -> SampleOutcome {
+    // A failed fetch drops the baseline: the next delta would span two
+    // periods, and the threshold is per period.
+    let Some(cur) = fetched else {
+        *last_metrics = None;
+        return SampleOutcome::Skipped;
     };
-
-    let report = storm_verdict(&prev, &cur, MDNS_STORM_THRESHOLD_PER_MIN);
+    let outcome = match last_metrics.as_ref() {
+        None => SampleOutcome::Baseline,
+        Some(prev) if a_send_counter_went_down(prev, &cur) => SampleOutcome::Reset,
+        Some(prev) => match storm_verdict(prev, &cur, MDNS_STORM_THRESHOLD_PER_MIN) {
+            Some(report) => SampleOutcome::Storm(report),
+            None => SampleOutcome::Quiet {
+                sends: SEND_COUNTERS
+                    .iter()
+                    .map(|k| {
+                        let p = prev.get(*k).copied().unwrap_or(0);
+                        let c = cur.get(*k).copied().unwrap_or(0);
+                        c.saturating_sub(p)
+                    })
+                    .sum(),
+            },
+        },
+    };
     *last_metrics = Some(cur);
+    outcome
+}
 
-    if let Some(report) = report {
-        let deltas = report
-            .deltas
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join(",");
-        warn!(
-            sends_per_minute = report.sends,
-            threshold = MDNS_STORM_THRESHOLD_PER_MIN,
-            deltas = %deltas,
-            event = "mdns_send_storm",
-            "mDNS send rate exceeded storm threshold"
-        );
-    } else {
-        let sends: i64 = SEND_COUNTERS
-            .iter()
-            .map(|k| {
-                let p = prev.get(*k).copied().unwrap_or(0);
-                let c = last_metrics
-                    .as_ref()
-                    .and_then(|m| m.get(*k).copied())
-                    .unwrap_or(0);
-                c.saturating_sub(p)
-            })
-            .sum();
-        debug!(
-            sends_per_minute = sends,
-            event = "mdns_metrics",
-            "mDNS metrics sample"
-        );
+/// Whether a send counter went down since `prev`: the daemon restarted or
+/// reset its counters, so a delta means nothing. (State counts such as
+/// timers and cache sizes go down normally and are not looked at.)
+fn a_send_counter_went_down(prev: &mdns_sd::Metrics, cur: &mdns_sd::Metrics) -> bool {
+    SEND_COUNTERS
+        .iter()
+        .any(|k| cur.get(*k).copied().unwrap_or(0) < prev.get(*k).copied().unwrap_or(0))
+}
+
+/// Log what a sample found.
+fn report(outcome: SampleOutcome) {
+    match outcome {
+        SampleOutcome::Skipped | SampleOutcome::Baseline | SampleOutcome::Reset => {}
+        SampleOutcome::Storm(report) => {
+            let deltas = report
+                .deltas
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join(",");
+            warn!(
+                sends_per_minute = report.sends,
+                threshold = MDNS_STORM_THRESHOLD_PER_MIN,
+                deltas = %deltas,
+                event = "mdns_send_storm",
+                "mDNS send rate exceeded storm threshold"
+            );
+        }
+        SampleOutcome::Quiet { sends } => {
+            debug!(
+                sends_per_minute = sends,
+                event = "mdns_metrics",
+                "mDNS metrics sample"
+            );
+        }
     }
 }
 
@@ -297,5 +346,58 @@ mod tests {
                 threshold
             );
         }
+    }
+
+    fn metrics(pairs: &[(&str, i64)]) -> mdns_sd::Metrics {
+        let mut m = mdns_sd::Metrics::new();
+        for (k, v) in pairs {
+            m.insert((*k).to_string(), *v);
+        }
+        m
+    }
+
+    /// After a failed fetch the baseline is dropped: the next snapshot only
+    /// becomes the new baseline, so a delta spanning two periods is never
+    /// compared with the per-minute threshold.
+    #[test]
+    fn test_a_failed_fetch_drops_the_baseline() {
+        let mut last = Some(metrics(&[("register-resend", 0)]));
+        assert_eq!(record_sample(&mut last, None), SampleOutcome::Skipped);
+        assert_eq!(last, None);
+        let cur = metrics(&[("register-resend", 5000)]);
+        assert_eq!(
+            record_sample(&mut last, Some(cur.clone())),
+            SampleOutcome::Baseline
+        );
+        assert_eq!(last, Some(cur));
+    }
+
+    /// A send counter that went down is a reset: the snapshot becomes the
+    /// new baseline, nothing is compared, and no rate (negative or not) is
+    /// reported, even if another counter jumped.
+    #[test]
+    fn test_a_counter_that_went_down_rebaselines() {
+        let mut last = Some(metrics(&[("register-resend", 1000), ("respond", 500)]));
+        let cur = metrics(&[("register-resend", 0), ("respond", 50)]);
+        assert_eq!(
+            record_sample(&mut last, Some(cur.clone())),
+            SampleOutcome::Reset
+        );
+        assert_eq!(last, Some(cur));
+
+        let mut last = Some(metrics(&[("respond", 500), ("register-resend", 0)]));
+        let cur = metrics(&[("respond", 0), ("register-resend", 5000)]);
+        assert_eq!(record_sample(&mut last, Some(cur)), SampleOutcome::Reset);
+    }
+
+    /// A state count going down (timers, cache sizes) is not a reset.
+    #[test]
+    fn test_a_state_count_going_down_is_compared() {
+        let mut last = Some(metrics(&[("timer", 40), ("respond", 10)]));
+        let cur = metrics(&[("timer", 5), ("respond", 20)]);
+        assert_eq!(
+            record_sample(&mut last, Some(cur)),
+            SampleOutcome::Quiet { sends: 10 }
+        );
     }
 }

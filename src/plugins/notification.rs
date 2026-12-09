@@ -393,15 +393,14 @@ impl NotificationPlugin {
         }
         // The link address is read here, just before the dial, so a phone
         // that reconnected from a new address is held to that one.
-        let link_peer_ip = connection_manager
+        let link_peer = connection_manager
             .get_peer_addr(&device_id.to_string())
-            .await
-            .map(|address| address.ip());
+            .await;
         let transfer = crate::protocol::payload_transfer::PayloadTransfer::new(
             cert_manager,
             device_id.to_string(),
         )
-        .with_link_peer_ip(link_peer_ip);
+        .with_link_peer(link_peer);
         match transfer
             .receive_file(&transfer_info, payload_size, &path)
             .await

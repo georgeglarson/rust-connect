@@ -484,12 +484,12 @@ impl SharePlugin {
 
         // The link address is read here, just before the dial, so a phone
         // that reconnected from a new address is held to that one.
-        let link_peer_ip = match &connection_manager {
-            Some(cm) => cm.get_peer_addr(&device_id).await.map(|addr| addr.ip()),
+        let link_peer = match &connection_manager {
+            Some(cm) => cm.get_peer_addr(&device_id).await,
             None => None,
         };
         let transfer =
-            PayloadTransfer::new(cert_manager, device_id.clone()).with_link_peer_ip(link_peer_ip);
+            PayloadTransfer::new(cert_manager, device_id.clone()).with_link_peer(link_peer);
         let result = match payload_size {
             PayloadSize::Known(size) => {
                 transfer
