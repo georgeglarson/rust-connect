@@ -14,8 +14,9 @@
 //!   RESENDS the last event with `"isCancel": "true"` — as a JSON STRING
 //!   (TelephonyPlugin.kt:114-115), which GSConnect reads as truthy
 //!   (src/service/plugins/telephony.js:147) and kdeconnect-kde's
-//!   QVariant conversion also accepts. We accept bool true and
-//!   string "true" (case-insensitive); anything else is not a cancel.
+//!   QVariant conversion also accepts. We accept a bool or the string
+//!   "true"/"false" (case-insensitive); any other present value refuses
+//!   the packet (plugins::peer_value).
 //! - Pause trigger: ringing OR talking, not cancelled — kdeconnect-kde's
 //!   default (conditionTalking=false pauses as soon as it rings,
 //!   pausemusicplugin.cpp:29-38). Other events (missedCall, …) are ignored.
@@ -90,12 +91,16 @@ pub(crate) trait MediaPauseBackend: Send + Sync {
 
 /// `isCancel` on the wire: Android sends the STRING "true"
 /// (TelephonyPlugin.kt:115), a v8+ peer may send a real bool.
-fn is_cancel(body: &serde_json::Value) -> bool {
-    match body.get("isCancel") {
-        Some(serde_json::Value::Bool(b)) => *b,
-        Some(serde_json::Value::String(s)) => s.eq_ignore_ascii_case("true"),
-        _ => false,
-    }
+/// Absent is false; anything but a bool or "true"/"false" refuses the
+/// packet (plugins::peer_value).
+fn is_cancel(device_id: &str, body: &serde_json::Value) -> Result<bool> {
+    Ok(super::peer_value::action(
+        device_id,
+        body,
+        "isCancel",
+        super::telephony::is_cancel_value,
+    )?
+    .unwrap_or(false))
 }
 
 pub struct PausemusicPlugin {
@@ -391,7 +396,11 @@ impl Plugin for PausemusicPlugin {
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         let body = &packet.body;
-        let event = body.get("event").and_then(|v| v.as_str()).unwrap_or("");
+        // Both drive an action (pause, resume): an unusable one refuses
+        // the packet (plugins::peer_value).
+        let event = super::peer_value::action(device_id, body, "event", serde_json::Value::as_str)?
+            .unwrap_or("");
+        let cancel = is_cancel(device_id, body)?;
 
         // Pause trigger is ringing/talking ONLY (pausemusicplugin.cpp:29-38);
         // a cancel RESENDS one of those events, so the filter runs first and
@@ -406,7 +415,7 @@ impl Plugin for PausemusicPlugin {
             return Ok(None);
         }
 
-        if is_cancel(body) {
+        if cancel {
             // Call ended: resume exactly what we paused for this device
             // (pausemusicplugin.cpp:97-105 — autoResume default true).
             // Serialized against the pause branch: a cancel that arrives
@@ -805,13 +814,13 @@ mod tests {
 
     #[tokio::test]
     async fn test_is_cancel_parsing() {
-        assert!(is_cancel(&serde_json::json!({ "isCancel": true })));
-        assert!(is_cancel(&serde_json::json!({ "isCancel": "true" })));
-        assert!(is_cancel(&serde_json::json!({ "isCancel": "TRUE" })));
-        assert!(!is_cancel(&serde_json::json!({ "isCancel": false })));
-        assert!(!is_cancel(&serde_json::json!({ "isCancel": "false" })));
-        assert!(!is_cancel(&serde_json::json!({ "isCancel": 1 })));
-        assert!(!is_cancel(&serde_json::json!({})));
+        assert!(is_cancel("d", &serde_json::json!({ "isCancel": true })).expect("test value"));
+        assert!(is_cancel("d", &serde_json::json!({ "isCancel": "true" })).expect("test value"));
+        assert!(is_cancel("d", &serde_json::json!({ "isCancel": "TRUE" })).expect("test value"));
+        assert!(!is_cancel("d", &serde_json::json!({ "isCancel": false })).expect("test value"));
+        assert!(!is_cancel("d", &serde_json::json!({ "isCancel": "false" })).expect("test value"));
+        assert!(is_cancel("d", &serde_json::json!({ "isCancel": 1 })).is_err());
+        assert!(!is_cancel("d", &serde_json::json!({})).expect("test value"));
     }
 
     #[tokio::test]

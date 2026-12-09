@@ -20,6 +20,9 @@ pub mod mousepad;
 pub mod mpris;
 pub mod notification;
 pub mod pausemusic;
+pub(crate) mod peer_value;
+#[cfg(test)]
+mod peer_value_policy_tests;
 pub mod ping;
 pub mod plugin;
 pub mod presenter;

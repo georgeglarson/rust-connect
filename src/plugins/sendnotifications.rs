@@ -34,19 +34,21 @@ pub struct NotificationRequest {
     pub cancel: Option<String>,
 }
 
-/// Accepts `cancel` only as a non-empty string, yielding `None` for anything
-/// else instead of failing the packet. rust-connect used to emit
-/// `"cancel": false` on its own on-connect packet, so a peer on an older build
-/// can still put a bool here; one malformed field should not cost us the packet.
+/// `cancel` is a non-empty string id. rust-connect used to emit
+/// `"cancel": false` on its own on-connect packet, so a peer on an older
+/// build can still send that: it means no cancel, quietly, like null.
+/// Anything else is unusable: an error, which display_body turns into a
+/// warning and the default (no cancel).
 fn cancel_notification_id<'de, D>(deserializer: D) -> std::result::Result<Option<String>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
-    Ok(match value {
-        serde_json::Value::String(id) if !id.is_empty() => Some(id),
-        _ => None,
-    })
+    match value {
+        serde_json::Value::String(id) if !id.is_empty() => Ok(Some(id)),
+        serde_json::Value::Null | serde_json::Value::Bool(false) => Ok(None),
+        _ => Err(serde::de::Error::custom("cancel is not a notification id")),
+    }
 }
 
 pub struct SendNotificationsPlugin {
@@ -282,7 +284,11 @@ impl Plugin for SendNotificationsPlugin {
         if packet.packet_type != "kdeconnect.notification.request" {
             return Ok(None);
         }
-        let req: NotificationRequest = packet.body_as("notification request")?;
+        // Nothing here acts on this machine: a cancel and a resend request
+        // are only logged (see below). So an unusable field takes its
+        // default, with a warning (plugins::peer_value), and a good field
+        // beside it is still recorded.
+        let req: NotificationRequest = super::peer_value::display_body(device_id, &packet.body)?;
 
         if let Some(dismissed_id) = req.cancel.as_deref() {
             // The peer dismissed a notification we sent it. kdeconnect-android
@@ -513,16 +519,28 @@ mod notification_request_tests {
         assert_eq!(req.request, Some(true));
     }
 
-    /// An empty string is not a notification id either. Forwarding it anywhere
-    /// would be worse than dropping it.
+    /// An empty string (or any non-string but the legacy `false`) is not a
+    /// notification id: it is unusable, so the plugin's read drops it with a
+    /// warning and keeps the rest of the packet.
     #[test]
-    fn test_empty_cancel_is_not_an_id() {
-        let packet = Packet::new(
-            "kdeconnect.notification.request".to_string(),
-            serde_json::json!({ "cancel": "" }),
-        );
-        let req: NotificationRequest = packet.body_as("notification request").unwrap();
-        assert_eq!(req.cancel, None);
+    fn test_unusable_cancel_is_dropped_and_the_rest_kept() {
+        for cancel in [serde_json::json!(""), serde_json::json!(7)] {
+            let body = serde_json::json!({ "cancel": cancel, "request": true });
+            let mut req = None;
+            let lines = crate::utils::log_capture::capture_logs(|| {
+                req = Some(
+                    crate::plugins::peer_value::display_body::<NotificationRequest>("dev", &body)
+                        .expect("kept"),
+                );
+            });
+            let req = req.expect("ran");
+            assert_eq!(req.cancel, None);
+            assert_eq!(req.request, Some(true), "the good field beside it is kept");
+            assert!(
+                crate::utils::log_capture::has_event(&lines, "peer_value_defaulted"),
+                "{lines:?}"
+            );
+        }
     }
 
     /// This plugin is the sole receiver of the packet type after the ownership

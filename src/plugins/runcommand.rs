@@ -485,11 +485,18 @@ impl Plugin for RuncommandPlugin {
 
         // Flow 1: phone asks for our command list (RunCommandPlugin.java:250-254;
         // kdeconnect-kde answers with sendConfig, runcommandplugin.cpp:52-55).
-        if body
-            .get("requestCommandList")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-        {
+        // Both drive an action (a reply, a command run): an unusable one
+        // refuses the packet (plugins::peer_value).
+        use super::peer_value::action as read;
+        let request_list = read(
+            device_id,
+            body,
+            "requestCommandList",
+            serde_json::Value::as_bool,
+        )?
+        .unwrap_or(false);
+        let key = read(device_id, body, "key", serde_json::Value::as_str)?;
+        if request_list {
             debug!(
                 device_id = %device_id,
                 event = "runcommand_list_requested",
@@ -499,7 +506,7 @@ impl Plugin for RuncommandPlugin {
         }
 
         // Flow 2: phone asks to run a command by key (RunCommandPlugin.java:242-248).
-        if let Some(key) = body.get("key").and_then(|v| v.as_str()) {
+        if let Some(key) = key {
             let entry = match self.lookup(device_id, key) {
                 Some(entry) => entry,
                 None => {

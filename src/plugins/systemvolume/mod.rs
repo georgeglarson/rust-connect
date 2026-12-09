@@ -599,28 +599,31 @@ impl SystemVolumePlugin {
         // Full state. Upstream clears its map before refilling
         // (SystemVolumePlugin.kt:33-42), so this replaces rather than
         // merges.
-        if let Some(list) = body.get("sinkList").and_then(|v| v.as_array()) {
+        // The phone's sinks are only shown here: an unusable value is
+        // replaced by the default, with a warning (plugins::peer_value).
+        use crate::plugins::peer_value::display;
+        use serde_json::Value;
+        if let Some(list) = display(device_id, body, "sinkList", Value::as_array) {
             let mut parsed: HashMap<String, SinkState> = HashMap::new();
             for entry in list {
-                match serde_json::from_value::<SinkState>(entry.clone()) {
-                    Ok(sink) if !sink.name.is_empty() => {
+                // Each entry is read like a display body: an unusable
+                // optional field takes its default, as if absent, and the
+                // sink is kept. An entry that cannot be read is left out
+                // (reported by display_entry); the packet is not refused.
+                match crate::plugins::peer_value::display_entry::<SinkState>(
+                    device_id, "sinkList", entry,
+                ) {
+                    Some(sink) if !sink.name.is_empty() => {
                         parsed.insert(sink.name.clone(), sink);
                     }
-                    Ok(_) => {
+                    Some(_) => {
                         warn!(
                             device_id = %device_id,
                             event = "systemvolume_sink_unnamed",
                             "Dropping sinkList entry with no name"
                         );
                     }
-                    Err(e) => {
-                        warn!(
-                            device_id = %device_id,
-                            error = %e,
-                            event = "systemvolume_sink_parse_failed",
-                            "Dropping malformed sinkList entry"
-                        );
-                    }
+                    None => {}
                 }
             }
             info!(
@@ -637,7 +640,7 @@ impl SystemVolumePlugin {
         }
 
         // Otherwise a per-sink delta keyed by `name` (pulse.cpp:72,79,86).
-        let Some(name) = body.get("name").and_then(|v| v.as_str()) else {
+        let Some(name) = display(device_id, body, "name", Value::as_str) else {
             warn!(
                 device_id = %device_id,
                 event = "systemvolume_update_unkeyed",
@@ -659,13 +662,13 @@ impl SystemVolumePlugin {
             return Ok(None);
         };
 
-        if let Some(volume) = body.get("volume").and_then(|v| v.as_i64()) {
+        if let Some(volume) = display(device_id, body, "volume", Value::as_i64) {
             sink.volume = Some(volume);
         }
-        if let Some(muted) = body.get("muted").and_then(|v| v.as_bool()) {
+        if let Some(muted) = display(device_id, body, "muted", Value::as_bool) {
             sink.muted = Some(muted);
         }
-        if let Some(enabled) = body.get("enabled").and_then(|v| v.as_bool()) {
+        if let Some(enabled) = display(device_id, body, "enabled", Value::as_bool) {
             sink.enabled = Some(enabled);
         }
 
@@ -716,8 +719,34 @@ impl SystemVolumePlugin {
 
         let body = &packet.body;
 
+        // Every value here changes this machine's audio (or asks for a
+        // reply): read them all first, so an unusable one refuses the
+        // whole packet (plugins::peer_value).
+        use crate::plugins::peer_value::action as read;
+        use serde_json::Value;
+        let request_sinks = read(device_id, body, "requestSinks", Value::as_bool)?;
+        let name = read(device_id, body, "name", Value::as_str)?;
+        // B6 (2026-09-02 audit): a volume is good only between 0 and the
+        // sink's own ceiling (pulse.cpp:71,94 — `max_volume`); outside it
+        // the packet is refused rather than clamped, like any unusable
+        // value that drives an action.
+        let max_volume = name
+            .and_then(|name| {
+                self.local_sinks_handle()
+                    .read()
+                    .ok()
+                    .and_then(|sinks| sinks.get(name).and_then(|s| s.max_volume))
+            })
+            .unwrap_or(DEFAULT_MAX_VOLUME)
+            .max(0);
+        let volume = read(device_id, body, "volume", |v| {
+            v.as_i64().filter(|v| (0..=max_volume).contains(v))
+        })?;
+        let muted = read(device_id, body, "muted", Value::as_bool)?;
+        let enabled = read(device_id, body, "enabled", Value::as_bool)?;
+
         // requestSinks path
-        if body.get("requestSinks").and_then(|v| v.as_bool()) == Some(true) {
+        if request_sinks == Some(true) {
             let sinks = match backend.list_sinks().await {
                 Ok(sinks) => sinks,
                 Err(e) => {
@@ -744,7 +773,7 @@ impl SystemVolumePlugin {
         // Per-sink control path. Pulse.cpp:43-54: `volume` ALSO
         // clears mute (setMuted(false)), and `enabled` is a
         // default-sink bit.
-        let Some(name) = body.get("name").and_then(|v| v.as_str()) else {
+        let Some(name) = name else {
             warn!(
                 device_id = %device_id,
                 event = "systemvolume_request_unkeyed",
@@ -755,17 +784,7 @@ impl SystemVolumePlugin {
 
         // Upstream applies volume FIRST (pulse.cpp:43-46), then
         // muted (49), then enabled (51). We mirror.
-        if let Some(volume) = body.get("volume").and_then(|v| v.as_i64()) {
-            // B6 (2026-09-02 audit): clamp to the sink's own ceiling
-            // (pulse.cpp:71,94 — `max_volume`) and to 0, before the value
-            // reaches pactl. The MPRIS backend clamps for the same reason.
-            let max_volume = self
-                .local_sinks_handle()
-                .read()
-                .ok()
-                .and_then(|sinks| sinks.get(name).and_then(|s| s.max_volume))
-                .unwrap_or(DEFAULT_MAX_VOLUME);
-            let volume = volume.clamp(0, max_volume.max(0));
+        if let Some(volume) = volume {
             if let Err(e) = backend.set_volume(name, volume).await {
                 warn!(
                     device_id = %device_id,
@@ -788,7 +807,7 @@ impl SystemVolumePlugin {
                 );
             }
         }
-        if let Some(muted) = body.get("muted").and_then(|v| v.as_bool()) {
+        if let Some(muted) = muted {
             if let Err(e) = backend.set_muted(name, muted).await {
                 warn!(
                     device_id = %device_id,
@@ -800,7 +819,7 @@ impl SystemVolumePlugin {
                 return Ok(None);
             }
         }
-        if let Some(enabled) = body.get("enabled").and_then(|v| v.as_bool()) {
+        if let Some(enabled) = enabled {
             if let Err(e) = backend.set_default(name, enabled).await {
                 warn!(
                     device_id = %device_id,
@@ -1348,6 +1367,26 @@ mod tests {
         assert_eq!(sinks[0].name, "good");
     }
 
+    /// A sink with an unusable optional field is kept, that field read as
+    /// absent (plugins::peer_value), as when the field is not sent.
+    #[tokio::test]
+    async fn test_sink_with_an_unusable_optional_field_is_kept() {
+        let plugin = SystemVolumePlugin::new();
+        plugin
+            .handle_packet(
+                "device1",
+                controller_state_packet(serde_json::json!({
+                    "sinkList": [{ "name": "speaker", "description": 5, "volume": 100 }]
+                })),
+            )
+            .await
+            .expect("handled");
+        let sinks = plugin.get_sinks("device1");
+        assert_eq!(sinks.len(), 1, "the sink is kept");
+        assert_eq!(sinks[0].description, None);
+        assert_eq!(sinks[0].volume, Some(100));
+    }
+
     // ----- Provider-side: request handling -----
 
     #[tokio::test]
@@ -1428,14 +1467,22 @@ mod tests {
 
     /// B6 (2026-09-02 audit): a peer-supplied `volume` reached pactl
     /// unclamped. The sink's own `max_volume` (pulse.cpp:71,94) is the
-    /// ceiling and 0 the floor; the MPRIS backend already clamps for the
-    /// same reason.
+    /// ceiling and 0 the floor; a volume outside them refuses the packet
+    /// (plugins::peer_value), and nothing in it is applied.
     #[tokio::test]
-    async fn test_volume_request_is_clamped_to_the_sink_max() {
-        for (requested, expected) in [(10_000_000_i64, 65_536_i64), (-5, 0)] {
+    async fn test_volume_request_outside_the_sink_range_is_refused() {
+        for (requested, refused) in [
+            (10_000_000_i64, true),
+            (-5, true),
+            // The sink's own ceiling, not DEFAULT_MAX_VOLUME (65_536):
+            // 40_000 is over it and refused, 30_000 is its maximum.
+            (40_000, true),
+            (30_000, false),
+            (0, false),
+        ] {
             let backend = MockBackend::new().with_sinks(vec![LocalSinkState {
                 name: "s1".to_string(),
-                max_volume: Some(65_536),
+                max_volume: Some(30_000),
                 volume: Some(0),
                 muted: Some(false),
                 enabled: Some(true),
@@ -1445,20 +1492,35 @@ mod tests {
             let plugin = SystemVolumePlugin::new();
             plugin.set_backend(backend).await;
             plugin.disable_watcher_for_test();
+            // A test request for the sink list: answering it fills the
+            // per-sink ceilings the check reads.
             plugin
+                .handle_packet("phone1", request_packet(json!({ "requestSinks": true })))
+                .await
+                .expect("requestSinks");
+            let before = backend_arc.calls().len();
+            let result = plugin
                 .handle_packet(
                     "phone1",
-                    request_packet(json!({ "name": "s1", "volume": requested })),
+                    request_packet(json!({ "name": "s1", "volume": requested, "muted": true })),
                 )
-                .await
-                .unwrap();
-            let calls = backend_arc.calls();
-            assert!(
-                calls
-                    .iter()
-                    .any(|c| c == &format!("set_volume:s1:{expected}")),
-                "volume {requested} must reach the backend as {expected}; calls: {calls:?}"
-            );
+                .await;
+            let calls = backend_arc.calls()[before..].to_vec();
+            if refused {
+                assert!(result.is_err(), "volume {requested} must be refused");
+                assert!(
+                    !calls.iter().any(|c| c.starts_with("set_")),
+                    "a refused packet changes nothing; calls: {calls:?}"
+                );
+            } else {
+                result.expect("in range");
+                assert!(
+                    calls
+                        .iter()
+                        .any(|c| c == &format!("set_volume:s1:{requested}")),
+                    "volume {requested} must reach the backend; calls: {calls:?}"
+                );
+            }
         }
     }
 

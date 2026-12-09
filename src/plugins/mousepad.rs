@@ -546,6 +546,27 @@ fn wheel_actions(dx: f64, dy: f64) -> Vec<InputAction> {
     actions
 }
 
+/// Upstream's guard, verbatim in shape: any click / scroll / key packet
+/// takes the priority chain and never also moves the pointer
+/// (x11remoteinput.cpp:113, waylandremoteinput.cpp:458).
+fn takes_priority_chain(req: &MousepadRequest) -> bool {
+    clicks_or_scrolls(req)
+        || req.key.as_deref().is_some_and(|k| !k.is_empty())
+        || req.special_key.unwrap_or(0) != 0
+}
+
+/// The head of the priority chain: a click, hold, release or scroll is
+/// handled before any key, so the packet's keys go unused.
+fn clicks_or_scrolls(req: &MousepadRequest) -> bool {
+    req.singleclick
+        || req.doubleclick
+        || req.middleclick
+        || req.rightclick
+        || req.singlehold
+        || req.singlerelease
+        || req.scroll
+}
+
 /// Decides what to inject for one packet, from the packet alone.
 ///
 /// The branch structure mirrors kdeconnect-kde exactly
@@ -557,19 +578,7 @@ fn plan_actions(req: &MousepadRequest) -> Vec<InputAction> {
     let has_key = req.key.as_deref().is_some_and(|k| !k.is_empty());
     let special = req.special_key.unwrap_or(0);
 
-    // Upstream's guard, verbatim in shape: any click / scroll / key packet
-    // takes the priority chain and never also moves the pointer
-    // (x11remoteinput.cpp:113, waylandremoteinput.cpp:458).
-    if req.singleclick
-        || req.doubleclick
-        || req.middleclick
-        || req.rightclick
-        || req.singlehold
-        || req.singlerelease
-        || req.scroll
-        || has_key
-        || special != 0
-    {
+    if takes_priority_chain(req) {
         // Strict priority, in upstream's order
         // (x11remoteinput.cpp:118-145).
         if req.singleclick {
@@ -918,7 +927,51 @@ impl Plugin for MousepadPlugin {
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
-        let req: MousepadRequest = packet.body_as("mousepad")?;
+        // Input: an unusable field refuses the packet (plugins::peer_value).
+        // `isAck` only reaches a debug line: display-only, so an unusable
+        // one is defaulted, never a reason to drop the clicks and keys.
+        let is_ack = super::peer_value::display(
+            device_id,
+            &packet.body,
+            "isAck",
+            serde_json::Value::as_bool,
+        )
+        .unwrap_or(false);
+        let mut action_fields = packet.body.clone();
+        if let Some(fields) = action_fields.as_object_mut() {
+            fields.remove("isAck");
+        }
+        let mut req: MousepadRequest = super::peer_value::action_body(device_id, &action_fields)?;
+        req.is_ack = is_ack;
+        // A relative move that does not fit an i32 would saturate in the
+        // cast: unusable, refused. Only a plain move casts; a click, key
+        // or scroll packet does not use the magnitude.
+        let moves = !takes_priority_chain(&req);
+        for (key, delta) in [("dx", req.dx), ("dy", req.dy)] {
+            if let Some(delta) = delta.filter(|_| moves) {
+                if !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&delta) {
+                    return Err(super::peer_value::refuse(
+                        device_id,
+                        key,
+                        &delta.to_string(),
+                    ));
+                }
+            }
+        }
+        // 0 is "no special key" (upstream's guard is 0 < code < 33); any
+        // other code with no key behind it is unusable, not a fall-through
+        // to `key`. A click or scroll comes first in the chain and leaves
+        // the keys unused, so it is not refused for them.
+        let keys_used = !clicks_or_scrolls(&req);
+        if let Some(code) = req.special_key.filter(|code| *code != 0 && keys_used) {
+            if special_key_code(code).is_none() {
+                return Err(super::peer_value::refuse(
+                    device_id,
+                    "specialKey",
+                    &code.to_string(),
+                ));
+            }
+        }
 
         self.events_received.fetch_add(1, Ordering::SeqCst);
 
@@ -1209,11 +1262,17 @@ mod tests {
         for code in [0, 33, -1, 255] {
             assert_eq!(special_key_code(code), None, "code {code} must be unmapped");
         }
-        // Unmapped codes must not crash the handler.
+        // An unmapped code refuses the packet (plugins::peer_value): the
+        // `key` beside it is not typed instead.
         let plugin = MousepadPlugin::new_without_input();
         let packet = Packet::new(
             "kdeconnect.mousepad.request".to_string(),
-            serde_json::json!({ "specialKey": 33 }),
+            serde_json::json!({ "specialKey": 33, "key": "a" }),
+        );
+        assert!(plugin.handle_packet("device1", packet).await.is_err());
+        let packet = Packet::new(
+            "kdeconnect.mousepad.request".to_string(),
+            serde_json::json!({ "specialKey": 0, "key": "a" }),
         );
         assert!(plugin.handle_packet("device1", packet).await.is_ok());
     }
