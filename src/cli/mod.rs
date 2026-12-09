@@ -237,12 +237,17 @@ impl Cli {
                 let from_config = file_settings
                     .as_ref()
                     .and_then(|s| s.api_keys.first().cloned());
-                let from_key_file = read_api_key_file(
-                    &file_settings
-                        .as_ref()
-                        .map(|s| s.data_dir.clone())
-                        .unwrap_or_else(default_data_dir),
-                )?;
+                // The key file is only the fallback: with a key in the
+                // config, a broken key file must not stop the CLI.
+                let from_key_file = match from_config {
+                    Some(_) => None,
+                    None => read_api_key_file(
+                        &file_settings
+                            .as_ref()
+                            .map(|s| s.data_dir.clone())
+                            .unwrap_or_else(default_data_dir),
+                    )?,
+                };
                 from_config.or(from_key_file).ok_or_else(|| {
                     CliError::Usage(format!(
                         "no API key: pass --api-key, set RUST_CONNECT_API_KEY, \
@@ -361,7 +366,8 @@ fn fetch_all_devices(client: &ApiClient) -> Result<serde_json::Value, CliError> 
         let total = data
             .get("total")
             .and_then(|t| t.as_u64())
-            .ok_or_else(|| CliError::Api(NO_TOTAL.to_string()))? as usize;
+            .and_then(|t| usize::try_from(t).ok())
+            .ok_or_else(|| CliError::Api(NO_TOTAL.to_string()))?;
         let batch_len = batch.len();
         all.extend(batch);
         if all.len() >= total || batch_len < PAGE_SIZE {
@@ -911,6 +917,37 @@ mod tests {
         let opts = cli.resolve_client_opts().expect("resolve");
         assert_eq!(opts.api_key, "flag-key");
         assert_eq!(opts.api_url, DEFAULT_API_URL);
+    }
+
+    /// A key in the config is used even when the data dir's key file is
+    /// broken: the key file is only the fallback.
+    #[test]
+    fn test_resolve_opts_config_key_wins_over_a_broken_key_file() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        std::fs::create_dir_all(&data_dir).expect("data dir");
+        std::fs::write(data_dir.join("api_key"), "  \n").expect("empty key file");
+        let config = temp.path().join("config.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "api_keys = [\"config-key\"]\ndata_dir = {:?}\n",
+                data_dir.display().to_string()
+            ),
+        )
+        .expect("config");
+        let cli = parse(&[
+            "rust-connect",
+            "devices",
+            "--config",
+            config.to_str().expect("utf-8 path"),
+        ])
+        .expect("parse");
+
+        let opts = cli
+            .resolve_client_opts()
+            .expect("the config key must be used");
+        assert_eq!(opts.api_key, "config-key");
     }
 
     #[test]
