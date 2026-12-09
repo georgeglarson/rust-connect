@@ -985,11 +985,14 @@ impl Plugin for SftpPlugin {
                 .unwrap_or("127.0.0.1")
                 .to_string(),
         };
-        let port = packet
-            .body
-            .get("port")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(1740) as u16;
+        // The peer offers a u16 port. A value that does not fit is a bad
+        // packet body: truncating it would mount against a port the peer
+        // never offered (70000 as u16 is 4464).
+        let port = match packet.body.get("port").and_then(|v| v.as_u64()) {
+            Some(value) => u16::try_from(value)
+                .map_err(|_| Error::InvalidPacket(format!("sftp port out of range: {value}")))?,
+            None => 1740,
+        };
         let user = packet
             .body
             .get("user")
@@ -1319,6 +1322,31 @@ mod tests {
             .await
             .expect("handle_packet");
         assert!(plugin.get_connection("dev-1").is_none());
+    }
+
+    /// The peer's `port` is a u16 on the wire. A value outside that range
+    /// used to be truncated by `as u16`: 70000 became 4464, so the mount
+    /// went to a port the peer never offered. A port that does not fit is
+    /// a bad packet body, not something to guess at.
+    #[tokio::test]
+    async fn handle_packet_rejects_port_outside_u16() {
+        let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+        let mut packet = sftp_packet("192.168.1.50", "kdeconnect", "/");
+        packet.body["port"] = serde_json::json!(70_000u64);
+
+        let error = plugin
+            .handle_packet("dev-1", packet)
+            .await
+            .expect_err("a port outside u16 must be refused, not truncated");
+        let message = error.to_string();
+        assert!(
+            message.contains("sftp port out of range: 70000"),
+            "error must name the offending port: {message}"
+        );
+        assert!(
+            plugin.get_connection("dev-1").is_none(),
+            "a refused port must not be stored"
+        );
     }
 
     #[test]
