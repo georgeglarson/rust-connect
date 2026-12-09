@@ -865,7 +865,7 @@ impl MprisPlugin {
                 // playerList with an unbounded number of names and every
                 // unknown name became one reply packet — a 32 MiB packet of
                 // ~11M names turned into ~9.75 GiB of replies. Each unknown
-                // name is asked about once, and only as many as the device
+                // name is asked about once per packet, and only as many as the device
                 // has room for: a detail reply for a player past
                 // MAX_PLAYERS_PER_DEVICE would be refused by the per-player
                 // cap below anyway.
@@ -880,12 +880,18 @@ impl MprisPlugin {
                     {
                         continue;
                     }
-                    // A name repeated in this packet is one player.
-                    if !unknown.insert(player_name.as_str()) {
+                    // Past the budget nothing more is asked, so the set
+                    // stops growing: a 32 MiB list must not become a
+                    // millions-entry table under the players lock. Names
+                    // counted here may repeat.
+                    if asked >= budget {
+                        if !unknown.contains(player_name.as_str()) {
+                            skipped += 1;
+                        }
                         continue;
                     }
-                    if asked >= budget {
-                        skipped += 1;
+                    // A name repeated in this packet is one player.
+                    if !unknown.insert(player_name.as_str()) {
                         continue;
                     }
                     asked += 1;
@@ -1664,6 +1670,40 @@ mod tests {
             assert_eq!(p.body["requestNowPlaying"], true);
             assert_eq!(p.body["requestVolume"], true);
         }
+    }
+
+    /// H2 review: the budget is the room left, not the whole cap. A
+    /// device holding 16 players asked about 40 new ones asks about 16.
+    #[tokio::test]
+    async fn test_player_list_asks_only_for_the_room_left() {
+        let plugin = MprisPlugin::new(Arc::new(PluginEventBroadcaster::new(8, "test")));
+        let held = MAX_PLAYERS_PER_DEVICE / 2;
+        let mut names: Vec<String> = (0..held).map(|i| format!("held{i}")).collect();
+        for name in &names {
+            plugin
+                .handle_packet(
+                    "phone1",
+                    Packet::new(
+                        "kdeconnect.mpris".to_string(),
+                        serde_json::json!({ "player": name, "isPlaying": false }),
+                    ),
+                )
+                .await
+                .expect("handle");
+        }
+        names.extend((0..40).map(|i| format!("new{i}")));
+        let responses = plugin
+            .handle_packet(
+                "phone1",
+                Packet::new(
+                    "kdeconnect.mpris".to_string(),
+                    serde_json::json!({ "playerList": names }),
+                ),
+            )
+            .await
+            .expect("handle")
+            .expect("player detail requests");
+        assert_eq!(responses.len(), MAX_PLAYERS_PER_DEVICE - held);
     }
 
     /// H2 review: a device already holding MAX_PLAYERS_PER_DEVICE players
