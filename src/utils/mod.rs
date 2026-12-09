@@ -5,6 +5,7 @@ pub mod errors;
 pub mod logging;
 #[cfg(test)]
 pub mod test_support;
+pub(crate) mod unique_file;
 
 /// Render a panic's payload as a message.
 pub mod panic;

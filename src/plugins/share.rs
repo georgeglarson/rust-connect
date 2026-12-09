@@ -107,7 +107,7 @@ pub fn allowed_url_scheme(url: &str) -> Option<String> {
 
 /// How a shared URL reaches the desktop. A trait so the plugin's decision
 /// logic is testable without spawning a process — the same shape
-/// clipboard.rs:72-84 uses for its session backends.
+/// `ClipboardBackend` (plugins/clipboard/backend.rs) uses for its session backends.
 #[async_trait::async_trait]
 pub trait UrlOpener: Send + Sync {
     /// Hand `url` to the desktop. Returns whether the handoff started; a
@@ -550,7 +550,8 @@ impl SharePlugin {
     /// kdeconnect-kde also copies the text to the session clipboard
     /// (shareplugin.cpp:161-163) and Android does the same
     /// (SharePlugin.java:249-250). We deliberately do not: our clipboard
-    /// backend is Wayland-only (clipboard.rs:97-107), so the behaviour would
+    /// backend depends on the session (Wayland or X11, picked in
+    /// plugins/clipboard/mod.rs), so the behaviour would
     /// vary silently by session type, and the event stream is the surface
     /// this daemon's consumers actually read.
     async fn receive_text(&self, device_id: &str, text: &str) {
@@ -577,7 +578,7 @@ impl SharePlugin {
 
         let desired = self.download_dir.join(Self::text_filename());
         let (mut file, path) =
-            match crate::protocol::payload_transfer::create_unique_destination(&desired).await {
+            match crate::utils::unique_file::create_unique_destination(&desired).await {
                 Ok(created) => created,
                 Err(e) => {
                     error!(

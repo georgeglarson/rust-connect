@@ -1,0 +1,618 @@
+//! CLI command implementations
+//!
+//! Single Responsibility: implement the client-mode subcommands — the
+//! requests they make against the running daemon and the output they
+//! write. The clap surface, the error type and the client-option
+//! resolution stay in `super`.
+
+use std::io::Write;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+
+use super::client::{self, ApiClient, ClientConfig};
+use super::output::{self, format_uptime, DeviceRow};
+use super::{Cli, CliError, ClipboardAction, Command};
+
+/// Android closes its pairing window after ~30s; poll a little past it.
+const PAIR_TIMEOUT: Duration = Duration::from_secs(35);
+const PAIR_POLL_INTERVAL: Duration = Duration::from_secs(1);
+
+/// The daemon's upload cap (MAX_UPLOAD_BYTES in api/handlers/share.rs);
+/// files larger than this are rejected client-side before reading.
+const MAX_SHARE_FILE_BYTES: u64 = 100 * 1024 * 1024;
+
+/// A daemon reply that does not carry the device list is a MALFORMED
+/// reply, not an empty device list — the two must not look the same to
+/// the user.
+const NO_DEVICES_LIST: &str = "daemon reply has no \"devices\" list";
+/// A daemon reply that does not carry the device count is malformed for
+/// the same reason.
+const NO_TOTAL: &str = "daemon reply has no \"total\"";
+/// A daemon reply without the number of devices a clipboard reached must
+/// not be reported as "sent to 0 devices": that reads like a successful
+/// send that reached nobody.
+const NO_DEVICES_COUNT: &str = "daemon reply has no \"devices\" count";
+
+/// Entry point for client mode: resolve settings, build the HTTP client,
+/// dispatch the subcommand. Output goes to `out` so tests can capture it.
+pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), CliError> {
+    let opts = cli.resolve_client_opts()?;
+    let client = ApiClient::new(ClientConfig {
+        base_url: opts.api_url,
+        api_key: opts.api_key,
+    });
+    execute(&client, command, cli.json, out)
+}
+
+/// Dispatch a client subcommand against a prepared client.
+pub fn execute(
+    client: &ApiClient,
+    command: &Command,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    match command {
+        Command::Status => cmd_status(client, json, out),
+        Command::Devices => cmd_devices(client, json, out),
+        Command::Pair { device_id, yes } => cmd_pair(client, device_id, *yes, json, out),
+        Command::Unpair { device_id } => cmd_unpair(client, device_id, json, out),
+        Command::Ping { device_id } => cmd_ping(client, device_id, json, out),
+        Command::Share { device_id, file } => cmd_share(client, device_id, file, json, out),
+        Command::Clipboard { action } => cmd_clipboard(client, action.as_ref(), json, out),
+    }
+}
+
+/// Extract `data` from the `{status, data, metadata}` envelope; responses
+/// without an envelope (health) pass through whole.
+fn envelope_data(body: &str) -> Result<serde_json::Value, CliError> {
+    let value: serde_json::Value = serde_json::from_str(body)
+        .map_err(|e| CliError::Api(format!("invalid JSON from daemon: {e}")))?;
+    Ok(value.get("data").cloned().unwrap_or(value))
+}
+
+fn device_path(device_id: &str) -> String {
+    // IDs resolved from the daemon are wire-format-safe, but percent-encode
+    // anyway — a hand-typed ID must not reshape the request path.
+    format!(
+        "/api/v1/devices/{}",
+        crate::cli::client::percent_encode(device_id)
+    )
+}
+
+/// Fetch the full device list, following pagination — the API defaults to
+/// 50 devices per page, so a bare first-page GET can silently drop devices.
+/// Returns a data-shaped object: { "devices": [...], "total": N }.
+fn fetch_all_devices(client: &ApiClient) -> Result<serde_json::Value, CliError> {
+    const PAGE_SIZE: usize = 100;
+    let mut all: Vec<serde_json::Value> = Vec::new();
+    let mut page = 1;
+    loop {
+        let body = client.get(&format!("/api/v1/devices?page={page}&limit={PAGE_SIZE}"))?;
+        let data = envelope_data(&body)?;
+        let batch = data
+            .get("devices")
+            .and_then(|d| d.as_array())
+            .cloned()
+            .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
+        let total = data
+            .get("total")
+            .and_then(|t| t.as_u64())
+            .and_then(|t| usize::try_from(t).ok())
+            .ok_or_else(|| CliError::Api(NO_TOTAL.to_string()))?;
+        let batch_len = batch.len();
+        all.extend(batch);
+        if all.len() >= total || batch_len < PAGE_SIZE {
+            return Ok(json!({ "devices": all, "total": total }));
+        }
+        page += 1;
+    }
+}
+
+/// Resolve a CLI device argument to a full device ID. `devices` prints
+/// truncated IDs, so commands accept a unique (case-sensitive) prefix of a
+/// known device's full ID; full IDs keep working as exact matches.
+fn resolve_device_id(client: &ApiClient, id_or_prefix: &str) -> Result<String, CliError> {
+    let data = fetch_all_devices(client)?;
+    let ids: Vec<&str> = data
+        .get("devices")
+        .and_then(|d| d.as_array())
+        .map(|devices| {
+            devices
+                .iter()
+                .filter_map(|d| d.get("id").and_then(|v| v.as_str()))
+                .collect()
+        })
+        .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
+    match_device_id(&ids, id_or_prefix)
+}
+
+/// Pure matching behind `resolve_device_id`: exact match wins, otherwise a
+/// unique prefix; ambiguity and no-match are usage errors.
+fn match_device_id(ids: &[&str], id_or_prefix: &str) -> Result<String, CliError> {
+    if let Some(exact) = ids.iter().find(|id| **id == id_or_prefix) {
+        return Ok(exact.to_string());
+    }
+    let matches: Vec<&str> = ids
+        .iter()
+        .filter(|id| id.starts_with(id_or_prefix))
+        .copied()
+        .collect();
+    match matches.len() {
+        1 => Ok(matches[0].to_string()),
+        0 => Err(CliError::Usage(format!(
+            "no device matches '{id_or_prefix}'"
+        ))),
+        _ => Err(CliError::Usage(format!(
+            "'{id_or_prefix}' is ambiguous — matches: {}",
+            matches.join(", ")
+        ))),
+    }
+}
+
+fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(), CliError> {
+    let health_body = client.get("/api/v1/health")?;
+
+    let health: serde_json::Value = serde_json::from_str(&health_body)
+        .map_err(|e| CliError::Api(format!("invalid JSON from daemon: {e}")))?;
+    let devices = fetch_all_devices(client)?;
+
+    if json {
+        let combined = json!({ "health": health, "devices": devices });
+        writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&combined)
+                .map_err(|e| CliError::Api(format!("failed to render JSON: {e}")))?
+        )?;
+        return Ok(());
+    }
+
+    let uptime = health
+        .get("uptime_seconds")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let total = devices.get("total").and_then(|v| v.as_u64()).unwrap_or(0);
+    writeln!(out, "Daemon:  ok (up {})", format_uptime(uptime))?;
+    writeln!(out, "Devices: {total} known")?;
+    Ok(())
+}
+
+fn cmd_devices(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(), CliError> {
+    let data = fetch_all_devices(client)?;
+    if json {
+        writeln!(
+            out,
+            "{}",
+            serde_json::to_string_pretty(&data)
+                .map_err(|e| CliError::Api(format!("failed to render JSON: {e}")))?
+        )?;
+        return Ok(());
+    }
+
+    let devices = data
+        .get("devices")
+        .and_then(|d| d.as_array())
+        .cloned()
+        .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
+
+    let mut rows = Vec::with_capacity(devices.len());
+    for device in &devices {
+        let id = device
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string();
+        // paired_at rides along in the list summary (the daemon overlays it
+        // from the pairing store) — no per-device detail fetch needed.
+        let paired_at = device
+            .get("paired_at")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        rows.push(DeviceRow {
+            id,
+            name: device
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            device_type: device
+                .get("device_type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown")
+                .to_string(),
+            state: device
+                .get("state")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown")
+                .to_string(),
+            paired_at,
+        });
+    }
+
+    write!(out, "{}", output::render_devices_table(&rows))?;
+    Ok(())
+}
+
+fn cmd_pair(
+    client: &ApiClient,
+    device_id: &str,
+    yes: bool,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    use std::io::IsTerminal;
+
+    let device_id = resolve_device_id(client, device_id)?;
+
+    // Detail first: an incoming request must be shown and confirmed, never
+    // accepted blind (POSTing /pair while a request is pending IS the accept).
+    let detail_body = client.get(&device_path(&device_id))?;
+    let detail = envelope_data(&detail_body)?;
+
+    if detail.get("pair_state").and_then(|v| v.as_str()) == Some("requested_by_peer") {
+        if !json {
+            writeln!(out, "Incoming pairing request from {device_id}.")?;
+            match detail.get("verification_key").and_then(|v| v.as_str()) {
+                Some(sas) => {
+                    writeln!(out, "\nVerification key (SAS): {sas}\n")?;
+                    writeln!(out, "Compare this code with the one shown on your phone.")?;
+                }
+                None => {
+                    writeln!(
+                        out,
+                        "Verification key unavailable — compare on the phone side."
+                    )?;
+                }
+            }
+        }
+
+        if !yes {
+            if json {
+                return Err(CliError::Api(
+                    "an incoming pairing request is pending; --json cannot prompt \
+                     for confirmation — compare the verification key (it is on the \
+                     device record) and re-run with --yes"
+                        .to_string(),
+                ));
+            }
+            if !std::io::stdin().is_terminal() {
+                return Err(CliError::Api(
+                    "an incoming pairing request is pending; re-run with --yes \
+                     to accept it non-interactively"
+                        .to_string(),
+                ));
+            }
+            write!(out, "Accept pairing? [y/N] ")?;
+            out.flush()?;
+            let mut answer = String::new();
+            std::io::stdin()
+                .read_line(&mut answer)
+                .map_err(|e| CliError::Api(format!("failed to read confirmation: {e}")))?;
+            let answer = answer.trim().to_ascii_lowercase();
+            if answer != "y" && answer != "yes" {
+                writeln!(
+                    out,
+                    "Not accepted. The request expires on its own within ~25s."
+                )?;
+                return Ok(());
+            }
+        }
+
+        // The confirmation is unbounded but the request is not: it expires
+        // after ~25s. Re-read the device before accepting, because POSTing
+        // /pair with no request pending does NOT fail — it starts a new
+        // OUTGOING pairing, which would both report false success and put an
+        // unexpected request on the phone. Re-reading also catches the phone
+        // re-sending during the prompt: that is a different request with a
+        // different key, and accepting it would pair on a key the user never
+        // compared.
+        let recheck_body = client.get(&device_path(&device_id))?;
+        let recheck = envelope_data(&recheck_body)?;
+        if recheck.get("pair_state").and_then(|v| v.as_str()) != Some("requested_by_peer") {
+            return Err(CliError::Api(format!(
+                "the pairing request from {device_id} is no longer pending — its \
+                 ~25s window closed; ask the phone to send it again, then re-run"
+            )));
+        }
+        let shown_key = detail.get("verification_key").and_then(|v| v.as_str());
+        let current_key = recheck.get("verification_key").and_then(|v| v.as_str());
+        if shown_key != current_key {
+            return Err(CliError::Api(
+                "the pending request changed while awaiting confirmation: its \
+                 verification key no longer matches the one displayed. Re-run \
+                 and compare the new key before accepting."
+                    .to_string(),
+            ));
+        }
+
+        let body = client.post_empty(&format!("{}/pair", device_path(&device_id)))?;
+        let data = envelope_data(&body)?;
+        let status = data
+            .get("status")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown");
+        if status != "paired" {
+            return Err(CliError::Api(format!(
+                "the accept did not complete the pairing — the daemon reported \
+                 '{status}'. The request most likely expired and an outgoing \
+                 pairing was started instead; check the phone, and run \
+                 `rust-connect unpair {device_id}` if it shows an unexpected request."
+            )));
+        }
+        if json {
+            writeln!(out, "{body}")?;
+        } else {
+            writeln!(out, "Paired with {device_id}.")?;
+        }
+        return Ok(());
+    }
+
+    // No incoming request pending: daemon-initiated pairing (existing flow).
+    let body = client.post_empty(&format!("{}/pair", device_path(&device_id)))?;
+    let data = envelope_data(&body)?;
+
+    // Accepting the phone's incoming request completes immediately.
+    if data.get("status").and_then(|v| v.as_str()) == Some("paired") {
+        if json {
+            writeln!(out, "{body}")?;
+        } else {
+            writeln!(out, "Paired with {device_id}.")?;
+        }
+        return Ok(());
+    }
+
+    // Daemon-initiated: surface the SAS and wait for the phone to accept.
+    let mut detail_body = client.get(&device_path(&device_id))?;
+    let mut detail = envelope_data(&detail_body)?;
+
+    if !json {
+        writeln!(out, "Pairing request sent to {device_id}.")?;
+        if let Some(sas) = detail.get("verification_key").and_then(|v| v.as_str()) {
+            writeln!(out, "\nVerification key (SAS): {sas}\n")?;
+            writeln!(out, "Compare this code with the one shown on your phone.")?;
+        }
+        writeln!(
+            out,
+            "On Android the pairing request arrives as a silent notification — \
+             check the notification shade."
+        )?;
+        writeln!(
+            out,
+            "Waiting for pairing to complete (up to {}s)...",
+            PAIR_TIMEOUT.as_secs()
+        )?;
+        out.flush()?;
+    }
+
+    let deadline = Instant::now() + PAIR_TIMEOUT;
+    loop {
+        if is_paired(&detail) {
+            if json {
+                writeln!(out, "{detail_body}")?;
+            } else {
+                writeln!(out, "Paired with {device_id}.")?;
+            }
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(CliError::Api(format!(
+                "pairing timed out after {}s — the phone's pairing window \
+                 closes after ~30s; run `rust-connect pair {device_id}` again to retry",
+                PAIR_TIMEOUT.as_secs()
+            )));
+        }
+        std::thread::sleep(PAIR_POLL_INTERVAL);
+        detail_body = client.get(&device_path(&device_id))?;
+        detail = envelope_data(&detail_body)?;
+    }
+}
+
+/// A device counts as paired only once the pairing store stamped
+/// `paired_at`. The record's `state` is CONNECTION state — an unpaired
+/// phone sits at "connected" for as long as the link is up, so it must
+/// not count here (the pair watch would report success instantly).
+fn is_paired(device: &serde_json::Value) -> bool {
+    device.get("paired_at").is_some_and(|v| !v.is_null())
+}
+
+fn cmd_unpair(
+    client: &ApiClient,
+    device_id: &str,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let body = client.delete(&format!("{}/unpair", device_path(&device_id)))?;
+    if json {
+        writeln!(out, "{body}")?;
+    } else {
+        writeln!(out, "Unpaired {device_id}.")?;
+    }
+    Ok(())
+}
+
+fn cmd_ping(
+    client: &ApiClient,
+    device_id: &str,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let body = client.post_json("/api/v1/ping", &json!({ "device_id": device_id }))?;
+    if json {
+        writeln!(out, "{body}")?;
+    } else {
+        writeln!(out, "Ping sent to {device_id}.")?;
+    }
+    Ok(())
+}
+
+fn cmd_share(
+    client: &ApiClient,
+    device_id: &str,
+    file: &Path,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    // Fail before any network I/O: the daemon rejects uploads over its
+    // 100 MiB cap, and unreadable files are local usage errors.
+    let metadata = std::fs::metadata(file)
+        .map_err(|e| CliError::Usage(format!("cannot read {}: {e}", file.display())))?;
+    if !metadata.is_file() {
+        return Err(CliError::Usage(format!(
+            "{} is not a regular file",
+            file.display()
+        )));
+    }
+    if metadata.len() > MAX_SHARE_FILE_BYTES {
+        return Err(CliError::Usage(format!(
+            "{} is {} bytes — over the daemon's 100 MiB upload cap",
+            file.display(),
+            metadata.len()
+        )));
+    }
+    if metadata.len() == 0 {
+        return Err(CliError::Usage(format!(
+            "refusing to send empty file {}",
+            file.display()
+        )));
+    }
+    let handle = std::fs::File::open(file)
+        .map_err(|e| CliError::Usage(format!("cannot read {}: {e}", file.display())))?;
+    let device_id = resolve_device_id(client, device_id)?;
+    let filename = file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "shared_file".to_string());
+
+    let path = format!(
+        "{}/share/send?filename={}",
+        device_path(&device_id),
+        client::percent_encode(&filename)
+    );
+    let body = client.post_file(&path, "application/octet-stream", handle)?;
+
+    if json {
+        writeln!(out, "{body}")?;
+    } else {
+        let size = envelope_data(&body)
+            .ok()
+            .and_then(|d| d.get("size").and_then(|v| v.as_u64()))
+            .unwrap_or(metadata.len());
+        writeln!(out, "Sent {filename} ({size} bytes) to {device_id}.")?;
+    }
+    Ok(())
+}
+
+fn cmd_clipboard(
+    client: &ApiClient,
+    action: Option<&ClipboardAction>,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    match action {
+        None | Some(ClipboardAction::Get) => {
+            let body = client.get("/api/v1/clipboard")?;
+            if json {
+                writeln!(out, "{body}")?;
+            } else {
+                let data = envelope_data(&body)?;
+                let content = data
+                    .get("content")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                writeln!(out, "{content}")?;
+            }
+        }
+        Some(ClipboardAction::Set { text }) => {
+            let body = client.post_json("/api/v1/clipboard", &json!({ "content": text }))?;
+            if json {
+                writeln!(out, "{body}")?;
+            } else {
+                // The count is the whole point of the line; a reply
+                // without it must not be reported as "sent to 0 devices".
+                let devices = envelope_data(&body)?
+                    .get("devices")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| CliError::Api(NO_DEVICES_COUNT.to_string()))?;
+                writeln!(out, "Clipboard sent to {devices} device(s).")?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::expect_used)]
+    use super::*;
+
+    #[test]
+    fn test_envelope_data_unwraps_and_passes_through() {
+        let enveloped = r#"{"status":"ok","data":{"total":2},"metadata":{}}"#;
+        assert_eq!(
+            envelope_data(enveloped).expect("parse"),
+            json!({"total": 2})
+        );
+
+        let bare = r#"{"status":"ok","uptime_seconds":5}"#;
+        assert_eq!(
+            envelope_data(bare).expect("parse"),
+            json!({"status": "ok", "uptime_seconds": 5})
+        );
+
+        assert!(envelope_data("not json").is_err());
+    }
+
+    #[test]
+    fn test_match_device_id_exact_match_wins() {
+        let ids = ["abcdef1234567890", "abcdef9999999999"];
+        // An exact full ID resolves even when it prefixes another ID.
+        assert_eq!(
+            match_device_id(&ids, "abcdef1234567890").expect("exact match"),
+            "abcdef1234567890"
+        );
+    }
+
+    #[test]
+    fn test_match_device_id_unique_prefix() {
+        let ids = ["0123456789abcdef0123456789abcdef", "f00d00baa1"];
+        assert_eq!(
+            match_device_id(&ids, "01234567").expect("unique prefix"),
+            "0123456789abcdef0123456789abcdef"
+        );
+    }
+
+    #[test]
+    fn test_match_device_id_ambiguous_prefix_lists_candidates() {
+        let ids = ["abcdef1234567890", "abcdef9999999999", "f00d00baa1"];
+        let err = match_device_id(&ids, "abcdef").expect_err("ambiguous prefix");
+        let msg = err.to_string();
+        assert!(msg.contains("ambiguous"), "{msg}");
+        assert!(msg.contains("abcdef1234567890"), "{msg}");
+        assert!(msg.contains("abcdef9999999999"), "{msg}");
+        assert!(!msg.contains("f00d00baa1"), "{msg}");
+    }
+
+    #[test]
+    fn test_match_device_id_no_match() {
+        let ids = ["0123456789abcdef0123456789abcdef"];
+        let err = match_device_id(&ids, "zzzz").expect_err("no match");
+        assert!(err.to_string().contains("no device matches 'zzzz'"));
+        assert!(match_device_id(&[], "anything").is_err());
+    }
+
+    #[test]
+    fn test_is_paired() {
+        assert!(is_paired(&json!({"paired_at": "2026-07-30T12:00:00Z"})));
+        // `state` is connection state: an unpaired phone sits at
+        // "connected" — it must NOT count as paired.
+        assert!(!is_paired(&json!({"state": "connected"})));
+        assert!(!is_paired(&json!({"state": "paired"})));
+        assert!(!is_paired(&json!({"state": "pairing", "paired_at": null})));
+        assert!(!is_paired(&json!({"state": "discovered"})));
+    }
+}

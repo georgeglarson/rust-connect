@@ -8,7 +8,7 @@
 //!
 //! - the reverse-connection fallback after a failed outbound dial
 //!   (`connection/outbound.rs`; kde `connectError`, `lanlinkprovider.cpp:343-354`), and
-//! - an mDNS resolve (`service_manager::on_mdns_device_resolved`), which is
+//! - an mDNS resolve (`discovery_handlers::on_mdns_device_resolved`), which is
 //!   how both references answer a resolve (`mdnshdiscovery.cpp:36`, Android
 //!   `MdnsDiscovery.onServiceResolved`) — vk #1101.
 //!

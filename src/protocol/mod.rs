@@ -15,6 +15,7 @@ pub mod discovery;
 pub mod keepalive;
 pub mod listener;
 pub mod mdns_discovery;
+pub(crate) mod mdns_storm;
 pub mod own_identity;
 pub mod packet;
 pub mod pairing;
