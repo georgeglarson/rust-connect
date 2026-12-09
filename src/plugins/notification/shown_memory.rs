@@ -60,7 +60,7 @@ pub(super) struct DedupeEntry {
     /// tried, and it suppresses nothing: there is no popup on screen to
     /// suppress.
     ///
-    /// `track()` never changes it; only `record_shown` does, and only
+    /// `track()` never changes it; only `record_shown_since` does, and only
     /// after a post or a replace succeeded.
     pub(super) signature: u64,
     /// The notification server's id for our post (0 = not yet shown: the
@@ -117,6 +117,9 @@ pub(super) struct ShownMemory {
     /// Serialises the writes: one writer at a time, and the rename
     /// happens while the lock is held.
     save_lock: Mutex<()>,
+    /// Counts `forget_popups` calls. A popup id the server returned
+    /// before the latest forget belongs to a server that may be gone.
+    epoch: std::sync::atomic::AtomicU64,
 }
 
 impl ShownMemory {
@@ -126,6 +129,38 @@ impl ShownMemory {
             shadow: Arc::new(RwLock::new(HashMap::new())),
             path: OnceLock::new(),
             save_lock: Mutex::new(()),
+            epoch: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    /// The current popup-id epoch; read it before asking the server for a
+    /// popup, and hand it to [`Self::record_shown_since`].
+    pub(super) fn epoch(&self) -> u64 {
+        self.epoch.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Like `record_shown`, for a popup asked for in `epoch`. When the ids
+    /// were forgotten since (the server may have changed under the call),
+    /// the popup is recorded as on screen but with no id, like a forgotten
+    /// one: its id may belong to a server that is gone.
+    pub(super) fn record_shown_since(
+        &self,
+        device_id: &str,
+        id: &str,
+        replaces_id: u32,
+        signature: u64,
+        epoch: u64,
+    ) {
+        let key = (device_id.to_string(), id.to_string());
+        // The live map's write lock is held while the epoch is read, and
+        // forget_popups bumps it under the same lock, so a forget either
+        // lands wholly before this record or wholly after it.
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let current = self.epoch() == epoch;
+        if let Some(entry) = live.get_mut(&key) {
+            entry.signature = signature;
+            entry.replaces_id = if current { replaces_id } else { 0 };
+            entry.restored = !current;
         }
     }
 
@@ -156,7 +191,7 @@ impl ShownMemory {
     /// on screen to suppress.
     ///
     /// `track()` never changes an existing entry's signature; only
-    /// `record_shown` does, after a post or a replace succeeds. A
+    /// `record_shown_since` does, after a post or a replace succeeds. A
     /// replace that failed therefore leaves the memory describing what
     /// the user can still see.
     ///
@@ -224,18 +259,9 @@ impl ShownMemory {
     ///
     /// The signature changes here and nowhere else, so an entry's
     /// signature is always the content the user can see.
+    #[cfg(test)]
     pub(super) fn record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
-        let key = (device_id.to_string(), id.to_string());
-        if let Some(entry) = self
-            .live
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .get_mut(&key)
-        {
-            entry.signature = signature;
-            entry.replaces_id = replaces_id;
-            entry.restored = false;
-        }
+        self.record_shown_since(device_id, id, replaces_id, signature, self.epoch());
     }
 
     /// Drop the dedupe entry for a cancelled notification, returning the
@@ -385,6 +411,56 @@ impl ShownMemory {
     #[cfg(test)]
     pub(super) fn shadow_size(&self) -> usize {
         self.shadow.read().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
+    /// The (device, notification id) whose popup the notification server
+    /// knows as `popup_id`, if it is one of ours.
+    ///
+    /// The live map is searched first, then the shadow (a popup shown
+    /// before the phone disconnected is still on screen). Id 0 names no
+    /// popup.
+    pub(super) fn find_popup(&self, popup_id: u32) -> Option<(String, String)> {
+        if popup_id == 0 {
+            return None;
+        }
+        // Lock order: live before shadow, everywhere.
+        let live = self.live.read().unwrap_or_else(|e| e.into_inner());
+        let shadow = self.shadow.read().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        live.iter()
+            .find(|(_, entry)| entry.replaces_id == popup_id)
+            .map(|(key, _)| key.clone())
+            .or_else(|| {
+                shadow
+                    .iter()
+                    .find(|(_, entry)| entry.replaces_id == popup_id && entry.expires > now)
+                    .map(|(key, _)| key.clone())
+            })
+    }
+
+    /// Forget every popup id: the notification server that handed them
+    /// out may be gone, and a new one numbers its popups afresh, so an old
+    /// id could name somebody else's popup.
+    ///
+    /// What was on screen is kept as if restored from the saved file (the
+    /// state after a daemon restart): an unchanged re-send still shows
+    /// nothing, and neither a cancel from the phone nor a desktop
+    /// dismissal can reach the popup any more. A new notification server
+    /// is treated like a login without a reboot in the 12-08 design.
+    pub(super) fn forget_popups(&self) {
+        // Lock order: live before shadow, both held, so no other writer
+        // sees one map changed and the other not.
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        self.epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        for entry in live.values_mut().filter(|entry| entry.replaces_id != 0) {
+            entry.replaces_id = 0;
+            entry.restored = true;
+        }
+        for entry in shadow.values_mut().filter(|entry| entry.replaces_id != 0) {
+            entry.replaces_id = 0;
+            entry.restored = true;
+        }
     }
 }
 

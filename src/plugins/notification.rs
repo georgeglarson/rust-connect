@@ -3,6 +3,7 @@
 //! Single Responsibility: Handle kdeconnect.notification packets, show desktop
 //! notifications via notify-rust, and broadcast notification events.
 
+mod desktop_close;
 mod shown_memory;
 mod shown_store;
 
@@ -25,6 +26,7 @@ use crate::utils::errors::Result;
 use super::plugin::Plugin;
 use super::tool::Tool;
 
+pub use desktop_close::dismiss_request_packet;
 use shown_memory::DesktopAction;
 #[cfg(test)]
 use shown_memory::ShadowEntry;
@@ -123,6 +125,9 @@ pub struct NotificationPlugin {
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
     /// Rate limiter for the "desktop notification failed" log line.
     desktop_failures: DesktopFailureLog,
+    /// Whether the desktop dismissal watch was started (see
+    /// `desktop_close`); it starts at most once.
+    desktop_watch_started: AtomicBool,
 }
 
 /// Hash of the user-visible content of a notification.
@@ -240,6 +245,7 @@ impl NotificationPlugin {
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
             cert_manager: None,
             connection_manager: None,
+            desktop_watch_started: AtomicBool::new(false),
             desktop_failures: DesktopFailureLog {
                 warned: AtomicBool::new(false),
             },
@@ -262,6 +268,7 @@ impl NotificationPlugin {
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
             cert_manager: None,
             connection_manager: None,
+            desktop_watch_started: AtomicBool::new(false),
             desktop_failures: DesktopFailureLog {
                 warned: AtomicBool::new(false),
             },
@@ -537,7 +544,7 @@ impl NotificationPlugin {
     /// `replaces_id != 0` or `restored` is true. Otherwise it is the
     /// content last tried, and it suppresses nothing: there is no popup
     /// on screen to suppress. `track()` never changes an existing
-    /// entry's signature; only `record_shown` does, after a post or a
+    /// entry's signature; only `record_shown_since` does, after a post or a
     /// replace succeeds.
     ///
     /// On a live-map miss, consult the disconnect-surviving shadow so a
@@ -557,9 +564,33 @@ impl NotificationPlugin {
     /// shutdown (a crash, a SIGKILL) still knows what it showed. The file
     /// is on tmpfs and posts come at human pace, so this is one small
     /// write per popup.
-    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
+    ///
+    /// `epoch` is the memory's popup-id epoch read before the server was
+    /// asked (see `ShownMemory::record_shown_since`).
+    fn dedupe_record_shown_since(
+        &self,
+        device_id: &str,
+        id: &str,
+        replaces_id: u32,
+        signature: u64,
+        epoch: u64,
+    ) {
         self.shown
-            .record_shown(device_id, id, replaces_id, signature);
+            .record_shown_since(device_id, id, replaces_id, signature, epoch);
+        self.shown.save_logged();
+    }
+
+    /// `dedupe_record_shown_since` in the current epoch: for tests that
+    /// record a popup without asking a server.
+    #[cfg(test)]
+    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
+        self.dedupe_record_shown_since(device_id, id, replaces_id, signature, self.shown.epoch());
+    }
+
+    /// Forget every popup id (the notification server may have changed;
+    /// see `ShownMemory::forget_popups`), and save.
+    fn forget_popups(&self) {
+        self.shown.forget_popups();
         self.shown.save_logged();
     }
 
@@ -857,22 +888,23 @@ impl Plugin for NotificationPlugin {
 
             let display_title = if title.is_empty() { app_name } else { title };
 
-            // The handle from `show()` is dropped on purpose. Wiring its
-            // close-event to an outgoing `cancel` (so dismissing the popup
-            // dismisses the phone's notification) is deliberately not done:
-            // notify-rust 4.12's `NotificationHandle::on_close` consumes the
-            // handle and blocks (xdg/mod.rs:172, xdg/zbus_rs.rs:101-110, no
-            // async variant), so it would cost a parked thread per popup;
-            // and it fires on timeout expiry too, which with the 5s timeout
-            // below would cancel the phone's notification five seconds after
-            // it arrived. Dismiss-from-desktop is served instead by
-            // POST /api/v1/devices/{id}/notification/{notification_id}/dismiss.
+            // The handle from `show()` keeps only its id. Its close-event is
+            // not used: notify-rust's `NotificationHandle::on_close` consumes
+            // the handle and blocks (no async variant), a parked thread per
+            // popup, and it fires on timeout expiry too. A popup the user
+            // dismisses reaches the phone through the one watch in
+            // `desktop_close` instead (NotificationClosed, reason 2), and
+            // through POST /api/v1/devices/{id}/notification/{notification_id}/dismiss.
             //
             // Dedupe (see the field docs): an id we've already posted with
             // unchanged content is suppressed; changed content replaces the
             // existing popup via replaces_id; a new id posts fresh. A
             // notification with no id can't be deduped and always posts.
             let signature = content_signature(app_name, title, text);
+            // Read before the action is chosen: a forget after this point
+            // (the server changed) marks whatever this post records as
+            // having no id, including a replace chosen from an old id.
+            let epoch = self.shown.epoch();
             let action = if id.is_empty() {
                 DesktopAction::Post
             } else {
@@ -917,11 +949,20 @@ impl Plugin for NotificationPlugin {
                 // handler for the duration of the D-Bus call. `show_async`
                 // does the same round trip over the async zbus connection
                 // instead, so the await point actually yields.
+                // The popup ids may be forgotten while the server answers
+                // (the server changed); the id it hands back is then kept
+                // out of the memory (`epoch`, read above).
                 match builder.show_async().await {
                     Ok(handle) => {
                         self.desktop_failures.on_success();
                         if !id.is_empty() {
-                            self.dedupe_record_shown(device_id, id, handle.id(), signature);
+                            self.dedupe_record_shown_since(
+                                device_id,
+                                id,
+                                handle.id(),
+                                signature,
+                                epoch,
+                            );
                         }
                     }
                     Err(e) => {

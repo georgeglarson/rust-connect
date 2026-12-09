@@ -427,25 +427,9 @@ pub async fn dismiss_notification(
         )));
     }
 
-    // A desktop-initiated dismiss goes out as `cancel` on
-    // kdeconnect.notification.request, carrying the notification id as a STRING.
-    // kdeconnect-kde's dismissRequested builds exactly this packet:
-    // `np.set<QString>(QStringLiteral("cancel"), internalId)`
-    // (plugins/notifications/notificationsplugin.cpp:142-143). The phone reads it
-    // back with `np.getString("cancel")` and closes its own notification
-    // (kdeconnect-android .../plugins/notifications/NotificationsPlugin.kt:528-533).
-    //
-    // The id goes out exactly as the phone gave it to us. Upstream strips an
-    // `org.kde.kdeconnect_tp::` prefix on the INBOUND side only
-    // (notificationsplugin.cpp:41-43); nothing is stripped outbound.
-    //
-    // No `request` field: Android's handler chain tests `getBoolean("request")`
-    // before `has("cancel")` (NotificationsPlugin.kt:522-533), so sending both
-    // would take the resend branch and the dismiss would be ignored.
-    let packet = crate::protocol::types::Packet::new(
-        "kdeconnect.notification.request".to_string(),
-        serde_json::json!({ "cancel": notification_id }),
-    );
+    // The same packet the desktop dismissal watch sends: a `cancel`
+    // string and nothing else (see dismiss_request_packet).
+    let packet = crate::plugins::notification::dismiss_request_packet(&notification_id);
 
     state
         .connection_manager
