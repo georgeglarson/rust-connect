@@ -544,7 +544,7 @@ impl NotificationPlugin {
     /// `replaces_id != 0` or `restored` is true. Otherwise it is the
     /// content last tried, and it suppresses nothing: there is no popup
     /// on screen to suppress. `track()` never changes an existing
-    /// entry's signature; only `record_shown` does, after a post or a
+    /// entry's signature; only `record_shown_since` does, after a post or a
     /// replace succeeds.
     ///
     /// On a live-map miss, consult the disconnect-surviving shadow so a
@@ -564,9 +564,33 @@ impl NotificationPlugin {
     /// shutdown (a crash, a SIGKILL) still knows what it showed. The file
     /// is on tmpfs and posts come at human pace, so this is one small
     /// write per popup.
-    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
+    ///
+    /// `epoch` is the memory's popup-id epoch read before the server was
+    /// asked (see `ShownMemory::record_shown_since`).
+    fn dedupe_record_shown_since(
+        &self,
+        device_id: &str,
+        id: &str,
+        replaces_id: u32,
+        signature: u64,
+        epoch: u64,
+    ) {
         self.shown
-            .record_shown(device_id, id, replaces_id, signature);
+            .record_shown_since(device_id, id, replaces_id, signature, epoch);
+        self.shown.save_logged();
+    }
+
+    /// `dedupe_record_shown_since` in the current epoch: for tests that
+    /// record a popup without asking a server.
+    #[cfg(test)]
+    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
+        self.dedupe_record_shown_since(device_id, id, replaces_id, signature, self.shown.epoch());
+    }
+
+    /// Forget every popup id (the notification server may have changed;
+    /// see `ShownMemory::forget_popups`), and save.
+    fn forget_popups(&self) {
+        self.shown.forget_popups();
         self.shown.save_logged();
     }
 
@@ -577,12 +601,6 @@ impl NotificationPlugin {
     ///
     /// A forgotten entry is saved at once, like a recorded popup: a daemon
     /// that dies before the next save must not restore it as shown.
-    /// Forget every popup id (the notification server changed), and save.
-    fn forget_popups(&self) {
-        self.shown.forget_popups();
-        self.shown.save_logged();
-    }
-
     fn dedupe_take(&self, device_id: &str, id: &str) -> Option<u32> {
         let taken = self.shown.take(device_id, id);
         if taken.is_some() {
@@ -930,11 +948,21 @@ impl Plugin for NotificationPlugin {
                 // handler for the duration of the D-Bus call. `show_async`
                 // does the same round trip over the async zbus connection
                 // instead, so the await point actually yields.
+                // The popup ids may be forgotten while the server answers
+                // (the server changed); the id it hands back is then kept
+                // out of the memory.
+                let epoch = self.shown.epoch();
                 match builder.show_async().await {
                     Ok(handle) => {
                         self.desktop_failures.on_success();
                         if !id.is_empty() {
-                            self.dedupe_record_shown(device_id, id, handle.id(), signature);
+                            self.dedupe_record_shown_since(
+                                device_id,
+                                id,
+                                handle.id(),
+                                signature,
+                                epoch,
+                            );
                         }
                     }
                     Err(e) => {

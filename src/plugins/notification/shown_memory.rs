@@ -60,7 +60,7 @@ pub(super) struct DedupeEntry {
     /// tried, and it suppresses nothing: there is no popup on screen to
     /// suppress.
     ///
-    /// `track()` never changes it; only `record_shown` does, and only
+    /// `track()` never changes it; only `record_shown_since` does, and only
     /// after a post or a replace succeeded.
     pub(super) signature: u64,
     /// The notification server's id for our post (0 = not yet shown: the
@@ -117,6 +117,9 @@ pub(super) struct ShownMemory {
     /// Serialises the writes: one writer at a time, and the rename
     /// happens while the lock is held.
     save_lock: Mutex<()>,
+    /// Counts `forget_popups` calls. A popup id the server handed out
+    /// before the latest forget belongs to a server that may be gone.
+    epoch: std::sync::atomic::AtomicU64,
 }
 
 impl ShownMemory {
@@ -126,6 +129,38 @@ impl ShownMemory {
             shadow: Arc::new(RwLock::new(HashMap::new())),
             path: OnceLock::new(),
             save_lock: Mutex::new(()),
+            epoch: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    /// The current popup-id epoch; read it before asking the server for a
+    /// popup, and hand it to [`Self::record_shown_since`].
+    pub(super) fn epoch(&self) -> u64 {
+        self.epoch.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Like `record_shown`, for a popup asked for in `epoch`. When the ids
+    /// were forgotten since (the server may have changed under the call),
+    /// the popup is recorded as on screen but with no id, like a forgotten
+    /// one: its id may belong to a server that is gone.
+    pub(super) fn record_shown_since(
+        &self,
+        device_id: &str,
+        id: &str,
+        replaces_id: u32,
+        signature: u64,
+        epoch: u64,
+    ) {
+        let key = (device_id.to_string(), id.to_string());
+        // The live map's write lock is held while the epoch is read, and
+        // forget_popups bumps it under the same lock, so a forget either
+        // lands wholly before this record or wholly after it.
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let current = self.epoch() == epoch;
+        if let Some(entry) = live.get_mut(&key) {
+            entry.signature = signature;
+            entry.replaces_id = if current { replaces_id } else { 0 };
+            entry.restored = !current;
         }
     }
 
@@ -156,7 +191,7 @@ impl ShownMemory {
     /// on screen to suppress.
     ///
     /// `track()` never changes an existing entry's signature; only
-    /// `record_shown` does, after a post or a replace succeeds. A
+    /// `record_shown_since` does, after a post or a replace succeeds. A
     /// replace that failed therefore leaves the memory describing what
     /// the user can still see.
     ///
@@ -224,18 +259,9 @@ impl ShownMemory {
     ///
     /// The signature changes here and nowhere else, so an entry's
     /// signature is always the content the user can see.
+    #[cfg(test)]
     pub(super) fn record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
-        let key = (device_id.to_string(), id.to_string());
-        if let Some(entry) = self
-            .live
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .get_mut(&key)
-        {
-            entry.signature = signature;
-            entry.replaces_id = replaces_id;
-            entry.restored = false;
-        }
+        self.record_shown_since(device_id, id, replaces_id, signature, self.epoch());
     }
 
     /// Drop the dedupe entry for a cancelled notification, returning the
@@ -426,6 +452,7 @@ impl ShownMemory {
         // one map changed and the other not.
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
         let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        self.epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         for entry in live.values_mut().filter(|entry| entry.replaces_id != 0) {
             entry.replaces_id = 0;
             entry.restored = true;

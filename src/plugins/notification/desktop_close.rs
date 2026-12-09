@@ -319,13 +319,31 @@ async fn watch_once(
         }
     }
     let mut messages = zbus::MessageStream::from(connection);
-    let mut owner = match zbus::names::BusName::try_from(SERVER_NAME) {
-        Ok(name) => bus
-            .get_name_owner(name)
-            .await
-            .ok()
-            .map(|owner| owner.as_str().to_string()),
-        Err(_) => None,
+    // The stream is read while the owner is asked for: left unread, its
+    // queue (64 messages) could fill with signals ahead of the reply, and
+    // the connection would stop reading the reply. What arrives meanwhile
+    // is handled, in order, once the owner is known.
+    let owner_query = async {
+        match zbus::names::BusName::try_from(SERVER_NAME) {
+            Ok(name) => bus
+                .get_name_owner(name)
+                .await
+                .ok()
+                .map(|owner| owner.as_str().to_string()),
+            Err(_) => None,
+        }
+    };
+    tokio::pin!(owner_query);
+    let mut early = Vec::new();
+    let mut owner = loop {
+        tokio::select! {
+            owner = &mut owner_query => break owner,
+            message = messages.next() => match message {
+                Some(Ok(message)) => early.push(message),
+                Some(Err(_)) => {}
+                None => return None,
+            },
+        }
     };
     if forget_on_start {
         plugin.forget_popups();
@@ -335,6 +353,10 @@ async fn watch_once(
         "Watching for desktop notification dismissals"
     );
     let started = Instant::now();
+    for message in &early {
+        dispatch(plugin, &mut owner, message).await;
+    }
+    drop(early);
     while let Some(message) = messages.next().await {
         if let Ok(message) = message {
             dispatch(plugin, &mut owner, &message).await;
@@ -416,6 +438,7 @@ mod tests {
         let plugin = make_plugin();
         shown(&plugin, DEV, 7).await;
         plugin.on_disconnected(DEV).await;
+        assert_eq!(plugin.dedupe_size(), 0, "the popup is in the shadow only");
         assert_eq!(
             plugin.desktop_closed_target(7, 2),
             Some((DEV.to_string(), NOTIF_ID.to_string()))
@@ -463,7 +486,34 @@ mod tests {
         shown(&plugin, DEV, 7).await;
         plugin.on_desktop_closed(7, 2).await;
         assert_eq!(plugin.get_history(Some(DEV), 10).len(), 1);
-        assert_eq!(plugin.dedupe_size(), 1);
+        assert_eq!(
+            plugin.dedupe_track(DEV, NOTIF_ID, content_signature("Signal", "Alice", "hi")),
+            DesktopAction::Suppress,
+            "the phone's re-send shows nothing"
+        );
+    }
+
+    /// The ids were forgotten while the server was answering: the id it
+    /// handed back may be the old server's, so it names nothing, and the
+    /// popup still counts as on screen.
+    #[tokio::test]
+    async fn test_an_id_answered_across_a_forget_names_nothing() {
+        let plugin = make_plugin();
+        let signature = content_signature("Signal", "Alice", "hi");
+        assert_eq!(
+            plugin.dedupe_track(DEV, NOTIF_ID, signature),
+            DesktopAction::Post
+        );
+        let epoch = plugin.shown.epoch();
+        plugin.forget_popups();
+        plugin
+            .shown
+            .record_shown_since(DEV, NOTIF_ID, 7, signature, epoch);
+        assert_eq!(plugin.desktop_closed_target(7, 2), None);
+        assert_eq!(
+            plugin.dedupe_track(DEV, NOTIF_ID, signature),
+            DesktopAction::Suppress
+        );
     }
 
     /// The phone is connected: it is told, and the notification is
