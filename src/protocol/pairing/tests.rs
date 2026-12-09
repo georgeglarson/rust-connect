@@ -2880,3 +2880,47 @@ async fn test_cert_staged_after_its_request_was_rejected_is_dropped() {
         "a cert whose request is gone must not stay staged"
     );
 }
+
+/// A reject removes the requests first and their certs after: a cert
+/// staged (and re-checked against a still-pending request) while the
+/// reject was on its way must not outlive the reject.
+#[tokio::test]
+async fn test_reject_takes_a_cert_staged_while_it_ran() {
+    let (handler, _temp) = setup();
+    let handler = Arc::new(handler);
+    let device_id = "rejectrace-aaaaaaaaaaaaaaaaaaaaaa".to_string();
+    handler
+        .receive_pair_request(&device_id, Some(1_700_000_000))
+        .await
+        .expect("pair request");
+    let generation = handler.incoming.read().await[&device_id].generation;
+
+    // Hold `outgoing`: the reject parks before it removes any request.
+    let outgoing = handler.outgoing.write().await;
+    let reject = {
+        let (handler, id) = (handler.clone(), device_id.clone());
+        tokio::spawn(async move { handler.reject_pairing(&id).await })
+    };
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        !reject.is_finished(),
+        "the reject must be parked on `outgoing`"
+    );
+    // The stager inserts its cert; its re-check saw the request pending.
+    handler.pending_certs.write().await.insert(
+        device_id.clone(),
+        StagedCert {
+            generation: Some(generation),
+            der: make_external_cert_der(&device_id),
+        },
+    );
+    drop(outgoing);
+
+    reject.await.expect("reject task").expect("reject");
+    assert!(
+        !handler.pending_certs.read().await.contains_key(&device_id),
+        "the rejected request's cert must go with it"
+    );
+}

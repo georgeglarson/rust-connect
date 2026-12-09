@@ -807,15 +807,33 @@ impl PairingHandler {
     }
 
     pub async fn reject_pairing(&self, device_id: &DeviceId) -> Result<()> {
-        self.pending_certs.write().await.remove(device_id);
-        let removed = {
-            let mut outgoing = self.outgoing.write().await;
-            outgoing.remove(device_id).is_some()
-        };
-        let removed_incoming = {
-            let mut incoming = self.incoming.write().await;
-            incoming.remove(device_id).is_some()
-        };
+        let _pair_op = self.pair_ops.lock().await;
+        // Requests first, then their certs: a cert staged between the two
+        // steps is then either seen here, or finds its request gone when
+        // `stage_cert` re-checks. Cert-first left one behind with no
+        // request to expire it.
+        let removed_outgoing = self.outgoing.write().await.remove(device_id);
+        let removed_incoming = self.incoming.write().await.remove(device_id);
+        let removed = removed_outgoing.is_some();
+        let removed_incoming = removed_incoming.map(|request| request.generation);
+        for generation in removed_outgoing
+            .map(|request| request.generation)
+            .into_iter()
+            .chain(removed_incoming)
+        {
+            self.drop_staged_cert_for(device_id, generation).await;
+        }
+        // A cert staged for no request goes too, as before.
+        {
+            let mut certs = self.pending_certs.write().await;
+            if certs
+                .get(device_id)
+                .is_some_and(|staged| staged.generation.is_none())
+            {
+                certs.remove(device_id);
+            }
+        }
+        let removed_incoming = removed_incoming.is_some();
 
         if removed || removed_incoming {
             info!(
@@ -1024,11 +1042,15 @@ impl PairingHandler {
     }
 
     pub async fn has_pending_request(&self, device_id: &DeviceId) -> bool {
-        self.outgoing
+        // Separate statements: the left operand of `||` would keep its
+        // `outgoing` guard alive across the `incoming` await.
+        let outgoing_pending = self
+            .outgoing
             .read()
             .await
             .get(device_id)
-            .is_some_and(|r| !r.is_expired())
+            .is_some_and(|r| !r.is_expired());
+        outgoing_pending
             || self
                 .incoming
                 .read()
