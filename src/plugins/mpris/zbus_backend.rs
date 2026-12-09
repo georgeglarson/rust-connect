@@ -223,7 +223,7 @@ where
                 key = %key,
                 error = %e,
                 event = "mpris_property_unreadable",
-                "Ignoring an MPRIS property that did not convert"
+                "Could not read an MPRIS property; using its default"
             );
             default
         }
@@ -278,18 +278,22 @@ async fn read_state(
         album_art_url: meta_string(&metadata, "mpris:artUrl", service),
         url,
         length_ms,
-        position_ms: player.position().await.unwrap_or(0) / 1000,
-        is_playing: player
-            .playback_status()
-            .await
-            .map(|s| s == "Playing")
-            .unwrap_or(false),
-        volume: player.volume().await.map(volume_to_wire).unwrap_or(0),
-        can_play: player.can_play().await.unwrap_or(false),
-        can_pause: player.can_pause().await.unwrap_or(false),
-        can_go_next: player.can_go_next().await.unwrap_or(false),
-        can_go_previous: player.can_go_previous().await.unwrap_or(false),
-        can_seek: player.can_seek().await.unwrap_or(false),
+        position_ms: read_property(service, "Position", 0, player.position()).await / 1000,
+        is_playing: read_property(
+            service,
+            "PlaybackStatus",
+            String::new(),
+            player.playback_status(),
+        )
+        .await
+            == "Playing",
+        volume: volume_to_wire(read_property(service, "Volume", 0.0, player.volume()).await),
+        can_play: read_property(service, "CanPlay", false, player.can_play()).await,
+        can_pause: read_property(service, "CanPause", false, player.can_pause()).await,
+        can_go_next: read_property(service, "CanGoNext", false, player.can_go_next()).await,
+        can_go_previous: read_property(service, "CanGoPrevious", false, player.can_go_previous())
+            .await,
+        can_seek: read_property(service, "CanSeek", false, player.can_seek()).await,
         // Optional properties: .ok() so players without them report None
         // (mpriscontrolplugin.cpp:335-345 checks property validity).
         loop_status: player.loop_status().await.ok(),
