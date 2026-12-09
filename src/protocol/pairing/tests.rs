@@ -3007,3 +3007,26 @@ async fn test_verification_key_ignores_a_cert_staged_for_another_request() {
         "no key from another request's cert, got {key:?}"
     );
 }
+
+/// A cert staged late with no request to belong to must not replace one
+/// staged for a request: the untagged one would match any request.
+#[tokio::test]
+async fn test_late_untagged_cert_keeps_a_tagged_cert() {
+    let (handler, _temp) = setup();
+    let device_id = "untagged-aaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    handler
+        .initiate_pairing(&device_id)
+        .await
+        .expect("initiate");
+    let staged = make_external_cert_der(&device_id);
+    handler
+        .set_pending_peer_cert(&device_id, staged.clone())
+        .await;
+
+    handler
+        .stage_cert(&device_id, None, b"untagged".to_vec())
+        .await;
+
+    let kept = handler.pending_certs.read().await.get(&device_id).cloned();
+    assert_eq!(kept.map(|s| s.der), Some(staged));
+}

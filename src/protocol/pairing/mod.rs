@@ -278,12 +278,13 @@ impl PairingHandler {
         {
             let mut certs = self.pending_certs.write().await;
             // Generations only grow: a cert already staged for a newer
-            // request is not replaced by one staged late for an older one.
-            if let (Some(staged), Some(generation)) =
-                (certs.get(device_id).and_then(|c| c.generation), generation)
-            {
-                if staged > generation {
-                    return;
+            // request is not replaced by one staged late for an older one,
+            // nor by an untagged one (which would match any request).
+            if let Some(staged) = certs.get(device_id).and_then(|c| c.generation) {
+                match generation {
+                    None => return,
+                    Some(generation) if staged > generation => return,
+                    Some(_) => {}
                 }
             }
             certs.insert(device_id.clone(), StagedCert { generation, der });
@@ -1056,8 +1057,8 @@ impl PairingHandler {
     }
 
     pub async fn has_pending_request(&self, device_id: &DeviceId) -> bool {
-        // Separate statements: the left operand of `||` would keep its
-        // `outgoing` guard alive across the `incoming` await.
+        // Lock order: `outgoing`, then `incoming`, each guard dropped
+        // before the next await.
         let outgoing_pending = self
             .outgoing
             .read()
