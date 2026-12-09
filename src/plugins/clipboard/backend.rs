@@ -113,13 +113,20 @@ fn wl_write(content: &str) -> Result<()> {
 
 /// Write `content` to a clipboard tool's stdin, close it, and wait for the
 /// tool to exit successfully.
+///
+/// When the write fails the tool is killed and reaped before the write
+/// error is returned: a tool left unwaited stays a zombie, one per failed
+/// write, for the daemon's lifetime.
 fn feed_and_wait(mut child: std::process::Child, name: &str, content: &str) -> Result<()> {
     use std::io::Write;
 
     if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(content.as_bytes())
-            .map_err(|e| Error::io(format!("failed to write to {name}: {e}"), None))?;
+        if let Err(e) = stdin.write_all(content.as_bytes()) {
+            drop(stdin);
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::io(format!("failed to write to {name}: {e}"), None));
+        }
     }
     let status = child
         .wait()
@@ -645,5 +652,52 @@ mod tests {
             1,
             "clean shutdown must not trigger a restart"
         );
+    }
+
+    /// A tool that exits without reading its stdin fails the write; the
+    /// child is still reaped (no zombie) and the write error is returned.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_a_failed_write_leaves_no_zombie() {
+        let child = std::process::Command::new("sh")
+            .args(["-c", "exit 0"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn sh");
+        let pid = child.id();
+        // More than a pipe holds, so the write cannot finish unread.
+        let content = "x".repeat(1 << 20);
+        let err = feed_and_wait(child, "sh", &content).expect_err("write fails");
+        assert!(err.to_string().contains("failed to write to sh"), "{err}");
+        assert!(
+            !std::path::Path::new(&format!("/proc/{pid}")).exists(),
+            "the child was not reaped"
+        );
+    }
+
+    /// A tool that closed its stdin but keeps running is killed, not waited
+    /// out: the call returns well before the tool would have exited.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_a_failed_write_kills_a_tool_that_keeps_running() {
+        let child = std::process::Command::new("sh")
+            .args(["-c", "exec 0<&-; sleep 60"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn sh");
+        let pid = child.id();
+        let started = std::time::Instant::now();
+        let content = "x".repeat(1 << 20);
+        let err = feed_and_wait(child, "sh", &content).expect_err("write fails");
+        assert!(err.to_string().contains("failed to write to sh"), "{err}");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(30),
+            "waited for the tool to exit on its own"
+        );
+        assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
     }
 }

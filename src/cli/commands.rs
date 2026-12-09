@@ -129,8 +129,14 @@ fn resolve_device_id(client: &ApiClient, id_or_prefix: &str) -> Result<String, C
 }
 
 /// Pure matching behind `resolve_device_id`: exact match wins, otherwise a
-/// unique prefix; ambiguity and no-match are usage errors.
+/// unique prefix; an empty argument, ambiguity and no-match are usage
+/// errors.
 fn match_device_id(ids: &[&str], id_or_prefix: &str) -> Result<String, CliError> {
+    // "" is a prefix of every id: with one device known, an empty argument
+    // would pick it.
+    if id_or_prefix.trim().is_empty() {
+        return Err(CliError::Usage("a device id is required".to_string()));
+    }
     if let Some(exact) = ids.iter().find(|id| **id == id_or_prefix) {
         return Ok(exact.to_string());
     }
@@ -614,5 +620,19 @@ mod tests {
         assert!(!is_paired(&json!({"state": "paired"})));
         assert!(!is_paired(&json!({"state": "pairing", "paired_at": null})));
         assert!(!is_paired(&json!({"state": "discovered"})));
+    }
+
+    /// An empty device argument (after trimming) is refused before any
+    /// prefix match: "" is a prefix of every id.
+    #[test]
+    fn test_match_device_id_refuses_an_empty_argument() {
+        let ids = ["abcdef1234567890"];
+        for empty in ["", "   ", "\t"] {
+            let err = match_device_id(&ids, empty).expect_err("empty argument");
+            assert!(
+                matches!(&err, CliError::Usage(message) if message.contains("required")),
+                "{empty:?}: {err:?}"
+            );
+        }
     }
 }

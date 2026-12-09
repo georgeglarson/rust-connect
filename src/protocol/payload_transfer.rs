@@ -129,10 +129,16 @@ pub struct PayloadTransferInfo {
     pub total_streams: usize,
 }
 
-/// The address a receive dials: the link's peer IP, and the port the
-/// transfer announced.
+/// The address a receive dials: the link's peer IP, with its scope id, and
+/// the port the transfer announced. A link-local IPv6 peer is reachable
+/// only through the interface its scope id names.
 fn dial_target(link_peer: SocketAddr, port: u16) -> SocketAddr {
-    SocketAddr::new(link_peer.ip().to_canonical(), port)
+    match link_peer {
+        SocketAddr::V6(v6) if v6.ip().to_ipv4_mapped().is_none() => SocketAddr::V6(
+            std::net::SocketAddrV6::new(*v6.ip(), port, 0, v6.scope_id()),
+        ),
+        other => SocketAddr::new(other.ip().to_canonical(), port),
+    }
 }
 
 pub struct PayloadTransfer {
@@ -1243,5 +1249,36 @@ mod tls_tests {
             !dest.exists(),
             "partial file must be deleted when the stream exceeds the cap"
         );
+    }
+
+    /// A link-local link peer keeps its scope id in the dial: without it
+    /// the kernel cannot tell which interface fe80:: is on.
+    #[test]
+    fn test_a_link_local_peer_is_dialled_with_its_scope_id() {
+        let link: SocketAddr = "[fe80::1%3]:1716".parse().expect("addr");
+        match dial_target(link, 4000) {
+            SocketAddr::V6(v6) => {
+                assert_eq!(
+                    v6.ip(),
+                    &"fe80::1".parse::<std::net::Ipv6Addr>().expect("ip")
+                );
+                assert_eq!(v6.port(), 4000);
+                assert_eq!(v6.scope_id(), 3);
+            }
+            other => panic!("dialled {other}"),
+        }
+    }
+
+    /// An IPv4 link, or one written as IPv4-mapped IPv6, is dialled as
+    /// IPv4.
+    #[test]
+    fn test_an_ipv4_link_peer_is_dialled_as_ipv4() {
+        for link in ["192.168.1.5:1716", "[::ffff:192.168.1.5]:1716"] {
+            let link: SocketAddr = link.parse().expect("addr");
+            assert_eq!(
+                dial_target(link, 4000),
+                "192.168.1.5:4000".parse::<SocketAddr>().expect("addr")
+            );
+        }
     }
 }
