@@ -18,7 +18,8 @@
 //!
 //! Known limit: a server that sends `NotificationClosed` only to the
 //! client that posted the popup (dunst does) never reaches this watch,
-//! which has its own bus connection; swaync and GNOME broadcast it.
+//! which has its own bus connection. swaync broadcasts it (checked live
+//! 2026-12-08); other servers are not checked.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -244,10 +245,9 @@ impl NotificationPlugin {
 /// watching, and popups may have been posted in between.
 async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
     let mut pending = BACKOFF_START;
-    let mut first = true;
     loop {
         let ran_for = match zbus::Connection::session().await {
-            Ok(connection) => watch_once(&plugin, &connection, !first).await,
+            Ok(connection) => watch_once(&plugin, &connection).await,
             Err(error) => {
                 debug!(
                     error = %error,
@@ -257,7 +257,6 @@ async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
                 None
             }
         };
-        first = false;
         plugin.forget_popups();
         let wait = retry_wait(pending, ran_for);
         pending = grown(wait);
@@ -289,7 +288,6 @@ async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
 async fn watch_once(
     plugin: &NotificationPlugin,
     connection: &zbus::Connection,
-    forget_on_start: bool,
 ) -> Option<Duration> {
     let rules = [
         zbus::MatchRule::builder()
@@ -355,9 +353,9 @@ async fn watch_once(
             },
         }
     };
-    if forget_on_start {
-        plugin.forget_popups();
-    }
+    // Ids held now may come from a server that left before this watch
+    // subscribed; the owner just learned would not know them.
+    plugin.forget_popups();
     info!(
         event = "desktop_close_watch_started",
         "Watching for desktop notification dismissals"

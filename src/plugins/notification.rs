@@ -901,6 +901,10 @@ impl Plugin for NotificationPlugin {
             // existing popup via replaces_id; a new id posts fresh. A
             // notification with no id can't be deduped and always posts.
             let signature = content_signature(app_name, title, text);
+            // Read before the action is chosen: a forget after this point
+            // (the server changed) marks whatever this post records as
+            // having no id, including a replace chosen from an old id.
+            let epoch = self.shown.epoch();
             let action = if id.is_empty() {
                 DesktopAction::Post
             } else {
@@ -947,8 +951,7 @@ impl Plugin for NotificationPlugin {
                 // instead, so the await point actually yields.
                 // The popup ids may be forgotten while the server answers
                 // (the server changed); the id it hands back is then kept
-                // out of the memory.
-                let epoch = self.shown.epoch();
+                // out of the memory (`epoch`, read above).
                 match builder.show_async().await {
                     Ok(handle) => {
                         self.desktop_failures.on_success();
