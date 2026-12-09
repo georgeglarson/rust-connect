@@ -2895,3 +2895,38 @@ async fn test_steady_line_one_byte_over_cap_is_skipped_and_reader_resyncs() {
     }
     assert_eq!(buf, b"next line\n");
 }
+
+/// protocol-4: a peer address the daemon cannot read must not skip the
+/// LAN-only check. The check used to run only when `peer_addr()` returned
+/// `Ok`, so an unreadable address let the connection through unexamined.
+/// The connection must be refused instead.
+#[tokio::test]
+async fn test_accept_incoming_refuses_an_unreadable_peer_address() {
+    let (cm, _temp) = setup();
+
+    // An unconnected TCP socket: `peer_addr()` fails with ENOTCONN.
+    let socket = socket2::Socket::new(
+        socket2::Domain::IPV4,
+        socket2::Type::STREAM,
+        Some(socket2::Protocol::TCP),
+    )
+    .expect("Value expected to be present");
+    socket
+        .set_nonblocking(true)
+        .expect("Value expected to be present");
+    let std_stream: std::net::TcpStream = socket.into();
+    let stream = tokio::net::TcpStream::from_std(std_stream).expect("Value expected to be present");
+    assert!(
+        stream.peer_addr().is_err(),
+        "an unconnected socket must not have a readable peer address"
+    );
+
+    let err = cm
+        .accept_incoming(stream)
+        .await
+        .expect_err("an unreadable peer address must refuse the connection");
+    assert!(
+        err.to_string().contains("Cannot read the peer address"),
+        "unexpected error: {err}"
+    );
+}
