@@ -25,9 +25,10 @@ mod persist;
 use super::shown_store;
 
 /// Disconnect-surviving dedupe shadow TTL. Finite so a wrong shadow
-/// entry self-heals within a day of the phone last sending it (each
-/// re-send that is suppressed keeps the entry live, and each save and
-/// disconnect renews it); 24 h specifically to cover overnight
+/// entry self-heals within a day of the phone last sending it (a
+/// re-send that is suppressed keeps the entry live, and while it is live
+/// each save writes it with a fresh day and a disconnect starts a fresh
+/// one); 24 h specifically to cover overnight
 /// suspend without a morning re-dump of unchanged notifications.
 /// (Longer: nothing is lost — content-changed still Replace, new still
 /// Post, history/SSE re-populate regardless. Shorter: the morning
@@ -279,12 +280,13 @@ impl ShownMemory {
     /// shadow's cap would spend it on a notification that pushes a
     /// notification that WAS on screen out.
     ///
-    /// Lock order: live before shadow, everywhere; `track` and `take`
-    /// hold both. Here the live guard is simply dropped before the shadow
-    /// is taken, since the two steps need not be atomic.
+    /// Lock order: live before shadow, everywhere. Both are held for the
+    /// whole move, so a cancel (`take`) or a save never sees an entry
+    /// that is in neither map.
     pub(super) fn on_disconnected(&self, device_id: &str) {
+        let mut map = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
         let collected: Vec<((String, String), ShadowEntry)> = {
-            let mut map = self.live.write().unwrap_or_else(|e| e.into_inner());
             let now = Instant::now();
             let entries: Vec<_> = map
                 .iter()
@@ -309,15 +311,14 @@ impl ShownMemory {
         // Merge (insert/overwrite per key, leave others untouched) and
         // prune expired entries for ALL devices — keeps the map tight
         // without a timer, at the cost of one O(n) sweep per disconnect.
-        {
-            let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
-            let now = Instant::now();
-            shadow.retain(|_, entry| entry.expires > now);
-            for (k, v) in collected {
-                shadow.insert(k, v);
-            }
-            cap_device(&mut shadow, device_id);
+        let now = Instant::now();
+        shadow.retain(|_, entry| entry.expires > now);
+        for (k, v) in collected {
+            shadow.insert(k, v);
         }
+        cap_device(&mut shadow, device_id);
+        drop(shadow);
+        drop(map);
     }
 
     /// Move the live entries whose keys the history evicted into the
@@ -328,12 +329,13 @@ impl ShownMemory {
     /// the entries worth remembering move — a shown one, or a restored
     /// one; the rest are dropped, because nothing was on screen for them.
     ///
-    /// Lock order: live → drop live → shadow (alone), as in
-    /// `on_disconnected`.
+    /// Lock order: live before shadow, both held for the whole move, as
+    /// in `on_disconnected`.
     pub(super) fn shelve_live_keys(&self, keys: &[(String, String)]) {
         let now = Instant::now();
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
         let shelved: Vec<((String, String), ShadowEntry)> = {
-            let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
             let mut shelved = Vec::new();
             for key in keys {
                 let Some(entry) = live.remove(key) else {
@@ -359,7 +361,6 @@ impl ShownMemory {
             return;
         }
 
-        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
         let mut devices: Vec<String> = Vec::new();
         for (key, entry) in shelved {
             if !devices.contains(&key.0) {
@@ -370,6 +371,8 @@ impl ShownMemory {
         for device in devices {
             cap_device(&mut shadow, &device);
         }
+        drop(shadow);
+        drop(live);
     }
 
     /// Number of (device_id, id) keys the live map holds.
