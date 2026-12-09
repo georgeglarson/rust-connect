@@ -242,12 +242,7 @@ fn test_devices_reply_without_a_devices_list_is_an_error() {
 /// rest-7: the same for the "total" the reply must carry.
 #[test]
 fn test_devices_reply_without_a_total_is_an_error() {
-    let server = MockServer::start(|_, _| {
-        (
-            200,
-            envelope(serde_json::json!({ "devices": [] })),
-        )
-    });
+    let server = MockServer::start(|_, _| (200, envelope(serde_json::json!({ "devices": [] }))));
 
     let mut out = Vec::new();
     let err = execute(&server.client(), &Command::Devices, false, &mut out)
@@ -894,5 +889,36 @@ fn test_unreachable_maps_to_exit_2_with_hint() {
         err.to_string()
             .contains("systemctl --user status rust-connect"),
         "{err}"
+    );
+}
+
+/// rest-10: a reply without the device count must not be reported as
+/// "sent to 0 devices" — that reads like a successful send that reached
+/// nobody, when in fact the daemon never said how many devices it
+/// reached.
+#[test]
+fn test_clipboard_set_without_a_device_count_is_an_error() {
+    let server = MockServer::start(|_, _| {
+        (
+            200,
+            envelope(serde_json::json!({ "sent": true, "failed": 0 })),
+        )
+    });
+
+    let mut out = Vec::new();
+    let err = execute(
+        &server.client(),
+        &Command::Clipboard {
+            action: Some(ClipboardAction::Set {
+                text: "hello clipboard".to_string(),
+            }),
+        },
+        false,
+        &mut out,
+    )
+    .expect_err("a daemon reply without a device count must be an error");
+    assert!(
+        err.to_string().contains("no \"devices\" count"),
+        "unexpected error: {err}"
     );
 }

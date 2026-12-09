@@ -40,6 +40,10 @@ const NO_DEVICES_LIST: &str = "daemon reply has no \"devices\" list";
 /// A daemon reply that does not carry the device count is malformed for
 /// the same reason.
 const NO_TOTAL: &str = "daemon reply has no \"total\"";
+/// A daemon reply without the number of devices a clipboard reached must
+/// not be reported as "sent to 0 devices": that reads like a successful
+/// send that reached nobody.
+const NO_DEVICES_COUNT: &str = "daemon reply has no \"devices\" count";
 
 #[derive(Parser, Debug)]
 #[command(
@@ -771,10 +775,12 @@ fn cmd_clipboard(
             if json {
                 writeln!(out, "{body}")?;
             } else {
-                let devices = envelope_data(&body)
-                    .ok()
-                    .and_then(|d| d.get("devices").and_then(|v| v.as_u64()))
-                    .unwrap_or(0);
+                // The count is the whole point of the line; a reply
+                // without it must not be reported as "sent to 0 devices".
+                let devices = envelope_data(&body)?
+                    .get("devices")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| CliError::Api(NO_DEVICES_COUNT.to_string()))?;
                 writeln!(out, "Clipboard sent to {devices} device(s).")?;
             }
         }
