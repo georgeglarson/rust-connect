@@ -986,7 +986,8 @@ fn build_xkb_state(fd: &OwnedFd, size: u32) -> Result<xkb::State, Error> {
     // The compositor claims how many bytes the keymap has; the fd says
     // how many it actually has. Size the buffer from the CLAIM only
     // after the fd has confirmed it: allocating the claimed size first
-    // meant a peer could ask for a gigabyte and get a gigabyte
+    // meant a compositor that misreported the size (it comes over the
+    // local EI socket, not from the phone) could have a gigabyte
     // allocated before the read failed.
     let len = file
         .metadata()
@@ -1288,8 +1289,8 @@ mod tests {
     /// The compositor says how many bytes the keymap has; the fd says
     /// how many it actually has. A claim beyond the fd's length used to
     /// allocate the claimed size first and only then fail the read, so
-    /// a peer could ask for a gigabyte and get a gigabyte allocated
-    /// before the refusal. The refusal must name the mismatch.
+    /// a misreported size could have a gigabyte allocated before the
+    /// refusal. The refusal must name the mismatch.
     #[test]
     fn keymap_size_beyond_the_fd_length_is_refused_before_allocating() {
         use std::io::Write;
