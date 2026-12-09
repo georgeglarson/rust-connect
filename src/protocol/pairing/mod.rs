@@ -275,10 +275,19 @@ impl PairingHandler {
     }
 
     async fn stage_cert(&self, device_id: &DeviceId, generation: Option<u64>, der: Vec<u8>) {
-        self.pending_certs
-            .write()
-            .await
-            .insert(device_id.clone(), StagedCert { generation, der });
+        {
+            let mut certs = self.pending_certs.write().await;
+            // Generations only grow: a cert already staged for a newer
+            // request is not replaced by one staged late for an older one.
+            if let (Some(staged), Some(generation)) =
+                (certs.get(device_id).and_then(|c| c.generation), generation)
+            {
+                if staged > generation {
+                    return;
+                }
+            }
+            certs.insert(device_id.clone(), StagedCert { generation, der });
+        }
         // The request may have been rejected, accepted or replaced between
         // the caller's lookup and this insert; then nothing would ever reap
         // the cert. Checked after the insert, so a removal that lands
@@ -997,7 +1006,7 @@ impl PairingHandler {
                 if req.is_expired() || req.pair_timestamp == 0 {
                     None
                 } else {
-                    Some(req.pair_timestamp)
+                    Some((req.pair_timestamp, req.generation))
                 }
             } else {
                 drop(outgoing);
@@ -1006,21 +1015,26 @@ impl PairingHandler {
                     if req.is_expired() || req.pair_timestamp == 0 {
                         None
                     } else {
-                        Some(req.pair_timestamp)
+                        Some((req.pair_timestamp, req.generation))
                     }
                 })
             }
         };
 
-        let Some(pair_timestamp) = pair_timestamp else {
+        let Some((pair_timestamp, generation)) = pair_timestamp else {
             return Ok(None);
         };
 
-        // Peer cert: the pending (not-yet-persisted) cert first, falling back
-        // to an already-stored one.
+        // Peer cert: the pending (not-yet-persisted) cert staged for this
+        // same request first, falling back to an already-stored one. A cert
+        // staged for another request would pair this request's timestamp
+        // with someone else's cert.
         let peer_cert_der = {
             let pending = self.pending_certs.read().await;
-            pending.get(device_id).map(|staged| staged.der.clone())
+            pending
+                .get(device_id)
+                .filter(|staged| staged.belongs_to(generation))
+                .map(|staged| staged.der.clone())
         };
         let peer_cert_der = match peer_cert_der {
             Some(der) => der,

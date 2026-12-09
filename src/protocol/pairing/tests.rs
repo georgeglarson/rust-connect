@@ -2642,11 +2642,19 @@ async fn test_expiry_sweep_keeps_a_cert_staged_for_a_newer_request() {
         tokio::spawn(async move { handler.cleanup_expired().await })
     };
     // `try_read`, never an await on `outgoing` while `incoming` is held.
+    // The count bounds one failure mode: a sweep that never takes the
+    // request would otherwise spin this loop forever instead of failing.
+    let mut spins = 0u32;
     while handler
         .outgoing
         .try_read()
         .map_or(true, |outgoing| outgoing.contains_key(&device_id))
     {
+        spins += 1;
+        assert!(
+            spins < 1_000_000,
+            "the sweep never took the expired request"
+        );
         tokio::task::yield_now().await;
     }
 
@@ -2704,41 +2712,32 @@ async fn unpair_then_accept_with_paired_held(force: bool) {
         .await
         .expect("second pair request");
 
-    // Hold `paired`: the unpair queues on it first, then the accept.
-    // Current-thread runtime: the spawned tasks run only at these yields,
-    // and each one's path to `paired` (or to the serializing lock) has no
-    // other contended await.
+    // Hold `paired`, then poll each call once by hand: the unpair runs up
+    // to `paired` and parks there first, then the accept runs as far as
+    // it can and parks. Each poll returning Pending is the proof the call
+    // reached its wait, in that order; nothing depends on the scheduler.
     let paired_guard = handler.paired.write().await;
-    let unpair = {
-        let (handler, id) = (handler.clone(), device_id.clone());
-        tokio::spawn(async move { handler.unpair(&id).await })
-    };
-    for _ in 0..16 {
-        tokio::task::yield_now().await;
-    }
-    let accept = {
-        let (handler, id) = (handler.clone(), device_id.clone());
-        tokio::spawn(async move {
-            if force {
-                handler.force_accept_pairing(&id).await
-            } else {
-                handler.accept_pairing(&id).await
-            }
-        })
-    };
-    for _ in 0..16 {
-        tokio::task::yield_now().await;
-    }
+    let unpair = handler.unpair(&device_id);
+    tokio::pin!(unpair);
     assert!(
-        !unpair.is_finished() && !accept.is_finished(),
-        "both calls must be parked while `paired` is held"
+        futures::poll!(unpair.as_mut()).is_pending(),
+        "the unpair parks on `paired`"
+    );
+    let accept = async {
+        if force {
+            handler.force_accept_pairing(&device_id).await
+        } else {
+            handler.accept_pairing(&device_id).await
+        }
+    };
+    tokio::pin!(accept);
+    assert!(
+        futures::poll!(accept.as_mut()).is_pending(),
+        "the accept parks behind the unpair"
     );
     drop(paired_guard);
-    unpair
-        .await
-        .expect("unpair task")
-        .expect("unpair removes the pin");
-    let _ = accept.await.expect("accept task");
+    unpair.await.expect("unpair removes the pin");
+    let _ = accept.await;
 
     assert_eq!(
         handler.is_paired(&device_id).await,
@@ -2922,5 +2921,89 @@ async fn test_reject_takes_a_cert_staged_while_it_ran() {
     assert!(
         !handler.pending_certs.read().await.contains_key(&device_id),
         "the rejected request's cert must go with it"
+    );
+}
+
+/// A cert staged late for a replaced request must not overwrite the cert
+/// already staged for the request that replaced it.
+#[tokio::test]
+async fn test_late_cert_for_a_replaced_request_keeps_the_newer_cert() {
+    let (handler, _temp) = setup();
+    let device_id = "latestage-aaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    handler.initiate_pairing(&device_id).await.expect("first");
+    let first = handler
+        .outgoing
+        .read()
+        .await
+        .get(&device_id)
+        .map(|r| r.generation)
+        .expect("first request");
+    handler.initiate_pairing(&device_id).await.expect("second");
+    let newer = make_external_cert_der(&device_id);
+    handler
+        .set_pending_peer_cert(&device_id, newer.clone())
+        .await;
+
+    // The first initiation's staging, resuming after it was replaced.
+    handler
+        .stage_cert(&device_id, Some(first), b"stale".to_vec())
+        .await;
+
+    let staged = handler.pending_certs.read().await.get(&device_id).cloned();
+    assert_eq!(
+        staged.map(|s| s.der),
+        Some(newer),
+        "the newer request's cert must stay staged"
+    );
+}
+
+/// The verification key pairs a request's timestamp with the cert staged
+/// for that same request, never with one staged for another.
+#[tokio::test]
+async fn test_verification_key_ignores_a_cert_staged_for_another_request() {
+    let temp_dir = tempfile::TempDir::new().expect("temp dir");
+    let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+    cert_manager
+        .ensure_own_certificate("test-daemon-aaaaaaaaaaaaaaaaaaaaaa", "Test Daemon")
+        .expect("own cert");
+    let device_id = "saspair-aaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let (cert_pem, _) = cert_manager
+        .generate_certificate(&device_id, "Peer")
+        .expect("peer cert");
+    let cert_der = openssl::x509::X509::from_pem(&cert_pem)
+        .expect("pem")
+        .to_der()
+        .expect("der");
+    let handler = PairingHandler::new(cert_manager.clone());
+    handler
+        .receive_pair_request_with_cert(&device_id, Some(Utc::now().timestamp()), Some(cert_der))
+        .await
+        .expect("pair request");
+    let staged = |offset: u64| {
+        let handler = &handler;
+        let device_id = &device_id;
+        async move {
+            let mut certs = handler.pending_certs.write().await;
+            let cert = certs.get_mut(device_id).expect("staged");
+            let generation = handler
+                .incoming
+                .try_read()
+                .expect("incoming free")
+                .get(device_id)
+                .map(|r| r.generation)
+                .expect("request");
+            cert.generation = Some(generation + offset);
+        }
+    };
+    staged(0).await;
+    assert!(
+        matches!(handler.get_verification_key(&device_id).await, Ok(Some(_))),
+        "control: the request's own cert gives a key"
+    );
+    staged(1).await;
+    let key = handler.get_verification_key(&device_id).await;
+    assert!(
+        !matches!(key, Ok(Some(_))),
+        "no key from another request's cert, got {key:?}"
     );
 }
