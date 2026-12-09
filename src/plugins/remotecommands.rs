@@ -41,18 +41,36 @@ impl RemoteCommandsPlugin {
     }
 
     pub fn get_commands(&self, device_id: &str) -> Option<HashMap<String, RemoteCommand>> {
-        self.commands
-            .read()
-            .ok()
-            .and_then(|c| c.get(device_id).cloned())
+        let commands = match self.commands.read() {
+            Ok(commands) => commands,
+            Err(_) => {
+                // A poisoned lock means a writer panicked; the state is
+                // not trustworthy, but "no commands" is the same answer
+                // as "no list yet", so say which one this is.
+                warn!(
+                    device_id = %device_id,
+                    event = "remotecommands_lock_poisoned",
+                    "Remote commands state lock is poisoned; answering as empty"
+                );
+                return None;
+            }
+        };
+        commands.get(device_id).cloned()
     }
 
     pub fn can_add_command(&self, device_id: &str) -> bool {
-        self.can_add_command
-            .read()
-            .ok()
-            .and_then(|c| c.get(device_id).copied())
-            .unwrap_or(false)
+        let flags = match self.can_add_command.read() {
+            Ok(flags) => flags,
+            Err(_) => {
+                warn!(
+                    device_id = %device_id,
+                    event = "remotecommands_lock_poisoned",
+                    "Remote commands state lock is poisoned; answering as empty"
+                );
+                return false;
+            }
+        };
+        flags.get(device_id).copied().unwrap_or(false)
     }
 }
 
@@ -187,6 +205,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::log_capture::{capture_logs, has_event};
 
     fn setup() -> (RemoteCommandsPlugin, Arc<PluginEventBroadcaster>) {
         let broadcaster = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
@@ -203,6 +222,58 @@ mod tests {
     /// `commandList` is a JSON STRING holding a map of key -> {name, command},
     /// and `canAddCommand` rides along. The fixture is the same wire shape as
     /// runcommand/command_list_populated.json (same packet type, same source).
+    /// A poisoned state lock used to read as "this device has no commands"
+    /// — the same answer as a device that has not sent a list yet. The two
+    /// are not the same, and only the operator can act on it.
+    #[test]
+    fn test_poisoned_commands_lock_is_reported() {
+        let (plugin, _events) = setup();
+        let plugin = Arc::new(plugin);
+        let poisoned = plugin.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = poisoned.commands.write().expect("unpoisoned lock");
+            panic!("poison the lock");
+        })
+        .join();
+
+        let lines = capture_logs(|| {
+            assert!(
+                plugin.get_commands("device1").is_none(),
+                "a poisoned lock answers as empty"
+            );
+        });
+        assert!(
+            has_event(&lines, "remotecommands_lock_poisoned"),
+            "a poisoned lock must be reported: {lines:?}"
+        );
+    }
+
+    /// The same for the can-add-command flag: a poisoned lock answers
+    /// "no", which is the same answer as a device that cannot add
+    /// commands.
+    #[test]
+    fn test_poisoned_can_add_lock_is_reported() {
+        let (plugin, _events) = setup();
+        let plugin = Arc::new(plugin);
+        let poisoned = plugin.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = poisoned.can_add_command.write().expect("unpoisoned lock");
+            panic!("poison the lock");
+        })
+        .join();
+
+        let lines = capture_logs(|| {
+            assert!(
+                !plugin.can_add_command("device1"),
+                "a poisoned lock answers as empty"
+            );
+        });
+        assert!(
+            has_event(&lines, "remotecommands_lock_poisoned"),
+            "a poisoned lock must be reported: {lines:?}"
+        );
+    }
+
     #[tokio::test]
     async fn test_command_list_parsed() {
         let (plugin, _) = setup();
