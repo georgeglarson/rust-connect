@@ -5,11 +5,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use std::panic::AssertUnwindSafe;
+
+use futures::FutureExt;
 use tokio::sync::RwLock;
 use tracing::{debug, error, info};
 
 use crate::protocol::types::Packet;
 use crate::utils::errors::{Error, Result};
+use crate::utils::panic::payload_message;
 
 use super::plugin::Plugin;
 
@@ -199,15 +203,21 @@ impl PluginRegistry {
         let mut first_error: Option<Error> = None;
         let mut any_ok = false;
         for plugin in plugins {
-            match plugin.handle_packet(device_id, packet.clone()).await {
-                Ok(Some(mut responses)) => {
+            // A panicking plugin must not unwind out of the fan-out: the
+            // siblings still have packets to handle. The router catches
+            // the same way; the panic surfaces as a handler failure.
+            let result = AssertUnwindSafe(plugin.handle_packet(device_id, packet.clone()))
+                .catch_unwind()
+                .await;
+            match result {
+                Ok(Ok(Some(mut responses))) => {
                     any_ok = true;
                     all_responses.append(&mut responses);
                 }
-                Ok(None) => {
+                Ok(Ok(None)) => {
                     any_ok = true;
                 }
-                Err(e) => {
+                Ok(Err(e)) => {
                     error!(
                         device_id = %device_id,
                         plugin = plugin.name(),
@@ -217,6 +227,22 @@ impl PluginRegistry {
                     );
                     if first_error.is_none() {
                         first_error = Some(e);
+                    }
+                }
+                Err(panic) => {
+                    let panic_msg = payload_message(panic);
+                    error!(
+                        device_id = %device_id,
+                        plugin = plugin.name(),
+                        panic = %panic_msg,
+                        event = "plugin_hook_panicked",
+                        hook = "handle_packet",
+                        "A plugin hook panicked; continuing with the others"
+                    );
+                    if first_error.is_none() {
+                        first_error = Some(Error::Internal(format!(
+                            "Plugin panicked handling {packet_type}: {panic_msg}"
+                        )));
                     }
                 }
             }
@@ -237,9 +263,28 @@ impl PluginRegistry {
         let plugins = self.plugins.read().await;
         let mut packets = Vec::new();
         for (name, plugin) in plugins.iter() {
-            let mut p = plugin.on_connected(device_id);
-            debug!(plugin = %name, device_id = %device_id, event = "plugin_connected", "Notified plugin of connection");
-            packets.append(&mut p);
+            // A panicking plugin must not unwind out of the fan-out: the
+            // siblings still need to hear about the connection. The
+            // panicking plugin contributes no packets.
+            let produced =
+                std::panic::catch_unwind(AssertUnwindSafe(|| plugin.on_connected(device_id)));
+            match produced {
+                Ok(mut p) => {
+                    debug!(plugin = %name, device_id = %device_id, event = "plugin_connected", "Notified plugin of connection");
+                    packets.append(&mut p);
+                }
+                Err(panic) => {
+                    let panic_msg = payload_message(panic);
+                    error!(
+                        plugin = %name,
+                        device_id = %device_id,
+                        panic = %panic_msg,
+                        event = "plugin_hook_panicked",
+                        hook = "on_connected",
+                        "A plugin hook panicked; continuing with the others"
+                    );
+                }
+            }
         }
         packets
     }
@@ -282,8 +327,27 @@ impl PluginRegistry {
             .map(|(name, plugin)| (name.clone(), Arc::clone(plugin)))
             .collect();
         for (name, plugin) in &plugins {
-            plugin.on_disconnected(device_id).await;
-            debug!(plugin = %name, device_id = %device_id, event = "plugin_disconnected", "Notified plugin of disconnection");
+            // A panicking plugin must not unwind out of the fan-out: the
+            // siblings still have to tear their state down.
+            let result = AssertUnwindSafe(plugin.on_disconnected(device_id))
+                .catch_unwind()
+                .await;
+            match result {
+                Ok(()) => {
+                    debug!(plugin = %name, device_id = %device_id, event = "plugin_disconnected", "Notified plugin of disconnection");
+                }
+                Err(panic) => {
+                    let panic_msg = payload_message(panic);
+                    error!(
+                        plugin = %name,
+                        device_id = %device_id,
+                        panic = %panic_msg,
+                        event = "plugin_hook_panicked",
+                        hook = "on_disconnected",
+                        "A plugin hook panicked; continuing with the others"
+                    );
+                }
+            }
         }
     }
 }
@@ -335,6 +399,190 @@ mod tests {
         ) -> Result<Option<Vec<Packet>>> {
             Ok(None)
         }
+    }
+
+    /// Which lifecycle hook a plugin panics in.
+    #[derive(Clone, Copy)]
+    enum Hook {
+        Connected,
+        Disconnected,
+        HandlePacket,
+    }
+
+    /// Panics in the hook it was built for.
+    struct HookPanickingPlugin {
+        name: String,
+        hook: Hook,
+    }
+
+    #[async_trait::async_trait]
+    impl Plugin for HookPanickingPlugin {
+        fn name(&self) -> &str {
+            &self.name
+        }
+
+        fn incoming_capabilities(&self) -> Vec<String> {
+            vec!["kdeconnect.hooked".to_string()]
+        }
+
+        fn outgoing_capabilities(&self) -> Vec<String> {
+            vec![]
+        }
+
+        async fn handle_packet(
+            &self,
+            _device_id: &str,
+            _packet: Packet,
+        ) -> Result<Option<Vec<Packet>>> {
+            match self.hook {
+                Hook::HandlePacket => panic!("this plugin's packet hook is broken"),
+                _ => Ok(None),
+            }
+        }
+
+        fn on_connected(&self, _device_id: &str) -> Vec<Packet> {
+            match self.hook {
+                Hook::Connected => panic!("this plugin's connect hook is broken"),
+                _ => Vec::new(),
+            }
+        }
+
+        async fn on_disconnected(&self, _device_id: &str) {
+            if let Hook::Disconnected = self.hook {
+                panic!("this plugin's disconnect hook is broken");
+            }
+        }
+    }
+
+    /// Records the hooks it was called through.
+    struct RecordingPlugin {
+        connected: Arc<std::sync::atomic::AtomicBool>,
+        disconnected: Arc<std::sync::atomic::AtomicBool>,
+        handled: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    #[async_trait::async_trait]
+    impl Plugin for RecordingPlugin {
+        fn name(&self) -> &str {
+            "recorder"
+        }
+
+        fn incoming_capabilities(&self) -> Vec<String> {
+            vec!["kdeconnect.hooked".to_string()]
+        }
+
+        fn outgoing_capabilities(&self) -> Vec<String> {
+            vec![]
+        }
+
+        async fn handle_packet(
+            &self,
+            _device_id: &str,
+            _packet: Packet,
+        ) -> Result<Option<Vec<Packet>>> {
+            self.handled
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(None)
+        }
+
+        fn on_connected(&self, _device_id: &str) -> Vec<Packet> {
+            self.connected
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            vec![Packet::ping()]
+        }
+
+        async fn on_disconnected(&self, _device_id: &str) {
+            self.disconnected
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// A plugin whose `on_connected` panics must not take the fan-out
+    /// down with it: the other plugins still need to hear about the
+    /// connection, and the panicking one contributes no packets.
+    #[tokio::test]
+    async fn test_panicking_on_connected_does_not_stop_the_fan_out() {
+        let registry = PluginRegistry::new();
+        let recorder = RecordingPlugin {
+            connected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            disconnected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            handled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let connected = recorder.connected.clone();
+        registry
+            .register(Arc::new(HookPanickingPlugin {
+                name: "panicker".to_string(),
+                hook: Hook::Connected,
+            }))
+            .await;
+        registry.register(Arc::new(recorder)).await;
+
+        let packets = registry.notify_connected("device1").await;
+
+        assert!(
+            connected.load(std::sync::atomic::Ordering::SeqCst),
+            "the second plugin must still be called"
+        );
+        assert_eq!(
+            packets.len(),
+            1,
+            "the panicking plugin contributes no packets"
+        );
+    }
+
+    /// The same for the disconnect hook.
+    #[tokio::test]
+    async fn test_panicking_on_disconnected_does_not_stop_the_fan_out() {
+        let registry = PluginRegistry::new();
+        let recorder = RecordingPlugin {
+            connected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            disconnected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            handled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let disconnected = recorder.disconnected.clone();
+        registry
+            .register(Arc::new(HookPanickingPlugin {
+                name: "panicker".to_string(),
+                hook: Hook::Disconnected,
+            }))
+            .await;
+        registry.register(Arc::new(recorder)).await;
+
+        registry.notify_disconnected("device1").await;
+
+        assert!(
+            disconnected.load(std::sync::atomic::Ordering::SeqCst),
+            "the second plugin must still be called"
+        );
+    }
+
+    /// And for the packet hook.
+    #[tokio::test]
+    async fn test_panicking_handle_packet_does_not_stop_the_fan_out() {
+        let registry = PluginRegistry::new();
+        let recorder = RecordingPlugin {
+            connected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            disconnected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            handled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let handled = recorder.handled.clone();
+        registry
+            .register(Arc::new(HookPanickingPlugin {
+                name: "panicker".to_string(),
+                hook: Hook::HandlePacket,
+            }))
+            .await;
+        registry.register(Arc::new(recorder)).await;
+
+        registry
+            .handle_packet("device1", "kdeconnect.hooked", Packet::ping())
+            .await
+            .expect("the surviving plugin handled the packet");
+
+        assert!(
+            handled.load(std::sync::atomic::Ordering::SeqCst),
+            "the second plugin must still be called"
+        );
     }
 
     #[tokio::test]

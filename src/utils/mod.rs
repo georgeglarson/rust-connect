@@ -8,6 +8,9 @@ pub mod test_support;
 #[cfg(test)]
 pub(crate) mod test_log_capture;
 
+/// Render a panic's payload as a message.
+pub mod panic;
+
 /// Test-only helper: capture the crate's `tracing` output inside a scope.
 #[cfg(any(test, feature = "test-helpers"))]
 pub mod log_capture;
