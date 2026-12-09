@@ -1392,6 +1392,19 @@ mod tests {
             .expect("Value expected to be present");
         assert_eq!(plugin.get_content().as_deref(), Some("from phone"));
 
+        // The clamp stored "now", and `update_content` only accepts a
+        // strictly newer timestamp: wait for the clock to tick past it
+        // so the write below is a genuine later write. The wait is
+        // bounded, so a regression that stores an unreachable timestamp
+        // fails the assertion below instead of hanging the suite.
+        let clamped = plugin.core.read_state().timestamp;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        while chrono::Utc::now().timestamp_millis() <= clamped
+            && std::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+
         // The later local write must still land.
         plugin.update_content(None, "local".to_string(), None);
         assert_eq!(plugin.get_content().as_deref(), Some("local"));
