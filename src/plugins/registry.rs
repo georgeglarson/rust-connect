@@ -205,9 +205,12 @@ impl PluginRegistry {
             // A panicking plugin must not unwind out of the fan-out: the
             // siblings still have packets to handle. The router catches
             // the same way; the panic surfaces as a handler failure.
-            let result = AssertUnwindSafe(plugin.handle_packet(device_id, packet.clone()))
-                .catch_unwind()
-                .await;
+            // The call sits inside the caught block too: an implementation
+            // that panics before returning its future is caught as well.
+            let result =
+                AssertUnwindSafe(async { plugin.handle_packet(device_id, packet.clone()).await })
+                    .catch_unwind()
+                    .await;
             match result {
                 Ok(Ok(Some(mut responses))) => {
                     any_ok = true;
@@ -229,15 +232,8 @@ impl PluginRegistry {
                     }
                 }
                 Err(panic) => {
-                    let panic_msg = payload_message(panic);
-                    error!(
-                        device_id = %device_id,
-                        plugin = plugin.name(),
-                        panic = %panic_msg,
-                        event = "plugin_hook_panicked",
-                        hook = "handle_packet",
-                        "A plugin hook panicked; continuing with the others"
-                    );
+                    let panic_msg =
+                        log_hook_panic(plugin.name(), device_id, "handle_packet", panic);
                     if first_error.is_none() {
                         first_error = Some(Error::Internal(format!(
                             "Plugin panicked handling {packet_type}: {panic_msg}"
@@ -273,15 +269,7 @@ impl PluginRegistry {
                     packets.append(&mut p);
                 }
                 Err(panic) => {
-                    let panic_msg = payload_message(panic);
-                    error!(
-                        plugin = %name,
-                        device_id = %device_id,
-                        panic = %panic_msg,
-                        event = "plugin_hook_panicked",
-                        hook = "on_connected",
-                        "A plugin hook panicked; continuing with the others"
-                    );
+                    log_hook_panic(name, device_id, "on_connected", panic);
                 }
             }
         }
@@ -328,7 +316,7 @@ impl PluginRegistry {
         for (name, plugin) in &plugins {
             // A panicking plugin must not unwind out of the fan-out: the
             // siblings still have to tear their state down.
-            let result = AssertUnwindSafe(plugin.on_disconnected(device_id))
+            let result = AssertUnwindSafe(async { plugin.on_disconnected(device_id).await })
                 .catch_unwind()
                 .await;
             match result {
@@ -336,15 +324,7 @@ impl PluginRegistry {
                     debug!(plugin = %name, device_id = %device_id, event = "plugin_disconnected", "Notified plugin of disconnection");
                 }
                 Err(panic) => {
-                    let panic_msg = payload_message(panic);
-                    error!(
-                        plugin = %name,
-                        device_id = %device_id,
-                        panic = %panic_msg,
-                        event = "plugin_hook_panicked",
-                        hook = "on_disconnected",
-                        "A plugin hook panicked; continuing with the others"
-                    );
+                    log_hook_panic(name, device_id, "on_disconnected", panic);
                 }
             }
         }
@@ -355,6 +335,26 @@ impl Default for PluginRegistry {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Log a plugin hook's panic and return its message. The event name is
+/// the router's (`plugin_panic`), so one log filter finds both.
+fn log_hook_panic(
+    plugin: &str,
+    device_id: &str,
+    hook: &'static str,
+    panic: Box<dyn std::any::Any + Send>,
+) -> String {
+    let panic_msg = payload_message(panic);
+    error!(
+        plugin = %plugin,
+        device_id = %device_id,
+        panic = %panic_msg,
+        event = "plugin_panic",
+        hook = hook,
+        "A plugin hook panicked; continuing with the others"
+    );
+    panic_msg
 }
 
 #[cfg(test)]
@@ -582,6 +582,63 @@ mod tests {
             handled.load(std::sync::atomic::Ordering::SeqCst),
             "the second plugin must still be called"
         );
+    }
+
+    /// Panics in `handle_packet` before it returns a future: what a
+    /// hand-written (non-`async fn`) implementation can do.
+    struct EagerPanickingPlugin;
+
+    #[async_trait::async_trait]
+    impl Plugin for EagerPanickingPlugin {
+        fn name(&self) -> &str {
+            "eager-panicker"
+        }
+
+        fn incoming_capabilities(&self) -> Vec<String> {
+            vec!["kdeconnect.hooked".to_string()]
+        }
+
+        fn outgoing_capabilities(&self) -> Vec<String> {
+            vec![]
+        }
+
+        fn handle_packet<'life0, 'life1, 'async_trait>(
+            &'life0 self,
+            _device_id: &'life1 str,
+            _packet: Packet,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<Output = Result<Option<Vec<Packet>>>> + Send + 'async_trait,
+            >,
+        >
+        where
+            'life0: 'async_trait,
+            'life1: 'async_trait,
+            Self: 'async_trait,
+        {
+            panic!("this plugin panics before it returns a future")
+        }
+    }
+
+    /// A panic raised while the hook builds its future is caught too.
+    #[tokio::test]
+    async fn test_eager_panic_in_handle_packet_does_not_stop_the_fan_out() {
+        let registry = PluginRegistry::new();
+        let recorder = RecordingPlugin {
+            connected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            disconnected: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            handled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let handled = recorder.handled.clone();
+        registry.register(Arc::new(EagerPanickingPlugin)).await;
+        registry.register(Arc::new(recorder)).await;
+
+        registry
+            .handle_packet("device1", "kdeconnect.hooked", Packet::ping())
+            .await
+            .expect("the surviving plugin handled the packet");
+
+        assert!(handled.load(std::sync::atomic::Ordering::SeqCst));
     }
 
     #[tokio::test]

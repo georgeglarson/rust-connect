@@ -267,7 +267,7 @@ impl SharePlugin {
             warn!(
                 device_id = %device_id,
                 event = "share_batch_totals_invalid",
-                "Share batch totals out of range; treating them as 0"
+                "Share batch totals could not be read; treating them as 0"
             );
         }
         {
