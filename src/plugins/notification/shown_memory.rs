@@ -386,6 +386,45 @@ impl ShownMemory {
     pub(super) fn shadow_size(&self) -> usize {
         self.shadow.read().unwrap_or_else(|e| e.into_inner()).len()
     }
+
+    /// The (device, notification id) whose popup the notification server
+    /// knows as `popup_id`, if it is one of ours.
+    ///
+    /// The live map is searched first, then the shadow (a popup shown
+    /// before the phone disconnected is still on screen). Id 0 names no
+    /// popup.
+    pub(super) fn find_popup(&self, popup_id: u32) -> Option<(String, String)> {
+        if popup_id == 0 {
+            return None;
+        }
+        // Lock order: live before shadow, everywhere.
+        let live = self.live.read().unwrap_or_else(|e| e.into_inner());
+        let shadow = self.shadow.read().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        live.iter()
+            .find(|(_, entry)| entry.replaces_id == popup_id)
+            .map(|(key, _)| key.clone())
+            .or_else(|| {
+                shadow
+                    .iter()
+                    .find(|(_, entry)| entry.replaces_id == popup_id && entry.expires > now)
+                    .map(|(key, _)| key.clone())
+            })
+    }
+
+    /// Forget every popup id: the notification server that handed them
+    /// out is gone, and a new one numbers its popups afresh, so an old id
+    /// would name somebody else's popup. Everything the memory holds goes
+    /// (as at a reboot): the new server shows none of what the old one
+    /// did, so the phone's next re-send posts again.
+    pub(super) fn forget_popups(&self) {
+        // Lock order: live before shadow, both held, so a save never sees
+        // one map cleared and the other not.
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        live.clear();
+        shadow.clear();
+    }
 }
 
 /// What to do with an incoming notification, given what the memory says

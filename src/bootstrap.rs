@@ -212,6 +212,11 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // Gate for sendnotifications D-Bus watcher
     state.plugins.sendnotifications.enable_session_backend();
 
+    // Same gate for the desktop dismissal watch: a popup the user closes
+    // on the desktop is cleared on the phone. Retries with a growing wait
+    // while no session bus is reachable.
+    state.plugins.notification.enable_session_backend();
+
     // Same gate for screensaver-inhibit's session D-Bus backend.
     state
         .plugins

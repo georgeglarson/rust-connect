@@ -3,6 +3,7 @@
 //! Single Responsibility: Handle kdeconnect.notification packets, show desktop
 //! notifications via notify-rust, and broadcast notification events.
 
+mod desktop_close;
 mod shown_memory;
 mod shown_store;
 
@@ -25,6 +26,7 @@ use crate::utils::errors::Result;
 use super::plugin::Plugin;
 use super::tool::Tool;
 
+pub use desktop_close::dismiss_request_packet;
 use shown_memory::DesktopAction;
 #[cfg(test)]
 use shown_memory::ShadowEntry;
@@ -123,6 +125,9 @@ pub struct NotificationPlugin {
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
     /// Rate limiter for the "desktop notification failed" log line.
     desktop_failures: DesktopFailureLog,
+    /// Whether the desktop dismissal watch was started (see
+    /// `desktop_close`); it starts at most once.
+    desktop_watch_started: AtomicBool,
 }
 
 /// Hash of the user-visible content of a notification.
@@ -240,6 +245,7 @@ impl NotificationPlugin {
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
             cert_manager: None,
             connection_manager: None,
+            desktop_watch_started: AtomicBool::new(false),
             desktop_failures: DesktopFailureLog {
                 warned: AtomicBool::new(false),
             },
@@ -262,6 +268,7 @@ impl NotificationPlugin {
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
             cert_manager: None,
             connection_manager: None,
+            desktop_watch_started: AtomicBool::new(false),
             desktop_failures: DesktopFailureLog {
                 warned: AtomicBool::new(false),
             },
@@ -570,6 +577,12 @@ impl NotificationPlugin {
     ///
     /// A forgotten entry is saved at once, like a recorded popup: a daemon
     /// that dies before the next save must not restore it as shown.
+    /// Forget every popup id (the notification server changed), and save.
+    fn forget_popups(&self) {
+        self.shown.forget_popups();
+        self.shown.save_logged();
+    }
+
     fn dedupe_take(&self, device_id: &str, id: &str) -> Option<u32> {
         let taken = self.shown.take(device_id, id);
         if taken.is_some() {

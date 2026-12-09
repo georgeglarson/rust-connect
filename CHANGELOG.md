@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Clearing a phone notification's popup on the desktop clears it on the
+  phone too. The daemon watches the notification server's
+  `NotificationClosed` signal and acts only when the user dismissed one
+  of its own popups (reason 2); a popup that expired, or one the daemon
+  closed because the phone cleared it, sends nothing back. When the phone
+  is not connected the dismissal is not delivered and the notification is
+  kept, so the phone's next re-send does not pop it up again. If the
+  notification server is restarted, the daemon forgets the popup ids it
+  handed out. The watch starts only in the running daemon (never in
+  tests) and retries with a growing wait when the session bus is missing
+  or drops.
+
 ### Changed
 
 - An mDNS resolve now answers with our UDP identity to the resolved
