@@ -118,7 +118,7 @@ fixtures:
     source_file: src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardPlugin.kt
     source_lines: "77-81"
     extraction_date: "2026-08-06"
-    used_by: "src/plugins/clipboard.rs::test_local_change_packet_wire_shape"
+    used_by: "src/plugins/clipboard/mod.rs::test_local_change_packet_wire_shape"
 
   - file: clipboard/connect.json
     kind: upstream-derived
@@ -127,7 +127,7 @@ fixtures:
     source_file: src/main/java/org/kde/kdeconnect/plugins/clipboard/ClipboardPlugin.kt
     source_lines: "93-97"
     extraction_date: "2026-08-06"
-    used_by: "src/plugins/clipboard.rs::test_on_connected_wire_shape"
+    used_by: "src/plugins/clipboard/mod.rs::test_on_connected_wire_shape"
 
   - file: notification/reply_id_request.json
     kind: upstream-derived

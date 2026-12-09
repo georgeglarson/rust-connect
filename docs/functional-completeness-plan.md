@@ -188,7 +188,7 @@ source and do not require the full ledger machinery to start.
   (`test_identity_packet_format_matches_kde_connect`),
   `src/protocol/types.rs:567`
   (`test_packet_payload_fields_serialize_camel_case`), the six `*_wire_shape`
-  tests in `src/plugins/mpris/mod.rs`, `src/plugins/clipboard.rs:841`
+  tests in `src/plugins/mpris/mod.rs`, `src/plugins/clipboard/mod.rs:841`
   (`test_local_change_packet_wire_shape`), `src/api/handlers/share.rs:572`, and
   the runcommand `_wire_shape` trio in `src/plugins/runcommand/mod.rs`.
 - **Dependencies:** Task 0.3.
@@ -297,7 +297,7 @@ machinery.
 ### Task 1.6: Close smaller advertised backend gaps
 
 - **Location:** `src/plugins/mousepad.rs`, `src/plugins/pausemusic.rs`,
-  `src/plugins/clipboard.rs`, `src/plugins/findthisdevice.rs`
+  `src/plugins/clipboard/mod.rs`, `src/plugins/findthisdevice.rs`
 - **Description:** Implement mousepad absolute axes, decide and document pausemusic
   mute behavior, add an X11 clipboard backend, and verify ringtone/audio fallback
   behavior. Split into one commit per backend.
