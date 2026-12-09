@@ -2831,6 +2831,16 @@ async fn test_steady_line_returns_one_mib_line_whole() {
 
 #[tokio::test]
 async fn test_steady_line_at_cap_including_newline_is_returned_whole() {
+    // The cap itself is 32 MiB (landevicelink.cpp:19, LanLink.java:46). The
+    // other two tests in this group take the constant as the limit, so
+    // without this the constant could be any value above 1 MiB and they
+    // would all still pass.
+    assert_eq!(
+        MAX_STEADY_PACKET_SIZE,
+        32 * 1024 * 1024,
+        "the steady-state cap is 32 MiB"
+    );
+
     // Exactly MAX_STEADY_PACKET_SIZE bytes WITH the delimiter is legal: the
     // cap rejects only what EXCEEDS it.
     let mut data = vec![b'a'; MAX_STEADY_PACKET_SIZE - 1];
