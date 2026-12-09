@@ -1275,7 +1275,7 @@ describes is the behaviour of items 1 to 4.
 |---|---|---|
 | `src/plugins/notification/shown_memory.rs` | 455 | 800 |
 | `src/plugins/notification/shown_memory/persist.rs` | 223 | 459 |
-| `src/plugins/notification/shown_store.rs` | 228 | 462 |
+| `src/plugins/notification/shown_store.rs` | 229 | 463 |
 
 The longest production functions: `track()` 45 lines, `restore()` 43,
 `shelve_live_keys()` 41, `on_disconnected()` 37. Before this round,
