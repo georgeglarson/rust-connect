@@ -207,10 +207,17 @@ pub(super) fn build_digitizer_events(
         let tool = read(device_id, body, "tool", |v| {
             v.as_str().filter(|t| *t == TOOL_PEN || *t == TOOL_RUBBER)
         })?;
-        // Pressure is 0.0-1.0; outside it the packet is refused, not clamped.
-        let pressure = read(device_id, body, "pressure", |v| {
-            v.as_f64().filter(|p| (0.0..=1.0).contains(p))
-        })?;
+        // Pressure is only read while touching: a lift (`touching: false`)
+        // must release whatever else the packet carries. Android may report
+        // a little over 1.0 (clamped below, as before); a negative one is
+        // unusable and refuses the packet.
+        let pressure = if touching == Some(false) {
+            None
+        } else {
+            read(device_id, body, "pressure", |v| {
+                v.as_f64().filter(|p| *p >= 0.0)
+            })?
+        };
         let x = peer_i32(device_id, body, "x")?.map(|v| v.clamp(0, width - 1));
         let y = peer_i32(device_id, body, "y")?.map(|v| v.clamp(0, height - 1));
         if let Some(touching) = touching {

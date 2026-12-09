@@ -919,7 +919,21 @@ impl Plugin for MousepadPlugin {
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         // Input: an unusable field refuses the packet (plugins::peer_value).
-        let req: MousepadRequest = super::peer_value::action_body(device_id, &packet.body)?;
+        // `isAck` only reaches a debug line: display-only, so an unusable
+        // one is defaulted, never a reason to drop the clicks and keys.
+        let is_ack = super::peer_value::display(
+            device_id,
+            &packet.body,
+            "isAck",
+            serde_json::Value::as_bool,
+        )
+        .unwrap_or(false);
+        let mut action_fields = packet.body.clone();
+        if let Some(fields) = action_fields.as_object_mut() {
+            fields.remove("isAck");
+        }
+        let mut req: MousepadRequest = super::peer_value::action_body(device_id, &action_fields)?;
+        req.is_ack = is_ack;
         // A relative move that does not fit an i32 would saturate in the
         // cast: unusable, refused.
         for (key, delta) in [("dx", req.dx), ("dy", req.dy)] {

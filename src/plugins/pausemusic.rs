@@ -14,8 +14,9 @@
 //!   RESENDS the last event with `"isCancel": "true"` — as a JSON STRING
 //!   (TelephonyPlugin.kt:114-115), which GSConnect reads as truthy
 //!   (src/service/plugins/telephony.js:147) and kdeconnect-kde's
-//!   QVariant conversion also accepts. We accept bool true and
-//!   string "true" (case-insensitive); anything else is not a cancel.
+//!   QVariant conversion also accepts. We accept a bool or the string
+//!   "true"/"false" (case-insensitive); any other present value refuses
+//!   the packet (plugins::peer_value).
 //! - Pause trigger: ringing OR talking, not cancelled — kdeconnect-kde's
 //!   default (conditionTalking=false pauses as soon as it rings,
 //!   pausemusicplugin.cpp:29-38). Other events (missedCall, …) are ignored.

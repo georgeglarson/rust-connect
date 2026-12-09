@@ -162,7 +162,6 @@ async fn sftp_refuses_unusable_mount_values() {
     for body in [
         json!(["not", "an", "object"]),
         json!({"ip": "127.0.0.1", "port": 1739, "user": 5, "password": "p", "path": "/"}),
-        json!({"ip": "127.0.0.1", "port": 1739, "user": "u", "password": "p", "path": "/", "multiPaths": ["/a", 5]}),
         json!({"ip": 5, "port": 1739, "user": "u", "password": "p", "path": "/"}),
     ] {
         assert_refused(&plugin, "kdeconnect.sftp", body).await;
@@ -258,7 +257,6 @@ async fn digitizer_refuses_unusable_session_and_pen_values() {
         json!({"active": "no"}),
         json!({"tool": 5}),
         json!({"pressure": "hard"}),
-        json!({"pressure": 1.5}),
         json!({"pressure": -0.1}),
     ] {
         let mut refused = false;
@@ -439,4 +437,92 @@ async fn mpris_refuses_an_unknown_loop_status() {
 async fn sms_refuses_a_body_that_holds_no_messages() {
     let plugin = super::sms::SmsPlugin::new();
     assert_refused(&plugin, "kdeconnect.sms.messages", json!("x")).await;
+}
+
+#[tokio::test]
+async fn digitizer_lift_releases_whatever_pressure_says() {
+    // A lift with an unusable pressure still releases the touch; pressure
+    // a little over 1.0 (Android allows it) is clamped, not refused.
+    for body in [
+        json!({"touching": false, "pressure": -3}),
+        json!({"touching": true, "pressure": 1.2}),
+    ] {
+        assert!(
+            super::digitizer::build_digitizer_events(DEVICE, &body, 100, 100).is_ok(),
+            "{body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn typed_bodies_read_null_as_absent() {
+    let plugin = super::presenter::PresenterPlugin::new_without_input();
+    let (refused, lines) = drive(&plugin, "kdeconnect.presenter", json!({"stop": null})).await;
+    assert!(!refused, "{lines:?}");
+}
+
+#[tokio::test]
+async fn sftp_keeps_the_mount_when_only_the_shown_lists_are_bad() {
+    let plugin = super::sftp::SftpPlugin::new();
+    assert_defaulted(
+        &plugin,
+        "kdeconnect.sftp",
+        json!({"ip": "127.0.0.1", "port": 1739, "user": "u", "password": "p", "path": "/", "multiPaths": ["/a", 5]}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn clipboard_refuses_a_negative_timestamp() {
+    let plugin = super::clipboard::ClipboardPlugin::new(events());
+    assert_refused(
+        &plugin,
+        "kdeconnect.clipboard.connect",
+        json!({"timestamp": -1, "content": "c"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn mousepad_keeps_the_click_when_only_is_ack_is_bad() {
+    let plugin = super::mousepad::MousepadPlugin::new_without_input();
+    assert_defaulted(
+        &plugin,
+        "kdeconnect.mousepad.request",
+        json!({"singleclick": true, "isAck": "yes"}),
+    )
+    .await;
+}
+
+/// An entry of a display list that cannot be read is left out and
+/// reported as a default; the packet is not refused, and nothing says it is.
+#[tokio::test]
+async fn an_unreadable_list_entry_is_left_out_not_refused() {
+    let sms = super::sms::SmsPlugin::new();
+    assert_defaulted(
+        &sms,
+        "kdeconnect.sms.messages",
+        json!({"messages": ["not-a-message"]}),
+    )
+    .await;
+    let volume = super::systemvolume::SystemVolumePlugin::new();
+    assert_defaulted(
+        &volume,
+        "kdeconnect.systemvolume",
+        json!({"sinkList": ["not-a-sink"]}),
+    )
+    .await;
+    let commands = super::remotecommands::RemoteCommandsPlugin::new(events());
+    assert_defaulted(
+        &commands,
+        "kdeconnect.runcommand",
+        json!({"commandList": "{\"k\": 5}"}),
+    )
+    .await;
+    assert_defaulted(
+        &commands,
+        "kdeconnect.runcommand",
+        json!({"commandList": "not json"}),
+    )
+    .await;
 }

@@ -994,9 +994,12 @@ impl Plugin for SftpPlugin {
             .unwrap_or("/")
             .to_string();
         let multi_paths: Vec<String> =
-            read(device_id, body, "multiPaths", string_list)?.unwrap_or_default();
+            // Shown in the API only; the mount uses `path`.
+            crate::plugins::peer_value::display(device_id, body, "multiPaths", string_list)
+                .unwrap_or_default();
         let path_names: Vec<String> =
-            read(device_id, body, "pathNames", string_list)?.unwrap_or_default();
+            crate::plugins::peer_value::display(device_id, body, "pathNames", string_list)
+                .unwrap_or_default();
 
         let ip = match &self.connection_manager {
             Some(cm) => match cm.get_peer_addr(&device_id.to_string()).await {

@@ -1048,7 +1048,8 @@ impl Plugin for ClipboardPlugin {
                     device_id,
                     &packet.body,
                     "timestamp",
-                    serde_json::Value::as_i64,
+                    // Milliseconds since the epoch: a negative one is unusable.
+                    |v| v.as_i64().filter(|t| *t >= 0),
                 )?
                 .unwrap_or(0);
                 let content = super::peer_value::action(

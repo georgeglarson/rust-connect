@@ -608,26 +608,22 @@ impl SystemVolumePlugin {
             for entry in list {
                 // Each entry is read like a display body: an unusable
                 // optional field takes its default, as if absent, and the
-                // sink is kept.
-                match crate::plugins::peer_value::display_body::<SinkState>(device_id, entry) {
-                    Ok(sink) if !sink.name.is_empty() => {
+                // sink is kept. An entry that cannot be read is left out
+                // (reported by display_entry); the packet is not refused.
+                match crate::plugins::peer_value::display_entry::<SinkState>(
+                    device_id, "sinkList", entry,
+                ) {
+                    Some(sink) if !sink.name.is_empty() => {
                         parsed.insert(sink.name.clone(), sink);
                     }
-                    Ok(_) => {
+                    Some(_) => {
                         warn!(
                             device_id = %device_id,
                             event = "systemvolume_sink_unnamed",
                             "Dropping sinkList entry with no name"
                         );
                     }
-                    Err(e) => {
-                        warn!(
-                            device_id = %device_id,
-                            error = %e,
-                            event = "systemvolume_sink_parse_failed",
-                            "Dropping malformed sinkList entry"
-                        );
-                    }
+                    None => {}
                 }
             }
             info!(
@@ -1369,6 +1365,26 @@ mod tests {
         let sinks = plugin.get_sinks("device1");
         assert_eq!(sinks.len(), 1);
         assert_eq!(sinks[0].name, "good");
+    }
+
+    /// A sink with an unusable optional field is kept, that field read as
+    /// absent (plugins::peer_value), as when the field is not sent.
+    #[tokio::test]
+    async fn test_sink_with_an_unusable_optional_field_is_kept() {
+        let plugin = SystemVolumePlugin::new();
+        plugin
+            .handle_packet(
+                "device1",
+                controller_state_packet(serde_json::json!({
+                    "sinkList": [{ "name": "speaker", "description": 5, "volume": 100 }]
+                })),
+            )
+            .await
+            .expect("handled");
+        let sinks = plugin.get_sinks("device1");
+        assert_eq!(sinks.len(), 1, "the sink is kept");
+        assert_eq!(sinks[0].description, None);
+        assert_eq!(sinks[0].volume, Some(100));
     }
 
     // ----- Provider-side: request handling -----

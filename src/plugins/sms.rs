@@ -173,7 +173,7 @@ impl Plugin for SmsPlugin {
         };
         let messages: Vec<SmsMessage> = raw
             .iter()
-            .filter_map(|message| super::peer_value::display_body(device_id, message).ok())
+            .filter_map(|message| super::peer_value::display_entry(device_id, "messages", message))
             .collect();
 
         info!(

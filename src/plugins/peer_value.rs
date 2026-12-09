@@ -30,9 +30,6 @@ pub(crate) fn kind(value: &Value) -> String {
     }
 }
 
-/// Warn that a packet is refused for an unusable `key`, naming the device,
-/// and return the error that refuses it. `what` describes the value; see
-/// [`kind`].
 /// A serde error, told without the value in it: serde's messages quote
 /// the offending value ("invalid type: string \"…\""), which can be a
 /// typed keystroke or a secret. A missing field names only the field.
@@ -45,6 +42,9 @@ fn serde_reason(error: &serde_json::Error) -> String {
     }
 }
 
+/// Warn that a packet is refused for an unusable `key`, naming the device,
+/// and return the error that refuses it. `what` describes the value; see
+/// [`kind`].
 pub(crate) fn refuse(device_id: &str, key: &str, what: &str) -> Error {
     warn!(
         device_id = %device_id,
@@ -147,7 +147,13 @@ pub(crate) fn action_body<T: serde::de::DeserializeOwned>(
     if !body.is_object() {
         return Err(refuse(device_id, "body", &kind(body)));
     }
-    serde_path_to_error::deserialize(body)
+    // Null is absence: a field sent as null is read as if it were not
+    // sent (its default, or "missing" when it is required).
+    let mut body = body.clone();
+    if let Some(fields) = body.as_object_mut() {
+        fields.retain(|_, value| !value.is_null());
+    }
+    serde_path_to_error::deserialize(&body)
         .map_err(|e| refuse(device_id, &e.path().to_string(), &serde_reason(e.inner())))
 }
 
@@ -160,27 +166,72 @@ pub(crate) fn display_body<T: serde::de::DeserializeOwned>(
     device_id: &str,
     body: &Value,
 ) -> Result<T> {
+    match read_display::<T>(body) {
+        Ok((read, defaulted)) => {
+            warn_defaulted(device_id, &defaulted);
+            Ok(read)
+        }
+        Err((key, what)) => Err(refuse(device_id, &key, &what)),
+    }
+}
+
+/// Read one entry of a display-only list the way [`display_body`] reads a
+/// body, but an entry that cannot be read is dropped with a
+/// `peer_value_defaulted` warning: the packet is not refused, only that
+/// entry is lost.
+pub(crate) fn display_entry<T: serde::de::DeserializeOwned>(
+    device_id: &str,
+    list: &str,
+    entry: &Value,
+) -> Option<T> {
+    match read_display::<T>(entry) {
+        Ok((read, defaulted)) => {
+            warn_defaulted(device_id, &defaulted);
+            Some(read)
+        }
+        Err((key, what)) => {
+            warn!(
+                device_id = %device_id,
+                key = ?list,
+                field = ?key,
+                value = %what,
+                event = "peer_value_defaulted",
+                "An entry the peer sent is unusable; leaving it out"
+            );
+            None
+        }
+    }
+}
+
+fn warn_defaulted(device_id: &str, defaulted: &[(String, String)]) {
+    for (key, what) in defaulted {
+        warn!(
+            device_id = %device_id,
+            key = ?key,
+            value = %what,
+            event = "peer_value_defaulted",
+            "A value the peer sent is unusable; using the default"
+        );
+    }
+}
+
+/// The reading behind [`display_body`] and [`display_entry`], logging
+/// nothing: the value read and the fields defaulted to read it, or the
+/// key and description of what made it unreadable.
+#[allow(clippy::type_complexity)]
+fn read_display<T: serde::de::DeserializeOwned>(
+    body: &Value,
+) -> std::result::Result<(T, Vec<(String, String)>), (String, String)> {
     if !body.is_object() {
-        return Err(refuse(device_id, "body", &kind(body)));
+        return Err(("body".to_string(), kind(body)));
     }
     let mut current = body.clone();
-    // Warned only once the body is read: a packet refused for a required
+    // Reported only once the body is read: a packet refused for a required
     // field reports the refusal, not defaults it never applied.
     let mut defaulted: Vec<(String, String)> = Vec::new();
     loop {
         let error = match serde_path_to_error::deserialize::<_, T>(&current) {
-            Ok(read) => {
-                for (key, what) in &defaulted {
-                    warn!(
-                        device_id = %device_id,
-                        key = ?key,
-                        value = %what,
-                        event = "peer_value_defaulted",
-                        "A value the peer sent is unusable; using the default"
-                    );
-                }
-                return Ok(read);
-            }
+            Ok(read) => return Ok((read, defaulted)),
             Err(error) => error,
         };
         let key = match error.path().iter().next() {
@@ -195,13 +246,7 @@ pub(crate) fn display_body<T: serde::de::DeserializeOwned>(
             // Null is absence: dropped quietly, as if it were not sent.
             Some((_, Value::Null)) => {}
             Some((key, value)) => defaulted.push((key, kind(&value))),
-            None => {
-                return Err(refuse(
-                    device_id,
-                    &error.path().to_string(),
-                    &serde_reason(error.inner()),
-                ))
-            }
+            None => return Err((error.path().to_string(), serde_reason(error.inner()))),
         }
     }
 }
