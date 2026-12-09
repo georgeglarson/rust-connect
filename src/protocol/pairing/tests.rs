@@ -2311,3 +2311,79 @@ async fn test_force_accept_pairing_repairs_via_pinned_cert() {
         .expect("force_accept must succeed when pinned cert anchors the identity");
     assert!(handler.is_paired(&peer_id).await);
 }
+
+/// H1 (#172 audit, protocol-g1): `cleanup_expired` held the `incoming`
+/// write guard while waiting for an `outgoing` read, and
+/// `initiate_pairing` / `receive_pair_request` held an `outgoing` read
+/// guard (a statement temporary) while waiting for `incoming`. tokio's
+/// RwLock is write-preferring, so a third task queued on
+/// `outgoing.write()` closed the cycle and every pairing call parked for
+/// good. Phone-driven pair requests racing API-driven pair initiations
+/// reproduce it. The bound is far above the run's normal time (well
+/// under a second); it only trips when the tasks are wedged.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_concurrent_pair_requests_and_initiations_do_not_deadlock() {
+    let (handler, _temp) = setup();
+    let handler = Arc::new(handler);
+    const TASKS_PER_KIND: usize = 3;
+    const ITERATIONS: usize = 3000;
+
+    let mut tasks = Vec::new();
+    for t in 0..TASKS_PER_KIND {
+        let incoming_side = handler.clone();
+        tasks.push(tokio::spawn(async move {
+            for i in 0..ITERATIONS {
+                let id = format!("in{:02}{:028}", t, i);
+                let _ = incoming_side.receive_pair_request(&id, Some(1)).await;
+                let _ = incoming_side.reject_pairing(&id).await;
+            }
+        }));
+        let outgoing_side = handler.clone();
+        tasks.push(tokio::spawn(async move {
+            for i in 0..ITERATIONS {
+                let id = format!("out{:02}{:027}", t, i);
+                let _ = outgoing_side.initiate_pairing(&id).await;
+                let _ = outgoing_side.handle_pair_response(&id, false).await;
+            }
+        }));
+    }
+
+    let all = futures::future::join_all(tasks);
+    let finished = tokio::time::timeout(std::time::Duration::from_secs(60), all).await;
+    assert!(
+        finished.is_ok(),
+        "pairing calls wedged: concurrent pair requests and initiations deadlocked"
+    );
+}
+
+/// protocol-g2 (#172 audit): `cleanup_expired` computed its removal count
+/// as `before - outgoing.len()` after re-taking the lock, so an
+/// `initiate_pairing` insert landing in between underflowed: a panic in
+/// debug builds, a count near usize::MAX in release. Overlapping API pair
+/// calls are enough.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn test_overlapping_initiations_never_report_a_bogus_cleanup_count() {
+    let (handler, _temp) = setup();
+    let handler = Arc::new(handler);
+    const TASKS: usize = 4;
+    const ITERATIONS: usize = 3000;
+
+    let mut tasks = Vec::new();
+    for t in 0..TASKS {
+        let h = handler.clone();
+        tasks.push(tokio::spawn(async move {
+            for i in 0..ITERATIONS {
+                let id = format!("ov{:02}{:028}", t, i);
+                let _ = h.initiate_pairing(&id).await;
+                // Nothing here is expired, so a sweep must report 0.
+                let removed = h.cleanup_expired().await.expect("sweep");
+                assert_eq!(removed, 0, "bogus cleanup count {removed}");
+                let _ = h.handle_pair_response(&id, false).await;
+            }
+        }));
+    }
+
+    for task in tasks {
+        task.await.expect("an initiate/cleanup task panicked");
+    }
+}

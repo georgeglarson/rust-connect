@@ -253,7 +253,11 @@ impl PairingHandler {
         }
 
         {
-            let total = self.outgoing.read().await.len() + self.incoming.read().await.len();
+            // Two statements: a guard held across the second acquisition
+            // closes a lock-order cycle with cleanup_expired (#172 H1).
+            let outgoing_len = self.outgoing.read().await.len();
+            let incoming_len = self.incoming.read().await.len();
+            let total = outgoing_len + incoming_len;
             if total >= self.max_pending {
                 return Err(Error::PairingRejected(format!(
                     "Too many pending pairing requests (max {})",
@@ -381,7 +385,10 @@ impl PairingHandler {
             }
         }
 
-        let total = self.outgoing.read().await.len() + self.incoming.read().await.len();
+        // Two statements, as in initiate_pairing (#172 H1).
+        let outgoing_len = self.outgoing.read().await.len();
+        let incoming_len = self.incoming.read().await.len();
+        let total = outgoing_len + incoming_len;
         if total >= self.max_pending {
             return Err(Error::PairingRejected(format!(
                 "Too many pending pairing requests (max {})",
@@ -883,12 +890,18 @@ impl PairingHandler {
         // receive_pair_request).
         let mut expired_ids: Vec<DeviceId> = Vec::new();
 
+        // Removals are counted inside the closures: re-reading `outgoing`
+        // while the `incoming` write guard is held deadlocked against
+        // callers holding `outgoing` while waiting for `incoming`, and
+        // underflowed when an insert landed in between (#172 H1).
+        let mut removed = 0usize;
+
         let mut outgoing = self.outgoing.write().await;
-        let before_out = outgoing.len();
         outgoing.retain(|id, req| {
             if req.is_expired() {
                 debug!(device_id = %id, event = "outgoing_pairing_expired_cleaned", "Cleaned up expired outgoing pairing request");
                 expired_ids.push(id.clone());
+                removed += 1;
                 false
             } else {
                 true
@@ -897,19 +910,20 @@ impl PairingHandler {
         drop(outgoing);
 
         let mut incoming = self.incoming.write().await;
-        let before_in = incoming.len();
         incoming.retain(|id, req| {
             if req.is_expired() {
                 debug!(device_id = %id, event = "incoming_pairing_expired_cleaned", "Cleaned up expired incoming pairing request");
                 expired_ids.push(id.clone());
+                removed += 1;
                 false
             } else {
                 true
             }
         });
 
-        let removed =
-            (before_out - self.outgoing.read().await.len()) + (before_in - incoming.len());
+        // `incoming` stays held through the cert removal below, as before:
+        // a fresh request for a reaped id must not stage its cert in
+        // between and then lose it to this sweep.
         if removed > 0 {
             let mut certs = self.pending_certs.write().await;
             for id in &expired_ids {
