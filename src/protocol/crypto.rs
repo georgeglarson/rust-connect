@@ -94,7 +94,7 @@ pub fn validate_device_id(id: &str) -> Result<()> {
     }
     if !id
         .chars()
-        .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
     {
         return Err(Error::validation(
             "device_id must contain only alphanumeric characters, hyphens, or underscores"
@@ -1235,6 +1235,18 @@ mod tests {
         assert!(validate_device_id(&"a".repeat(38)).is_ok());
         assert!(validate_device_id("0123456789abcdef0123456789abcdef").is_ok());
         assert!(validate_device_id("9f1cb61f-2cbf-4608-9ba6-b4576f03553a").is_ok());
+    }
+
+    /// The Android spec's device id alphabet is ASCII: `[a-zA-Z0-9_-]`
+    /// (DeviceInfo.kt). `is_alphanumeric` also accepts Unicode letters,
+    /// so an id carrying one passed validation.
+    #[test]
+    fn test_validate_device_id_rejects_non_ascii_letters() {
+        // 32 characters, 33 bytes: the length check passes either way, so
+        // it is the charset rule that has to fire.
+        let id = format!("{}é{}", "a".repeat(15), "a".repeat(16));
+        assert_eq!(id.chars().count(), 32);
+        assert!(validate_device_id(&id).is_err());
     }
 
     #[test]
