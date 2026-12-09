@@ -424,6 +424,16 @@ mod tests {
         assert_eq!(abs_value(&events, AbsoluteAxisCode::ABS_Y.0), Some(0));
     }
 
+    /// A coordinate that FITS in i32 but sits far below the screen is
+    /// clamped, not refused: the range check is about the width of the
+    /// number, the clamp is about where the pen is.
+    #[tokio::test]
+    async fn test_coordinate_at_i32_min_is_clamped_not_refused() {
+        let body = serde_json::json!({ "x": i32::MIN });
+        let events = build_digitizer_events(&body, 800, 600).expect("digitizer events");
+        assert_eq!(abs_value(&events, AbsoluteAxisCode::ABS_X.0), Some(0));
+    }
+
     /// A body with nothing actionable produces no batch, hence no SYN.
     #[tokio::test]
     async fn test_empty_body_produces_no_events() {
