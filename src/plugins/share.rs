@@ -1647,22 +1647,31 @@ mod tests {
             .expect("the announcement must arrive on the link");
         assert_eq!(received.packet_type, "kdeconnect.share.request");
 
-        plugin
-            .handle_packet(&device_id, received)
-            .await
-            .expect("handling the announcement must not error");
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            plugin
+                .handle_packet(&device_id, received)
+                .await
+                .expect("handling the announcement must not error");
 
-        // The spawned receive holds its transfer permit until it has
-        // finished, cleanup included: once every permit is free again, the
-        // receive is over. (The receive creates its file before it
-        // connects, so sampling the directory while it ran could see that
-        // file and fail.)
-        let all_permits = plugin
-            .global_transfer_permits
-            .acquire_many(MAX_TRANSFERS_GLOBAL as u32)
-            .await
-            .expect("the permits are never closed");
-        drop(all_permits);
+            // The spawned receive holds its transfer permit until it has
+            // finished, cleanup included: once every permit is free again,
+            // the receive is over. (The receive creates its file before it
+            // connects, so sampling the directory while it ran could see
+            // that file and fail.)
+            let all_permits = plugin
+                .global_transfer_permits
+                .acquire_many(MAX_TRANSFERS_GLOBAL as u32)
+                .await
+                .expect("the permits are never closed");
+            drop(all_permits);
+        })
+        .await;
+        // The receive did run and fail: otherwise the permits were free
+        // all along and the checks below would prove nothing.
+        assert!(
+            crate::utils::log_capture::has_event(&lines, "file_receive_failed"),
+            "the receive must have run and failed: {lines:?}"
+        );
         let entries = std::fs::read_dir(&download_dir)
             .expect("Value expected to be present")
             .count();
