@@ -156,20 +156,18 @@ impl ContactsPlugin {
     ) -> Option<HashMap<String, String>> {
         let mut out = HashMap::new();
         let uids = body.get("uids").and_then(|u| u.as_array())?;
+        // The phone sent timestamps we cannot read (a bool, an object, an
+        // array). Say so, once per packet: this used to be
+        // indistinguishable from a field the phone never sent.
+        let mut unreadable = 0usize;
+        let mut first_unreadable: Option<&str> = None;
         for uid in uids.iter().filter_map(|u| u.as_str()) {
             let ts = match body.get(uid) {
-                // The phone sent a timestamp we cannot read (a bool, an
-                // object, an array). Say so: this used to be
-                // indistinguishable from a field the phone never sent.
                 Some(value) => match Self::timestamp_string(value) {
                     Some(ts) => ts,
                     None => {
-                        warn!(
-                            device_id = %device_id,
-                            uid = %uid,
-                            event = "contacts_timestamp_invalid",
-                            "Contact timestamp did not parse; treating it as 0"
-                        );
+                        unreadable += 1;
+                        first_unreadable.get_or_insert(uid);
                         String::default()
                     }
                 },
@@ -177,6 +175,15 @@ impl ContactsPlugin {
                 None => String::default(),
             };
             out.insert(uid.to_string(), ts);
+        }
+        if let Some(uid) = first_unreadable {
+            warn!(
+                device_id = %device_id,
+                count = unreadable,
+                first_uid = ?uid,
+                event = "contacts_timestamp_invalid",
+                "Contact timestamps did not parse; storing them as empty"
+            );
         }
         Some(out)
     }
@@ -1250,7 +1257,7 @@ mod tests {
         let plugin = ContactsPlugin::new();
         let packet = Packet::new(
             "kdeconnect.contacts.response_uids_timestamps".to_string(),
-            serde_json::json!({ "uids": ["1"], "1": true }),
+            serde_json::json!({ "uids": ["2\nforged", "1", "3"], "1": true, "2\nforged": [], "3": {} }),
         );
         let lines = capture_logs_async(move || async move {
             plugin
@@ -1259,15 +1266,22 @@ mod tests {
                 .expect("handle_packet");
         })
         .await;
-        assert!(
-            has_event(&lines, "contacts_timestamp_invalid"),
-            "an unparseable timestamp must be reported: {lines:?}"
+        let reports: Vec<&String> = lines
+            .iter()
+            .filter(|line| line.contains("contacts_timestamp_invalid"))
+            .collect();
+        assert_eq!(
+            reports.len(),
+            1,
+            "one report per packet, not one per uid: {lines:?}"
         );
         assert!(
-            lines
-                .iter()
-                .any(|line| line.contains("Contact timestamp did not parse")),
-            "the report must carry the message: {lines:?}"
+            reports[0].contains("count=3"),
+            "the report counts them: {lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|line| line.starts_with("forged")),
+            "a uid cannot start a log line of its own: {lines:?}"
         );
     }
 
