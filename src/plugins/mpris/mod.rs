@@ -1592,7 +1592,12 @@ mod tests {
             .iter()
             .map(|p| {
                 assert_eq!(p.packet_type, "kdeconnect.mpris.request");
-                p.body["player"].as_str().expect("player name")
+                let name = p.body["player"].as_str().expect("player name");
+                assert!(
+                    names.iter().any(|n| n == name),
+                    "asked about a name not in the list: {name}"
+                );
+                name
             })
             .collect();
         assert_eq!(
@@ -3001,7 +3006,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Remote role (phone-as-player) — pre-existing behavior, unchanged
+    // Remote role (phone-as-player)
     // -----------------------------------------------------------------
 
     #[tokio::test]
