@@ -39,15 +39,9 @@ impl<'a> MakeWriter<'a> for BufferWriter {
     }
 }
 
-/// Run `f` with a subscriber that records every log line it emits, and
-/// return those lines.
-///
-/// The lines are the `tracing_subscriber` "full" format with the timestamp,
-/// target and thread ids stripped, so an assertion reads like the log a
-/// human sees: `WARN contacts: Contact timestamp did not parse; …`.
-pub fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
-    let buffer = Arc::new(Mutex::new(Vec::new()));
-    let subscriber = tracing_subscriber::registry().with(
+/// The subscriber that records every event it is handed.
+fn recorder(buffer: Arc<Mutex<Vec<u8>>>) -> impl tracing::Subscriber + Send + Sync + 'static {
+    tracing_subscriber::registry().with(
         tracing_subscriber::fmt::layer()
             .with_ansi(false)
             .without_time()
@@ -56,14 +50,47 @@ pub fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
             .with_thread_names(false)
             .with_file(false)
             .with_line_number(false)
-            .with_writer(BufferWriter(buffer.clone())),
-    );
-    tracing::subscriber::with_default(subscriber, f);
+            .with_writer(BufferWriter(buffer)),
+    )
+}
+
+/// The recorded bytes, split into lines.
+fn lines(buffer: &Arc<Mutex<Vec<u8>>>) -> Vec<String> {
     let bytes = buffer.lock().unwrap_or_else(|e| e.into_inner()).clone();
     String::from_utf8_lossy(&bytes)
         .lines()
         .map(str::to_string)
         .collect()
+}
+
+/// Run `f` with a subscriber that records every log line it emits, and
+/// return those lines.
+///
+/// The lines are the `tracing_subscriber` "full" format with the timestamp,
+/// target and thread ids stripped, so an assertion reads like the log a
+/// human sees: `WARN contacts: Contact timestamp did not parse; …`.
+pub fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
+    let buffer = Arc::new(Mutex::new(Vec::new()));
+    let subscriber = recorder(buffer.clone());
+    tracing::subscriber::with_default(subscriber, f);
+    lines(&buffer)
+}
+
+/// The async twin of `capture_logs`.
+///
+/// The subscriber is still thread-scoped, so it only sees the events the
+/// future emits while it is polled on this thread — which is what a
+/// current-thread runtime does.
+pub async fn capture_logs_async<F, Fut>(f: F) -> Vec<String>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let buffer = Arc::new(Mutex::new(Vec::new()));
+    let dispatch = tracing::Dispatch::new(recorder(buffer.clone()));
+    let _guard = tracing::dispatcher::set_default(&dispatch);
+    f().await;
+    lines(&buffer)
 }
 
 /// Whether any captured line carries the given `event = "…"` marker.
@@ -119,6 +146,18 @@ mod tests {
         assert!(
             has_event(&lines, "unit_test_debug_event"),
             "captured lines must carry the debug event name: {lines:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn async_capture_records_the_event_name() {
+        let lines = capture_logs_async(|| async {
+            warn!(event = "unit_test_async_event", "A test warning");
+        })
+        .await;
+        assert!(
+            has_event(&lines, "unit_test_async_event"),
+            "captured lines must carry the event name: {lines:?}"
         );
     }
 }

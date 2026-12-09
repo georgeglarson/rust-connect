@@ -150,12 +150,33 @@ impl ContactsPlugin {
     /// ignore the packet). A present-but-empty array is a VALID report (the
     /// phone has zero contacts) and must clear the device's stored state,
     /// not be ignored (kdeconnect-kde delete-unreported, contactsplugin.cpp:125-129).
-    fn parse_uids_timestamps(body: &serde_json::Value) -> Option<HashMap<String, String>> {
+    fn parse_uids_timestamps(
+        device_id: &str,
+        body: &serde_json::Value,
+    ) -> Option<HashMap<String, String>> {
         let mut out = HashMap::new();
         let uids = body.get("uids").and_then(|u| u.as_array())?;
         for uid in uids.iter().filter_map(|u| u.as_str()) {
-            let ts = body.get(uid).and_then(Self::timestamp_string);
-            out.insert(uid.to_string(), ts.unwrap_or_default());
+            let ts = match body.get(uid) {
+                // The phone sent a timestamp we cannot read (a bool, an
+                // object, an array). Say so: this used to be
+                // indistinguishable from a field the phone never sent.
+                Some(value) => match Self::timestamp_string(value) {
+                    Some(ts) => ts,
+                    None => {
+                        warn!(
+                            device_id = %device_id,
+                            uid = %uid,
+                            event = "contacts_timestamp_invalid",
+                            "Contact timestamp did not parse; treating it as 0"
+                        );
+                        String::default()
+                    }
+                },
+                // No timestamp for this uid: normal. Stay silent.
+                None => String::default(),
+            };
+            out.insert(uid.to_string(), ts);
         }
         Some(out)
     }
@@ -328,7 +349,7 @@ impl Plugin for ContactsPlugin {
             "kdeconnect.contacts.response_uids_timestamps" => {
                 // Body: {"uids": ["1","3"], "1": "1721950000000", ...}
                 // (kdeconnect-android ContactsPlugin.kt:110-119)
-                let Some(reported) = Self::parse_uids_timestamps(&packet.body) else {
+                let Some(reported) = Self::parse_uids_timestamps(device_id, &packet.body) else {
                     info!(
                         device_id = %device_id,
                         event = "contacts_uids_malformed",
@@ -466,6 +487,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::log_capture::{capture_logs_async, has_event};
 
     #[tokio::test]
     async fn test_contacts_plugin_name() {
@@ -1218,5 +1240,56 @@ mod tests {
         // expected since only one contact remains.
         let stored_bytes: usize = plugin.get_contacts("d").iter().map(|c| c.vcard.len()).sum();
         assert_eq!(stored_bytes, expected_bytes);
+    }
+
+    /// A timestamp field the phone sent but we cannot read is a peer
+    /// bug, and it used to be indistinguishable from a field the phone
+    /// never sent: both became the same empty default, silently.
+    #[tokio::test]
+    async fn test_present_but_unparseable_timestamp_is_reported() {
+        let plugin = ContactsPlugin::new();
+        let packet = Packet::new(
+            "kdeconnect.contacts.response_uids_timestamps".to_string(),
+            serde_json::json!({ "uids": ["1"], "1": true }),
+        );
+        let lines = capture_logs_async(move || async move {
+            plugin
+                .handle_packet("device1", packet)
+                .await
+                .expect("handle_packet");
+        })
+        .await;
+        assert!(
+            has_event(&lines, "contacts_timestamp_invalid"),
+            "an unparseable timestamp must be reported: {lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("Contact timestamp did not parse")),
+            "the report must carry the message: {lines:?}"
+        );
+    }
+
+    /// An absent timestamp is normal — the phone reported the uid without
+    /// one — and must stay silent.
+    #[tokio::test]
+    async fn test_absent_timestamp_stays_silent() {
+        let plugin = ContactsPlugin::new();
+        let packet = Packet::new(
+            "kdeconnect.contacts.response_uids_timestamps".to_string(),
+            serde_json::json!({ "uids": ["1"] }),
+        );
+        let lines = capture_logs_async(move || async move {
+            plugin
+                .handle_packet("device1", packet)
+                .await
+                .expect("handle_packet");
+        })
+        .await;
+        assert!(
+            !has_event(&lines, "contacts_timestamp_invalid"),
+            "an absent timestamp must not be reported: {lines:?}"
+        );
     }
 }
