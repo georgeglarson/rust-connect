@@ -65,20 +65,25 @@
 
 pub mod zbus_backend;
 
+mod control;
+mod remote;
+
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock as StdRwLock};
 
 use tokio::sync::mpsc::UnboundedSender;
-use tracing::{debug, info, warn};
 
-use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
+use crate::plugins::events::PluginEventBroadcaster;
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
 use super::tool::{Tool, ToolParameter};
+
+use control::MprisControl;
+use remote::RemoteMprisStore;
 
 /// Well-known bus-name prefix every MPRIS2 player registers under.
 pub(crate) const MPRIS_SERVICE_PREFIX: &str = "org.mpris.MediaPlayer2.";
@@ -723,33 +728,29 @@ fn kept_player_list(list: &[String], capped: &mut Vec<&'static str>) -> Vec<Stri
 }
 
 pub struct MprisPlugin {
-    /// Remote-role store: phone players per device (pre-existing).
-    players: Arc<StdRwLock<HashMap<String, Vec<MprisInfo>>>>,
-    plugin_events: Arc<PluginEventBroadcaster>,
-    /// Control-role core (local session players).
-    core: Arc<MprisCore>,
-    backend: StdRwLock<Option<Arc<dyn MprisBackend>>>,
-    connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
-    watcher_started: AtomicBool,
-    /// Players already warned about for an oversized field, per device, so
-    /// a phone that keeps sending one is reported once, not per update.
-    /// At most MAX_PLAYERS_PER_DEVICE names per device; cleared on
-    /// disconnect.
-    capped_warned: StdRwLock<HashMap<String, HashSet<String>>>,
+    /// Remote role (phone is the player host): the players a peer reported.
+    remote: RemoteMprisStore,
+    /// Control role (this daemon is the player host): the local session
+    /// players and the bus seam.
+    control: MprisControl,
 }
 
 impl MprisPlugin {
     pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
         Self {
-            players: Arc::new(StdRwLock::new(HashMap::new())),
-            plugin_events,
-            core: Arc::new(MprisCore {
-                local_players: StdRwLock::new(HashMap::new()),
-            }),
-            backend: StdRwLock::new(None),
-            connection_manager: None,
-            watcher_started: AtomicBool::new(false),
-            capped_warned: StdRwLock::new(HashMap::new()),
+            remote: RemoteMprisStore {
+                players: Arc::new(StdRwLock::new(HashMap::new())),
+                plugin_events,
+                capped_warned: StdRwLock::new(HashMap::new()),
+            },
+            control: MprisControl {
+                core: Arc::new(MprisCore {
+                    local_players: StdRwLock::new(HashMap::new()),
+                }),
+                backend: StdRwLock::new(None),
+                connection_manager: None,
+                watcher_started: AtomicBool::new(false),
+            },
         }
     }
 
@@ -759,18 +760,14 @@ impl MprisPlugin {
         mut self,
         connection_manager: Arc<crate::protocol::ConnectionManager>,
     ) -> Self {
-        self.connection_manager = Some(connection_manager);
-        self.try_start_watcher();
+        self.control.connection_manager = Some(connection_manager);
+        self.control.try_start_watcher();
         self
     }
 
     /// Inject a session MPRIS backend (unit tests use a mock).
     pub fn set_backend(&self, backend: Arc<dyn MprisBackend>) {
-        {
-            let mut guard = self.backend.write().unwrap_or_else(|e| e.into_inner());
-            *guard = Some(backend);
-        }
-        self.try_start_watcher();
+        self.control.set_backend(backend);
     }
 
     /// Connect the real session-bus backend. Called ONLY from the production
@@ -779,576 +776,20 @@ impl MprisPlugin {
     /// Degrades with a log event, mousepad/clipboard-style, when no session
     /// bus is reachable.
     pub async fn enable_session_backend(&self) {
-        match zbus_backend::ZbusMprisBackend::connect().await {
-            Ok(backend) => {
-                info!(
-                    event = "mpris_backend_ready",
-                    backend = backend.name(),
-                    "Session MPRIS backend enabled"
-                );
-                self.set_backend(Arc::new(backend));
-            }
-            Err(e) => {
-                warn!(
-                    error = %e,
-                    event = "mpris_backend_unavailable",
-                    "No session D-Bus for MPRIS. Control role degraded to empty player list; \
-                     remote (phone-as-player) role unaffected."
-                );
-            }
-        }
-    }
-
-    fn backend(&self) -> Option<Arc<dyn MprisBackend>> {
-        self.backend
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-    }
-
-    /// Start the backend event fan-out task once both the backend and the
-    /// connection manager are present. Idempotent (clipboard.rs pattern).
-    fn try_start_watcher(&self) {
-        if self.watcher_started.load(Ordering::SeqCst) {
-            return;
-        }
-        let (Some(cm), Some(backend)) = (self.connection_manager.clone(), self.backend()) else {
-            return;
-        };
-        if tokio::runtime::Handle::try_current().is_err() {
-            warn!(
-                event = "mpris_watcher_no_runtime",
-                "No tokio runtime in scope; MPRIS watcher not started"
-            );
-            return;
-        }
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<MprisBackendEvent>();
-        if let Err(e) = backend.start_watching(tx) {
-            // Do NOT mark started: a failed start must stay retryable (the
-            // next set_backend/with_connection_manager tries again).
-            warn!(error = %e, event = "mpris_watcher_unavailable", "Could not start MPRIS watcher");
-            return;
-        }
-        self.watcher_started.store(true, Ordering::SeqCst);
-
-        let core = self.core.clone();
-        tokio::spawn(async move {
-            while let Some(event) = rx.recv().await {
-                let packet = match event {
-                    MprisBackendEvent::PlayerAdded(state) => {
-                        info!(
-                            player = %state.name,
-                            service = %state.service,
-                            event = "mpris_player_added",
-                            "Local MPRIS player appeared"
-                        );
-                        Some(core.apply_player_added(state))
-                    }
-                    MprisBackendEvent::PlayerRemoved { service } => {
-                        info!(
-                            service = %service,
-                            event = "mpris_player_removed",
-                            "Local MPRIS player vanished"
-                        );
-                        core.apply_player_removed(&service)
-                    }
-                    MprisBackendEvent::PropertiesChanged { state, changed } => {
-                        core.apply_props_changed(state, &changed)
-                    }
-                    MprisBackendEvent::Seeked {
-                        service,
-                        position_us,
-                    } => core.apply_seeked(&service, position_us),
-                    MprisBackendEvent::BackendLost => {
-                        warn!(
-                            event = "mpris_backend_lost",
-                            "Session MPRIS backend lost — clearing cache for recovery"
-                        );
-                        Some(core.apply_backend_lost())
-                    }
-                };
-                let Some(packet) = packet else { continue };
-                // Fan out to every connected device — same recipient set the
-                // clipboard watcher uses (clipboard.rs try_start_watcher).
-                for device_id in cm.connected_device_ids().await {
-                    if let Err(e) = cm.send_packet(&device_id, &packet).await {
-                        warn!(
-                            device_id = %device_id,
-                            error = %e,
-                            event = "mpris_send_failed",
-                            "Failed to send MPRIS packet"
-                        );
-                    }
-                }
-            }
-        });
+        self.control.enable_session_backend().await;
     }
 
     pub fn get_players(&self, device_id: &str) -> Vec<MprisInfo> {
-        let players = self.players.read().unwrap_or_else(|e| e.into_inner());
-        players.get(device_id).cloned().unwrap_or_default()
+        self.remote.get_players(device_id)
     }
 
     pub fn all_players(&self) -> HashMap<String, Vec<MprisInfo>> {
-        self.players
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.remote.all_players()
     }
 
     /// Local (control-role) players by display name — for the REST API.
     pub fn local_players(&self) -> Vec<LocalPlayerState> {
-        self.core.read_players().values().cloned().collect()
-    }
-
-    // -----------------------------------------------------------------
-    // Remote role: phone is the player host (pre-existing logic).
-    // -----------------------------------------------------------------
-
-    /// Warn that a player's fields were cut, once per player and device.
-    fn warn_capped_once(&self, device_id: &str, player: &str, capped: &[&str]) {
-        let mut warned = self
-            .capped_warned
-            .write()
-            .unwrap_or_else(|e| e.into_inner());
-        let players = warned.entry(device_id.to_string()).or_default();
-        // Once the set is full, a player it cannot remember is not warned
-        // about at all: warning without remembering would warn on every
-        // packet.
-        if players.contains(player) || players.len() >= MAX_PLAYERS_PER_DEVICE {
-            return;
-        }
-        players.insert(player.to_string());
-        warn!(
-            device_id = %device_id,
-            player = ?player,
-            fields = ?capped,
-            max_bytes = MAX_PLAYER_FIELD_BYTES,
-            event = "mpris_player_fields_capped",
-            "Cut oversized player fields sent by the phone"
-        );
-    }
-
-    async fn handle_remote_update(
-        &self,
-        device_id: &str,
-        packet: Packet,
-    ) -> Result<Option<Vec<Packet>>> {
-        // Display-only: the phone's player state is shown
-        // (plugins::peer_value).
-        let mut info: MprisInfo = super::peer_value::display_body(device_id, &packet.body)?;
-        let mut capped = cap_player_fields(&mut info);
-
-        info!(
-            device_id = %device_id,
-            player = ?info.player,
-            player_list_len = ?info.player_list.as_ref().map(Vec::len),
-            title = ?info.title,
-            artist = ?info.artist,
-            playing = info.is_playing,
-            event = "mpris_update",
-            "Received MPRIS update"
-        );
-
-        let mut responses = Vec::new();
-
-        if let Ok(mut players) = self.players.write() {
-            // Handle player list update
-            if let Some(list) = &info.player_list {
-                let device_players = players.entry(device_id.to_string()).or_default();
-
-                // Remove players not in the new list. Stored names are
-                // capped, so each listed name is compared as it is kept.
-                device_players.retain(|p| {
-                    if let Some(name) = &p.player {
-                        list.iter().any(|listed| capped_str(listed) == name)
-                    } else {
-                        false
-                    }
-                });
-
-                // For any player name we don't have details for, request
-                // details. H2 (OpenProject #172): a peer can send a
-                // playerList with an unbounded number of names and every
-                // unknown name became one reply packet — a 32 MiB packet of
-                // ~11M names turned into ~9.75 GiB of replies. Each unknown
-                // name is asked about once per packet, and only as many as the device
-                // has room for: a detail reply for a player past
-                // MAX_PLAYERS_PER_DEVICE would be refused by the per-player
-                // cap below anyway.
-                let budget = MAX_PLAYERS_PER_DEVICE.saturating_sub(device_players.len());
-                let mut unknown: HashSet<&str> = HashSet::new();
-                let mut asked = 0usize;
-                let mut skipped = 0usize;
-                for player_name in list {
-                    // A player is known by its name as kept (capped); the
-                    // request asks with the name the phone sent, so the
-                    // phone can match it.
-                    let kept_name = capped_str(player_name);
-                    if device_players
-                        .iter()
-                        .any(|p| p.player.as_deref() == Some(kept_name))
-                    {
-                        continue;
-                    }
-                    // Past the budget nothing more is asked, so the set
-                    // stops growing: a 32 MiB list must not become a
-                    // millions-entry table under the players lock. Names
-                    // counted here may repeat.
-                    if asked >= budget {
-                        if !unknown.contains(kept_name) {
-                            skipped += 1;
-                        }
-                        continue;
-                    }
-                    // A name repeated in this packet is one player.
-                    if !unknown.insert(kept_name) {
-                        continue;
-                    }
-                    asked += 1;
-                    responses.push(Packet::new(
-                        "kdeconnect.mpris.request".to_string(),
-                        serde_json::json!({
-                            "player": player_name,
-                            "requestNowPlaying": true,
-                            "requestVolume": true,
-                        }),
-                    ));
-                }
-                if skipped > 0 {
-                    warn!(
-                        device_id = %device_id,
-                        skipped,
-                        cap = MAX_PLAYERS_PER_DEVICE,
-                        event = "mpris_player_list_capped",
-                        "Not requesting details for players past the per-device cap"
-                    );
-                }
-            }
-
-            // The list has been used to prune and ask; what is kept of it
-            // (on the stored player, and in the event) is capped like the
-            // players themselves.
-            if let Some(list) = info.player_list.take() {
-                info.player_list = Some(kept_player_list(&list, &mut capped));
-            }
-
-            // Handle individual player update
-            if let Some(player_name) = &info.player {
-                let list = players.entry(device_id.to_string()).or_default();
-                if let Some(pos) = list
-                    .iter()
-                    .position(|p| p.player.as_deref() == Some(player_name.as_str()))
-                {
-                    list[pos] = info.clone();
-                } else if list.len() < MAX_PLAYERS_PER_DEVICE {
-                    list.push(info.clone());
-                } else {
-                    // B5 (2026-09-02 audit): without a `playerList` there is
-                    // no pruning, so unknown names past the cap are refused.
-                    warn!(
-                        device_id = %device_id,
-                        player = %player_name,
-                        event = "mpris_player_cap",
-                        "Refusing a new player past the per-device cap"
-                    );
-                }
-            }
-        }
-
-        if !capped.is_empty() {
-            self.warn_capped_once(device_id, info.player.as_deref().unwrap_or(""), &capped);
-        }
-
-        self.plugin_events.broadcast(PluginEvent::MprisUpdate {
-            device_id: device_id.to_string(),
-            info,
-        });
-
-        if responses.is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(responses))
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // Control role: honor kdeconnect.mpris.request against the live bus.
-    // Branch-for-branch oracle: kdeconnect-kde mpriscontrolplugin.cpp:255-358.
-    // -----------------------------------------------------------------
-
-    /// Album-art payload request handler (mpriscontrolplugin.cpp:217-253).
-    ///
-    /// The phone asks with `{"player": ..., "albumArtUrl": ...}` (kdeconnect-
-    /// android MprisReceiverPlugin.java:123-132). We honor the request only
-    /// when the backend resolves it to a local file — that resolution is
-    /// the staleness check at mpriscontrolplugin.cpp:231-235 (the daemon
-    /// re-fetches the current `mpris:artUrl` and refuses if the phone's URL
-    /// doesn't match), plus the file://-only guard at :238-240. None ↔
-    /// upstream `sendAlbumArt` returning false, mirrored at KDE side
-    /// (placeholder cover retained upstream too).
-    ///
-    /// The wire shape is byte-for-byte upstream on the body; the envelope
-    /// (payloadSize + payloadTransferInfo) is the daemon's standard
-    /// payload-transfer machinery, the same wire path the share plugin
-    /// uses — see `src/protocol/payload_transfer.rs` and the share
-    /// handler at `src/api/handlers/share.rs`.
-    async fn handle_album_art_request(
-        &self,
-        device_id: &str,
-        player: &str,
-        requested_url: &str,
-    ) -> Option<Vec<Packet>> {
-        let backend = self.backend()?;
-        let source = match backend.album_art(player, requested_url).await {
-            Some(src) => src,
-            None => {
-                debug!(
-                    device_id = %device_id,
-                    player = %player,
-                    event = "mpris_album_art_unavailable",
-                    "Album art request declined (player unknown, stale URL, or non-file scheme)"
-                );
-                return None;
-            }
-        };
-
-        // Daemon-side resource bound. The backend's mpris:artUrl match is
-        // upstream-correctness; this cap is the daemon's own ceiling on
-        // listener lifetime vs file size.
-        if source.size > ALBUM_ART_MAX_BYTES {
-            warn!(
-                device_id = %device_id,
-                player = %player,
-                size = source.size,
-                max = ALBUM_ART_MAX_BYTES,
-                event = "mpris_album_art_too_large",
-                "Album art exceeds the daemon-side size cap; refusing payload transfer"
-            );
-            return None;
-        }
-
-        let cm = self.connection_manager.clone()?;
-        let transfer = crate::protocol::payload_transfer::PayloadTransfer::new(
-            cm.cert_manager.clone(),
-            device_id.to_string(),
-        );
-        let local_ip = cm.get_local_addr(&device_id.to_string()).await?.ip();
-        let (transfer_info, handle) = match transfer.send_file(&source.path, local_ip).await {
-            Ok(result) => result,
-            Err(e) => {
-                warn!(
-                    device_id = %device_id,
-                    player = %player,
-                    error = %e,
-                    event = "mpris_album_art_transfer_init_failed",
-                    "Failed to initiate album-art payload transfer"
-                );
-                return None;
-            }
-        };
-
-        // Body shape: mpriscontrolplugin.cpp:246-251 (sender) +
-        // MprisReceiverPlugin.java:254-259 (receiver expects the same body
-        // keys). payloadSize / payloadTransferInfo are top-level
-        // (NetworkPacket.kt).
-        let packet = build_album_art_envelope(player, &source, &transfer_info);
-
-        if let Err(e) = cm.send_packet(&device_id.to_string(), &packet).await {
-            handle.abort();
-            warn!(
-                device_id = %device_id,
-                player = %player,
-                error = %e,
-                event = "mpris_album_art_send_failed",
-                "Failed to send album-art envelope packet"
-            );
-            return None;
-        }
-
-        // The transfer runs concurrently with the rest of the daemon;
-        // on failure we log but don't retry — the phone's placeholder
-        // cover is the fallback. Mirrors the share path's handle.await
-        // semantics in non-blocking form.
-        let device_id_for_log = device_id.to_string();
-        let player_for_log = player.to_string();
-        tokio::spawn(async move {
-            match handle.await {
-                Ok(Ok(())) => {
-                    debug!(
-                        device_id = %device_id_for_log,
-                        player = %player_for_log,
-                        event = "mpris_album_art_sent",
-                        "Album art payload transferred"
-                    );
-                }
-                Ok(Err(e)) => {
-                    warn!(
-                        device_id = %device_id_for_log,
-                        player = %player_for_log,
-                        error = %e,
-                        event = "mpris_album_art_transfer_failed",
-                        "Album art payload transfer failed"
-                    );
-                }
-                Err(e) => {
-                    warn!(
-                        device_id = %device_id_for_log,
-                        player = %player_for_log,
-                        error = %e,
-                        event = "mpris_album_art_transfer_join_failed",
-                        "Album art payload transfer task join failed"
-                    );
-                }
-            }
-        });
-
-        Some(vec![packet])
-    }
-
-    async fn handle_control_request(
-        &self,
-        device_id: &str,
-        packet: Packet,
-    ) -> Result<Option<Vec<Packet>>> {
-        let body = &packet.body;
-
-        // A packet carrying playerList is an mpris CLIENT talking, not a
-        // control peer (mpriscontrolplugin.cpp:257-259).
-        if body.get("playerList").is_some() {
-            return Ok(None);
-        }
-
-        // Every value here drives an action (a command, a file send, a
-        // reply): read them all before acting on any, so an unusable one
-        // refuses the whole packet (plugins::peer_value).
-        use super::peer_value::action as read;
-        use serde_json::Value;
-        let player = read(device_id, body, "player", Value::as_str)?.unwrap_or("");
-        let album_art_url = read(device_id, body, "albumArtUrl", Value::as_str)?;
-        let wants_player_list =
-            read(device_id, body, "requestPlayerList", Value::as_bool)?.unwrap_or(false);
-        // An action outside the allowed set, a volume outside 0-100 and a
-        // position that is negative or overflows µs are unusable: refused
-        // with the rest of the packet, before any command runs.
-        let action = read(device_id, body, "action", |v| {
-            v.as_str().filter(|a| ALLOWED_ACTIONS.contains(a))
-        })?;
-        let loop_status = read(device_id, body, "setLoopStatus", |v| {
-            v.as_str()
-                .filter(|s| matches!(*s, "None" | "Track" | "Playlist"))
-        })?;
-        let shuffle = read(device_id, body, "setShuffle", Value::as_bool)?;
-        let volume = read(device_id, body, "setVolume", |v| {
-            v.as_i64().filter(|v| (0..=100).contains(v))
-        })?;
-        let seek_offset = read(device_id, body, "Seek", Value::as_i64)?;
-        let set_position = read(device_id, body, "SetPosition", |v| {
-            v.as_i64()
-                .filter(|p| *p >= 0 && p.checked_mul(1000).is_some())
-        })?;
-        let want_now_playing =
-            read(device_id, body, "requestNowPlaying", Value::as_bool)?.unwrap_or(false);
-        let want_volume = read(device_id, body, "requestVolume", Value::as_bool)?.unwrap_or(false);
-
-        // Album-art payload requests: phone asks with `{"player": ...,
-        // "albumArtUrl": ...}` (kdeconnect-android MprisReceiverPlugin.java:
-        // 123-132). We honor the request only when the player is known AND
-        // the backend resolves the request to a local file (mpriscontrolplugin.
-        // cpp:217-253 sendAlbumArt — the staleness check at :233-235 is what
-        // prevents arbitrary file reads). Upstream returns silently on
-        // failure (mpriscontrolplugin.cpp:222,234,239 — the phone's UI keeps
-        // its placeholder); we do the same. See module docs for the wire shape.
-        if let Some(album_art_url) = album_art_url {
-            return Ok(self
-                .handle_album_art_request(device_id, player, album_art_url)
-                .await);
-        }
-
-        let known_player = !player.is_empty() && self.core.has_player(player);
-
-        let mut responses = Vec::new();
-
-        // Send the player list when asked or when the named player is unknown
-        // (mpriscontrolplugin.cpp:266-275).
-        if !known_player || wants_player_list {
-            responses.push(self.core.player_list_packet());
-            if !known_player {
-                return Ok(Some(responses));
-            }
-        }
-
-        // Commands against the live bus.
-        if let Some(backend) = self.backend() {
-            if let Some(action) = action {
-                if let Err(e) = backend.transport(player, action).await {
-                    warn!(error = %e, player = %player, action = %action, event = "mpris_action_failed", "MPRIS action failed");
-                }
-            }
-            if let Some(loop_status) = loop_status {
-                if let Err(e) = backend.set_loop_status(player, loop_status).await {
-                    warn!(error = %e, player = %player, event = "mpris_set_loop_failed", "setLoopStatus failed");
-                }
-            }
-            if let Some(shuffle) = shuffle {
-                if let Err(e) = backend.set_shuffle(player, shuffle).await {
-                    warn!(error = %e, player = %player, event = "mpris_set_shuffle_failed", "setShuffle failed");
-                }
-            }
-            if let Some(volume) = volume {
-                // 0-100 wire int; backend scales to 0.0-1.0
-                // (mpriscontrolplugin.cpp:298-301).
-                if let Err(e) = backend.set_volume(player, volume).await {
-                    warn!(error = %e, player = %player, event = "mpris_set_volume_failed", "setVolume failed");
-                }
-            }
-            if let Some(offset) = seek_offset {
-                // MICROSECONDS, passed through unchanged
-                // (mpriscontrolplugin.cpp:303-307).
-                if let Err(e) = backend.seek(player, offset).await {
-                    warn!(error = %e, player = %player, event = "mpris_seek_failed", "Seek failed");
-                }
-            }
-            if let Some(position) = set_position {
-                // Absolute position in ms (mpriscontrolplugin.cpp:309-314).
-                if let Err(e) = backend.set_position(player, position).await {
-                    warn!(error = %e, player = %player, event = "mpris_set_position_failed", "SetPosition failed");
-                }
-            }
-        } else if action.is_some()
-            || seek_offset.is_some()
-            || set_position.is_some()
-            || volume.is_some()
-            || loop_status.is_some()
-            || shuffle.is_some()
-        {
-            debug!(
-                device_id = %device_id,
-                event = "mpris_no_backend",
-                "No session MPRIS backend; control command dropped"
-            );
-        }
-
-        // Information requests (mpriscontrolplugin.cpp:316-358).
-        if want_now_playing || want_volume {
-            // Fresh state from the bus, falling back to the event-fed cache.
-            let state = match self.backend() {
-                Some(backend) => backend
-                    .player_state(player)
-                    .await
-                    .or_else(|| self.core.cached_state(player)),
-                None => self.core.cached_state(player),
-            };
-            if let Some(state) = state {
-                responses.push(self.core.now_playing_answer(&state, want_volume));
-            }
-        }
-
-        if responses.is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(responses))
-        }
+        self.control.local_players()
     }
 }
 
@@ -1380,7 +821,7 @@ impl Plugin for MprisPlugin {
     }
 
     fn is_backend_available(&self) -> bool {
-        self.backend.read().map(|b| b.is_some()).unwrap_or(false)
+        self.control.is_available()
     }
 
     fn tools(&self) -> Vec<Tool> {
@@ -1404,13 +845,7 @@ impl Plugin for MprisPlugin {
         }]
     }
     async fn on_disconnected(&self, device_id: &str) {
-        if let Ok(mut players) = self.players.write() {
-            players.remove(device_id);
-        }
-        self.capped_warned
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(device_id);
+        self.remote.forget_device(device_id);
     }
 
     fn on_connected(&self, _device_id: &str) -> Vec<Packet> {
@@ -1425,16 +860,18 @@ impl Plugin for MprisPlugin {
         )];
         // Control-role list only when the session backend is live — degraded,
         // we send no list rather than a fabricated empty one.
-        if self.backend().is_some() {
-            packets.push(self.core.player_list_packet());
+        if self.control.backend().is_some() {
+            packets.push(self.control.core.player_list_packet());
         }
         packets
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         match packet.packet_type.as_str() {
-            "kdeconnect.mpris" => self.handle_remote_update(device_id, packet).await,
-            "kdeconnect.mpris.request" => self.handle_control_request(device_id, packet).await,
+            "kdeconnect.mpris" => self.remote.handle_remote_update(device_id, packet).await,
+            "kdeconnect.mpris.request" => {
+                self.control.handle_control_request(device_id, packet).await
+            }
             _ => Ok(None),
         }
     }
@@ -1449,6 +886,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use std::sync::atomic::Ordering;
 
     // ---- vk #1009: remote-role album art ----
 
@@ -2211,8 +1649,8 @@ mod tests {
             .clone();
 
         let (plugin, _) = setup();
-        plugin.core.apply_player_added(sample_state());
-        let packet = plugin.core.player_list_packet();
+        plugin.control.core.apply_player_added(sample_state());
+        let packet = plugin.control.core.player_list_packet();
         assert_eq!(packet.packet_type, "kdeconnect.mpris");
         // Exact-conformant with upstream on every body field.
         assert_eq!(packet.body, upstream_body);
@@ -2229,7 +1667,7 @@ mod tests {
             .clone();
 
         let (plugin, _) = setup();
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let state = sample_state();
         let changed = PlayerPropsChanged {
@@ -2237,6 +1675,7 @@ mod tests {
             ..Default::default()
         };
         let packet = plugin
+            .control
             .core
             .apply_props_changed(state, &changed)
             .expect("changed playback status must produce a packet");
@@ -2260,6 +1699,7 @@ mod tests {
             ..Default::default()
         };
         let packet = plugin
+            .control
             .core
             .apply_props_changed(sample_state(), &changed)
             .expect("metadata change must produce a packet");
@@ -2282,6 +1722,7 @@ mod tests {
             ..Default::default()
         };
         let packet = plugin
+            .control
             .core
             .apply_props_changed(sample_state(), &changed)
             .unwrap();
@@ -2300,7 +1741,7 @@ mod tests {
         // kdeconnect-kde does not (:137-195 never checks CanSeek) — we
         // follow GSConnect here.
         let (plugin, _) = setup();
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let mut state = sample_state();
         state.can_seek = false;
@@ -2309,6 +1750,7 @@ mod tests {
             ..Default::default()
         };
         let packet = plugin
+            .control
             .core
             .apply_props_changed(state, &changed)
             .expect("a CanSeek change must produce a packet");
@@ -2331,7 +1773,11 @@ mod tests {
             playback_status: Some(true),
             ..Default::default()
         };
-        let packet = plugin.core.apply_props_changed(state, &changed).unwrap();
+        let packet = plugin
+            .control
+            .core
+            .apply_props_changed(state, &changed)
+            .unwrap();
         assert_eq!(packet.body.get("canSeek").unwrap(), false);
         assert!(packet.body.get("pos").is_none());
     }
@@ -2342,12 +1788,18 @@ mod tests {
         // cache but sends nothing (mpriscontrolplugin.cpp:137-138,185).
         let (plugin, _) = setup();
         let packet = plugin
+            .control
             .core
             .apply_props_changed(sample_state(), &PlayerPropsChanged::default());
         assert!(packet.is_none());
         // ...but the cache has the fresh snapshot.
         assert_eq!(
-            plugin.core.cached_state("VLC media player").unwrap().volume,
+            plugin
+                .control
+                .core
+                .cached_state("VLC media player")
+                .unwrap()
+                .volume,
             75
         );
     }
@@ -2363,8 +1815,9 @@ mod tests {
             .clone();
 
         let (plugin, _) = setup();
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
         let packet = plugin
+            .control
             .core
             .apply_seeked("org.mpris.MediaPlayer2.vlc", 90_000_000)
             .expect("known service must produce a packet");
@@ -2373,6 +1826,7 @@ mod tests {
         assert_eq!(packet.body, upstream_body);
         // Untracked service → nothing.
         assert!(plugin
+            .control
             .core
             .apply_seeked("org.mpris.MediaPlayer2.gone", 1)
             .is_none());
@@ -2389,7 +1843,10 @@ mod tests {
             .clone();
 
         let (plugin, _) = setup();
-        let packet = plugin.core.now_playing_answer(&sample_state(), true);
+        let packet = plugin
+            .control
+            .core
+            .now_playing_answer(&sample_state(), true);
         // requestNowPlaying + requestVolume answer
         // (mpriscontrolplugin.cpp:317-358).
         assert_eq!(packet.body, upstream_body);
@@ -2404,7 +1861,7 @@ mod tests {
         let mut state = sample_state();
         state.loop_status = None;
         state.shuffle = None;
-        let packet = plugin.core.now_playing_answer(&state, false);
+        let packet = plugin.control.core.now_playing_answer(&state, false);
         assert!(packet.body.get("loopStatus").is_none());
         assert!(packet.body.get("shuffle").is_none());
         assert!(packet.body.get("volume").is_none());
@@ -2423,7 +1880,7 @@ mod tests {
         // list and returns (mpriscontrolplugin.cpp:266-275).
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend);
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let responses = plugin
             .handle_packet(
@@ -2473,7 +1930,7 @@ mod tests {
         // {"player": ..., "requestNowPlaying": true, "requestVolume": true}.
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend);
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let responses = plugin
             .handle_packet(
@@ -2490,7 +1947,11 @@ mod tests {
         assert_eq!(responses.len(), 1);
         assert_eq!(
             responses[0].body,
-            plugin.core.now_playing_answer(&sample_state(), true).body
+            plugin
+                .control
+                .core
+                .now_playing_answer(&sample_state(), true)
+                .body
         );
     }
 
@@ -2499,7 +1960,7 @@ mod tests {
         // The 6 actions Android sends (MprisPlugin.kt:125-153).
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend.clone());
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         for action in ["PlayPause", "Play", "Pause", "Next", "Previous", "Stop"] {
             plugin
@@ -2526,7 +1987,7 @@ mod tests {
         // (mpriscontrolplugin.cpp:282-287) — we validate.
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend.clone());
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         plugin
             .handle_packet(
@@ -2554,7 +2015,7 @@ mod tests {
         ] {
             let backend = MockMprisBackend::new().with_player(sample_state());
             let plugin = plugin_with_backend(backend.clone());
-            plugin.core.apply_player_added(sample_state());
+            plugin.control.core.apply_player_added(sample_state());
             let mut body = serde_json::json!({"player": "VLC media player", "action": "Play"});
             for (k, v) in bad.as_object().expect("object") {
                 body[k] = v.clone();
@@ -2572,7 +2033,7 @@ mod tests {
         // passes it to MPRIS Seek unchanged (mpriscontrolplugin.cpp:303-307).
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend.clone());
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         plugin
             .handle_packet(
@@ -2596,7 +2057,7 @@ mod tests {
         // (mpriscontrolplugin.cpp:309-314; gsconnect mpris.js:246-259).
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend.clone());
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         plugin
             .handle_packet(
@@ -2620,7 +2081,7 @@ mod tests {
         // SeekBar progress int (MprisPlugin.kt:166-168).
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend.clone());
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         plugin
             .handle_packet(
@@ -2643,7 +2104,7 @@ mod tests {
         // mpriscontrolplugin.cpp:288-297.
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend.clone());
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         plugin
             .handle_packet(
@@ -2667,7 +2128,7 @@ mod tests {
         // control request (mpriscontrolplugin.cpp:257-259).
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend.clone());
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let result = plugin
             .handle_packet(
@@ -2689,7 +2150,7 @@ mod tests {
         // mpriscontrolplugin.cpp:222,234,239 — the phone keeps its placeholder
         // cover). The plugin must not crash.
         let (plugin, _) = setup();
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let result = plugin
             .handle_packet(
@@ -2711,7 +2172,7 @@ mod tests {
         // only returns Some for the seeded (player, url) pair.
         let backend = MockMprisBackend::new().with_player(sample_state());
         let plugin = plugin_with_backend(backend);
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let result = plugin
             .handle_packet(
@@ -2732,7 +2193,7 @@ mod tests {
         // (no pairing context) — the same mousepad/clipboard degradation
         // pattern. The phone keeps its placeholder cover.
         let (plugin, _) = setup();
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
         let backend = MockMprisBackend::new();
         plugin.set_backend(backend);
 
@@ -2842,7 +2303,7 @@ mod tests {
                 },
             );
         let plugin = plugin_with_backend(backend.clone());
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let _ = plugin
             .handle_packet(
@@ -2881,7 +2342,7 @@ mod tests {
                 },
             );
         let plugin = plugin_with_backend(backend);
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let result = plugin
             .handle_packet(
@@ -2951,22 +2412,23 @@ mod tests {
         // must end up with the second add's state, not the first add's.
         let (plugin, _) = setup();
         let initial = sample_state();
-        plugin.core.apply_player_added(initial.clone());
+        plugin.control.core.apply_player_added(initial.clone());
 
         // The fan-out task translate removal into a cache drop.
-        let removed = plugin.core.apply_player_removed(&initial.service);
+        let removed = plugin.control.core.apply_player_removed(&initial.service);
         assert!(
             removed.is_some(),
             "remove of a known player must produce a packet"
         );
-        let after_remove = plugin.core.cached_state(&initial.name);
+        let after_remove = plugin.control.core.cached_state(&initial.name);
         assert!(after_remove.is_none(), "cache must be empty after remove");
 
         // The re-add is a fresh state with a different title; the cache
         // must overwrite the previous entry, not keep a stale snapshot.
         let replacement = second_player_state();
-        plugin.core.apply_player_added(replacement.clone());
+        plugin.control.core.apply_player_added(replacement.clone());
         let after_readd = plugin
+            .control
             .core
             .cached_state(&replacement.name)
             .expect("cache must have the post-add state");
@@ -2981,11 +2443,11 @@ mod tests {
         // packet, no negative state.
         let (plugin, _) = setup();
         let initial = sample_state();
-        plugin.core.apply_player_added(initial.clone());
+        plugin.control.core.apply_player_added(initial.clone());
 
-        let first = plugin.core.apply_player_removed(&initial.service);
+        let first = plugin.control.core.apply_player_removed(&initial.service);
         assert!(first.is_some());
-        let second = plugin.core.apply_player_removed(&initial.service);
+        let second = plugin.control.core.apply_player_removed(&initial.service);
         assert!(
             second.is_none(),
             "double-remove must not produce a second packet"
@@ -2999,6 +2461,7 @@ mod tests {
         // must not produce a packet.
         let (plugin, _) = setup();
         let result = plugin
+            .control
             .core
             .apply_player_removed("org.mpris.MediaPlayer2.unknown");
         assert!(result.is_none());
@@ -3023,9 +2486,9 @@ mod tests {
         let a2 = initial.clone();
         let a3 = replacement.clone();
 
-        let h1 = tokio::spawn(async move { p1.core.apply_player_added(a1) });
-        let h2 = tokio::spawn(async move { p2.core.apply_player_removed(&a2.service) });
-        let h3 = tokio::spawn(async move { p3.core.apply_player_added(a3) });
+        let h1 = tokio::spawn(async move { p1.control.core.apply_player_added(a1) });
+        let h2 = tokio::spawn(async move { p2.control.core.apply_player_removed(&a2.service) });
+        let h3 = tokio::spawn(async move { p3.control.core.apply_player_added(a3) });
 
         let _ = h1.await.expect("add task");
         let _ = h2.await.expect("remove task");
@@ -3033,6 +2496,7 @@ mod tests {
 
         // Whatever the interleaving, the latest truth is the second add.
         let final_state = plugin
+            .control
             .core
             .cached_state(&replacement.name)
             .expect("cache must have the post-add state after concurrent cycle");
@@ -3041,7 +2505,7 @@ mod tests {
 
         // The player list has exactly one entry (the cache isn't a multi-
         // set of stale entries from the racing add/remove).
-        let list = plugin.core.player_list_packet();
+        let list = plugin.control.core.player_list_packet();
         let players = list.body["playerList"]
             .as_array()
             .expect("playerList array");
@@ -3059,20 +2523,24 @@ mod tests {
         let mut second = sample_state();
         second.service = "org.mpris.MediaPlayer2.firefox".to_string();
         second.name = "Firefox".to_string();
-        plugin.core.apply_player_added(sample_state());
-        plugin.core.apply_player_added(second.clone());
+        plugin.control.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(second.clone());
 
-        let list_before = plugin.core.player_list_packet();
+        let list_before = plugin.control.core.player_list_packet();
         let players_before = list_before.body["playerList"].as_array().unwrap();
         assert_eq!(players_before.len(), 2);
 
-        plugin.core.apply_player_removed(&second.service);
-        let list_after = plugin.core.player_list_packet();
+        plugin.control.core.apply_player_removed(&second.service);
+        let list_after = plugin.control.core.player_list_packet();
         let players_after = list_after.body["playerList"].as_array().unwrap();
         assert_eq!(players_after.len(), 1);
         assert_eq!(players_after[0], serde_json::json!("VLC media player"));
         // The survivor must still be the original state.
-        let vlc = plugin.core.cached_state("VLC media player").unwrap();
+        let vlc = plugin
+            .control
+            .core
+            .cached_state("VLC media player")
+            .unwrap();
         assert_eq!(vlc.title, "Test Song");
     }
 
@@ -3093,24 +2561,28 @@ mod tests {
         // returns a fresh player-list packet. This is the behavior the
         // fan-out task relies on when the backend signals bus loss.
         let (plugin, _) = setup();
-        plugin.core.apply_player_added(sample_state());
-        plugin.core.apply_player_added({
+        plugin.control.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added({
             let mut s = sample_state();
             s.service = "org.mpris.MediaPlayer2.firefox".to_string();
             s.name = "Firefox".to_string();
             s
         });
-        let list_before = plugin.core.player_list_packet();
+        let list_before = plugin.control.core.player_list_packet();
         assert_eq!(list_before.body["playerList"].as_array().unwrap().len(), 2);
 
-        let list_after = plugin.core.apply_backend_lost();
+        let list_after = plugin.control.core.apply_backend_lost();
         assert_eq!(
             list_after.body["playerList"].as_array().unwrap().len(),
             0,
             "backend-lost must clear the cache"
         );
-        assert!(plugin.core.cached_state("VLC media player").is_none());
-        assert!(plugin.core.cached_state("Firefox").is_none());
+        assert!(plugin
+            .control
+            .core
+            .cached_state("VLC media player")
+            .is_none());
+        assert!(plugin.control.core.cached_state("Firefox").is_none());
     }
 
     #[tokio::test]
@@ -3122,27 +2594,32 @@ mod tests {
         // The cache must end with both players, the first player's state
         // refreshed, and no stale entries from before the drop.
         let (plugin, _) = setup();
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
         // Bus drops.
         plugin
+            .control
             .core
             .apply_player_removed("org.mpris.MediaPlayer2.vlc");
-        plugin.core.apply_backend_lost();
+        plugin.control.core.apply_backend_lost();
         // Re-enumeration arrives.
         let mut refreshed = sample_state();
         refreshed.title = "Recovered Song".to_string();
-        plugin.core.apply_player_added(refreshed.clone());
+        plugin.control.core.apply_player_added(refreshed.clone());
         let mut second = sample_state();
         second.service = "org.mpris.MediaPlayer2.firefox".to_string();
         second.name = "Firefox".to_string();
-        plugin.core.apply_player_added(second);
+        plugin.control.core.apply_player_added(second);
 
-        let list = plugin.core.player_list_packet();
+        let list = plugin.control.core.player_list_packet();
         let players = list.body["playerList"].as_array().unwrap();
         assert_eq!(players.len(), 2);
-        let vlc = plugin.core.cached_state("VLC media player").unwrap();
+        let vlc = plugin
+            .control
+            .core
+            .cached_state("VLC media player")
+            .unwrap();
         assert_eq!(vlc.title, "Recovered Song");
-        let firefox = plugin.core.cached_state("Firefox").unwrap();
+        let firefox = plugin.control.core.cached_state("Firefox").unwrap();
         assert_eq!(firefox.service, "org.mpris.MediaPlayer2.firefox");
     }
 
@@ -3152,13 +2629,14 @@ mod tests {
         // The cache must end up empty (no entries from the pre-drop
         // cycle), and the player-list packet must have an empty list.
         let (plugin, _) = setup();
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
         plugin
+            .control
             .core
             .apply_player_removed("org.mpris.MediaPlayer2.vlc");
-        plugin.core.apply_backend_lost();
+        plugin.control.core.apply_backend_lost();
 
-        let list = plugin.core.player_list_packet();
+        let list = plugin.control.core.player_list_packet();
         assert_eq!(list.body["playerList"].as_array().unwrap().len(), 0);
     }
 
@@ -3171,16 +2649,17 @@ mod tests {
         let (plugin, _) = setup();
         let backend = MockMprisBackend::new();
         plugin.set_backend(backend.clone());
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         // The mock backend's event TX is private; push a recovery event
         // through the cache directly (the same code the fan-out task
         // runs). The full fan-out task is exercised by
         // tests/mpris_session_bus.rs against a real bus.
         plugin
+            .control
             .core
             .apply_player_removed("org.mpris.MediaPlayer2.vlc");
-        let recovery_packet = plugin.core.apply_backend_lost();
+        let recovery_packet = plugin.control.core.apply_backend_lost();
         assert_eq!(
             recovery_packet.body["supportAlbumArtPayload"],
             serde_json::json!(true),
@@ -3203,7 +2682,7 @@ mod tests {
         // pull followed by our control-role list.
         let backend = MockMprisBackend::new();
         let plugin = plugin_with_backend(backend);
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
 
         let packets = plugin.on_connected("phone");
         assert_eq!(packets.len(), 2);
@@ -3280,16 +2759,20 @@ mod tests {
         plugin.set_backend(backend.clone());
 
         // Simulate what the watcher task does with a PlayerAdded event.
-        plugin.core.apply_player_added(sample_state());
+        plugin.control.core.apply_player_added(sample_state());
         let changed = PlayerPropsChanged {
             playback_status: Some(true),
             ..Default::default()
         };
         let mut playing = sample_state();
         playing.is_playing = true;
-        plugin.core.apply_props_changed(playing, &changed);
+        plugin.control.core.apply_props_changed(playing, &changed);
 
-        let state = plugin.core.cached_state("VLC media player").unwrap();
+        let state = plugin
+            .control
+            .core
+            .cached_state("VLC media player")
+            .unwrap();
         assert!(state.is_playing);
     }
 
