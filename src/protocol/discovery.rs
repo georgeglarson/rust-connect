@@ -56,6 +56,16 @@ pub struct DiscoveryService {
     pub split_brain_policy: SplitBrainPolicy,
 }
 
+/// What one receive produced.
+enum Received {
+    /// A peer's identity and the address it came from.
+    Peer(Identity, SocketAddr),
+    /// Our own broadcast came back.
+    OwnBroadcast,
+    /// A split-brain identity was refused.
+    SplitBrainRefused,
+}
+
 impl DiscoveryService {
     /// Create a new discovery service
     ///
@@ -280,14 +290,8 @@ impl DiscoveryService {
         Ok(())
     }
 
-    /// Listen for identity packets from other devices
-    ///
-    /// Blocks until a packet is received or an error occurs.
-    ///
-    /// # Returns
-    /// * `Ok((Identity, SocketAddr))` - Received identity and sender address
-    /// * `Err(Error)` - Failed to receive or parse packet
-    pub async fn listen(&self) -> Result<(Identity, SocketAddr)> {
+    /// Receive one datagram and screen what it carried.
+    async fn receive(&self) -> Result<Received> {
         let mut buf = vec![0u8; RECV_BUFFER_SIZE];
 
         let (len, addr) = self
@@ -326,6 +330,11 @@ impl DiscoveryService {
         // Parse identity
         let identity = Identity::from_packet(packet)?;
 
+        self.screen(identity, addr)
+    }
+
+    /// Screen a received identity: port range, own broadcast, split brain.
+    fn screen(&self, identity: Identity, addr: SocketAddr) -> Result<Received> {
         // Android udpPacketReceived (LanLinkProvider.java:236-240): an
         // identity whose tcpPort falls outside the KDE Connect range is
         // silently dropped.
@@ -343,7 +352,7 @@ impl DiscoveryService {
                 event = "ignored_own_broadcast",
                 "Ignored own broadcast"
             );
-            return Err(Error::DiscoveryError("ignored_own".to_string()));
+            return Ok(Received::OwnBroadcast);
         }
 
         if crate::protocol::is_split_brain(
@@ -363,7 +372,7 @@ impl DiscoveryService {
                 // Named the condition; now act on it. The listen loop
                 // treats this like `ignored_own`: no second log line, no
                 // callback, no registry write, no dial.
-                return Err(Error::DiscoveryError("split_brain".to_string()));
+                return Ok(Received::SplitBrainRefused);
             }
         }
 
@@ -376,7 +385,22 @@ impl DiscoveryService {
             "Discovered device"
         );
 
-        Ok((identity, addr))
+        Ok(Received::Peer(identity, addr))
+    }
+
+    /// Listen for identity packets from other devices
+    ///
+    /// Blocks until a packet is received or an error occurs.
+    ///
+    /// # Returns
+    /// * `Ok((Identity, SocketAddr))` - Received identity and sender address
+    /// * `Err(Error)` - Failed to receive or parse packet
+    pub async fn listen(&self) -> Result<(Identity, SocketAddr)> {
+        match self.receive().await? {
+            Received::Peer(identity, addr) => Ok((identity, addr)),
+            Received::OwnBroadcast => Err(Error::DiscoveryError("ignored_own".to_string())),
+            Received::SplitBrainRefused => Err(Error::DiscoveryError("split_brain".to_string())),
+        }
     }
 
     /// Start listening for devices
@@ -425,20 +449,16 @@ impl DiscoveryService {
                     info!(event = "listening_stopped", "Discovery listener stopped on shutdown");
                     return;
                 }
-                result = self.listen() => result,
+                result = self.receive() => result,
             };
             match result {
-                Ok((identity, addr)) => {
+                Ok(Received::Peer(identity, addr)) => {
                     callback(identity, addr);
                 }
+                Ok(Received::OwnBroadcast) | Ok(Received::SplitBrainRefused) => {
+                    continue;
+                }
                 Err(e) => {
-                    let msg = e.to_string();
-                    // Both already logged at their own level inside
-                    // `listen`; a generic listen_error on top would be
-                    // noise.
-                    if msg.contains("ignored_own") || msg.contains("split_brain") {
-                        continue;
-                    }
                     warn!(
                         error = %e,
                         event = "listen_error",
