@@ -90,14 +90,16 @@ pub(crate) trait MediaPauseBackend: Send + Sync {
 
 /// `isCancel` on the wire: Android sends the STRING "true"
 /// (TelephonyPlugin.kt:115), a v8+ peer may send a real bool.
-/// Absent is false; any other type refuses the packet (plugins::peer_value).
+/// Absent is false; anything but a bool or "true"/"false" refuses the
+/// packet (plugins::peer_value).
 fn is_cancel(device_id: &str, body: &serde_json::Value) -> Result<bool> {
-    let read = |value: &serde_json::Value| match value {
-        serde_json::Value::Bool(b) => Some(*b),
-        serde_json::Value::String(s) => Some(s.eq_ignore_ascii_case("true")),
-        _ => None,
-    };
-    Ok(super::peer_value::action(device_id, body, "isCancel", read)?.unwrap_or(false))
+    Ok(super::peer_value::action(
+        device_id,
+        body,
+        "isCancel",
+        super::telephony::is_cancel_value,
+    )?
+    .unwrap_or(false))
 }
 
 pub struct PausemusicPlugin {

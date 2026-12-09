@@ -1105,12 +1105,22 @@ impl MprisPlugin {
         let album_art_url = read(device_id, body, "albumArtUrl", Value::as_str)?;
         let wants_player_list =
             read(device_id, body, "requestPlayerList", Value::as_bool)?.unwrap_or(false);
-        let action = read(device_id, body, "action", Value::as_str)?;
+        // An action outside the allowed set, a volume outside 0-100 and a
+        // position that is negative or overflows µs are unusable: refused
+        // with the rest of the packet, before any command runs.
+        let action = read(device_id, body, "action", |v| {
+            v.as_str().filter(|a| ALLOWED_ACTIONS.contains(a))
+        })?;
         let loop_status = read(device_id, body, "setLoopStatus", Value::as_str)?;
         let shuffle = read(device_id, body, "setShuffle", Value::as_bool)?;
-        let volume = read(device_id, body, "setVolume", Value::as_i64)?;
+        let volume = read(device_id, body, "setVolume", |v| {
+            v.as_i64().filter(|v| (0..=100).contains(v))
+        })?;
         let seek_offset = read(device_id, body, "Seek", Value::as_i64)?;
-        let set_position = read(device_id, body, "SetPosition", Value::as_i64)?;
+        let set_position = read(device_id, body, "SetPosition", |v| {
+            v.as_i64()
+                .filter(|p| *p >= 0 && p.checked_mul(1000).is_some())
+        })?;
         let want_now_playing =
             read(device_id, body, "requestNowPlaying", Value::as_bool)?.unwrap_or(false);
         let want_volume = read(device_id, body, "requestVolume", Value::as_bool)?.unwrap_or(false);
@@ -1145,13 +1155,8 @@ impl MprisPlugin {
         // Commands against the live bus.
         if let Some(backend) = self.backend() {
             if let Some(action) = action {
-                if ALLOWED_ACTIONS.contains(&action) {
-                    if let Err(e) = backend.transport(player, action).await {
-                        warn!(error = %e, player = %player, action = %action, event = "mpris_action_failed", "MPRIS action failed");
-                    }
-                } else {
-                    // GSConnect logs and drops unknown actions (mpris.js:228-230).
-                    debug!(action = %action, event = "mpris_unknown_action", "Ignoring unknown MPRIS action");
+                if let Err(e) = backend.transport(player, action).await {
+                    warn!(error = %e, player = %player, action = %action, event = "mpris_action_failed", "MPRIS action failed");
                 }
             }
             if let Some(loop_status) = loop_status {
@@ -2238,8 +2243,32 @@ mod tests {
                 })),
             )
             .await
-            .unwrap();
+            .expect_err("an unknown action refuses the packet");
         assert!(backend.calls().is_empty());
+    }
+
+    /// A packet with a good command and an unusable value runs nothing:
+    /// every value is read before any command is sent to the player.
+    #[tokio::test]
+    async fn test_request_with_an_unusable_value_runs_no_command() {
+        for bad in [
+            serde_json::json!({"setVolume": 150}),
+            serde_json::json!({"setVolume": -1}),
+            serde_json::json!({"SetPosition": i64::MAX}),
+            serde_json::json!({"SetPosition": -5}),
+            serde_json::json!({"setShuffle": "on"}),
+        ] {
+            let backend = MockMprisBackend::new().with_player(sample_state());
+            let plugin = plugin_with_backend(backend.clone());
+            plugin.core.apply_player_added(sample_state());
+            let mut body = serde_json::json!({"player": "VLC media player", "action": "Play"});
+            for (k, v) in bad.as_object().expect("object") {
+                body[k] = v.clone();
+            }
+            let result = plugin.handle_packet("phone", request_packet(body)).await;
+            assert!(result.is_err(), "{bad} must refuse the packet");
+            assert!(backend.calls().is_empty(), "{bad}: {:?}", backend.calls());
+        }
     }
 
     #[tokio::test]

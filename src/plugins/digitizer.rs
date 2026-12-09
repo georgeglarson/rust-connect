@@ -205,7 +205,10 @@ pub(super) fn build_digitizer_events(
     } else {
         let touching = read(device_id, body, "touching", Value::as_bool)?;
         let tool = read(device_id, body, "tool", Value::as_str)?;
-        let pressure = read(device_id, body, "pressure", Value::as_f64)?;
+        // Pressure is 0.0-1.0; outside it the packet is refused, not clamped.
+        let pressure = read(device_id, body, "pressure", |v| {
+            v.as_f64().filter(|p| (0.0..=1.0).contains(p))
+        })?;
         let x = peer_i32(device_id, body, "x")?.map(|v| v.clamp(0, width - 1));
         let y = peer_i32(device_id, body, "y")?.map(|v| v.clamp(0, height - 1));
         if let Some(touching) = touching {
@@ -454,7 +457,7 @@ mod tests {
             let message = error.to_string();
             assert!(
                 message.contains(&format!(
-                    "unusable value for {field}: {}",
+                    "unusable value for {field:?}: {}",
                     i32::MAX as i64 + 1
                 )),
                 "error must name the offending field and value: {message}"
@@ -522,7 +525,7 @@ mod tests {
             let message = error.to_string();
             assert!(
                 message.contains(&format!(
-                    "unusable value for {field}: {}",
+                    "unusable value for {field:?}: {}",
                     i32::MAX as i64 + 1
                 )),
                 "error must name the offending field and value: {message}"

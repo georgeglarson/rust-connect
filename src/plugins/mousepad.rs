@@ -920,6 +920,18 @@ impl Plugin for MousepadPlugin {
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         // Input: an unusable field refuses the packet (plugins::peer_value).
         let req: MousepadRequest = super::peer_value::action_body(device_id, &packet.body)?;
+        // 0 is "no special key" (upstream's guard is 0 < code < 33); any
+        // other code with no key behind it is unusable, not a fall-through
+        // to `key`.
+        if let Some(code) = req.special_key.filter(|code| *code != 0) {
+            if special_key_code(code).is_none() {
+                return Err(super::peer_value::refuse(
+                    device_id,
+                    "specialKey",
+                    &code.to_string(),
+                ));
+            }
+        }
 
         self.events_received.fetch_add(1, Ordering::SeqCst);
 
@@ -1210,11 +1222,17 @@ mod tests {
         for code in [0, 33, -1, 255] {
             assert_eq!(special_key_code(code), None, "code {code} must be unmapped");
         }
-        // Unmapped codes must not crash the handler.
+        // An unmapped code refuses the packet (plugins::peer_value): the
+        // `key` beside it is not typed instead.
         let plugin = MousepadPlugin::new_without_input();
         let packet = Packet::new(
             "kdeconnect.mousepad.request".to_string(),
-            serde_json::json!({ "specialKey": 33 }),
+            serde_json::json!({ "specialKey": 33, "key": "a" }),
+        );
+        assert!(plugin.handle_packet("device1", packet).await.is_err());
+        let packet = Packet::new(
+            "kdeconnect.mousepad.request".to_string(),
+            serde_json::json!({ "specialKey": 0, "key": "a" }),
         );
         assert!(plugin.handle_packet("device1", packet).await.is_ok());
     }

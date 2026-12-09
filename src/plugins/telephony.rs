@@ -44,13 +44,15 @@ pub struct TelephonyInfo {
     pub is_cancel: bool,
 }
 
-/// Accepts bool `true` and string `"true"` (case-insensitive); anything else
-/// is not a cancel.
-pub(crate) fn is_cancel_value(value: &serde_json::Value) -> bool {
+/// A bool, or the string "true" / "false" (case-insensitive). Anything
+/// else is unusable: `None`. Shared with pausemusic, which reads the same
+/// packet, so the two agree on what a cancel is.
+pub(crate) fn is_cancel_value(value: &serde_json::Value) -> Option<bool> {
     match value {
-        serde_json::Value::Bool(b) => *b,
-        serde_json::Value::String(s) => s.eq_ignore_ascii_case("true"),
-        _ => false,
+        serde_json::Value::Bool(b) => Some(*b),
+        serde_json::Value::String(s) if s.eq_ignore_ascii_case("true") => Some(true),
+        serde_json::Value::String(s) if s.eq_ignore_ascii_case("false") => Some(false),
+        _ => None,
     }
 }
 
@@ -60,7 +62,12 @@ where
 {
     use serde::Deserialize as _;
     let value = serde_json::Value::deserialize(deserializer)?;
-    Ok(is_cancel_value(&value))
+    // Null is absence (not a cancel); an unusable value is an error, so
+    // display_body warns and the default (not a cancel) applies.
+    if value.is_null() {
+        return Ok(false);
+    }
+    is_cancel_value(&value).ok_or_else(|| serde::de::Error::custom("isCancel is not a boolean"))
 }
 
 /// Cap on retained call events per device (2026-09-02 audit, B5): each
@@ -410,13 +417,14 @@ mod tests {
 
     #[tokio::test]
     async fn test_is_cancel_value_parsing() {
-        assert!(is_cancel_value(&serde_json::json!(true)));
-        assert!(is_cancel_value(&serde_json::json!("true")));
-        assert!(is_cancel_value(&serde_json::json!("TRUE")));
-        assert!(!is_cancel_value(&serde_json::json!(false)));
-        assert!(!is_cancel_value(&serde_json::json!("false")));
-        assert!(!is_cancel_value(&serde_json::json!(1)));
-        assert!(!is_cancel_value(&serde_json::json!(null)));
+        assert_eq!(is_cancel_value(&serde_json::json!(true)), Some(true));
+        assert_eq!(is_cancel_value(&serde_json::json!("true")), Some(true));
+        assert_eq!(is_cancel_value(&serde_json::json!("TRUE")), Some(true));
+        assert_eq!(is_cancel_value(&serde_json::json!(false)), Some(false));
+        assert_eq!(is_cancel_value(&serde_json::json!("false")), Some(false));
+        assert_eq!(is_cancel_value(&serde_json::json!(1)), None);
+        assert_eq!(is_cancel_value(&serde_json::json!("yes")), None);
+        assert_eq!(is_cancel_value(&serde_json::json!(null)), None);
     }
 
     /// Base64 JPEG of the contact photo (TelephonyPlugin.kt:87,

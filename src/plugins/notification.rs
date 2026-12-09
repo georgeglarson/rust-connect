@@ -752,7 +752,20 @@ impl Plugin for NotificationPlugin {
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         if packet.packet_type == "kdeconnect.notification" {
-            // Display-only: the notification is shown (plugins::peer_value).
+            // `isCancel` picks between posting and closing, `id` picks the
+            // entry closed or replaced, and `payloadHash` names the icon file
+            // written: those drive an action, and an unusable one refuses the
+            // packet. The rest is only shown: an unusable field takes its
+            // default (plugins::peer_value).
+            {
+                use super::peer_value::action;
+                use serde_json::Value;
+                action(device_id, &packet.body, "isCancel", Value::as_bool)?;
+                action(device_id, &packet.body, "id", Value::as_str)?;
+                action(device_id, &packet.body, "payloadHash", |v| {
+                    v.as_str().filter(|hash| Self::valid_icon_hash(hash))
+                })?;
+            }
             let body: NotificationBody = super::peer_value::display_body(device_id, &packet.body)?;
             let app_name = body.app_name.as_deref().unwrap_or("unknown");
             let title = body.title.as_deref().unwrap_or("");

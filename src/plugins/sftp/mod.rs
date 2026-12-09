@@ -994,7 +994,6 @@ impl Plugin for SftpPlugin {
             read(device_id, body, "multiPaths", string_list)?.unwrap_or_default();
         let path_names: Vec<String> =
             read(device_id, body, "pathNames", string_list)?.unwrap_or_default();
-        let claimed_ip = read(device_id, body, "ip", Value::as_str)?;
 
         let ip = match &self.connection_manager {
             Some(cm) => match cm.get_peer_addr(&device_id.to_string()).await {
@@ -1008,7 +1007,12 @@ impl Plugin for SftpPlugin {
                     return Ok(None);
                 }
             },
-            None => claimed_ip.unwrap_or("127.0.0.1").to_string(),
+            // Test path: with no link to ask, the packet's own `ip` is used,
+            // so only then is it read (a malformed but unused `ip` does not
+            // refuse a mount).
+            None => read(device_id, body, "ip", Value::as_str)?
+                .unwrap_or("127.0.0.1")
+                .to_string(),
         };
         if let Err(reason) = validate_sshfs_fields(&user, &path) {
             warn!(
@@ -1266,6 +1270,26 @@ mod tests {
         server.abort();
     }
 
+    /// With a link, the packet's own `ip` is never used, so a malformed one
+    /// does not refuse an otherwise good packet.
+    #[tokio::test]
+    async fn handle_packet_ignores_a_malformed_ip_it_does_not_use() {
+        let (cm, server, _t) = cm_with_live_link().await;
+        let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+        let plugin = plugin.with_connection_manager(cm);
+        let mut packet = sftp_packet("unused", "kdeconnect", "/");
+        packet.body["ip"] = serde_json::json!(5);
+        plugin
+            .handle_packet(LINK_PEER_ID, packet)
+            .await
+            .expect("an unused ip does not refuse the packet");
+        assert_eq!(
+            plugin.get_connection(LINK_PEER_ID).expect("stored").ip,
+            "127.0.0.1"
+        );
+        server.abort();
+    }
+
     /// B1: `user@ip:path` is argv[0] to sshfs. A `user` that starts with
     /// `-` is an option (`-oProxyCommand=…` is command execution), and `@`
     /// or `:` inside it shifts what sshfs parses as host and path. Such
@@ -1316,7 +1340,7 @@ mod tests {
             .expect_err("a port outside u16 must be refused, not truncated");
         let message = error.to_string();
         assert!(
-            message.contains("unusable value for port: 70000"),
+            message.contains("unusable value for \"port\": 70000"),
             "error must name the offending port: {message}"
         );
         assert!(

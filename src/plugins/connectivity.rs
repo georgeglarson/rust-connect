@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock as StdRwLock};
 
 use serde::{Deserialize, Serialize};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
@@ -93,11 +93,24 @@ impl Plugin for ConnectivityPlugin {
         ) {
             {
                 for (sub_id, info) in obj {
-                    // The peer reports a 0-4 signal strength. `as i32` used
-                    // to wrap a huge one into a negative strength.
-                    let signal_strength =
-                        display(device_id, info, "signalStrength", super::peer_value::as_i32)
-                            .unwrap_or(0);
+                    // An entry that is not an object has nothing to show;
+                    // a report made of defaults would be invented.
+                    if !info.is_object() {
+                        warn!(
+                            device_id = %device_id,
+                            subscription_id = ?sub_id,
+                            value = %super::peer_value::kind(info),
+                            event = "peer_value_defaulted",
+                            "A connectivity entry is not an object; skipping it"
+                        );
+                        continue;
+                    }
+                    // The peer reports a 0-4 signal strength; anything else
+                    // is unusable and shown as 0.
+                    let signal_strength = display(device_id, info, "signalStrength", |v| {
+                        super::peer_value::as_i32(v).filter(|s| (0..=4).contains(s))
+                    })
+                    .unwrap_or(0);
                     let network_type =
                         display(device_id, info, "networkType", serde_json::Value::as_str)
                             .unwrap_or("Unknown")
@@ -178,6 +191,8 @@ mod tests {
             serde_json::json!(i32::MAX as i64 + 1),
             serde_json::json!(2.5),
             serde_json::json!("3"),
+            serde_json::json!(5),
+            serde_json::json!(-1),
         ] {
             let plugin = ConnectivityPlugin::new();
             let packet = Packet::new(

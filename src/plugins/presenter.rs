@@ -214,6 +214,20 @@ impl Plugin for PresenterPlugin {
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         // Input: an unusable field refuses the packet (plugins::peer_value).
         let req: PresenterRequest = super::peer_value::action_body(device_id, &packet.body)?;
+        // A delta whose scaled pixels do not fit an i32 is unusable: refused
+        // before it can reach the movement remainder every device shares.
+        for (key, delta) in [("dx", req.dx), ("dy", req.dy)] {
+            if let Some(delta) = delta {
+                let scaled = delta * POINTER_SCALE;
+                if !(scaled.is_finite() && scaled.abs() <= f64::from(i32::MAX)) {
+                    return Err(super::peer_value::refuse(
+                        device_id,
+                        key,
+                        &delta.to_string(),
+                    ));
+                }
+            }
+        }
 
         self.events_received.fetch_add(1, Ordering::SeqCst);
 

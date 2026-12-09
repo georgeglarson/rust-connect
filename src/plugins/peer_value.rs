@@ -16,6 +16,46 @@ use tracing::warn;
 
 use crate::utils::errors::{Error, Result};
 
+/// What the peer sent, for a warning or an error. Numbers and booleans
+/// are named as they are; strings, lists and objects only by kind: a
+/// string can be a password, and can carry line breaks into the log.
+pub(crate) fn kind(value: &Value) -> String {
+    match value {
+        Value::Null => "null".to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::String(_) => "a string".to_string(),
+        Value::Array(_) => "a list".to_string(),
+        Value::Object(_) => "an object".to_string(),
+    }
+}
+
+/// Warn that a packet is refused for an unusable `key`, naming the device,
+/// and return the error that refuses it. `what` describes the value; see
+/// [`kind`].
+/// A serde error, told without the value in it: serde's messages quote
+/// the offending value ("invalid type: string \"…\""), which can be a
+/// typed keystroke or a secret. A missing field names only the field.
+fn serde_reason(error: &serde_json::Error) -> String {
+    let message = error.to_string();
+    if message.starts_with("missing field") {
+        message
+    } else {
+        "not the expected type or range".to_string()
+    }
+}
+
+pub(crate) fn refuse(device_id: &str, key: &str, what: &str) -> Error {
+    warn!(
+        device_id = %device_id,
+        key = ?key,
+        value = %what,
+        event = "peer_value_refused",
+        "Refusing a packet: a value it needs is unusable"
+    );
+    Error::InvalidPacket(format!("unusable value for {key:?}: {what}"))
+}
+
 /// Read an action value. Absent or null: `Ok(None)`. Unusable: a warning
 /// naming the device and key, and `Err(InvalidPacket)` for the caller to
 /// return, which refuses the packet.
@@ -25,22 +65,16 @@ pub(crate) fn action<'a, T>(
     key: &str,
     read: impl FnOnce(&'a Value) -> Option<T>,
 ) -> Result<Option<T>> {
+    // A body that is not an object has no keys at all; reading each key
+    // as absent would act on defaults the peer never sent.
+    if !body.is_object() {
+        return Err(refuse(device_id, "body", &kind(body)));
+    }
     match body.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => match read(value) {
             Some(read) => Ok(Some(read)),
-            None => {
-                warn!(
-                    device_id = %device_id,
-                    key = ?key,
-                    value = %value,
-                    event = "peer_value_refused",
-                    "Refusing a packet: a value it would act on is unusable"
-                );
-                Err(Error::InvalidPacket(format!(
-                    "unusable value for {key}: {value}"
-                )))
-            }
+            None => Err(refuse(device_id, key, &kind(value))),
         },
     }
 }
@@ -61,7 +95,7 @@ pub(crate) fn display<'a, T>(
                 warn!(
                     device_id = %device_id,
                     key = ?key,
-                    value = %value,
+                    value = %kind(value),
                     event = "peer_value_defaulted",
                     "A value the peer sent is unusable; using the default"
                 );
@@ -77,17 +111,8 @@ pub(crate) fn action_body<T: serde::de::DeserializeOwned>(
     device_id: &str,
     body: &Value,
 ) -> Result<T> {
-    serde_path_to_error::deserialize(body).map_err(|e| {
-        let key = e.path().to_string();
-        warn!(
-            device_id = %device_id,
-            key = ?key,
-            error = %e.inner(),
-            event = "peer_value_refused",
-            "Refusing a packet: a value it would act on is unusable"
-        );
-        Error::InvalidPacket(format!("unusable value at {key}: {}", e.inner()))
-    })
+    serde_path_to_error::deserialize(body)
+        .map_err(|e| refuse(device_id, &e.path().to_string(), &serde_reason(e.inner())))
 }
 
 /// Deserialize a display-only body. Each top-level field that cannot be
@@ -100,9 +125,23 @@ pub(crate) fn display_body<T: serde::de::DeserializeOwned>(
     body: &Value,
 ) -> Result<T> {
     let mut current = body.clone();
+    // Warned only once the body is read: a packet refused for a required
+    // field reports the refusal, not defaults it never applied.
+    let mut defaulted: Vec<(String, String)> = Vec::new();
     loop {
         let error = match serde_path_to_error::deserialize::<_, T>(&current) {
-            Ok(read) => return Ok(read),
+            Ok(read) => {
+                for (key, what) in &defaulted {
+                    warn!(
+                        device_id = %device_id,
+                        key = ?key,
+                        value = %what,
+                        event = "peer_value_defaulted",
+                        "A value the peer sent is unusable; using the default"
+                    );
+                }
+                return Ok(read);
+            }
             Err(error) => error,
         };
         let key = match error.path().iter().next() {
@@ -114,26 +153,15 @@ pub(crate) fn display_body<T: serde::de::DeserializeOwned>(
             _ => None,
         };
         match dropped {
-            Some((key, value)) => warn!(
-                device_id = %device_id,
-                key = ?key,
-                value = %value,
-                event = "peer_value_defaulted",
-                "A value the peer sent is unusable; using the default"
-            ),
+            // Null is absence: dropped quietly, as if it were not sent.
+            Some((_, Value::Null)) => {}
+            Some((key, value)) => defaulted.push((key, kind(&value))),
             None => {
-                let key = error.path().to_string();
-                warn!(
-                    device_id = %device_id,
-                    key = ?key,
-                    error = %error.inner(),
-                    event = "peer_value_refused",
-                    "Refusing a packet: a value it needs is unusable"
-                );
-                return Err(Error::InvalidPacket(format!(
-                    "unusable value at {key}: {}",
-                    error.inner()
-                )));
+                return Err(refuse(
+                    device_id,
+                    &error.path().to_string(),
+                    &serde_reason(error.inner()),
+                ))
             }
         }
     }
@@ -242,6 +270,78 @@ mod tests {
         assert!(matches!(result, Some(Err(Error::InvalidPacket(_)))));
         assert!(has_event(&lines, "peer_value_refused"), "{lines:?}");
         assert!(lines.join("\n").contains("count"), "{lines:?}");
+    }
+
+    #[test]
+    fn action_refuses_a_body_that_is_not_an_object() {
+        for body in [json!(["port", 22]), json!("x"), json!(5)] {
+            let mut result = None;
+            let lines =
+                capture_logs(|| result = Some(action(DEVICE, &body, "port", Value::as_u64)));
+            assert!(
+                matches!(result, Some(Err(Error::InvalidPacket(_)))),
+                "{body}"
+            );
+            assert!(has_event(&lines, "peer_value_refused"), "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn refusals_name_the_kind_never_the_value_and_escape_the_key() {
+        let body = json!({"password": ["hunter2"], "pin": "hunter3", "evil\nkey": 5});
+        let mut errors = Vec::new();
+        let lines = capture_logs(|| {
+            errors.push(action(DEVICE, &body, "password", Value::as_str).expect_err("refused"));
+            errors.push(action(DEVICE, &body, "pin", Value::as_u64).expect_err("refused"));
+            errors.push(action(DEVICE, &body, "evil\nkey", Value::as_str).expect_err("refused"));
+        });
+        let text = format!(
+            "{}\n{errors:?}\n{}",
+            lines.join("\n"),
+            errors
+                .iter()
+                .map(|e| e.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        assert!(
+            !text.contains("hunter2") && !text.contains("hunter3"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("evil\nkey"),
+            "a raw line break from the key: {text}"
+        );
+        assert!(text.contains("a list"), "{text}");
+    }
+
+    #[test]
+    fn typed_body_refusals_do_not_quote_the_value() {
+        let body = json!({"id": "a", "count": "typed secret"});
+        let mut result = None;
+        let lines = capture_logs(|| result = Some(action_body::<Shown>(DEVICE, &body)));
+        let error = result.expect("ran").expect_err("refused").to_string();
+        let text = format!("{}\n{error}", lines.join("\n"));
+        assert!(!text.contains("typed secret"), "{text}");
+        assert!(text.contains("count"), "the field is named: {text}");
+    }
+
+    #[test]
+    fn display_body_refusal_reports_no_defaults() {
+        let body = json!({"id": 7, "title": 5});
+        let mut result = None;
+        let lines = capture_logs(|| result = Some(display_body::<Shown>(DEVICE, &body)));
+        assert!(matches!(result, Some(Err(Error::InvalidPacket(_)))));
+        assert!(!has_event(&lines, "peer_value_defaulted"), "{lines:?}");
+    }
+
+    #[test]
+    fn display_body_treats_null_as_absent() {
+        let body = json!({"id": "a", "count": null});
+        let mut result = None;
+        let lines = capture_logs(|| result = Some(display_body::<Shown>(DEVICE, &body)));
+        assert_eq!(result.expect("ran").expect("read").count, 0);
+        assert!(!has_event(&lines, "peer_value_defaulted"), "{lines:?}");
     }
 
     #[test]
