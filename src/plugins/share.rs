@@ -577,7 +577,7 @@ impl SharePlugin {
 
         let desired = self.download_dir.join(Self::text_filename());
         let (mut file, path) =
-            match crate::protocol::payload_transfer::create_unique_destination(&desired).await {
+            match crate::utils::unique_file::create_unique_destination(&desired).await {
                 Ok(created) => created,
                 Err(e) => {
                     error!(
