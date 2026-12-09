@@ -65,12 +65,12 @@ impl ShownMemory {
         let _guard = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
 
         let now_unix = unix_now();
-        let mut entries = self.saved_entries(now_unix);
+        let (mut entries, server) = self.saved_entries(now_unix);
         cap_saved(&mut entries);
 
         let file = shown_store::ShownFile {
             version: shown_store::SHOWN_FILE_VERSION,
-            server: self.server(),
+            server,
             entries,
         };
         shown_store::write_shown_file(&path, &file)
@@ -98,65 +98,87 @@ impl ShownMemory {
     ///
     /// The live map comes first: on a duplicate key the live entry wins,
     /// because it is the one this run actually knows about.
-    fn saved_entries(&self, now_unix: u64) -> Vec<shown_store::ShownFileEntry> {
+    ///
+    /// The entries and the server they name are read under the same locks
+    /// (live, shadow, pending, server, in that order), so the file never
+    /// pairs one server's popup ids with another server's name.
+    fn saved_entries(&self, now_unix: u64) -> (Vec<shown_store::ShownFileEntry>, Option<String>) {
+        let live = self.live.read().unwrap_or_else(|e| e.into_inner());
+        let shadow = self.shadow.read().unwrap_or_else(|e| e.into_inner());
+        let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        let server = self.server.lock().unwrap_or_else(|e| e.into_inner());
         let mut entries: HashMap<(String, String), shown_store::ShownFileEntry> = HashMap::new();
-        for entry in self.live_entries(now_unix) {
+        for entry in live_entries(&live, &pending, now_unix) {
             entries.insert((entry.device_id.clone(), entry.id.clone()), entry);
         }
-        for entry in self.shadow_entries(now_unix) {
+        for entry in shadow_entries(&shadow, &pending, now_unix) {
             entries
                 .entry((entry.device_id.clone(), entry.id.clone()))
                 .or_insert(entry);
         }
-        entries.into_values().collect()
+        (entries.into_values().collect(), server.key.clone())
     }
+}
 
-    /// The live map's entries worth remembering.
-    ///
-    /// A restored entry is kept, so it survives a second restart.
-    fn live_entries(&self, now_unix: u64) -> Vec<shown_store::ShownFileEntry> {
-        let live = self.live.read().unwrap_or_else(|e| e.into_inner());
-        live.iter()
-            .filter(|((_, _), entry)| entry.replaces_id != 0 || entry.restored)
-            .filter(|((_, id), _)| id.len() <= MAX_REMEMBERED_ID_LEN)
-            .map(|((device_id, id), entry)| shown_store::ShownFileEntry {
-                device_id: device_id.clone(),
-                id: id.clone(),
-                signature: entry.signature,
-                expires_unix: now_unix + DEDUPE_SHADOW_TTL.as_secs(),
-                popup_id: self.saved_popup_id(device_id, id, entry.replaces_id),
-            })
-            .collect()
+/// The popup ids waiting for the watch, by (device, notification id).
+type Pending = HashMap<(String, String), u32>;
+
+/// The live map's entries worth remembering.
+///
+/// A restored entry is kept, so it survives a second restart.
+fn live_entries(
+    live: &HashMap<(String, String), super::DedupeEntry>,
+    pending: &Pending,
+    now_unix: u64,
+) -> Vec<shown_store::ShownFileEntry> {
+    live.iter()
+        .filter(|((_, _), entry)| entry.replaces_id != 0 || entry.restored)
+        .filter(|((_, id), _)| id.len() <= MAX_REMEMBERED_ID_LEN)
+        .map(|((device_id, id), entry)| shown_store::ShownFileEntry {
+            device_id: device_id.clone(),
+            id: id.clone(),
+            signature: entry.signature,
+            expires_unix: now_unix + DEDUPE_SHADOW_TTL.as_secs(),
+            popup_id: saved_popup_id(pending, device_id, id, entry.replaces_id),
+        })
+        .collect()
+}
+
+/// The shadow's entries worth remembering, that have not expired.
+fn shadow_entries(
+    shadow: &HashMap<(String, String), ShadowEntry>,
+    pending: &Pending,
+    now_unix: u64,
+) -> Vec<shown_store::ShownFileEntry> {
+    let now = Instant::now();
+    shadow
+        .iter()
+        .filter(|((_, _), entry)| entry.replaces_id != 0 || entry.restored)
+        .filter(|((_, id), _)| id.len() <= MAX_REMEMBERED_ID_LEN)
+        .filter(|(_, entry)| entry.expires > now)
+        .map(|((device_id, id), entry)| shown_store::ShownFileEntry {
+            device_id: device_id.clone(),
+            id: id.clone(),
+            signature: entry.signature,
+            expires_unix: now_unix + entry.expires.duration_since(now).as_secs(),
+            popup_id: saved_popup_id(pending, device_id, id, entry.replaces_id),
+        })
+        .collect()
+}
+
+/// The popup id to save for an entry: the one in use, else one waiting
+/// for the watch to confirm its server.
+fn saved_popup_id(pending: &Pending, device_id: &str, id: &str, replaces_id: u32) -> u32 {
+    if replaces_id != 0 {
+        return replaces_id;
     }
+    pending
+        .get(&(device_id.to_string(), id.to_string()))
+        .copied()
+        .unwrap_or(0)
+}
 
-    /// The shadow's entries worth remembering, that have not expired.
-    fn shadow_entries(&self, now_unix: u64) -> Vec<shown_store::ShownFileEntry> {
-        let now = Instant::now();
-        let shadow = self.shadow.read().unwrap_or_else(|e| e.into_inner());
-        shadow
-            .iter()
-            .filter(|((_, _), entry)| entry.replaces_id != 0 || entry.restored)
-            .filter(|((_, id), _)| id.len() <= MAX_REMEMBERED_ID_LEN)
-            .filter(|(_, entry)| entry.expires > now)
-            .map(|((device_id, id), entry)| shown_store::ShownFileEntry {
-                device_id: device_id.clone(),
-                id: id.clone(),
-                signature: entry.signature,
-                expires_unix: now_unix + entry.expires.duration_since(now).as_secs(),
-                popup_id: self.saved_popup_id(device_id, id, entry.replaces_id),
-            })
-            .collect()
-    }
-
-    /// The popup id to save for an entry: the one in use, else one
-    /// waiting for the watch to confirm its server.
-    fn saved_popup_id(&self, device_id: &str, id: &str, replaces_id: u32) -> u32 {
-        if replaces_id != 0 {
-            return replaces_id;
-        }
-        self.pending_popup(&(device_id.to_string(), id.to_string()))
-    }
-
+impl ShownMemory {
     /// Put the entries of a saved file into the shadow.
     ///
     /// This daemon wrote the file, into an owner-only folder, but the

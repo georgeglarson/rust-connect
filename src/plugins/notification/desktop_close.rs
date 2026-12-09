@@ -366,13 +366,8 @@ async fn watch_once(
     let bus_guid = connection.server_guid().to_string();
     // Ids held now (restored from the saved file, or kept from a watch
     // that ended) are kept only if they came from the server that owns
-    // the name now.
-    plugin.verify_popup_server(
-        owner
-            .as_deref()
-            .map(|owner| server_key(&bus_guid, owner))
-            .as_deref(),
-    );
+    // the name now, and no owner change came while we asked.
+    plugin.verify_popup_server(server_to_confirm(&bus_guid, owner.as_deref(), &early).as_deref());
     info!(
         event = "desktop_close_watch_started",
         "Watching for desktop notification dismissals"
@@ -388,6 +383,35 @@ async fn watch_once(
         }
     }
     Some(started.elapsed())
+}
+
+/// The server the watch confirms at start: the queried owner, unless an
+/// owner change was buffered while it asked (then the buffered closes may
+/// come from another server, so nothing is confirmed).
+fn server_to_confirm(
+    bus_guid: &str,
+    owner: Option<&str>,
+    early: &[zbus::Message],
+) -> Option<String> {
+    if early.iter().any(changes_the_server) {
+        return None;
+    }
+    owner.map(|owner| server_key(bus_guid, owner))
+}
+
+/// Whether a message is the bus announcing a new owner of the
+/// notification name.
+fn changes_the_server(message: &zbus::Message) -> bool {
+    let header = message.header();
+    let from_bus = header.sender().map(|name| name.as_str()) == Some(BUS_NAME);
+    let is_change = header.interface().map(|name| name.as_str()) == Some(BUS_NAME)
+        && header.member().map(|name| name.as_str()) == Some("NameOwnerChanged");
+    from_bus
+        && is_change
+        && message
+            .body()
+            .deserialize::<(String, String, String)>()
+            .is_ok_and(|(name, _, _)| name == SERVER_NAME)
 }
 
 /// What names one notification server: the bus it runs on (its GUID, new
@@ -895,5 +919,86 @@ mod tests {
             server_key("fedcba9876543210fedcba9876543210", ":1.20"),
             server_key(GUID, ":1.20")
         );
+    }
+
+    /// A popup posted before the watch confirmed the server (after a
+    /// restart) has an id from a server nobody checked: once the watch
+    /// confirms the saved server, that id still names nothing.
+    #[tokio::test]
+    async fn test_a_popup_posted_before_the_server_is_confirmed_has_no_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shown.json");
+        let before = plugin_at(&path);
+        before.verify_popup_server(Some(SERVER));
+        shown(&before, DEV, 7).await;
+        drop(before);
+
+        let after = plugin_at(&path);
+        let changed = content_signature("Signal", "Alice", "bye");
+        assert_eq!(
+            after.dedupe_track(DEV, NOTIF_ID, changed),
+            DesktopAction::Post
+        );
+        after.dedupe_record_shown(DEV, NOTIF_ID, 9, changed);
+        after.verify_popup_server(Some(SERVER));
+        assert_eq!(after.desktop_closed_target(9, 2), None);
+    }
+
+    /// The same while a watch is down: a popup posted then has no target
+    /// when the next watch confirms the same server.
+    #[tokio::test]
+    async fn test_a_popup_posted_while_no_watch_runs_has_no_target() {
+        let plugin = make_plugin();
+        plugin.verify_popup_server(Some(SERVER));
+        plugin.suspend_popups();
+        shown(&plugin, DEV, 9).await;
+        plugin.verify_popup_server(Some(SERVER));
+        assert_eq!(plugin.desktop_closed_target(9, 2), None);
+        // Once confirmed, a popup posted from then on is a target again.
+        shown(&plugin, DEV, 11).await;
+        assert_eq!(plugin.desktop_closed_target(11, 2), key());
+    }
+
+    /// An owner change buffered while the watch asked for the owner means
+    /// the buffered closes may come from another server: the watch
+    /// forgets instead of confirming.
+    #[test]
+    fn test_an_owner_change_during_setup_confirms_no_server() {
+        let quiet = [notification_closed(":1.20", 7, 2)];
+        assert_eq!(
+            server_to_confirm(GUID, Some(":1.20"), &quiet),
+            Some(SERVER.to_string())
+        );
+        let changed = [
+            name_owner_changed(BUS_NAME, "", ":1.5"),
+            notification_closed(":1.5", 7, 2),
+            name_owner_changed(BUS_NAME, ":1.5", ":1.20"),
+        ];
+        assert_eq!(server_to_confirm(GUID, Some(":1.20"), &changed), None);
+        let other_name =
+            [
+                zbus::Message::signal("/org/freedesktop/DBus", BUS_NAME, "NameOwnerChanged")
+                    .and_then(|builder| builder.sender(BUS_NAME))
+                    .and_then(|builder| builder.build(&("org.example.Other", "", ":1.7")))
+                    .expect("a NameOwnerChanged message"),
+            ];
+        assert_eq!(
+            server_to_confirm(GUID, Some(":1.20"), &other_name),
+            Some(SERVER.to_string()),
+            "another name's owner changing is not ours"
+        );
+        assert_eq!(server_to_confirm(GUID, None, &quiet), None);
+    }
+
+    /// The server label is replaced together with the ids: a save never
+    /// pairs the new server's name with ids recorded under the old one.
+    #[tokio::test]
+    async fn test_a_replaced_server_labels_only_its_own_ids() {
+        let plugin = make_plugin();
+        plugin.verify_popup_server(Some("0123456789abcdef0123456789abcdef :1.5"));
+        shown(&plugin, DEV, 7).await;
+        plugin.popup_server_replaced(Some(SERVER));
+        assert_eq!(plugin.shown.server().as_deref(), Some(SERVER));
+        assert_eq!(plugin.desktop_closed_target(7, 2), None);
     }
 }
