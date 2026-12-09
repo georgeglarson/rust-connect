@@ -257,7 +257,8 @@ pub fn init_logging_from_env(default_level: &str, max_log_files: usize) {
 /// Test-only: run `f` with a subscriber that writes the log output into a
 /// buffer, and return what it wrote. The subscriber is scoped to the
 /// call, so the tests that assert on log events stay independent of each
-/// other. The guard lives across the await, so `f` must not be `Send`.
+/// other. The guard lives across the await, so the returned future is
+/// not `Send`: await it in place, never hand it to `tokio::spawn`.
 #[cfg(test)]
 pub(crate) async fn capture_logs<F, Fut>(f: F) -> String
 where

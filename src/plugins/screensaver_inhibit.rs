@@ -240,7 +240,7 @@ impl ScreensaverInhibitPlugin {
                     cookie = cookie,
                     error = %e,
                     event = "screensaver_uninhibit_failed",
-                    "Lifting the screensaver inhibition failed"
+                    "Lifting the screensaver inhibition or restarting the idle timer failed"
                 );
             }
             Err(_) => {

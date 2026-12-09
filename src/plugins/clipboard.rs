@@ -703,9 +703,10 @@ impl ClipboardCore {
             }
             // A phone may send a timestamp from the future (a skewed
             // clock, or a hostile `i64::MAX`). Storing it verbatim makes
-            // every later write a no-op — `update_content` only accepts a
-            // timestamp newer than the stored one — so the daemon's
-            // clipboard freezes for good. Clamp to now; the content is
+            // every later timestamp-gated write a no-op (`update_content`
+            // and the next `clipboard.connect` only accept a timestamp
+            // newer than the stored one) until a local copy or a plain
+            // clipboard packet replaces it. Clamp to now; the content is
             // still accepted.
             let now = chrono::Utc::now().timestamp_millis();
             let stored_ts = timestamp.min(now);
