@@ -757,3 +757,69 @@ async fn test_list_tools_has_no_duplicates_and_is_sorted() {
     sorted.sort_unstable();
     assert_eq!(names, sorted, "tools must be sorted by name: {names:?}");
 }
+
+/// rest-1: the notification history's page arithmetic must not overflow.
+/// `page` and `limit` come straight from the query string, so a caller
+/// can ask for the largest number a `usize` holds. The handler must
+/// answer with an empty page instead of panicking.
+#[tokio::test]
+async fn test_notifications_page_arithmetic_cannot_overflow() {
+    let (state, _temp, api_key) = create_test_app().await;
+    let app = build_router(state);
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/notifications?page=18446744073709551615&limit=18446744073709551615")
+                .header("X-API-Key", &api_key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["data"]["notifications"],
+        serde_json::json!([]),
+        "an out-of-range page must be empty"
+    );
+}
+
+/// rest-2: the same for the SMS thread list — `page` and `limit` come
+/// from the query string, and the multiplication of the two overflowed.
+#[tokio::test]
+async fn test_sms_threads_page_arithmetic_cannot_overflow() {
+    let (state, _temp, api_key) = create_test_app().await;
+    let app = build_router(state);
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri(
+                    "/api/v1/devices/test-phoneaaaaaaaaaaaaaaaaaaaaaa/sms/threads?page=18446744073709551615&limit=18446744073709551615",
+                )
+                .header("X-API-Key", &api_key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["data"]["threads"],
+        serde_json::json!([]),
+        "an out-of-range page must be empty"
+    );
+}
