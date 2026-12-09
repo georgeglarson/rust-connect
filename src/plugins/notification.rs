@@ -888,16 +888,13 @@ impl Plugin for NotificationPlugin {
 
             let display_title = if title.is_empty() { app_name } else { title };
 
-            // The handle from `show()` is dropped on purpose. Wiring its
-            // close-event to an outgoing `cancel` (so dismissing the popup
-            // dismisses the phone's notification) is deliberately not done:
-            // notify-rust 4.12's `NotificationHandle::on_close` consumes the
-            // handle and blocks (xdg/mod.rs:172, xdg/zbus_rs.rs:101-110, no
-            // async variant), so it would cost a parked thread per popup;
-            // and it fires on timeout expiry too, which with the 5s timeout
-            // below would cancel the phone's notification five seconds after
-            // it arrived. Dismiss-from-desktop is served instead by
-            // POST /api/v1/devices/{id}/notification/{notification_id}/dismiss.
+            // The handle from `show()` keeps only its id. Its close-event is
+            // not used: notify-rust's `NotificationHandle::on_close` consumes
+            // the handle and blocks (no async variant), a parked thread per
+            // popup, and it fires on timeout expiry too. A popup the user
+            // dismisses reaches the phone through the one watch in
+            // `desktop_close` instead (NotificationClosed, reason 2), and
+            // through POST /api/v1/devices/{id}/notification/{notification_id}/dismiss.
             //
             // Dedupe (see the field docs): an id we've already posted with
             // unchanged content is suppressed; changed content replaces the

@@ -261,11 +261,21 @@ async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
         plugin.forget_popups();
         let wait = retry_wait(pending, ran_for);
         pending = grown(wait);
-        warn!(
-            wait_ms = wait.as_millis() as u64,
-            event = "desktop_close_watch_retry",
-            "The desktop dismissal watch stopped; trying again"
-        );
+        // A watch that ran and ended is news; a host with no session bus
+        // retrying every 30 s is not.
+        if ran_for.is_some() {
+            warn!(
+                wait_ms = wait.as_millis() as u64,
+                event = "desktop_close_watch_retry",
+                "The desktop dismissal watch stopped; trying again"
+            );
+        } else {
+            debug!(
+                wait_ms = wait.as_millis() as u64,
+                event = "desktop_close_watch_retry",
+                "The desktop dismissal watch could not start; trying again"
+            );
+        }
         tokio::time::sleep(wait).await;
     }
 }

@@ -117,7 +117,7 @@ pub(super) struct ShownMemory {
     /// Serialises the writes: one writer at a time, and the rename
     /// happens while the lock is held.
     save_lock: Mutex<()>,
-    /// Counts `forget_popups` calls. A popup id the server handed out
+    /// Counts `forget_popups` calls. A popup id the server returned
     /// before the latest forget belongs to a server that may be gone.
     epoch: std::sync::atomic::AtomicU64,
 }
@@ -448,8 +448,8 @@ impl ShownMemory {
     /// dismissal can reach the popup any more. A new notification server
     /// is treated like a login without a reboot in the 12-08 design.
     pub(super) fn forget_popups(&self) {
-        // Lock order: live before shadow, both held, so a save never sees
-        // one map changed and the other not.
+        // Lock order: live before shadow, both held, so no other writer
+        // sees one map changed and the other not.
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
         let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
