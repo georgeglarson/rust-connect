@@ -297,62 +297,6 @@ pub fn init_logging_from_env(default_level: &str, max_log_files: usize) {
     init_logging(format, default_level, max_log_files);
 }
 
-/// Test-only: run `f` with a subscriber that writes the log output into a
-/// buffer, and return what it wrote. The subscriber is scoped to the
-/// call, so the tests that assert on log events stay independent of each
-/// other. The guard lives across the await, so the returned future is
-/// not `Send`: await it in place, never hand it to `tokio::spawn`.
-#[cfg(test)]
-pub(crate) async fn capture_logs<F, Fut>(f: F) -> String
-where
-    F: FnOnce() -> Fut,
-    Fut: std::future::Future<Output = ()>,
-{
-    use std::sync::{Arc, Mutex};
-
-    /// A writer that appends to a shared buffer.
-    #[derive(Clone)]
-    struct BufferWriter(Arc<Mutex<Vec<u8>>>);
-
-    impl std::io::Write for BufferWriter {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for BufferWriter {
-        type Writer = BufferWriter;
-        fn make_writer(&'a self) -> Self::Writer {
-            self.clone()
-        }
-    }
-
-    let buffer = Arc::new(Mutex::new(Vec::<u8>::new()));
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(BufferWriter(Arc::clone(&buffer)))
-        .with_max_level(tracing::Level::TRACE)
-        .without_time()
-        .with_ansi(false)
-        .finish();
-
-    // `set_default` (not `with_default`) because the guard has to live
-    // across the await: `with_default` scopes the subscriber to a
-    // synchronous closure.
-    let guard = tracing::subscriber::set_default(subscriber);
-    f().await;
-    drop(guard);
-
-    let captured = buffer.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    String::from_utf8(captured).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]

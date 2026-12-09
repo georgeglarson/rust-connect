@@ -167,7 +167,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use crate::utils::logging::capture_logs;
+    use crate::utils::log_capture::capture_logs_async;
 
     /// A WARN raised before the subscriber exists must survive.
     #[test]
@@ -216,7 +216,9 @@ mod tests {
             tracing::warn!(event = "config_not_found", "hello");
         });
 
-        let out = capture_logs(|| async { deferred.replay() }).await;
+        let out = capture_logs_async(|| async { deferred.replay() })
+            .await
+            .join("\n");
 
         assert!(out.contains("hello"), "replayed line: {out}");
         assert!(out.contains("startup_log_replayed"), "replayed line: {out}");
