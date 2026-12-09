@@ -417,6 +417,15 @@ async fn mousepad_refuses_a_move_too_large_for_the_device() {
     )
     .await;
     assert!(!refused, "{lines:?}");
+    // A click comes before any key: an unmapped specialKey beside it
+    // is unused.
+    let (refused, lines) = drive(
+        &plugin,
+        "kdeconnect.mousepad.request",
+        json!({"singleclick": true, "specialKey": 99}),
+    )
+    .await;
+    assert!(!refused, "{lines:?}");
     // A scroll uses only the sign: its magnitude is no reason to refuse.
     let (refused, lines) = drive(
         &plugin,

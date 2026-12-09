@@ -546,17 +546,18 @@ fn wheel_actions(dx: f64, dy: f64) -> Vec<InputAction> {
     actions
 }
 
-/// Decides what to inject for one packet, from the packet alone.
-///
-/// The branch structure mirrors kdeconnect-kde exactly
-/// (x11remoteinput.cpp:113-198, mirrored waylandremoteinput.cpp:458-525):
-/// a click / scroll / key packet is handled by a strict-priority chain and
-/// NEVER also moves the pointer; only a packet with none of those set is
-/// treated as pointer movement.
 /// Upstream's guard, verbatim in shape: any click / scroll / key packet
 /// takes the priority chain and never also moves the pointer
 /// (x11remoteinput.cpp:113, waylandremoteinput.cpp:458).
 fn takes_priority_chain(req: &MousepadRequest) -> bool {
+    clicks_or_scrolls(req)
+        || req.key.as_deref().is_some_and(|k| !k.is_empty())
+        || req.special_key.unwrap_or(0) != 0
+}
+
+/// The head of the priority chain: a click, hold, release or scroll is
+/// handled before any key, so the packet's keys go unused.
+fn clicks_or_scrolls(req: &MousepadRequest) -> bool {
     req.singleclick
         || req.doubleclick
         || req.middleclick
@@ -564,10 +565,15 @@ fn takes_priority_chain(req: &MousepadRequest) -> bool {
         || req.singlehold
         || req.singlerelease
         || req.scroll
-        || req.key.as_deref().is_some_and(|k| !k.is_empty())
-        || req.special_key.unwrap_or(0) != 0
 }
 
+/// Decides what to inject for one packet, from the packet alone.
+///
+/// The branch structure mirrors kdeconnect-kde exactly
+/// (x11remoteinput.cpp:113-198, mirrored waylandremoteinput.cpp:458-525):
+/// a click / scroll / key packet is handled by a strict-priority chain and
+/// NEVER also moves the pointer; only a packet with none of those set is
+/// treated as pointer movement.
 fn plan_actions(req: &MousepadRequest) -> Vec<InputAction> {
     let has_key = req.key.as_deref().is_some_and(|k| !k.is_empty());
     let special = req.special_key.unwrap_or(0);
@@ -954,8 +960,10 @@ impl Plugin for MousepadPlugin {
         }
         // 0 is "no special key" (upstream's guard is 0 < code < 33); any
         // other code with no key behind it is unusable, not a fall-through
-        // to `key`.
-        if let Some(code) = req.special_key.filter(|code| *code != 0) {
+        // to `key`. A click or scroll comes first in the chain and leaves
+        // the keys unused, so it is not refused for them.
+        let keys_used = !clicks_or_scrolls(&req);
+        if let Some(code) = req.special_key.filter(|code| *code != 0 && keys_used) {
             if special_key_code(code).is_none() {
                 return Err(super::peer_value::refuse(
                     device_id,
