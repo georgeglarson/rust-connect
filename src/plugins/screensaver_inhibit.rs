@@ -43,8 +43,10 @@ pub(crate) trait ScreensaverBackend: Send + Sync {
     /// None when the service is absent or the call fails (degraded).
     async fn inhibit(&self, app_name: &str, reason: &str) -> Option<u32>;
     /// Lift the inhibition, then SimulateUserActivity (upstream's
-    /// unlocked-desktop guard — see module docs).
-    async fn uninhibit_and_stimulate(&self, cookie: u32);
+    /// unlocked-desktop guard — see module docs). Returns why the lift
+    /// failed, if it did — the caller must not report a lifted inhibition
+    /// it never got.
+    async fn uninhibit_and_stimulate(&self, cookie: u32) -> std::result::Result<(), String>;
 }
 
 const APP_NAME: &str = "rust-connect";
@@ -224,12 +226,21 @@ impl ScreensaverInhibitPlugin {
         timeout: std::time::Duration,
     ) {
         match tokio::time::timeout(timeout, backend.uninhibit_and_stimulate(cookie)).await {
-            Ok(()) => {
+            Ok(Ok(())) => {
                 info!(
                     device_id = %device_id,
                     cookie = cookie,
                     event = "screensaver_uninhibited",
                     "Phone disconnected, lifting screensaver inhibition"
+                );
+            }
+            Ok(Err(e)) => {
+                warn!(
+                    device_id = %device_id,
+                    cookie = cookie,
+                    error = %e,
+                    event = "screensaver_uninhibit_failed",
+                    "Lifting the screensaver inhibition failed"
                 );
             }
             Err(_) => {
@@ -440,16 +451,26 @@ impl ScreensaverBackend for ZbusScreensaverBackend {
         }
     }
 
-    async fn uninhibit_and_stimulate(&self, cookie: u32) {
-        let Ok(proxy) = ScreenSaverProxy::new(&self.conn).await else {
-            return;
-        };
+    async fn uninhibit_and_stimulate(&self, cookie: u32) -> std::result::Result<(), String> {
+        let proxy = ScreenSaverProxy::new(&self.conn)
+            .await
+            .map_err(|e| format!("proxy: {e}"))?;
+        let mut first_error = None;
         if let Err(e) = proxy.un_inhibit(cookie).await {
             debug!(error = %e, event = "screensaver_uninhibit_call_failed", "UnInhibit call failed");
+            first_error = Some(format!("uninhibit: {e}"));
         }
         // screensaverinhibitplugin.cpp:36-41 — restart the idle timer so
         // the desktop doesn't sit unlocked.
-        let _ = proxy.simulate_user_activity().await;
+        if let Err(e) = proxy.simulate_user_activity().await {
+            if first_error.is_none() {
+                first_error = Some(format!("simulate_user_activity: {e}"));
+            }
+        }
+        match first_error {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
     }
 }
 
@@ -458,6 +479,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::logging::capture_logs;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use tokio::sync::Notify;
 
@@ -487,8 +509,9 @@ mod tests {
             Some(self.next_cookie.fetch_add(1, Ordering::SeqCst) as u32)
         }
 
-        async fn uninhibit_and_stimulate(&self, cookie: u32) {
+        async fn uninhibit_and_stimulate(&self, cookie: u32) -> std::result::Result<(), String> {
             self.uninhibits.write().unwrap().push(cookie);
+            Ok(())
         }
     }
 
@@ -539,8 +562,9 @@ mod tests {
             Some(cookie)
         }
 
-        async fn uninhibit_and_stimulate(&self, cookie: u32) {
+        async fn uninhibit_and_stimulate(&self, cookie: u32) -> std::result::Result<(), String> {
             self.uninhibits.write().unwrap().push(cookie);
+            Ok(())
         }
     }
 
@@ -604,7 +628,7 @@ mod tests {
             Some(cookie)
         }
 
-        async fn uninhibit_and_stimulate(&self, cookie: u32) {
+        async fn uninhibit_and_stimulate(&self, cookie: u32) -> std::result::Result<(), String> {
             self.uninhibit_started.write().unwrap().push(cookie);
             struct CancelGuard<'a>(&'a AtomicBool);
             impl Drop for CancelGuard<'_> {
@@ -614,6 +638,7 @@ mod tests {
             }
             let _guard = CancelGuard(&self.uninhibit_cancelled);
             std::future::pending::<()>().await;
+            Ok(())
         }
     }
 
@@ -647,11 +672,42 @@ mod tests {
             Some(self.next_cookie.fetch_add(1, Ordering::SeqCst) as u32)
         }
 
-        async fn uninhibit_and_stimulate(&self, _cookie: u32) {
+        async fn uninhibit_and_stimulate(&self, _cookie: u32) -> std::result::Result<(), String> {
             // Park forever; the production code must bound this with a
             // timeout so teardown latency is not held hostage by a
             // wedged session bus.
             std::future::pending::<()>().await;
+            Ok(())
+        }
+    }
+
+    /// A backend whose lift always fails. Records the call so the test
+    /// can tell "the lift failed" from "the lift never happened".
+    struct FailingUninhibitBackend {
+        uninhibits: StdRwLock<Vec<u32>>,
+    }
+
+    impl FailingUninhibitBackend {
+        fn new() -> Self {
+            Self {
+                uninhibits: StdRwLock::new(Vec::new()),
+            }
+        }
+
+        fn calls(&self) -> Vec<u32> {
+            self.uninhibits.read().unwrap().clone()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ScreensaverBackend for FailingUninhibitBackend {
+        async fn inhibit(&self, _app_name: &str, _reason: &str) -> Option<u32> {
+            Some(1)
+        }
+
+        async fn uninhibit_and_stimulate(&self, cookie: u32) -> std::result::Result<(), String> {
+            self.uninhibits.write().unwrap().push(cookie);
+            Err("uninhibit: the screensaver service refused".to_string())
         }
     }
 
@@ -922,6 +978,36 @@ mod tests {
             "disconnect must return promptly even if uninhibit parks (took {elapsed:?})"
         );
         assert!(plugin.cookie_for("device1").is_none());
+    }
+
+    /// A lift that FAILED must not be logged as a lifted inhibition: the
+    /// inhibition is still in force on the screensaver, and the log is
+    /// the only place that says so.
+    #[tokio::test]
+    async fn test_failed_uninhibit_is_not_logged_as_a_lifted_inhibition() {
+        let concrete = Arc::new(FailingUninhibitBackend::new());
+        let backend: Arc<dyn ScreensaverBackend> = concrete.clone();
+
+        let logs = capture_logs(|| async {
+            ScreensaverInhibitPlugin::bounded_uninhibit(
+                &backend,
+                "device1",
+                42,
+                std::time::Duration::from_secs(1),
+            )
+            .await;
+        })
+        .await;
+
+        assert_eq!(concrete.calls(), vec![42], "the backend was called");
+        assert!(
+            logs.contains("screensaver_uninhibit_failed"),
+            "the failure is logged: {logs}"
+        );
+        assert!(
+            !logs.contains("screensaver_uninhibited"),
+            "a failed lift must not be logged as a lifted inhibition: {logs}"
+        );
     }
 
     /// FINDINGS #1 (review round): the stale-task self-clean must be
