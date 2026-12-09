@@ -460,12 +460,11 @@ impl NotificationPlugin {
             };
         let cert_manager = self.cert_manager.clone()?;
         let connection_manager = self.connection_manager.as_ref()?;
-        let link_peer_ip = connection_manager
-            .get_peer_addr(&device_id.to_string())
-            .await
-            .map(|address| address.ip());
         if transfer_info.ip.is_none() {
-            transfer_info.ip = link_peer_ip.map(|ip| ip.to_string());
+            transfer_info.ip = connection_manager
+                .get_peer_addr(&device_id.to_string())
+                .await
+                .map(|address| address.ip().to_string());
         }
         transfer_info.ip.as_ref()?;
 
@@ -474,6 +473,12 @@ impl NotificationPlugin {
                 return None;
             }
         }
+        // The link address is read here, just before the dial, so a phone
+        // that reconnected from a new address is held to that one.
+        let link_peer_ip = connection_manager
+            .get_peer_addr(&device_id.to_string())
+            .await
+            .map(|address| address.ip());
         let transfer = crate::protocol::payload_transfer::PayloadTransfer::new(
             cert_manager,
             device_id.to_string(),

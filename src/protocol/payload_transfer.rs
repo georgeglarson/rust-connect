@@ -215,6 +215,20 @@ impl PayloadTransfer {
         self
     }
 
+    /// Log a refused transfer address, naming the device, and build the
+    /// error to return.
+    fn refuse_address(&self, transfer_ip: &str, reason: String) -> Error {
+        warn!(
+            device_id = %self.device_id,
+            transfer_ip = %transfer_ip,
+            link_ip = ?self.link_peer_ip,
+            reason = %reason,
+            event = "payload_transfer_address_refused",
+            "Refusing a payload transfer address"
+        );
+        Error::ConnectionError(reason)
+    }
+
     async fn connect_receiver(
         &self,
         transfer_info: &PayloadTransferInfo,
@@ -228,32 +242,33 @@ impl PayloadTransfer {
         // IPv6 literal ("::1") is valid `ip` text (the link peer-address
         // fallback produces exactly that) but "ip:port" string interpolation
         // is not — "[addr]:port" bracketing is what SocketAddr::new adds.
-        let ip: std::net::IpAddr = ip
-            .parse()
-            .map_err(|e| Error::ConnectionError(format!("Invalid transfer address: {}", e)))?;
+        let ip: std::net::IpAddr = match ip.parse::<std::net::IpAddr>() {
+            // An IPv4-mapped IPv6 address is checked, and dialled, as the
+            // IPv4 address it names.
+            Ok(ip) => ip.to_canonical(),
+            Err(e) => {
+                return Err(self.refuse_address(ip, format!("Invalid transfer address: {e}")));
+            }
+        };
         // The peer names the address, so it is the peer's choice — not
         // ours. Apply the same LAN-only rule the inbound link applies
         // (Android tcpPacketReceived) before dialling it.
         if !crate::protocol::is_private_address(&ip) {
-            return Err(Error::ConnectionError(format!(
-                "Refusing payload transfer to a non-local IP: {ip}"
-            )));
+            return Err(self.refuse_address(
+                &ip.to_string(),
+                format!("Refusing payload transfer to a non-local IP: {ip}"),
+            ));
         }
         // And only the phone itself: the address must be the one its
-        // established link comes from. `to_canonical` folds an
-        // IPv4-mapped IPv6 link address into its IPv4 form.
-        if self.link_peer_ip.map(|link| link.to_canonical()) != Some(ip.to_canonical()) {
-            warn!(
-                device_id = %self.device_id,
-                transfer_ip = %ip,
-                link_ip = ?self.link_peer_ip,
-                event = "payload_transfer_address_refused",
-                "Refusing a payload transfer to an address that is not the device's own link"
-            );
-            return Err(Error::ConnectionError(format!(
-                "Refusing payload transfer to {ip}: not the address of {}'s link",
-                self.device_id
-            )));
+        // established link comes from.
+        if self.link_peer_ip.map(|link| link.to_canonical()) != Some(ip) {
+            return Err(self.refuse_address(
+                &ip.to_string(),
+                format!(
+                    "Refusing payload transfer to {ip}: not the address of {}'s link",
+                    self.device_id
+                ),
+            ));
         }
         let addr = SocketAddr::new(ip, transfer_info.port);
 
@@ -1263,6 +1278,39 @@ mod tls_tests {
         // names the same host as a.b.c.d.
         let (_result, dialled, lines) = dial_with_link("127.0.0.1", Some("::ffff:127.0.0.1")).await;
         assert!(dialled, "the link peer's own address is dialled: {lines:?}");
+    }
+
+    #[tokio::test]
+    async fn test_receive_dials_an_ipv4_mapped_transfer_address_of_the_link_peer() {
+        // The port-only fallback writes a dual-stack link's address as
+        // ::ffff:a.b.c.d; the LAN check must see the IPv4 address in it.
+        let (_result, dialled, lines) = dial_with_link("::ffff:127.0.0.1", Some("127.0.0.1")).await;
+        assert!(dialled, "the mapped link address is dialled: {lines:?}");
+    }
+
+    #[tokio::test]
+    async fn test_non_lan_transfer_address_refusal_names_the_device() {
+        let (_cm_a, cm_b, _t_a, t_b) = paired_pair();
+        let info = PayloadTransferInfo {
+            ip: Some("8.8.8.8".to_string()),
+            port: 1739,
+            available_streams: 0,
+            total_streams: 0,
+        };
+        let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
+            .with_link_peer_ip(Some("127.0.0.1".parse().expect("ip")));
+        let dest = t_b.path().join("dest.bin");
+        let mut result = None;
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            result = Some(receiver.receive_file(&info, 16, &dest).await);
+        })
+        .await;
+        assert!(result.expect("ran").is_err());
+        assert!(
+            crate::utils::log_capture::has_event(&lines, "payload_transfer_address_refused")
+                && lines.join("\n").contains(SENDER_ID),
+            "a non-LAN refusal is logged with the device: {lines:?}"
+        );
     }
 
     #[tokio::test]

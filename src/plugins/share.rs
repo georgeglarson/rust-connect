@@ -445,7 +445,7 @@ impl SharePlugin {
         payload_size: crate::protocol::types::PayloadSize,
         max_file_size_bytes: u64,
         cert_manager: Arc<crate::protocol::crypto::CertificateManager>,
-        link_peer_ip: Option<std::net::IpAddr>,
+        connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
     ) {
         use crate::protocol::types::PayloadSize;
 
@@ -482,6 +482,12 @@ impl SharePlugin {
             return;
         }
 
+        // The link address is read here, just before the dial, so a phone
+        // that reconnected from a new address is held to that one.
+        let link_peer_ip = match &connection_manager {
+            Some(cm) => cm.get_peer_addr(&device_id).await.map(|addr| addr.ip()),
+            None => None,
+        };
         let transfer =
             PayloadTransfer::new(cert_manager, device_id.clone()).with_link_peer_ip(link_peer_ip);
         let result = match payload_size {
@@ -787,10 +793,7 @@ impl Plugin for SharePlugin {
                     let device_id = device_id.to_string();
                     let filename = filename.to_string();
                     let max_file_size_bytes = self.max_file_size_bytes;
-                    let link_peer_ip = match &self.connection_manager {
-                        Some(cm) => cm.get_peer_addr(&device_id).await.map(|addr| addr.ip()),
-                        None => None,
-                    };
+                    let connection_manager = self.connection_manager.clone();
 
                     tokio::spawn(async move {
                         // Held until the transfer finishes, then released.
@@ -804,7 +807,7 @@ impl Plugin for SharePlugin {
                             payload_size,
                             max_file_size_bytes,
                             cert_manager,
-                            link_peer_ip,
+                            connection_manager,
                         )
                         .await;
                     });
