@@ -20,6 +20,10 @@ use tracing_subscriber::registry::LookupSpan;
 #[derive(Debug, Default)]
 pub struct DeferredLogs {
     lines: Vec<(Level, String)>,
+    /// The `event` field of each line, kept apart so the replay can carry
+    /// it as a field of its own (a journald `ORIGINAL_EVENT=` match)
+    /// rather than only inside the rendered text.
+    events: Vec<Option<String>>,
 }
 
 impl DeferredLogs {
@@ -32,21 +36,29 @@ impl DeferredLogs {
             lines: Arc::clone(&lines),
         });
         let result = tracing::subscriber::with_default(subscriber, f);
-        let captured = lines.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        (result, DeferredLogs { lines: captured })
+        let captured: Vec<CapturedLine> = lines.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut deferred = DeferredLogs::default();
+        for (level, line, event) in captured {
+            deferred.lines.push((level, line));
+            deferred.events.push(event);
+        }
+        (result, deferred)
     }
 
     /// Re-raise the captured events through the current subscriber.
     pub fn replay(self) {
-        for (level, line) in self.lines {
+        for ((level, line), original_event) in self.lines.into_iter().zip(self.events) {
+            let original_event = original_event.unwrap_or_default();
             match level {
                 Level::ERROR => tracing::error!(
                     event = "startup_log_replayed",
+                    original_event = %original_event,
                     original = %line,
                     "Replaying a log line raised before logging started"
                 ),
                 _ => tracing::warn!(
                     event = "startup_log_replayed",
+                    original_event = %original_event,
                     original = %line,
                     "Replaying a log line raised before logging started"
                 ),
@@ -78,8 +90,11 @@ impl DeferredLogs {
 
 /// The subscriber layer behind `DeferredLogs::capture`: it keeps the
 /// WARN/ERROR events and nothing else.
+/// One captured event: its level, its rendered line, and its `event` field.
+type CapturedLine = (Level, String, Option<String>);
+
 struct CaptureLayer {
-    lines: Arc<Mutex<Vec<(Level, String)>>>,
+    lines: Arc<Mutex<Vec<CapturedLine>>>,
 }
 
 impl<S> Layer<S> for CaptureLayer
@@ -96,10 +111,11 @@ where
         let mut visitor = LineVisitor::default();
         event.record(&mut visitor);
         let line = format!("{}: {}", event.metadata().target(), visitor.render());
-        self.lines
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push((level, line));
+        self.lines.lock().unwrap_or_else(|e| e.into_inner()).push((
+            level,
+            line,
+            visitor.event.clone(),
+        ));
     }
 }
 
@@ -109,6 +125,7 @@ where
 struct LineVisitor {
     message: String,
     fields: Vec<(String, String)>,
+    event: Option<String>,
 }
 
 impl LineVisitor {
@@ -116,6 +133,9 @@ impl LineVisitor {
         if name == "message" {
             self.message = value.to_string();
         } else {
+            if name == "event" {
+                self.event = Some(value.to_string());
+            }
             self.fields.push((name.to_string(), value.to_string()));
         }
     }
@@ -193,12 +213,18 @@ mod tests {
     #[tokio::test]
     async fn replay_reprints_the_captured_line() {
         let (_, deferred) = DeferredLogs::capture(|| {
-            tracing::warn!(event = "x", "hello");
+            tracing::warn!(event = "config_not_found", "hello");
         });
 
         let out = capture_logs(|| async { deferred.replay() }).await;
 
         assert!(out.contains("hello"), "replayed line: {out}");
         assert!(out.contains("startup_log_replayed"), "replayed line: {out}");
+        // The original event name travels as a field of its own, so a
+        // structured query can still find it.
+        assert!(
+            out.contains("original_event=config_not_found"),
+            "replayed line: {out}"
+        );
     }
 }
