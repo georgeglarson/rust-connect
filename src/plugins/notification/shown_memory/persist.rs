@@ -4,7 +4,9 @@
 //! back, so a restart does not pop what the user already saw.
 //!
 //! The file holds a content hash and an expiry per (device, id), never
-//! the content itself and never a popup id.
+//! the content itself. It also holds the popup ids with the notification
+//! server that handed them out; a restart uses them only once the watch
+//! has seen that same server still owning the notification name.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -68,6 +70,7 @@ impl ShownMemory {
 
         let file = shown_store::ShownFile {
             version: shown_store::SHOWN_FILE_VERSION,
+            server: self.server(),
             entries,
         };
         shown_store::write_shown_file(&path, &file)
@@ -121,6 +124,7 @@ impl ShownMemory {
                 id: id.clone(),
                 signature: entry.signature,
                 expires_unix: now_unix + DEDUPE_SHADOW_TTL.as_secs(),
+                popup_id: self.saved_popup_id(device_id, id, entry.replaces_id),
             })
             .collect()
     }
@@ -139,8 +143,18 @@ impl ShownMemory {
                 id: id.clone(),
                 signature: entry.signature,
                 expires_unix: now_unix + entry.expires.duration_since(now).as_secs(),
+                popup_id: self.saved_popup_id(device_id, id, entry.replaces_id),
             })
             .collect()
+    }
+
+    /// The popup id to save for an entry: the one in use, else one
+    /// waiting for the watch to confirm its server.
+    fn saved_popup_id(&self, device_id: &str, id: &str, replaces_id: u32) -> u32 {
+        if replaces_id != 0 {
+            return replaces_id;
+        }
+        self.pending_popup(&(device_id.to_string(), id.to_string()))
     }
 
     /// Put the entries of a saved file into the shadow.
@@ -153,6 +167,7 @@ impl ShownMemory {
         let now_unix = unix_now();
         let now = Instant::now();
         let mut devices: Vec<String> = Vec::new();
+        let mut restored_ids: Vec<((String, String), u32)> = Vec::new();
         {
             let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
             for entry in file.entries {
@@ -172,13 +187,18 @@ impl ShownMemory {
                 if !devices.contains(&entry.device_id) {
                     devices.push(entry.device_id.clone());
                 }
+                if entry.popup_id != 0 {
+                    restored_ids
+                        .push(((entry.device_id.clone(), entry.id.clone()), entry.popup_id));
+                }
                 shadow.insert(
                     (entry.device_id, entry.id),
                     ShadowEntry {
                         signature: entry.signature,
-                        // The popup id is deliberately not saved: the file
-                        // must never be able to close an arbitrary popup
-                        // on the user's notification server.
+                        // The saved popup id waits in `pending` until the
+                        // watch sees the server that handed it out still
+                        // owning the name: an id from another server could
+                        // close somebody else's popup.
                         replaces_id: 0,
                         restored: true,
                         expires: now + Duration::from_secs(remaining),
@@ -191,6 +211,8 @@ impl ShownMemory {
         for device in &devices {
             cap_device(&mut shadow, device);
         }
+        drop(shadow);
+        self.restore_pending(file.server, restored_ids);
     }
 }
 
@@ -405,6 +427,7 @@ mod tests {
                     id: id.clone(),
                     signature: sig(&id),
                     expires_unix: unix_now() + 3600,
+                    popup_id: 0,
                 }
             })
             .collect();
@@ -412,6 +435,7 @@ mod tests {
             &path,
             &shown_store::ShownFile {
                 version: shown_store::SHOWN_FILE_VERSION,
+                server: None,
                 entries,
             },
         )
@@ -438,11 +462,13 @@ mod tests {
             &path,
             &shown_store::ShownFile {
                 version: shown_store::SHOWN_FILE_VERSION,
+                server: None,
                 entries: vec![shown_store::ShownFileEntry {
                     device_id: DEV.to_string(),
                     id: too_long,
                     signature: sig("a"),
                     expires_unix: unix_now() + 3600,
+                    popup_id: 0,
                 }],
             },
         )

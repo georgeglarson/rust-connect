@@ -19,10 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of its own popups (reason 2); a popup that expired, or one the daemon
   closed because the phone cleared it, sends nothing back. When the phone
   is not connected the dismissal is not delivered and the notification is
-  kept, so the phone's next re-send does not pop it up again. When the
-  notification server is replaced, or the watch on the session bus starts
-  or ends, the daemon forgets the popup ids it received (what was on
-  screen still counts as shown). A server that sends `NotificationClosed`
+  kept, so the phone's next re-send does not pop it up again. The popup
+  ids are saved with the notification server that handed them out, so
+  after a daemon restart a popup the old process posted can still be
+  dismissed, once the watch sees that same server (same bus, same unique
+  name) owning the notification name; under another server, or with no
+  server saved, the ids are forgotten (what was on screen still counts as
+  shown). They are also forgotten when the server is replaced while the
+  daemon runs. A server that sends `NotificationClosed`
   only to the client that posted the popup (dunst) is not covered. The
   watch starts only in the running daemon (never in tests) and retries
   with a growing wait when the session bus is missing or drops.
@@ -70,7 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   up again if the phone re-sends them. The packaged systemd unit creates the
   folder and lets the daemon write to it. A phone notification whose desktop
   post failed is posted again on its next re-send instead of being treated
-  as already shown. After a restart, a cancel from the phone cannot close a
+  as already shown. After a restart, until the notification server is
+  confirmed unchanged (see Added), a cancel from the phone cannot close a
   popup shown before the restart, and a changed notification appears as a
   new popup beside the old one instead of replacing it.
 - Desktop notifications no longer need `DISPLAY` or `WAYLAND_DISPLAY` in the

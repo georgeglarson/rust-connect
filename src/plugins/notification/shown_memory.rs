@@ -81,8 +81,8 @@ pub(super) struct ShadowEntry {
     /// Same content signature as `DedupeEntry::signature`: the content
     /// that was on screen.
     pub(super) signature: u64,
-    /// Server id of our last post (0 = restored from the saved file,
-    /// which holds no popup id).
+    /// Server id of our last post (0 = none in use: restored from the
+    /// saved file, or forgotten; a saved id waits in `pending`).
     pub(super) replaces_id: u32,
     /// Same meaning as `DedupeEntry::restored`.
     pub(super) restored: bool,
@@ -120,6 +120,15 @@ pub(super) struct ShownMemory {
     /// Counts `forget_popups` calls. A popup id the server returned
     /// before the latest forget belongs to a server that may be gone.
     epoch: std::sync::atomic::AtomicU64,
+    /// Popup ids held back until the watch confirms their server still
+    /// owns the notification name: restored from the saved file, or kept
+    /// from a watch that ended. Nothing uses them while they wait here.
+    /// Lock order: after live and shadow.
+    pending: Mutex<HashMap<(String, String), u32>>,
+    /// The notification server the held popup ids came from (see
+    /// `desktop_close::server_key`); `None` when it is not known. Lock
+    /// order: after pending.
+    server: Mutex<Option<String>>,
 }
 
 impl ShownMemory {
@@ -130,6 +139,8 @@ impl ShownMemory {
             path: OnceLock::new(),
             save_lock: Mutex::new(()),
             epoch: std::sync::atomic::AtomicU64::new(0),
+            pending: Mutex::new(HashMap::new()),
+            server: Mutex::new(None),
         }
     }
 
@@ -280,6 +291,10 @@ impl ShownMemory {
         let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
         let live_id = live.remove(&key).map(|entry| entry.replaces_id);
         let shadow_id = shadow.remove(&key).map(|entry| entry.replaces_id);
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&key);
         match (live_id, shadow_id) {
             (Some(live_id), Some(shadow_id)) => {
                 Some(if live_id != 0 { live_id } else { shadow_id })
@@ -438,6 +453,111 @@ impl ShownMemory {
             })
     }
 
+    /// The watch learned which server owns the notification name now
+    /// (`None`: none runs). If it is the server the held ids came from,
+    /// the ids waiting in `pending` are used again; otherwise every id is
+    /// forgotten, as after a server change. Either way the current server
+    /// is the one the ids come from from now on.
+    pub(super) fn verify_server(&self, current: Option<&str>) {
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        let mut server = self.server.lock().unwrap_or_else(|e| e.into_inner());
+        if current.is_some() && server.as_deref() == current {
+            for (key, popup_id) in pending.drain() {
+                // Only an entry still on screen with no id takes its id
+                // back: one posted again since has a newer id, and one
+                // cancelled since is gone.
+                if let Some(entry) = live.get_mut(&key) {
+                    if entry.replaces_id == 0 && entry.restored {
+                        entry.replaces_id = popup_id;
+                        entry.restored = false;
+                    }
+                } else if let Some(entry) = shadow.get_mut(&key) {
+                    if entry.replaces_id == 0 && entry.restored {
+                        entry.replaces_id = popup_id;
+                        entry.restored = false;
+                    }
+                }
+            }
+        } else {
+            self.forget_locked(&mut live, &mut shadow, &mut pending);
+        }
+        *server = current.map(str::to_string);
+    }
+
+    /// The watch ended: until the next one confirms the server, the ids
+    /// wait in `pending`, so nothing uses an id a new server may have
+    /// handed to somebody else's popup. What was on screen still counts
+    /// as shown.
+    pub(super) fn suspend_popups(&self) {
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        // A popup answered across this moves its id nowhere: it is
+        // recorded with no id (see `record_shown_since`).
+        self.epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        for (key, entry) in live.iter_mut().filter(|(_, entry)| entry.replaces_id != 0) {
+            pending.insert(key.clone(), entry.replaces_id);
+            entry.replaces_id = 0;
+            entry.restored = true;
+        }
+        for (key, entry) in shadow
+            .iter_mut()
+            .filter(|(_, entry)| entry.replaces_id != 0)
+        {
+            pending.entry(key.clone()).or_insert(entry.replaces_id);
+            entry.replaces_id = 0;
+            entry.restored = true;
+        }
+    }
+
+    /// The notification server was replaced by `new` (`None`: the name is
+    /// free now): every id is forgotten, and later ones come from `new`.
+    pub(super) fn server_replaced(&self, new: Option<&str>) {
+        self.forget_popups();
+        let _pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        *self.server.lock().unwrap_or_else(|e| e.into_inner()) = new.map(str::to_string);
+    }
+
+    /// A server took the free notification name (D-Bus activation, often
+    /// by our own post): nothing held is forgotten, since no server ran to
+    /// hand out ids in between, and later ids come from `new`.
+    pub(super) fn server_appeared(&self, new: Option<&str>) {
+        let _pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        *self.server.lock().unwrap_or_else(|e| e.into_inner()) = new.map(str::to_string);
+    }
+
+    /// The server the held ids came from, for the saved file.
+    pub(super) fn server(&self) -> Option<String> {
+        let _pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        self.server
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Hold the saved popup ids of `server` until the watch confirms it.
+    pub(super) fn restore_pending(
+        &self,
+        server: Option<String>,
+        ids: Vec<((String, String), u32)>,
+    ) {
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        pending.extend(ids);
+        *self.server.lock().unwrap_or_else(|e| e.into_inner()) = server;
+    }
+
+    /// The popup id waiting in `pending` for `key`, if any.
+    pub(super) fn pending_popup(&self, key: &(String, String)) -> u32 {
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(key)
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// Forget every popup id: the notification server that handed them
     /// out may be gone, and a new one numbers its popups afresh, so an old
     /// id could name somebody else's popup.
@@ -452,7 +572,19 @@ impl ShownMemory {
         // sees one map changed and the other not.
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
         let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        self.forget_locked(&mut live, &mut shadow, &mut pending);
+    }
+
+    /// `forget_popups` with the locks already held.
+    fn forget_locked(
+        &self,
+        live: &mut HashMap<(String, String), DedupeEntry>,
+        shadow: &mut HashMap<(String, String), ShadowEntry>,
+        pending: &mut HashMap<(String, String), u32>,
+    ) {
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        pending.clear();
         for entry in live.values_mut().filter(|entry| entry.replaces_id != 0) {
             entry.replaces_id = 0;
             entry.restored = true;
@@ -704,11 +836,13 @@ mod tests {
             &path,
             &shown_store::ShownFile {
                 version: shown_store::SHOWN_FILE_VERSION,
+                server: None,
                 entries: vec![shown_store::ShownFileEntry {
                     device_id: DEV.to_string(),
                     id: "n1".to_string(),
                     signature: sig("a"),
                     expires_unix: persist::unix_now() + 3600,
+                    popup_id: 0,
                 }],
             },
         )

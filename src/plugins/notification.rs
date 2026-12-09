@@ -587,10 +587,31 @@ impl NotificationPlugin {
         self.dedupe_record_shown_since(device_id, id, replaces_id, signature, self.shown.epoch());
     }
 
-    /// Forget every popup id (the notification server may have changed;
-    /// see `ShownMemory::forget_popups`), and save.
-    fn forget_popups(&self) {
-        self.shown.forget_popups();
+    /// The dismissal watch learned which server owns the notification
+    /// name (see `ShownMemory::verify_server`), and save.
+    fn verify_popup_server(&self, current: Option<&str>) {
+        self.shown.verify_server(current);
+        self.shown.save_logged();
+    }
+
+    /// The dismissal watch ended (see `ShownMemory::suspend_popups`), and
+    /// save.
+    fn suspend_popups(&self) {
+        self.shown.suspend_popups();
+        self.shown.save_logged();
+    }
+
+    /// The notification server was replaced (see
+    /// `ShownMemory::server_replaced`), and save.
+    fn popup_server_replaced(&self, new: Option<&str>) {
+        self.shown.server_replaced(new);
+        self.shown.save_logged();
+    }
+
+    /// A notification server took the free name (see
+    /// `ShownMemory::server_appeared`), and save.
+    fn popup_server_appeared(&self, new: Option<&str>) {
+        self.shown.server_appeared(new);
         self.shown.save_logged();
     }
 
@@ -2397,8 +2418,9 @@ mod shown_memory_persistence_tests {
         );
     }
 
-    /// The saved memory holds no popup id, so a cancel for a restored
-    /// notification has nothing to close — and must not panic. The cancel
+    /// A restored popup id is not used until the dismissal watch sees its
+    /// server still running (no watch runs here), so a cancel for a
+    /// restored notification has nothing to close — and must not panic. The cancel
     /// does forget the notification, so an identical re-send posts again.
     #[tokio::test]
     async fn test_cancel_of_a_restored_notification_has_no_popup_to_close() {
@@ -2496,18 +2518,21 @@ mod shown_memory_persistence_tests {
             &path,
             &shown_store::ShownFile {
                 version: shown_store::SHOWN_FILE_VERSION,
+                server: None,
                 entries: vec![
                     shown_store::ShownFileEntry {
                         device_id: DEV.to_string(),
                         id: "far".to_string(),
                         signature: sig("far"),
                         expires_unix: now + ttl + 3600,
+                        popup_id: 0,
                     },
                     shown_store::ShownFileEntry {
                         device_id: DEV.to_string(),
                         id: "near".to_string(),
                         signature: sig("near"),
                         expires_unix: now + 600,
+                        popup_id: 0,
                     },
                 ],
             },
@@ -2542,11 +2567,13 @@ mod shown_memory_persistence_tests {
             &path,
             &shown_store::ShownFile {
                 version: shown_store::SHOWN_FILE_VERSION,
+                server: None,
                 entries: vec![shown_store::ShownFileEntry {
                     device_id: DEV.to_string(),
                     id: "max".to_string(),
                     signature: sig("max"),
                     expires_unix: u64::MAX,
+                    popup_id: 0,
                 }],
             },
         )
