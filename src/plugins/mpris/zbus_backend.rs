@@ -175,11 +175,63 @@ fn ms_to_us(position_ms: i64) -> i64 {
     position_ms.saturating_mul(1000)
 }
 
-fn meta_string(metadata: &HashMap<String, OwnedValue>, key: &str) -> String {
-    metadata
-        .get(key)
-        .and_then(|v| String::try_from(v.clone()).ok())
-        .unwrap_or_default()
+/// One metadata field, converted to a value.
+///
+/// An absent field and a field the player sent that does not convert
+/// both read as nothing here; the second one says so, at debug level —
+/// local players emit odd metadata routinely, so this is not a warning.
+fn meta_value<T, F, E>(
+    metadata: &HashMap<String, OwnedValue>,
+    key: &str,
+    player: &str,
+    convert: F,
+) -> Option<T>
+where
+    F: FnOnce(OwnedValue) -> std::result::Result<T, E>,
+    E: std::fmt::Display,
+{
+    let value = metadata.get(key)?;
+    match convert(value.clone()) {
+        Ok(converted) => Some(converted),
+        Err(e) => {
+            debug!(
+                player = %player,
+                key = %key,
+                error = %e,
+                event = "mpris_property_unreadable",
+                "Ignoring an MPRIS property that did not convert"
+            );
+            None
+        }
+    }
+}
+
+/// One MPRIS property, read off a player proxy.
+///
+/// A property the player would not hand over reads as `default` and
+/// says so, at debug level, for the same reason `meta_value` does.
+async fn read_property<T, F, E>(player: &str, key: &str, default: T, fetch: F) -> T
+where
+    F: std::future::Future<Output = std::result::Result<T, E>>,
+    E: std::fmt::Display,
+{
+    match fetch.await {
+        Ok(value) => value,
+        Err(e) => {
+            debug!(
+                player = %player,
+                key = %key,
+                error = %e,
+                event = "mpris_property_unreadable",
+                "Ignoring an MPRIS property that did not convert"
+            );
+            default
+        }
+    }
+}
+
+fn meta_string(metadata: &HashMap<String, OwnedValue>, key: &str, player: &str) -> String {
+    meta_value(metadata, key, player, String::try_from).unwrap_or_default()
 }
 
 /// mpris:trackid is an OBJECT PATH (`o`) per the MPRIS spec — parse it as
@@ -203,21 +255,19 @@ async fn read_state(
     service: &str,
     display_name: &str,
 ) -> LocalPlayerState {
-    let metadata = player.metadata().await.unwrap_or_default();
+    let metadata = read_property(service, "Metadata", HashMap::new(), player.metadata()).await;
 
-    let raw_title = meta_string(&metadata, "xesam:title");
-    let artist = metadata
-        .get("xesam:artist")
-        .and_then(|v| Vec::<String>::try_from(v.clone()).ok())
-        .unwrap_or_default()
-        .join(", "); // mpriscontrolplugin.cpp:399
-    let raw_album = meta_string(&metadata, "xesam:album");
-    let url = meta_string(&metadata, "xesam:url");
+    let raw_title = meta_string(&metadata, "xesam:title", service);
+    let artist = meta_value(&metadata, "xesam:artist", service, |v| {
+        Vec::<String>::try_from(v)
+    })
+    .map(|artists| artists.join(", ")) // mpriscontrolplugin.cpp:399
+    .unwrap_or_default();
+    let raw_album = meta_string(&metadata, "xesam:album", service);
+    let url = meta_string(&metadata, "xesam:url", service);
     let (title, album) = local_file_fallback(&raw_title, &artist, &raw_album, &url);
-    let length_ms = metadata
-        .get("mpris:length")
-        .and_then(|v| i64::try_from(v.clone()).ok())
-        .map_or(-1, |us| us / 1000); // µs→ms, -1 when absent (:418-423)
+    let length_ms =
+        meta_value(&metadata, "mpris:length", service, i64::try_from).map_or(-1, |us| us / 1000); // µs→ms, -1 when absent (:418-423)
 
     LocalPlayerState {
         service: service.to_string(),
@@ -225,7 +275,7 @@ async fn read_state(
         title,
         artist,
         album,
-        album_art_url: meta_string(&metadata, "mpris:artUrl"),
+        album_art_url: meta_string(&metadata, "mpris:artUrl", service),
         url,
         length_ms,
         position_ms: player.position().await.unwrap_or(0) / 1000,
@@ -270,7 +320,7 @@ async fn add_player(
     }
 
     let identity = match MediaPlayer2Proxy::new(conn, service).await {
-        Ok(root) => root.identity().await.unwrap_or_default(),
+        Ok(root) => read_property(service, "Identity", String::default(), root.identity()).await,
         Err(e) => {
             debug!(service = %service, error = %e, "MPRIS player vanished during add");
             return;
@@ -661,8 +711,14 @@ impl MprisBackend for ZbusMprisBackend {
         let proxy = MediaPlayer2PlayerProxy::new(&conn, service.as_str())
             .await
             .ok()?;
-        let metadata = proxy.metadata().await.unwrap_or_default();
-        let current_url = meta_string(&metadata, "mpris:artUrl");
+        let metadata = read_property(
+            service.as_str(),
+            "Metadata",
+            HashMap::new(),
+            proxy.metadata(),
+        )
+        .await;
+        let current_url = meta_string(&metadata, "mpris:artUrl", service.as_str());
         if current_url.is_empty() || current_url != requested_url {
             return None;
         }
@@ -803,7 +859,96 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::utils::log_capture::{capture_logs, capture_logs_async, has_event};
     use zbus::zvariant::ObjectPath;
+
+    /// A metadata field the player sent that does not convert used to
+    /// read as the default without a word. Local players emit odd
+    /// metadata routinely, so this is a debug line, not a warning.
+    #[test]
+    fn test_metadata_field_that_does_not_convert_is_reported() {
+        let md = HashMap::from([("xesam:title".to_string(), OwnedValue::from(42i32))]);
+        let lines = capture_logs(|| {
+            let title = meta_string(&md, "xesam:title", "vlc");
+            assert!(title.is_empty(), "an unreadable field reads as empty");
+        });
+        assert!(
+            has_event(&lines, "mpris_property_unreadable"),
+            "an unreadable property must be reported: {lines:?}"
+        );
+        assert!(
+            lines.iter().any(|line| line.contains("xesam:title")),
+            "the report must name the property: {lines:?}"
+        );
+    }
+
+    /// The same for the artist list: a player that sends one string where
+    /// a list belongs must not cost us the title.
+    #[test]
+    fn test_artist_list_that_does_not_convert_is_reported() {
+        let md = HashMap::from([("xesam:artist".to_string(), OwnedValue::from(42i32))]);
+        let lines = capture_logs(|| {
+            let artist = meta_value(&md, "xesam:artist", "vlc", Vec::<String>::try_from)
+                .map(|artists| artists.join(", "))
+                .unwrap_or_default();
+            assert!(artist.is_empty(), "an unreadable field reads as empty");
+        });
+        assert!(
+            has_event(&lines, "mpris_property_unreadable"),
+            "an unreadable property must be reported: {lines:?}"
+        );
+    }
+
+    /// The same for the length: an unreadable length reads as absent
+    /// (-1), as it always did.
+    #[test]
+    fn test_length_that_does_not_convert_is_reported() {
+        let md = HashMap::from([("mpris:length".to_string(), OwnedValue::from(42i32))]);
+        let lines = capture_logs(|| {
+            let length_ms =
+                meta_value(&md, "mpris:length", "vlc", i64::try_from).map_or(-1, |us| us / 1000);
+            assert_eq!(length_ms, -1, "an unreadable length reads as absent");
+        });
+        assert!(
+            has_event(&lines, "mpris_property_unreadable"),
+            "an unreadable property must be reported: {lines:?}"
+        );
+    }
+
+    /// A property the player would not hand over reads as the default
+    /// and says so.
+    #[tokio::test]
+    async fn test_property_the_player_would_not_hand_over_is_reported() {
+        let lines = capture_logs_async(|| async {
+            let value = read_property("vlc", "Metadata", String::default(), async {
+                Err::<String, String>("the player went away".to_string())
+            })
+            .await;
+            assert!(
+                value.is_empty(),
+                "an unreadable property reads as the default"
+            );
+        })
+        .await;
+        assert!(
+            has_event(&lines, "mpris_property_unreadable"),
+            "an unreadable property must be reported: {lines:?}"
+        );
+    }
+
+    /// An absent field is normal — the player has no title — and must
+    /// stay silent.
+    #[test]
+    fn test_absent_metadata_field_stays_silent() {
+        let md = HashMap::new();
+        let lines = capture_logs(|| {
+            assert!(meta_string(&md, "xesam:title", "vlc").is_empty());
+        });
+        assert!(
+            !has_event(&lines, "mpris_property_unreadable"),
+            "an absent property must not be reported: {lines:?}"
+        );
+    }
 
     #[test]
     fn test_meta_track_id_object_path_typed() {
