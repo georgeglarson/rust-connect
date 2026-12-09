@@ -1490,12 +1490,18 @@ last longest"; it is "500 of them", and which 500 is not defined.
 
 No regressions and no P1. One gap in the crash-safe save, closed in the main session:
 
-- **A cancel or dismiss is saved at once.** 50ed367 saved the memory as each popup landed, but a cancel from the phone and our own dismiss forgot the entry in RAM only. A daemon that died before the next save restored the cancelled entry, and an identical re-send under the same id was then suppressed with nothing on screen. `dedupe_take` now saves when it removed an entry, and `dismiss` goes through it (the `forget` wrapper is gone). Tests: `test_a_crash_after_a_cancel_keeps_the_cancel` and `test_a_crash_after_a_dismiss_keeps_the_dismiss`, both red before the fix (`left: Suppress`) and red again with the save removed.
+- **A cancel or dismiss is saved at once.** 6e782af saved the memory as each popup landed, but a cancel from the phone and our own dismiss forgot the entry in RAM only. A daemon that died before the next save restored the cancelled entry, and an identical re-send under the same id was then suppressed with nothing on screen. `dedupe_take` now saves when it removed an entry, and `dismiss` goes through it (the `forget` wrapper is gone). Tests: `test_a_crash_after_a_cancel_keeps_the_cancel` and `test_a_crash_after_a_dismiss_keeps_the_dismiss`, both red before the fix (`left: Suppress`) and red again with the save removed.
 - **The save path's never-shown filter has a witness.** `test_a_graceful_restart_while_connected_keeps_the_memory` now tracks an id whose post never appeared; deleting the filter in `live_entries` turns it red (`left: Suppress`).
 - **Wording:** the file holds no popup id; the ids in it came from the phones, not the file from the peer; a shadow `replaces_id` of 0 now means restored; the lock-order note; the TTL's self-heal runs from the phone's last re-send; the shutdown save is the final flush.
 
 Declined, with the round 2 reasons: a post racing a disconnect or history eviction (one D-Bus round trip, one duplicate popup), an oversized file on load (only this daemon writes the owner-only file, and its saves are capped), the `tracing` level pair, the inner `Arc`s, the tracked generated deb unit.
 
+- **Moves between the maps hold both locks.** `on_disconnected` and `shelve_live_keys` dropped the live guard before taking the shadow one, so a cancel in that gap found the entry in neither map (and closed nothing), after which the move put the cancelled entry in the shadow. Both now hold live and shadow, in that order, for the whole move. No test: the gap is a race between two threads.
+- **The shutdown save is a final flush.** With every change saving as it happens, `test_a_graceful_restart_while_connected_keeps_the_memory` no longer turns red when the shutdown save is removed; it pins what a restart restores instead (shown kept, cancelled and never-shown not).
+
 ### Corrections to the record above
 
+- Commit hashes in the sections before round 3 were written before the branch was rebased onto `main` on 2026-12-08 (for example 50ed367 is now 6e782af); `git log --grep` on a commit's subject finds it.
+- The fix-up 2 correction on the cap says which 500 entries survive "is not defined". The cap removes the soonest to expire, so it keeps the 500 that last longest; only the choice among entries with the same expiry is undefined.
+- The fix-up 2 note on the folder says a 0755 folder "made the memory readable by every user". The file itself was always created 0600; a 0755 folder exposed only the file's name and existence.
 - The fix-up 2 critique says the memory "is written at a disconnect and at shutdown, never on a change", so a killed daemon re-pops the whole list. That stopped being true with 50ed367 (each popup saves) and this round (each cancel and dismiss saves).
