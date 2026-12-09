@@ -409,6 +409,22 @@ async fn sftp_refuses_port_zero_and_never_logs_a_password() {
 async fn mousepad_refuses_a_move_too_large_for_the_device() {
     let plugin = super::mousepad::MousepadPlugin::new_without_input();
     assert_refused(&plugin, "kdeconnect.mousepad.request", json!({"dx": 1e12})).await;
+    // A move of exactly i32::MIN fits the cast.
+    let (refused, lines) = drive(
+        &plugin,
+        "kdeconnect.mousepad.request",
+        json!({"dx": f64::from(i32::MIN)}),
+    )
+    .await;
+    assert!(!refused, "{lines:?}");
+    // A scroll uses only the sign: its magnitude is no reason to refuse.
+    let (refused, lines) = drive(
+        &plugin,
+        "kdeconnect.mousepad.request",
+        json!({"scroll": true, "dy": 1e12}),
+    )
+    .await;
+    assert!(!refused, "{lines:?}");
 }
 
 #[tokio::test]

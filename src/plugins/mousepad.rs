@@ -553,23 +553,26 @@ fn wheel_actions(dx: f64, dy: f64) -> Vec<InputAction> {
 /// a click / scroll / key packet is handled by a strict-priority chain and
 /// NEVER also moves the pointer; only a packet with none of those set is
 /// treated as pointer movement.
-fn plan_actions(req: &MousepadRequest) -> Vec<InputAction> {
-    let has_key = req.key.as_deref().is_some_and(|k| !k.is_empty());
-    let special = req.special_key.unwrap_or(0);
-
-    // Upstream's guard, verbatim in shape: any click / scroll / key packet
-    // takes the priority chain and never also moves the pointer
-    // (x11remoteinput.cpp:113, waylandremoteinput.cpp:458).
-    if req.singleclick
+/// Upstream's guard, verbatim in shape: any click / scroll / key packet
+/// takes the priority chain and never also moves the pointer
+/// (x11remoteinput.cpp:113, waylandremoteinput.cpp:458).
+fn takes_priority_chain(req: &MousepadRequest) -> bool {
+    req.singleclick
         || req.doubleclick
         || req.middleclick
         || req.rightclick
         || req.singlehold
         || req.singlerelease
         || req.scroll
-        || has_key
-        || special != 0
-    {
+        || req.key.as_deref().is_some_and(|k| !k.is_empty())
+        || req.special_key.unwrap_or(0) != 0
+}
+
+fn plan_actions(req: &MousepadRequest) -> Vec<InputAction> {
+    let has_key = req.key.as_deref().is_some_and(|k| !k.is_empty());
+    let special = req.special_key.unwrap_or(0);
+
+    if takes_priority_chain(req) {
         // Strict priority, in upstream's order
         // (x11remoteinput.cpp:118-145).
         if req.singleclick {
@@ -935,10 +938,12 @@ impl Plugin for MousepadPlugin {
         let mut req: MousepadRequest = super::peer_value::action_body(device_id, &action_fields)?;
         req.is_ack = is_ack;
         // A relative move that does not fit an i32 would saturate in the
-        // cast: unusable, refused.
+        // cast: unusable, refused. Only a plain move casts; a click, key
+        // or scroll packet does not use the magnitude.
+        let moves = !takes_priority_chain(&req);
         for (key, delta) in [("dx", req.dx), ("dy", req.dy)] {
-            if let Some(delta) = delta {
-                if !(delta.is_finite() && delta.abs() <= f64::from(i32::MAX)) {
+            if let Some(delta) = delta.filter(|_| moves) {
+                if !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&delta) {
                     return Err(super::peer_value::refuse(
                         device_id,
                         key,

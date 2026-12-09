@@ -1492,7 +1492,7 @@ mod tests {
             let plugin = SystemVolumePlugin::new();
             plugin.set_backend(backend).await;
             plugin.disable_watcher_for_test();
-            // The phone asks for the sinks first; that is what fills the
+            // A test request for the sink list: answering it fills the
             // per-sink ceilings the check reads.
             plugin
                 .handle_packet("phone1", request_packet(json!({ "requestSinks": true })))
