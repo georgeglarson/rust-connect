@@ -17,7 +17,7 @@
 //! - The references answer a resolve by sending a UDP identity to the
 //!   resolved address (`sendUdpIdentityPacket`, `mdnshdiscovery.cpp:36`,
 //!   Android `onServiceResolved`) and let the peer dial. So do we
-//!   (`service_manager::on_mdns_device_resolved` →
+//!   (`discovery_handlers::on_mdns_device_resolved` →
 //!   `protocol::udp_unicast::unicast_identity`). Both references carry a
 //!   TODO about dialing directly from the resolve under protocol v8; this
 //!   crate did that from 2026-08 until vk #1101 (2026-09), when a peer

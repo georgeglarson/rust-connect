@@ -34,7 +34,7 @@ pub trait ClipboardBackend: Send + Sync {
 /// Which desktop session type `enable_session_backend` should try, decided
 /// from env var PRESENCE only — never binary availability, which is each
 /// backend's own `detect()`'s job. Pure so the WAYLAND_DISPLAY-before-
-/// DISPLAY priority order (module doc: XWayland means DISPLAY is often ALSO
+/// DISPLAY priority order (plugins/clipboard/mod.rs module doc: XWayland means DISPLAY is often ALSO
 /// set under a native Wayland session) is unit-testable without touching
 /// the process environment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,7 +194,7 @@ impl X11Tool {
 }
 
 /// X11 backend via `xclip` (preferred) or `xsel` (fallback). Needs DISPLAY
-/// in the process environment — see the module doc's backend-pick-order
+/// in the process environment — see plugins/clipboard/mod.rs's backend-pick-order
 /// paragraph for why `WAYLAND_DISPLAY` is checked ahead of this at the
 /// call site (`ClipboardPlugin::enable_session_backend`).
 pub struct X11Clipboard {
@@ -541,7 +541,7 @@ mod tests {
     fn test_display_server_priority_prefers_wayland() {
         // WAYLAND_DISPLAY set → Wayland, REGARDLESS of DISPLAY — XWayland
         // means DISPLAY is very often also set under a native Wayland
-        // session (module doc), so checking WAYLAND_DISPLAY first is what
+        // session (plugins/clipboard/mod.rs module doc), so checking WAYLAND_DISPLAY first is what
         // keeps that session from being picked as X11 by accident.
         assert_eq!(
             DisplayServer::from_env_presence(true, true),

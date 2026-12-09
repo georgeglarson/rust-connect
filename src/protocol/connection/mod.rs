@@ -81,7 +81,7 @@ pub struct ConnectionManager {
     /// gate for why that distinction is load-bearing for the pairing flow.
     pub(crate) peer_capabilities: Arc<RwLock<HashMap<DeviceId, Vec<String>>>>,
     /// Disposition of a split-brain identity on the mDNS resolve path
-    /// (`service_manager::on_mdns_device_resolved`); the UDP path keeps
+    /// (`discovery_handlers::on_mdns_device_resolved`); the UDP path keeps
     /// its own copy on `DiscoveryService`. Build default via
     /// `SplitBrainPolicy::default_for_build`.
     pub(crate) split_brain_policy: Arc<std::sync::RwLock<crate::protocol::SplitBrainPolicy>>,
