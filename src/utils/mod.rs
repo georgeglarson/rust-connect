@@ -3,6 +3,8 @@
 pub mod deferred_logs;
 pub mod errors;
 pub mod logging;
+#[cfg(test)]
+pub mod test_support;
 
 // Re-export commonly used types
 pub use errors::{Error, Result};
