@@ -478,13 +478,26 @@ impl SftpPlugin {
     /// the unpair and delete handlers and the daemon shutdown path.
     pub async fn cleanup_device(&self, device_id: &str) {
         let mp = self.mount_point(device_id);
+        // A failed unmount leaves the mount in place. The state table must
+        // say so — reporting "unmounted" for a mount that is still there
+        // hides a live mount from the API and from the startup sweep.
+        let mut unmount_failed = false;
         // Serialize with a mount or disconnect cleanup racing for the
         // same path (PR #40 review round 2).
         match self.acquire_mount_lock(device_id).await {
             Ok(guard) => {
                 let leftover = if mp.exists() {
-                    let (outcome, leftover) = self.unmount_via_mounter_tracked(mp).await;
-                    let _ = outcome;
+                    let (outcome, leftover) = self.unmount_via_mounter_tracked(mp.clone()).await;
+                    if let Ok(UnmountOutcome::Failed(detail)) = outcome {
+                        warn!(
+                            device_id = %device_id,
+                            mount_point = %mp.display(),
+                            error = %detail,
+                            event = "sftp_cleanup_unmount_failed",
+                            "TODO-COPY"
+                        );
+                        unmount_failed = true;
+                    }
                     leftover
                 } else {
                     None
@@ -504,7 +517,12 @@ impl SftpPlugin {
                 );
             }
         }
-        self.set_mount_state(device_id, MountState::Unmounted);
+        let state = if unmount_failed {
+            MountState::Mounted
+        } else {
+            MountState::Unmounted
+        };
+        self.set_mount_state(device_id, state);
         if let Ok(mut connections) = self.connections.write() {
             connections.remove(device_id);
         }
@@ -1630,6 +1648,31 @@ mod tests {
         let log = argv_log.lock().unwrap();
         let last = log.last().expect("at least one spawn");
         assert!(last.iter().any(|a| a == "-u"));
+    }
+
+    /// A failed unmount must not be reported as unmounted: the mount is
+    /// still there, and a state table that says "unmounted" hides a live
+    /// mount from the API and from the startup sweep.
+    #[tokio::test]
+    async fn cleanup_device_keeps_the_mount_state_when_the_unmount_fails() {
+        let runner = ScriptedRunner::with_outcomes(
+            MountOutcome::Mounted,
+            UnmountOutcome::Failed("fusermount3: mount is busy".to_string()),
+        );
+        let (plugin, _d) = test_plugin_with_runner(runner);
+        plugin
+            .mount_device("dev1", &sample_info())
+            .await
+            .expect("mount");
+        assert_eq!(plugin.get_mount_status("dev1").state, MountState::Mounted);
+
+        plugin.cleanup_device("dev1").await;
+
+        assert_eq!(
+            plugin.get_mount_status("dev1").state,
+            MountState::Mounted,
+            "a failed unmount must not be reported as unmounted"
+        );
     }
 
     #[tokio::test]
