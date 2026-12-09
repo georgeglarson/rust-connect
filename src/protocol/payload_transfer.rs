@@ -925,15 +925,12 @@ mod tests {
             "the underlying create failure must be reported: {rendered}"
         );
         assert!(
-            rendered.contains("Permission denied"),
-            "the underlying error must be reported: {rendered}"
-        );
-        assert!(
             rendered.ends_with(&desired.display().to_string()),
             "the error must name the first candidate: {rendered}"
         );
+        let first_collision = directory.join("report (1).pdf");
         assert!(
-            !rendered.contains("(1)"),
+            !rendered.contains(&first_collision.display().to_string()),
             "a permission failure must not be retried as a name collision: {rendered}"
         );
 

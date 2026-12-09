@@ -2450,16 +2450,21 @@ async fn test_pending_outgoing_timestamp_is_the_queued_request_timestamp() {
         .pair_timestamp;
     assert_eq!(queued, pair_timestamp);
 
-    let seen = handler.pending_outgoing_timestamp(&device_id).await;
+    // Give the queued request a timestamp no clock read could produce,
+    // so the lookup can only report it by reading the queue.
+    let marker = 1_234_567;
+    handler
+        .outgoing
+        .write()
+        .await
+        .get_mut(&device_id)
+        .expect("the pair request must be queued")
+        .pair_timestamp = marker;
+
     assert_eq!(
-        seen,
-        Some(pair_timestamp),
+        handler.pending_outgoing_timestamp(&device_id).await,
+        Some(marker),
         "the queued request's own timestamp must be reported"
-    );
-    assert_ne!(
-        seen.expect("Value expected to be present"),
-        0,
-        "the pair timestamp must not be the 0 sentinel (that means 'no SAS')"
     );
 }
 
@@ -2468,18 +2473,15 @@ async fn test_pending_outgoing_timestamp_none_when_request_expired() {
     let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
     let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
     cert_manager.init().expect("Value expected to be present");
-    // A zero timeout expires the request the moment it is queued.
-    let handler = PairingHandler::new(cert_manager).with_timeout(Duration::milliseconds(0));
+    // A negative timeout expires the request the moment it is queued,
+    // whatever the clock resolution.
+    let handler = PairingHandler::new(cert_manager).with_timeout(Duration::milliseconds(-1));
 
     let device_id = PENDING_TS_DEVICE.to_string();
     handler
         .initiate_pairing(&device_id)
         .await
         .expect("Value expected to be present");
-
-    // The expiry is measured against the wall clock, so let it move past the
-    // request's creation instant before looking it up.
-    tokio::time::sleep(tokio::time::Duration::from_millis(1)).await;
 
     assert_eq!(
         handler.pending_outgoing_timestamp(&device_id).await,

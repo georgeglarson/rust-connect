@@ -2804,7 +2804,8 @@ async fn test_capability_gating_wired_from_real_identity_exchange() {
 // So a line of exactly `MAX_STEADY_PACKET_SIZE` bytes INCLUDING the newline
 // is the largest legal one, and one byte more is skipped.
 
-/// A reader over `data` that hands the whole slice to `fill_buf` at once.
+/// A buffered reader over `data`. It hands `read_steady_line` the slice
+/// in chunks of its default buffer size, as a socket reader would.
 fn steady_reader(data: &[u8]) -> BufReader<&[u8]> {
     BufReader::new(data)
 }
