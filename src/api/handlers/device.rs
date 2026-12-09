@@ -655,7 +655,9 @@ pub async fn disconnect_device(
 
 /// Body for `GET /api/v1/devices/{device_id}/state`. `state` and
 /// `state_since` are nullable: a brand-new device never recorded any
-/// transition has no rendered state to surface.
+/// transition has no rendered state to surface. An UNKNOWN device is
+/// not a pair of nulls — that is a 404, like every other device
+/// endpoint.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DeviceStateResponse {
     pub device_id: String,
@@ -675,6 +677,7 @@ pub struct DeviceStateResponse {
     responses(
         (status = 200, description = "Device state", body = DeviceStateResponseWrapper),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -684,13 +687,24 @@ pub async fn get_device_state(
 ) -> Result<Json<ApiResponse<DeviceStateResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    let device_state = state.lifecycle.get_state(&device_id).await.ok();
-    let state_since = state.lifecycle.get_state_since(&device_id).await.ok();
+    // An unknown device must answer like every other device endpoint
+    // answers for one: 404. Swallowing the not-found error into `null`
+    // made "no such device" indistinguishable from "no state recorded".
+    let device_state = state
+        .lifecycle
+        .get_state(&device_id)
+        .await
+        .map_err(api_err)?;
+    let state_since = state
+        .lifecycle
+        .get_state_since(&device_id)
+        .await
+        .map_err(api_err)?;
 
     Ok(Json(ApiResponse::ok(DeviceStateResponse {
         device_id,
-        state: device_state.map(|s| format!("{:?}", s)),
-        state_since,
+        state: Some(format!("{:?}", device_state)),
+        state_since: Some(state_since),
     })))
 }
 

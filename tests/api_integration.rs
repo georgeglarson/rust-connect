@@ -1420,3 +1420,36 @@ async fn test_oversized_body_gets_a_413_envelope() {
     assert_eq!(json["error"]["code"], "PAYLOAD_TOO_LARGE");
     assert!(json["metadata"].is_object());
 }
+
+/// rest-11: an unknown device's state is a 404, the same answer every
+/// other device endpoint gives. Reading the registry's not-found error
+/// as "no state recorded" made an unknown device look like a known one
+/// that had never changed state.
+#[tokio::test]
+async fn test_get_device_state_for_an_unknown_device_is_404() {
+    let (state, _temp, api_key) = create_test_app().await;
+    let app = build_router(state);
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/devices/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/state")
+                .header("X-API-Key", &api_key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        response.status(),
+        StatusCode::NOT_FOUND,
+        "an unknown device must answer 404, not 200 with nulls"
+    );
+
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["error"]["code"], "DEVICE_NOT_FOUND");
+}
