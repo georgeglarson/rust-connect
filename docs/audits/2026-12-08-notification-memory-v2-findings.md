@@ -1485,3 +1485,17 @@ at the same moment), so within one disconnect the order is arbitrary:
 `sort_by_key` is stable, so the ties break in the order the hash map
 hands them out. The cap is not "the oldest 500" and not "the 500 that
 last longest"; it is "500 of them", and which 500 is not defined.
+
+## Review round 3 (run review-20261209T002808Z)
+
+No regressions and no P1. One gap in the crash-safe save, closed in the main session:
+
+- **A cancel or dismiss is saved at once.** 50ed367 saved the memory as each popup landed, but a cancel from the phone and our own dismiss forgot the entry in RAM only. A daemon that died before the next save restored the cancelled entry, and an identical re-send under the same id was then suppressed with nothing on screen. `dedupe_take` now saves when it removed an entry, and `dismiss` goes through it (the `forget` wrapper is gone). Tests: `test_a_crash_after_a_cancel_keeps_the_cancel` and `test_a_crash_after_a_dismiss_keeps_the_dismiss`, both red before the fix (`left: Suppress`) and red again with the save removed.
+- **The save path's never-shown filter has a witness.** `test_a_graceful_restart_while_connected_keeps_the_memory` now tracks an id whose post never appeared; deleting the filter in `live_entries` turns it red (`left: Suppress`).
+- **Wording:** the file holds no popup id; the ids in it came from the phones, not the file from the peer; a shadow `replaces_id` of 0 now means restored; the lock-order note; the TTL's self-heal runs from the phone's last re-send; the shutdown save is the final flush.
+
+Declined, with the round 2 reasons: a post racing a disconnect or history eviction (one D-Bus round trip, one duplicate popup), an oversized file on load (only this daemon writes the owner-only file, and its saves are capped), the `tracing` level pair, the inner `Arc`s, the tracked generated deb unit.
+
+### Corrections to the record above
+
+- The fix-up 2 critique says the memory "is written at a disconnect and at shutdown, never on a change", so a killed daemon re-pops the whole list. That stopped being true with 50ed367 (each popup saves) and this round (each cancel and dismiss saves).
