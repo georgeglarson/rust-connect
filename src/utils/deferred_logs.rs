@@ -147,32 +147,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use std::sync::{Arc, Mutex};
-
-    /// A writer that appends to a shared buffer — the sink the replay test
-    /// reads back.
-    #[derive(Clone)]
-    struct BufferWriter(Arc<Mutex<Vec<u8>>>);
-
-    impl std::io::Write for BufferWriter {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .extend_from_slice(buf);
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for BufferWriter {
-        type Writer = BufferWriter;
-        fn make_writer(&'a self) -> Self::Writer {
-            self.clone()
-        }
-    }
+    use crate::utils::logging::capture_logs;
 
     /// A WARN raised before the subscriber exists must survive.
     #[test]
@@ -215,24 +190,14 @@ mod tests {
     }
 
     /// The replay must put the original line back into the log.
-    #[test]
-    fn replay_reprints_the_captured_line() {
+    #[tokio::test]
+    async fn replay_reprints_the_captured_line() {
         let (_, deferred) = DeferredLogs::capture(|| {
             tracing::warn!(event = "x", "hello");
         });
 
-        let buffer = Arc::new(Mutex::new(Vec::<u8>::new()));
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(BufferWriter(Arc::clone(&buffer)))
-            .with_max_level(Level::TRACE)
-            .without_time()
-            .with_ansi(false)
-            .finish();
+        let out = capture_logs(|| async { deferred.replay() }).await;
 
-        tracing::subscriber::with_default(subscriber, || deferred.replay());
-
-        let out = String::from_utf8(buffer.lock().unwrap_or_else(|e| e.into_inner()).clone())
-            .expect("utf8 log output");
         assert!(out.contains("hello"), "replayed line: {out}");
         assert!(out.contains("startup_log_replayed"), "replayed line: {out}");
     }
