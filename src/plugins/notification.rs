@@ -3,14 +3,20 @@
 //! Single Responsibility: Handle kdeconnect.notification packets, show desktop
 //! notifications via notify-rust, and broadcast notification events.
 
+mod shown_memory;
+mod shown_store;
+
+pub(crate) use shown_store::shown_memory_path_from_env;
+
 use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::sync::RwLock;
 
 use notify_rust::Notification;
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
 use crate::protocol::types::Packet;
@@ -19,18 +25,15 @@ use crate::utils::errors::Result;
 use super::plugin::Plugin;
 use super::tool::Tool;
 
+use shown_memory::DesktopAction;
+#[cfg(test)]
+use shown_memory::ShadowEntry;
+use shown_memory::ShownMemory;
+
 const MAX_NOTIFICATION_HISTORY: usize = 100;
 const MAX_ICONS_PER_DEVICE: usize = 64;
 const MAX_NOTIFICATION_ICON_BYTES: u64 = 512 * 1024;
 const ICON_DIR_NAME: &str = "notification-icons";
-
-/// Disconnect-surviving dedupe shadow TTL. Finite so a wrong shadow
-/// entry self-heals within a day; 24 h specifically to cover overnight
-/// suspend without a morning re-dump of unchanged notifications.
-/// (Longer: nothing is lost — content-changed still Replace, new still
-/// Post, history/SSE re-populate regardless. Shorter: the morning
-/// reconnect would re-dump the whole pile.)
-const DEDUPE_SHADOW_TTL: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
 /// Escape peer-controlled text for the freedesktop notification server, whose
 /// body is a limited HTML subset: unescaped title/text would let a paired
@@ -104,78 +107,94 @@ pub struct NotificationPlugin {
     plugin_events: Arc<PluginEventBroadcaster>,
     show_desktop: bool,
     history: Arc<RwLock<VecDeque<NotificationEntry>>>,
-    /// Dedupe state for the DESKTOP side: (device_id, notification id) →
-    /// what we last posted. Keyed by device, NOT by link — a re-sync after
-    /// a link replace (the test phone's 60s redial cadence, or any reconnect)
-    /// re-sends the phone's full notification list, and without this each
-    /// re-send posted a brand-new desktop popup (live: ~25 notifications
-    /// ×12 re-syncs in 5 minutes, 2026-08-03).
-    dedupe: Arc<RwLock<HashMap<(String, String), DedupeEntry>>>,
-    /// Disconnect-surviving dedupe shadow. Android re-sends its full
-    /// active-notification list on every reconnect; B4's `on_disconnected`
-    /// empties the live `dedupe` map for correctness, but without a
-    /// shadow every re-send would `Post` a fresh desktop popup
-    /// (~130/sleep-wake cycle, ~720 pile observed 2026-09-03).
-    ///
-    /// The shadow holds a content hash and the last server id per
-    /// (device, id) — never servable content. On a live-map miss,
-    /// `dedupe_track` consults the shadow and restores a live entry so
-    /// the resync suppresses (unchanged content) or replaces (changed
-    /// content with the saved server id). Short-lived by TTL
-    /// (`DEDUPE_SHADOW_TTL`).
-    dedupe_shadow: Arc<RwLock<HashMap<(String, String), ShadowEntry>>>,
+    /// What we already showed the user, so a re-send of the same
+    /// notification does not pop up again. Owns the live dedupe map
+    /// (keyed by device, NOT by link — a re-sync after a link replace, the
+    /// test phone's 60s redial cadence, or any reconnect re-sends the
+    /// phone's full notification list, and without this each re-send
+    /// posted a brand-new desktop popup: live ~25 notifications ×12
+    /// re-syncs in 5 minutes, 2026-08-03) and the disconnect-surviving
+    /// shadow. See `shown_memory`.
+    shown: Arc<ShownMemory>,
     icon_root: PathBuf,
     icon_lru: Arc<RwLock<HashMap<String, VecDeque<String>>>>,
     max_icons_per_device: usize,
     cert_manager: Option<Arc<crate::protocol::crypto::CertificateManager>>,
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
-}
-
-/// The last desktop post for one (device, notification id).
-#[derive(Debug, Clone, Copy)]
-struct DedupeEntry {
-    /// Hash of (app_name, title, text) — what the user would see.
-    signature: u64,
-    /// The notification server's id for our post (0 = not yet shown: the
-    /// freedesktop spec treats replaces_id 0 as "new notification").
-    replaces_id: u32,
-}
-
-/// A ghost of a past desktop post that survives `on_disconnected`. No
-/// servable content — a content hash and the last server id, with a
-/// TTL so a wrong entry self-heals. Populated from the live dedupe map
-/// at disconnect, consulted on a live-map miss during reconnect.
-#[derive(Debug, Clone, Copy)]
-struct ShadowEntry {
-    /// Same content signature as `DedupeEntry::signature`.
-    signature: u64,
-    /// Server id of our last post (0 = tracked but never shown).
-    replaces_id: u32,
-    /// Monotonic expiry; expired entries are pruned when encountered.
-    expires: std::time::Instant,
-}
-
-/// What the desktop side should do with an incoming notification.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DesktopAction {
-    /// First sight of this id: post a new desktop notification.
-    Post,
-    /// Identical re-send of an already-posted id: do nothing. This is the
-    /// usability extension BEYOND stock — kdeconnect-kde replaces on every
-    /// re-send, which still re-surfaces the popup in some notification
-    /// centers (swaync).
-    Suppress,
-    /// Same id, changed content: replace the existing desktop notification
-    /// (carries the server's replaces_id).
-    Replace(u32),
+    /// Rate limiter for the "desktop notification failed" log line.
+    desktop_failures: DesktopFailureLog,
 }
 
 /// Hash of the user-visible content of a notification.
+///
+/// FNV-1a 64 over the bytes of the app name, a `0xFF` byte, the title, a
+/// `0xFF` byte and the text. `0xFF` never occurs in UTF-8, so the
+/// separator is unambiguous: "ab" with an empty title and "a" with the
+/// title "b" hash differently.
+///
+/// The value is saved to disk, and `DefaultHasher` may change between
+/// Rust releases, so this program defines the hash itself: a saved file
+/// must still mean the same thing after a toolchain upgrade.
 fn content_signature(app_name: &str, title: &str, text: &str) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (app_name, title, text).hash(&mut hasher);
-    hasher.finish()
+    const OFFSET_BASIS: u64 = 0xcbf29ce484222325;
+    const PRIME: u64 = 0x100000001b3;
+    const SEPARATOR: u8 = 0xFF;
+
+    let mut hash = OFFSET_BASIS;
+    let bytes = app_name
+        .bytes()
+        .chain(std::iter::once(SEPARATOR))
+        .chain(title.bytes())
+        .chain(std::iter::once(SEPARATOR))
+        .chain(text.bytes());
+    for byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(PRIME);
+    }
+    hash
+}
+
+/// Whether an incoming notification should be shown on the desktop.
+///
+/// Issue #91: this used to also require `DISPLAY` or `WAYLAND_DISPLAY`
+/// to be set. That gate silenced every desktop notification on a host
+/// whose environment did not carry the display variables — a systemd
+/// user unit, a Wayland session whose env was not inherited, a
+/// container with a session bus but no display. The post goes to the
+/// SESSION BUS, not to the display env, so the gate told the truth
+/// about nothing: `show_desktop` alone decides, and a suppressed
+/// re-send stays suppressed.
+fn should_show(show_desktop: bool, action: DesktopAction) -> bool {
+    show_desktop && !matches!(action, DesktopAction::Suppress)
+}
+
+/// Rate-limits the "desktop notification failed" log line.
+///
+/// A notification server that is gone must not fill the journal with
+/// one WARN per incoming notification. The first failure warns (the
+/// operator needs to know the desktop path is broken); the following
+/// ones are debug until a post succeeds again, which re-arms the
+/// warning for the next outage.
+struct DesktopFailureLog {
+    /// True once a failure has been reported at WARN since the last
+    /// success.
+    warned: AtomicBool,
+}
+
+impl DesktopFailureLog {
+    /// Record a failure and report the level it must be logged at.
+    fn on_failure(&self) -> tracing::Level {
+        if self.warned.swap(true, Ordering::SeqCst) {
+            tracing::Level::DEBUG
+        } else {
+            tracing::Level::WARN
+        }
+    }
+
+    /// Record a success: the next failure is a fresh outage and warns.
+    fn on_success(&self) {
+        self.warned.store(false, Ordering::SeqCst);
+    }
 }
 
 /// Close a posted desktop notification by server id. notify-rust 4.12 only
@@ -208,38 +227,44 @@ async fn close_desktop_notification(replaces_id: u32) {
 
 impl NotificationPlugin {
     pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
+        let shown = Arc::new(ShownMemory::new());
         Self {
             plugin_events,
             show_desktop: true,
             history: Arc::new(RwLock::new(VecDeque::with_capacity(
                 MAX_NOTIFICATION_HISTORY,
             ))),
-            dedupe: Arc::new(RwLock::new(HashMap::new())),
-            dedupe_shadow: Arc::new(RwLock::new(HashMap::new())),
+            shown: shown.clone(),
             icon_root: std::env::temp_dir().join("rust-connect-notification-icons"),
             icon_lru: Arc::new(RwLock::new(HashMap::new())),
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
             cert_manager: None,
             connection_manager: None,
+            desktop_failures: DesktopFailureLog {
+                warned: AtomicBool::new(false),
+            },
         }
     }
 
     /// Creates a notification plugin that records and broadcasts notifications
     /// without forwarding them to the desktop notification server.
     pub fn new_without_desktop(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
+        let shown = Arc::new(ShownMemory::new());
         Self {
             plugin_events,
             show_desktop: false,
             history: Arc::new(RwLock::new(VecDeque::with_capacity(
                 MAX_NOTIFICATION_HISTORY,
             ))),
-            dedupe: Arc::new(RwLock::new(HashMap::new())),
-            dedupe_shadow: Arc::new(RwLock::new(HashMap::new())),
+            shown: shown.clone(),
             icon_root: std::env::temp_dir().join("rust-connect-notification-icons"),
             icon_lru: Arc::new(RwLock::new(HashMap::new())),
             max_icons_per_device: MAX_ICONS_PER_DEVICE,
             cert_manager: None,
             connection_manager: None,
+            desktop_failures: DesktopFailureLog {
+                warned: AtomicBool::new(false),
+            },
         }
     }
 
@@ -257,6 +282,32 @@ impl NotificationPlugin {
         plugin.connection_manager = Some(connection_manager);
         plugin.load_existing_icons();
         plugin
+    }
+
+    /// Give the plugin a file to remember what it showed across restarts,
+    /// and load what that file holds.
+    ///
+    /// Android re-sends its whole notification list on every reconnect;
+    /// without this memory a daemon restart pops every notification the
+    /// phone is still holding. The memory lives in the daemon's runtime
+    /// directory, so it dies with the machine — a reboot pops them once
+    /// more, which is what the user expects after a reboot.
+    pub fn with_shown_memory(self, path: Option<PathBuf>) -> Self {
+        self.shown.set_path(path);
+        self.shown.load();
+        self
+    }
+
+    /// Persist the shown-notification memory. Called at shutdown as the
+    /// final flush: each popup, cancel, dismiss and disconnect already
+    /// saves, and this one writes down anything since (none of the saves
+    /// covers for another).
+    ///
+    /// The write is synchronous on purpose: the memory file lives in the
+    /// runtime directory, a tmpfs, so the write touches no disk and
+    /// costs nothing but a syscall or two.
+    pub fn save_shown_memory(&self) {
+        self.shown.save_logged();
     }
 
     fn valid_icon_hash(hash: &str) -> bool {
@@ -450,7 +501,7 @@ impl NotificationPlugin {
     /// bounded as history evicts. Not part of the public API.
     #[cfg(test)]
     pub fn dedupe_size(&self) -> usize {
-        self.dedupe.read().unwrap_or_else(|e| e.into_inner()).len()
+        self.shown.size()
     }
 
     /// Test accessor: number of (device_id, id) keys the disconnect-surviving
@@ -458,16 +509,18 @@ impl NotificationPlugin {
     /// shadow stays bounded. Not part of the public API.
     #[cfg(test)]
     pub fn dedupe_shadow_size(&self) -> usize {
-        self.dedupe_shadow
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .len()
+        self.shown.shadow_size()
     }
 
     /// Decide the desktop action for an incoming (non-cancel) notification
-    /// and track it. The map records INTENT (replaces_id 0 until a show
-    /// succeeds and fills it in), so a failed or headless show simply keeps
-    /// the last decision — consistent, never a double-post.
+    /// and track it.
+    ///
+    /// An entry's `signature` describes what is ON SCREEN when
+    /// `replaces_id != 0` or `restored` is true. Otherwise it is the
+    /// content last tried, and it suppresses nothing: there is no popup
+    /// on screen to suppress. `track()` never changes an existing
+    /// entry's signature; only `record_shown` does, after a post or a
+    /// replace succeeds.
     ///
     /// On a live-map miss, consult the disconnect-surviving shadow so a
     /// reconnect resync (which Android re-sends as a full list) suppresses
@@ -476,114 +529,35 @@ impl NotificationPlugin {
     /// subsequent re-sends hit the live path; expired entries are pruned
     /// when encountered.
     fn dedupe_track(&self, device_id: &str, id: &str, signature: u64) -> DesktopAction {
-        let key = (device_id.to_string(), id.to_string());
-        let mut dedupe = self.dedupe.write().unwrap_or_else(|e| e.into_inner());
-        let mut shadow = self
-            .dedupe_shadow
-            .write()
-            .unwrap_or_else(|e| e.into_inner());
-
-        if let Some(entry) = dedupe.get(&key) {
-            if entry.signature == signature {
-                return DesktopAction::Suppress;
-            }
-            let replaces_id = entry.replaces_id;
-            dedupe.insert(
-                key,
-                DedupeEntry {
-                    signature,
-                    replaces_id,
-                },
-            );
-            return DesktopAction::Replace(replaces_id);
-        }
-
-        // Live-map miss: consult the shadow. An expired entry is removed
-        // when encountered (TTL is the self-heal guarantee).
-        let now = std::time::Instant::now();
-        let shadow_hit = match shadow.get(&key).cloned() {
-            Some(entry) if entry.expires <= now => {
-                shadow.remove(&key);
-                None
-            }
-            other => other,
-        };
-
-        match shadow_hit {
-            Some(shadow_entry) if shadow_entry.signature == signature => {
-                dedupe.insert(
-                    key,
-                    DedupeEntry {
-                        signature: shadow_entry.signature,
-                        replaces_id: shadow_entry.replaces_id,
-                    },
-                );
-                DesktopAction::Suppress
-            }
-            Some(shadow_entry) if shadow_entry.replaces_id != 0 => {
-                let replaces_id = shadow_entry.replaces_id;
-                dedupe.insert(
-                    key,
-                    DedupeEntry {
-                        signature,
-                        replaces_id,
-                    },
-                );
-                DesktopAction::Replace(replaces_id)
-            }
-            Some(_) => {
-                // Tracked but never shown (headless/failed post): restore
-                // and Post so the next show attempt re-establishes a live
-                // server id.
-                dedupe.insert(
-                    key,
-                    DedupeEntry {
-                        signature,
-                        replaces_id: 0,
-                    },
-                );
-                DesktopAction::Post
-            }
-            None => {
-                dedupe.insert(
-                    key,
-                    DedupeEntry {
-                        signature,
-                        replaces_id: 0,
-                    },
-                );
-                DesktopAction::Post
-            }
-        }
+        self.shown.track(device_id, id, signature)
     }
 
-    /// Fill in the server id after a successful post/replace.
-    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32) {
-        let key = (device_id.to_string(), id.to_string());
-        if let Some(entry) = self
-            .dedupe
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .get_mut(&key)
-        {
-            entry.replaces_id = replaces_id;
-        }
+    /// Fill in the server id and the on-screen content after a successful
+    /// post/replace.
+    ///
+    /// The memory is saved at once, so a daemon that dies without a
+    /// shutdown (a crash, a SIGKILL) still knows what it showed. The file
+    /// is on tmpfs and posts come at human pace, so this is one small
+    /// write per popup.
+    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
+        self.shown
+            .record_shown(device_id, id, replaces_id, signature);
+        self.shown.save_logged();
     }
 
     /// Drop the dedupe entry for a cancelled notification, returning the
     /// server id to close, if any. Also drops the shadow entry: cancel
     /// and dismiss must forget the notification completely across
     /// disconnects (a future identical notification posts fresh).
+    ///
+    /// A forgotten entry is saved at once, like a recorded popup: a daemon
+    /// that dies before the next save must not restore it as shown.
     fn dedupe_take(&self, device_id: &str, id: &str) -> Option<u32> {
-        let key = (device_id.to_string(), id.to_string());
-        let mut dedupe = self.dedupe.write().unwrap_or_else(|e| e.into_inner());
-        let mut shadow = self
-            .dedupe_shadow
-            .write()
-            .unwrap_or_else(|e| e.into_inner());
-        let replaces_id = dedupe.remove(&key).map(|entry| entry.replaces_id);
-        shadow.remove(&key);
-        replaces_id
+        let taken = self.shown.take(device_id, id);
+        if taken.is_some() {
+            self.shown.save_logged();
+        }
+        taken
     }
 
     pub fn get_history(&self, device_id: Option<&str>, limit: usize) -> Vec<NotificationEntry> {
@@ -647,8 +621,9 @@ impl NotificationPlugin {
 
         // Our own dismiss: the popup is already gone from the desktop, so
         // just forget the dedupe entry — a future identical notification
-        // must post fresh, not suppress.
-        let _ = self.dedupe_take(device_id, notification_id);
+        // must post fresh, not suppress. Saved at once, so a daemon that
+        // dies before the next save does not restore it as shown.
+        self.dedupe_take(device_id, notification_id);
 
         self.plugin_events.broadcast(PluginEvent::Notification {
             device_id: device_id.to_string(),
@@ -683,58 +658,25 @@ impl Plugin for NotificationPlugin {
     /// Audit 2026-09-02 §C re-dump finding (2026-09-03): Android re-sends
     /// its full active-notification list on every reconnect; clearing the
     /// live dedupe map made every re-send `Post` a fresh desktop popup.
-    /// Before clearing, MERGE the device's live entries into the
-    /// disconnect-surviving shadow
-    /// (`dedupe_shadow`) so the resync suppresses unchanged notifications
-    /// and replaces changed ones via the saved server id. History, icons,
-    /// and the live dedupe clear are unchanged — the shadow holds only a
-    /// content hash and a server id, never servable state, so the
-    /// "nothing stays servable under its id" guarantee holds.
+    /// The handover to the disconnect-surviving shadow lives in
+    /// `ShownMemory::on_disconnected` (see there). History, icons, and the
+    /// live dedupe clear are unchanged — the shadow holds only a content
+    /// hash and a server id, never servable state, so the "nothing stays
+    /// servable under its id" guarantee holds.
     async fn on_disconnected(&self, device_id: &str) {
         self.history
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .retain(|entry| entry.device_id.as_str() != device_id);
 
-        // Lock order: history → dedupe → drop dedupe → shadow (alone).
-        // Collect the device's live entries, then clear (B4 unchanged).
-        // Taking the shadow inside the dedupe guard would be a fourth
-        // nesting level; the brief's lock-order rule forbids it here.
-        let collected: Vec<((String, String), ShadowEntry)> = {
-            let mut map = self.dedupe.write().unwrap_or_else(|e| e.into_inner());
-            let now = std::time::Instant::now();
-            let entries: Vec<_> = map
-                .iter()
-                .filter(|((dev, _), _)| dev.as_str() == device_id)
-                .map(|(k, v)| {
-                    (
-                        k.clone(),
-                        ShadowEntry {
-                            signature: v.signature,
-                            replaces_id: v.replaces_id,
-                            expires: now + DEDUPE_SHADOW_TTL,
-                        },
-                    )
-                })
-                .collect();
-            map.retain(|(dev, _), _| dev.as_str() != device_id);
-            entries
-        };
+        // Lock order: history → live → drop live → shadow (alone). The
+        // history guard is released above, before the shown memory is
+        // touched.
+        self.shown.on_disconnected(device_id);
 
-        // Merge (insert/overwrite per key, leave others untouched) and
-        // prune expired entries for ALL devices — keeps the map tight
-        // without a timer, at the cost of one O(n) sweep per disconnect.
-        {
-            let mut shadow = self
-                .dedupe_shadow
-                .write()
-                .unwrap_or_else(|e| e.into_inner());
-            let now = std::time::Instant::now();
-            shadow.retain(|_, entry| entry.expires > now);
-            for (k, v) in collected {
-                shadow.insert(k, v);
-            }
-        }
+        // Persist the memory now: a disconnect is the last moment we know
+        // which notifications were on screen.
+        self.shown.save_logged();
 
         let hashes = self
             .icon_lru
@@ -898,10 +840,11 @@ impl Plugin for NotificationPlugin {
             // unchanged content is suppressed; changed content replaces the
             // existing popup via replaces_id; a new id posts fresh. A
             // notification with no id can't be deduped and always posts.
+            let signature = content_signature(app_name, title, text);
             let action = if id.is_empty() {
                 DesktopAction::Post
             } else {
-                self.dedupe_track(device_id, id, content_signature(app_name, title, text))
+                self.dedupe_track(device_id, id, signature)
             };
             if matches!(action, DesktopAction::Suppress) {
                 // INFO, not debug: suppression is the observable oracle for
@@ -914,10 +857,7 @@ impl Plugin for NotificationPlugin {
                     "Identical re-send suppressed (already posted)"
                 );
             }
-            if self.show_desktop
-                && (std::env::var("DISPLAY").is_ok() || std::env::var("WAYLAND_DISPLAY").is_ok())
-                && !matches!(action, DesktopAction::Suppress)
-            {
+            if should_show(self.show_desktop, action) {
                 let mut builder = Notification::new();
                 builder
                     .appname(app_name)
@@ -947,18 +887,28 @@ impl Plugin for NotificationPlugin {
                 // instead, so the await point actually yields.
                 match builder.show_async().await {
                     Ok(handle) => {
+                        self.desktop_failures.on_success();
                         if !id.is_empty() {
-                            self.dedupe_record_shown(device_id, id, handle.id());
+                            self.dedupe_record_shown(device_id, id, handle.id(), signature);
                         }
                     }
                     Err(e) => {
-                        debug!(error = %e, "Failed to show desktop notification");
+                        let level = self.desktop_failures.on_failure();
+                        if level == tracing::Level::WARN {
+                            warn!(
+                                error = %e,
+                                event = "desktop_notification_failed",
+                                "Failed to show desktop notification"
+                            );
+                        } else {
+                            debug!(
+                                error = %e,
+                                event = "desktop_notification_failed",
+                                "Failed to show desktop notification"
+                            );
+                        }
                     }
                 }
-            } else if !self.show_desktop
-                || (std::env::var("DISPLAY").is_err() && std::env::var("WAYLAND_DISPLAY").is_err())
-            {
-                debug!("No display server detected, skipping desktop notification");
             }
 
             self.plugin_events.broadcast(PluginEvent::Notification {
@@ -1020,15 +970,14 @@ impl Plugin for NotificationPlugin {
                 // Release the history guard before taking the dedupe guard to
                 // avoid nesting write locks across the plugin's other paths
                 // (cancel/dismiss acquire history then dedupe, not the other
-                // way around). The race window — another caller inserting a
-                // fresh dedupe entry for an id we just recorded as evicted —
-                // is benign: it costs one duplicate popup on the next re-send.
+                // way around). The evicted entries move to the shadow, so an
+                // id the phone re-sends still suppresses. The race window —
+                // another caller inserting a fresh dedupe entry for an id we
+                // just shelved — is benign: it costs one duplicate popup on
+                // the next re-send.
                 drop(history);
                 if !evicted_keys.is_empty() {
-                    let mut dedupe = self.dedupe.write().unwrap_or_else(|e| e.into_inner());
-                    for key in &evicted_keys {
-                        dedupe.remove(key);
-                    }
+                    self.shown.shelve_live_keys(&evicted_keys);
                 }
             }
         }
@@ -1068,6 +1017,26 @@ mod tests {
         assert_eq!(escape_markup("&lt;"), "&amp;lt;");
         assert_eq!(escape_markup("plain text"), "plain text");
         assert_eq!(escape_markup(""), "");
+    }
+
+    /// The content signature is written to disk and read back after a
+    /// restart, so it must not depend on the compiler: `DefaultHasher`
+    /// may change between Rust releases. These values are pinned.
+    ///
+    /// A change to these values must bump `SHOWN_FILE_VERSION`: the
+    /// saved file says what was on screen, and a file written by
+    /// another version means something else.
+    #[test]
+    fn test_content_signature_is_pinned() {
+        assert_eq!(content_signature("", "", ""), 0x0a99c907b6f64763);
+        assert_eq!(
+            content_signature("Signal", "Alice", "hi"),
+            0x5cc761276b9361ac
+        );
+        // The separator keeps the fields apart: without it, these two
+        // would hash the same bytes.
+        assert_eq!(content_signature("ab", "", ""), 0xfdf42483ef9ca070);
+        assert_eq!(content_signature("a", "b", ""), 0xd2b371819297f98a);
     }
 
     /// History and broadcast events keep the raw peer text (they are JSON,
@@ -1807,8 +1776,8 @@ mod cancel_semantics_tests {
     // Desktop dedupe (the swaync duplicate storm, 2026-08-03): a re-synced
     // notification list must not re-post every popup.
 
-    /// Unseen id → Post; identical re-send → Suppress; changed content →
-    /// Replace carrying the last known server id.
+    /// Unseen id → Post. An identical re-send suppresses only what is
+    /// actually on screen; changed content replaces the popup we have.
     #[test]
     fn test_dedupe_track_post_suppress_replace() {
         let plugin = make_plugin();
@@ -1823,21 +1792,36 @@ mod cancel_semantics_tests {
         );
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig1),
-            DesktopAction::Suppress,
-            "identical re-send must suppress"
+            DesktopAction::Post,
+            "an identical re-send of a notification that never appeared must post"
         );
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig2),
-            DesktopAction::Replace(0),
-            "changed content must replace (0 = not yet shown)"
+            DesktopAction::Post,
+            "changed content must post when there is no server id to replace"
         );
 
         // Once a show lands, later replaces carry the real server id.
-        plugin.dedupe_record_shown(dev, "n1", 42);
+        plugin.dedupe_record_shown(dev, "n1", 42, sig2);
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig1),
             DesktopAction::Replace(42),
             "the replace must carry the posted notification's server id"
+        );
+        // The replace did not land: the content on screen is still sig2,
+        // so the next identical re-send replaces again instead of
+        // suppressing a popup the user never saw change.
+        assert_eq!(
+            plugin.dedupe_track(dev, "n1", sig1),
+            DesktopAction::Replace(42),
+            "a replace that did not land must be repeated, not suppressed"
+        );
+        // The replace landed: the new content is on screen.
+        plugin.dedupe_record_shown(dev, "n1", 42, sig1);
+        assert_eq!(
+            plugin.dedupe_track(dev, "n1", sig1),
+            DesktopAction::Suppress,
+            "an identical re-send of a shown notification must suppress"
         );
     }
 
@@ -1854,6 +1838,7 @@ mod cancel_semantics_tests {
         // First link: post. Second link (the replace): the plugin instance
         // and its map persist, so the re-send suppresses.
         assert_eq!(plugin.dedupe_track(dev_a, "n1", sig), DesktopAction::Post);
+        plugin.dedupe_record_shown(dev_a, "n1", 42, sig);
         assert_eq!(
             plugin.dedupe_track(dev_a, "n1", sig),
             DesktopAction::Suppress,
@@ -1876,8 +1861,8 @@ mod cancel_semantics_tests {
 
         post(&plugin, dev, "n1", false).await;
         assert_eq!(
-            plugin.dedupe_track(dev, "n1", sig),
-            DesktopAction::Suppress,
+            plugin.dedupe_size(),
+            1,
             "the posted notification must be tracked"
         );
 
@@ -1924,6 +1909,8 @@ mod cancel_semantics_tests {
         let sig = content_signature("Signal", "Alice", "hi");
 
         assert_eq!(plugin.dedupe_track(dev, "n1", sig), DesktopAction::Post);
+        // The popup was on screen, so the server gave us an id.
+        plugin.dedupe_record_shown(dev, "n1", 42, sig);
         plugin.on_disconnected(dev).await;
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig),
@@ -1944,7 +1931,7 @@ mod cancel_semantics_tests {
         let sig2 = content_signature("Signal", "Alice", "hi again");
 
         assert_eq!(plugin.dedupe_track(dev, "n1", sig1), DesktopAction::Post);
-        plugin.dedupe_record_shown(dev, "n1", 42);
+        plugin.dedupe_record_shown(dev, "n1", 42, sig1);
         plugin.on_disconnected(dev).await;
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig2),
@@ -1964,6 +1951,7 @@ mod cancel_semantics_tests {
         let sig = content_signature("Signal", "Alice", "hi");
 
         assert_eq!(plugin.dedupe_track(dev_a, "n1", sig), DesktopAction::Post);
+        plugin.dedupe_record_shown(dev_a, "n1", 42, sig);
         plugin.on_disconnected(dev_a).await;
 
         // B's id is independent of A's shadow.
@@ -1994,7 +1982,8 @@ mod cancel_semantics_tests {
         // Seed an already-expired shadow entry directly.
         {
             let mut shadow = plugin
-                .dedupe_shadow
+                .shown
+                .shadow_map()
                 .write()
                 .unwrap_or_else(|e| e.into_inner());
             shadow.insert(
@@ -2002,6 +1991,7 @@ mod cancel_semantics_tests {
                 ShadowEntry {
                     signature: sig,
                     replaces_id: 0,
+                    restored: false,
                     expires: std::time::Instant::now()
                         .checked_sub(std::time::Duration::from_secs(1))
                         .expect("monotonic now is well past 1s after epoch"),
@@ -2022,7 +2012,8 @@ mod cancel_semantics_tests {
 
         // An unexpired entry, by contrast, persists across a missed lookup.
         let mut shadow = plugin
-            .dedupe_shadow
+            .shown
+            .shadow_map()
             .write()
             .unwrap_or_else(|e| e.into_inner());
         shadow.insert(
@@ -2030,6 +2021,7 @@ mod cancel_semantics_tests {
             ShadowEntry {
                 signature: content_signature("Signal", "t", "y"),
                 replaces_id: 7,
+                restored: false,
                 expires: std::time::Instant::now() + std::time::Duration::from_secs(3600),
             },
         );
@@ -2051,7 +2043,7 @@ mod cancel_semantics_tests {
         let sig = content_signature("Signal", "t", "x");
 
         assert_eq!(plugin.dedupe_track(dev, "n1", sig), DesktopAction::Post);
-        plugin.dedupe_record_shown(dev, "n1", 99);
+        plugin.dedupe_record_shown(dev, "n1", 99, sig);
 
         // Cancel drops both live dedupe and shadow.
         let replaces_id = plugin.dedupe_take(dev, "n1");
@@ -2102,6 +2094,8 @@ mod cancel_semantics_tests {
 
         assert_eq!(plugin.dedupe_track(dev_a, "n1", sig), DesktopAction::Post);
         assert_eq!(plugin.dedupe_track(dev_b, "n2", sig), DesktopAction::Post);
+        plugin.dedupe_record_shown(dev_a, "n1", 42, sig);
+        plugin.dedupe_record_shown(dev_b, "n2", 43, sig);
 
         plugin.on_disconnected(dev_a).await;
         plugin.on_disconnected(dev_b).await;
@@ -2131,6 +2125,8 @@ mod cancel_semantics_tests {
         // First cycle: both ids arrive and are tracked.
         assert_eq!(plugin.dedupe_track(dev, "n1", sig1), DesktopAction::Post);
         assert_eq!(plugin.dedupe_track(dev, "n2", sig2), DesktopAction::Post);
+        plugin.dedupe_record_shown(dev, "n1", 42, sig1);
+        plugin.dedupe_record_shown(dev, "n2", 43, sig2);
 
         // Disconnect: both go into the shadow.
         plugin.on_disconnected(dev).await;
@@ -2152,6 +2148,411 @@ mod cancel_semantics_tests {
             DesktopAction::Suppress,
             "n2 was not in the second cycle but is still in the shadow"
         );
+    }
+}
+
+// =====================================================================
+// Shown-notification memory across restarts. Android re-sends its whole
+// notification list on every reconnect, so a daemon restart used to pop
+// every notification the phone was still holding. The memory is saved to
+// a file and restored on the next start.
+// =====================================================================
+
+#[cfg(test)]
+mod shown_memory_persistence_tests {
+    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::expect_used)]
+
+    use super::*;
+
+    const DEV: &str = "devabcdef0123456789abcdef0123aaaa";
+
+    fn make_plugin() -> NotificationPlugin {
+        NotificationPlugin::new_without_desktop(Arc::new(PluginEventBroadcaster::new(16, "plugin")))
+    }
+
+    /// The content signature of a notification with the given body.
+    fn sig(text: &str) -> u64 {
+        content_signature("Signal", "t", text)
+    }
+
+    /// Show n1 (as if the desktop post landed) and save the memory.
+    async fn show_and_save(path: &std::path::Path, id: &str, text: &str) {
+        let plugin = make_plugin().with_shown_memory(Some(path.to_path_buf()));
+        assert_eq!(plugin.dedupe_track(DEV, id, sig(text)), DesktopAction::Post);
+        plugin.dedupe_record_shown(DEV, id, 7, sig(text));
+        plugin.on_disconnected(DEV).await;
+    }
+
+    /// The whole point: after a restart, an identical re-send of a
+    /// notification we already showed pops nothing.
+    #[tokio::test]
+    async fn test_shown_notification_is_suppressed_after_a_restart() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        show_and_save(&path, "n1", "a").await;
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "a re-send of a notification shown before the restart must pop nothing"
+        );
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("b")),
+            DesktopAction::Post,
+            "changed content must post, not replace: the popup id was not saved"
+        );
+    }
+
+    /// A notification whose post never landed was never seen, so it must
+    /// not be remembered as shown.
+    #[tokio::test]
+    async fn test_a_post_that_never_appeared_is_not_saved() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n2", sig("a")),
+            DesktopAction::Post
+        );
+        // No `record_shown`: the desktop post never landed.
+        plugin_a.on_disconnected(DEV).await;
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n2", sig("a")),
+            DesktopAction::Post,
+            "a notification that never appeared must not be remembered as shown"
+        );
+    }
+
+    /// A restored entry must be remembered again on the next save, or the
+    /// second restart pops everything a second time.
+    #[tokio::test]
+    async fn test_a_restored_entry_survives_a_second_restart() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        show_and_save(&path, "n1", "a").await;
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "the first restart must suppress the re-send"
+        );
+        plugin_b.on_disconnected(DEV).await;
+
+        let plugin_c = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_c.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "the remembered notification must survive a second restart"
+        );
+    }
+
+    /// The saved memory holds no popup id, so a cancel for a restored
+    /// notification has nothing to close — and must not panic. The cancel
+    /// does forget the notification, so an identical re-send posts again.
+    #[tokio::test]
+    async fn test_cancel_of_a_restored_notification_has_no_popup_to_close() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        show_and_save(&path, "n1", "a").await;
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path.clone()));
+        // The re-send is suppressed, and the entry is live now: it is the
+        // memory of what is on screen.
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "the restored notification must suppress"
+        );
+
+        // The cancel path with a restored entry: nothing to close, and no
+        // panic on the way.
+        let cancel = Packet::new(
+            "kdeconnect.notification".to_string(),
+            serde_json::json!({ "id": "n1", "isCancel": true }),
+        );
+        plugin_b
+            .handle_packet(DEV, cancel)
+            .await
+            .expect("the cancel must not fail");
+
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "the cancel forgot the notification: an identical re-send posts again"
+        );
+    }
+
+    /// The saved file must not carry what the notification said.
+    #[tokio::test]
+    async fn test_the_saved_memory_holds_no_notification_content() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin = make_plugin().with_shown_memory(Some(path.clone()));
+        let packet = Packet::new(
+            "kdeconnect.notification".to_string(),
+            serde_json::json!({
+                "id": "n1",
+                "appName": "Signal",
+                "title": "SecretTitle",
+                "text": "SecretText"
+            }),
+        );
+        plugin
+            .handle_packet(DEV, packet)
+            .await
+            .expect("the notification must be handled");
+        plugin.dedupe_record_shown(
+            DEV,
+            "n1",
+            7,
+            content_signature("Signal", "SecretTitle", "SecretText"),
+        );
+        plugin.on_disconnected(DEV).await;
+
+        let bytes = std::fs::read(&path).expect("the memory must be saved");
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(
+            !text.contains("SecretTitle"),
+            "the saved memory must not carry the title: {text}"
+        );
+        assert!(
+            !text.contains("SecretText"),
+            "the saved memory must not carry the text: {text}"
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).expect("stat").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "the saved memory must be owner-only");
+        }
+    }
+
+    /// A file that claims an entry lives far longer than any entry can
+    /// is not believable — but it is not garbage either: the clock may
+    /// have stepped back between the save and the load. Clamp the entry
+    /// to the shadow TTL instead of dropping it: the memory survives, and
+    /// the expiry cannot overflow the monotonic clock.
+    #[tokio::test]
+    async fn test_an_implausible_expiry_is_clamped_not_skipped() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let now = chrono::Utc::now().timestamp().max(0) as u64;
+        let ttl = shown_memory::DEDUPE_SHADOW_TTL.as_secs();
+        shown_store::write_shown_file(
+            &path,
+            &shown_store::ShownFile {
+                version: shown_store::SHOWN_FILE_VERSION,
+                entries: vec![
+                    shown_store::ShownFileEntry {
+                        device_id: DEV.to_string(),
+                        id: "far".to_string(),
+                        signature: sig("far"),
+                        expires_unix: now + ttl + 3600,
+                    },
+                    shown_store::ShownFileEntry {
+                        device_id: DEV.to_string(),
+                        id: "near".to_string(),
+                        signature: sig("near"),
+                        expires_unix: now + 600,
+                    },
+                ],
+            },
+        )
+        .expect("write");
+
+        let plugin = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin.dedupe_shadow_size(),
+            2,
+            "both entries must load: a clock that stepped back must not drop the memory"
+        );
+        assert_eq!(
+            plugin.dedupe_track(DEV, "far", sig("far")),
+            DesktopAction::Suppress,
+            "the clamped entry must still suppress"
+        );
+        assert_eq!(
+            plugin.dedupe_track(DEV, "near", sig("near")),
+            DesktopAction::Suppress,
+            "the valid entry must load"
+        );
+    }
+
+    /// An expiry at the end of time must not overflow the monotonic clock
+    /// when it becomes a remaining duration.
+    #[tokio::test]
+    async fn test_an_expiry_at_the_end_of_time_is_clamped() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        shown_store::write_shown_file(
+            &path,
+            &shown_store::ShownFile {
+                version: shown_store::SHOWN_FILE_VERSION,
+                entries: vec![shown_store::ShownFileEntry {
+                    device_id: DEV.to_string(),
+                    id: "max".to_string(),
+                    signature: sig("max"),
+                    expires_unix: u64::MAX,
+                }],
+            },
+        )
+        .expect("write");
+
+        let plugin = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin.dedupe_shadow_size(),
+            1,
+            "the entry must load, clamped to the shadow TTL"
+        );
+        assert_eq!(
+            plugin.dedupe_track(DEV, "max", sig("max")),
+            DesktopAction::Suppress,
+            "the clamped entry must still suppress"
+        );
+    }
+
+    /// A graceful restart while the device is still connected: the daemon
+    /// saves the memory at shutdown, with no disconnect, and the next
+    /// start suppresses the re-send. Every change (a popup, a cancel, a
+    /// dismiss, a disconnect) already saves as it happens, so the
+    /// shutdown save is a final flush; this test pins what a restart
+    /// restores: the shown entry, not the cancelled one, not the one
+    /// whose post never appeared.
+    #[tokio::test]
+    async fn test_a_graceful_restart_while_connected_keeps_the_memory() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post
+        );
+        plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n2", sig("b")),
+            DesktopAction::Post
+        );
+        plugin_a.dedupe_record_shown(DEV, "n2", 8, sig("b"));
+        // The phone cancels n2: the cancel is saved at once.
+        assert_eq!(plugin_a.dedupe_take(DEV, "n2"), Some(8));
+        // n3's post never appeared: there is nothing to remember.
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n3", sig("c")),
+            DesktopAction::Post
+        );
+        // The daemon shuts down here: no disconnect, just the save.
+        plugin_a.save_shown_memory();
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "a graceful restart must not pop what was already on screen"
+        );
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n2", sig("b")),
+            DesktopAction::Post,
+            "a cancelled notification must not be restored as shown"
+        );
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n3", sig("c")),
+            DesktopAction::Post,
+            "a post that never appeared must not be saved as shown"
+        );
+    }
+
+    /// A daemon that dies without a shutdown (a crash, a SIGKILL) must
+    /// not pop what was already on screen either: each popup that lands
+    /// is saved at once.
+    #[tokio::test]
+    async fn test_a_crash_after_a_post_keeps_the_memory() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        assert_eq!(
+            plugin_a.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post
+        );
+        plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
+        // The daemon dies here: no disconnect, no shutdown save.
+        drop(plugin_a);
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Suppress,
+            "a popup that landed must be remembered without a shutdown"
+        );
+    }
+
+    /// A cancel from the phone must reach the file at once: a daemon that
+    /// dies before the next save must not restore the cancelled entry and
+    /// suppress an identical re-send with nothing on screen.
+    #[tokio::test]
+    async fn test_a_crash_after_a_cancel_keeps_the_cancel() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        plugin_a.dedupe_track(DEV, "n1", sig("a"));
+        plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
+        assert_eq!(plugin_a.dedupe_take(DEV, "n1"), Some(7));
+        // The daemon dies here: no disconnect, no shutdown save.
+        drop(plugin_a);
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "a cancelled notification must not be restored as shown"
+        );
+    }
+
+    /// The same for our own dismiss: the popup is gone, and a daemon that
+    /// dies right after must not restore it as shown.
+    #[tokio::test]
+    async fn test_a_crash_after_a_dismiss_keeps_the_dismiss() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+
+        let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
+        plugin_a.dedupe_track(DEV, "n1", sig("a"));
+        plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
+        plugin_a.dismiss(DEV, "n1");
+        // The daemon dies here: no disconnect, no shutdown save.
+        drop(plugin_a);
+
+        let plugin_b = make_plugin().with_shown_memory(Some(path));
+        assert_eq!(
+            plugin_b.dedupe_track(DEV, "n1", sig("a")),
+            DesktopAction::Post,
+            "a dismissed notification must not be restored as shown"
+        );
+    }
+
+    /// Without a path there is nowhere to save: the memory stays in RAM.
+    #[tokio::test]
+    async fn test_without_a_path_nothing_is_saved() {
+        let plugin = make_plugin();
+        assert!(
+            plugin.shown.save().is_ok(),
+            "saving without a path must be a no-op, not a failure"
+        );
+        plugin.shown.load();
+        assert_eq!(plugin.dedupe_size(), 0, "nothing was remembered");
     }
 }
 
@@ -2384,15 +2785,33 @@ mod dedupe_bound_tests {
 
         // The first id was evicted from history (history holds
         // notif-50..notif-149). Its dedupe entry must be gone too.
+        let tracked = plugin.dedupe_size();
+        assert_eq!(
+            tracked, MAX_NOTIFICATION_HISTORY,
+            "the dedupe map holds one key per history entry"
+        );
         assert_eq!(
             plugin.dedupe_track(dev, "notif-0", sig),
             DesktopAction::Post,
             "an id evicted from history must not be in the dedupe map"
         );
-        // A still-present id (within the history window) is still tracked.
+        assert_eq!(
+            plugin.dedupe_size(),
+            tracked + 1,
+            "the re-sent evicted id must have created a fresh dedupe entry"
+        );
+        // A still-present id (within the history window) is still tracked:
+        // re-sending it re-uses its entry instead of creating one. (The
+        // action is `Post` either way — this plugin has no desktop, so
+        // nothing was ever shown and nothing is suppressed.)
         assert_eq!(
             plugin.dedupe_track(dev, "notif-149", sig),
-            DesktopAction::Suppress,
+            DesktopAction::Post,
+            "a still-present id was never shown, so it posts again"
+        );
+        assert_eq!(
+            plugin.dedupe_size(),
+            tracked + 1,
             "a still-present id must still be in the dedupe map"
         );
     }
@@ -2430,10 +2849,15 @@ mod dedupe_bound_tests {
     }
 
     /// Audit 2026-09-02 §C re-dump finding: the disconnect-surviving shadow
-    /// must also stay bounded. Its keyspace mirrors the live map's (same
-    /// (device, id) keys), which is bounded by history eviction coupling,
-    /// so merge-on-disconnect adds at most the live-map size for the
-    /// disconnecting device. Pre-fix, the shadow was unbounded.
+    /// must also stay bounded. The cap is per device
+    /// (`SHADOW_CAP_PER_DEVICE`), and it holds across disconnects — a peer
+    /// that reconnects with a fresh pile of ids must not grow the shadow
+    /// (and so the saved file) without bound. Pre-fix, the shadow was
+    /// unbounded across disconnects.
+    ///
+    /// Nothing here ever reached the desktop (the test plugin has no
+    /// desktop), so nothing was on screen: the shadow must stay empty,
+    /// and the live map must be cleared.
     #[tokio::test]
     async fn test_shadow_map_stays_bounded_under_unique_id_flood() {
         let plugin = make_plugin();
@@ -2457,6 +2881,7 @@ mod dedupe_bound_tests {
         }
 
         // Pre-disconnect: shadow empty (no disconnect yet, no merge).
+        // Nothing was shown, so the history eviction shelves nothing.
         assert_eq!(
             plugin.dedupe_shadow_size(),
             0,
@@ -2465,15 +2890,129 @@ mod dedupe_bound_tests {
 
         plugin.on_disconnected(dev).await;
 
-        assert!(
-            plugin.dedupe_shadow_size() <= MAX_NOTIFICATION_HISTORY,
-            "shadow must be bounded by history cap (got {})",
-            plugin.dedupe_shadow_size()
+        assert_eq!(
+            plugin.dedupe_shadow_size(),
+            0,
+            "only what was on screen enters the shadow, and nothing was"
         );
         assert_eq!(
             plugin.dedupe_size(),
             0,
             "live dedupe must be cleared for the device after disconnect"
+        );
+    }
+
+    /// The history cap bounds what the API serves, not what was on
+    /// screen: an id the phone re-sends after the eviction must still
+    /// suppress. Pre-fix, the evicted entry vanished and the re-send
+    /// posted a second popup.
+    #[tokio::test]
+    async fn test_an_evicted_shown_id_still_suppresses() {
+        let plugin = make_plugin();
+        let dev = "devabcdef0123456789abcdef01234567";
+        let sig = content_signature("TestApp", "Title", "Body");
+
+        for i in 0..(MAX_NOTIFICATION_HISTORY + 50) {
+            let id = format!("notif-{i}");
+            let packet = Packet::new(
+                "kdeconnect.notification".to_string(),
+                serde_json::json!({
+                    "id": id,
+                    "appName": "TestApp",
+                    "title": "Title",
+                    "text": "Body"
+                }),
+            );
+            plugin
+                .handle_packet(dev, packet)
+                .await
+                .expect("Value expected to be present");
+            // The popup was on screen, so the server gave us an id.
+            plugin.dedupe_record_shown(dev, &format!("notif-{i}"), 42, sig);
+        }
+
+        // notif-0 was evicted from the history; it was on screen, so its
+        // re-send must not pop a second time.
+        assert_eq!(
+            plugin.dedupe_track(dev, "notif-0", sig),
+            DesktopAction::Suppress,
+            "an id evicted from the history must still suppress: it was on screen"
+        );
+    }
+}
+
+// =====================================================================
+// Task #171 part D — the desktop post must not be gated on
+// DISPLAY/WAYLAND_DISPLAY, and a failing notification server must not
+// flood the journal.
+// =====================================================================
+
+#[cfg(test)]
+mod task_171_desktop_show_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    /// The DISPLAY/WAYLAND_DISPLAY gate (issue #91) silenced every
+    /// desktop notification on a host whose environment did not carry
+    /// the display variables — a systemd user unit, or a Wayland
+    /// session whose env was not inherited. The post goes to the
+    /// session bus, not to the display env, so the gate told the truth
+    /// about nothing: `show_desktop` alone decides, and a suppressed
+    /// re-send stays suppressed.
+    #[test]
+    fn test_should_show_gates_only_on_the_desktop_flag_and_suppression() {
+        assert!(
+            should_show(true, DesktopAction::Post),
+            "a first-sight notification posts when desktop posting is on"
+        );
+        assert!(
+            should_show(true, DesktopAction::Replace(7)),
+            "a changed re-send replaces when desktop posting is on"
+        );
+        assert!(
+            !should_show(true, DesktopAction::Suppress),
+            "an identical re-send never reaches the desktop"
+        );
+        assert!(
+            !should_show(false, DesktopAction::Post),
+            "desktop posting turned off posts nothing"
+        );
+        assert!(
+            !should_show(false, DesktopAction::Replace(7)),
+            "desktop posting turned off replaces nothing"
+        );
+        assert!(
+            !should_show(false, DesktopAction::Suppress),
+            "desktop posting turned off suppresses trivially"
+        );
+    }
+
+    /// The notification server being down must not fill the journal
+    /// with one WARN per notification. The first failure warns; the
+    /// next ones are debug until a post succeeds again.
+    #[test]
+    fn test_desktop_failure_log_warns_once_then_debugs_until_a_success() {
+        let log = DesktopFailureLog {
+            warned: AtomicBool::new(false),
+        };
+
+        assert_eq!(
+            log.on_failure(),
+            tracing::Level::WARN,
+            "the first failure is the interesting one"
+        );
+        assert_eq!(
+            log.on_failure(),
+            tracing::Level::DEBUG,
+            "a repeat failure is the same story, only louder"
+        );
+
+        log.on_success();
+
+        assert_eq!(
+            log.on_failure(),
+            tracing::Level::WARN,
+            "a success resets the latch, so the next failure warns again"
         );
     }
 }

@@ -50,12 +50,18 @@ pub fn load_default_plugins(
             super::MprisPlugin::new(plugin_events.clone())
                 .with_connection_manager(connection_manager.clone()),
         ),
-        notification: Arc::new(super::NotificationPlugin::with_storage(
-            plugin_events.clone(),
-            data_dir.clone(),
-            cert_manager.clone(),
-            connection_manager.clone(),
-        )),
+        notification: Arc::new(
+            super::NotificationPlugin::with_storage(
+                plugin_events.clone(),
+                data_dir.clone(),
+                cert_manager.clone(),
+                connection_manager.clone(),
+            )
+            // Remember what we showed, so a daemon restart does not pop
+            // every notification the phone is still holding. The file
+            // lives in the runtime directory, so a reboot starts clean.
+            .with_shown_memory(super::notification::shown_memory_path_from_env()),
+        ),
         telephony: Arc::new(super::TelephonyPlugin::new(plugin_events.clone())),
         // Session D-Bus pause backend is enabled only at the production
         // entry point (bootstrap.rs create_state), same as clipboard/mpris.
