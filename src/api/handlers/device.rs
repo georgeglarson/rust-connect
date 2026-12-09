@@ -356,15 +356,19 @@ pub async fn unpair_device(
     // unpair code path drops state before the harness's own DELETE
     // roundtrips, and the previous 500 broke the M2 dance.
     //
-    // The unpair runs unconditionally: an unpair whose certificate
-    // cleanup failed leaves the device unpaired in memory but its pin on
-    // disk, and only a further unpair can finish that cleanup.
-    // `unpair` answers DeviceNotPaired when there is nothing left to
-    // clean up — the idempotent 200.
-    match state.pairing_handler.unpair(&device_id).await {
-        Ok(()) => {}
-        Err(Error::DeviceNotPaired(_)) => {}
-        Err(e) => return Err(api_err(e)),
+    // An unpair whose certificate cleanup failed leaves the device
+    // unpaired in memory but its pin on disk, and only a further unpair
+    // can finish that cleanup, so it runs for leftover files too. It does
+    // not run for a device that is neither: `unpair` drops a staged peer
+    // cert, which would break a pending incoming request's later accept.
+    let has_work = state.pairing_handler.is_paired(&device_id).await
+        || state.pairing_handler.has_leftover_certificates(&device_id);
+    if has_work {
+        match state.pairing_handler.unpair(&device_id).await {
+            Ok(()) => {}
+            Err(Error::DeviceNotPaired(_)) => {}
+            Err(e) => return Err(api_err(e)),
+        }
     }
 
     Ok(Json(ApiResponse::ok(PairResponse {

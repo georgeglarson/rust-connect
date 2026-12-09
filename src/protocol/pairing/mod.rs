@@ -723,7 +723,7 @@ impl PairingHandler {
                 Some(e) => Err(e),
                 None => Ok(()),
             }
-        } else if self.cert_manager.has_peer_fingerprint(device_id) {
+        } else if self.has_leftover_certificates(device_id) {
             // Not paired in memory, but a pin is still on disk: an earlier
             // unpair failed to remove it. Finish the cleanup rather than
             // reporting "not paired" and leaving the old pin in force.
@@ -734,6 +734,13 @@ impl PairingHandler {
         } else {
             Err(Error::DeviceNotPaired(device_id.clone()))
         }
+    }
+
+    /// True when any of a device's certificate files is still on disk
+    /// while the device is not paired: what an unpair whose cleanup failed
+    /// leaves behind, and what a later unpair must finish removing.
+    pub fn has_leftover_certificates(&self, device_id: &DeviceId) -> bool {
+        self.cert_manager.may_hold_device_files(device_id)
     }
 
     /// Remove a device's certificate, private key and peer pin. Every

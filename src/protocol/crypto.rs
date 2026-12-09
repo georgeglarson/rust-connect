@@ -736,23 +736,9 @@ impl CertificateManager {
             "Deleting certificate"
         );
 
-        if cert_path.exists() {
-            fs::remove_file(&cert_path).map_err(|e| {
-                Error::io(
-                    format!("Failed to delete certificate: {}", e),
-                    Some(cert_path.display().to_string()),
-                )
-            })?;
-        }
+        remove_if_present(&cert_path, "Failed to delete certificate")?;
 
-        if key_path.exists() {
-            fs::remove_file(&key_path).map_err(|e| {
-                Error::io(
-                    format!("Failed to delete private key: {}", e),
-                    Some(key_path.display().to_string()),
-                )
-            })?;
-        }
+        remove_if_present(&key_path, "Failed to delete private key")?;
 
         info!(
             device_id = %device_id,
@@ -789,6 +775,23 @@ impl CertificateManager {
 
     pub fn has_peer_fingerprint(&self, device_id: &str) -> bool {
         self.fingerprint_path(device_id).is_ok_and(|p| p.exists())
+    }
+
+    /// True when any of a device's certificate files (its certificate,
+    /// private key, peer certificate or pin) may still be on disk. A path
+    /// whose existence cannot be checked counts as present: an unpair
+    /// that then fails to delete it reports why, where "absent" would
+    /// have hidden a pin the daemon still trusts.
+    pub fn may_hold_device_files(&self, device_id: &str) -> bool {
+        [
+            self.cert_path(device_id),
+            self.key_path(device_id),
+            self.peer_cert_path(device_id),
+            self.fingerprint_path(device_id),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|path| path.try_exists().unwrap_or(true))
     }
 
     pub fn store_peer_fingerprint(&self, device_id: &str, fingerprint: &str) -> Result<()> {
@@ -957,23 +960,9 @@ impl CertificateManager {
         let peer_path = self.peer_cert_path(device_id)?;
         let fp_path = self.fingerprint_path(device_id)?;
 
-        if peer_path.exists() {
-            fs::remove_file(&peer_path).map_err(|e| {
-                Error::io(
-                    format!("Failed to delete peer certificate: {}", e),
-                    Some(peer_path.display().to_string()),
-                )
-            })?;
-        }
+        remove_if_present(&peer_path, "Failed to delete peer certificate")?;
 
-        if fp_path.exists() {
-            fs::remove_file(&fp_path).map_err(|e| {
-                Error::io(
-                    format!("Failed to delete peer fingerprint: {}", e),
-                    Some(fp_path.display().to_string()),
-                )
-            })?;
-        }
+        remove_if_present(&fp_path, "Failed to delete peer fingerprint")?;
 
         info!(
             device_id = %device_id,
@@ -1006,6 +995,21 @@ impl CertificateManager {
         }
 
         Ok(peers)
+    }
+}
+
+/// Remove a file, treating "already gone" as success. A stat-then-remove
+/// (`exists()` first) reads a metadata error as absence and skips the
+/// removal, and two concurrent removals race on the gap between the two
+/// calls; removing directly and matching `NotFound` has neither problem.
+fn remove_if_present(path: &std::path::Path, what: &str) -> Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(Error::io(
+            format!("{what}: {e}"),
+            Some(path.display().to_string()),
+        )),
     }
 }
 
