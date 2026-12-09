@@ -1,0 +1,92 @@
+# cargo-mutants 27.1.0, src/protocol, main e61076e, 2026-12-08/09
+# cargo mutants --file 'src/protocol/**' --all-features -j 6 (not root: tests/netns_discovery.rs skips)
+763 mutants tested in 4h: 77 missed, 558 caught, 120 unviable, 8 timeouts
+
+## missed (77)
+src/protocol/connection/mod.rs:115:53: replace * with +
+src/protocol/connection/mod.rs:152:33: replace + with * in read_line_bounded
+src/protocol/connection/mod.rs:159:33: replace - with + in read_line_bounded
+src/protocol/connection/mod.rs:200:44: replace - with + in read_steady_line
+src/protocol/connection/mod.rs:200:44: replace - with / in read_steady_line
+src/protocol/connection/mod.rs:212:29: replace > with >= in read_steady_line
+src/protocol/connection/mod.rs:226:50: replace - with + in read_steady_line
+src/protocol/connection/mod.rs:264:12: delete ! in ConnectionManager::add_pending_connection
+src/protocol/connection/mod.rs:271:9: replace ConnectionManager::remove_pending_connection with ()
+src/protocol/connection/mod.rs:293:31: replace < with <= in ConnectionManager::allow_mdns_unicast
+src/protocol/connection/mod.rs:298:40: replace < with <= in ConnectionManager::allow_mdns_unicast
+src/protocol/connection/mod.rs:345:16: delete ! in ConnectionManager::add_capabilities
+src/protocol/connection/mod.rs:354:16: delete ! in ConnectionManager::add_capabilities
+src/protocol/connection/mod.rs:560:9: replace ConnectionManager::unmark_generation_for_test with ()
+src/protocol/connection/mod.rs:1091:9: replace ConnectionManager::cleanup_stale_generations with ()
+src/protocol/connection_loop.rs:43:52: replace > with == in run_packet_loop
+src/protocol/connection_loop.rs:43:52: replace > with < in run_packet_loop
+src/protocol/connection_loop.rs:43:52: replace > with >= in run_packet_loop
+src/protocol/crypto.rs:89:46: replace || with && in validate_device_id
+src/protocol/crypto.rs:89:67: replace || with && in validate_device_id
+src/protocol/crypto.rs:89:26: replace || with && in validate_device_id
+src/protocol/crypto.rs:287:48: replace | with & in CertificateManager::generate_certificate
+src/protocol/crypto.rs:287:48: replace | with ^ in CertificateManager::generate_certificate
+src/protocol/crypto.rs:287:40: replace & with ^ in CertificateManager::generate_certificate
+src/protocol/crypto.rs:509:28: replace && with || in CertificateManager::has_certificate
+src/protocol/crypto.rs:680:34: replace || with && in CertificateManager::adopt_legacy_own_certificate
+src/protocol/crypto.rs:880:9: replace CertificateManager::verify_peer_certificate -> Result<()> with Ok(())
+src/protocol/discovery.rs:439:52: replace || with && in DiscoveryService::start_listening
+src/protocol/discovery.rs:418:9: replace DiscoveryService::start_listening with ()
+src/protocol/listener.rs:59:9: replace TcpListenerService::run -> Result<(), std::io::Error> with Ok(())
+src/protocol/listener.rs:93:9: replace TcpListenerService::run_from_bound -> Result<(), std::io::Error> with Ok(())
+src/protocol/listener.rs:280:21: replace && with || in TcpListenerService::handle_connection
+src/protocol/listener.rs:279:21: replace && with || in TcpListenerService::handle_connection
+src/protocol/listener.rs:280:24: delete ! in TcpListenerService::handle_connection
+src/protocol/mdns_discovery.rs:141:18: replace > with >= in storm_verdict
+src/protocol/mdns_discovery.rs:162:5: replace sample_metrics with ()
+src/protocol/mdns_discovery.rs:441:9: replace MdnsDiscoveryService::reannounce -> Result<()> with Ok(())
+src/protocol/mdns_discovery.rs:564:9: replace MdnsDiscoveryService::stop_announcing with ()
+src/protocol/own_identity.rs:66:20: delete ! in OwnIdentity::load_or_create
+src/protocol/packet.rs:80:24: replace > with >= in PacketSerializer::deserialize
+src/protocol/packet.rs:89:34: replace - with / in PacketSerializer::deserialize
+src/protocol/pairing/mod.rs:256:58: replace + with - in PairingHandler::initiate_pairing
+src/protocol/pairing/mod.rs:500:9: replace PairingHandler::has_identity_anchor -> bool with true
+src/protocol/pairing/mod.rs:844:9: replace PairingHandler::pending_outgoing_timestamp -> Option<i64> with Some(0)
+src/protocol/pairing/mod.rs:844:9: replace PairingHandler::pending_outgoing_timestamp -> Option<i64> with Some(1)
+src/protocol/pairing/mod.rs:844:9: replace PairingHandler::pending_outgoing_timestamp -> Option<i64> with Some(-1)
+src/protocol/pairing/mod.rs:912:74: replace - with + in PairingHandler::cleanup_expired
+src/protocol/pairing/mod.rs:913:20: replace > with >= in PairingHandler::cleanup_expired
+src/protocol/payload_transfer.rs:70:32: replace * with + in copy_with_idle_timeout
+src/protocol/payload_transfer.rs:163:27: replace match guard error.kind() == std::io::ErrorKind::AlreadyExists with true in create_unique_destination
+src/protocol/payload_transfer.rs:438:9: replace PayloadTransfer::receive_file_unique_streaming -> Result<(u64, std::path::PathBuf)> with Ok((0, Default::default()))
+src/protocol/payload_transfer.rs:438:9: replace PayloadTransfer::receive_file_unique_streaming -> Result<(u64, std::path::PathBuf)> with Ok((1, Default::default()))
+src/protocol/replay.rs:104:14: replace < with <= in segment_by_dial
+src/protocol/transcript.rs:84:12: delete ! in record_to
+src/protocol/types.rs:277:37: replace > with >= in Identity::from_packet
+src/protocol/types.rs:310:9: replace Identity::generate_packet_id -> i64 with 0
+src/protocol/types.rs:310:9: replace Identity::generate_packet_id -> i64 with 1
+src/protocol/types.rs:314:28: replace | with ^ in Identity::generate_packet_id
+src/protocol/types.rs:314:22: replace << with >> in Identity::generate_packet_id
+src/protocol/types.rs:310:9: replace Identity::generate_packet_id -> i64 with -1
+src/protocol/types.rs:353:9: replace <impl std::fmt::Display for PayloadSize>::fmt -> std::fmt::Result with Ok(Default::default())
+src/protocol/types.rs:513:9: replace Packet::is_ping -> bool with true
+src/protocol/types.rs:545:20: replace > with >= in PairingRequest::is_expired
+src/protocol/types.rs:579:9: replace ConnectionInfo::update_activity with ()
+src/protocol/types.rs:593:9: replace ConnectionInfo::duration -> chrono::Duration with Default::default()
+src/protocol/types.rs:597:9: replace ConnectionInfo::is_idle -> bool with false
+src/protocol/types.rs:597:41: replace > with == in ConnectionInfo::is_idle
+src/protocol/types.rs:597:41: replace > with >= in ConnectionInfo::is_idle
+src/protocol/udp_unicast.rs:36:9: replace <impl std::fmt::Display for UnicastError>::fmt -> std::fmt::Result with Ok(Default::default())
+src/protocol/connection/inbound.rs:346:58: replace + with * in ConnectionManager::accept_test
+src/protocol/connection/inbound.rs:460:58: replace + with * in ConnectionManager::accept_test_as_client
+src/protocol/connection/inbound.rs:490:9: replace ConnectionManager::accept_test_with_port -> Result<u64> with Ok(0)
+src/protocol/connection/inbound.rs:585:58: replace + with - in ConnectionManager::accept_test_with_port
+src/protocol/connection/inbound.rs:585:58: replace + with * in ConnectionManager::accept_test_with_port
+src/protocol/connection/outbound.rs:133:35: replace < with <= in ConnectionManager::connect_to_device_with_fallback_ports
+src/protocol/connection/outbound.rs:141:48: replace < with == in ConnectionManager::connect_to_device_with_fallback_ports
+src/protocol/connection/outbound.rs:141:48: replace < with <= in ConnectionManager::connect_to_device_with_fallback_ports
+
+## timeout (8, a test hung: counted as caught)
+src/protocol/connection/mod.rs:204:61: replace + with * in read_steady_line
+src/protocol/connection/mod.rs:672:9: replace ConnectionManager::write_framed -> Result<()> with Ok(())
+src/protocol/packet.rs:42:9: replace PacketSerializer::serialize -> Result<Vec<u8>> with Ok(vec![])
+src/protocol/packet.rs:42:9: replace PacketSerializer::serialize -> Result<Vec<u8>> with Ok(vec![0])
+src/protocol/packet.rs:42:9: replace PacketSerializer::serialize -> Result<Vec<u8>> with Ok(vec![1])
+src/protocol/payload_transfer.rs:92:17: replace == with != in copy_with_idle_timeout
+src/protocol/connection/outbound.rs:26:9: replace ConnectionManager::connect -> Result<u64> with Ok(0)
+src/protocol/connection/outbound.rs:26:9: replace ConnectionManager::connect -> Result<u64> with Ok(1)
