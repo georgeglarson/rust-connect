@@ -311,6 +311,19 @@ impl AppSettings {
                 "tcp_port and udp_port must be > 0".to_string(),
             ));
         }
+        // The packet loop turns this into `chrono::Duration::seconds(..)`,
+        // which panics above `i64::MAX / 1000` seconds and on the `as i64`
+        // wrap of a `u64` value. Refuse the value here instead.
+        if i64::try_from(self.idle_timeout_secs)
+            .ok()
+            .and_then(chrono::TimeDelta::try_seconds)
+            .is_none()
+        {
+            return Err(Error::ConfigError(format!(
+                "idle_timeout_secs is too large (at most {} seconds)",
+                i64::MAX / 1000
+            )));
+        }
         Ok(())
     }
 }
@@ -746,6 +759,66 @@ command = "loginctl lock-session"
     #[test]
     fn test_validate_accepts_valid_settings() {
         let settings = AppSettings::default();
+        assert!(settings.validate().is_ok());
+    }
+
+    /// protocol-1: the packet loop builds the idle threshold with
+    /// `chrono::Duration::seconds(idle_timeout_secs as i64)`, which panics
+    /// above `i64::MAX / 1000` seconds (and on the `as i64` wrap). The
+    /// value reaches the loop straight from the config file or
+    /// `--idle-timeout`, so it must be refused at validation time.
+    #[test]
+    fn test_validate_rejects_idle_timeout_above_the_chrono_range() {
+        let max = i64::MAX as u64 / 1000;
+        let settings = AppSettings {
+            idle_timeout_secs: max + 1,
+            ..Default::default()
+        };
+        let err = settings
+            .validate()
+            .expect_err("an idle timeout past the chrono range must be rejected");
+        assert!(
+            err.to_string().contains(&format!(
+                "idle_timeout_secs is too large (at most {max} seconds)"
+            )),
+            "unexpected error: {err}"
+        );
+    }
+
+    /// The same guard must catch the `as i64` wrap: `u64::MAX` is not
+    /// representable as `i64` at all, so it never reaches chrono's range
+    /// check as a number.
+    #[test]
+    fn test_validate_rejects_an_idle_timeout_that_wraps_i64() {
+        let settings = AppSettings {
+            idle_timeout_secs: u64::MAX,
+            ..Default::default()
+        };
+        assert!(
+            settings.validate().is_err(),
+            "u64::MAX seconds must not be accepted"
+        );
+    }
+
+    /// The boundary value itself is fine: it is the largest second count
+    /// chrono can represent as milliseconds.
+    #[test]
+    fn test_validate_accepts_the_largest_representable_idle_timeout() {
+        let settings = AppSettings {
+            idle_timeout_secs: i64::MAX as u64 / 1000,
+            ..Default::default()
+        };
+        assert!(
+            settings.validate().is_ok(),
+            "the largest representable idle timeout must be accepted"
+        );
+    }
+
+    /// The default (0 = disabled) keeps working.
+    #[test]
+    fn test_validate_accepts_the_default_idle_timeout() {
+        let settings = AppSettings::default();
+        assert_eq!(settings.idle_timeout_secs, DEFAULT_IDLE_TIMEOUT_SECS);
         assert!(settings.validate().is_ok());
     }
 
