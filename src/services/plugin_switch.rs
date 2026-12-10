@@ -485,6 +485,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn overlapping_changes_leave_the_plugin_where_the_last_switch_says() {
         let (state, recorder, _temp) = state_with_recorder(true, true).await;
+        state.plugin_registry.notify_connected(PEER).await;
 
         for round in 0..50 {
             overlap_an_off_and_an_on_change(&state, &recorder, round).await;
@@ -503,6 +504,7 @@ mod tests {
             HookRecorder::new("recorder", &[]).with_disconnect_delay(Duration::from_millis(20)),
         );
         let (state, _temp) = state_with(recorder.clone(), true, true).await;
+        state.plugin_registry.notify_connected(PEER).await;
 
         for round in 0..50 {
             overlap_an_off_and_an_on_change(&state, &recorder, round).await;

@@ -173,7 +173,8 @@ impl AppState {
     }
 
     /// Give the router one closure per (plugin, incoming packet type). The
-    /// closure drops the packet for a device the plugin is off for.
+    /// closure drops the packet for a device the plugin is off for, and
+    /// otherwise records the delivery, so the plugin's teardown reaches it.
     async fn wire_packet_router(&self) {
         for name in self.plugin_registry.list().await {
             let Some(plugin) = self.plugin_registry.get(&name).await else {
@@ -181,10 +182,12 @@ impl AppState {
             };
             for capability in plugin.incoming_capabilities() {
                 let switches = self.plugin_switches.clone();
+                let registry = self.plugin_registry.clone();
                 let plugin = plugin.clone();
                 self.packet_router
                     .register(&capability, move |device_id, packet| {
                         let switches = switches.clone();
+                        let registry = registry.clone();
                         let plugin = plugin.clone();
                         let device_id = device_id.to_string();
                         async move {
@@ -198,6 +201,7 @@ impl AppState {
                                 );
                                 return Ok(None);
                             }
+                            registry.note_packet_delivered(plugin.name(), &device_id);
                             plugin.handle_packet(&device_id, packet).await
                         }
                     })
@@ -348,6 +352,33 @@ mod tests {
         assert!(
             state.plugins.battery.get_battery("d2").is_some(),
             "handled where the plugin is on"
+        );
+    }
+
+    /// A plugin that has been handed a device's packet may hold state for
+    /// it before its connect hook has run (the listener calls the hooks
+    /// 500 ms after the link is up, and packets flow at once). Turned off
+    /// for the device in that window, it is still torn down.
+    #[tokio::test]
+    async fn test_a_plugin_that_got_a_packet_before_its_connect_hook_is_torn_down_when_turned_off()
+    {
+        let (state, _temp) =
+            initialized_state(crate::config::settings::PluginsConfig::default()).await;
+        let packet = crate::protocol::types::Packet::new(
+            "kdeconnect.battery".to_string(),
+            serde_json::json!({"currentCharge": 50, "isCharging": false, "thresholdEvent": 0}),
+        );
+        state.packet_router.route("d1", packet).await.unwrap();
+        assert!(state.plugins.battery.get_battery("d1").is_some());
+
+        state
+            .plugin_registry
+            .disconnect_plugin("battery", "d1")
+            .await;
+
+        assert!(
+            state.plugins.battery.get_battery("d1").is_none(),
+            "what it held for the device is gone"
         );
     }
 

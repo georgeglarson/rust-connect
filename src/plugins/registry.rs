@@ -42,10 +42,10 @@ pub struct PluginRegistry {
     /// Plugin names in the order they were registered: the only stable
     /// order (the map's own iteration order changes from run to run).
     order: Arc<RwLock<Vec<String>>>,
-    /// `(device_id, plugin)` pairs whose plugin heard the device connect
-    /// and has not heard it disconnect since. The teardown follows this,
-    /// not the switch: a plugin switched off after it connected still
-    /// holds what it took for the device.
+    /// `(device_id, plugin)` pairs whose plugin heard the device connect,
+    /// or was handed one of its packets, and has not heard it disconnect
+    /// since. The teardown follows this, not the switch: a plugin switched
+    /// off after it connected still holds what it took for the device.
     hooked: Arc<std::sync::Mutex<HashSet<(String, String)>>>,
 }
 
@@ -232,6 +232,7 @@ impl PluginRegistry {
             if self.packet_dropped_for_disabled(plugin.name(), device_id, packet_type) {
                 continue;
             }
+            self.note_packet_delivered(plugin.name(), device_id);
             // A panicking plugin must not unwind out of the fan-out: the
             // siblings still have packets to handle. The router catches
             // the same way; the panic surfaces as a handler failure.
@@ -360,6 +361,17 @@ impl PluginRegistry {
                 Vec::new()
             }
         }
+    }
+
+    /// Record that `name` was handed a packet from `device_id`. It may
+    /// hold something for the device now (a battery level, sftp
+    /// credentials) even if its connect hook has not run yet, so the
+    /// teardown reaches it from here on.
+    pub fn note_packet_delivered(&self, name: &str, device_id: &str) {
+        self.hooked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((device_id.to_string(), name.to_string()));
     }
 
     /// Forget that `name` connected for `device_id`; true if it had.
