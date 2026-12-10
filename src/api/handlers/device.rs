@@ -372,9 +372,6 @@ pub async fn unpair_device(
         }
     }
 
-    // The device's plugin switches go with its pairing.
-    crate::services::plugin_switch::forget_device_switches(&state, &device_id).await;
-
     Ok(Json(ApiResponse::ok(PairResponse {
         device_id,
         status: "unpaired",

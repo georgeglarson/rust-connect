@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use tracing::{debug, warn};
+use tracing::debug;
 
 use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId};
@@ -47,21 +47,6 @@ pub async fn set_plugin_switch(
             device_id: device_id.to_string(),
         });
     Ok(())
-}
-
-/// Drop the device's switches: unpair deletes them (upstream deletes a
-/// device's config on unpair). By the time this runs the unpair itself is
-/// done, so a save that fails is worth a line — the switches would be back
-/// at the next start — but must not fail the request.
-pub async fn forget_device_switches(state: &AppState, device_id: &DeviceId) {
-    if let Err(e) = state.plugin_switches.forget_device(device_id).await {
-        warn!(
-            device_id = %device_id,
-            error = %e,
-            event = "plugin_settings_save_failed",
-            "Could not save the per-device plugin switches after unpairing"
-        );
-    }
 }
 
 /// Bring one plugin's view of a device it is connected to in line with its
