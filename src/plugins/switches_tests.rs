@@ -308,7 +308,7 @@ async fn the_settings_file_can_sit_under_a_directory_that_is_not_utf8() {
 }
 
 /// The file a broken settings file was set aside to: the one entry in
-/// `dir` whose name is the settings file's with `.bad-<unix seconds>` on
+/// `dir` whose name is the settings file's with `.bad-<unix nanoseconds>` on
 /// it, from the last hour.
 fn set_aside_file(dir: &Path) -> PathBuf {
     let mut kept: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -328,11 +328,12 @@ fn set_aside_file(dir: &Path) -> PathBuf {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let seconds: u64 = name
+    let nanos: u128 = name
         .strip_prefix("plugin-settings.json.bad-")
         .unwrap_or_else(|| panic!("named after the settings file: {kept:?}"))
         .parse()
-        .unwrap_or_else(|e: std::num::ParseIntError| panic!("the suffix is unix seconds: {e}"));
+        .unwrap_or_else(|e: std::num::ParseIntError| panic!("the suffix is unix nanoseconds: {e}"));
+    let seconds = u64::try_from(nanos / 1_000_000_000).expect("seconds fit");
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("the clock is past 1970")
@@ -357,8 +358,8 @@ fn unreadable_lines(logs: &DeferredLogs) -> Vec<&str> {
 fn save_refused(error: crate::utils::errors::Error) -> bool {
     matches!(
         error,
-        crate::utils::errors::Error::InvalidRequest(message)
-            if message == "plugin-settings.json could not be read; fix or remove it"
+        crate::utils::errors::Error::Internal(message)
+            if message == "plugin-settings.json could not be read; fix it, then restart the daemon"
     )
 }
 
@@ -463,15 +464,10 @@ async fn a_broken_settings_file_that_cannot_be_moved_blocks_saving_until_restart
         ),
         "a save would write over the file"
     );
-    assert!(
-        save_refused(
-            switches
-                .forget_device("d1")
-                .await
-                .expect_err("forget is refused")
-        ),
-        "so would forgetting a device"
-    );
+    switches
+        .forget_device("d1")
+        .await
+        .expect("forgetting a device with nothing to forget saves nothing, so it is not refused");
     assert_eq!(
         std::fs::read_to_string(&path).expect("the file"),
         "{not json",
@@ -493,6 +489,48 @@ async fn a_broken_settings_file_that_cannot_be_moved_blocks_saving_until_restart
         read_back(dir.path(), &config(&[], &[])).state("battery", "d1"),
         (false, SwitchSource::Device)
     );
+}
+
+/// A settings file that exists but cannot be read — a permission
+/// problem, not a broken file — is left where it is, with what it holds:
+/// the switches start empty for this run and every save is refused, so
+/// nothing writes over it.
+#[tokio::test]
+async fn an_unreadable_settings_file_is_left_in_place_and_saving_is_refused() {
+    use crate::utils::test_support::bypasses_readonly_dir;
+    use std::os::unix::fs::PermissionsExt;
+
+    if bypasses_readonly_dir() {
+        eprintln!("this process reads any file; the case is not exercised");
+        return;
+    }
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let path = settings_path(dir.path());
+    std::fs::write(&path, r#"{"d1":{"battery":false}}"#).expect("write settings");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+
+    let (switches, logs) =
+        DeferredLogs::capture(|| PluginSwitches::new(&config(&[], &[]), Some(path.clone())));
+    let refused = switches
+        .set("d2", "battery", false)
+        .await
+        .expect_err("set is refused");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("chmod back");
+
+    assert!(save_refused(refused), "a save would write over the file");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the file"),
+        r#"{"d1":{"battery":false}}"#,
+        "the file stays where it was, with what it held"
+    );
+    assert!(
+        std::fs::read_dir(dir.path())
+            .expect("read dir")
+            .filter_map(|e| e.ok())
+            .all(|e| !e.file_name().to_string_lossy().contains(".bad-")),
+        "an unreadable file is not set aside"
+    );
+    assert_eq!(unreadable_lines(&logs).len(), 1, "{logs:?}");
 }
 
 #[test]

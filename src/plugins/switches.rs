@@ -23,7 +23,8 @@ use crate::utils::errors::{Error, Result};
 
 /// What a save answers while the settings file sits unreadable in the
 /// data directory: it would be written over, and it is someone's settings.
-const SAVE_REFUSED: &str = "plugin-settings.json could not be read; fix or remove it";
+const SAVE_REFUSED: &str =
+    "plugin-settings.json could not be read; fix it, then restart the daemon";
 
 /// The plugins that are OFF until something turns them on — the three KDE
 /// Connect ships with `"EnabledByDefault": false`. Every other plugin is on
@@ -165,12 +166,12 @@ impl PluginSwitches {
     /// Drop every override the device had and save. A device without
     /// overrides is left as it is — there is nothing to save.
     pub async fn forget_device(&self, device_id: &str) -> Result<()> {
-        self.allow_save()?;
         let _writer = self.save_lock.lock().await;
         let mut next = self.read().overrides.clone();
         if next.remove(device_id).is_none() {
             return Ok(());
         }
+        self.allow_save()?;
         self.store(next).await
     }
 
@@ -233,7 +234,7 @@ impl PluginSwitches {
     /// still in place.
     fn allow_save(&self) -> Result<()> {
         if self.save_blocked {
-            return Err(Error::InvalidRequest(SAVE_REFUSED.into()));
+            return Err(Error::Internal(SAVE_REFUSED.into()));
         }
         Ok(())
     }
@@ -276,8 +277,11 @@ struct Loaded {
     save_blocked: bool,
 }
 
-/// The overrides on disk. A missing file is empty. One that cannot be
-/// read or does not parse is set aside, and the switches start empty.
+/// The overrides on disk. A missing file is empty. One that does not
+/// parse is set aside, and the switches start empty. One that exists but
+/// cannot be read (a permission problem, not a broken file) is left where
+/// it is, the switches start empty, and saving is refused until the
+/// daemon restarts: what it holds may be fine.
 fn load(path: &Path) -> Loaded {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -287,7 +291,18 @@ fn load(path: &Path) -> Loaded {
                 save_blocked: false,
             };
         }
-        Err(e) => return set_aside(path, &e),
+        Err(e) => {
+            warn!(
+                path = %path.display(),
+                error = %e,
+                event = "plugin_settings_unreadable",
+                "Could not read the per-device plugin switches; starting with none, and no change is saved until the daemon restarts"
+            );
+            return Loaded {
+                overrides: Overrides::default(),
+                save_blocked: true,
+            };
+        }
     };
     match serde_json::from_str(&text) {
         Ok(overrides) => Loaded {
@@ -299,16 +314,16 @@ fn load(path: &Path) -> Loaded {
 }
 
 /// Keep a settings file that cannot be used, rather than let the next
-/// change write over it: it is renamed to `<name>.bad-<unix seconds>`
+/// change write over it: it is renamed to `<name>.bad-<unix nanoseconds>`
 /// beside itself, and one warning names both files. A file that cannot
 /// be moved either stays where it is, and saving is refused until the
 /// daemon restarts.
 fn set_aside(path: &Path, error: impl std::fmt::Display) -> Loaded {
-    let seconds = std::time::SystemTime::now()
+    let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
+        .map_or(0, |since| since.as_nanos());
     let mut kept_name = path.file_name().unwrap_or_default().to_owned();
-    kept_name.push(format!(".bad-{seconds}"));
+    kept_name.push(format!(".bad-{nanos}"));
     let kept = path.with_file_name(kept_name);
     match std::fs::rename(path, &kept) {
         Ok(()) => {
