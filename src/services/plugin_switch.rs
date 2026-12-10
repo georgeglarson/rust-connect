@@ -531,11 +531,13 @@ mod tests {
 
     /// Issue #102, the report itself: "the laptop never locks while a phone
     /// is connected". A paired phone connects — the connect path tells the
-    /// plugins — and nothing inhibits the screensaver, because
-    /// `screensaver-inhibit` is off by default. Turned on for that phone
-    /// while it stays connected, it inhibits.
+    /// plugins — and no inhibit request reaches the screensaver backend,
+    /// because `screensaver-inhibit` is off by default. Turned on for that
+    /// phone while it stays connected, it inhibits. This starts at the init
+    /// helper every connect path calls, not at a socket, and a fake backend
+    /// stands in for D-Bus: whether the desktop then locks is its own call.
     #[tokio::test]
-    async fn a_connected_paired_phone_does_not_keep_the_laptop_awake_by_default() {
+    async fn a_connected_paired_phone_requests_no_inhibit_by_default() {
         let temp = tempfile::TempDir::new().unwrap();
         let settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
         let state = Arc::new(AppState::new_without_input(settings).unwrap());
@@ -574,7 +576,7 @@ mod tests {
         assert_eq!(
             screensaver.inhibits.load(Ordering::SeqCst),
             0,
-            "the laptop can lock: screensaver-inhibit is off by default"
+            "no inhibit request when a phone connects: screensaver-inhibit is off by default"
         );
 
         set_plugin_switch(&state, &peer(), "screensaver-inhibit", true)
