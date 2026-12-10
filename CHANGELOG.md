@@ -14,7 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Plugins can be turned on or off per device (API, CLI) and in
-  config.toml. Fixes #102.
+  config.toml. Fixes #102. `GET /api/v1/devices/{id}/plugins` lists each
+  plugin's state and where it comes from; `PUT .../plugins/{name}` sets
+  it (404 `PLUGIN_NOT_FOUND` for a name the daemon does not have). Each
+  change is announced on the event stream as
+  `device.plugin_settings_changed`, with the plugin and its new state.
+  Per-device settings live in `plugin-settings.json` in the data
+  directory; a copy that does not parse is renamed to
+  `plugin-settings.json.bad-<time>` and kept, and one that cannot be read
+  is left alone and no change is saved until the daemon restarts.
 - Clearing a phone notification's popup on the desktop clears it on the
   phone too. The daemon watches the notification server's
   `NotificationClosed` signal and acts only when the user dismissed one
@@ -40,7 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or per device. Fixes #102.
 - A route that sends to a device answers 409 `PLUGIN_DISABLED` when the
   plugin behind it is turned off for that device, and the API spec now
-  says so.
+  says so. `POST /api/v1/clipboard` sends only to the devices the
+  clipboard plugin is on for; the others count as neither sent nor
+  failed.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port
