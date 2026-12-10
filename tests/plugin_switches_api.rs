@@ -85,11 +85,62 @@ async fn call(
     (status, json)
 }
 
+/// Read what the far end of a link received, or `None` when nothing
+/// arrives in time for a loopback send.
+async fn received_by(
+    peer: &rust_connect::protocol::ConnectionManager,
+    device_id: &str,
+) -> Option<rust_connect::Packet> {
+    tokio::time::timeout(
+        std::time::Duration::from_millis(300),
+        peer.recv_packet(&device_id.to_string()),
+    )
+    .await
+    .ok()
+    .and_then(|result| result.ok())
+}
+
 fn row<'a>(plugins: &'a [serde_json::Value], name: &str) -> &'a serde_json::Value {
     plugins
         .iter()
         .find(|row| row["name"] == name)
         .unwrap_or_else(|| panic!("no row for {name}: {plugins:?}"))
+}
+
+/// A live link between the daemon and a far end that answers as
+/// `device_id`. A handler that sends reaches the plugin gate — which sits
+/// after the connection lookup — only over a real connection.
+///
+/// The two ends share the daemon's certificates, as the in-crate
+/// `live_link_pair` fixture has them; the far end keeps its own listener
+/// task, which the returned handle keeps alive.
+async fn connect_peer(
+    state: &Arc<AppState>,
+    device_id: &str,
+) -> (
+    Arc<rust_connect::protocol::ConnectionManager>,
+    tokio::task::JoinHandle<()>,
+) {
+    use rust_connect::protocol::ConnectionManager;
+
+    let peer = Arc::new(ConnectionManager::new(state.cert_manager.clone()).unwrap());
+    peer.set_device_identity("switch-test-daemon-aaaaaaaaaaaaaaa", "Daemon");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = peer.clone();
+    let accepted_as = device_id.to_string();
+    let handle = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        server.accept_test(accepted_as, stream).await.unwrap();
+        std::future::pending::<()>().await
+    });
+
+    state
+        .connection_manager
+        .connect(&device_id.to_string(), addr)
+        .await
+        .unwrap();
+    (peer, handle)
 }
 
 const PLUGINS_URI: &str = "/api/v1/devices/test-phone-aaaaaaaaaaaaaaaaaaaaaaa/plugins";
@@ -350,4 +401,78 @@ async fn malformed_input_is_400_in_the_envelope() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
     assert_eq!(json["error"]["code"], "INVALID_REQUEST");
+}
+
+/// The phone's notification, as the daemon holds it once the phone sent
+/// it: it carries two actions and a reply handle.
+async fn phone_notification_with_actions(state: &AppState) {
+    use rust_connect::plugins::Plugin;
+    let packet = rust_connect::Packet::new(
+        "kdeconnect.notification".to_string(),
+        serde_json::json!({
+            "id": "0|com.signal|1|null|10203",
+            "appName": "Signal",
+            "title": "Alice",
+            "text": "on my way",
+            "isCancel": false,
+            "isClearable": true,
+            "silent": true,
+            "actions": ["Reply", "Mark as read"],
+            "requestReplyId": "reply-handle-1",
+        }),
+    );
+    state
+        .plugins
+        .notification
+        .handle_packet(DEVICE, packet)
+        .await
+        .unwrap();
+}
+
+const ACTION_URI: &str =
+    "/api/v1/devices/test-phone-aaaaaaaaaaaaaaaaaaaaaaa/notification/0%7Ccom.signal%7C1%7Cnull%7C10203/action";
+
+/// `POST .../notification/{id}/action` is the notification plugin's: while
+/// that plugin is off for the device it answers 409 `PLUGIN_DISABLED` and
+/// nothing reaches the phone. No plugin declares
+/// `kdeconnect.notification.action`, so the send used to go out whatever
+/// the switch said.
+#[tokio::test]
+async fn an_action_is_refused_while_the_notification_plugin_is_off() {
+    let (app, state, api_key, _temp) = create_test_app(PluginsConfig::default()).await;
+    let (phone, _link) = connect_peer(&state, DEVICE).await;
+    phone_notification_with_actions(&state).await;
+    let action = || {
+        (
+            Method::POST,
+            ACTION_URI,
+            Some(r#"{"action": "Mark as read"}"#),
+        )
+    };
+
+    // On (the default): the action goes out.
+    let (method, uri, body) = action();
+    let (status, json) = call(&app, method, uri, Some(&api_key), body).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let packet = phone.recv_packet(&DEVICE.to_string()).await.unwrap();
+    assert_eq!(packet.packet_type, "kdeconnect.notification.action");
+
+    rust_connect::services::plugin_switch::set_plugin_switch(
+        &state,
+        &DEVICE.to_string(),
+        "notification",
+        false,
+    )
+    .await
+    .unwrap();
+    let (method, uri, body) = action();
+    let (status, json) = call(&app, method, uri, Some(&api_key), body).await;
+
+    assert_eq!(status, StatusCode::CONFLICT, "{json}");
+    assert_eq!(json["status"], "error", "{json}");
+    assert_eq!(json["error"]["code"], "PLUGIN_DISABLED", "{json}");
+    assert!(
+        received_by(&phone, DEVICE).await.is_none(),
+        "nothing reaches the phone while the plugin is off"
+    );
 }

@@ -340,10 +340,17 @@ pub async fn activate_notification_action(
         ))));
     }
 
+    // In the notification plugin's name. No plugin declares
+    // `kdeconnect.notification.action`, so a send judged by type would go
+    // out however the plugin's switch is set.
     let packet = build_notification_action_packet(&notification_id, &body.action);
     state
         .connection_manager
-        .send_packet(&device_id, &packet)
+        .send_packet_from(
+            crate::plugins::notification::PLUGIN_NAME,
+            &device_id,
+            &packet,
+        )
         .await
         .map_err(api_err)?;
 
