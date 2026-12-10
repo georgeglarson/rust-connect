@@ -143,7 +143,7 @@ rust-connect share <device-id> <file>
 rust-connect clipboard          # Print clipboard (or: clipboard set "text")
 ```
 
-Exit codes: `0` success, `1` API error, `2` daemon unreachable.
+Exit codes: `0` success, `1` API error, `2` daemon unreachable or a malformed command line.
 
 ### REST API
 
@@ -268,7 +268,9 @@ other plugin defaults ON. A device's own override is set with
 `rust-connect plugin <device-id> <name> on|off`, lives in
 `plugin-settings.json` in the data directory, and is dropped when the
 device is unpaired with `rust-connect unpair` or
-`DELETE /api/v1/devices/:device_id/unpair`. `GET /api/v1/devices/:device_id/plugins`
+`DELETE /api/v1/devices/:device_id/unpair`. A per-device setting stays
+until the device is unpaired; there is no command yet to return one
+plugin to the default. `GET /api/v1/devices/:device_id/plugins`
 and `rust-connect plugins <device-id>` list every plugin with its state.
 
 ## Security

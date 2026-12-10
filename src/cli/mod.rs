@@ -102,16 +102,16 @@ pub enum Command {
         /// Device ID or unique prefix (see `rust-connect devices`)
         device_id: String,
     },
-    /// TODO-COPY
+    /// List the plugins and whether each is on for a device
     Plugins {
         /// Device ID or unique prefix (see `rust-connect devices`)
         device_id: String,
     },
-    /// TODO-COPY
+    /// Turn one plugin on or off for a device
     Plugin {
         /// Device ID or unique prefix (see `rust-connect devices`)
         device_id: String,
-        /// TODO-COPY
+        /// Plugin name, as listed by `rust-connect plugins`
         name: String,
         #[arg(
             action = clap::ArgAction::Set,
@@ -376,6 +376,37 @@ mod tests {
                 other => panic!("expected plugin, got {other:?}"),
             }
         }
+    }
+
+    /// The two plugin subcommands say what they do, and the plugin
+    /// argument says where its names come from.
+    #[test]
+    fn test_plugin_subcommands_say_what_they_do() {
+        use clap::CommandFactory;
+        let said = |text: Option<&clap::builder::StyledStr>| text.map(ToString::to_string);
+        let mut command = Cli::command();
+        let plugins = command
+            .find_subcommand_mut("plugins")
+            .expect("Value expected to be present");
+        assert_eq!(
+            said(plugins.get_about()),
+            Some("List the plugins and whether each is on for a device".to_string())
+        );
+        let plugin = command
+            .find_subcommand_mut("plugin")
+            .expect("Value expected to be present");
+        assert_eq!(
+            said(plugin.get_about()),
+            Some("Turn one plugin on or off for a device".to_string())
+        );
+        let name = plugin
+            .get_arguments()
+            .find(|argument| argument.get_id() == "name")
+            .expect("Value expected to be present");
+        assert_eq!(
+            said(name.get_help()),
+            Some("Plugin name, as listed by `rust-connect plugins`".to_string())
+        );
     }
 
     /// `on` and `off` are the only states the third argument takes. Each

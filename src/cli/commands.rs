@@ -35,10 +35,11 @@ const NO_TOTAL: &str = "daemon reply has no \"total\"";
 /// send that reached nobody.
 const NO_DEVICES_COUNT: &str = "daemon reply has no \"devices\" count";
 /// A daemon reply to `plugins <device>` without the plugin list.
-const NO_PLUGINS_LIST: &str = "TODO-COPY";
+const NO_PLUGINS_LIST: &str = "daemon reply has no \"plugins\" list";
 /// A daemon reply whose plugin row carries no name, no on/off state or no
 /// source — there is nothing that could be printed as a row.
-const MALFORMED_PLUGIN_SWITCH: &str = "TODO-COPY";
+const MALFORMED_PLUGIN_SWITCH: &str =
+    "daemon reply has a plugin row without a name, state or source";
 
 /// Entry point for client mode: resolve settings, build the HTTP client,
 /// dispatch the subcommand. Output goes to `out` so tests can capture it.

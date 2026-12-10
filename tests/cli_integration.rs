@@ -962,10 +962,60 @@ fn test_plugins_reply_without_a_plugin_list_is_an_error() {
     )
     .expect_err("a reply without the plugin list must be an error");
     assert!(matches!(err, CliError::Api(_)), "{err:?}");
+    assert!(
+        err.to_string()
+            .contains("daemon reply has no \"plugins\" list"),
+        "the error names what the reply lacks: {err}"
+    );
     let output = String::from_utf8(out).expect("utf8");
     assert!(
         output.is_empty(),
         "no row may be printed from a malformed reply: {output}"
+    );
+}
+
+/// A plugin row without its name, on/off state or source has nothing in
+/// it that could be printed as a row: the reply is an error.
+#[test]
+fn test_plugins_reply_with_an_incomplete_row_is_an_error() {
+    let server = MockServer::start(move |request_line, _| {
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else {
+            // A row before `source` existed, and one with no state at all.
+            (
+                200,
+                envelope(serde_json::json!({
+                    "device_id": FULL_ID,
+                    "plugins": [
+                        {"name": "battery", "enabled": true},
+                        {"name": "ping", "source": "default"}
+                    ]
+                })),
+            )
+        }
+    });
+
+    let mut out = Vec::new();
+    let err = execute(
+        &server.client(),
+        &Command::Plugins {
+            device_id: FULL_ID.to_string(),
+        },
+        false,
+        &mut out,
+    )
+    .expect_err("a reply with an incomplete row must be an error");
+    assert!(matches!(err, CliError::Api(_)), "{err:?}");
+    assert!(
+        err.to_string()
+            .contains("daemon reply has a plugin row without a name, state or source"),
+        "the error names what the row lacks: {err}"
+    );
+    let output = String::from_utf8(out).expect("utf8");
+    assert!(
+        output.is_empty(),
+        "no row may be printed before the incomplete one: {output}"
     );
 }
 
