@@ -132,10 +132,14 @@ impl MprisControl {
                     }
                 };
                 let Some(packet) = packet else { continue };
-                // Fan out to every connected device — same recipient set the
-                // clipboard watcher uses (clipboard.rs try_start_watcher).
-                for device_id in cm.connected_device_ids().await {
-                    if let Err(e) = cm.send_packet(&device_id, &packet).await {
+                // Fan out to every connected device the plugin is on for,
+                // in the plugin's name: the switch set for it is the one
+                // that decides, not who else sends the packet type.
+                for device_id in cm.connected_device_ids_with(super::PLUGIN_NAME).await {
+                    if let Err(e) = cm
+                        .send_packet_from(super::PLUGIN_NAME, &device_id, &packet)
+                        .await
+                    {
                         warn!(
                             device_id = %device_id,
                             error = %e,
