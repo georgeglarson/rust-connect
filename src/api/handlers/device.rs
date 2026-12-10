@@ -372,18 +372,8 @@ pub async fn unpair_device(
         }
     }
 
-    // The device's plugin switches go with its pairing (upstream deletes a
-    // device's config on unpair). The unpair itself is done by now: a save
-    // that fails is worth a line — the switches would be back at the next
-    // start — but must not fail the request.
-    if let Err(e) = state.plugin_switches.forget_device(&device_id).await {
-        tracing::warn!(
-            device_id = %device_id,
-            error = %e,
-            event = "plugin_settings_save_failed",
-            "Could not save the per-device plugin switches after unpairing"
-        );
-    }
+    // The device's plugin switches go with its pairing.
+    crate::services::plugin_switch::forget_device_switches(&state, &device_id).await;
 
     Ok(Json(ApiResponse::ok(PairResponse {
         device_id,
