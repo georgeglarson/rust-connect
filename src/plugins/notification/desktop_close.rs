@@ -636,8 +636,8 @@ mod tests {
             device_id,
         )
         .await;
-        // The daemon's index: this plugin and `sendnotifications` both
-        // send the dismissal's packet type.
+        // The daemon's index: this plugin alone sends the dismissal's
+        // packet type.
         let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
         switches.register_outgoing(
             PLUGIN_NAME,
@@ -646,10 +646,6 @@ mod tests {
                 "kdeconnect.notification.request".to_string(),
                 "kdeconnect.notification.reply".to_string(),
             ],
-        );
-        switches.register_outgoing(
-            "sendnotifications",
-            &["kdeconnect.notification.request".to_string()],
         );
         switches
             .set(device_id, PLUGIN_NAME, false)
