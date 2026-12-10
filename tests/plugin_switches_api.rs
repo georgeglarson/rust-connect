@@ -624,6 +624,40 @@ async fn setting_the_clipboard_reaches_only_the_devices_the_plugin_is_on_for() {
     );
 }
 
+/// `POST /api/v1/devices/{device_id}/notification` is judged by packet
+/// type, and `kdeconnect.notification` is declared by two plugins. With
+/// notification off and sendnotifications on, the notification still
+/// goes out. (Which plugin owns this route is an open question; see the
+/// handler's doc comment.)
+#[tokio::test]
+async fn a_notification_is_sent_while_either_plugin_that_sends_the_type_is_on() {
+    use rust_connect::services::plugin_switch::set_plugin_switch;
+
+    let config = PluginsConfig {
+        enable: vec!["sendnotifications".to_string()],
+        disable: Vec::new(),
+    };
+    let (app, state, api_key, _temp) = create_test_app(config).await;
+    let (phone, _link) = connect_peer(&state, DEVICE).await;
+    set_plugin_switch(&state, &DEVICE.to_string(), "notification", false)
+        .await
+        .unwrap();
+
+    let uri = format!("/api/v1/devices/{DEVICE}/notification");
+    let (status, json) = call(
+        &app,
+        Method::POST,
+        &uri,
+        Some(&api_key),
+        Some(r#"{"title": "Alice", "text": "on my way"}"#),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let packet = phone.recv_packet(&DEVICE.to_string()).await.unwrap();
+    assert_eq!(packet.packet_type, "kdeconnect.notification");
+}
+
 /// One route whose handler sends a packet to a device, with a request
 /// that gets past the handler's own checks and reaches the send.
 struct SendRoute {
