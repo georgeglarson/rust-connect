@@ -85,10 +85,13 @@ mod tests {
     use super::*;
     use crate::config::settings::AppSettings;
     use crate::device::types::{DeviceEvent, DeviceId};
+    use crate::plugins::screensaver_inhibit::{ScreensaverBackend, ScreensaverInhibitPlugin};
     use crate::plugins::Plugin;
     use crate::protocol::types::Packet;
     use crate::utils::test_support::{live_link_pair, HookRecorder};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     const OUR_ID: &str = "ouraaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     /// Both ends of the test link know each other under this id.
@@ -271,6 +274,76 @@ mod tests {
         assert_eq!(
             state.plugin_switches.source("recorder", PEER),
             crate::plugins::SwitchSource::Device
+        );
+    }
+
+    /// A screensaver backend that counts what it is asked to do.
+    #[derive(Default)]
+    struct CountingScreensaver {
+        inhibits: AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl ScreensaverBackend for CountingScreensaver {
+        async fn inhibit(&self, _app_name: &str, _reason: &str) -> Option<u32> {
+            self.inhibits.fetch_add(1, Ordering::SeqCst);
+            Some(1)
+        }
+
+        async fn uninhibit_and_stimulate(&self, _cookie: u32) -> std::result::Result<(), String> {
+            Ok(())
+        }
+    }
+
+    /// Issue #102, the report itself: "the laptop never locks while a phone
+    /// is connected". A paired phone connects — the connect path tells the
+    /// plugins — and nothing inhibits the screensaver, because
+    /// `screensaver-inhibit` is off by default. Turned on for that phone
+    /// while it stays connected, it inhibits.
+    #[tokio::test]
+    async fn a_connected_paired_phone_does_not_keep_the_laptop_awake_by_default() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).unwrap());
+        state.initialize().await.unwrap();
+        // The real plugin, on a counting screensaver instead of the bus.
+        let screensaver = Arc::new(CountingScreensaver::default());
+        let plugin = ScreensaverInhibitPlugin::new().with_backend(screensaver.clone());
+        state
+            .plugin_registry
+            .register(Arc::new(plugin) as Arc<dyn Plugin>)
+            .await;
+        state
+            .pairing_handler
+            .paired_handle()
+            .write()
+            .await
+            .insert(peer(), chrono::Utc::now());
+        state
+            .connection_manager
+            .mark_generation_for_test(&peer(), 7);
+
+        // What the listener does 500 ms after a paired device connects.
+        crate::services::plugin_init::send_plugin_init_packets(&state, &peer()).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        assert_eq!(
+            screensaver.inhibits.load(Ordering::SeqCst),
+            0,
+            "the laptop can lock: screensaver-inhibit is off by default"
+        );
+
+        set_plugin_switch(&state, &peer(), "screensaver-inhibit", true)
+            .await
+            .expect("set");
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while screensaver.inhibits.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(
+            screensaver.inhibits.load(Ordering::SeqCst) >= 1,
+            "turned on for the phone, the plugin inhibits"
         );
     }
 
