@@ -888,7 +888,7 @@ impl PairingHandler {
             paired.remove(device_id).is_some()
         };
 
-        if removed {
+        let result = if removed {
             // The certificate cleanup can fail (an unwritable certificate
             // directory, a vanished file). Its failure must be reported:
             // the pin file left behind keeps the old device trusted, and a
@@ -902,7 +902,6 @@ impl PairingHandler {
             if let Err(e) = self.save_to_disk().await {
                 warn!(error = %e, device_id = %device_id, event = "save_after_unpair_failed", "Failed to save pairing state after unpair");
             }
-            self.forget_plugin_switches(device_id).await;
 
             // Pairing-event broadcast (Task #1042 fix lane E —
             // pairing-event seam, symmetric to Paired). A
@@ -928,17 +927,17 @@ impl PairingHandler {
             // Not paired in memory, but a pin is still on disk: an earlier
             // unpair failed to remove it. Finish the cleanup rather than
             // reporting "not paired" and leaving the old pin in force.
-            self.forget_plugin_switches(device_id).await;
             match self.delete_device_certificates(device_id) {
                 Some(e) => Err(e),
                 None => Ok(()),
             }
         } else {
-            // Nothing to unpair, but a device that was never paired can
-            // still carry a switch; it goes with the unpair all the same.
-            self.forget_plugin_switches(device_id).await;
             Err(Error::DeviceNotPaired(device_id.clone()))
-        }
+        };
+        // The device's plugin switches go with the unpair whichever way it
+        // went: a device that was never paired can still carry one.
+        self.forget_plugin_switches(device_id).await;
+        result
     }
 
     /// Drop the device's plugin switches: unpair deletes them with the

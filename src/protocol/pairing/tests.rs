@@ -1427,6 +1427,39 @@ async fn test_unpair_retry_removes_a_leftover_device_certificate() {
     assert!(!cert_file.exists(), "the leftover certificate is removed");
 }
 
+/// An unpair that only finishes a leftover certificate — the device is
+/// not paired in memory — drops the device's plugin switches as well:
+/// the switches go with the pairing wherever the unpair finds something
+/// to undo.
+#[tokio::test]
+async fn test_unpair_with_a_leftover_certificate_forgets_the_device_plugin_switches() {
+    use crate::config::settings::PluginsConfig;
+    use crate::plugins::PluginSwitches;
+
+    let (handler, temp_dir) = setup();
+    let device_id = "leftover-switch-aaaaaaaaaaaaaaaaaaa".to_string();
+    std::fs::write(temp_dir.path().join(format!("{device_id}.crt")), "leftover")
+        .expect("write leftover cert");
+    assert!(!handler.is_paired(&device_id).await);
+    let path = temp_dir.path().join("plugin-settings.json");
+    let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), Some(path)));
+    switches
+        .set(&device_id, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    handler.set_plugin_switches(switches.clone());
+
+    handler
+        .unpair(&device_id)
+        .await
+        .expect("the unpair finishes the cleanup");
+
+    assert!(
+        switches.is_enabled("battery", &device_id),
+        "the device is back on the defaults"
+    );
+}
+
 /// A pin whose existence cannot be checked (the certificate directory
 /// is not searchable) must not be read as "gone": the unpair attempts
 /// the delete and reports its failure.
