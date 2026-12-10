@@ -81,16 +81,11 @@ async fn change_switch(
 /// line (the switches would be back at the next start) but must not fail
 /// the removal. Unpair does not come here: as in KDE Connect, a device
 /// paired again comes back with the plugins it had.
-pub async fn forget_device(state: &Arc<AppState>, device_id: &DeviceId) {
-    // Run apart from the caller, as a switch change does: a DELETE whose
-    // client hangs up must not stop between the file's write and the live
-    // map's update, or the next save writes the device's switches back.
-    let state = Arc::clone(state);
-    let device_id = device_id.clone();
-    let _ = tokio::spawn(async move { forget_now(&state, &device_id).await }).await;
-}
-
-async fn forget_now(state: &AppState, device_id: &DeviceId) {
+///
+/// Call it from a task of its own (`DELETE` runs the whole removal in
+/// one): dropped between the file's write and the live map's update, the
+/// next save would write the device's switches back.
+pub async fn forget_device(state: &AppState, device_id: &DeviceId) {
     let _transition = state.plugin_switches.begin_transition(device_id).await;
     if let Err(e) = state.plugin_switches.forget_device(device_id).await {
         tracing::warn!(
@@ -681,37 +676,6 @@ mod tests {
         assert_eq!(
             state.plugin_switches.state("recorder", PEER).1,
             SwitchSource::Default
-        );
-    }
-
-    /// Removing a device forgets its switches even if the caller goes away
-    /// first (an HTTP client hanging up drops the DELETE). Cut off between
-    /// the file's write and the live map's update, the next save would put
-    /// the removed device's switches back on disk.
-    #[tokio::test]
-    async fn a_removal_whose_caller_goes_away_still_forgets_the_device() {
-        use crate::plugins::SwitchSource;
-        let (state, _recorder, _temp) = state_with_recorder(true, false).await;
-        state
-            .plugin_switches
-            .set(PEER, "recorder", false)
-            .await
-            .expect("set");
-
-        let guard = state.plugin_switches.begin_transition(PEER).await;
-        let caller = tokio::spawn({
-            let state = state.clone();
-            async move { forget_device(&state, &peer()).await }
-        });
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        caller.abort();
-        drop(guard);
-        tokio::time::sleep(Duration::from_millis(200)).await;
-
-        assert_eq!(
-            state.plugin_switches.state("recorder", PEER).1,
-            SwitchSource::Default,
-            "the removed device's switch is forgotten"
         );
     }
 }

@@ -618,6 +618,49 @@ async fn test_delete_of_a_never_paired_device_forgets_its_switches() {
     );
 }
 
+/// A DELETE whose client goes away at its first wait (the request is
+/// dropped) still removes the device all the way, switches included: cut
+/// off between the device record and the switch drop, a device seen
+/// again would come back with the removed device's plugins.
+#[tokio::test]
+async fn test_delete_whose_caller_goes_away_still_forgets_the_switches() {
+    use crate::plugins::SwitchSource;
+    let (state, _temp) = test_state();
+    state
+        .plugin_switches
+        .set(PEER_ID, "battery", false)
+        .await
+        .expect("set");
+    state
+        .registry
+        .add(crate::device::Device::new(
+            PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::DeviceType::Phone,
+            8,
+        ))
+        .await
+        .expect("add");
+
+    let caller = tokio::spawn({
+        let state = state.clone();
+        async move { delete_device(State(state), Path(PEER_ID.to_string())).await }
+    });
+    // One yield lets the caller run to its first wait; then it is dropped.
+    tokio::task::yield_now().await;
+    caller.abort();
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while state.plugin_switches.state("battery", PEER_ID).1 != SwitchSource::Default {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the removed device's switches were never forgotten"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(!state.registry.contains(&PEER_ID.to_string()).await);
+}
+
 /// Removing a device is a switch change: while another one holds the
 /// device's switch lock (a PUT running a plugin's hooks), the drop of its
 /// switches waits for it instead of landing in the middle.
@@ -646,17 +689,16 @@ async fn test_delete_waits_for_a_switch_change_in_flight() {
         let state = state.clone();
         async move { delete_device(State(state), Path(PEER_ID.to_string())).await }
     });
-    // The registry entry goes just before the switches: once it is gone,
-    // the delete has reached the switch drop and waits on the lock.
+    // Wait until the delete is queued on the device's lock: the guard
+    // here is one user of it, the delete's switch drop the second.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while state.registry.contains(&PEER_ID.to_string()).await {
+    while state.plugin_switches.transition_lock_users(PEER_ID) < 2 {
         assert!(
             std::time::Instant::now() < deadline,
-            "the delete never reached the device record"
+            "the delete never reached the switch drop"
         );
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     assert_eq!(
         state.plugin_switches.state("battery", PEER_ID).1,
         SwitchSource::Device,

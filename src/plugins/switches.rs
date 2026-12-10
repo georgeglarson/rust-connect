@@ -144,6 +144,16 @@ impl PluginSwitches {
         lock.lock_owned().await
     }
 
+    /// How many holders and waiters a device's lock has. Tests only.
+    #[cfg(test)]
+    pub(crate) fn transition_lock_users(&self, device_id: &str) -> usize {
+        self.transitions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(device_id)
+            .map_or(0, |lock| Arc::strong_count(lock) - 1)
+    }
+
     /// How many device locks the map holds. Tests only.
     #[cfg(test)]
     pub(crate) fn transition_lock_count(&self) -> usize {
@@ -276,7 +286,11 @@ impl PluginSwitches {
     }
 
     /// Save `next` and, once it is on disk, make it the live overrides.
-    /// The caller holds `save_lock`.
+    /// The caller holds `save_lock`. A future dropped between the two
+    /// leaves the file ahead of the live map, and the next save writes the
+    /// stale map back: `set` and `forget_device` (which come here) must run
+    /// in a task their caller cannot drop, as `services::plugin_switch`
+    /// and `DELETE /api/v1/devices/{device_id}` run them.
     async fn store(&self, next: Overrides) -> Result<()> {
         if let Some(path) = &self.persist_path {
             save(path, &next).await?;

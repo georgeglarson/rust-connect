@@ -472,30 +472,49 @@ pub async fn delete_device(
 ) -> Result<Json<ApiResponse<DeviceRemovedResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.registry.contains(&device_id).await {
-        return Err(api_err(Error::not_found("device", Some(device_id))));
+    // Run apart from the request, and wait for it: a client that hangs up
+    // drops this handler, and a removal cut off between the device record
+    // and its plugin switches would leave the switches for a device seen
+    // again later.
+    let task_state = Arc::clone(&state);
+    let id = device_id.clone();
+    tokio::spawn(async move { remove_device(&task_state, &id).await })
+        .await
+        .map_err(|e| api_err(Error::Internal(format!("the device removal stopped: {e}"))))?
+        .map_err(api_err)?;
+
+    Ok(Json(ApiResponse::ok(DeviceRemovedResponse {
+        device_id,
+        removed: true,
+    })))
+}
+
+/// Everything `DELETE /api/v1/devices/{device_id}` does, in order.
+async fn remove_device(state: &Arc<AppState>, device_id: &DeviceId) -> Result<(), Error> {
+    if !state.registry.contains(device_id).await {
+        return Err(Error::not_found("device", Some(device_id.clone())));
     }
 
     // Notify the peer BEFORE tearing the link down (same as unpair_device).
-    notify_peer_unpair(&state, &device_id).await;
+    notify_peer_unpair(state, device_id).await;
 
     // Clean up SFTP state before disconnect fires on_disconnected. The
     // disconnect path also runs cleanup via the plugin's on_disconnected,
     // but doing it here means the device's mount point is released even
     // if the link teardown races with the registry removal.
-    state.plugins.sftp.cleanup_device(&device_id).await;
+    state.plugins.sftp.cleanup_device(device_id).await;
 
-    if state.connection_manager.is_connected(&device_id).await {
-        let generation = state.connection_manager.get_generation(&device_id).await;
+    if state.connection_manager.is_connected(device_id).await {
+        let generation = state.connection_manager.get_generation(device_id).await;
         if let Some(gen) = generation {
-            let _ = state.connection_manager.disconnect(&device_id, gen).await;
+            let _ = state.connection_manager.disconnect(device_id, gen).await;
         }
     }
 
     // The unpair is best-effort here: the device record goes away
     // either way. A failed certificate cleanup is worth a log line — the
     // pin it leaves behind keeps the old device trusted.
-    if let Err(e) = state.pairing_handler.unpair(&device_id).await {
+    if let Err(e) = state.pairing_handler.unpair(device_id).await {
         if !matches!(e, Error::DeviceNotPaired(_)) {
             tracing::warn!(
                 device_id = %device_id,
@@ -505,14 +524,10 @@ pub async fn delete_device(
             );
         }
     }
-    let _ = state.registry.remove(&device_id).await;
-    state.lifecycle.remove(&device_id).await;
-    crate::services::plugin_switch::forget_device(&state, &device_id).await;
-
-    Ok(Json(ApiResponse::ok(DeviceRemovedResponse {
-        device_id,
-        removed: true,
-    })))
+    let _ = state.registry.remove(device_id).await;
+    state.lifecycle.remove(device_id).await;
+    crate::services::plugin_switch::forget_device(state, device_id).await;
+    Ok(())
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
