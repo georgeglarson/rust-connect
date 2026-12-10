@@ -534,6 +534,46 @@ async fn an_action_is_refused_while_the_notification_plugin_is_off() {
     );
 }
 
+/// `POST /api/v1/clipboard` goes to the connected devices the clipboard
+/// plugin is on for, in the plugin's name. A device the plugin is off for
+/// is no target: it is neither sent to nor counted as a failure, so
+/// `devices` is the number of devices the content went to. It answers
+/// 200, which is why it is not in `send_routes`.
+#[tokio::test]
+async fn setting_the_clipboard_reaches_only_the_devices_the_plugin_is_on_for() {
+    use rust_connect::services::plugin_switch::set_plugin_switch;
+
+    let (app, state, api_key, _temp) = create_test_app(PluginsConfig::default()).await;
+    let (on_phone, _on_link) = connect_peer(&state, DEVICE).await;
+    let (off_phone, _off_link) = connect_peer(&state, OTHER_DEVICE).await;
+    set_plugin_switch(&state, &OTHER_DEVICE.to_string(), "clipboard", false)
+        .await
+        .unwrap();
+
+    let (status, json) = call(
+        &app,
+        Method::POST,
+        "/api/v1/clipboard",
+        Some(&api_key),
+        Some(r#"{"content": "remember the milk"}"#),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(
+        json["data"],
+        serde_json::json!({"sent": true, "devices": 1, "failed": 0}),
+        "one device was sent to, and none failed"
+    );
+    let packet = on_phone.recv_packet(&DEVICE.to_string()).await.unwrap();
+    assert_eq!(packet.packet_type, "kdeconnect.clipboard");
+    assert_eq!(packet.body["content"], "remember the milk");
+    assert!(
+        received_by(&off_phone, OTHER_DEVICE).await.is_none(),
+        "the device the plugin is off for is not sent to"
+    );
+}
+
 /// One route whose handler sends a packet to a device, with a request
 /// that gets past the handler's own checks and reaches the send.
 struct SendRoute {
@@ -572,6 +612,10 @@ impl SendRoute {
 
 /// Every route whose handler sends a packet to a device and lets the
 /// send's error reach the caller.
+///
+/// Not here: `POST /api/v1/clipboard`, which answers 200 — it leaves the
+/// devices the plugin is off for out of its targets
+/// (`setting_the_clipboard_reaches_only_the_devices_the_plugin_is_on_for`).
 fn send_routes() -> Vec<SendRoute> {
     let ping = format!(r#"{{"device_id": "{DEVICE}"}}"#);
     let json = SendRoute::json;
