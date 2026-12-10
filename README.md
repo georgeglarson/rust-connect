@@ -267,8 +267,9 @@ other plugin defaults ON. A device's own override is set with
 `PUT /api/v1/devices/:device_id/plugins/:name` or
 `rust-connect plugin <device-id> <name> on|off`, lives in
 `plugin-settings.json` in the data directory, and is dropped when the
-device is unpaired. `GET /api/v1/devices/:device_id/plugins` and
-`rust-connect plugins <device-id>` list every plugin with its state.
+device is unpaired with `rust-connect unpair` or
+`DELETE /api/v1/devices/:device_id/unpair`. `GET /api/v1/devices/:device_id/plugins`
+and `rust-connect plugins <device-id>` list every plugin with its state.
 
 ## Security
 
