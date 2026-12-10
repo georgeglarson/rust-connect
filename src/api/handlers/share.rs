@@ -96,8 +96,10 @@ pub async fn list_share_files(
     request_body(description = "Raw file bytes, or multipart/form-data with a single file part", content = Vec<u8>),
     responses(
         (status = 200, description = "File sent to device", body = ShareFileSentResponseWrapper),
+        (status = 400, description = "The device does not take this packet type", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
+        (status = 503, description = "The device is not connected", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -113,6 +115,20 @@ pub async fn send_file_to_device(
         return Err(api_err(Error::InvalidRequest(
             "Device is not connected".to_string(),
         )));
+    }
+
+    // Refuse before the upload: the send below is judged by the share
+    // plugin's switch and would be refused anyway — after the whole file
+    // had been read to disk and a transfer listener had been started for
+    // a device that is not allowed to receive it.
+    if !state
+        .connection_manager
+        .plugin_enabled(crate::plugins::share::PLUGIN_NAME, &device_id)
+    {
+        return Err(api_err(Error::PluginDisabled {
+            device_id: device_id.clone(),
+            plugin: crate::plugins::share::PLUGIN_NAME.to_string(),
+        }));
     }
 
     // Each send spawns a payload-transfer server; cap in-flight sends so a
@@ -673,6 +689,125 @@ mod tests {
     fn test_outgoing_url_allowlist_is_the_same_one() {
         assert!(crate::plugins::share::allowed_url_scheme("https://kde.org/").is_some());
         assert!(crate::plugins::share::allowed_url_scheme("file:///etc/passwd").is_none());
+    }
+
+    /// A state whose connection manager holds a live link to `device`,
+    /// so a handler's send reaches the plugin gate. The link's far end
+    /// is kept alive by the returned handle.
+    async fn state_with_a_connected_device(
+        device: &str,
+    ) -> (
+        Arc<AppState>,
+        tokio::task::JoinHandle<()>,
+        tempfile::TempDir,
+    ) {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let settings =
+            crate::config::settings::AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).expect("state"));
+        state.init_plugins().await;
+        let (_far_end, link) = crate::utils::test_support::link_from(
+            &state.connection_manager,
+            "share-self-aaaaaaaaaaaaaaaaaaaaaa",
+            device,
+        )
+        .await;
+        (state, link, temp)
+    }
+
+    /// The body of a file share that puts on record, should it be read,
+    /// that it was, and how many send permits were free at that moment.
+    fn observed_upload_body(
+        read: Arc<std::sync::atomic::AtomicBool>,
+        permits_at_read: Arc<std::sync::atomic::AtomicUsize>,
+    ) -> axum::body::Body {
+        use std::sync::atomic::Ordering;
+
+        axum::body::Body::from_stream(futures::stream::once(async move {
+            permits_at_read.store(SEND_TRANSFER_PERMITS.available_permits(), Ordering::SeqCst);
+            read.store(true, Ordering::SeqCst);
+            Ok::<_, std::convert::Infallible>(axum::body::Bytes::from("hello"))
+        }))
+    }
+
+    /// A file share to a device the share plugin is off for is refused
+    /// before anything is taken for the send: no permit, no upload read,
+    /// no temp file, no transfer listener. The body would say so if it
+    /// were read. The refusal used to come only after the whole upload
+    /// was on disk and the listener was up.
+    #[tokio::test]
+    async fn a_file_share_is_refused_before_the_upload_while_the_plugin_is_off() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        const DEVICE: &str = "share-off-phone-aaaaaaaaaaaaaaaaaaa";
+        let (state, _link, _temp) = state_with_a_connected_device(DEVICE).await;
+        state
+            .plugin_switches
+            .set(DEVICE, "share", false)
+            .await
+            .expect("set off");
+        let read = Arc::new(AtomicBool::new(false));
+        let permits_at_read = Arc::new(AtomicUsize::new(MAX_SEND_TRANSFERS));
+        let request = axum::extract::Request::builder()
+            .method("POST")
+            .uri("/")
+            .body(observed_upload_body(read.clone(), permits_at_read.clone()))
+            .expect("request");
+
+        let refused = send_file_to_device(
+            State(state.clone()),
+            Path(DEVICE.to_string()),
+            axum::extract::Query(std::collections::HashMap::new()),
+            request,
+        )
+        .await
+        .expect_err("the plugin is off for the device");
+
+        assert_eq!(refused.0, axum::http::StatusCode::CONFLICT);
+        assert_eq!(refused.1 .0.error.code, "PLUGIN_DISABLED");
+        assert!(
+            !read.load(Ordering::SeqCst),
+            "the upload was read first, with {} permits free",
+            permits_at_read.load(Ordering::SeqCst)
+        );
+    }
+
+    /// The early refusal is not the only one. The plugin switched off
+    /// while the upload is still being read is caught at the send, which
+    /// answers the same 409.
+    #[tokio::test]
+    async fn a_file_share_is_still_refused_at_the_send_when_the_plugin_goes_off_during_the_upload()
+    {
+        const DEVICE: &str = "share-late-off-phone-aaaaaaaaaaaaaa";
+        let (state, _link, _temp) = state_with_a_connected_device(DEVICE).await;
+        let switches = state.plugin_switches.clone();
+        let body = axum::body::Body::from_stream(futures::stream::once(async move {
+            switches
+                .set(DEVICE, crate::plugins::share::PLUGIN_NAME, false)
+                .await
+                .expect("set off during the upload");
+            Ok::<_, std::convert::Infallible>(axum::body::Bytes::from("hello"))
+        }));
+        let request = axum::extract::Request::builder()
+            .method("POST")
+            .uri("/")
+            .body(body)
+            .expect("request");
+
+        let refused = send_file_to_device(
+            State(state.clone()),
+            Path(DEVICE.to_string()),
+            axum::extract::Query(std::collections::HashMap::from([(
+                "filename".to_string(),
+                "note.txt".to_string(),
+            )])),
+            request,
+        )
+        .await
+        .expect_err("the plugin went off for the device before the send");
+
+        assert_eq!(refused.0, axum::http::StatusCode::CONFLICT);
+        assert_eq!(refused.1 .0.error.code, "PLUGIN_DISABLED");
     }
 
     #[test]

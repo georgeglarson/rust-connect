@@ -70,6 +70,10 @@ pub fn parse_batch_totals(body: &serde_json::Value) -> Option<BatchTotals> {
 /// keeps anything we send comfortably inside the peer's reader.
 pub const MAX_SHARE_TEXT_BYTES: usize = 256 * 1024;
 
+/// The name `Plugin::name` returns — what the per-device switch is keyed
+/// by, and the plugin the file-share route's early refusal names.
+pub const PLUGIN_NAME: &str = "share";
+
 /// Schemes we are willing to hand to the desktop's URL handler. Upstream
 /// opens whatever it is given (shareplugin.cpp:232-235 calls
 /// QDesktopServices::openUrl unconditionally; SharePlugin.java:236-245 fires
@@ -676,7 +680,7 @@ impl SharePlugin {
 #[async_trait::async_trait]
 impl Plugin for SharePlugin {
     fn name(&self) -> &str {
-        "share"
+        PLUGIN_NAME
     }
 
     fn incoming_capabilities(&self) -> Vec<String> {
