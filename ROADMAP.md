@@ -27,9 +27,11 @@ the existing KDE Connect Android app.
   63 NOT-APPLICABLE, 4 INTENTIONAL-DIVERGENCE. UNVERIFIED is the honest
   state of a plugin that works on this desk and has not been proven
   against the reference implementations yet.
-- Plugins can be switched on or off per device, through the API, the CLI
-  or `config.toml`, with KDE Connect's defaults: screensaver-inhibit,
-  sendnotifications and shareinputdevices start off (#102).
+- Plugins can be switched on or off per device through the API or the
+  CLI, and for every device at once in `config.toml` (read at start; a
+  device's own setting wins). KDE Connect's defaults apply:
+  screensaver-inhibit, sendnotifications and shareinputdevices start off
+  (#102).
 - A CLI client on top of that API (`status`, `devices`, `pair`, `unpair`,
   `ping`, `share`, `clipboard`, `plugins`, `plugin`), so the API is not
   curl-only.
@@ -53,7 +55,8 @@ doesn't yet, the gap is listed here, so nobody finds it the hard way.
   saved, whether the clipboard syncs on its own, which screen edge hands
   over the mouse and keyboard, notification filters, and others.
   rust-connect does what KDE does by default for most of them but doesn't
-  let you change them yet. Two behave differently: forwarded desktop
+  let you change most of them per device yet (a few, such as the
+  run-command list, are set for every device in `config.toml`). Two behave differently: forwarded desktop
   notifications carry no icon, and "find this device" plays a different
   sound. The full list, with sources, is in
   [`docs/audits/2026-12-09-plugin-settings-parity.md`](docs/audits/2026-12-09-plugin-settings-parity.md).

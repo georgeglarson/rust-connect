@@ -18,7 +18,7 @@ Statuses: PRESENT (configurable), HARDCODED (behaves as upstream's default, not 
 | 8 | pausemusic | `actionResume` | true | resume/unmute when the call ends | HARDCODED | `pausemusicplugin.cpp:50,117,128-130`; `pausemusic.rs:28-35,323` |
 | 9 | presenter | `current` | PresenterRedDot.qml | laser-pointer overlay style | MISSING (no overlay; moves the real cursor) | `presenter/presenterplugin.cpp:85`; `src/plugins/presenter.rs:20-27,38-39` |
 | 10 | runcommand | `commands` | `{}` | commands the phone can run here | PRESENT, but global, config-file only, restart needed; `canAddCommand=false` | `runcommand/runcommandplugin.cpp:64-66,82,193,195`; `src/config/settings.rs:43-50`, `src/plugins/runcommand/mod.rs:254-262` |
-| 11 | sendnotifications | `generalPersistent` | false | forward only notifications that never time out | HARDCODED | `sendnotifications/dbusnotificationslistener.cpp:287`; `src/plugins/sendnotifications.rs:204` |
+| 11 | sendnotifications | `generalPersistent` | false | when on, skip notifications that set a positive timeout | HARDCODED | `sendnotifications/dbusnotificationslistener.cpp:287`; `src/plugins/sendnotifications.rs:204` |
 | 12 | sendnotifications | `generalIncludeBody` | true | include the body | HARDCODED | `dbusnotificationslistener.cpp:312-317,340`; `sendnotifications.rs:129-152` |
 | 13 | sendnotifications | `generalSynchronizeIcons` | true | send the notification image | DIFFERENT (never sends an icon) | `dbusnotificationslistener.cpp:345-349`; `sendnotifications.rs:199,238` |
 | 14 | sendnotifications | `generalUrgency` | 0 | minimum urgency to forward | HARDCODED | `dbusnotificationslistener.cpp:295-306`; `sendnotifications.rs:214-238` |

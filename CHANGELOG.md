@@ -47,9 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - screensaver-inhibit, sendnotifications and shareinputdevices are now
   off by default, as in KDE Connect; turn one on with `[plugins] enable`
   or per device. Fixes #102.
-- A route that sends to a device answers 409 `PLUGIN_DISABLED` when the
-  plugin behind it is turned off for that device, and the API spec now
-  says so. `POST /api/v1/clipboard` sends only to the devices the
+- A route that sends to a connected device answers 409 `PLUGIN_DISABLED`
+  when the plugin behind it is turned off for that device, and the API
+  spec now says so. A device that is not connected is still reported as
+  not connected first. `POST /api/v1/clipboard` sends only to the devices the
   clipboard plugin is on for; the others count as neither sent nor
   failed.
 - `POST /api/v1/devices/{id}/notification` (and the web UI's test
