@@ -172,12 +172,15 @@ impl PluginSwitches {
     /// Drop every override the device had and save. A device without
     /// overrides is left as it is — there is nothing to save.
     pub async fn forget_device(&self, device_id: &str) -> Result<()> {
+        // Refused first while saving is blocked: the file this run could
+        // not read may hold the device's switches, and they would be back
+        // at the next start.
+        self.allow_save()?;
         let _writer = self.save_lock.lock().await;
         let mut next = self.read().overrides.clone();
         if next.remove(device_id).is_none() {
             return Ok(());
         }
-        self.allow_save()?;
         self.store(next).await
     }
 

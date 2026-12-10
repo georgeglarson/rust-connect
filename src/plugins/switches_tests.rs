@@ -485,10 +485,15 @@ async fn a_broken_settings_file_that_cannot_be_moved_blocks_saving_until_restart
         ),
         "a save would write over the file"
     );
-    switches
-        .forget_device("d1")
-        .await
-        .expect("forgetting a device with nothing to forget saves nothing, so it is not refused");
+    assert!(
+        save_refused(
+            switches
+                .forget_device("d1")
+                .await
+                .expect_err("forget is refused")
+        ),
+        "forgetting a device is refused too: the file may hold its switches"
+    );
     assert_eq!(
         std::fs::read_to_string(&path).expect("the file"),
         "{not json",

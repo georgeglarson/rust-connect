@@ -124,10 +124,11 @@ pub async fn get_notifications(
     ),
     security(("api_key" = []))
 )]
-/// Judged by packet type: kdeconnect.notification is declared by both
-/// notification and sendnotifications, so this route sends while either
-/// is on for the device. Which plugin owns it is an open question (see
-/// issue #102 PR).
+// Judged by packet type: kdeconnect.notification is declared by both
+// notification and sendnotifications, so this route sends while either
+// is on for the device. Which plugin owns it is not decided yet. A plain
+// comment, not a doc comment: utoipa would publish a doc comment as the
+// operation's description.
 pub async fn send_notification(
     State(state): State<Arc<AppState>>,
     Path(device_id): Path<String>,
