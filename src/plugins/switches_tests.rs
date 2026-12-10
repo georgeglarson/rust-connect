@@ -307,6 +307,194 @@ async fn the_settings_file_can_sit_under_a_directory_that_is_not_utf8() {
     );
 }
 
+/// The file a broken settings file was set aside to: the one entry in
+/// `dir` whose name is the settings file's with `.bad-<unix seconds>` on
+/// it, from the last hour.
+fn set_aside_file(dir: &Path) -> PathBuf {
+    let mut kept: Vec<PathBuf> = std::fs::read_dir(dir)
+        .expect("read the data directory")
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name().is_some_and(|name| {
+                name.to_string_lossy()
+                    .starts_with("plugin-settings.json.bad-")
+            })
+        })
+        .collect();
+    kept.sort();
+    assert_eq!(kept.len(), 1, "exactly one set-aside copy: {kept:?}");
+    let name = kept[0]
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let seconds: u64 = name
+        .strip_prefix("plugin-settings.json.bad-")
+        .unwrap_or_else(|| panic!("named after the settings file: {kept:?}"))
+        .parse()
+        .unwrap_or_else(|e: std::num::ParseIntError| panic!("the suffix is unix seconds: {e}"));
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("the clock is past 1970")
+        .as_secs();
+    assert!(
+        seconds.abs_diff(now) < 3600,
+        "the suffix is when the file was set aside: {seconds}, now {now}"
+    );
+    kept.remove(0)
+}
+
+/// The warning lines that report an unusable settings file.
+fn unreadable_lines(logs: &DeferredLogs) -> Vec<&str> {
+    logs.lines()
+        .iter()
+        .filter(|(_, line)| line.contains("plugin_settings_unreadable"))
+        .map(|(_, line)| line.as_str())
+        .collect()
+}
+
+/// The refusal a save meets while an unreadable file is still in place.
+fn save_refused(error: crate::utils::errors::Error) -> bool {
+    matches!(
+        error,
+        crate::utils::errors::Error::InvalidRequest(message)
+            if message == "plugin-settings.json could not be read; fix or remove it"
+    )
+}
+
+/// A settings file that does not parse is kept, not written over at the
+/// next change. It is renamed beside itself with everything it held, one
+/// warning names both files, the switches start empty, and the next
+/// change writes a fresh valid file in its place.
+#[tokio::test]
+async fn a_broken_settings_file_is_set_aside_and_the_next_change_writes_a_fresh_one() {
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let path = settings_path(dir.path());
+    std::fs::write(&path, "{not json").expect("write broken settings");
+
+    let (switches, logs) =
+        DeferredLogs::capture(|| PluginSwitches::new(&config(&[], &[]), Some(path.clone())));
+
+    assert!(
+        !path.exists(),
+        "the broken file is not left where the next save would write over it"
+    );
+    let kept = set_aside_file(dir.path());
+    assert_eq!(
+        std::fs::read_to_string(&kept).expect("the set-aside copy"),
+        "{not json",
+        "everything the broken file held is kept"
+    );
+    assert_eq!(
+        switches.state("battery", "d1"),
+        (true, SwitchSource::Default),
+        "the switches start empty"
+    );
+    let lines = unreadable_lines(&logs);
+    assert_eq!(lines.len(), 1, "one warning for the one file: {lines:?}");
+    assert!(
+        lines[0].contains(&format!("path={}", path.display())),
+        "it names the file: {lines:?}"
+    );
+    assert!(
+        lines[0].contains(&format!("moved_to={}", kept.display())),
+        "and where the file was moved to: {lines:?}"
+    );
+
+    switches.set("d1", "battery", false).await.expect("set");
+
+    assert_eq!(
+        read_back(dir.path(), &config(&[], &[])).state("battery", "d1"),
+        (false, SwitchSource::Device),
+        "a fresh valid file is where the broken one was"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&kept).expect("the set-aside copy"),
+        "{not json",
+        "the later save leaves the set-aside copy as it is"
+    );
+}
+
+/// A broken file that cannot be moved — its directory is read-only — is
+/// left in place, and nothing writes over it: every save is refused, by
+/// name, until the daemon restarts. A restart after the directory can be
+/// written again sets the file aside, and saving works from then on.
+#[tokio::test]
+async fn a_broken_settings_file_that_cannot_be_moved_blocks_saving_until_restart() {
+    use crate::utils::test_support::{bypasses_readonly_dir, set_dir_mode};
+
+    if bypasses_readonly_dir() {
+        eprintln!("this process writes into a read-only directory; the case is not exercised");
+        return;
+    }
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let path = settings_path(dir.path());
+    std::fs::write(&path, "{not json").expect("write broken settings");
+    set_dir_mode(dir.path(), 0o500);
+    let (switches, logs) =
+        DeferredLogs::capture(|| PluginSwitches::new(&config(&[], &[]), Some(path.clone())));
+    // The one state the test needs the mode for is over.
+    set_dir_mode(dir.path(), 0o700);
+
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the file is still there"),
+        "{not json",
+        "a file that cannot be moved is not lost"
+    );
+    let lines = unreadable_lines(&logs);
+    assert_eq!(lines.len(), 1, "one warning for the one file: {lines:?}");
+    assert!(
+        lines[0].contains(&format!("path={}", path.display())),
+        "it names the file: {lines:?}"
+    );
+    assert_eq!(
+        switches.state("battery", "d1"),
+        (true, SwitchSource::Default),
+        "the switches start empty"
+    );
+
+    // The directory can be written again; the daemon has not restarted.
+    assert!(
+        save_refused(
+            switches
+                .set("d1", "battery", false)
+                .await
+                .expect_err("set is refused")
+        ),
+        "a save would write over the file"
+    );
+    assert!(
+        save_refused(
+            switches
+                .forget_device("d1")
+                .await
+                .expect_err("forget is refused")
+        ),
+        "so would forgetting a device"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the file"),
+        "{not json",
+        "still untouched"
+    );
+
+    // A restart.
+    let (fresh, logs) =
+        DeferredLogs::capture(|| PluginSwitches::new(&config(&[], &[]), Some(path.clone())));
+
+    assert!(!path.exists(), "now the broken file can be set aside");
+    assert_eq!(
+        std::fs::read_to_string(set_aside_file(dir.path())).expect("the set-aside copy"),
+        "{not json"
+    );
+    assert_eq!(unreadable_lines(&logs).len(), 1, "{logs:?}");
+    fresh.set("d1", "battery", false).await.expect("set");
+    assert_eq!(
+        read_back(dir.path(), &config(&[], &[])).state("battery", "d1"),
+        (false, SwitchSource::Device)
+    );
+}
+
 #[test]
 fn a_missing_settings_file_starts_empty() {
     let dir = tempfile::TempDir::new().expect("tempdir");

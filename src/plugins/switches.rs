@@ -19,7 +19,11 @@ use serde::Serialize;
 use tracing::warn;
 
 use crate::config::settings::PluginsConfig;
-use crate::utils::errors::Result;
+use crate::utils::errors::{Error, Result};
+
+/// What a save answers while the settings file sits unreadable in the
+/// data directory: it would be written over, and it is someone's settings.
+const SAVE_REFUSED: &str = "plugin-settings.json could not be read; fix or remove it";
 
 /// The plugins that are OFF until something turns them on — the three KDE
 /// Connect ships with `"EnabledByDefault": false`. Every other plugin is on
@@ -60,6 +64,9 @@ pub struct PluginSwitches {
     /// Held across one switch change, from the read of the old state to
     /// the device's hooks and the broadcast that follow.
     transition: tokio::sync::Mutex<()>,
+    /// Set at load, never cleared: the settings file could neither be
+    /// read nor moved aside, so it is still in place.
+    save_blocked: bool,
 }
 
 /// Resolve a plugin for a device: its own override, else the config lists
@@ -88,23 +95,28 @@ fn resolve(
 
 impl PluginSwitches {
     /// Build the switches from the config lists and the settings file at
-    /// `persist_path`. A missing file is empty; one that cannot be read or
-    /// parsed is reported and left empty — it never stops the start.
+    /// `persist_path`. A missing file is empty. One that cannot be read or
+    /// parsed is set aside ([`load`]) and the switches start empty — it
+    /// never stops the start.
     pub fn new(config: &PluginsConfig, persist_path: Option<PathBuf>) -> Self {
-        let overrides = match &persist_path {
+        let loaded = match &persist_path {
             Some(path) => load(path),
-            None => Overrides::default(),
+            None => Loaded {
+                overrides: Overrides::default(),
+                save_blocked: false,
+            },
         };
         Self {
             enable: config.enable.clone(),
             disable: config.disable.clone(),
             state: RwLock::new(State {
-                overrides,
+                overrides: loaded.overrides,
                 outgoing: HashMap::new(),
             }),
             persist_path,
             save_lock: tokio::sync::Mutex::new(()),
             transition: tokio::sync::Mutex::new(()),
+            save_blocked: loaded.save_blocked,
         }
     }
 
@@ -138,6 +150,7 @@ impl PluginSwitches {
     /// Record the device's own answer for the plugin and save it. A save
     /// that fails changes nothing: the override is not switched on.
     pub async fn set(&self, device_id: &str, plugin: &str, enabled: bool) -> Result<()> {
+        self.allow_save()?;
         // One writer at a time, from the snapshot to the publish: two
         // overlapping saves would start from the same snapshot, and the
         // later publish would drop the other's change.
@@ -152,6 +165,7 @@ impl PluginSwitches {
     /// Drop every override the device had and save. A device without
     /// overrides is left as it is — there is nothing to save.
     pub async fn forget_device(&self, device_id: &str) -> Result<()> {
+        self.allow_save()?;
         let _writer = self.save_lock.lock().await;
         let mut next = self.read().overrides.clone();
         if next.remove(device_id).is_none() {
@@ -215,6 +229,15 @@ impl PluginSwitches {
             .collect()
     }
 
+    /// Refuse a change that would be saved while the unreadable file is
+    /// still in place.
+    fn allow_save(&self) -> Result<()> {
+        if self.save_blocked {
+            return Err(Error::InvalidRequest(SAVE_REFUSED.into()));
+        }
+        Ok(())
+    }
+
     fn resolve(&self, plugin: &str, device_id: &str) -> (SwitchSource, bool) {
         let state = self.read();
         resolve(
@@ -245,32 +268,75 @@ impl PluginSwitches {
     }
 }
 
-/// The overrides on disk. A missing file is empty; one that cannot be read
-/// or does not parse is reported and read as empty.
-fn load(path: &Path) -> Overrides {
+/// What loading the settings file left.
+struct Loaded {
+    overrides: Overrides,
+    /// The file is unreadable and could not be moved aside: it is still
+    /// in place, and no change may be saved over it.
+    save_blocked: bool,
+}
+
+/// The overrides on disk. A missing file is empty. One that cannot be
+/// read or does not parse is set aside, and the switches start empty.
+fn load(path: &Path) -> Loaded {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Overrides::default(),
-        Err(e) => {
-            warn!(
-                path = %path.display(),
-                error = %e,
-                event = "plugin_settings_unreadable",
-                "Could not read the per-device plugin switches; starting with none"
-            );
-            return Overrides::default();
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Loaded {
+                overrides: Overrides::default(),
+                save_blocked: false,
+            };
         }
+        Err(e) => return set_aside(path, format!("could not be read: {e}")),
     };
     match serde_json::from_str(&text) {
-        Ok(overrides) => overrides,
-        Err(e) => {
+        Ok(overrides) => Loaded {
+            overrides,
+            save_blocked: false,
+        },
+        Err(e) => set_aside(path, format!("does not parse: {e}")),
+    }
+}
+
+/// Keep a settings file that cannot be used, rather than let the next
+/// change write over it: it is renamed to `<name>.bad-<unix seconds>`
+/// beside itself, and one warning names both files. A file that cannot
+/// be moved either stays where it is, and saving is refused until the
+/// daemon restarts.
+fn set_aside(path: &Path, error: String) -> Loaded {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let mut kept_name = path.file_name().unwrap_or_default().to_owned();
+    kept_name.push(format!(".bad-{seconds}"));
+    let kept = path.with_file_name(kept_name);
+    match std::fs::rename(path, &kept) {
+        Ok(()) => {
             warn!(
                 path = %path.display(),
-                error = %e,
+                moved_to = %kept.display(),
+                error = %error,
                 event = "plugin_settings_unreadable",
                 "Could not read the per-device plugin switches; starting with none"
             );
-            Overrides::default()
+            Loaded {
+                overrides: Overrides::default(),
+                save_blocked: false,
+            }
+        }
+        Err(rename_error) => {
+            warn!(
+                path = %path.display(),
+                moved_to = %kept.display(),
+                error = %error,
+                rename_error = %rename_error,
+                event = "plugin_settings_unreadable",
+                "Could not read the per-device plugin switches; starting with none"
+            );
+            Loaded {
+                overrides: Overrides::default(),
+                save_blocked: true,
+            }
         }
     }
 }
