@@ -870,6 +870,33 @@ async fn every_send_route_answers_409_while_the_plugin_is_off() {
         "no packet reached the phone"
     );
 }
+/// A share to a device the share plugin is off for is refused before the
+/// upload is taken in: no transfer slot, no temp file. The body is still
+/// read to its end (a client mid-upload would otherwise see a broken
+/// pipe), so even a body the upload path would reject is answered 409.
+#[tokio::test]
+async fn a_share_to_a_device_share_is_off_for_is_refused_before_the_upload() {
+    let (app, api_key, _phone, _temp) = app_with_every_plugin_off_for_the_phone().await;
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1/devices/{DEVICE}/share/send"))
+        .header("X-API-Key", &api_key)
+        .header("Content-Type", "multipart/form-data; boundary=x")
+        .body(Body::from("--x--\r\n"))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+}
+
 /// The spec lists that 409 on each of those routes, with the error
 /// envelope as its body: what is not in the spec does not exist
 /// (docs/constitution.md).

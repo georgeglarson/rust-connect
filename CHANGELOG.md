@@ -80,9 +80,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A file share whose send fails answers with that failure's own status
-  (503 for a dropped link, 400 for a packet type the phone does not
-  take, 409 for a plugin that is off) instead of 500.
+- A file share whose request packet cannot be sent answers with that
+  failure's own status (503 for a dropped link, 400 for a packet type the
+  phone does not take, 409 for a plugin that is off) instead of 500. A
+  share to a device the share plugin is off for is refused before the
+  upload takes a transfer slot.
 - `rust-connect` commands that take a device refuse an empty device
   argument. An empty string matched every device id as a prefix, so with
   one device known, `unpair ""` unpaired it.
