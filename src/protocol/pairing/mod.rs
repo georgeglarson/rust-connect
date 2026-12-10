@@ -875,7 +875,7 @@ impl PairingHandler {
             paired.remove(device_id).is_some()
         };
 
-        let result = if removed {
+        if removed {
             // The certificate cleanup can fail (an unwritable certificate
             // directory, a vanished file). Its failure must be reported:
             // the pin file left behind keeps the old device trusted, and a
@@ -920,8 +920,7 @@ impl PairingHandler {
             }
         } else {
             Err(Error::DeviceNotPaired(device_id.clone()))
-        };
-        result
+        }
     }
 
     /// True when any of a device's certificate files is still on disk

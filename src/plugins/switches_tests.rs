@@ -363,6 +363,27 @@ fn save_refused(error: crate::utils::errors::Error) -> bool {
     )
 }
 
+/// Bytes that are not UTF-8 are a broken file, not an unreadable one:
+/// set aside like any file that does not parse, and the next change saves.
+#[tokio::test]
+async fn a_settings_file_that_is_not_utf8_is_set_aside() {
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let path = settings_path(dir.path());
+    std::fs::write(&path, [0xff, 0xfe, 0x00]).expect("write broken settings");
+
+    let (switches, _logs) =
+        DeferredLogs::capture(|| PluginSwitches::new(&config(&[], &[]), Some(path.clone())));
+
+    assert_eq!(
+        std::fs::read(set_aside_file(dir.path())).expect("the set-aside copy"),
+        vec![0xff, 0xfe, 0x00]
+    );
+    switches
+        .set("d1", "battery", false)
+        .await
+        .expect("saving is not refused");
+}
+
 /// A settings file that does not parse is kept, not written over at the
 /// next change. It is renamed beside itself with everything it held, one
 /// warning names both files, the switches start empty, and the next

@@ -102,7 +102,6 @@ impl AppState {
         // senders read.
         connection_manager.set_discovery_udp_port(settings.udp_port);
         connection_manager.set_plugin_switches(plugin_switches.clone());
-        // Unpair drops a device's overrides, so the handler needs them too.
         let packet_router = Arc::new(PacketRouter::new());
         // Wire the connection manager so `notify_disconnected` stands
         // down when a same-cert replacement is already live for the

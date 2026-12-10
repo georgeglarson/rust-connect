@@ -96,9 +96,10 @@ fn resolve(
 
 impl PluginSwitches {
     /// Build the switches from the config lists and the settings file at
-    /// `persist_path`. A missing file is empty. One that cannot be read or
-    /// parsed is set aside ([`load`]) and the switches start empty — it
-    /// never stops the start.
+    /// `persist_path`. A missing file is empty; a broken one is set aside;
+    /// one that cannot be read is left alone and saving is refused until
+    /// restart ([`load`]). Either way the switches start empty and the
+    /// daemon starts.
     pub fn new(config: &PluginsConfig, persist_path: Option<PathBuf>) -> Self {
         let loaded = match &persist_path {
             Some(path) => load(path),
@@ -283,7 +284,7 @@ struct Loaded {
 }
 
 /// The overrides on disk. A missing file is empty. One that does not
-/// parse is set aside, and the switches start empty. One that exists but
+/// parse, or is not UTF-8, is set aside, and the switches start empty. One that exists but
 /// cannot be read (a permission problem, not a broken file) is left where
 /// it is, the switches start empty, and saving is refused until the
 /// daemon restarts: what it holds may be fine.
@@ -296,6 +297,9 @@ fn load(path: &Path) -> Loaded {
                 save_blocked: false,
             };
         }
+        // Not UTF-8: the bytes are there and broken, like a file that
+        // does not parse.
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return set_aside(path, &e),
         Err(e) => {
             warn!(
                 path = %path.display(),
