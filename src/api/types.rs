@@ -26,6 +26,7 @@ use crate::api::handlers::plugins::sftp::{
     SftpInfoResponse, SftpMountResponse, SftpRequestResponse, SftpUnmountResponse,
 };
 use crate::api::handlers::plugins::sms::{SmsSentResponse, SmsThreadResponse, SmsThreadsResponse};
+use crate::api::handlers::plugins::switches::{DevicePluginSwitch, DevicePluginsResponse};
 use crate::api::handlers::plugins::systemvolume::LocalSinkControlResponse;
 use crate::api::handlers::plugins::systemvolume::LocalSinksResponse;
 use crate::api::handlers::plugins::telephony::TelephonyCallsResponse;
@@ -63,6 +64,8 @@ use crate::utils::errors::ErrorCode;
     SmsThreadsResponseWrapper = ApiResponse<SmsThreadsResponse>,
     SmsThreadResponseWrapper = ApiResponse<SmsThreadResponse>,
     SmsSentResponseWrapper = ApiResponse<SmsSentResponse>,
+    DevicePluginsResponseWrapper = ApiResponse<DevicePluginsResponse>,
+    DevicePluginSwitchWrapper = ApiResponse<DevicePluginSwitch>,
     MprisPlayersResponseWrapper = ApiResponse<MprisPlayersResponse>,
     MprisLocalPlayersResponseWrapper = ApiResponse<MprisLocalPlayersResponse>,
     MprisActionResponseWrapper = ApiResponse<MprisActionResponse>,

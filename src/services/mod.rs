@@ -8,4 +8,5 @@ pub mod discovery_coordinator;
 mod discovery_handlers;
 pub mod network_watcher;
 pub mod plugin_init;
+pub mod plugin_switch;
 pub mod service_manager;

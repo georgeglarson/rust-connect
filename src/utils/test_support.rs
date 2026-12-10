@@ -115,3 +115,90 @@ pub(crate) async fn live_link_pair(
     tokio::join!(accept, connect);
     (near_end, far_end, temp)
 }
+
+/// A plugin that records, per device, every hook it is called through.
+/// `connected()` / `disconnected()` / `handled()` list the devices each
+/// hook fired for, in call order; `on_connected` answers two packets.
+pub(crate) struct HookRecorder {
+    name: String,
+    incoming: Vec<String>,
+    connected: std::sync::Mutex<Vec<String>>,
+    disconnected: std::sync::Mutex<Vec<String>>,
+    handled: std::sync::Mutex<Vec<String>>,
+}
+
+impl HookRecorder {
+    pub(crate) fn new(name: &str, incoming: &[&str]) -> Self {
+        Self {
+            name: name.to_string(),
+            incoming: incoming.iter().map(|s| s.to_string()).collect(),
+            connected: std::sync::Mutex::new(Vec::new()),
+            disconnected: std::sync::Mutex::new(Vec::new()),
+            handled: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    fn recorded(list: &std::sync::Mutex<Vec<String>>) -> Vec<String> {
+        list.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub(crate) fn connected(&self) -> Vec<String> {
+        Self::recorded(&self.connected)
+    }
+
+    pub(crate) fn disconnected(&self) -> Vec<String> {
+        Self::recorded(&self.disconnected)
+    }
+
+    pub(crate) fn handled(&self) -> Vec<String> {
+        Self::recorded(&self.handled)
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::plugins::Plugin for HookRecorder {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn incoming_capabilities(&self) -> Vec<String> {
+        self.incoming.clone()
+    }
+
+    fn outgoing_capabilities(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    async fn handle_packet(
+        &self,
+        device_id: &str,
+        _packet: crate::protocol::types::Packet,
+    ) -> crate::utils::errors::Result<Option<Vec<crate::protocol::types::Packet>>> {
+        self.handled
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(device_id.to_string());
+        Ok(None)
+    }
+
+    fn on_connected(&self, device_id: &str) -> Vec<crate::protocol::types::Packet> {
+        self.connected
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(device_id.to_string());
+        vec![
+            crate::protocol::types::Packet::ping(),
+            crate::protocol::types::Packet::new(
+                "kdeconnect.hooked".to_string(),
+                serde_json::json!({}),
+            ),
+        ]
+    }
+
+    async fn on_disconnected(&self, device_id: &str) {
+        self.disconnected
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(device_id.to_string());
+    }
+}

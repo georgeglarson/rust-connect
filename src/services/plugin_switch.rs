@@ -1,0 +1,296 @@
+//! Per-device plugin switch changes
+//!
+//! Single Responsibility: bring a device in line with a plugin switch that
+//! changed for it.
+
+use std::sync::Arc;
+
+use tracing::debug;
+
+use crate::app::AppState;
+use crate::device::types::{DeviceEvent, DeviceId};
+use crate::plugins::Plugin;
+use crate::protocol::ConnectionManager;
+use crate::utils::errors::Result;
+
+/// Record the device's answer for the plugin. When that changes whether
+/// the plugin is on for the device, a paired device with a live link is
+/// brought in line at once, and the change is announced on the device
+/// event bus.
+pub async fn set_plugin_switch(
+    state: &AppState,
+    device_id: &DeviceId,
+    plugin_name: &str,
+    enabled: bool,
+) -> Result<()> {
+    let was_enabled = state.plugin_switches.is_enabled(plugin_name, device_id);
+    state
+        .plugin_switches
+        .set(device_id, plugin_name, enabled)
+        .await?;
+    let now_enabled = state.plugin_switches.is_enabled(plugin_name, device_id);
+    if was_enabled == now_enabled {
+        return Ok(());
+    }
+
+    let paired = state.pairing_handler.is_paired(device_id).await;
+    let connected = state.connection_manager.is_connected(device_id).await;
+    if paired && connected {
+        if let Some(plugin) = state.plugin_registry.get(plugin_name).await {
+            apply_to_connected_device(&plugin, device_id, &state.connection_manager, now_enabled)
+                .await;
+        }
+    }
+    state
+        .broadcaster
+        .broadcast(DeviceEvent::PluginSettingsChanged {
+            device_id: device_id.to_string(),
+        });
+    Ok(())
+}
+
+/// Bring one plugin's view of a device it is connected to in line with its
+/// switch. Turned off, the plugin hears the device disconnect — it lifts
+/// what it was holding for the device (a screensaver inhibition, stored
+/// state). Turned on, it hears the device connect, and each packet that
+/// answers goes to the device.
+pub async fn apply_to_connected_device(
+    plugin: &Arc<dyn Plugin>,
+    device_id: &DeviceId,
+    connection_manager: &ConnectionManager,
+    now_enabled: bool,
+) {
+    if !now_enabled {
+        plugin.on_disconnected(device_id).await;
+        return;
+    }
+    for packet in plugin.on_connected(device_id) {
+        if let Err(e) = connection_manager.send_packet(device_id, &packet).await {
+            debug!(
+                device_id = %device_id,
+                plugin = plugin.name(),
+                packet_type = %packet.packet_type,
+                error = %e,
+                event = "plugin_switch_init_send_failed",
+                "Could not send a packet the plugin produced for the device it was turned on for"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::expect_used)]
+    use super::*;
+    use crate::config::settings::AppSettings;
+    use crate::device::types::{DeviceEvent, DeviceId};
+    use crate::plugins::Plugin;
+    use crate::protocol::types::Packet;
+    use crate::utils::test_support::{live_link_pair, HookRecorder};
+    use std::sync::Arc;
+
+    const OUR_ID: &str = "ouraaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    /// Both ends of the test link know each other under this id.
+    const PEER: &str = "peeraaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    /// `PEER` as the device id the protocol layer takes.
+    fn peer() -> DeviceId {
+        PEER.to_string()
+    }
+
+    /// A state with `recorder` registered and `PEER` paired (or not) and
+    /// connected (or not — the test-only generation shadow stands in for a
+    /// link, as no packet has to travel).
+    async fn state_with_recorder(
+        paired: bool,
+        connected: bool,
+    ) -> (Arc<AppState>, Arc<HookRecorder>, tempfile::TempDir) {
+        let temp = tempfile::TempDir::new().unwrap();
+        let settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).unwrap());
+        let recorder = Arc::new(HookRecorder::new("recorder", &[]));
+        state
+            .plugin_registry
+            .register(recorder.clone() as Arc<dyn Plugin>)
+            .await;
+        if paired {
+            state
+                .pairing_handler
+                .paired_handle()
+                .write()
+                .await
+                .insert(PEER.to_string(), chrono::Utc::now());
+        }
+        if connected {
+            state.connection_manager.mark_generation_for_test(PEER, 7);
+        }
+        (state, recorder, temp)
+    }
+
+    /// The one event a switch change may have put on the device bus since
+    /// `rx` was subscribed, or `None`.
+    fn settings_changed_event(
+        rx: &mut tokio::sync::broadcast::Receiver<DeviceEvent>,
+    ) -> Option<String> {
+        match rx.try_recv() {
+            Ok(DeviceEvent::PluginSettingsChanged { device_id }) => Some(device_id),
+            Ok(other) => panic!("unexpected event {other:?}"),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty) => None,
+            Err(e) => panic!("event bus: {e}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn turning_a_plugin_off_disconnects_it_for_the_connected_device() {
+        let recorder = Arc::new(HookRecorder::new("recorder", &[]));
+        let (cm, _far_end, _temp) = live_link_pair(OUR_ID, PEER).await;
+
+        apply_to_connected_device(&(recorder.clone() as Arc<dyn Plugin>), &peer(), &cm, false)
+            .await;
+
+        assert_eq!(recorder.disconnected(), vec![PEER.to_string()]);
+        assert!(recorder.connected().is_empty());
+    }
+
+    #[tokio::test]
+    async fn turning_a_plugin_on_connects_it_and_sends_each_of_its_packets() {
+        let recorder = Arc::new(HookRecorder::new("recorder", &[]));
+        let (cm, far_end, _temp) = live_link_pair(OUR_ID, PEER).await;
+
+        apply_to_connected_device(&(recorder.clone() as Arc<dyn Plugin>), &peer(), &cm, true).await;
+
+        assert_eq!(recorder.connected(), vec![PEER.to_string()]);
+        assert!(recorder.disconnected().is_empty());
+        let first: Packet = far_end.recv_packet(&peer()).await.unwrap();
+        let second: Packet = far_end.recv_packet(&peer()).await.unwrap();
+        assert_eq!(first.packet_type, "kdeconnect.ping");
+        assert_eq!(
+            second.packet_type, "kdeconnect.hooked",
+            "every packet `on_connected` returned goes out, in order"
+        );
+    }
+
+    #[tokio::test]
+    async fn switching_off_while_paired_and_connected_disconnects_the_plugin_once() {
+        let (state, recorder, _temp) = state_with_recorder(true, true).await;
+
+        set_plugin_switch(&state, &peer(), "recorder", false)
+            .await
+            .expect("set");
+
+        assert_eq!(recorder.disconnected(), vec![PEER.to_string()]);
+        assert!(recorder.connected().is_empty());
+        assert!(!state.plugin_switches.is_enabled("recorder", PEER));
+    }
+
+    #[tokio::test]
+    async fn switching_on_while_paired_and_connected_connects_the_plugin_once() {
+        let (state, recorder, _temp) = state_with_recorder(true, true).await;
+        set_plugin_switch(&state, &peer(), "recorder", false)
+            .await
+            .expect("set off");
+
+        set_plugin_switch(&state, &peer(), "recorder", true)
+            .await
+            .expect("set on");
+
+        assert_eq!(recorder.connected(), vec![PEER.to_string()]);
+        assert_eq!(recorder.disconnected(), vec![PEER.to_string()]);
+        assert!(state.plugin_switches.is_enabled("recorder", PEER));
+    }
+
+    #[tokio::test]
+    async fn a_change_is_announced_on_the_device_event_bus() {
+        let (state, _recorder, _temp) = state_with_recorder(true, true).await;
+        let mut rx = state.broadcaster.subscribe();
+
+        set_plugin_switch(&state, &peer(), "recorder", false)
+            .await
+            .expect("set");
+
+        match rx.try_recv().expect("one event") {
+            DeviceEvent::PluginSettingsChanged { device_id } => assert_eq!(device_id, PEER),
+            other => panic!("unexpected event {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_paired_device_that_is_not_connected_gets_no_hook() {
+        let (state, recorder, _temp) = state_with_recorder(true, false).await;
+        let mut rx = state.broadcaster.subscribe();
+
+        set_plugin_switch(&state, &peer(), "recorder", false)
+            .await
+            .expect("set");
+
+        assert!(recorder.disconnected().is_empty());
+        assert!(recorder.connected().is_empty());
+        assert!(
+            !state.plugin_switches.is_enabled("recorder", PEER),
+            "the switch is recorded"
+        );
+        assert_eq!(settings_changed_event(&mut rx).as_deref(), Some(PEER));
+    }
+
+    #[tokio::test]
+    async fn a_connected_device_that_is_not_paired_gets_no_hook() {
+        let (state, recorder, _temp) = state_with_recorder(false, true).await;
+
+        set_plugin_switch(&state, &peer(), "recorder", false)
+            .await
+            .expect("set");
+
+        assert!(recorder.disconnected().is_empty());
+        assert!(recorder.connected().is_empty());
+        assert!(
+            !state.plugin_switches.is_enabled("recorder", PEER),
+            "the switch is recorded"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_change_that_changes_nothing_tells_no_one() {
+        // The plugin is on already; "on" again only pins the device's own
+        // answer. No hook, no event.
+        let (state, recorder, _temp) = state_with_recorder(true, true).await;
+        let mut rx = state.broadcaster.subscribe();
+
+        set_plugin_switch(&state, &peer(), "recorder", true)
+            .await
+            .expect("set");
+
+        assert!(recorder.connected().is_empty());
+        assert!(recorder.disconnected().is_empty());
+        assert_eq!(
+            settings_changed_event(&mut rx),
+            None,
+            "nothing changed for the device"
+        );
+        assert!(state.plugin_switches.is_enabled("recorder", PEER));
+        assert_eq!(
+            state.plugin_switches.source("recorder", PEER),
+            crate::plugins::SwitchSource::Device
+        );
+    }
+
+    #[tokio::test]
+    async fn a_change_that_could_not_be_saved_tells_no_one() {
+        let (state, recorder, temp) = state_with_recorder(true, true).await;
+        // A directory where the temp file belongs: the save cannot write it.
+        std::fs::create_dir_all(temp.path().join("plugin-settings.json.tmp")).unwrap();
+        let mut rx = state.broadcaster.subscribe();
+
+        assert!(set_plugin_switch(&state, &peer(), "recorder", false)
+            .await
+            .is_err());
+
+        assert!(recorder.disconnected().is_empty());
+        assert!(state.plugin_switches.is_enabled("recorder", PEER));
+        assert_eq!(
+            settings_changed_event(&mut rx),
+            None,
+            "nothing changed for the device"
+        );
+    }
+}

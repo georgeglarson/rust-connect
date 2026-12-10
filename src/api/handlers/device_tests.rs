@@ -556,6 +556,49 @@ async fn test_disconnect_device_after_replacement_tears_down_current_link() {
     server2.abort();
 }
 
+/// Unpairing a device drops the plugin switches it had — upstream deletes
+/// a device's config on unpair — in memory, on disk, and only for that
+/// device.
+#[tokio::test]
+async fn test_unpair_forgets_the_device_plugin_switches() {
+    use crate::plugins::SwitchSource;
+    const OTHER: &str = "other-phone-aaaaaaaaaaaaaaaaaaaaaa";
+    let (state, temp) = test_state();
+    state
+        .plugin_switches
+        .set(PEER_ID, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    state
+        .plugin_switches
+        .set(OTHER, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    pair_locally(&state, PEER_ID).await;
+
+    let result = unpair_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_ok(), "unpair must succeed: {:?}", result.err());
+
+    assert!(
+        state.plugin_switches.is_enabled("battery", PEER_ID),
+        "the unpaired device is back on the defaults"
+    );
+    assert_eq!(
+        state.plugin_switches.source("battery", PEER_ID),
+        SwitchSource::Default
+    );
+    assert!(
+        !state.plugin_switches.is_enabled("battery", OTHER),
+        "another device keeps its switches"
+    );
+    let on_disk: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(temp.path().join("plugin-settings.json"))
+            .expect("Value expected to be present"),
+    )
+    .expect("Value expected to be present");
+    assert_eq!(on_disk, serde_json::json!({OTHER: {"battery": false}}));
+}
+
 /// Audit §C, R5: the forced path. Unpair is a trust-boundary
 /// teardown — the registry-level guard stands down
 /// `notify_disconnected` while a live generation exists for the

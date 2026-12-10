@@ -415,6 +415,7 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
     use crate::plugins::switches::PluginSwitches;
+    use crate::utils::test_support::HookRecorder;
 
     struct MockPlugin {
         name: String,
@@ -1081,85 +1082,6 @@ mod tests {
         );
     }
 
-    /// Records, per device, every hook it is called through.
-    struct HookRecorder {
-        name: String,
-        incoming: Vec<String>,
-        connected: Arc<std::sync::Mutex<Vec<String>>>,
-        disconnected: Arc<std::sync::Mutex<Vec<String>>>,
-        handled: Arc<std::sync::Mutex<Vec<String>>>,
-    }
-
-    impl HookRecorder {
-        fn new(name: &str, incoming: &[&str]) -> Self {
-            Self {
-                name: name.to_string(),
-                incoming: incoming.iter().map(|s| s.to_string()).collect(),
-                connected: Arc::new(std::sync::Mutex::new(Vec::new())),
-                disconnected: Arc::new(std::sync::Mutex::new(Vec::new())),
-                handled: Arc::new(std::sync::Mutex::new(Vec::new())),
-            }
-        }
-
-        fn recorded(list: &Arc<std::sync::Mutex<Vec<String>>>) -> Vec<String> {
-            list.lock().unwrap_or_else(|e| e.into_inner()).clone()
-        }
-
-        fn connected(&self) -> Vec<String> {
-            Self::recorded(&self.connected)
-        }
-
-        fn disconnected(&self) -> Vec<String> {
-            Self::recorded(&self.disconnected)
-        }
-
-        fn handled(&self) -> Vec<String> {
-            Self::recorded(&self.handled)
-        }
-    }
-
-    #[async_trait::async_trait]
-    impl Plugin for HookRecorder {
-        fn name(&self) -> &str {
-            &self.name
-        }
-
-        fn incoming_capabilities(&self) -> Vec<String> {
-            self.incoming.clone()
-        }
-
-        fn outgoing_capabilities(&self) -> Vec<String> {
-            vec![]
-        }
-
-        async fn handle_packet(
-            &self,
-            device_id: &str,
-            _packet: Packet,
-        ) -> Result<Option<Vec<Packet>>> {
-            self.handled
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .push(device_id.to_string());
-            Ok(None)
-        }
-
-        fn on_connected(&self, device_id: &str) -> Vec<Packet> {
-            self.connected
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .push(device_id.to_string());
-            vec![Packet::ping()]
-        }
-
-        async fn on_disconnected(&self, device_id: &str) {
-            self.disconnected
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .push(device_id.to_string());
-        }
-    }
-
     fn no_lists() -> crate::config::settings::PluginsConfig {
         crate::config::settings::PluginsConfig::default()
     }
@@ -1175,11 +1097,16 @@ mod tests {
         let plugin = Arc::new(HookRecorder::new("recorder", &["kdeconnect.hooked"]));
         registry.register(plugin.clone()).await;
 
-        assert!(
-            registry.notify_connected("d1").await.is_empty(),
+        assert_eq!(
+            registry.notify_connected("d1").await.len(),
+            0,
             "a plugin that is off contributes no connect-time packet"
         );
-        assert_eq!(registry.notify_connected("d2").await.len(), 1);
+        assert_eq!(
+            registry.notify_connected("d2").await.len(),
+            2,
+            "the recorder answers two packets where the plugin is on"
+        );
         registry
             .handle_packet("d1", "kdeconnect.hooked", Packet::ping())
             .await
