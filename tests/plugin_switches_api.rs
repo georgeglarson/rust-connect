@@ -897,6 +897,52 @@ async fn a_share_to_a_device_share_is_off_for_is_refused_before_the_upload() {
     );
 }
 
+/// Over a real socket, a client that uploads a large file to a device
+/// the share plugin is off for gets the 409 back. A refusal sent before
+/// the body is read makes the server close on a client still writing,
+/// which the CLI reports as a broken pipe and "daemon unreachable".
+#[tokio::test]
+async fn a_large_share_refused_by_the_switch_still_gets_its_409_over_a_socket() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (app, api_key, _phone, _temp) = app_with_every_plugin_off_for_the_phone().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+
+    const SIZE: usize = 16 * 1024 * 1024;
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let head = format!(
+        "POST /api/v1/devices/{DEVICE}/share/send?filename=big.bin HTTP/1.1\r\n\
+         Host: {addr}\r\nX-API-Key: {api_key}\r\n\
+         Content-Type: application/octet-stream\r\nContent-Length: {SIZE}\r\n\r\n"
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let chunk = vec![0u8; 64 * 1024];
+    for _ in 0..SIZE / chunk.len() {
+        stream
+            .write_all(&chunk)
+            .await
+            .expect("the whole upload is taken in, not cut off");
+    }
+    let mut response = Vec::new();
+    let mut buf = [0u8; 4096];
+    while !String::from_utf8_lossy(&response).contains("PLUGIN_DISABLED") {
+        let n = stream.read(&mut buf).await.expect("the answer arrives");
+        assert!(
+            n > 0,
+            "closed before answering: {}",
+            String::from_utf8_lossy(&response)
+        );
+        response.extend_from_slice(&buf[..n]);
+    }
+    assert!(
+        String::from_utf8_lossy(&response).starts_with("HTTP/1.1 409"),
+        "{}",
+        String::from_utf8_lossy(&response)
+    );
+    server.abort();
+}
+
 /// The spec lists that 409 on each of those routes, with the error
 /// envelope as its body: what is not in the spec does not exist
 /// (docs/constitution.md).
