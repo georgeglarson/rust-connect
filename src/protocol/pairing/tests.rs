@@ -334,6 +334,105 @@ async fn test_unpair() {
     );
 }
 
+/// Unpairing drops the device's plugin switches with its pairing —
+/// upstream deletes a device's config on unpair. The override is gone
+/// from the switches the handler holds and from a fresh read of the file;
+/// another device's stays.
+#[tokio::test]
+async fn test_unpair_forgets_the_device_plugin_switches() {
+    use crate::config::settings::PluginsConfig;
+    use crate::plugins::PluginSwitches;
+    const OTHER: &str = "switch-other-phone-aaaaaaaaaaaaaaa";
+    let (handler, temp) = setup();
+    let device_id = "device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let path = temp.path().join("plugin-settings.json");
+    let switches = Arc::new(PluginSwitches::new(
+        &PluginsConfig::default(),
+        Some(path.clone()),
+    ));
+    switches
+        .set(&device_id, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    switches
+        .set(OTHER, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    handler.set_plugin_switches(switches.clone());
+    handler
+        .initiate_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+    stage_test_cert(&handler, &device_id).await;
+    handler
+        .accept_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+    assert!(!switches.is_enabled("battery", &device_id));
+
+    handler.unpair(&device_id).await.expect("unpair");
+
+    assert!(
+        switches.is_enabled("battery", &device_id),
+        "the unpaired device is back on the defaults"
+    );
+    let fresh = PluginSwitches::new(&PluginsConfig::default(), Some(path));
+    assert!(
+        fresh.is_enabled("battery", &device_id),
+        "gone from the file"
+    );
+    assert!(
+        !fresh.is_enabled("battery", OTHER),
+        "another device keeps its switches"
+    );
+}
+
+/// The unpair is done by the time the switches are dropped. A save that
+/// fails is worth a warning, and must not fail the unpair.
+#[tokio::test]
+async fn test_unpair_succeeds_though_the_switches_cannot_be_saved() {
+    use crate::config::settings::PluginsConfig;
+    use crate::plugins::PluginSwitches;
+    use crate::utils::log_capture::{capture_logs_async, has_event};
+    let (handler, temp) = setup();
+    let device_id = "device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let path = temp.path().join("plugin-settings.json");
+    let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), Some(path)));
+    switches
+        .set(&device_id, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    handler.set_plugin_switches(switches);
+    handler
+        .initiate_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+    stage_test_cert(&handler, &device_id).await;
+    handler
+        .accept_pairing(&device_id)
+        .await
+        .expect("Value expected to be present");
+    // A directory where the save writes its temp file: the save fails.
+    std::fs::create_dir_all(temp.path().join("plugin-settings.json.tmp"))
+        .expect("Value expected to be present");
+
+    let mut outcome = None;
+    let lines = capture_logs_async(|| async {
+        outcome = Some(handler.unpair(&device_id).await);
+    })
+    .await;
+
+    assert!(outcome.expect("one unpair").is_ok(), "the unpair stands");
+    assert!(
+        !handler.is_paired(&device_id).await,
+        "the device is unpaired regardless"
+    );
+    assert!(
+        has_event(&lines, "plugin_settings_save_failed"),
+        "the failed save is on record: {lines:?}"
+    );
+}
+
 #[tokio::test]
 async fn test_unpair_not_paired() {
     let (handler, _temp) = setup();

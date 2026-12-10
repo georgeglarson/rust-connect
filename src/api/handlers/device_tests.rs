@@ -599,6 +599,59 @@ async fn test_unpair_forgets_the_device_plugin_switches() {
     assert_eq!(on_disk, serde_json::json!({OTHER: {"battery": false}}));
 }
 
+/// Removing a paired device (`DELETE /api/v1/devices/{id}`) drops its
+/// plugin switches with its pairing, as the unpair route does: in memory,
+/// on disk, and only for that device.
+#[tokio::test]
+async fn test_delete_device_forgets_the_device_plugin_switches() {
+    use crate::plugins::SwitchSource;
+    const OTHER: &str = "other-phone-aaaaaaaaaaaaaaaaaaaaaa";
+    let (state, temp) = test_state();
+    state
+        .plugin_switches
+        .set(PEER_ID, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    state
+        .plugin_switches
+        .set(OTHER, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    pair_locally(&state, PEER_ID).await;
+    state
+        .registry
+        .add(crate::device::Device::new(
+            PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::DeviceType::Phone,
+            8,
+        ))
+        .await
+        .expect("Value expected to be present");
+
+    let result = delete_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_ok(), "delete must succeed: {:?}", result.err());
+
+    assert!(
+        state.plugin_switches.is_enabled("battery", PEER_ID),
+        "the removed device is back on the defaults"
+    );
+    assert_eq!(
+        state.plugin_switches.source("battery", PEER_ID),
+        SwitchSource::Default
+    );
+    assert!(
+        !state.plugin_switches.is_enabled("battery", OTHER),
+        "another device keeps its switches"
+    );
+    let on_disk: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(temp.path().join("plugin-settings.json"))
+            .expect("Value expected to be present"),
+    )
+    .expect("Value expected to be present");
+    assert_eq!(on_disk, serde_json::json!({OTHER: {"battery": false}}));
+}
+
 /// Audit §C, R5: the forced path. Unpair is a trust-boundary
 /// teardown — the registry-level guard stands down
 /// `notify_disconnected` while a live generation exists for the
