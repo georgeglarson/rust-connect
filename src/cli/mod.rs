@@ -102,6 +102,26 @@ pub enum Command {
         /// Device ID or unique prefix (see `rust-connect devices`)
         device_id: String,
     },
+    /// TODO-COPY
+    Plugins {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+    },
+    /// TODO-COPY
+    Plugin {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+        /// TODO-COPY
+        name: String,
+        #[arg(
+            action = clap::ArgAction::Set,
+            value_parser = clap::builder::TypedValueParser::map(
+                clap::builder::PossibleValuesParser::new(["on", "off"]),
+                |state| state == "on"
+            )
+        )]
+        enabled: bool,
+    },
     /// Send a file to a device
     Share {
         /// Device ID or unique prefix (see `rust-connect devices`)
@@ -327,6 +347,56 @@ mod tests {
             }
             other => panic!("expected share, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn test_plugins_subcommand_parses() {
+        let cli = parse(&["rust-connect", "plugins", "abc123"]).expect("parse");
+        match cli.command {
+            Some(Command::Plugins { device_id }) => assert_eq!(device_id, "abc123"),
+            other => panic!("expected plugins, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_plugin_subcommand_parses_on_and_off() {
+        for (state, enabled) in [("on", true), ("off", false)] {
+            let cli =
+                parse(&["rust-connect", "plugin", "abc123", "battery", state]).expect("parse");
+            match cli.command {
+                Some(Command::Plugin {
+                    device_id,
+                    name,
+                    enabled: parsed,
+                }) => {
+                    assert_eq!(device_id, "abc123");
+                    assert_eq!(name, "battery");
+                    assert_eq!(parsed, enabled, "{state}");
+                }
+                other => panic!("expected plugin, got {other:?}"),
+            }
+        }
+    }
+
+    /// `on` and `off` are the only states the third argument takes. Each
+    /// is a usage error: clap refuses it before any request is made.
+    #[test]
+    fn test_plugin_subcommand_takes_only_on_or_off() {
+        for state in ["maybe", "true", "1", "", "ON", "On", " on", "off "] {
+            let err = parse(&["rust-connect", "plugin", "abc123", "battery", state])
+                .expect_err("only `on` and `off` parse");
+            assert_eq!(
+                err.kind(),
+                clap::error::ErrorKind::InvalidValue,
+                "{state:?}"
+            );
+            assert_eq!(err.exit_code(), 2, "{state:?}: a usage error");
+        }
+        // A missing state is a usage error too.
+        let err = parse(&["rust-connect", "plugin", "abc123", "battery"])
+            .expect_err("the state is required");
+        assert_eq!(err.kind(), clap::error::ErrorKind::MissingRequiredArgument);
+        assert_eq!(err.exit_code(), 2);
     }
 
     #[test]

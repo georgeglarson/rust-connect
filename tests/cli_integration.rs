@@ -827,6 +827,312 @@ fn test_clipboard_set_sends_json_body() {
     );
 }
 
+const FULL_ID: &str = "0123456789abcdef0123456789abcdef";
+
+/// One device in the list, so a prefix resolves to the full id.
+fn one_device_envelope() -> String {
+    envelope(serde_json::json!({
+        "devices": [{ "id": FULL_ID, "name": "Pixel 8" }],
+        "total": 1
+    }))
+}
+
+fn plugin_row(name: &str, enabled: bool, source: &str) -> serde_json::Value {
+    serde_json::json!({
+        "name": name,
+        "enabled": enabled,
+        "default_enabled": enabled,
+        "source": source
+    })
+}
+
+#[test]
+fn test_plugins_prints_one_row_per_plugin() {
+    let server = MockServer::start(move |request_line, _| {
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else if request_line == format!("GET /api/v1/devices/{FULL_ID}/plugins HTTP/1.1") {
+            (
+                200,
+                envelope(serde_json::json!({
+                    "device_id": FULL_ID,
+                    "plugins": [
+                        plugin_row("battery", true, "default"),
+                        plugin_row("screensaver-inhibit", false, "default"),
+                        plugin_row("ping", true, "device")
+                    ]
+                })),
+            )
+        } else {
+            (
+                404,
+                r#"{"status":"error","error":{"code":"NOT_FOUND","message":"nope"}}"#.into(),
+            )
+        }
+    });
+
+    let mut out = Vec::new();
+    execute(
+        &server.client(),
+        &Command::Plugins {
+            device_id: "01234567".to_string(),
+        },
+        false,
+        &mut out,
+    )
+    .expect("plugins succeeds");
+    let output = String::from_utf8(out).expect("utf8");
+
+    // `NAME  ON/OFF  SOURCE`, one line per plugin, in the daemon's order.
+    assert_eq!(
+        output,
+        "battery  ON  default\n\
+         screensaver-inhibit  OFF  default\n\
+         ping  ON  device\n"
+    );
+
+    let requests = server.recorded();
+    assert_eq!(requests.len(), 2, "{requests:?}");
+    assert!(
+        requests[1].starts_with(&format!("GET /api/v1/devices/{FULL_ID}/plugins HTTP/1.1")),
+        "the prefix resolves to the full id: {}",
+        requests[1]
+    );
+    assert!(
+        requests
+            .iter()
+            .all(|r| r.to_ascii_lowercase().contains("x-api-key: test-key")),
+        "every request carries the API key header"
+    );
+}
+
+#[test]
+fn test_plugins_json_prints_the_envelope() {
+    let server = MockServer::start(move |request_line, _| {
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else {
+            (
+                200,
+                envelope(serde_json::json!({
+                    "device_id": FULL_ID,
+                    "plugins": [plugin_row("battery", true, "default")]
+                })),
+            )
+        }
+    });
+
+    let mut out = Vec::new();
+    execute(
+        &server.client(),
+        &Command::Plugins {
+            device_id: FULL_ID.to_string(),
+        },
+        true,
+        &mut out,
+    )
+    .expect("plugins succeeds");
+    let output = String::from_utf8(out).expect("utf8");
+
+    let parsed: serde_json::Value = serde_json::from_str(&output).expect("valid JSON output");
+    assert_eq!(parsed["status"], "ok");
+    assert_eq!(parsed["data"]["plugins"][0]["name"], "battery");
+}
+
+/// rest-7, for plugins: a reply without the plugin list is a malformed
+/// reply, not a device with no plugins.
+#[test]
+fn test_plugins_reply_without_a_plugin_list_is_an_error() {
+    let server = MockServer::start(move |request_line, _| {
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else {
+            (200, envelope(serde_json::json!({ "device_id": FULL_ID })))
+        }
+    });
+
+    let mut out = Vec::new();
+    let err = execute(
+        &server.client(),
+        &Command::Plugins {
+            device_id: FULL_ID.to_string(),
+        },
+        false,
+        &mut out,
+    )
+    .expect_err("a reply without the plugin list must be an error");
+    assert!(matches!(err, CliError::Api(_)), "{err:?}");
+    let output = String::from_utf8(out).expect("utf8");
+    assert!(
+        output.is_empty(),
+        "no row may be printed from a malformed reply: {output}"
+    );
+}
+
+#[test]
+fn test_plugin_puts_the_state_and_prints_the_updated_row() {
+    for (state, enabled) in [("on", true), ("off", false)] {
+        let server = MockServer::start(move |request_line, body| {
+            if request_line.starts_with("GET /api/v1/devices?") {
+                (200, one_device_envelope())
+            } else if request_line
+                == format!("PUT /api/v1/devices/{FULL_ID}/plugins/battery HTTP/1.1")
+            {
+                assert_eq!(
+                    body,
+                    format!("{{\"enabled\":{enabled}}}"),
+                    "the body carries the state"
+                );
+                (200, envelope(plugin_row("battery", enabled, "device")))
+            } else {
+                (
+                    404,
+                    r#"{"status":"error","error":{"code":"NOT_FOUND","message":"nope"}}"#.into(),
+                )
+            }
+        });
+
+        let mut out = Vec::new();
+        execute(
+            &server.client(),
+            &Command::Plugin {
+                device_id: "01234567".to_string(),
+                name: "battery".to_string(),
+                enabled,
+            },
+            false,
+            &mut out,
+        )
+        .expect("plugin succeeds");
+        let output = String::from_utf8(out).expect("utf8");
+
+        let state_word = if enabled { "ON" } else { "OFF" };
+        assert_eq!(
+            output,
+            format!("battery  {state_word}  device\n"),
+            "{state}"
+        );
+
+        let requests = server.recorded();
+        assert_eq!(requests.len(), 2, "{requests:?}");
+        assert!(
+            requests[1].starts_with(&format!(
+                "PUT /api/v1/devices/{FULL_ID}/plugins/battery HTTP/1.1"
+            )),
+            "{}",
+            requests[1]
+        );
+        assert!(
+            requests[1]
+                .to_ascii_lowercase()
+                .contains("content-type: application/json"),
+            "{}",
+            requests[1]
+        );
+    }
+}
+
+#[test]
+fn test_plugin_json_prints_the_envelope() {
+    let server = MockServer::start(move |request_line, _| {
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else {
+            (
+                200,
+                envelope(plugin_row("sendnotifications", true, "device")),
+            )
+        }
+    });
+
+    let mut out = Vec::new();
+    execute(
+        &server.client(),
+        &Command::Plugin {
+            device_id: FULL_ID.to_string(),
+            name: "sendnotifications".to_string(),
+            enabled: true,
+        },
+        true,
+        &mut out,
+    )
+    .expect("plugin succeeds");
+    let output = String::from_utf8(out).expect("utf8");
+
+    let parsed: serde_json::Value = serde_json::from_str(&output).expect("valid JSON output");
+    assert_eq!(parsed["data"]["enabled"], true);
+    assert_eq!(parsed["data"]["source"], "device");
+}
+
+/// The daemon's own refusal (a name no plugin answers to) reaches the
+/// user as the daemon's code and message, exit 1.
+#[test]
+fn test_plugin_surfaces_the_daemons_error() {
+    let server = MockServer::start(move |request_line, _| {
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else {
+            (
+                400,
+                r#"{"status":"error","error":{"code":"INVALID_REQUEST","message":"Invalid API request: Plugin not found: nope"},"metadata":{}}"#
+                    .into(),
+            )
+        }
+    });
+
+    let mut out = Vec::new();
+    let err = execute(
+        &server.client(),
+        &Command::Plugin {
+            device_id: FULL_ID.to_string(),
+            name: "nope".to_string(),
+            enabled: false,
+        },
+        false,
+        &mut out,
+    )
+    .expect_err("400 envelope must fail");
+    assert_eq!(err.exit_code(), 1);
+    assert!(
+        err.to_string()
+            .contains("INVALID_REQUEST: Invalid API request: Plugin not found: nope"),
+        "{err}"
+    );
+    let output = String::from_utf8(out).expect("utf8");
+    assert!(output.is_empty(), "no row may be printed: {output}");
+}
+
+/// A reply whose row has no on/off state must not be printed as a row.
+#[test]
+fn test_plugin_reply_without_an_on_off_state_is_an_error() {
+    let server = MockServer::start(move |request_line, _| {
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else {
+            (
+                200,
+                envelope(serde_json::json!({ "name": "battery", "source": "device" })),
+            )
+        }
+    });
+
+    let mut out = Vec::new();
+    let err = execute(
+        &server.client(),
+        &Command::Plugin {
+            device_id: FULL_ID.to_string(),
+            name: "battery".to_string(),
+            enabled: false,
+        },
+        false,
+        &mut out,
+    )
+    .expect_err("a row without a state must be an error");
+    assert!(matches!(err, CliError::Api(_)), "{err:?}");
+    let output = String::from_utf8(out).expect("utf8");
+    assert!(output.is_empty(), "{output}");
+}
+
 #[test]
 fn test_api_error_maps_to_exit_1() {
     let server = MockServer::start(|_, _| {

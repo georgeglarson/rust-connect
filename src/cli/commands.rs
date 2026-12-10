@@ -34,6 +34,11 @@ const NO_TOTAL: &str = "daemon reply has no \"total\"";
 /// not be reported as "sent to 0 devices": that reads like a successful
 /// send that reached nobody.
 const NO_DEVICES_COUNT: &str = "daemon reply has no \"devices\" count";
+/// A daemon reply to `plugins <device>` without the plugin list.
+const NO_PLUGINS_LIST: &str = "TODO-COPY";
+/// A daemon reply whose plugin row carries no name, no on/off state or no
+/// source — there is nothing that could be printed as a row.
+const MALFORMED_PLUGIN_SWITCH: &str = "TODO-COPY";
 
 /// Entry point for client mode: resolve settings, build the HTTP client,
 /// dispatch the subcommand. Output goes to `out` so tests can capture it.
@@ -59,6 +64,12 @@ pub fn execute(
         Command::Pair { device_id, yes } => cmd_pair(client, device_id, *yes, json, out),
         Command::Unpair { device_id } => cmd_unpair(client, device_id, json, out),
         Command::Ping { device_id } => cmd_ping(client, device_id, json, out),
+        Command::Plugins { device_id } => cmd_plugins(client, device_id, json, out),
+        Command::Plugin {
+            device_id,
+            name,
+            enabled,
+        } => cmd_plugin(client, device_id, name, *enabled, json, out),
         Command::Share { device_id, file } => cmd_share(client, device_id, file, json, out),
         Command::Clipboard { action } => cmd_clipboard(client, action.as_ref(), json, out),
     }
@@ -452,6 +463,79 @@ fn cmd_ping(
     } else {
         writeln!(out, "Ping sent to {device_id}.")?;
     }
+    Ok(())
+}
+
+/// One plugin switch as the daemon reports it. `None` when a field the
+/// row is made of is missing: a row without an on/off state must not be
+/// printed as if it had one.
+fn plugin_switch_row(value: &serde_json::Value) -> Result<output::PluginSwitchRow, CliError> {
+    let field = |key: &str| value.get(key).and_then(|v| v.as_str());
+    let enabled = value.get("enabled").and_then(|v| v.as_bool());
+    match (field("name"), enabled, field("source")) {
+        (Some(name), Some(enabled), Some(source)) => Ok(output::PluginSwitchRow {
+            name: name.to_string(),
+            enabled,
+            source: source.to_string(),
+        }),
+        _ => Err(CliError::Api(MALFORMED_PLUGIN_SWITCH.to_string())),
+    }
+}
+
+/// `plugins <device>`: one `NAME  ON/OFF  SOURCE` line per plugin the
+/// daemon has registered, as it stands for that device.
+fn cmd_plugins(
+    client: &ApiClient,
+    device_id: &str,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let body = client.get(&format!("{}/plugins", device_path(&device_id)))?;
+    if json {
+        writeln!(out, "{body}")?;
+        return Ok(());
+    }
+    let data = envelope_data(&body)?;
+    let rows = data
+        .get("plugins")
+        .and_then(|plugins| plugins.as_array())
+        .ok_or_else(|| CliError::Api(NO_PLUGINS_LIST.to_string()))?;
+    // Read every row before printing any: a malformed one must not leave a
+    // half-printed list behind.
+    let rows: Vec<output::PluginSwitchRow> = rows
+        .iter()
+        .map(plugin_switch_row)
+        .collect::<Result<_, _>>()?;
+    for row in &rows {
+        write!(out, "{}", output::render_plugin_switch_row(row))?;
+    }
+    Ok(())
+}
+
+/// `plugin <device> <name> on|off`: turn one plugin on or off for the
+/// device and print the row the daemon answers with.
+fn cmd_plugin(
+    client: &ApiClient,
+    device_id: &str,
+    name: &str,
+    enabled: bool,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let path = format!(
+        "{}/plugins/{}",
+        device_path(&device_id),
+        client::percent_encode(name)
+    );
+    let body = client.put_json(&path, &json!({ "enabled": enabled }))?;
+    if json {
+        writeln!(out, "{body}")?;
+        return Ok(());
+    }
+    let row = plugin_switch_row(&envelope_data(&body)?)?;
+    write!(out, "{}", output::render_plugin_switch_row(&row))?;
     Ok(())
 }
 

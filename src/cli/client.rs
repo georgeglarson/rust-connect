@@ -69,6 +69,17 @@ impl ApiClient {
         self.finish(url, resp)
     }
 
+    pub fn put_json(&self, path: &str, payload: &serde_json::Value) -> Result<String, CliError> {
+        let url = self.url(path);
+        let resp = self
+            .agent
+            .put(&url)
+            .header("X-API-Key", &self.api_key)
+            .content_type("application/json")
+            .send(payload.to_string());
+        self.finish(url, resp)
+    }
+
     pub fn delete(&self, path: &str) -> Result<String, CliError> {
         let url = self.url(path);
         let resp = self
