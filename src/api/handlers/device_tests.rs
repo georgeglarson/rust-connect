@@ -556,22 +556,17 @@ async fn test_disconnect_device_after_replacement_tears_down_current_link() {
     server2.abort();
 }
 
-/// Unpairing a device drops the plugin switches it had — upstream deletes
-/// a device's config on unpair — in memory, on disk, and only for that
-/// device.
+/// Unpairing a device keeps its plugin switches, as KDE Connect does
+/// (`KdeConnectConfig::removeTrustedDevice` removes the trust and leaves
+/// the device's config files): a phone paired again comes back with the
+/// plugins it had. Removing the device is what drops them.
 #[tokio::test]
-async fn test_unpair_forgets_the_device_plugin_switches() {
+async fn test_unpair_keeps_the_device_plugin_switches() {
     use crate::plugins::SwitchSource;
-    const OTHER: &str = "other-phone-aaaaaaaaaaaaaaaaaaaaaa";
     let (state, temp) = test_state();
     state
         .plugin_switches
         .set(PEER_ID, "battery", false)
-        .await
-        .expect("Value expected to be present");
-    state
-        .plugin_switches
-        .set(OTHER, "battery", false)
         .await
         .expect("Value expected to be present");
     pair_locally(&state, PEER_ID).await;
@@ -579,54 +574,17 @@ async fn test_unpair_forgets_the_device_plugin_switches() {
     let result = unpair_device(State(state.clone()), Path(PEER_ID.to_string())).await;
     assert!(result.is_ok(), "unpair must succeed: {:?}", result.err());
 
-    assert!(
-        state.plugin_switches.is_enabled("battery", PEER_ID),
-        "the unpaired device is back on the defaults"
-    );
     assert_eq!(
-        state.plugin_switches.source("battery", PEER_ID),
-        SwitchSource::Default
-    );
-    assert!(
-        !state.plugin_switches.is_enabled("battery", OTHER),
-        "another device keeps its switches"
+        state.plugin_switches.state("battery", PEER_ID),
+        (false, SwitchSource::Device),
+        "the unpaired device keeps its switch"
     );
     let on_disk: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(temp.path().join("plugin-settings.json"))
             .expect("Value expected to be present"),
     )
     .expect("Value expected to be present");
-    assert_eq!(on_disk, serde_json::json!({OTHER: {"battery": false}}));
-}
-
-/// A device that was never paired can still carry a switch (the PUT takes
-/// any known device). Unpairing it has no pairing to drop, but its
-/// switches go all the same: otherwise they would wait on disk and apply
-/// the day it pairs, with no command to clear them.
-#[tokio::test]
-async fn test_unpair_of_a_never_paired_device_forgets_its_switches() {
-    use crate::plugins::SwitchSource;
-    let (state, temp) = test_state();
-    state
-        .plugin_switches
-        .set(PEER_ID, "battery", false)
-        .await
-        .expect("Value expected to be present");
-
-    let result = unpair_device(State(state.clone()), Path(PEER_ID.to_string())).await;
-    assert!(result.is_ok(), "unpair must succeed: {:?}", result.err());
-
-    assert_eq!(
-        state.plugin_switches.source("battery", PEER_ID),
-        SwitchSource::Default,
-        "a never-paired device's switch is dropped by unpair"
-    );
-    let on_disk: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(temp.path().join("plugin-settings.json"))
-            .expect("Value expected to be present"),
-    )
-    .expect("Value expected to be present");
-    assert_eq!(on_disk, serde_json::json!({}));
+    assert_eq!(on_disk, serde_json::json!({PEER_ID: {"battery": false}}));
 }
 
 /// Removing a device that was never paired drops its switches too.
@@ -660,11 +618,11 @@ async fn test_delete_of_a_never_paired_device_forgets_its_switches() {
     );
 }
 
-/// An unpair is a switch change: while another one holds the switch
-/// lock (a PUT running a plugin's hooks), the unpair's drop of the
-/// device's switches waits for it instead of landing in the middle.
+/// Removing a device is a switch change: while another one holds the
+/// device's switch lock (a PUT running a plugin's hooks), the drop of its
+/// switches waits for it instead of landing in the middle.
 #[tokio::test]
-async fn test_unpair_waits_for_a_switch_change_in_flight() {
+async fn test_delete_waits_for_a_switch_change_in_flight() {
     use crate::plugins::SwitchSource;
     let (state, _temp) = test_state();
     state
@@ -672,12 +630,21 @@ async fn test_unpair_waits_for_a_switch_change_in_flight() {
         .set(PEER_ID, "battery", false)
         .await
         .expect("Value expected to be present");
-    pair_locally(&state, PEER_ID).await;
+    state
+        .registry
+        .add(crate::device::Device::new(
+            PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::DeviceType::Phone,
+            8,
+        ))
+        .await
+        .expect("Value expected to be present");
 
     let guard = state.plugin_switches.begin_transition(PEER_ID).await;
-    let unpair = tokio::spawn({
+    let delete = tokio::spawn({
         let state = state.clone();
-        async move { unpair_device(State(state), Path(PEER_ID.to_string())).await }
+        async move { delete_device(State(state), Path(PEER_ID.to_string())).await }
     });
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert_eq!(
@@ -686,7 +653,7 @@ async fn test_unpair_waits_for_a_switch_change_in_flight() {
         "the switches are not dropped while another change holds the lock"
     );
     drop(guard);
-    assert!(unpair.await.expect("join").is_ok());
+    assert!(delete.await.expect("join").is_ok());
     assert_eq!(
         state.plugin_switches.state("battery", PEER_ID).1,
         SwitchSource::Default,
@@ -695,8 +662,8 @@ async fn test_unpair_waits_for_a_switch_change_in_flight() {
 }
 
 /// Removing a paired device (`DELETE /api/v1/devices/{id}`) drops its
-/// plugin switches with its pairing, as the unpair route does: in memory,
-/// on disk, and only for that device.
+/// plugin switches with the device record: in memory, on disk, and only
+/// for that device.
 #[tokio::test]
 async fn test_delete_device_forgets_the_device_plugin_switches() {
     use crate::plugins::SwitchSource;

@@ -267,8 +267,10 @@ other plugin defaults ON. A device's own override is set with
 `PUT /api/v1/devices/:device_id/plugins/:name` or
 `rust-connect plugin <device-id> <name> on|off`, lives in
 `plugin-settings.json` in the data directory, and stays until the
-device is unpaired (from either side) or removed. There is no command
-yet to return one plugin to the default. `GET /api/v1/devices/:device_id/plugins`
+device is removed (`DELETE /api/v1/devices/:device_id`). As in KDE
+Connect, unpairing keeps it, so a device paired again comes back with
+the plugins it had. There is no command yet to return one plugin to the
+default. `GET /api/v1/devices/:device_id/plugins`
 and `rust-connect plugins <device-id>` list every plugin with its state.
 
 ## Security

@@ -364,17 +364,14 @@ pub async fn unpair_device(
     // cert, which would break a pending incoming request's later accept.
     let has_work = state.pairing_handler.is_paired(&device_id).await
         || state.pairing_handler.has_leftover_certificates(&device_id);
+    // The device's plugin switches stay, as in KDE Connect: paired again,
+    // it comes back with the plugins it had. Removing the device drops them.
     if has_work {
         match state.pairing_handler.unpair(&device_id).await {
             Ok(()) => {}
             Err(Error::DeviceNotPaired(_)) => {}
             Err(e) => return Err(api_err(e)),
         }
-    } else {
-        state
-            .pairing_handler
-            .forget_plugin_switches(&device_id)
-            .await;
     }
 
     Ok(Json(ApiResponse::ok(PairResponse {
@@ -510,6 +507,7 @@ pub async fn delete_device(
     }
     let _ = state.registry.remove(&device_id).await;
     state.lifecycle.remove(&device_id).await;
+    crate::services::plugin_switch::forget_device(&state, &device_id).await;
 
     Ok(Json(ApiResponse::ok(DeviceRemovedResponse {
         device_id,

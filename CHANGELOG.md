@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change is announced on the event stream as
   `device.plugin_settings_changed`, with the plugin and its new state.
   Per-device settings live in `plugin-settings.json` in the data
-  directory; a copy that does not parse is renamed to
+  directory; unpairing keeps them, as in KDE Connect, and removing the
+  device drops them. A copy that does not parse is renamed to
   `plugin-settings.json.bad-<time>` and kept, and one that cannot be read
   is left alone and no change is saved until the daemon restarts.
 - Clearing a phone notification's popup on the desktop clears it on the

@@ -50,6 +50,24 @@ pub async fn set_plugin_switch(
     Ok(())
 }
 
+/// Drop a removed device's plugin switches. It waits for a switch change
+/// in flight for the device (its hooks included) rather than land in the
+/// middle. By now the device is gone, so a save that fails is worth a
+/// line (the switches would be back at the next start) but must not fail
+/// the removal. Unpair does not come here: as in KDE Connect, a device
+/// paired again comes back with the plugins it had.
+pub async fn forget_device(state: &AppState, device_id: &DeviceId) {
+    let _transition = state.plugin_switches.begin_transition(device_id).await;
+    if let Err(e) = state.plugin_switches.forget_device(device_id).await {
+        tracing::warn!(
+            device_id = %device_id,
+            error = %e,
+            event = "plugin_settings_save_failed",
+            "Could not save the per-device plugin switches after removing the device"
+        );
+    }
+}
+
 /// Bring a device in line when it is paired and its link is up. A device
 /// that is only paired keeps the switch for its next connect; one that is
 /// connected without being paired is not trusted with a hook.

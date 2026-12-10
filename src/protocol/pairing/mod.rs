@@ -133,11 +133,6 @@ pub struct PairingHandler {
     /// `with_broadcaster`; `app.rs` constructs the handler AFTER
     /// the broadcaster exists and threads it in.
     broadcaster: Option<Arc<PairingBroadcaster>>,
-    /// The per-device plugin switches, handed over once at boot by
-    /// `AppState::new_inner` ([`Self::set_plugin_switches`]). Unpair drops
-    /// the device's overrides with its pairing. Unset (every handler a
-    /// test builds by hand) means there is nothing to drop.
-    plugin_switches: std::sync::OnceLock<Arc<crate::plugins::PluginSwitches>>,
 }
 
 impl PairingHandler {
@@ -156,7 +151,6 @@ impl PairingHandler {
             persist_path: None,
             own_device_id: Arc::new(RwLock::new(None)),
             broadcaster: None,
-            plugin_switches: std::sync::OnceLock::new(),
         }
     }
 
@@ -239,13 +233,6 @@ impl PairingHandler {
     /// back-reference to this handler, so there is no reference cycle.
     pub fn paired_handle(&self) -> Arc<RwLock<HashMap<DeviceId, DateTime<Utc>>>> {
         self.paired.clone()
-    }
-
-    /// Hand over the per-device plugin switches `unpair` drops a device's
-    /// overrides from. Call once at startup; a second call keeps the first
-    /// switches.
-    pub fn set_plugin_switches(&self, switches: Arc<crate::plugins::PluginSwitches>) {
-        let _ = self.plugin_switches.set(switches);
     }
 
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
@@ -934,33 +921,7 @@ impl PairingHandler {
         } else {
             Err(Error::DeviceNotPaired(device_id.clone()))
         };
-        // The device's plugin switches go with the unpair whichever way it
-        // went: a device that was never paired can still carry one.
-        self.forget_plugin_switches(device_id).await;
         result
-    }
-
-    /// Drop the device's plugin switches: unpair deletes them with the
-    /// pairing, wherever the unpair was asked for — this handler is where
-    /// its every caller meets, and the unpair route calls it directly for
-    /// a device it has no unpair to run for. By now the unpair itself is
-    /// done, so a save that fails is worth a line — the switches would be
-    /// back at the next start — but must not fail the unpair.
-    pub(crate) async fn forget_plugin_switches(&self, device_id: &DeviceId) {
-        let Some(switches) = self.plugin_switches.get() else {
-            return;
-        };
-        // Dropping a device's switches is a switch change: it waits for one
-        // in flight (its hooks included) rather than land in the middle.
-        let _transition = switches.begin_transition(device_id).await;
-        if let Err(e) = switches.forget_device(device_id).await {
-            warn!(
-                device_id = %device_id,
-                error = %e,
-                event = "plugin_settings_save_failed",
-                "Could not save the per-device plugin switches after unpairing"
-            );
-        }
     }
 
     /// True when any of a device's certificate files is still on disk
