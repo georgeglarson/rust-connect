@@ -164,6 +164,13 @@ pub(crate) struct HookRecorder {
     connected: std::sync::Mutex<Vec<String>>,
     disconnected: std::sync::Mutex<Vec<String>>,
     handled: std::sync::Mutex<Vec<String>>,
+    /// The two lifecycle hooks in one list, so their order relative to
+    /// each other is on record: `true` for a connect, `false` for a
+    /// disconnect.
+    lifecycle: std::sync::Mutex<Vec<bool>>,
+    /// How long `on_disconnected` takes before it is on record. Zero
+    /// unless a test asks for a teardown that takes time.
+    disconnect_delay: std::time::Duration,
 }
 
 impl HookRecorder {
@@ -174,7 +181,17 @@ impl HookRecorder {
             connected: std::sync::Mutex::new(Vec::new()),
             disconnected: std::sync::Mutex::new(Vec::new()),
             handled: std::sync::Mutex::new(Vec::new()),
+            lifecycle: std::sync::Mutex::new(Vec::new()),
+            disconnect_delay: std::time::Duration::ZERO,
         }
+    }
+
+    /// A plugin whose teardown takes `delay`: `on_disconnected` is on
+    /// record only once that time has passed, the way a plugin that
+    /// unmounts something has let go of it only at the end.
+    pub(crate) fn with_disconnect_delay(mut self, delay: std::time::Duration) -> Self {
+        self.disconnect_delay = delay;
+        self
     }
 
     fn recorded(list: &std::sync::Mutex<Vec<String>>) -> Vec<String> {
@@ -191,6 +208,24 @@ impl HookRecorder {
 
     pub(crate) fn handled(&self) -> Vec<String> {
         Self::recorded(&self.handled)
+    }
+
+    /// The lifecycle hook that fired last: `Some(true)` when the device
+    /// last connected, `Some(false)` when it last disconnected, `None`
+    /// when neither fired.
+    pub(crate) fn last_hook_connected(&self) -> Option<bool> {
+        self.lifecycle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .last()
+            .copied()
+    }
+
+    fn record_lifecycle(&self, connected: bool) {
+        self.lifecycle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(connected);
     }
 }
 
@@ -225,6 +260,7 @@ impl crate::plugins::Plugin for HookRecorder {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push(device_id.to_string());
+        self.record_lifecycle(true);
         vec![
             crate::protocol::types::Packet::ping(),
             crate::protocol::types::Packet::new(
@@ -235,9 +271,13 @@ impl crate::plugins::Plugin for HookRecorder {
     }
 
     async fn on_disconnected(&self, device_id: &str) {
+        if !self.disconnect_delay.is_zero() {
+            tokio::time::sleep(self.disconnect_delay).await;
+        }
         self.disconnected
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push(device_id.to_string());
+        self.record_lifecycle(false);
     }
 }

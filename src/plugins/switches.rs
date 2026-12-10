@@ -57,6 +57,9 @@ pub struct PluginSwitches {
     state: RwLock<State>,
     persist_path: Option<PathBuf>,
     save_lock: tokio::sync::Mutex<()>,
+    /// Held across one switch change, from the read of the old state to
+    /// the device's hooks and the broadcast that follow.
+    transition: tokio::sync::Mutex<()>,
 }
 
 /// Resolve a plugin for a device: its own override, else the config lists
@@ -101,7 +104,18 @@ impl PluginSwitches {
             }),
             persist_path,
             save_lock: tokio::sync::Mutex::new(()),
+            transition: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Hold every other switch change until the guard is dropped. A
+    /// change reads the old state, records the new one, and brings the
+    /// device in line; two that overlap would both act on the state the
+    /// other is replacing, and the hooks would not follow the last switch.
+    /// One lock for every device and plugin: a change is rare, and what
+    /// it holds up is another change.
+    pub async fn begin_transition(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.transition.lock().await
     }
 
     pub fn is_enabled(&self, plugin: &str, device_id: &str) -> bool {

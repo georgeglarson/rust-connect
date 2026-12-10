@@ -15,12 +15,15 @@ use crate::utils::errors::Result;
 /// the plugin is on for the device, a paired device with a live link is
 /// brought in line at once. The change is announced on the device event
 /// bus when the plugin's state changed, or only where it comes from.
+/// Changes do not overlap: the first to start runs to the broadcast, and
+/// the next starts from the state it left.
 pub async fn set_plugin_switch(
     state: &AppState,
     device_id: &DeviceId,
     plugin_name: &str,
     enabled: bool,
 ) -> Result<()> {
+    let _transition = state.plugin_switches.begin_transition().await;
     let (was_enabled, was_source) = state.plugin_switches.state(plugin_name, device_id);
     state
         .plugin_switches
@@ -31,18 +34,7 @@ pub async fn set_plugin_switch(
     // Only a plugin that went on or off sees the device differently; the
     // same answer from another source is nothing to bring it in line with.
     if was_enabled != now_enabled {
-        let paired = state.pairing_handler.is_paired(device_id).await;
-        let connected = state.connection_manager.is_connected(device_id).await;
-        if paired && connected {
-            apply_to_connected_device(
-                &state.plugin_registry,
-                plugin_name,
-                device_id,
-                &state.connection_manager,
-                now_enabled,
-            )
-            .await;
-        }
+        bring_a_connected_device_in_line(state, device_id, plugin_name, now_enabled).await;
     }
 
     if (was_enabled, was_source) == (now_enabled, now_source) {
@@ -56,6 +48,29 @@ pub async fn set_plugin_switch(
             enabled: now_enabled,
         });
     Ok(())
+}
+
+/// Bring a device in line when it is paired and its link is up. A device
+/// that is only paired keeps the switch for its next connect; one that is
+/// connected without being paired is not trusted with a hook.
+async fn bring_a_connected_device_in_line(
+    state: &AppState,
+    device_id: &DeviceId,
+    plugin_name: &str,
+    now_enabled: bool,
+) {
+    let paired = state.pairing_handler.is_paired(device_id).await;
+    let connected = state.connection_manager.is_connected(device_id).await;
+    if paired && connected {
+        apply_to_connected_device(
+            &state.plugin_registry,
+            plugin_name,
+            device_id,
+            &state.connection_manager,
+            now_enabled,
+        )
+        .await;
+    }
 }
 
 /// Bring one plugin's view of a device it is connected to in line with its
@@ -117,17 +132,27 @@ mod tests {
         PEER.to_string()
     }
 
-    /// A state with `recorder` registered and `PEER` paired (or not) and
-    /// connected (or not — the test-only generation shadow stands in for a
-    /// link, as no packet has to travel).
+    /// A state with a plain `recorder` registered, and the recorder.
     async fn state_with_recorder(
         paired: bool,
         connected: bool,
     ) -> (Arc<AppState>, Arc<HookRecorder>, tempfile::TempDir) {
+        let recorder = Arc::new(HookRecorder::new("recorder", &[]));
+        let (state, temp) = state_with(recorder.clone(), paired, connected).await;
+        (state, recorder, temp)
+    }
+
+    /// A state with `recorder` registered and `PEER` paired (or not) and
+    /// connected (or not — the test-only generation shadow stands in for a
+    /// link, as no packet has to travel).
+    async fn state_with(
+        recorder: Arc<HookRecorder>,
+        paired: bool,
+        connected: bool,
+    ) -> (Arc<AppState>, tempfile::TempDir) {
         let temp = tempfile::TempDir::new().unwrap();
         let settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
         let state = Arc::new(AppState::new_without_input(settings).unwrap());
-        let recorder = Arc::new(HookRecorder::new("recorder", &[]));
         state
             .plugin_registry
             .register(recorder.clone() as Arc<dyn Plugin>)
@@ -143,7 +168,7 @@ mod tests {
         if connected {
             state.connection_manager.mark_generation_for_test(PEER, 7);
         }
-        (state, recorder, temp)
+        (state, temp)
     }
 
     /// The one event a switch change may have put on the device bus since
@@ -351,6 +376,69 @@ mod tests {
             state.plugin_switches.state("recorder", PEER),
             (true, crate::plugins::SwitchSource::Device)
         );
+    }
+
+    /// An "off" and an "on" change for the same device and plugin, spawned
+    /// together — the "on" one first in odd rounds — and both saved. After
+    /// both, the plugin's last hook must agree with the switch.
+    async fn overlap_an_off_and_an_on_change(
+        state: &Arc<AppState>,
+        recorder: &HookRecorder,
+        round: usize,
+    ) {
+        let change = |enabled: bool| {
+            let (state, device, plugin) = (state.clone(), peer(), "recorder".to_string());
+            tokio::spawn(async move { set_plugin_switch(&state, &device, &plugin, enabled).await })
+        };
+        let (first, second) = if round % 2 == 0 {
+            (change(false), change(true))
+        } else {
+            (change(true), change(false))
+        };
+        let (first, second) = tokio::join!(first, second);
+        first.expect("set").expect("the first change is saved");
+        second.expect("set").expect("the second change is saved");
+
+        let enabled = state.plugin_switches.is_enabled("recorder", PEER);
+        assert_eq!(
+            recorder.last_hook_connected(),
+            Some(enabled),
+            "round {round}: the last hook follows the last switch"
+        );
+    }
+
+    /// Two changes for one device and plugin that overlap run one after
+    /// the other, so the last hook follows the last switch. Spawned
+    /// together without that, both read the same old state; the first
+    /// hooks and the second finds nothing to do, and the plugin is left
+    /// connected to a device it is switched off for — or disconnected
+    /// from one it is on for. Both spawn orders, fifty rounds, on two
+    /// worker threads so the two changes really run at the same time.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn overlapping_changes_leave_the_plugin_where_the_last_switch_says() {
+        let (state, recorder, _temp) = state_with_recorder(true, true).await;
+
+        for round in 0..50 {
+            overlap_an_off_and_an_on_change(&state, &recorder, round).await;
+        }
+    }
+
+    /// The hook that finishes last is the one that counts when a teardown
+    /// takes time, as an unmount does. So a change keeps the others
+    /// waiting until its hook has run, not only until its state is
+    /// recorded: released there, the "off" change would still be tearing
+    /// the plugin down while the "on" change connects it, and leave it
+    /// disconnected.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn overlapping_changes_run_their_hooks_in_the_order_of_their_changes() {
+        let recorder = Arc::new(
+            HookRecorder::new("recorder", &[]).with_disconnect_delay(Duration::from_millis(20)),
+        );
+        let (state, _temp) = state_with(recorder.clone(), true, true).await;
+
+        for round in 0..50 {
+            overlap_an_off_and_an_on_change(&state, &recorder, round).await;
+        }
     }
 
     /// A screensaver backend that counts what it is asked to do.
