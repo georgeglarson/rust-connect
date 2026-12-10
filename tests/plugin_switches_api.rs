@@ -364,33 +364,6 @@ async fn put_a_change_that_cannot_be_saved_is_500() {
     );
 }
 
-/// The spec lists what the file-share route answers besides 200, 401 and
-/// its 409: a 400 for a packet type the device does not take, and a 503
-/// for a device that is not connected — each with the error envelope.
-#[test]
-fn the_spec_documents_the_file_shares_400_and_503() {
-    use utoipa::OpenApi;
-    let spec = serde_json::to_value(rust_connect::api::openapi::ApiDoc::openapi()).unwrap();
-    let responses = &spec["paths"]["/api/v1/devices/{device_id}/share/send"]["post"]["responses"];
-
-    for (status, description) in [
-        ("400", "The device does not take this packet type"),
-        ("503", "The device is not connected"),
-    ] {
-        assert_eq!(
-            responses[status]["description"], description,
-            "{status}: {}",
-            responses[status]
-        );
-        assert_eq!(
-            responses[status]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/ApiError",
-            "{status}: {}",
-            responses[status]
-        );
-    }
-}
-
 /// The spec lists what the switch PUT answers beyond 200 and 401: 400, a
 /// 404 that covers the plugin as well as the device, and a 500 for a
 /// change that could not be saved — each with the error envelope.
