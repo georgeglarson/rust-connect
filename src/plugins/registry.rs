@@ -2,7 +2,7 @@
 //!
 //! Single Responsibility: Store and look up plugins by capability.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 
@@ -39,6 +39,14 @@ pub struct PluginRegistry {
     /// off for a device gets no hook and no packet for it. `None` falls
     /// through to the previous behavior (deliver every hook).
     plugin_switches: Option<Arc<super::switches::PluginSwitches>>,
+    /// Plugin names in the order they were registered: the only stable
+    /// order (the map's own iteration order changes from run to run).
+    order: Arc<RwLock<Vec<String>>>,
+    /// `(device_id, plugin)` pairs whose plugin heard the device connect
+    /// and has not heard it disconnect since. The teardown follows this,
+    /// not the switch: a plugin switched off after it connected still
+    /// holds what it took for the device.
+    hooked: Arc<std::sync::Mutex<HashSet<(String, String)>>>,
 }
 
 impl PluginRegistry {
@@ -48,6 +56,8 @@ impl PluginRegistry {
             capability_index: Arc::new(RwLock::new(HashMap::new())),
             connection_manager: None,
             plugin_switches: None,
+            order: Arc::new(RwLock::new(Vec::new())),
+            hooked: Arc::new(std::sync::Mutex::new(HashSet::new())),
         }
     }
 
@@ -77,9 +87,13 @@ impl PluginRegistry {
         let old_capabilities = {
             let mut plugins = self.plugins.write().await;
             debug!(plugin = %name, event = "plugin_registered", "Registered plugin");
-            plugins
+            let old = plugins
                 .insert(name.clone(), plugin)
-                .map(|old| old.incoming_capabilities())
+                .map(|old| old.incoming_capabilities());
+            if old.is_none() {
+                self.order.write().await.push(name.clone());
+            }
+            old
         };
 
         {
@@ -118,6 +132,7 @@ impl PluginRegistry {
     pub async fn unregister(&self, name: &str) -> bool {
         let mut plugins = self.plugins.write().await;
         if let Some(plugin) = plugins.remove(name) {
+            self.order.write().await.retain(|n| n != name);
             let caps = plugin.incoming_capabilities();
             drop(plugins);
 
@@ -172,9 +187,9 @@ impl PluginRegistry {
         plugins.get(name).cloned()
     }
 
+    /// Every registered plugin's name, in registration order.
     pub async fn list(&self) -> Vec<String> {
-        let plugins = self.plugins.read().await;
-        plugins.keys().cloned().collect()
+        self.order.read().await.clone()
     }
 
     pub async fn list_with_capabilities(&self) -> Vec<PluginInfo> {
@@ -276,22 +291,68 @@ impl PluginRegistry {
             if self.is_off_for(name, device_id) {
                 continue;
             }
-            // A panicking plugin must not unwind out of the fan-out: the
-            // siblings still need to hear about the connection. The
-            // panicking plugin contributes no packets.
-            let produced =
-                std::panic::catch_unwind(AssertUnwindSafe(|| plugin.on_connected(device_id)));
-            match produced {
-                Ok(mut p) => {
-                    debug!(plugin = %name, device_id = %device_id, event = "plugin_connected", "Notified plugin of connection");
-                    packets.append(&mut p);
-                }
-                Err(panic) => {
-                    log_hook_panic(name, device_id, "on_connected", panic);
-                }
-            }
+            packets.append(&mut self.dispatch_connected(name, plugin, device_id));
         }
         packets
+    }
+
+    /// Run one plugin's `on_connected` for a device, whatever its switch
+    /// says — the caller decided — and remember that it connected, so the
+    /// teardown reaches it. Used when a plugin is turned on for a device
+    /// that is already connected. Unknown name: no packets.
+    pub async fn connect_plugin(&self, name: &str, device_id: &str) -> Vec<Packet> {
+        let Some(plugin) = self.get(name).await else {
+            return Vec::new();
+        };
+        self.dispatch_connected(name, &plugin, device_id)
+    }
+
+    /// Run one plugin's `on_disconnected` for a device and forget that it
+    /// connected. Used when a plugin is turned off for a device that is
+    /// still connected. Unknown name: nothing.
+    pub async fn disconnect_plugin(&self, name: &str, device_id: &str) {
+        let Some(plugin) = self.get(name).await else {
+            return;
+        };
+        self.forget_hooked(name, device_id);
+        dispatch_disconnected(name, &plugin, device_id).await;
+    }
+
+    fn dispatch_connected(
+        &self,
+        name: &str,
+        plugin: &Arc<dyn Plugin>,
+        device_id: &str,
+    ) -> Vec<Packet> {
+        // Recorded before the call: a plugin that panics part-way may
+        // still hold something, and its teardown is what lets it go.
+        self.hooked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((device_id.to_string(), name.to_string()));
+        // A panicking plugin must not unwind out of the fan-out: the
+        // siblings still need to hear about the connection. The
+        // panicking plugin contributes no packets.
+        let produced =
+            std::panic::catch_unwind(AssertUnwindSafe(|| plugin.on_connected(device_id)));
+        match produced {
+            Ok(p) => {
+                debug!(plugin = %name, device_id = %device_id, event = "plugin_connected", "Notified plugin of connection");
+                p
+            }
+            Err(panic) => {
+                log_hook_panic(name, device_id, "on_connected", panic);
+                Vec::new()
+            }
+        }
+    }
+
+    /// Forget that `name` connected for `device_id`; true if it had.
+    fn forget_hooked(&self, name: &str, device_id: &str) -> bool {
+        self.hooked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&(device_id.to_string(), name.to_string()))
     }
 
     pub async fn notify_disconnected(&self, device_id: &str) {
@@ -332,24 +393,14 @@ impl PluginRegistry {
             .map(|(name, plugin)| (name.clone(), Arc::clone(plugin)))
             .collect();
         for (name, plugin) in &plugins {
-            // A plugin that was off for this device never got
-            // `on_connected`, so it has nothing to tear down either.
-            if self.is_off_for(name, device_id) {
+            // A plugin that connected for this device tears down, even if
+            // it has been switched off since. One that is off and never
+            // connected has nothing to tear down.
+            let connected = self.forget_hooked(name, device_id);
+            if !connected && self.is_off_for(name, device_id) {
                 continue;
             }
-            // A panicking plugin must not unwind out of the fan-out: the
-            // siblings still have to tear their state down.
-            let result = AssertUnwindSafe(async { plugin.on_disconnected(device_id).await })
-                .catch_unwind()
-                .await;
-            match result {
-                Ok(()) => {
-                    debug!(plugin = %name, device_id = %device_id, event = "plugin_disconnected", "Notified plugin of disconnection");
-                }
-                Err(panic) => {
-                    log_hook_panic(name, device_id, "on_disconnected", panic);
-                }
-            }
+            dispatch_disconnected(name, plugin, device_id).await;
         }
     }
 
@@ -386,6 +437,22 @@ impl PluginRegistry {
 impl Default for PluginRegistry {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Run one plugin's `on_disconnected`. A panicking plugin must not unwind
+/// out of the fan-out: the siblings still have to tear their state down.
+async fn dispatch_disconnected(name: &str, plugin: &Arc<dyn Plugin>, device_id: &str) {
+    let result = AssertUnwindSafe(async { plugin.on_disconnected(device_id).await })
+        .catch_unwind()
+        .await;
+    match result {
+        Ok(()) => {
+            debug!(plugin = %name, device_id = %device_id, event = "plugin_disconnected", "Notified plugin of disconnection");
+        }
+        Err(panic) => {
+            log_hook_panic(name, device_id, "on_disconnected", panic);
+        }
     }
 }
 
@@ -1121,6 +1188,90 @@ mod tests {
         assert_eq!(plugin.connected(), vec!["d2".to_string()]);
         assert_eq!(plugin.handled(), vec!["d2".to_string()]);
         assert_eq!(plugin.disconnected(), vec!["d2".to_string()]);
+    }
+
+    /// A plugin switched off after it heard the device connect still hears
+    /// it disconnect. The switch can flip while the link is already gone
+    /// (the toggle then runs no hook of its own) and before the teardown
+    /// reaches the plugin; skipping it by its switch would leave what it
+    /// holds in place — for screensaver-inhibit, a laptop that never
+    /// locks (#102). A second teardown does not repeat it.
+    #[tokio::test]
+    async fn test_a_plugin_turned_off_after_it_connected_still_hears_the_disconnect() {
+        let switches = Arc::new(PluginSwitches::new(&no_lists(), None));
+        let registry = PluginRegistry::new().with_plugin_switches(switches.clone());
+        let plugin = Arc::new(HookRecorder::new("recorder", &[]));
+        registry.register(plugin.clone()).await;
+
+        registry.notify_connected("d1").await;
+        switches.set("d1", "recorder", false).await.expect("set");
+        registry.notify_disconnected("d1").await;
+        registry.notify_disconnected("d1").await;
+
+        assert_eq!(plugin.connected(), vec!["d1".to_string()]);
+        assert_eq!(
+            plugin.disconnected(),
+            vec!["d1".to_string()],
+            "the plugin that connected tears down once, whatever its switch says now"
+        );
+    }
+
+    /// Turned off while the device is connected, a plugin tears down then
+    /// and not a second time when the device later disconnects; turned on
+    /// again, it is part of the next teardown.
+    #[tokio::test]
+    async fn test_a_plugin_switched_while_connected_tears_down_exactly_once() {
+        let switches = Arc::new(PluginSwitches::new(&no_lists(), None));
+        let registry = PluginRegistry::new().with_plugin_switches(switches.clone());
+        let plugin = Arc::new(HookRecorder::new("recorder", &[]));
+        registry.register(plugin.clone()).await;
+
+        registry.notify_connected("d1").await;
+        switches.set("d1", "recorder", false).await.expect("set off");
+        registry.disconnect_plugin("recorder", "d1").await;
+        registry.notify_disconnected("d1").await;
+        assert_eq!(plugin.disconnected(), vec!["d1".to_string()]);
+
+        registry.notify_connected("d1").await;
+        assert_eq!(plugin.connected(), vec!["d1".to_string()], "off: no hook");
+        switches.set("d1", "recorder", true).await.expect("set on");
+        registry.connect_plugin("recorder", "d1").await;
+        switches.set("d1", "recorder", false).await.expect("set off again");
+        registry.notify_disconnected("d1").await;
+        assert_eq!(
+            plugin.disconnected(),
+            vec!["d1".to_string(), "d1".to_string()],
+            "connected by the switch, torn down by the device's disconnect"
+        );
+    }
+
+    /// Plugins are listed in the order they were registered, so whatever
+    /// reads the list (the outgoing-type index that names the plugin in a
+    /// 409) gives the same answer on every run. A name registered again
+    /// keeps its place; one unregistered leaves the list.
+    #[tokio::test]
+    async fn test_list_is_in_registration_order() {
+        let registry = PluginRegistry::new();
+        let names: Vec<String> = (0..16).rev().map(|i| format!("p{i:02}")).collect();
+        for name in &names {
+            registry
+                .register(Arc::new(HookRecorder::new(name, &[])))
+                .await;
+        }
+        assert_eq!(registry.list().await, names);
+
+        registry
+            .register(Arc::new(HookRecorder::new("p15", &[])))
+            .await;
+        assert_eq!(
+            registry.list().await,
+            names,
+            "re-registering keeps the place"
+        );
+
+        assert!(registry.unregister("p07").await);
+        let expected: Vec<String> = names.iter().filter(|n| *n != "p07").cloned().collect();
+        assert_eq!(registry.list().await, expected);
     }
 
     /// The defaults reach the hooks: one of the three plugins KDE Connect

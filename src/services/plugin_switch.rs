@@ -3,13 +3,11 @@
 //! Single Responsibility: bring a device in line with a plugin switch that
 //! changed for it.
 
-use std::sync::Arc;
-
 use tracing::debug;
 
 use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId};
-use crate::plugins::Plugin;
+use crate::plugins::PluginRegistry;
 use crate::protocol::ConnectionManager;
 use crate::utils::errors::Result;
 
@@ -36,10 +34,14 @@ pub async fn set_plugin_switch(
     let paired = state.pairing_handler.is_paired(device_id).await;
     let connected = state.connection_manager.is_connected(device_id).await;
     if paired && connected {
-        if let Some(plugin) = state.plugin_registry.get(plugin_name).await {
-            apply_to_connected_device(&plugin, device_id, &state.connection_manager, now_enabled)
-                .await;
-        }
+        apply_to_connected_device(
+            &state.plugin_registry,
+            plugin_name,
+            device_id,
+            &state.connection_manager,
+            now_enabled,
+        )
+        .await;
     }
     state
         .broadcaster
@@ -53,22 +55,28 @@ pub async fn set_plugin_switch(
 /// switch. Turned off, the plugin hears the device disconnect — it lifts
 /// what it was holding for the device (a screensaver inhibition, stored
 /// state). Turned on, it hears the device connect, and each packet that
-/// answers goes to the device.
+/// answers goes to the device, sent in the plugin's name. The hooks go
+/// through the registry, which contains a panicking plugin and keeps the
+/// record the device's teardown follows.
 pub async fn apply_to_connected_device(
-    plugin: &Arc<dyn Plugin>,
+    registry: &PluginRegistry,
+    plugin_name: &str,
     device_id: &DeviceId,
     connection_manager: &ConnectionManager,
     now_enabled: bool,
 ) {
     if !now_enabled {
-        plugin.on_disconnected(device_id).await;
+        registry.disconnect_plugin(plugin_name, device_id).await;
         return;
     }
-    for packet in plugin.on_connected(device_id) {
-        if let Err(e) = connection_manager.send_packet(device_id, &packet).await {
+    for packet in registry.connect_plugin(plugin_name, device_id).await {
+        if let Err(e) = connection_manager
+            .send_packet_from(plugin_name, device_id, &packet)
+            .await
+        {
             debug!(
                 device_id = %device_id,
-                plugin = plugin.name(),
+                plugin = plugin_name,
                 packet_type = %packet.packet_type,
                 error = %e,
                 event = "plugin_switch_init_send_failed",
@@ -147,10 +155,11 @@ mod tests {
     #[tokio::test]
     async fn turning_a_plugin_off_disconnects_it_for_the_connected_device() {
         let recorder = Arc::new(HookRecorder::new("recorder", &[]));
+        let registry = PluginRegistry::new();
+        registry.register(recorder.clone() as Arc<dyn Plugin>).await;
         let (cm, _far_end, _temp) = live_link_pair(OUR_ID, PEER).await;
 
-        apply_to_connected_device(&(recorder.clone() as Arc<dyn Plugin>), &peer(), &cm, false)
-            .await;
+        apply_to_connected_device(&registry, "recorder", &peer(), &cm, false).await;
 
         assert_eq!(recorder.disconnected(), vec![PEER.to_string()]);
         assert!(recorder.connected().is_empty());
@@ -159,9 +168,11 @@ mod tests {
     #[tokio::test]
     async fn turning_a_plugin_on_connects_it_and_sends_each_of_its_packets() {
         let recorder = Arc::new(HookRecorder::new("recorder", &[]));
+        let registry = PluginRegistry::new();
+        registry.register(recorder.clone() as Arc<dyn Plugin>).await;
         let (cm, far_end, _temp) = live_link_pair(OUR_ID, PEER).await;
 
-        apply_to_connected_device(&(recorder.clone() as Arc<dyn Plugin>), &peer(), &cm, true).await;
+        apply_to_connected_device(&registry, "recorder", &peer(), &cm, true).await;
 
         assert_eq!(recorder.connected(), vec![PEER.to_string()]);
         assert!(recorder.disconnected().is_empty());
