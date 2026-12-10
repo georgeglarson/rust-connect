@@ -884,14 +884,17 @@ impl ShareInputDevicesPlugin {
                         // last capable consumer, the gate's
                         // deactivation arm should tear down the
                         // session. Same seam, symmetric shape.
-                        // (4) `PluginSettingsChanged` — this
-                        // plugin was turned on or off for the
-                        // device; the consumer set changes with
-                        // no connect or disconnect to signal it
-                        // (`capable_consumer_ids` reads the
-                        // switch). The set decides which arm
-                        // runs — `gate_re_evaluates` names all
-                        // four.
+                        // (4) `PluginSettingsChanged` — a
+                        // plugin's switch changed for the
+                        // device (the event names which). For
+                        // this plugin the consumer set changes
+                        // with no connect or disconnect to
+                        // signal it (`capable_consumer_ids`
+                        // reads the switch); the gate looks
+                        // again on every such event, whichever
+                        // plugin it names. The set decides
+                        // which arm runs —
+                        // `gate_re_evaluates` names all four.
                         //
                         // All four feed into the same
                         // evaluator with `device_id=None` —
