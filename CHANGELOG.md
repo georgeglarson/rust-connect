@@ -37,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   config.toml. As in KDE Connect, screensaver-inhibit,
   sendnotifications and shareinputdevices are now off by default; turn
   one on with `[plugins] enable` or per device. Fixes #102.
+- A route that sends to a device answers 409 `PLUGIN_DISABLED` when the
+  plugin behind it is turned off for that device, and the API spec now
+  says so. A file share whose send fails answers with that failure's own
+  status (503 for a dropped link, 400 for a packet type the phone does
+  not take, 409 for a plugin that is off) instead of 500.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port

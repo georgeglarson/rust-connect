@@ -169,3 +169,8 @@ Payload transfers, Lifecycle. Plugin-level parity (per-plugin packet shapes)
 is intentionally out of scope — that surface is enumerable and already
 covered by prior audits; this checklist exists for the *behavioral* layer
 the packet spec doesn't mention.
+
+That scope also left out plugin *settings*: the per-device on/off switch
+and the plugins KDE ships switched off. Both were missing until #102 found
+them. Plugin settings are now compared in
+[`docs/audits/2026-12-09-plugin-settings-parity.md`](audits/2026-12-09-plugin-settings-parity.md).
