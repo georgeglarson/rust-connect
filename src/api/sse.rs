@@ -670,6 +670,14 @@ mod tests {
                 "device.state_changed",
             ),
             (
+                ServerEvent::Device(DeviceEvent::PluginSettingsChanged {
+                    device_id: "d".to_string(),
+                    plugin: "battery".to_string(),
+                    enabled: false,
+                }),
+                "device.plugin_settings_changed",
+            ),
+            (
                 ServerEvent::Plugin(Box::new(PluginEvent::Battery {
                     device_id: "d".to_string(),
                     current_charge: 1,
@@ -682,5 +690,40 @@ mod tests {
             assert_eq!(kind(&event), expected);
             assert!(ALL_KINDS.contains(&expected));
         }
+    }
+
+    /// A plugin-settings frame says what changed, in the keys every other
+    /// device event uses: the tag, the device, the plugin, and whether
+    /// that plugin is on for the device now.
+    #[test]
+    fn test_render_sse_plugin_settings_changed_names_the_plugin_and_its_state() {
+        let event = ServerEvent::Device(DeviceEvent::PluginSettingsChanged {
+            device_id: "dev-1".to_string(),
+            plugin: "battery".to_string(),
+            enabled: false,
+        });
+
+        let rendered = render_sse_item(StreamItem::Event(event), 0).expect("event frame renders");
+        let data_line = rendered
+            .lines()
+            .nth(1)
+            .unwrap_or_else(|| panic!("rendered frame has a data line; got: {rendered}"));
+        let json: serde_json::Value = serde_json::from_str(
+            data_line
+                .strip_prefix("data: ")
+                .unwrap_or_else(|| panic!("a data line; got: {rendered}")),
+        )
+        .expect("the data line is JSON");
+
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "event_type": "plugin_settings_changed",
+                "device_id": "dev-1",
+                "plugin": "battery",
+                "enabled": false,
+                "kind": "device.plugin_settings_changed",
+            })
+        );
     }
 }

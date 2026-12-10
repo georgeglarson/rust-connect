@@ -848,6 +848,8 @@ async fn the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_aga
     let settings_changed = || {
         h.broadcaster.broadcast(DeviceEvent::PluginSettingsChanged {
             device_id: peer.to_string(),
+            plugin: "shareinputdevices".to_string(),
+            enabled: true,
         })
     };
     let create_sessions = || {

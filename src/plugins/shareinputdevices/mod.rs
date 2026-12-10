@@ -2453,6 +2453,8 @@ mod tests {
             },
             DeviceEvent::PluginSettingsChanged {
                 device_id: device_id(),
+                plugin: "shareinputdevices".to_string(),
+                enabled: true,
             },
         ];
         for event in &reacts_to {

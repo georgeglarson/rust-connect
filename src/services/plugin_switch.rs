@@ -13,40 +13,47 @@ use crate::utils::errors::Result;
 
 /// Record the device's answer for the plugin. When that changes whether
 /// the plugin is on for the device, a paired device with a live link is
-/// brought in line at once, and the change is announced on the device
-/// event bus.
+/// brought in line at once. The change is announced on the device event
+/// bus when the plugin's state changed, or only where it comes from.
 pub async fn set_plugin_switch(
     state: &AppState,
     device_id: &DeviceId,
     plugin_name: &str,
     enabled: bool,
 ) -> Result<()> {
-    let was_enabled = state.plugin_switches.is_enabled(plugin_name, device_id);
+    let (was_enabled, was_source) = state.plugin_switches.state(plugin_name, device_id);
     state
         .plugin_switches
         .set(device_id, plugin_name, enabled)
         .await?;
-    let now_enabled = state.plugin_switches.is_enabled(plugin_name, device_id);
-    if was_enabled == now_enabled {
-        return Ok(());
+    let (now_enabled, now_source) = state.plugin_switches.state(plugin_name, device_id);
+
+    // Only a plugin that went on or off sees the device differently; the
+    // same answer from another source is nothing to bring it in line with.
+    if was_enabled != now_enabled {
+        let paired = state.pairing_handler.is_paired(device_id).await;
+        let connected = state.connection_manager.is_connected(device_id).await;
+        if paired && connected {
+            apply_to_connected_device(
+                &state.plugin_registry,
+                plugin_name,
+                device_id,
+                &state.connection_manager,
+                now_enabled,
+            )
+            .await;
+        }
     }
 
-    let paired = state.pairing_handler.is_paired(device_id).await;
-    let connected = state.connection_manager.is_connected(device_id).await;
-    if paired && connected {
-        apply_to_connected_device(
-            &state.plugin_registry,
-            plugin_name,
-            device_id,
-            &state.connection_manager,
-            now_enabled,
-        )
-        .await;
+    if (was_enabled, was_source) == (now_enabled, now_source) {
+        return Ok(());
     }
     state
         .broadcaster
         .broadcast(DeviceEvent::PluginSettingsChanged {
             device_id: device_id.to_string(),
+            plugin: plugin_name.to_string(),
+            enabled: now_enabled,
         });
     Ok(())
 }
@@ -140,12 +147,20 @@ mod tests {
     }
 
     /// The one event a switch change may have put on the device bus since
-    /// `rx` was subscribed, or `None`.
+    /// `rx` was subscribed — the plugin it is about and whether that
+    /// plugin is on for `PEER` now — or `None`.
     fn settings_changed_event(
         rx: &mut tokio::sync::broadcast::Receiver<DeviceEvent>,
-    ) -> Option<String> {
+    ) -> Option<(String, bool)> {
         match rx.try_recv() {
-            Ok(DeviceEvent::PluginSettingsChanged { device_id }) => Some(device_id),
+            Ok(DeviceEvent::PluginSettingsChanged {
+                device_id,
+                plugin,
+                enabled,
+            }) => {
+                assert_eq!(device_id, PEER, "the event names the device");
+                Some((plugin, enabled))
+            }
             Ok(other) => panic!("unexpected event {other:?}"),
             Err(tokio::sync::broadcast::error::TryRecvError::Empty) => None,
             Err(e) => panic!("event bus: {e}"),
@@ -204,6 +219,7 @@ mod tests {
         set_plugin_switch(&state, &peer(), "recorder", false)
             .await
             .expect("set off");
+        let mut rx = state.broadcaster.subscribe();
 
         set_plugin_switch(&state, &peer(), "recorder", true)
             .await
@@ -212,6 +228,13 @@ mod tests {
         assert_eq!(recorder.connected(), vec![PEER.to_string()]);
         assert_eq!(recorder.disconnected(), vec![PEER.to_string()]);
         assert!(state.plugin_switches.is_enabled("recorder", PEER));
+        // The source is the device's own answer before and after; the
+        // on/off change alone is announced.
+        assert_eq!(
+            settings_changed_event(&mut rx),
+            Some(("recorder".to_string(), true))
+        );
+        assert_eq!(settings_changed_event(&mut rx), None, "one event");
     }
 
     #[tokio::test]
@@ -223,10 +246,10 @@ mod tests {
             .await
             .expect("set");
 
-        match rx.try_recv().expect("one event") {
-            DeviceEvent::PluginSettingsChanged { device_id } => assert_eq!(device_id, PEER),
-            other => panic!("unexpected event {other:?}"),
-        }
+        assert_eq!(
+            settings_changed_event(&mut rx),
+            Some(("recorder".to_string(), false))
+        );
     }
 
     #[tokio::test]
@@ -244,7 +267,10 @@ mod tests {
             !state.plugin_switches.is_enabled("recorder", PEER),
             "the switch is recorded"
         );
-        assert_eq!(settings_changed_event(&mut rx).as_deref(), Some(PEER));
+        assert_eq!(
+            settings_changed_event(&mut rx),
+            Some(("recorder".to_string(), false))
+        );
     }
 
     #[tokio::test]
@@ -263,10 +289,12 @@ mod tests {
         );
     }
 
+    /// Turning on a plugin that is on by default moves only the source of
+    /// the answer, from the default to the device's own. No hook runs —
+    /// the plugin's view of the device is the same — and the event says
+    /// what moved.
     #[tokio::test]
-    async fn a_change_that_changes_nothing_tells_no_one() {
-        // The plugin is on already; "on" again only pins the device's own
-        // answer. No hook, no event.
+    async fn a_change_that_only_moves_the_source_is_announced_without_a_hook() {
         let (state, recorder, _temp) = state_with_recorder(true, true).await;
         let mut rx = state.broadcaster.subscribe();
 
@@ -278,13 +306,50 @@ mod tests {
         assert!(recorder.disconnected().is_empty());
         assert_eq!(
             settings_changed_event(&mut rx),
+            Some(("recorder".to_string(), true)),
+            "the event names the plugin and whether it is on"
+        );
+        assert_eq!(
+            settings_changed_event(&mut rx),
+            None,
+            "one event for one change"
+        );
+        assert_eq!(
+            state.plugin_switches.state("recorder", PEER),
+            (true, crate::plugins::SwitchSource::Device)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_change_that_changes_nothing_tells_no_one() {
+        // The device's own answer is "on" already; "on" again changes
+        // neither the state nor where it comes from. No hook, no event.
+        let (state, recorder, _temp) = state_with_recorder(true, true).await;
+        let mut rx = state.broadcaster.subscribe();
+        set_plugin_switch(&state, &peer(), "recorder", true)
+            .await
+            .expect("set on");
+        assert_eq!(
+            settings_changed_event(&mut rx),
+            Some(("recorder".to_string(), true)),
+            "the first change moved the source and said so"
+        );
+
+        set_plugin_switch(&state, &peer(), "recorder", true)
+            .await
+            .expect("set on again");
+
+        assert!(recorder.connected().is_empty());
+        assert!(recorder.disconnected().is_empty());
+        assert_eq!(
+            settings_changed_event(&mut rx),
             None,
             "nothing changed for the device"
         );
         assert!(state.plugin_switches.is_enabled("recorder", PEER));
         assert_eq!(
-            state.plugin_switches.source("recorder", PEER),
-            crate::plugins::SwitchSource::Device
+            state.plugin_switches.state("recorder", PEER),
+            (true, crate::plugins::SwitchSource::Device)
         );
     }
 
