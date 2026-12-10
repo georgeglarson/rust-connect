@@ -787,13 +787,10 @@ impl ConnectionManager {
     }
 
     /// The plugin to name when `packet` is refused by its type: every
-    /// plugin that sends its type is off for the device. Identity and pair
-    /// packets are exempt, exactly as the capability gate exempts them.
-    /// `None` when the packet may go.
+    /// plugin that sends its type is off for the device. `None` when the
+    /// packet may go. Called from `plugin_gate` only, which has let
+    /// identity and pair packets through already.
     fn plugin_blocking(&self, device_id: &str, packet: &Packet) -> Option<String> {
-        if packet.is_identity() || packet.is_pair() {
-            return None;
-        }
         self.plugin_switches
             .get()?
             .blocked_outgoing(device_id, &packet.packet_type)
