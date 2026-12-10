@@ -380,9 +380,9 @@ impl ConnectionManager {
     }
 
     /// Hand over the per-device plugin switches `send_packet` and
-    /// `send_packet_from` read before they send, and [`Self::plugin_enabled`]
-    /// answers from. Call once at startup; a second call keeps the first
-    /// switches.
+    /// `send_packet_from` read before they send, [`Self::plugin_enabled`]
+    /// answers from and [`Self::connected_device_ids_with`] filters by.
+    /// Call once at startup; a second call keeps the first switches.
     pub fn set_plugin_switches(&self, switches: Arc<crate::plugins::PluginSwitches>) {
         let _ = self.plugin_switches.set(switches);
     }
@@ -1224,6 +1224,19 @@ impl ConnectionManager {
     pub async fn connected_device_ids(&self) -> Vec<DeviceId> {
         let connections = self.connections.read().await;
         connections.keys().cloned().collect()
+    }
+
+    /// The connected device IDs `plugin` is on for: the devices a plugin
+    /// may send to. A device the plugin is turned off for is left out, so
+    /// a fan-out over this list never attempts it
+    /// ([`Self::send_packet_from`] would refuse it).
+    pub async fn connected_device_ids_with(&self, plugin: &str) -> Vec<DeviceId> {
+        let connections = self.connections.read().await;
+        connections
+            .keys()
+            .filter(|device_id| self.plugin_enabled(plugin, device_id))
+            .cloned()
+            .collect()
     }
 
     pub async fn cleanup_stale_generations(&self) {

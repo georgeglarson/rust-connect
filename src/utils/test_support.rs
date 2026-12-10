@@ -116,6 +116,45 @@ pub(crate) async fn live_link_pair(
     (near_end, far_end, temp)
 }
 
+/// One more live link out of `cm`, the near end: a far end that answers
+/// as `peer_id` and shares `cm`'s certificates, the way
+/// [`live_link_pair`] does. The near end is the client, so `cm` needs no
+/// identity; `our_id` is what the far end's certificate is made for, when
+/// the shared certificates have none yet. What the far end receives is
+/// read with `recv_packet(peer_id)` on it. The handle keeps the far end's
+/// listener alive; abort it when the test is done.
+pub(crate) async fn link_from(
+    cm: &std::sync::Arc<crate::protocol::ConnectionManager>,
+    our_id: &str,
+    peer_id: &str,
+) -> (
+    std::sync::Arc<crate::protocol::ConnectionManager>,
+    tokio::task::JoinHandle<()>,
+) {
+    use crate::protocol::ConnectionManager;
+    use std::sync::Arc;
+
+    let far_end = Arc::new(ConnectionManager::new(cm.cert_manager.clone()).expect("far-end cm"));
+    far_end.set_device_identity(our_id, "Us");
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind loopback");
+    let addr = listener.local_addr().expect("listener addr");
+    let peer = peer_id.to_string();
+    let server = far_end.clone();
+    let handle = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("accept the link");
+        server.accept_test(peer, stream).await.expect("accept_test");
+        std::future::pending::<()>().await;
+    });
+
+    cm.connect(&peer_id.to_string(), addr)
+        .await
+        .expect("connect the link");
+    (far_end, handle)
+}
+
 /// A plugin that records, per device, every hook it is called through.
 /// `connected()` / `disconnected()` / `handled()` list the devices each
 /// hook fired for, in call order; `on_connected` answers two packets.

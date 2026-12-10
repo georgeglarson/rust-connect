@@ -3039,6 +3039,59 @@ async fn test_send_packet_from_checks_the_peer_before_the_switch() {
     }
 }
 
+/// `connected_device_ids_with` lists a connected device only when the
+/// plugin is on for it: not one the plugin is turned off for, and none at
+/// all for a plugin that is off by default.
+#[tokio::test]
+async fn test_connected_device_ids_with_leaves_out_devices_the_plugin_is_off_for() {
+    use crate::utils::test_support::{link_from, live_link_pair};
+    const OFF: &str = "switch-off-peer-aaaaaaaaaaaaaaaaaaa";
+    const ON: &str = "switch-on-peer-aaaaaaaaaaaaaaaaaaaa";
+    let (cm, _off_end, _certs) = live_link_pair("switch-self-aaaaaaaaaaaaaaaaaaaa", OFF).await;
+    let (_on_end, second) = link_from(&cm, "switch-self-aaaaaaaaaaaaaaaaaaaa", ON).await;
+    let both = || vec![OFF.to_string(), ON.to_string()];
+    {
+        let mut all = cm.connected_device_ids().await;
+        all.sort();
+        assert_eq!(all, both(), "two live links");
+    }
+    let switches = Arc::new(crate::plugins::PluginSwitches::new(
+        &no_plugin_lists(),
+        None,
+    ));
+    switches
+        .set(OFF, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    cm.set_plugin_switches(switches.clone());
+
+    let mut ids = cm.connected_device_ids_with("battery").await;
+    ids.sort();
+    assert_eq!(
+        ids,
+        vec![ON.to_string()],
+        "only the device the plugin is on for"
+    );
+    assert!(
+        cm.connected_device_ids_with("sendnotifications")
+            .await
+            .is_empty(),
+        "off by default, and turned on for nobody"
+    );
+
+    switches
+        .set(ON, "sendnotifications", true)
+        .await
+        .expect("Value expected to be present");
+    let mut ids = cm.connected_device_ids_with("sendnotifications").await;
+    ids.sort();
+    assert_eq!(ids, vec![ON.to_string()], "on for one device only");
+    let mut ids = cm.connected_device_ids_with("ping").await;
+    ids.sort();
+    assert_eq!(ids, both(), "on everywhere");
+    second.abort();
+}
+
 /// A capability update (e.g. a fresh identity re-announcing a newly
 /// installed plugin) must re-allow a previously-refused type — the gate
 /// reads the CURRENT map, not a value cached from the first refusal.
