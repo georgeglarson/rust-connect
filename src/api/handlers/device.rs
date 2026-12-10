@@ -370,6 +370,11 @@ pub async fn unpair_device(
             Err(Error::DeviceNotPaired(_)) => {}
             Err(e) => return Err(api_err(e)),
         }
+    } else {
+        state
+            .pairing_handler
+            .forget_plugin_switches(&device_id)
+            .await;
     }
 
     Ok(Json(ApiResponse::ok(PairResponse {

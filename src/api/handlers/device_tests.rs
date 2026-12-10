@@ -599,6 +599,67 @@ async fn test_unpair_forgets_the_device_plugin_switches() {
     assert_eq!(on_disk, serde_json::json!({OTHER: {"battery": false}}));
 }
 
+/// A device that was never paired can still carry a switch (the PUT takes
+/// any known device). Unpairing it has no pairing to drop, but its
+/// switches go all the same: otherwise they would wait on disk and apply
+/// the day it pairs, with no command to clear them.
+#[tokio::test]
+async fn test_unpair_of_a_never_paired_device_forgets_its_switches() {
+    use crate::plugins::SwitchSource;
+    let (state, temp) = test_state();
+    state
+        .plugin_switches
+        .set(PEER_ID, "battery", false)
+        .await
+        .expect("Value expected to be present");
+
+    let result = unpair_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_ok(), "unpair must succeed: {:?}", result.err());
+
+    assert_eq!(
+        state.plugin_switches.source("battery", PEER_ID),
+        SwitchSource::Default,
+        "a never-paired device's switch is dropped by unpair"
+    );
+    let on_disk: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(temp.path().join("plugin-settings.json"))
+            .expect("Value expected to be present"),
+    )
+    .expect("Value expected to be present");
+    assert_eq!(on_disk, serde_json::json!({}));
+}
+
+/// Removing a device that was never paired drops its switches too.
+#[tokio::test]
+async fn test_delete_of_a_never_paired_device_forgets_its_switches() {
+    use crate::plugins::SwitchSource;
+    let (state, _temp) = test_state();
+    state
+        .plugin_switches
+        .set(PEER_ID, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    state
+        .registry
+        .add(crate::device::Device::new(
+            PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::DeviceType::Phone,
+            8,
+        ))
+        .await
+        .expect("Value expected to be present");
+
+    let result = delete_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_ok(), "delete must succeed: {:?}", result.err());
+
+    assert_eq!(
+        state.plugin_switches.source("battery", PEER_ID),
+        SwitchSource::Default,
+        "a never-paired device's switch is dropped by delete"
+    );
+}
+
 /// Removing a paired device (`DELETE /api/v1/devices/{id}`) drops its
 /// plugin switches with its pairing, as the unpair route does: in memory,
 /// on disk, and only for that device.

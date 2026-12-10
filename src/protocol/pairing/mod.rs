@@ -928,21 +928,26 @@ impl PairingHandler {
             // Not paired in memory, but a pin is still on disk: an earlier
             // unpair failed to remove it. Finish the cleanup rather than
             // reporting "not paired" and leaving the old pin in force.
+            self.forget_plugin_switches(device_id).await;
             match self.delete_device_certificates(device_id) {
                 Some(e) => Err(e),
                 None => Ok(()),
             }
         } else {
+            // Nothing to unpair, but a device that was never paired can
+            // still carry a switch; it goes with the unpair all the same.
+            self.forget_plugin_switches(device_id).await;
             Err(Error::DeviceNotPaired(device_id.clone()))
         }
     }
 
     /// Drop the device's plugin switches: unpair deletes them with the
     /// pairing, wherever the unpair was asked for — this handler is where
-    /// its every caller meets. By now the unpair itself is done, so a
-    /// save that fails is worth a line — the switches would be back at
-    /// the next start — but must not fail the unpair.
-    async fn forget_plugin_switches(&self, device_id: &DeviceId) {
+    /// its every caller meets, and the unpair route calls it directly for
+    /// a device it has no unpair to run for. By now the unpair itself is
+    /// done, so a save that fails is worth a line — the switches would be
+    /// back at the next start — but must not fail the unpair.
+    pub(crate) async fn forget_plugin_switches(&self, device_id: &DeviceId) {
         let Some(switches) = self.plugin_switches.get() else {
             return;
         };
