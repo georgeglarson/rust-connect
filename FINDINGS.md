@@ -1,523 +1,626 @@
-## FINDINGS — per-device plugin on/off, with KDE Connect's defaults (issue #102)
+## FINDINGS — a plugin that is off sends nothing to that device (fix-up on `feat-plugin-switches`)
 
-Branch `feat-plugin-switches`, eleven commits on `c2e7ef5`, head `adebd24`.
-This file is added after them and changes no code.
+Branch `fix-plugin-switch-senders`, eighteen commits on `14565ef` (the head
+of `feat-plugin-switches`), head before this file `eb421c2`. 39 files,
++1820 / −98. 23 new tests; none deleted, none ignored.
 
-**Read this before trusting the changelog line.** The brief says
-screensaver-inhibit, sendnotifications and shareinputdevices are now off by
-default. For two of the three that is true of the daemon this builds. For
-**sendnotifications it is not**: the API and the CLI report it OFF, and
-desktop notifications still reach the phone. Rule 3 refuses a packet by its
-*type* when every plugin declaring that type is off; `kdeconnect.notification`
-is declared by two plugins and the other one (`notification`) is on. The
-brief's own test list pins this ("owned by A (off) and B (on) → `None`"), and
-its five enforcement points do not include the watcher that pushes these
-packets. The CHANGELOG entry and the README sentence are the brief's own
-words and say the same. I implemented the rule as written and did not add a
-sixth point — the brief forbids choosing another design. Details and the
-smallest fix are the first item of the critique.
+The rule the branch now keeps: **a sender names its plugin, and the named
+plugin's switch decides.** The type gate is left for callers that name no
+plugin.
 
----
+**Five things to read before merging** (each is argued in the critique):
+
+1. The brief's sendnotifications test does not go red under the brief's
+   own mutation 4. I added the test that does.
+2. The 409 on the action route is reachable only in a race; the test can
+   be written only by feeding the plugin behind the switch's back.
+3. Decision 5's rule matches 29 handlers; six of them cannot answer the
+   409, and a seventh answered 500 until its mapping was changed.
+4. The sender table missed a pusher (fixed) and leaves three senders on
+   the type gate (not fixed, with reasons).
+5. Decision 4 opens a corner that was closed: an unpair of a never-paired
+   device keeps its overrides.
 
 ## What changed
 
 | Commit | What it does |
 |---|---|
-| `d5ade44` | `[plugins] enable` / `disable` in config.toml (`PluginsConfig`); `src/plugins/switches.rs` (`PluginSwitches`, `SwitchSource`, `DEFAULT_OFF`); `AppState` builds the one instance from `settings.plugins` and `<data_dir>/plugin-settings.json` and hands it to the connection manager (`set_plugin_switches`, `plugin_enabled`). |
-| `9a9e232` | Incoming packets and hooks: the router closure drops a packet for a device the plugin is off for; `PluginRegistry::handle_packet`, `notify_connected`, `notify_disconnected` skip such a plugin; `init_plugins` indexes outgoing types and warns `unknown_plugin_in_config`. |
-| `7ed6e9c` | `send_packet` returns the new `Error::PluginDisabled` (`PLUGIN_DISABLED`, HTTP 409) when every plugin sending the type is off for the device. |
-| `36a9f21` | `capable_consumer_ids` drops devices the shareinputdevices switch is off for; the gate re-evaluates on the new `DeviceEvent::PluginSettingsChanged` (SSE kind `device.plugin_settings_changed`). |
-| `aaea2b3` | `GET/PUT /api/v1/devices/{device_id}/plugins[/{name}]`, OpenAPI entries, `services/plugin_switch.rs` (switch change reaches a paired, connected device at once), unpair forgets the device's overrides. |
-| `1568957` | `rust-connect plugins <device>` and `rust-connect plugin <device> <name> on\|off`. |
-| `0b5571e` | README, CHANGELOG, parity-checklist.md, functional-coverage.md. |
-| `183ee78`, `307d4c8`, `dbec5b1` | Clippy fix in a test; the #102 scenario against the real screensaver plugin; the unpair's switch cleanup moved into the switch service. |
-| `adebd24` | README: names the two unpair routes that drop a device's switches (the sentence had said "when the device is unpaired"). |
+| `990e59e` | `ConnectionManager::send_packet_from(plugin, ..)`. Same path as `send_packet` (link, capability gate, serialize, write); the plugin gate is one private `plugin_gate` behind a `SendGate { ByType, ByPlugin(&'a str) }`. `ByPlugin` refuses with `PluginDisabled { plugin }` when the named plugin is off for the device, at debug under `send_refused_plugin_disabled`; identity and pair exempt. `send_packet` keeps its signature and behaviour. |
+| `ebc67ac` | `ConnectionManager::connected_device_ids_with(plugin)`: the connected IDs minus the devices the plugin is off for. Test seam `test_support::link_from`: one more live link out of an existing manager. (The brief hoped a test could feed `connected_device_ids` without TLS; no seam does — `mark_fake_connected_for_test` feeds `capable_consumer_ids` and `is_connected` — so the test stands up two real links.) |
+| `08499c3` | sendnotifications: `PLUGIN_NAME`; `monitor_notifications`'s loop is `send_to_devices(cm, pairing, packet)` — targets from `connected_device_ids_with`, sent with `send_packet_from`. |
+| `a3b3b46` | clipboard watcher: `PLUGIN_NAME`; targets filtered, named send. |
+| `1636e1a` | mpris watcher: `PLUGIN_NAME`; targets filtered, named send. |
+| `ae6aadf` | systemvolume `push_local_state`: `PLUGIN_NAME`; targets filtered, named send (deltas and the full list). |
+| `8358b5f` | systemvolume `sync_peers` — the file's second pusher, not in the brief's table — same change. |
+| `99994ec` | notification: `PLUGIN_NAME`; `deliver_dismiss` asks the plugin's switch first (no log when off) and sends in its name. |
+| `62d9869` | shareinputdevices wire relay sends `mousepad.request` in its own name. |
+| `e225936` | API `activate_notification_action` sends in the notification plugin's name: 409 `PLUGIN_DISABLED` where the packet used to go out. |
+| `b6ec7d3` | Test only: the dismissal test's type index mirrors the daemon's (it had listed `sendnotifications` as a sender of the dismissal's type; the daemon does not). |
+| `77788ae` | `PairingHandler`: `plugin_switches: OnceLock<Arc<PluginSwitches>>`, `set_plugin_switches` (wired in `AppState::new_inner`); `unpair` drops the device's overrides inside `if removed`, after `save_to_disk`; a failed save is `plugin_settings_save_failed` at warn. |
+| `f7d4bc4` | `services::plugin_switch::forget_device_switches` and the unpair handler's call to it are deleted: one place. |
+| `f75488d` | `send_file_to_device` lets the send's error through instead of wrapping it in a 500 (409 for an off plugin). `tests/plugin_switches_api.rs` gets the table of every send route and a test that drives all of them. |
+| `48f455a` | The 23 send routes document `(status = 409, description = "The plugin is turned off for this device", body = ApiError)`; a test checks the spec against the same table. |
+| `f8a9e2d` | `docs/parity-checklist.md`: the two rows read **CONFORMANT\*** (kde-only), carry the kde lines the brief gives, and the enable/disable row describes the send side as it now is. |
+| `f8fd9d1` | The five `TODO-COPY`s; README exit-code line and the `[plugins]` sentence. |
+| `eb421c2` | Two code comments that the moved fan-out had made stale. |
 
-36 files, +3616 / −34. 93 new tests; none deleted, none ignored.
-Four existing tests changed, each by gaining something: the count in
-`test_all_kinds_matches_kind_fn_samples` went from 21 to 22 because an SSE
-kind was added; `test_all_error_codes_are_unique`,
-`test_error_code_matches_for_each_variant` and `test_http_status_categories`
-now also cover `PluginDisabled`. One assertion in a test I had written
-earlier in this branch was corrected (the shared recorder answers two
-packets, not one).
+### Where each decision landed
 
-New production files (lines before the first `#[cfg(test)]`):
-`src/plugins/switches.rs` 266, `src/api/handlers/plugins/switches.rs` 135,
-`src/services/plugin_switch.rs` 96.
+1. `send_packet_from` — `src/protocol/connection/mod.rs`, `plugin_gate`,
+   `log_refusal`, `send_gated`.
+2. `connected_device_ids_with` — same file.
+3. Senders that name themselves — the seven sites in the brief's table, plus
+   `systemvolume::sync_peers` (see critique 4).
+4. Unpair forgets on every path — `src/protocol/pairing/mod.rs`
+   (`unpair`, `forget_plugin_switches`, `set_plugin_switches`),
+   `src/app.rs`.
+5. 409 in the contract — 23 handlers, listed below.
+6. Parity rows — `docs/parity-checklist.md:119-120`, revision note.
+7. Copy — `src/cli/mod.rs`, `src/cli/commands.rs`, `README.md`.
+8. This file replaces the old `FINDINGS.md` in the last commit.
 
-### Where each rule landed
+### The 23 new tests
 
-1. Names are `Plugin::name()` strings. `DEFAULT_OFF` is exactly the three.
-2. `PluginSwitches::resolve`: device override → config (`disable` before
-   `enable`) → `!DEFAULT_OFF.contains(name)`.
-3. Incoming: `AppState::wire_packet_router` and `PluginRegistry::handle_packet`.
-   Hooks: `PluginRegistry::is_off_for` guards both `notify_*`.
-   Outgoing: `ConnectionManager::plugin_blocking`, called right after the
-   capability gate, identity and pair exempt.
-   shareinputdevices: `capable_consumer_ids` reads `cm.plugin_enabled`;
-   `gate_re_evaluates` (extracted from the gate loop's `matches!`) names
-   `PluginSettingsChanged`.
-   While connected: `services::plugin_switch::apply_to_connected_device`.
-4. API: `get_device_plugins`, `set_device_plugin_switch`; unpair calls
-   `forget_device_switches`.
-5. CLI: `Command::Plugins`, `Command::Plugin`, `cmd_plugins`, `cmd_plugin`,
-   `output::render_plugin_switch_row`, `ApiClient::put_json`.
+| File | Tests |
+|---|---|
+| `src/protocol/connection/tests.rs` | 6: `send_packet_from` refuses on the named plugin / is judged by it / still exempt of identity and pair / checks the peer first; `send_packet` still refuses by type; `connected_device_ids_with` leaves out off devices |
+| `src/plugins/sendnotifications.rs` | 3: the claim's scenario; only the phones the plugin is on for; an unpaired device is never sent to |
+| `src/plugins/clipboard/mod.rs` | 1: the watcher reaches only the devices the plugin is on for |
+| `src/plugins/mpris/mod.rs` | 1: same, for the player watcher |
+| `src/plugins/systemvolume/mod.rs` | 2: same, for the sink push and for the connect-time sync |
+| `src/plugins/notification/desktop_close.rs` | 1: a dismissal is not delivered while the plugin is off |
+| `src/plugins/shareinputdevices/mod.rs` | 1: the wire relay is judged by its own switch |
+| `src/protocol/pairing/tests.rs` | 2: unpair forgets; it succeeds though the save fails |
+| `src/api/handlers/device_tests.rs` | 1: `delete_device` forgets |
+| `src/cli/mod.rs` | 1: the plugin subcommands' help |
+| `tests/cli_integration.rs` | 1: a reply with an incomplete row is an error |
+| `tests/plugin_switches_api.rs` | 3: the action route's 409; every send route's 409; the spec's 409 on each |
 
-### Decisions the brief left open (mine; overrule freely)
+One existing test changed, by gaining an assertion
+(`test_plugins_reply_without_a_plugin_list_is_an_error` now checks the
+message).
 
-- **"Then broadcast `PluginSettingsChanged`."** I broadcast whenever the
-  effective value changed, paired or not, connected or not. Only the hooks
-  are conditional on paired-and-connected. A change that alters nothing
-  effective (PUT `on` for a plugin already on) records the override and
-  broadcasts nothing.
-- **`set` saves first and publishes only once the file is written.** A save
-  that fails returns the error and switches nothing, so the caller's error
-  means "not applied". Writers are serialized by the save mutex from
-  snapshot to publish, which is what stops two overlapping saves from
-  dropping one change.
-- **`forget_device` on a device without overrides writes nothing.** Unpairing
-  such a device cannot fail on a pointless rewrite.
-- **Unpair: a failed save is a `plugin_settings_save_failed` warning, not a
-  failed request** — the unpair itself has already completed by then.
-- **400 for an unknown plugin name** is `Error::InvalidRequest(Error::PluginNotFound(name).to_string())`,
-  i.e. `INVALID_REQUEST` / "Invalid API request: Plugin not found: <name>".
-  `Error::PluginNotFound` itself maps to 404, and the brief says 400.
-- **CLI:** no header line (the brief says "rows"); a state other than `on` /
-  `off` is refused by clap's possible-values parser before any request is
-  made, exit code 2; `--json` prints the raw envelope, like the siblings.
-- **CHANGELOG entry under `Unreleased / Changed`**, because the part an
-  upgrading user must notice is the default flip.
-- **functional-coverage.md:293.** I replaced the sentence with a pointer to
-  the switch *and* one clause saying the switch turns pausemusic on or off and
-  does not choose pause over mute. A bare pointer would have sent readers to
-  a switch that cannot do what the removed sentence was about.
+### The 23 operations that document the 409
 
-### Things I added that the brief does not name
+All POST. `{id}` is `{device_id}`.
 
-- Two log event names besides the brief's four: `plugin_switch_init_send_failed`
-  (debug; a turned-on plugin's init packet could not be sent) and
-  `plugin_settings_save_failed` (warn; unpair could not save).
-- `shareinputdevices::PLUGIN_NAME`, so `Plugin::name` and the switch filter
-  read one string.
-- `utils::test_support::HookRecorder`, a shared recording plugin (registry,
-  switch-service and app tests use it).
-- `ApiClient::put_json` — the CLI client had no PUT.
+| Path | Handler |
+|---|---|
+| `/api/v1/ping` | `send_ping` |
+| `/api/v1/devices/{id}/battery/request` | `request_device_battery` |
+| `/api/v1/devices/{id}/sms/request` | `request_sms_threads` |
+| `/api/v1/devices/{id}/sms/send` | `send_sms` |
+| `/api/v1/devices/{id}/clipboard/request` | `request_clipboard` |
+| `/api/v1/devices/{id}/mpris/request` | `request_mpris` |
+| `/api/v1/devices/{id}/mpris/{player}/action` | `mpris_action` |
+| `/api/v1/devices/{id}/telephony/mute` | `mute_device_call` |
+| `/api/v1/devices/{id}/lock` | `lock_device` |
+| `/api/v1/devices/{id}/findmyphone` | `find_my_phone` |
+| `/api/v1/devices/{id}/contacts/sync` | `sync_contacts` |
+| `/api/v1/devices/{id}/volume` | `set_volume` |
+| `/api/v1/devices/{id}/remotecommands/{key}/trigger` | `trigger_remotecommand` |
+| `/api/v1/devices/{id}/remotekeyboard/keypress` | `send_remotekeyboard_keypress` |
+| `/api/v1/devices/{id}/remotecontrol/pointer` | `send_remotecontrol_pointer` |
+| `/api/v1/devices/{id}/sftp/request` | `request_sftp` |
+| `/api/v1/devices/{id}/share/send` | `send_file_to_device` |
+| `/api/v1/devices/{id}/share/text` | `send_text_to_device` |
+| `/api/v1/devices/{id}/share/url` | `send_url_to_device` |
+| `/api/v1/devices/{id}/notification` | `send_notification` |
+| `/api/v1/devices/{id}/notification/{nid}/reply` | `reply_notification` |
+| `/api/v1/devices/{id}/notification/{nid}/action` | `activate_notification_action` |
+| `/api/v1/devices/{id}/notification/{nid}/dismiss` | `dismiss_notification` |
+
+Found by reading every `send_packet` / `send_packet_from` site under
+`src/api` and each handler's calls, not by the name-based script I tried
+first (it linked every handler to `new()` and said 45). Six more handlers
+reach a send and cannot answer this 409, so they do not document it:
+`pair_device`, `unpair_device`, `delete_device` and `connect_device` send
+pair packets, which the gate exempts; `set_clipboard` logs and counts a
+failed fan-out target; `set_device_plugin_switch` logs at debug.
+
+There is no OpenAPI snapshot or spec file to update: the spec is built
+from the code (`ApiDoc::openapi()`), and the existing spec lints
+(`tests/openapi_lint.rs`, `tests/route_table_lint.rs`) pass unchanged.
 
 ### Strings
 
-`TODO-COPY` (customer-facing text the brief gives no wording for):
+`TODO-COPY`: none. The five the brief lists are replaced with its wording.
+No customer-facing string was written. Two places needed care:
 
-| Where | What |
-|---|---|
-| `src/cli/mod.rs:105` | help line for the `plugins` subcommand |
-| `src/cli/mod.rs:110` | help line for the `plugin` subcommand |
-| `src/cli/mod.rs:114` | help line for the `<NAME>` argument |
-| `src/cli/commands.rs:38` | "daemon reply has no plugin list" message |
-| `src/cli/commands.rs:41` | "reply row has no name / on-off state / source" message |
+- **The by-plugin refusal's debug line** has an event name from the brief
+  and no message. The type gate's sentence ("…a packet type sent only by
+  plugins that are turned off…") would be false for it, so the line
+  carries the `PluginDisabled` error's own text — "plugin 'x' is turned
+  off for this device" — which already exists. If a "Refusing to send …"
+  line is wanted, that is a string to supply.
+- **The new warning** in `PairingHandler::unpair` reuses the message the
+  deleted service function had, as the brief says.
 
-Reused from existing strings rather than written: the `<DEVICE_ID>` help
-("Device ID or unique prefix (see `rust-connect devices`)", copied from
-`ping`), the 401 / 404 / 400 response descriptions in the OpenAPI paths, the
-400 message above. The 200 descriptions and the `<NAME>` parameter
-description are the brief's own words.
+Not written, and why:
 
-Sentences I wrote that a reader will see, so they can be rewritten:
+- **CHANGELOG.** CONTRIBUTING asks for a line when user-visible behaviour
+  changes, and some did (a file share refused with 409 instead of 500; a
+  phone unpairing from its own side now drops its switches). The brief
+  gives no wording. The `Unreleased` entry's claim — sendnotifications is
+  off by default — becomes true with this branch and needed no edit.
+- **README's unpair sentence** (critique 5).
 
-- README `[plugins]` section: "A plugin's state for a device resolves in a
-  fixed order: …", and the sentence on where a device override is set, lives,
-  and is dropped (it names the two unpair routes that actually drop it, see
-  critique 6). The TOML block, the plugin-name sentence, the "off by
-  default" line and the resolution order are the brief's words.
-- Journal messages: the four named events plus the two above. They follow the
-  repo's existing style; if journal text counts as customer-facing, these
-  need the owner's wording.
-
----
+Code comments, the parity row's revision sentence (which the brief asked
+me to reword), commit messages and this file are the only prose I wrote.
 
 ## How it was verified
 
 ### Environment
 
-- `cargo 1.97.1`, offline. Every cargo command after the first baseline ran
-  through a six-line wrapper in the build directory that sets `HOME` to a
-  scratch directory there and unsets the sandbox's `HTTPS_PROXY`.
-- **One write outside the clone and the build directory, reverted.** My first
-  baseline `cargo test`, run without that wrapper, created
-  `~/.local/share/rust-connect/api_key` and `~/.config/pulse/laptop-runtime`
-  in the real home (two existing tests do not isolate the data dir). I
-  checked both were born during that run, deleted them and the two
-  directories they created, and ran everything else under the wrapper.
-- `tests/clipboard_x11.rs` cannot pass in this sandbox: Xvfb aborts here when
-  GLX is on (nvidia EGL libraries in the backtrace, no `/dev/dri`). This is
-  the same on the base commit.
+- `cargo 1.97.1`, offline (`CARGO_NET_OFFLINE=true`). Every cargo command
+  after the first build ran through a six-line wrapper in `.review/` (inside
+  the clone, git-ignored) that puts the stable toolchain's own `bin` first
+  on `PATH`, points `HOME` at a scratch directory there and unsets the
+  sandbox's `HTTPS_PROXY`. I did not run the suite without it; the
+  previous lane's report says that with the proxy set and `NO_PROXY`
+  empty, 16 CLI integration tests send their loopback HTTP to the proxy
+  and fail, and that two tests write into the real home.
+- `CARGO_HOME` and `CARGO_TARGET_DIR` left as the sandbox set them. The
+  first `cargo test --no-run --locked` built everything from scratch; the
+  target directory stood at 15 GB after the baseline build.
+- Nothing of the work was written outside the clone and that build
+  directory. The one shell redirect I sent to `/tmp` before writing the
+  wrapper (the first build's log) was moved into `.review/logs/`. One
+  note about this sandbox's cargo setup went into the agent's own memory
+  directory, which the harness provides; it is not part of the repo.
+- No kde source on this machine (`~/repos/kdeconnect-kde` does not exist;
+  `tests/interop/.kde/` holds only a manifest for tag `v26.04.3`). The web
+  reader refused the one request I made (network error), so the kde line
+  numbers in the parity rows are the brief's, unverified.
 
-### Baseline — `c2e7ef5`, before any change
-
-```
-$ cargo test --no-fail-fast            (sandbox's default environment)
-passed=1725 failed=17 ignored=4
-error: 2 targets failed:
-    `--test cli_integration`           16 of 18 failed
-    `--test clipboard_x11`             1 of 1 failed
-```
-
-The 16 CLI failures are the sandbox's proxy: `HTTPS_PROXY=http://127.0.0.1:18080`
-with an empty `NO_PROXY` sends the tests' loopback HTTP to it —
-`CONNECT proxy failed: proxy server responded 403/403`. With the proxy
-variables unset, on the base commit:
+### Baseline — `14565ef`, before any change
 
 ```
-$ cargo test --test cli_integration
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+$ cargo test --no-fail-fast
+passed=1834 failed=1 ignored=4     (40 targets)
+test x11_backend_roundtrips_with_independent_xclip ... FAILED
+thread 'x11_backend_roundtrips_with_independent_xclip' (14504) panicked at tests/clipboard_x11.rs:56:29:
+Xvfb exited without a display (wrote "")
+error: 1 target failed:
+    `--test clipboard_x11`
+exit=101
 ```
 
-So the baseline under the wrapper is 1741 passed by addition (1725 + those
-16), 1 failed (Xvfb), 4 ignored. I did not re-run the whole baseline under
-the wrapper.
+Same numbers as the previous lane's gates on `adebd24`. The one failure is
+the Xvfb test, which fails in this sandbox on `main` too.
 
 ### The claim's own scenario, failing BEFORE and passing AFTER
 
-"A paired phone is connected and the laptop never locks." The test drives
-the real `ScreensaverInhibitPlugin` on a counting screensaver, through the
-real connect path (`send_plugin_init_packets` → `PluginRegistry::notify_connected`),
-in a real `AppState` with every plugin loaded:
+The claim: *sendnotifications is off by default — a paired, connected phone
+is sent no desktop notification unless the plugin is turned on for it.*
 
-`services::plugin_switch::tests::a_connected_paired_phone_does_not_keep_the_laptop_awake_by_default`
+The test drives the real fan-out on a real `AppState` with every plugin
+loaded (so the switches' type index is the daemon's) and a paired phone on
+a live TLS link:
+`sendnotifications::send_targets_tests::a_paired_connected_phone_is_sent_no_desktop_notifications_by_default`.
 
-BEFORE — with the hook skip in `notify_connected` removed, which is what
-`c2e7ef5` does (the test cannot compile on that commit as it stands; this is
-the one guard the fix adds, taken out):
-
-```
-$ cargo test --lib a_connected_paired_phone
-test ...a_connected_paired_phone_does_not_keep_the_laptop_awake_by_default ... FAILED
-assertion `left == right` failed: the laptop can lock: screensaver-inhibit is off by default
-  left: 3
- right: 0
-```
-
-(Three: `send_plugin_init_packets` calls `notify_connected` on each of its
-three attempts, since the test's link is a stand-in that cannot carry a packet.)
-
-AFTER — skip restored:
+BEFORE — `monitor_notifications`'s loop body extracted verbatim into
+`send_to_devices` (a refactor with no behaviour change, so that the tests
+could compile against what `14565ef` does; it is not a commit on the
+branch):
 
 ```
-$ cargo test --lib a_connected_paired_phone
-test ...a_connected_paired_phone_does_not_keep_the_laptop_awake_by_default ... ok
-test result: ok. 1 passed; 0 failed
+$ cargo test --lib sendnotifications
+test ...a_paired_connected_phone_is_sent_no_desktop_notifications_by_default ... FAILED
+thread '...' panicked at src/plugins/sendnotifications.rs:678:9:
+  left: Some("kdeconnect.notification")
+ right: None
+test ...only_the_paired_phones_the_plugin_is_on_for_are_sent_to ... FAILED
+test result: FAILED. 15 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out
 ```
 
-The same test then turns the plugin on for the phone and waits for the
-inhibition, so it covers both directions of the report.
+(`left` is what the phone received: with the default config, the packet
+reached it.)
+
+AFTER — targets from `connected_device_ids_with`, sent with
+`send_packet_from`:
+
+```
+$ cargo test --lib sendnotifications
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+```
+
+The same test then turns the plugin on for the phone and reads the packet
+off the link.
 
 ### Red first, for the right reason
 
-Each behaviour was written as a test and watched fail before the code
-existed. The failure is a compile error where nothing existed yet, and an
-assertion where a stub or a half-implementation could compile.
+Each behaviour was a test before it was code. Where nothing existed the
+first red is a compile error; that is followed by the assertion a stub
+makes reachable, so the red never rests on a missing symbol alone.
 
 | Behaviour | What the red run printed | Green |
 |---|---|---|
-| `[plugins]` config lists | `error[E0609]: no field `plugins` on type `settings::AppSettings`` ×10 | 41 settings tests |
-| the field has a reader | dead-knob lint: `AppSettings has field(s) with no registered reader evidence: ["plugins"]` | 2 |
-| `PluginSwitches` (37 tests vs a stub where everything is on, nothing persists, nothing is blocked) | `test result: FAILED. 10 passed; 27 failed` | 37 |
-| `AppState` wiring, CM `plugin_enabled` | `no field `plugin_switches` on type `app::AppState``; `no method named `plugin_enabled``; `no method named `set_plugin_switches`` | 4 + 2 |
-| hook skip in `notify_connected` / `notify_disconnected` (builder present, skip absent) | `test_a_plugin_off_for_a_device_gets_no_hook_or_packet_for_it ... FAILED` — "a plugin that is off contributes no connect-time packet" | 21 registry tests |
-| `handle_packet` skip | `test_handle_packet_is_ok_none_when_every_consumer_is_off ... FAILED`, `..._skips_the_consumer_that_is_off_... ... FAILED` | |
-| router gate, outgoing index | `test_router_drops_a_packet_for_a_plugin_that_is_off_for_the_device ... FAILED`; `test_state_indexes_each_plugins_outgoing_packet_types ... FAILED` — `left: None / right: Some("battery")` | 8 app tests |
-| switches reach the registry | `test_state_hands_the_switches_to_the_plugin_registry ... FAILED` | |
-| `Error::PluginDisabled`, 409 | `no variant named `PluginDisabled` found for enum `utils::errors::Error`` | 12 + 8 |
-| send-side refusal | `test_send_packet_refuses_a_type_whose_only_owner_is_off ... FAILED`, `..._refusal_lifts_when_the_device_turns_the_plugin_on ... FAILED` (`7 passed; 2 failed`) | 76 |
-| shareinputdevices filter | `wrapper_excludes_paired_peer_while_the_plugin_is_off_for_it ... FAILED`, `wrapper_includes_paired_peer_once_the_plugin_is_on_for_it ... FAILED` (`4 passed; 2 failed`) | 6 |
-| gate reacts to the new event | unit: `the gate must re-evaluate on PluginSettingsChanged { device_id: "dev-1" }`; `kind`: `error[E0004]: non-exhaustive patterns`; integration: `the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_again ... FAILED` (ran 10.80 s, never activated) | 1 + 4 |
-| switch change reaches a live device | `cannot find function `set_plugin_switch`` / `apply_to_connected_device`` | 10 |
-| API endpoints | `1 passed; 6 failed`, each at `tests/plugin_switches_api.rs:78` — the route did not exist, axum's bare 404 has no envelope | 7 |
-| unpair forgets | `the unpaired device is back on the defaults` | 15 |
-| CLI | `no variant named `Plugins` found for enum `rust_connect::cli::Command`` | 30 + 25 |
+| `send_packet_from` | `error[E0599]: no method named `send_packet_from` found` ×5. With a stub that ignores the plugin (the old behaviour): `expected PluginDisabled, got: Ok(())`; `the relay's own plugin is on for the device: PluginDisabled { device_id: "gate-peer-device-aaaaaaaaaaaaaaaa", plugin: "remotekeyboard" }` — `3 passed; 3 failed` | 6 |
+| `connected_device_ids_with` | with a stub returning `connected_device_ids()`: `left: ["switch-off-peer-…", "switch-on-peer-…"] / right: ["switch-on-peer-…"]` | (same run) |
+| sendnotifications targets | the claim's scenario above: `left: Some("kdeconnect.notification") / right: None` | 3 |
+| clipboard watcher | `a switch the user set is not a failed send: […]` — `2 passed; 1 failed` | 1 |
+| mpris watcher | `a switch the user set is not a failed send: […]` — `2 passed; 1 failed` | 1 |
+| systemvolume `push_local_state` | `a switch the user set is not a failed send (systemvolume_send_list_failed): […]` — `0 passed; 1 failed` | 1 |
+| systemvolume `sync_peers` | `a switch the user set is not a failed push: […]` — `0 passed; 1 failed` | 1 |
+| desktop dismissal | `a switch the user set is not a failed send: […]` — `0 passed; 1 failed` | 1 |
+| shareinputdevices relay | `the relay's own plugin is on for the consumer: the body reaches it` (5 s, nothing arrived) — `0 passed; 1 failed` | 1 |
+| `DELETE /devices/{id}` forgets | `the removed device is back on the defaults` — `0 passed; 1 failed` | 1 |
+| `PairingHandler::unpair` forgets | `error[E0599]: no method named `set_plugin_switches` found for struct `pairing::PairingHandler`` ×2 | 2 |
+| action route 409 | `left: 200 / right: 409` — `7 passed; 1 failed` | 1 |
+| every send route 409 | `POST /api/v1/devices/{device_id}/share/send: {"error":{"code":"INTERNAL_ERROR","message":"Internal error: Failed to send share request: plugin 'share' is turned off for this device"},…} / left: 500` | 1 |
+| the spec's 409 | `POST /api/v1/ping: null / left: Null / right: "The plugin is turned off for this device"` | 1 |
+| CLI copy | `left: Some("TODO-COPY") / right: Some("List the plugins and whether each is on for a device")`; `test_plugins_reply_without_a_plugin_list_is_an_error`, `test_plugins_reply_with_an_incomplete_row_is_an_error` FAILED — `0 passed; 2 failed` | 2 |
 
-### Gates — `adebd24`, tracked tree clean
+What the off device cost before each fix — the `WARN` line each of those
+tests found in its capture when run against the pre-fix code:
+
+```
+WARN Failed to send clipboard packet device_id=clip-peer-aaaaaaaaaaaaaaaaaaaa error=plugin 'clipboard' is turned off for this device event="clipboard_send_failed"
+WARN Failed to send MPRIS packet device_id=mpris-off-phone-aaaaaaaaaaaaaaaaa error=plugin 'mpris' is turned off for this device event="mpris_send_failed"
+WARN Failed to tell the device about the desktop dismissal error=plugin 'notification' is turned off for this device device_id=0123456789abcdef0123456789abcdef event="notification_dismiss_send_failed"
+```
+
+In every one of these the packet already stayed off the wire — the type
+gate saw to that, since each type has one owner. What the fix removes is
+the failed-send warning for a switch the user set, and the attempt itself.
+
+Two reds I had to earn:
+
+- **The relay test passed before the fix.** I had built the switches and
+  never handed them to the connection manager, so every plugin read as on.
+  A test that is green before its fix proves nothing; with
+  `cm.set_plugin_switches(..)` added it went red for the reason above.
+- **A test I wrote for `dismiss_notification` stayed green.** I expected
+  the API dismissal to have the action route's defect and wrote its test
+  first; it passed on the unchanged code, because `sendnotifications`
+  declares `kdeconnect.notification.request` *incoming* only, so the type
+  has one owner and the by-type gate already answers 409. No fix was
+  needed there and none was made; the route is one row of the 409 table.
+
+### Mutation checks
+
+21 mutations, one at a time, on `eb421c2`, the code head. A driver
+(`.review/mutate.py`, not committed) applied each change, ran the suites
+that should notice, restored the file from git and checked the tree was
+clean again. **19 killed, 2 survived.** The brief's six are the first six
+rows.
+
+| # | Mutation | Tests that went red |
+|---|---|---|
+| M1 | **`send_packet_from` ignores the named plugin's switch** | `connection::test_send_packet_from_refuses_when_the_named_plugin_is_off` |
+| M2 | **`send_packet_from` applies the type gate instead** | `connection::test_send_packet_from_is_judged_by_the_named_plugins_switch`, `shareinputdevices::test_the_wire_relay_is_judged_by_this_plugins_switch`, and M1's test |
+| M3 | **`connected_device_ids_with` returns `connected_device_ids()` unfiltered** | `connection::test_connected_device_ids_with_leaves_out_devices_the_plugin_is_off_for`, the clipboard, mpris and both systemvolume fan-out tests, `sendnotifications::only_the_paired_phones_the_plugin_is_on_for_are_sent_to` |
+| M4 | **sendnotifications loop back on `connected_device_ids()`** | `sendnotifications::only_the_paired_phones_the_plugin_is_on_for_are_sent_to` — **only** that one; see below |
+| M5 | **`PairingHandler::unpair` stops forgetting** | `pairing::{test_unpair_forgets_the_device_plugin_switches, test_unpair_succeeds_though_the_switches_cannot_be_saved}`, `device_tests::{test_unpair_forgets_the_device_plugin_switches, test_delete_device_forgets_the_device_plugin_switches}` |
+| M6 | **`activate_notification_action` back on `send_packet`** | `plugin_switches_api::{an_action_is_refused_while_the_notification_plugin_is_off, every_send_route_answers_409_while_the_plugin_is_off}` |
+| M7 | clipboard watcher back on `connected_device_ids()` + `send_packet` | `clipboard::test_watcher_change_reaches_only_the_devices_the_plugin_is_on_for` |
+| M8 | mpris watcher, same | `mpris::test_watcher_reaches_only_the_devices_the_plugin_is_on_for` |
+| M9 | systemvolume `push_local_state`, same | `systemvolume::test_push_local_state_reaches_only_the_devices_the_plugin_is_on_for` |
+| M10 | systemvolume `sync_peers`, same | `systemvolume::test_sync_peers_reaches_only_the_devices_the_plugin_is_on_for` |
+| M11 | `deliver_dismiss` drops its switch check (named send kept) | `desktop_close::test_a_dismissal_is_not_delivered_while_the_plugin_is_off_for_the_phone` |
+| M13 | shareinputdevices relay back on `send_packet` | `shareinputdevices::test_the_wire_relay_is_judged_by_this_plugins_switch` |
+| M14 | `AppState` does not hand the switches to the pairing handler | both `device_tests::test_*_forgets_the_device_plugin_switches` |
+| M15 | `share/send` wraps the send's error in a 500 again | `plugin_switches_api::every_send_route_answers_409_while_the_plugin_is_off` |
+| M16 | one documented 409 removed from the spec | `plugin_switches_api::the_spec_documents_the_409_on_every_send_route` |
+| M17 | the by-plugin gate stops exempting identity and pair | `connection::test_send_packet_from_exempts_identity_and_pair` |
+| M18 | the plugin gate runs before the capability gate | `connection::test_send_packet_from_checks_the_peer_before_the_switch` |
+| M19 | `send_packet` (by type) never refuses | `connection::{test_send_packet_refuses_a_type_whose_only_owner_is_off, test_send_packet_still_refuses_by_type_when_no_plugin_is_named}` |
+
+**Survived:**
+
+| # | Mutation | Why it survives |
+|---|---|---|
+| M4b | sendnotifications sends by type again, targets still filtered | The brief's mirror of M4. At a fan-out whose targets are filtered by the switch, the named send and the by-type send differ only if the switch flips between listing the targets and sending. No test can put the flip there without a seam; I added none. |
+| M12 | the desktop dismissal sends by type, its switch check kept | Same shape. |
+
+The same holds at the other filtered sites (clipboard, mpris, both
+systemvolume pushes): under M2 their tests stay green, because for a
+device the plugin is on for the by-type gate lets the type through. The
+relay's test is the exception — it goes red under M2, since its type's
+only owner is another plugin.
+
+**The brief's own test does not kill the brief's own mutation.** Decision
+3 names one sendnotifications test — "default config → nothing arrives;
+turned on → the packet arrives" — and the mutation list says "send the
+loop back on `connected_device_ids()` … it must go red". Under M4 the
+packet is still refused, by `send_packet_from`, so "nothing arrives"
+stays green (2 passed, 1 failed above: the green ones are the brief's
+scenario and the unpaired-device test). What goes red is the
+no-failed-send assertion, a test the brief does not ask for.
+
+Limits of this: the no-WARN assertions read a capture of the test's own
+thread; they hold because `#[tokio::test]` is single-threaded and the
+watcher tasks under test are polled on it. And M4b/M12 are not killed.
+
+### Probes (throwaway, not committed)
+
+Four probes in a temporary `tests/zz_probe_for_findings.rs`, run with
+`--nocapture`, then deleted. They are evidence for the critique, not tests.
+
+```
+PROBE1 before: on disk = {"probe-phone-aaaaaaaaaaaaaaaaaaaaa":{"battery":false}}
+PROBE1 unpair route -> 200 OK null
+PROBE1 after:  on disk = {"probe-phone-aaaaaaaaaaaaaaaaaaaaa":{"battery":false}}  battery enabled for device = false
+PROBE1 delete route -> 200 OK "ok"
+PROBE1 after delete: on disk = {"probe-phone-aaaaaaaaaaaaaaaaaaaaa":{"battery":false}}  battery enabled for device = false
+
+PROBE2 set_clipboard with clipboard off -> 200 OK {"data":{"devices":1,"failed":1,"sent":true},"metadata":{…},"status":"ok"}
+
+PROBE3 send_notification, notification off + sendnotifications on -> 200 OK "ok"
+PROBE3 the phone received: Some("kdeconnect.notification")
+
+PROBE4 kdeconnect.notification: by-type gate names Some("sendnotifications") when every plugin is off
+PROBE4 kdeconnect.notification.request: by-type gate names Some("notification") when every plugin is off
+PROBE4 kdeconnect.notification.reply: by-type gate names Some("notification") when every plugin is off
+PROBE4 kdeconnect.notification.action: by-type gate names None when every plugin is off
+PROBE4 kdeconnect.mousepad.request: by-type gate names Some("remotekeyboard") when every plugin is off
+PROBE4 kdeconnect.shareinputdevices.request: by-type gate names None when every plugin is off
+```
+
+### The copy, on the built binary
+
+```
+$ rust-connect plugin d p maybe >/dev/null 2>&1; echo $?
+2
+$ rust-connect --definitely-not-a-flag >/dev/null 2>&1; echo $?
+2
+$ rust-connect plugins --help | head -1
+List the plugins and whether each is on for a device
+$ rust-connect plugin --help | sed -n 1p
+Turn one plugin on or off for a device
+```
+
+### Gates — `eb421c2`, the code head, tracked tree clean
+
+This file is the only thing in the commit after it, so these runs cover
+every line of code on the branch.
 
 ```
 $ git rev-parse --short HEAD
-adebd24
+eb421c2
 modified tracked files: 0
 $ cargo fmt --check
 exit=0
 $ cargo build --locked
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.47s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.55s
 exit=0
 $ cargo clippy --all-targets -- -D warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.59s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.14s
 exit=0
 $ cargo test --no-fail-fast
 exit=101
-passed=1834 failed=1 ignored=4
+passed=1857 failed=1 ignored=4      (40 targets)
 test x11_backend_roundtrips_with_independent_xclip ... FAILED
-thread 'x11_backend_roundtrips_with_independent_xclip' (143281) panicked at tests/clipboard_x11.rs:56:29:
+thread 'x11_backend_roundtrips_with_independent_xclip' (98186) panicked at tests/clipboard_x11.rs:56:29:
 Xvfb exited without a display (wrote "")
+error: 1 target failed:
+    `--test clipboard_x11`
 ```
-
-(`cargo build --locked` is the fourth gate in CONTRIBUTING.md; the brief
-lists three.)
 
 **`cargo test` does not pass here, and cannot.** The one failure is the
-pre-existing Xvfb problem above; it fails identically on `c2e7ef5`. Every
-other target passes: 1834 tests in 39 targets. That is 93 more than the
-baseline's 1741.
+Xvfb test; it fails identically on `14565ef` (the baseline above), and the
+previous lane's report and the brief both say it fails on `main`. Every
+other target passes: 1857 tests, 23 more than the baseline. Not shimmed,
+as the brief says.
 
-As a check on the test itself rather than the sandbox, I ran that one target
-once with a throwaway `Xvfb` shim on `PATH` (outside the repo) that appends
-`-extension GLX`:
+CI's form of the test gate, `cargo test --all-features --locked
+--no-fail-fast`, gives the same: `passed=1857 failed=1 ignored=4`, the one
+failure the same test. `Cargo.lock` is unchanged on the branch.
 
-```
-$ cargo test --test clipboard_x11            (with the shim)
-test x11_backend_roundtrips_with_independent_xclip ... ok
-```
+Also run, and green, between commits: `share_security_tests` (5),
+`api_plugin_endpoints` (25), `api_integration` (42),
+`shareinputdevices_m4_{wiring,peer_gated_activation,pairing_gate}` (4, 4,
+6), `openapi_lint`, `route_table_lint`, `functional_coverage_lint`,
+`rust_capability_inventory`.
 
-That run is not the gate; the gate is the unshimmed one above.
-
-### Mutation checks
-
-27 mutations, one at a time, on `dbec5b1`, restored from git after each.
-The commit after it, `adebd24`, changes README.md only, so the results hold
-for the head. M01 was then run once more on `adebd24` with the
-switch-service suite added to its list; its row shows that run.
-A driver applied each change, ran the suites that should notice, and
-verified the tree was clean again. **27 killed, 0 survived.** The five the
-brief asks for are the first five.
-
-| # | Mutation | Tests that went red |
-|---|---|---|
-| M01 | **drop rule 2's default-off check** | `switches_tests::default_off_plugins_are_off_for_every_device`, `...::a_default_off_owner_blocks_its_type_...`, `registry::...::test_a_default_off_plugin_gets_no_hooks_until_the_config_enables_it`, `plugin_switch::...::a_connected_paired_phone_does_not_keep_the_laptop_awake_by_default`, `plugin_switches_api::{get_lists_every_registered_plugin_sorted_with_its_source, get_reports_where_each_plugins_state_comes_from, put_round_trips}`, `pairing_gate::{wrapper_excludes_paired_peer_while_the_plugin_is_off_for_it, wrapper_includes_paired_peer_once_the_plugin_is_on_for_it}` |
-| M02 | **swap the precedence of device vs config** | `switches_tests::{device_override_beats_config_disable, device_override_beats_config_enable, set_is_persisted_and_read_back_by_a_fresh_instance, blocked_outgoing_lifts_for_a_device_that_turns_the_plugin_back_on}`, `plugin_switches_api::get_reports_where_each_plugins_state_comes_from` |
-| M03 | **remove the send-side refusal** | `connection::tests::{test_send_packet_refuses_a_type_whose_only_owner_is_off, test_send_packet_refusal_lifts_when_the_device_turns_the_plugin_on}` |
-| M04 | **remove the shareinputdevices filter** | `pairing_gate::{wrapper_excludes_paired_peer_while_the_plugin_is_off_for_it, wrapper_includes_paired_peer_once_the_plugin_is_on_for_it}`, `peer_gated_activation::the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_again` |
-| M05 | **remove the hook skip in `notify_connected`** | `registry::...::{test_a_plugin_off_for_a_device_gets_no_hook_or_packet_for_it, test_a_default_off_plugin_gets_no_hooks_until_the_config_enables_it}`, `app::tests::test_state_hands_the_switches_to_the_plugin_registry`, `plugin_switch::...::a_connected_paired_phone_does_not_keep_the_laptop_awake_by_default` |
-| M06 | router closure stops dropping | `app::tests::test_router_drops_a_packet_for_a_plugin_that_is_off_for_the_device` |
-| M07 | hook skip removed in `notify_disconnected` | `registry::...::test_a_plugin_off_for_a_device_gets_no_hook_or_packet_for_it` |
-| M08 | `handle_packet` stops skipping | `...::test_handle_packet_is_ok_none_when_every_consumer_is_off`, `..._skips_the_consumer_that_is_off_and_keeps_the_rest` |
-| M09 | `set` publishes without saving | 5 in `switches_tests` (persist-and-read-back, file shape, forget-only-that-device, failed-save, concurrent), `plugin_switches_api::put_round_trips` |
-| M10 | `set` ignores a failed save | `switches_tests::a_failed_save_reports_the_error_and_keeps_the_switch_unchanged`, `plugin_switch::...::a_change_that_could_not_be_saved_tells_no_one` |
-| M11 | `enable` wins over `disable` | `switches_tests::config_disable_wins_over_enable_for_a_name_in_both` |
-| M12 | unpair no longer forgets | `device_tests::test_unpair_forgets_the_device_plugin_switches` |
-| M13 | gate ignores `PluginSettingsChanged` | `shareinputdevices::tests::gate_re_evaluates_on_a_plugin_settings_change`, `...::the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_again` |
-| M14 | off no longer calls `on_disconnected` | 3 in `plugin_switch` |
-| M15 | on no longer calls `on_connected` | 3 in `plugin_switch`, incl. the #102 scenario |
-| M16 | hooks run for unpaired or disconnected devices | `...::a_connected_device_that_is_not_paired_gets_no_hook`, `...::a_paired_device_that_is_not_connected_gets_no_hook` |
-| M17 | `PluginDisabled` maps to 400 | 2 in `utils::errors`, `api::extractors::test_plugin_disabled_is_409_with_the_plugin_in_the_message` |
-| M18 | identity / pair no longer exempt | `connection::tests::test_send_packet_exempts_identity_and_pair_from_the_plugin_gate` |
-| M19 | refuse when ANY owner is off | `switches_tests::blocked_outgoing_is_none_when_any_owner_is_on`, `connection::tests::test_send_packet_sends_when_any_owner_is_on` |
-| M20 | CLI prints ON for off | `output::tests::test_render_plugin_switch_row`, 2 in `cli_integration` |
-| M21 | CLI sends the opposite state | `cli_integration::test_plugin_puts_the_state_and_prints_the_updated_row` |
-| M22 | unknown plugin accepted | `plugin_switches_api::put_an_unknown_plugin_is_400` |
-| M23 | unknown device not 404 on GET | `...::an_unknown_device_is_404_on_both_endpoints` |
-| M24 | GET unsorted | `...::get_lists_every_registered_plugin_sorted_with_its_source` |
-| M25 | outgoing types not indexed | `app::tests::test_state_indexes_each_plugins_outgoing_packet_types` |
-| M26 | no-change still notifies the device | `plugin_switch::...::a_change_that_changes_nothing_tells_no_one` |
-| M27 | routes point at the wrong handler | 6 in `plugin_switches_api` |
-
-Limits of this: M09's concurrency test cannot force the lost update it
-guards against, so it is a smoke check, not a proof of the save mutex. The
-live-switch integration test's "still no session" check is a 750 ms wait.
-
----
+Two things I did that a reader of the log should know: a `git checkout
+<file>` of mine once discarded the uncommitted sendnotifications edit
+(redone in full before any commit), and every mutation was applied to a
+committed tree and restored from git, with a clean-tree check after.
 
 ## Critique — blunt
 
-### 1. "sendnotifications is off by default" is false of what this builds, and the changelog will say it
+### 1. The brief's sendnotifications test cannot fail the way the brief says it must
 
-Evidence, from a throwaway probe (not committed) on a real `AppState` after
-`init_plugins` with the default config:
+Decision 3 names one test for the claim: "default config → nothing
+arrives; `set(device, "sendnotifications", true)` → the packet arrives",
+and adds that mutating the loop "back to `connected_device_ids()` … must
+go red". It does not (M4): with the targets unfiltered the packet is
+still refused, one call later, by `send_packet_from`, which the same
+decision also mandates. The test that sees M4 is one the brief does not
+ask for — that an off device is not *attempted*, so no
+`sendnotifications_send_failed` line is written. I added it; without it
+the brief's mutation would have survived its own test plan.
 
-```
-PROBE default is_enabled(sendnotifications) = false
-PROBE default blocked_outgoing(kdeconnect.notification) = None
-```
+The mirror mutant (M4b: targets filtered, send by type) survives
+everything. That is not a gap in the tests so much as a fact about the
+design: at a fan-out that already filters its targets by the switch, the
+named send is redundant except in the race between listing and sending.
+The brief presents both halves as independently load-bearing. They are
+not; each covers the other's failure.
 
-`monitor_notifications` (`src/plugins/sendnotifications.rs`, the loop over
-`connected_device_ids`) starts unconditionally in `bootstrap::create_state`,
-and for every desktop notification calls `cm.send_packet(kdeconnect.notification)`.
-The only gate on that path is rule 3, which asks who *declares* the type:
-`notification` and `sendnotifications`. `notification` is on, so the answer
-is `None` and the packet goes. Rules 1, 2 and 5 never see it: the watcher is
-not a packet and not a hook. Rule 4 was written for exactly this shape in
-shareinputdevices and was not written for sendnotifications.
+### 2. The 409 on `activate_notification_action` is reachable only in a race
 
-So after this change: `GET .../plugins` says `sendnotifications: enabled
-false, source default`; the phone still gets every desktop notification; and
-the CHANGELOG line the brief dictated says it is off.
+The brief's test ("with `notification` off for the device → HTTP 409")
+can only be written by feeding the plugin a packet behind the switch's
+back. Every real path to a stored action is closed while the plugin is
+off: the router drops the phone's packets, and turning the plugin off
+while the device is paired and connected calls `on_disconnected`, which
+drops that device's history. So `has_action` is false and the handler
+answers 400 ("does not expose action") before it reaches the send —
+unless the switch flips between the handler's check and its send.
 
-Smallest fix, not applied: in that loop, `if !cm.plugin_enabled("sendnotifications", &device_id) { continue; }`
-— the rule-4 shape. The better fix is below (item 2). I did not apply either:
-the brief fixes the enforcement points at five and forbids another design.
+The change is still right: no plugin declares
+`kdeconnect.notification.action`, so the type gate never refused it
+(PROBE4 below). But "a `PluginDisabled` reaches the caller as 409"
+describes a code path, not a flow a caller can produce at will, and the
+brief's test proves less than it appears to.
 
-### 2. Five enforcement points are a list of today's call sites, not a boundary
+### 3. Decision 5's rule is wrong for six handlers and says nothing about a seventh
 
-The switch is not a property of the plugin; it is five `if`s. Everything that
-does not pass through one is unaffected, and nothing makes a sixth path
-noticeable:
+"Every `#[utoipa::path]` whose handler reaches `send_packet` or
+`send_packet_from`" matches 29 handlers. Six of them cannot answer this
+409: `pair_device`, `unpair_device`, `delete_device` and `connect_device`
+send pair packets, which the gate exempts; `set_clipboard` logs and
+counts a failed fan-out target and answers 200; `set_device_plugin_switch`
+logs at debug. Documenting a 409 on them would put a response in the
+contract that never happens — the same defect class the constitution's
+"if it's not in the spec, it doesn't exist" is guarding, inverted. I
+documented 23.
 
-- **Pushers keep pushing.** The clipboard watcher, mpris, systemvolume and
-  the notification-dismissal watch all call `send_packet` outside any hook.
-  For types one plugin owns the send is refused — and each of these logs a
-  **warning** per attempt (`clipboard_send_failed`, `mpris_send_failed`,
-  `systemvolume_send_delta_failed`, `notification_dismiss_send_failed`).
-  Turn `clipboard` off and every local copy while a phone is connected writes
-  "plugin 'clipboard' is turned off for this device" at WARN. A setting the
-  user chose is reported as a stream of failures. None of that is tested.
-- **Read-only API routes ignore the switch.** `GET` battery, notifications,
-  SMS threads, contacts, connectivity, telephony, remote commands and the
-  SFTP info read the plugin's stored state directly and keep answering for
-  a plugin that is off.
-- **A type nobody declares is never refused.** The index holds only what
-  `outgoing_capabilities()` lists. A scan of every `Packet::new` site outside
-  tests finds one type the daemon builds that no plugin declares:
-  `kdeconnect.notification.action`, sent by `activate_notification_action`
-  straight through `send_packet`. With `notification` off the phone's packets
-  are dropped on the way in and actions still go out.
+The seventh, `send_file_to_device`, reaches `send_packet` and wraps the
+send's error in `Error::Internal` — a 500. Following the rule literally
+would have documented a 409 the route did not answer. Making it answer
+meant changing the mapping, which the brief does not mention: a failed
+share send now carries the send's own status (503 for a dead link, 400 for
+a type the peer lacks, 409 for an off plugin) where all three used to be
+500 "Failed to send share request: …". I think that is an improvement and
+it matches the text and url routes beside it, but it is a behaviour
+change outside the brief's list, and no test pinned the old 500.
 
-A gate the sender identifies itself to (`send_packet_from(plugin, ..)`, or
-every plugin asking `is_enabled(self.name(), device)` before it acts) would
-close all three and item 1 at once.
+### 4. "Every pusher names itself" is not every pusher
 
-### 3. Ownership by declared type blames the wrong plugin
+- **`systemvolume::sync_peers` was missing.** The table names one line in
+  the file; the file has two pushers. `sync_peers` fanned out over every
+  connected device too — one `systemvolume_initial_list_failed` warning
+  per connection for an off device, and a sink request refused in
+  silence. Converted (red/green as for the others).
+- **`POST /api/v1/clipboard` is not in the table and still fans out by
+  type.** With `clipboard` off for the only connected phone it answers
+  `200 {"data":{"devices":1,"failed":1,"sent":true}}` and writes
+  `clipboard_send_failed` at WARN for each call (PROBE2). One line per
+  call, not a stream, so it is defensible as "the target you asked for
+  was refused" — but it is the only remaining place where a switch the
+  user set is reported as a failed send. Converting it changes what
+  `devices` and `failed` count, which the brief did not ask for. Left.
+- **The relay's other arm still sends by type.** `kdeconnect.shareinputdevices.request`
+  has no owner in the daemon's index at all (PROBE4), so the type gate
+  never fires for it; only `capable_consumer_ids`' switch filter stands
+  between an off device and that packet. It holds today. The named send
+  would make it hold under a race too, but that difference is not
+  testable without a seam, so I did not change it.
+- **`POST /devices/{id}/notification` sends with `notification` off.**
+  The type has two owners and the gate is satisfied by either: with
+  `notification` off and `sendnotifications` on the route answers 200 and
+  the phone receives the packet (PROBE3). Arguably right — pushing a
+  notification to the phone is sendnotifications' direction — but
+  nothing in the brief decides it, and the route is filed under the
+  notification tag.
 
-`kdeconnect.mousepad.request` is declared by `remotekeyboard` alone; the
-shareinputdevices relay sends it too, on purpose (it relies on that
-declaration for advertisement). Turn `remotekeyboard` off and the relay — a
-different plugin that is on — is refused with "plugin 'remotekeyboard' is
-turned off for this device", once per motion event, each at WARN from
-`shareinputdevices_wire_send_failed`. Same shape for `kdeconnect.notification`
-in the other direction. The error names a plugin the caller never invoked.
+### 5. Decision 4 closes four leaks and opens one
 
-### 4. The index is a boot-time snapshot of lists that change
+Before: the unpair REST route dropped a device's overrides whether or
+not the device was paired. Now the drop sits inside `if removed` in
+`PairingHandler::unpair`, and the route does not call `unpair` for a
+device with nothing to unpair. PROBE1: a device that was never paired,
+with an override, `DELETE /devices/{id}/unpair` → `200 OK`, and the
+override is still on disk afterwards (`battery` still off for it);
+`DELETE /devices/{id}` leaves it there too. With no "back to default"
+command (critique 11 of the last report), such an override can never be
+removed without pairing the device first or editing the file by hand.
 
-`outgoing_capabilities()` is dynamic for shareinputdevices (empty until a
-portal session is live) and systemvolume (the `kdeconnect.systemvolume` half
-depends on the provider). `init_plugins` reads it once. In the probe,
-`kdeconnect.shareinputdevices.request` has no owner with every plugin off.
-Rule 3 therefore never fires for it; rule 4 is what makes that plugin's
-default-off real, and only by accident of the brief having written it.
+A device that is paired and connected, turned off for a plugin, and then
+unpaired from its own side is handled — that is the common case and the
+one the decision is for. The corner it opens is narrow and was closed
+before. `forget_device` writes nothing when there is nothing to drop, so
+forgetting on the not-paired arm as well would cost nothing; the brief
+pins the call to `if removed`.
 
-### 5. The phone and the tool catalogue are not told
+The README sentence `adebd24` wrote ("is dropped when the device is
+unpaired with `rust-connect unpair` or `DELETE …/unpair`") was true
+before this branch and is now false for that corner and an under-claim
+for the rest. The copy list does not include it; I left it.
 
-`Daemon::load_identity` advertises every plugin's packet types and
-`GET /api/v1/tools` lists every plugin's tools, whatever the switch says. A
-phone paired with a daemon whose `battery` is off is still told
-`kdeconnect.battery` is supported, keeps sending, and gets silence (a debug
-line). An agent is offered `ping_device` and then receives a 409 the spec
-does not document (item 8). I could not check whether upstream filters its
-advertisement by enabled plugins; the kde source is not here.
+### 6. Decision 6's citations are the brief's word
 
-### 6. Overrides outlive the pairing on four of the five paths that unpair
+The kde line numbers (`core/device.cpp:448-460`, `:462-469`,
+`:153-185`, the three plugin JSONs) and the revision `39ddfd1a7` are in
+the checklist because the brief gives them. I could not check one of
+them: no kde source here, no network (the web reader refused). The rows
+now carry the honest mark — CONFORMANT\* (kde-only) — but they moved from
+"trusted on the brief's word without lines" to "trusted on the brief's
+word with lines". The premise the whole lane rests on, that upstream does
+not instantiate a disabled plugin for the device, rests on the same word.
 
-Rule 6 is wired into the unpair handler only. `PairingHandler::unpair` has
-five callers; the other four leave the device's overrides in
-`plugin-settings.json`: a phone unpairs from its own side
-(`link_packets.rs:195`, `:258`), a paired phone asks to pair again
-(`pairing/mod.rs:496`), and `DELETE /devices/{id}` (`device.rs:508`). Pair
-the same phone again and its old switches apply silently — against the
-reason the brief gives for rule 6 ("upstream deletes device config on
-unpair"). The file gains an entry for every device id ever toggled and
-loses one only on an API unpair. The fix is one line in `delete_device` and
-a call inside `PairingHandler::unpair`, where all five callers meet. The
-second is a design change, so I left both.
+### 7. A log line without wording
 
-### 7. Turning a plugin on while connected is weaker than the connect path
+The brief gives the by-plugin refusal an event name and no message, and
+is careful elsewhere about message text. The type gate's sentence is
+false for it. I reused the `PluginDisabled` error's own text rather than
+write a journal sentence or ship a `TODO-COPY` into a debug line; that is
+a judgment the brief leaves to the delegate.
 
-Rule 5 sends the plugin's `on_connected` packets once, best-effort, at debug
-on failure. The connect path (`send_plugin_init_packets`) retries three
-times because the phone replaces its link around pairing. That cause is not
-specific to pairing and the retry was not carried over, so a toggle that
-lands in such a window loses the advertisement set until the next
-reconnect.
+Neighbouring, and not in the brief: a desktop dismissal that is not
+delivered because the plugin is off still logs, one level up,
+`notification_desktop_dismiss_not_delivered` — "could not reach the
+device; the notification is kept" — at INFO. The brief's "(no log)" is
+kept in `deliver_dismiss`; the line that remains says the wrong thing.
 
-Also on that path: `on_disconnected` has real side effects — sftp unmounts
-the phone's filesystem — which the API does not mention; the hooks are
-called directly, so a panicking plugin is not contained the way the registry
-contains it; and a toggle racing a connect in flight can call `on_connected`
-twice or `on_disconnected` for a device that never connected.
+### 8. The type index is still a boot-time snapshot
 
-### 8. `409 PLUGIN_DISABLED` is not in the contract
+The last report's critique 4 stands. PROBE4, with every plugin off:
+`kdeconnect.shareinputdevices.request` has no owner, so the type gate
+never refuses it; `kdeconnect.systemvolume` is owned by a plugin that
+lists it only while its provider is available. The named gate steps
+around the index for senders that name themselves. Every other sender —
+the REST API's 23 send routes, the connect-time init packets —
+still depends on it.
 
-About twenty endpoints can now return it. The OpenAPI paths for them
-document 200/400/401/404 only. The constitution says what is not in the
-spec does not exist. The brief asked for the mapping and for OpenAPI entries
-for the two new endpoints, not for this.
+### 9. What the tests do not cover
 
-### 9. The refusal is unreachable without a connection
+- No phone and no running daemon. Everything is in process.
+- The D-Bus watchers are driven at the extracted function
+  (sendnotifications) or through the mock backends (clipboard, mpris).
+  systemvolume's provider loop — the `pactl subscribe` path that calls
+  `push_local_state` and `sync_peers` — is not driven end to end.
+- The race each named send guards: a switch flipped between listing the
+  targets and sending (M4b, M12).
+- The web UI, which has no handling for a 409 and no test for one.
+- `set_clipboard`'s fan-out under a switch has no test (PROBE2 is a
+  probe, not a committed test).
+- The 409 table is a list. A new route that sends and does not document
+  the 409 joins the list only if someone adds it; nothing finds it. A
+  source-level lint in the style of `tests/route_table_lint.rs` would,
+  for direct senders; the brief did not ask and I did not write one.
 
-The gate sits after the connection lookup, where the brief puts it. A send
-to an offline device with the plugin off answers `CONNECTION_ERROR` (503),
-not the plugin error. An agent cannot learn the switch from a send; only
-from `GET`. (No test can get the error out of `send_packet` without a live
-link; the two that do stand one up.)
+### 10. Constitution and layering
 
-### 10. A typo in the config fails open, with one startup line
+- `protocol/connection/mod.rs` 1160 → 1260 production lines,
+  `protocol/pairing/mod.rs` 1280 → 1313, both on the over-500 list; not
+  split, as the brief says, and `plugins/mpris/mod.rs` 882 → 886.
+  `systemvolume/mod.rs` 668 → 678 and `notification.rs` 980 → 984 are
+  over 500 too, though not on the list.
+  `send_gated` is the 100-line function `send_packet` already was, minus
+  the gate, behind two entry points.
+- `PairingHandler` now holds `Arc<plugins::PluginSwitches>`: the second
+  place the protocol layer reaches up into the plugins layer, after
+  `ConnectionManager`. It follows the
+  brief ("`PairingHandler` gets `plugin_switches`") and the pattern the
+  last lane set; the alternative — a tiny trait in `protocol` that
+  `plugins` implements — is what the constitution asks for and nobody
+  has written.
 
-`disable = ["screensaver_inhibit"]` leaves the laptop unlocked — the report
-in #102 — with a single `unknown_plugin_in_config` warning at boot. The
-brief mandates "kept and logged once". For an agent-first product the GET
-makes it discoverable; for a human reading a journal it does not.
+### 11. What I tried to break and could not
 
-### 11. No way back to the default
+- The named gate follows the sender, not the type's owner (M2: three
+  tests).
+- No switch blocks identity or pair packets, on either gate (M17; the
+  previous lane's M18).
+- The peer is checked before the switch (M18).
+- `send_packet` still refuses by type — the previous lane's tests catch a
+  gate that never refuses (M19).
+- An unpair forgets wherever it is asked, through the handler's wiring
+  (M5, M14), and a save that fails is a warning, not a failed unpair.
+- The spec and the behaviour are pinned to one list: a missing 409 in the
+  spec (M16), a route that stops answering it (M6, M15) and a route whose
+  409 is undocumented each go red.
+- `dismiss_notification`: I expected the action route's defect and wrote
+  its test first. It stayed green on unchanged code — the dismissal's
+  type has one owner in this daemon — so the brief's leaving it out of
+  the table was right.
 
-One PUT pins the device's answer forever; `[plugins]` lists stop reaching
-that device and plugin, and only the unpair handler clears it. There is no
-DELETE and no "unset"; the brief specifies none. The README does not say
-so.
-
-### 12. The documentation instructions
-
-- **functional-coverage.md:293** asked for a pointer to the switch in place
-  of a sentence about enabling pausemusic's *mute action*. The switch cannot
-  do that. I added the clause saying so; a bare pointer would have made the
-  ledger wrong.
-- **Two parity rows marked CONFORMANT** rest on kde alone, and on the brief's
-  word: the kde source is not vendored and this ran offline, so I cited the
-  symbols the brief names and no line numbers. The checklist's own
-  definition requires that no reference mismatch; the android column says
-  "not audited". That is not a CONFORMANT row by the file's rules.
-- The README says exit code 2 means "daemon unreachable". `rust-connect
-  plugin d p maybe` exits 2 (clap's usage error). Every bad clap invocation
-  already did; the new one makes the sentence wrong in one more place.
-
-### 13. Constitution
-
-Three files on the constitution's list of those over the 500-line target
-grew, in production lines, and I did not split them, as the constitution
-asks: `protocol/connection/mod.rs` 1109 → 1161 (the gate the brief places
-inline, plus its helper), `plugins/shareinputdevices/mod.rs` 1981 → 2011,
-`api/handlers/device.rs` 752 → 755. `cli/commands.rs` was already over and
-went 552 → 636. `plugins/registry.rs` went 359 → 411 and is still under.
-
-### 14. What the tests do not cover
-
-- No phone, no real daemon run. Everything here is in-process. Whether a
-  stock Android app copes with packets it is still told we support (item 5)
-  is untested.
-- The sendnotifications watcher, and every other D-Bus pusher, under a
-  switch. No test drives them.
-- The toggle while connected is tested with a recording plugin on a real
-  TLS link and with the real screensaver plugin on a stand-in link; not
-  through HTTP.
-- The web UI has no control for either endpoint (not asked for).
-- Crash safety of the settings file: write-then-rename, no `fsync`, the same
-  as `DeviceRegistry`.
-
-### 15. What I tried to break and could not
-
-- The resolution order: moving the override check behind the config lists
-  (M02), or `enable` ahead of `disable` (M11), each turns distinct tests red.
-- The default-off set: dropping it (M01) fails nine tests in four suites,
-  including the real-plugin scenario.
-- Save semantics: publishing without saving (M09) and ignoring a failed save
-  (M10) are both caught, including the "nothing recorded, nobody told"
-  behaviour through the service.
-- Pairing can never be blocked by a plugin switch: removing the identity and
-  pair exemption (M18) fails a test that stands up a real TLS pair.
-- The gate reads the switch live, not a cached refusal: M03's second test
-  fails on the refusal-lifts case.
-- An unpaired or disconnected device never gets a hook (M16), and a
-  no-change PUT tells nobody (M26).
+One slip of mine, caught by the discipline: the relay test was green
+before its fix because my fixture never handed the switches to the
+connection manager. A test that cannot fail had been about to be
+committed as evidence.
