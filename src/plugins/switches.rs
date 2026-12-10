@@ -129,12 +129,28 @@ impl PluginSwitches {
     /// a state the other is replacing, and a plugin could be left running
     /// for a device that is gone, or torn down twice. One lock per device:
     /// a slow teardown on one phone holds up nothing on another.
+    ///
+    /// Each call first drops the locks no one holds or waits on: a holder's
+    /// guard and a waiter's clone each count, so a lock in use always stays
+    /// and two changes for one device never get two locks. Without it the
+    /// map would keep a lock for every device id the daemon ever saw,
+    /// including peers that failed the handshake.
     pub async fn begin_transition(&self, device_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
         let lock = {
             let mut locks = self.transitions.lock().unwrap_or_else(|e| e.into_inner());
+            locks.retain(|_, lock| Arc::strong_count(lock) > 1);
             Arc::clone(locks.entry(device_id.to_string()).or_default())
         };
         lock.lock_owned().await
+    }
+
+    /// How many device locks the map holds. Tests only.
+    #[cfg(test)]
+    pub(crate) fn transition_lock_count(&self) -> usize {
+        self.transitions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .len()
     }
 
     pub fn is_enabled(&self, plugin: &str, device_id: &str) -> bool {

@@ -879,3 +879,64 @@ fn switch_source_serializes_snake_case() {
         serde_json::json!("default")
     );
 }
+
+/// A device's switch lock is dropped from the map once no one holds it or
+/// waits on it. Every peer that reaches a connect or disconnect hook takes
+/// one, including one that fails the handshake, so a map that kept them
+/// would grow with every device id anyone on the network sends.
+#[tokio::test]
+async fn a_device_lock_no_one_holds_is_not_kept() {
+    let switches = PluginSwitches::new(&PluginsConfig::default(), None);
+    for i in 0..100 {
+        drop(switches.begin_transition(&format!("peer{i}")).await);
+    }
+    drop(switches.begin_transition("one-more").await);
+    assert!(
+        switches.transition_lock_count() <= 1,
+        "{} device locks kept after every holder let go",
+        switches.transition_lock_count()
+    );
+}
+
+/// Dropping unused locks must never hand a second change its own lock
+/// while the first change's lock is held or waited on: the two would run
+/// at once.
+#[tokio::test]
+async fn a_device_lock_someone_waits_on_is_kept() {
+    let switches = std::sync::Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
+    let held = switches.begin_transition("phone").await;
+    let (got_it, mut waiter_has_it) = tokio::sync::oneshot::channel::<()>();
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let waiter = {
+        let switches = switches.clone();
+        tokio::spawn(async move {
+            let _guard = switches.begin_transition("phone").await;
+            let _ = got_it.send(());
+            let _ = released.await;
+        })
+    };
+    // Let the waiter queue on the lock, then make another device's change
+    // sweep the map.
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        waiter_has_it.try_recv().is_err(),
+        "the waiter waits behind the holder"
+    );
+    drop(switches.begin_transition("other").await);
+    drop(held);
+    waiter_has_it.await.expect("the waiter gets the lock");
+
+    let third = tokio::time::timeout(
+        std::time::Duration::from_millis(100),
+        switches.begin_transition("phone"),
+    )
+    .await;
+    assert!(
+        third.is_err(),
+        "a third change for the phone ran while the waiter held its lock"
+    );
+    let _ = release.send(());
+    waiter.await.expect("waiter");
+}
