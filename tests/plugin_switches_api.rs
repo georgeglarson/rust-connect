@@ -476,3 +476,212 @@ async fn an_action_is_refused_while_the_notification_plugin_is_off() {
         "nothing reaches the phone while the plugin is off"
     );
 }
+
+/// One route whose handler sends a packet to a device, with a request
+/// that gets past the handler's own checks and reaches the send.
+struct SendRoute {
+    method: &'static str,
+    /// The path as the spec names it.
+    path: &'static str,
+    /// The same path, addressed to `DEVICE` and to its notification.
+    uri: String,
+    content_type: Option<&'static str>,
+    body: Vec<u8>,
+}
+
+/// The phone's notification as a path segment.
+const NOTIFICATION_SEGMENT: &str = "0%7Ccom.signal%7C1%7Cnull%7C10203";
+
+impl SendRoute {
+    /// A route taking a JSON body — or none, with `None`.
+    fn json(method: &'static str, path: &'static str, body: Option<String>) -> Self {
+        Self {
+            method,
+            path,
+            uri: path
+                .replace("{device_id}", DEVICE)
+                .replace("{player}", "VLC")
+                .replace("{key}", "lock")
+                .replace("{notification_id}", NOTIFICATION_SEGMENT),
+            content_type: body.as_ref().map(|_| "application/json"),
+            body: body.unwrap_or_default().into_bytes(),
+        }
+    }
+
+    fn label(&self) -> String {
+        format!("{} {}", self.method.to_uppercase(), self.path)
+    }
+}
+
+/// Every route whose handler sends a packet to a device and lets the
+/// send's error reach the caller.
+fn send_routes() -> Vec<SendRoute> {
+    let ping = format!(r#"{{"device_id": "{DEVICE}"}}"#);
+    let json = SendRoute::json;
+    vec![
+        json("post", "/api/v1/ping", Some(ping)),
+        json("post", "/api/v1/devices/{device_id}/battery/request", None),
+        json("post", "/api/v1/devices/{device_id}/sms/request", None),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/sms/send",
+            Some(r#"{"phoneNumber": "+15550100", "messageBody": "hi"}"#.to_string()),
+        ),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/clipboard/request",
+            None,
+        ),
+        json("post", "/api/v1/devices/{device_id}/mpris/request", None),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/mpris/{player}/action",
+            Some(r#"{"action": "PlayPause"}"#.to_string()),
+        ),
+        json("post", "/api/v1/devices/{device_id}/telephony/mute", None),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/lock",
+            Some(r#"{"action": "lock"}"#.to_string()),
+        ),
+        json("post", "/api/v1/devices/{device_id}/findmyphone", None),
+        json("post", "/api/v1/devices/{device_id}/contacts/sync", None),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/volume",
+            Some(r#"{"name": "sink-0", "volume": 16384}"#.to_string()),
+        ),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/remotecommands/{key}/trigger",
+            None,
+        ),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/remotekeyboard/keypress",
+            Some(r#"{"key": "a"}"#.to_string()),
+        ),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/remotecontrol/pointer",
+            Some(r#"{"action": "move", "dx": 1.0, "dy": 1.0}"#.to_string()),
+        ),
+        json("post", "/api/v1/devices/{device_id}/sftp/request", None),
+        // The file send takes raw bytes, not JSON.
+        SendRoute {
+            method: "post",
+            path: "/api/v1/devices/{device_id}/share/send",
+            uri: format!("/api/v1/devices/{DEVICE}/share/send?filename=note.txt"),
+            content_type: None,
+            body: b"hello".to_vec(),
+        },
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/share/text",
+            Some(r#"{"text": "hi"}"#.to_string()),
+        ),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/share/url",
+            Some(r#"{"url": "https://example.com"}"#.to_string()),
+        ),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/notification",
+            Some(r#"{"title": "Alice", "text": "on my way"}"#.to_string()),
+        ),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/notification/{notification_id}/reply",
+            Some(r#"{"message": "ok"}"#.to_string()),
+        ),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/notification/{notification_id}/action",
+            Some(r#"{"action": "Mark as read"}"#.to_string()),
+        ),
+        json(
+            "post",
+            "/api/v1/devices/{device_id}/notification/{notification_id}/dismiss",
+            None,
+        ),
+    ]
+}
+
+/// Send one route's request through the router.
+async fn send_route(
+    app: &Router,
+    route: &SendRoute,
+    api_key: &str,
+) -> (StatusCode, serde_json::Value) {
+    let method = Method::from_bytes(route.method.to_uppercase().as_bytes()).unwrap();
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(&route.uri)
+        .header("X-API-Key", api_key);
+    if let Some(content_type) = route.content_type {
+        builder = builder.header("Content-Type", content_type);
+    }
+    let request = builder.body(Body::from(route.body.clone())).unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    let json = serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+        panic!(
+            "{} answered {} with a body that is not JSON ({e}): {}",
+            route.label(),
+            status,
+            String::from_utf8_lossy(&bytes)
+        )
+    });
+    (status, json)
+}
+
+/// A daemon with a connected phone and every plugin turned off for it,
+/// so that the plugin gate refuses each packet a handler tries to send.
+async fn app_with_every_plugin_off_for_the_phone() -> (
+    Router,
+    String,
+    Arc<rust_connect::protocol::ConnectionManager>,
+    tempfile::TempDir,
+) {
+    use rust_connect::services::plugin_switch::set_plugin_switch;
+    let (app, state, api_key, temp) = create_test_app(PluginsConfig::default()).await;
+    let (phone, _link) = connect_peer(&state, DEVICE).await;
+    phone_notification_with_actions(&state).await;
+    let plugins = state.plugin_registry.list().await;
+    assert!(!plugins.is_empty());
+    for name in plugins {
+        set_plugin_switch(&state, &DEVICE.to_string(), &name, false)
+            .await
+            .unwrap();
+    }
+    (app, api_key, phone, temp)
+}
+
+/// Every route whose handler sends a packet answers 409 `PLUGIN_DISABLED`
+/// in the envelope while the plugin that sends it is off for the device,
+/// and nothing reaches the phone.
+#[tokio::test]
+async fn every_send_route_answers_409_while_the_plugin_is_off() {
+    let (app, api_key, phone, _temp) = app_with_every_plugin_off_for_the_phone().await;
+
+    for route in send_routes() {
+        let (status, json) = send_route(&app, &route, &api_key).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{}: {json}", route.label());
+        assert_eq!(json["status"], "error", "{}: {json}", route.label());
+        assert_eq!(
+            json["error"]["code"],
+            "PLUGIN_DISABLED",
+            "{}: {json}",
+            route.label()
+        );
+    }
+
+    assert!(
+        received_by(&phone, DEVICE).await.is_none(),
+        "no packet reached the phone"
+    );
+}

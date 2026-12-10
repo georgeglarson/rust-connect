@@ -201,16 +201,16 @@ pub async fn send_file_to_device(
         "totalStreams": transfer_info.total_streams,
     }));
 
+    // The send's own error reaches the caller, as it does on the text and
+    // url routes: a plugin turned off for the device is a 409 with its
+    // code, not an internal error.
     if let Err(e) = state
         .connection_manager
         .send_packet(&device_id, &share_packet)
         .await
     {
         handle.abort();
-        return Err(api_err(Error::Internal(format!(
-            "Failed to send share request: {}",
-            e
-        ))));
+        return Err(api_err(e));
     }
 
     let result = handle.await;
