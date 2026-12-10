@@ -213,6 +213,7 @@ pub async fn reply_notification(
             "Device is not connected".to_string(),
         )));
     }
+    refuse_if_notification_off(&state, &device_id)?;
 
     // The phone keys its pendingIntents map by the handle it minted for this
     // notification, not by the notification id (NotificationsPlugin.kt:261, and
@@ -233,7 +234,11 @@ pub async fn reply_notification(
 
     state
         .connection_manager
-        .send_packet(&device_id, &packet)
+        .send_packet_from(
+            crate::plugins::notification::PLUGIN_NAME,
+            &device_id,
+            &packet,
+        )
         .await
         .map_err(api_err)?;
 
@@ -335,6 +340,7 @@ pub async fn activate_notification_action(
             "Device is not connected".to_string(),
         )));
     }
+    refuse_if_notification_off(&state, &device_id)?;
 
     if !state
         .plugins
@@ -367,6 +373,24 @@ pub async fn activate_notification_action(
         action: body.action,
         sent: true,
     })))
+}
+
+/// 409 `PLUGIN_DISABLED` when the notification plugin is off for the
+/// device. Asked before the notification history: turning the plugin off
+/// for a connected phone drops that history, and "no such notification"
+/// would then hide the reason.
+fn refuse_if_notification_off(
+    state: &AppState,
+    device_id: &str,
+) -> Result<(), (axum::http::StatusCode, Json<ApiError>)> {
+    let plugin = crate::plugins::notification::PLUGIN_NAME;
+    if state.connection_manager.plugin_enabled(plugin, device_id) {
+        return Ok(());
+    }
+    Err(api_err(Error::PluginDisabled {
+        device_id: device_id.to_string(),
+        plugin: plugin.to_string(),
+    }))
 }
 
 #[cfg(test)]
@@ -477,6 +501,57 @@ pub async fn dismiss_notification(
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    /// A connected device the notification plugin is turned off for. Turning
+    /// the plugin off for a paired, connected phone drops its notification
+    /// history, so no action or reply can be found for it; the routes must
+    /// say the plugin is off (409), not that the notification has no such
+    /// action (400).
+    async fn state_with_notification_off(device: &str) -> (Arc<AppState>, tempfile::TempDir) {
+        let temp = tempfile::TempDir::new().unwrap();
+        let settings =
+            crate::config::settings::AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).unwrap());
+        state
+            .plugin_switches
+            .set(device, crate::plugins::notification::PLUGIN_NAME, false)
+            .await
+            .unwrap();
+        state.connection_manager.mark_generation_for_test(device, 1);
+        (state, temp)
+    }
+
+    const PHONE: &str = "phoneaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    #[tokio::test]
+    async fn test_an_action_for_a_device_the_plugin_is_off_for_is_409() {
+        let (state, _temp) = state_with_notification_off(PHONE).await;
+        let result = activate_notification_action(
+            State(state),
+            axum::extract::Path((PHONE.to_string(), "n1".to_string())),
+            ApiJson(NotificationActionRequest {
+                action: "Reply".to_string(),
+            }),
+        )
+        .await;
+        let (status, _) = result.err().expect("refused");
+        assert_eq!(status, axum::http::StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn test_a_reply_for_a_device_the_plugin_is_off_for_is_409() {
+        let (state, _temp) = state_with_notification_off(PHONE).await;
+        let result = reply_notification(
+            State(state),
+            axum::extract::Path((PHONE.to_string(), "n1".to_string())),
+            ApiJson(ReplyNotificationRequest {
+                message: "hi".to_string(),
+            }),
+        )
+        .await;
+        let (status, _) = result.err().expect("refused");
+        assert_eq!(status, axum::http::StatusCode::CONFLICT);
+    }
 
     #[test]
     fn test_notifications_list_response_matches_legacy_shape() {
