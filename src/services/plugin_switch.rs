@@ -9,7 +9,10 @@ use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId};
 use crate::plugins::PluginRegistry;
 use crate::protocol::ConnectionManager;
-use crate::utils::errors::Result;
+use std::sync::Arc;
+
+use crate::plugins::SwitchSource;
+use crate::utils::errors::{Error, Result};
 
 /// Record the device's answer for the plugin. When that changes whether
 /// the plugin is on for the device, a paired device with a live link is
@@ -18,12 +21,34 @@ use crate::utils::errors::Result;
 /// Changes do not overlap: the first to start runs to the broadcast, and
 /// the next starts from the state it left.
 pub async fn set_plugin_switch(
+    state: &Arc<AppState>,
+    device_id: &DeviceId,
+    plugin_name: &str,
+    enabled: bool,
+) -> Result<(bool, SwitchSource)> {
+    // Once a change starts it runs to the end in its own task: a caller
+    // that goes away (an HTTP client hanging up) does not leave the
+    // setting saved with its hooks half run and its event never sent.
+    let state = Arc::clone(state);
+    let device_id = device_id.clone();
+    let plugin_name = plugin_name.to_string();
+    tokio::spawn(async move { change_switch(&state, &device_id, &plugin_name, enabled).await })
+        .await
+        .map_err(|e| Error::Internal(format!("the plugin switch change stopped: {e}")))?
+}
+
+/// The change itself, under the device's switch lock. The device is
+/// looked up again under the lock: one removed while this change waited
+/// gets no setting (it would come back if the device were seen again).
+/// Answers the plugin's state as this change left it.
+async fn change_switch(
     state: &AppState,
     device_id: &DeviceId,
     plugin_name: &str,
     enabled: bool,
-) -> Result<()> {
+) -> Result<(bool, SwitchSource)> {
     let _transition = state.plugin_switches.begin_transition(device_id).await;
+    state.registry.get(device_id).await?;
     let (was_enabled, was_source) = state.plugin_switches.state(plugin_name, device_id);
     state
         .plugin_switches
@@ -38,7 +63,7 @@ pub async fn set_plugin_switch(
     }
 
     if (was_enabled, was_source) == (now_enabled, now_source) {
-        return Ok(());
+        return Ok((now_enabled, now_source));
     }
     state
         .broadcaster
@@ -47,7 +72,7 @@ pub async fn set_plugin_switch(
             plugin: plugin_name.to_string(),
             enabled: now_enabled,
         });
-    Ok(())
+    Ok((now_enabled, now_source))
 }
 
 /// Drop a removed device's plugin switches. It waits for a switch change
@@ -175,6 +200,16 @@ mod tests {
             .plugin_registry
             .register(recorder.clone() as Arc<dyn Plugin>)
             .await;
+        state
+            .registry
+            .add(crate::device::Device::new(
+                PEER.to_string(),
+                "Peer".to_string(),
+                crate::device::DeviceType::Phone,
+                8,
+            ))
+            .await
+            .unwrap();
         if paired {
             state
                 .pairing_handler
@@ -511,6 +546,16 @@ mod tests {
             .register(Arc::new(plugin) as Arc<dyn Plugin>)
             .await;
         state
+            .registry
+            .add(crate::device::Device::new(
+                peer(),
+                "Phone".to_string(),
+                crate::device::DeviceType::Phone,
+                8,
+            ))
+            .await
+            .unwrap();
+        state
             .pairing_handler
             .paired_handle()
             .write()
@@ -561,6 +606,68 @@ mod tests {
             settings_changed_event(&mut rx),
             None,
             "nothing changed for the device"
+        );
+    }
+
+    /// A switch change that starts runs to the end even if its caller goes
+    /// away mid-change (an HTTP client hanging up drops the request): the
+    /// plugin's teardown finishes and the change is announced.
+    #[tokio::test]
+    async fn a_change_whose_caller_goes_away_still_finishes() {
+        let recorder = Arc::new(
+            HookRecorder::new("recorder", &[]).with_disconnect_delay(Duration::from_millis(300)),
+        );
+        let (state, _temp) = state_with(recorder.clone(), true, true).await;
+        state.plugin_registry.notify_connected(PEER).await;
+        let mut rx = state.broadcaster.subscribe();
+
+        let caller = tokio::spawn({
+            let state = state.clone();
+            async move { set_plugin_switch(&state, &peer(), "recorder", false).await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        caller.abort();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        assert_eq!(
+            recorder.disconnected(),
+            vec![PEER.to_string()],
+            "the teardown finished"
+        );
+        assert_eq!(
+            settings_changed_event(&mut rx),
+            Some(("recorder".to_string(), false)),
+            "and the change was announced"
+        );
+    }
+
+    /// A change that waited on the device's lock while the device was
+    /// removed saves nothing for it: the device is looked up again under
+    /// the lock.
+    #[tokio::test]
+    async fn a_change_for_a_device_removed_while_it_waited_saves_nothing() {
+        use crate::plugins::SwitchSource;
+        let (state, _recorder, _temp) = state_with_recorder(true, false).await;
+
+        let guard = state.plugin_switches.begin_transition(PEER).await;
+        let change = tokio::spawn({
+            let state = state.clone();
+            async move { set_plugin_switch(&state, &peer(), "recorder", false).await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        state.registry.remove(&peer()).await.unwrap();
+        drop(guard);
+
+        assert!(
+            matches!(
+                change.await.unwrap(),
+                Err(crate::utils::errors::Error::DeviceNotFound(_))
+            ),
+            "the device is gone"
+        );
+        assert_eq!(
+            state.plugin_switches.state("recorder", PEER).1,
+            SwitchSource::Default
         );
     }
 }

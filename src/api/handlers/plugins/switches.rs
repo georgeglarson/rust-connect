@@ -127,13 +127,15 @@ pub async fn set_device_plugin_switch(
         return Err(api_err(Error::PluginNotFound(name)));
     }
 
-    crate::services::plugin_switch::set_plugin_switch(&state, &device_id, &name, body.enabled)
-        .await
-        .map_err(api_err)?;
+    let (enabled, source) =
+        crate::services::plugin_switch::set_plugin_switch(&state, &device_id, &name, body.enabled)
+            .await
+            .map_err(api_err)?;
 
-    Ok(Json(ApiResponse::ok(DevicePluginSwitch::of(
-        &state.plugin_switches,
-        &name,
-        &device_id,
-    ))))
+    Ok(Json(ApiResponse::ok(DevicePluginSwitch {
+        default_enabled: !DEFAULT_OFF.contains(&name.as_str()),
+        name,
+        enabled,
+        source,
+    })))
 }
