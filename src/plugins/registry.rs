@@ -371,6 +371,12 @@ impl PluginRegistry {
     }
 
     pub async fn notify_disconnected(&self, device_id: &str) {
+        // A switch change for this device waits for the teardown, and the
+        // teardown for a change in flight (a plugin it turned on is then in
+        // the record the teardown follows). Taken before the guard below,
+        // so a reconnect made during the wait is seen.
+        let _transition = self.begin_transition(device_id).await;
+
         // Generation-scoped guard (audit §C). If a live generation
         // exists for the device, the session continues and the
         // incoming teardown is stale — do not dispatch to any plugin.
@@ -394,11 +400,6 @@ impl PluginRegistry {
                 return;
             }
         }
-
-        // A switch change for this device waits for the teardown, and the
-        // teardown for a change in flight (a plugin it turned on is then in
-        // the record the teardown follows).
-        let _transition = self.begin_transition(device_id).await;
 
         // Snapshot the plugin Arcs and release the read guard BEFORE
         // awaiting: plugin cleanup (sftp unmounts, up to `mount_timeout`
@@ -1100,6 +1101,43 @@ mod tests {
     /// Uses the real `ConnectionManager`'s test-only generation shadow
     /// (no TLS handshake required) — the unit semantics of
     /// `get_generation` are in-process.
+    /// A teardown that waits on the device's switch lock looks for a live
+    /// replacement after the wait: a reconnect that lands meanwhile makes
+    /// it stale, and it must not tear down the fresh connection's plugins.
+    #[tokio::test]
+    async fn test_a_teardown_that_waited_on_the_lock_sees_a_reconnect_made_meanwhile() {
+        let temp_dir = tempfile::TempDir::new().expect("tempdir");
+        let cert_manager = Arc::new(crate::protocol::CertificateManager::new(
+            temp_dir.path().to_path_buf(),
+        ));
+        cert_manager.init().expect("init");
+        let cm = Arc::new(crate::protocol::ConnectionManager::new(cert_manager).expect("cm"));
+        let switches = Arc::new(PluginSwitches::new(&no_lists(), None));
+        let registry = Arc::new(
+            PluginRegistry::new()
+                .with_connection_manager(cm.clone())
+                .with_plugin_switches(switches.clone()),
+        );
+        let plugin = Arc::new(HookRecorder::new("recorder", &[]));
+        registry.register(plugin.clone()).await;
+        registry.connect_plugin("recorder", "dev-1").await;
+
+        let guard = switches.begin_transition("dev-1").await;
+        let teardown = tokio::spawn({
+            let registry = registry.clone();
+            async move { registry.notify_disconnected("dev-1").await }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        cm.mark_generation_for_test("dev-1", 8);
+        drop(guard);
+        teardown.await.expect("join");
+
+        assert!(
+            plugin.disconnected().is_empty(),
+            "the reconnect made the teardown stale"
+        );
+    }
+
     #[tokio::test]
     async fn test_notify_disconnected_superseded_while_replacement_live() {
         let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
