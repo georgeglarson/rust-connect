@@ -439,12 +439,17 @@ pub async fn dismiss_notification(
     }
 
     // The same packet the desktop dismissal watch sends: a `cancel`
-    // string and nothing else (see dismiss_request_packet).
+    // string and nothing else (see dismiss_request_packet). Sent in the
+    // notification plugin's name, so its switch alone decides.
     let packet = crate::plugins::notification::dismiss_request_packet(&notification_id);
 
     state
         .connection_manager
-        .send_packet(&device_id, &packet)
+        .send_packet_from(
+            crate::plugins::notification::PLUGIN_NAME,
+            &device_id,
+            &packet,
+        )
         .await
         .map_err(api_err)?;
 

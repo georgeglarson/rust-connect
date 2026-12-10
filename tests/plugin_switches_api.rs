@@ -534,6 +534,56 @@ async fn an_action_is_refused_while_the_notification_plugin_is_off() {
     );
 }
 
+/// The dismissal is the notification plugin's own send, so that plugin's
+/// switch decides it — not the packet's type. In the daemon the
+/// notification plugin is the only declared sender of
+/// `kdeconnect.notification.request`, so there the two gates always
+/// agree; this test adds a second sender to the index to make them
+/// disagree. With notification off and the other sender on, the route
+/// answers 409 and nothing reaches the phone (judged by type, the packet
+/// went out). With the switches the other way round it still goes.
+#[tokio::test]
+async fn a_dismissal_follows_the_notification_plugins_switch_alone() {
+    use rust_connect::services::plugin_switch::set_plugin_switch;
+
+    let config = PluginsConfig {
+        enable: vec!["sendnotifications".to_string()],
+        disable: Vec::new(),
+    };
+    let (app, state, api_key, _temp) = create_test_app(config).await;
+    let (phone, _link) = connect_peer(&state, DEVICE).await;
+    let uri = format!("/api/v1/devices/{DEVICE}/notification/{NOTIFICATION_SEGMENT}/dismiss");
+    state.plugin_switches.register_outgoing(
+        "sendnotifications",
+        &["kdeconnect.notification.request".to_string()],
+    );
+
+    set_plugin_switch(&state, &DEVICE.to_string(), "notification", false)
+        .await
+        .unwrap();
+
+    let (status, json) = call(&app, Method::POST, &uri, Some(&api_key), None).await;
+
+    assert_eq!(status, StatusCode::CONFLICT, "{json}");
+    assert_eq!(json["error"]["code"], "PLUGIN_DISABLED", "{json}");
+    assert!(
+        received_by(&phone, DEVICE).await.is_none(),
+        "nothing reaches the phone while the notification plugin is off"
+    );
+
+    set_plugin_switch(&state, &DEVICE.to_string(), "notification", true)
+        .await
+        .unwrap();
+    set_plugin_switch(&state, &DEVICE.to_string(), "sendnotifications", false)
+        .await
+        .unwrap();
+    let (status, json) = call(&app, Method::POST, &uri, Some(&api_key), None).await;
+
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let packet = phone.recv_packet(&DEVICE.to_string()).await.unwrap();
+    assert_eq!(packet.packet_type, "kdeconnect.notification.request");
+}
+
 /// `POST /api/v1/clipboard` goes to the connected devices the clipboard
 /// plugin is on for, in the plugin's name. A device the plugin is off for
 /// is no target: it is neither sent to nor counted as a failure, so
