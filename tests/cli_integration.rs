@@ -875,10 +875,7 @@ fn test_plugins_prints_one_row_per_plugin() {
                 })),
             )
         } else {
-            (
-                404,
-                r#"{"status":"error","error":{"code":"NOT_FOUND","message":"nope"}}"#.into(),
-            )
+            not_found()
         }
     });
 
@@ -1054,10 +1051,7 @@ fn test_plugin_puts_the_state_and_prints_the_updated_row() {
                     envelope(plugin_row("battery", enabled, true, "device")),
                 )
             } else {
-                (
-                    404,
-                    r#"{"status":"error","error":{"code":"NOT_FOUND","message":"nope"}}"#.into(),
-                )
+                not_found()
             }
         });
 

@@ -143,7 +143,14 @@ rust-connect share <device-id> <file>
 rust-connect clipboard          # Print clipboard (or: clipboard set "text")
 ```
 
-Exit codes: `0` success; `1` the daemon answered with an error, or a local problem such as a missing API key, an unreadable file, or a device argument that is empty, matches no device, or matches more than one; `2` the daemon could not be reached, or the command line did not parse (an unknown command, or `on|off` given anything else).
+Exit codes:
+
+- `0` success
+- `1` the daemon answered with an error, or a local problem: a missing
+  API key, an unreadable file, or a device argument that is empty,
+  matches no device, or matches more than one
+- `2` the daemon could not be reached, or the command line did not parse
+  (an unknown command, or `on|off` given anything else)
 
 ### REST API
 

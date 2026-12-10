@@ -284,6 +284,8 @@ impl NotificationPlugin {
 
     /// Production constructor: cache icons under the configured data directory
     /// and receive their payloads over the same pinned TLS channel as shares.
+    /// In a test build (`cfg(test)` or the `test-helpers` feature) it posts
+    /// nothing to the desktop, like `new_without_desktop`.
     pub fn with_storage(
         plugin_events: Arc<PluginEventBroadcaster>,
         data_dir: PathBuf,
@@ -293,8 +295,10 @@ impl NotificationPlugin {
         let mut plugin = Self::new(plugin_events);
         // A test build (the suite builds the whole daemon through here)
         // must never pop the notifications it feeds in on the desktop of
-        // whoever runs it, as the shown-notification memory must never
-        // touch the running daemon's file. A release build shows them.
+        // whoever runs it. Same cfg as `shown_memory_path_from_env`, which
+        // keeps test builds off the running daemon's file. A release build
+        // shows them. With popups off, `enable_session_backend` starts no
+        // dismissal watch either.
         plugin.show_desktop = !cfg!(any(test, feature = "test-helpers"));
         plugin.icons = plugin.icons.with_root(data_dir.join(ICON_DIR_NAME));
         plugin.cert_manager = Some(cert_manager);
@@ -303,9 +307,11 @@ impl NotificationPlugin {
         plugin
     }
 
-    /// Whether the plugin posts phone notifications to the desktop.
-    #[cfg(test)]
-    pub(crate) fn shows_desktop(&self) -> bool {
+    /// Whether the plugin posts phone notifications to the desktop. For
+    /// tests, which must not pop anything on the desktop of whoever runs
+    /// them.
+    #[cfg(any(test, feature = "test-helpers"))]
+    pub fn shows_desktop(&self) -> bool {
         self.show_desktop
     }
 

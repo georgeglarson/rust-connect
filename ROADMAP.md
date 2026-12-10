@@ -55,9 +55,9 @@ doesn't yet, the gap is listed here, so nobody finds it the hard way.
   saved, whether the clipboard syncs on its own, which screen edge hands
   over the mouse and keyboard, notification filters, and others.
   rust-connect does what KDE does by default for most of them but doesn't
-  let you change most of them per device yet (a few, such as the
-  run-command list, are set for every device in `config.toml`). Two behave differently: forwarded desktop
-  notifications carry no icon, and "find this device" plays a different
+  let you change them per device yet (one, the run-command list, is set
+  for every device in `config.toml`). Two behave differently: forwarded
+  desktop notifications carry no icon, and "find this device" plays a different
   sound. The full list, with sources, is in
   [`docs/audits/2026-12-09-plugin-settings-parity.md`](docs/audits/2026-12-09-plugin-settings-parity.md).
 - **Clipboard files and images.** Only text syncs.

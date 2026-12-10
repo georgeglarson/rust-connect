@@ -387,8 +387,6 @@ impl ConnectionManager {
         let _ = self.plugin_switches.set(switches);
     }
 
-    /// Whether `plugin` is on for `device_id`. True when no switches were
-    /// ever handed over.
     /// The device's switch lock (see `PluginSwitches::begin_transition`),
     /// for work outside a packet handler that a switch change must not
     /// land in the middle of. `None` when no switches are wired.
@@ -402,6 +400,8 @@ impl ConnectionManager {
         }
     }
 
+    /// Whether `plugin` is on for `device_id`. True when no switches were
+    /// ever handed over.
     pub fn plugin_enabled(&self, plugin: &str, device_id: &str) -> bool {
         self.plugin_switches
             .get()

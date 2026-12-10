@@ -50,9 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A route that sends to a connected device answers 409 `PLUGIN_DISABLED`
   when the plugin behind it is turned off for that device, and the API
   spec now says so. A device that is not connected is still reported as
-  not connected first. `POST /api/v1/clipboard` sends only to the devices the
-  clipboard plugin is on for; the others count as neither sent nor
-  failed.
+  not connected first. `POST /api/v1/clipboard` sends only to the
+  devices the clipboard plugin is on for; the others count as neither
+  sent nor failed.
 - `POST /api/v1/devices/{id}/notification` (and the web UI's test
   notification) now sends as the sendnotifications plugin, the one that
   sends notifications to the phone in KDE Connect. Since that plugin is

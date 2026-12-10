@@ -917,10 +917,23 @@ async fn every_send_route_answers_409_while_the_plugin_is_off() {
         "no packet reached the phone"
     );
 }
+
+/// The daemon a test builds never pops a notification on the desktop of
+/// whoever runs the tests. The phone notifications this file feeds in
+/// ("Alice: on my way") used to appear on the developer's screen, once for
+/// every test that sent one. Integration tests build the library with the
+/// `test-helpers` feature and without `cfg(test)`, so this is checked here.
+#[tokio::test]
+async fn the_test_daemon_shows_no_desktop_popups() {
+    let (_app, state, _api_key, _temp) = create_test_app(PluginsConfig::default()).await;
+    assert!(!state.plugins.notification.shows_desktop());
+}
+
 /// The plugin whose switch refuses each send route: the one that sends
-/// its packet. The remotecontrol pointer route sends as remotekeyboard,
-/// the only plugin that declares `kdeconnect.mousepad.request`;
-/// rust-connect has no remotecontrol plugin of its own.
+/// its packet. The remotecontrol pointer route sends by packet type, and
+/// is refused by remotekeyboard's switch because remotekeyboard is the
+/// only plugin that declares `kdeconnect.mousepad.request`; rust-connect
+/// has no remotecontrol plugin of its own.
 fn owner_of(route: &SendRoute) -> &'static str {
     match route.path {
         "/api/v1/ping" => "ping",
@@ -962,11 +975,11 @@ async fn each_send_route_is_refused_by_its_own_plugins_switch() {
         enable: DEFAULT_OFF.iter().map(|s| s.to_string()).collect(),
         disable: Vec::new(),
     };
+    let (app, state, api_key, _temp) = create_test_app(every_plugin_on).await;
+    let (_phone, link) = connect_peer(&state, DEVICE).await;
+    phone_notification_with_actions(&state).await;
     for route in send_routes() {
         let owner = owner_of(&route);
-        let (app, state, api_key, _temp) = create_test_app(every_plugin_on.clone()).await;
-        let (_phone, _link) = connect_peer(&state, DEVICE).await;
-        phone_notification_with_actions(&state).await;
         set_plugin_switch(&state, &DEVICE.to_string(), owner, false)
             .await
             .unwrap();
@@ -985,7 +998,11 @@ async fn each_send_route_is_refused_by_its_own_plugins_switch() {
             "{}",
             route.label()
         );
+        set_plugin_switch(&state, &DEVICE.to_string(), owner, true)
+            .await
+            .unwrap();
     }
+    link.abort();
 }
 
 /// A share to a device the share plugin is off for is refused before the

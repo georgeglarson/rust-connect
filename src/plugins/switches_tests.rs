@@ -892,16 +892,17 @@ async fn a_device_lock_no_one_holds_is_not_kept() {
         drop(switches.begin_transition(&format!("peer{i}")).await);
     }
     drop(switches.begin_transition("one-more").await);
-    assert!(
-        switches.transition_lock_count() <= 1,
-        "{} device locks kept after every holder let go",
-        switches.transition_lock_count()
+    assert_eq!(
+        switches.transition_lock_count(),
+        1,
+        "only the lock just taken is kept once every holder let go"
     );
 }
 
 /// Dropping unused locks must never hand a second change its own lock
 /// while the first change's lock is held or waited on: the two would run
-/// at once.
+/// at once. The sweep here runs when the holder has let go and the waiter
+/// it woke has not run yet, so only the waiter's claim keeps the lock.
 #[tokio::test]
 async fn a_device_lock_someone_waits_on_is_kept() {
     let switches = std::sync::Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
@@ -916,8 +917,8 @@ async fn a_device_lock_someone_waits_on_is_kept() {
             let _ = released.await;
         })
     };
-    // Let the waiter queue on the lock, then make another device's change
-    // sweep the map.
+    // Let the waiter queue on the lock (a current-thread runtime: it runs
+    // only when this task yields).
     for _ in 0..10 {
         tokio::task::yield_now().await;
     }
@@ -925,9 +926,10 @@ async fn a_device_lock_someone_waits_on_is_kept() {
         waiter_has_it.try_recv().is_err(),
         "the waiter waits behind the holder"
     );
-    drop(switches.begin_transition("other").await);
+
+    // Let go, then sweep before the waiter runs again.
     drop(held);
-    waiter_has_it.await.expect("the waiter gets the lock");
+    drop(switches.begin_transition("other").await);
 
     let third = tokio::time::timeout(
         std::time::Duration::from_millis(100),
@@ -936,8 +938,9 @@ async fn a_device_lock_someone_waits_on_is_kept() {
     .await;
     assert!(
         third.is_err(),
-        "a third change for the phone ran while the waiter held its lock"
+        "a third change for the phone got a lock while the waiter had the phone's"
     );
+    waiter_has_it.await.expect("the waiter got the lock");
     let _ = release.send(());
     waiter.await.expect("waiter");
 }
