@@ -2,6 +2,7 @@
 //!
 //! Single Responsibility: Hold and provide access to shared state.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -105,8 +106,11 @@ impl AppState {
         // Wire the connection manager so `notify_disconnected` stands
         // down when a same-cert replacement is already live for the
         // device (audit §C, registry-level supersede guard).
-        let plugin_registry =
-            Arc::new(PluginRegistry::new().with_connection_manager(connection_manager.clone()));
+        let plugin_registry = Arc::new(
+            PluginRegistry::new()
+                .with_connection_manager(connection_manager.clone())
+                .with_plugin_switches(plugin_switches.clone()),
+        );
         let plugin_events = Arc::new(PluginEventBroadcaster::new(256, "plugin"));
         let shutdown = CancellationToken::new();
         let started_at = Instant::now();
@@ -150,21 +154,53 @@ impl AppState {
 
     pub async fn init_plugins(&self) {
         crate::plugins::load_all(&self.plugin_registry, &self.plugins).await;
+        let registered: HashSet<String> = self.plugin_registry.list().await.into_iter().collect();
+        warn_about_unknown_config_names(&self.plugin_switches, &registered);
+        self.index_outgoing_packet_types().await;
+        self.wire_packet_router().await;
+    }
 
-        let plugin_registry = self.plugin_registry.clone();
-        let packet_router = self.packet_router.clone();
-        for plugin_name in self.plugin_registry.list().await {
-            if let Some(plugin) = plugin_registry.get(&plugin_name).await {
-                for cap in plugin.incoming_capabilities() {
-                    let plugin = plugin.clone();
-                    packet_router
-                        .register(&cap, move |device_id, packet| {
-                            let device_id = device_id.to_string();
-                            let plugin = plugin.clone();
-                            async move { plugin.handle_packet(&device_id, packet).await }
-                        })
-                        .await;
-                }
+    /// Tell the switches which plugin sends each packet type, so
+    /// `send_packet` can refuse a type whose every owner is off.
+    async fn index_outgoing_packet_types(&self) {
+        for name in self.plugin_registry.list().await {
+            if let Some(plugin) = self.plugin_registry.get(&name).await {
+                self.plugin_switches
+                    .register_outgoing(plugin.name(), &plugin.outgoing_capabilities());
+            }
+        }
+    }
+
+    /// Give the router one closure per (plugin, incoming packet type). The
+    /// closure drops the packet for a device the plugin is off for.
+    async fn wire_packet_router(&self) {
+        for name in self.plugin_registry.list().await {
+            let Some(plugin) = self.plugin_registry.get(&name).await else {
+                continue;
+            };
+            for capability in plugin.incoming_capabilities() {
+                let switches = self.plugin_switches.clone();
+                let plugin = plugin.clone();
+                self.packet_router
+                    .register(&capability, move |device_id, packet| {
+                        let switches = switches.clone();
+                        let plugin = plugin.clone();
+                        let device_id = device_id.to_string();
+                        async move {
+                            if !switches.is_enabled(plugin.name(), &device_id) {
+                                tracing::debug!(
+                                    device_id = %device_id,
+                                    plugin = plugin.name(),
+                                    packet_type = %packet.packet_type,
+                                    event = "packet_dropped_plugin_disabled",
+                                    "Dropped a packet for a plugin that is turned off for this device"
+                                );
+                                return Ok(None);
+                            }
+                            plugin.handle_packet(&device_id, packet).await
+                        }
+                    })
+                    .await;
             }
         }
     }
@@ -181,6 +217,19 @@ impl AppState {
         );
 
         Ok(())
+    }
+}
+
+/// Name, at warn, every `(list, name)` in the config lists that no
+/// registered plugin answers to. The name is kept — it only has no effect.
+fn warn_about_unknown_config_names(switches: &PluginSwitches, registered: &HashSet<String>) {
+    for (list, name) in switches.unknown_config_names(|name| registered.contains(name)) {
+        tracing::warn!(
+            plugin = %name,
+            list,
+            event = "unknown_plugin_in_config",
+            "A name in the [plugins] lists matches no registered plugin; it is kept and has no effect"
+        );
     }
 }
 
@@ -246,6 +295,177 @@ mod tests {
 
         assert!(!state.connection_manager.plugin_enabled("battery", "d1"));
         assert!(state.connection_manager.plugin_enabled("ping", "d1"));
+    }
+
+    /// A state with its plugins loaded and wired, built from `plugins`.
+    async fn initialized_state(
+        plugins: crate::config::settings::PluginsConfig,
+    ) -> (AppState, tempfile::TempDir) {
+        let temp = tempfile::TempDir::new().unwrap();
+        let mut settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        settings.plugins = plugins;
+        let state = AppState::new_without_input(settings).unwrap();
+        state.initialize().await.unwrap();
+        (state, temp)
+    }
+
+    /// A packet for a plugin that is off for the device is dropped by the
+    /// router: `Ok(None)`, the plugin's `handle_packet` never runs, and the
+    /// drop is on record. The same packet for another device is handled.
+    #[tokio::test]
+    async fn test_router_drops_a_packet_for_a_plugin_that_is_off_for_the_device() {
+        let config = crate::config::settings::PluginsConfig {
+            enable: Vec::new(),
+            disable: vec!["battery".to_string()],
+        };
+        let (state, _temp) = initialized_state(config).await;
+        let packet = || {
+            crate::protocol::types::Packet::new(
+                "kdeconnect.battery".to_string(),
+                serde_json::json!({"currentCharge": 50, "isCharging": false, "thresholdEvent": 0}),
+            )
+        };
+
+        let lines = crate::utils::log_capture::capture_logs_async(|| async {
+            let result = state.packet_router.route("d1", packet()).await.unwrap();
+            assert!(result.is_none(), "dropped: {result:?}");
+        })
+        .await;
+
+        assert!(
+            state.plugins.battery.get_battery("d1").is_none(),
+            "the plugin saw nothing"
+        );
+        assert!(
+            crate::utils::log_capture::has_event(&lines, "packet_dropped_plugin_disabled"),
+            "{lines:?}"
+        );
+
+        let (state, _temp) =
+            initialized_state(crate::config::settings::PluginsConfig::default()).await;
+        state.packet_router.route("d2", packet()).await.unwrap();
+        assert!(
+            state.plugins.battery.get_battery("d2").is_some(),
+            "handled where the plugin is on"
+        );
+    }
+
+    /// Loading the plugins also tells the switches which plugin sends each
+    /// packet type — what `send_packet` reads before it refuses a send.
+    #[tokio::test]
+    async fn test_state_indexes_each_plugins_outgoing_packet_types() {
+        let (state, _temp) =
+            initialized_state(crate::config::settings::PluginsConfig::default()).await;
+        assert_eq!(
+            state
+                .plugin_switches
+                .blocked_outgoing("d1", "kdeconnect.battery.request"),
+            None
+        );
+        assert_eq!(
+            state
+                .plugin_switches
+                .blocked_outgoing("d1", "kdeconnect.ping"),
+            None
+        );
+
+        let config = crate::config::settings::PluginsConfig {
+            enable: Vec::new(),
+            disable: vec!["battery".to_string(), "ping".to_string()],
+        };
+        let (state, _temp) = initialized_state(config).await;
+        assert_eq!(
+            state
+                .plugin_switches
+                .blocked_outgoing("d1", "kdeconnect.battery.request")
+                .as_deref(),
+            Some("battery")
+        );
+        assert_eq!(
+            state
+                .plugin_switches
+                .blocked_outgoing("d1", "kdeconnect.ping")
+                .as_deref(),
+            Some("ping")
+        );
+        assert_eq!(
+            state
+                .plugin_switches
+                .blocked_outgoing("d1", "kdeconnect.no-plugin-sends-this"),
+            None
+        );
+    }
+
+    /// A name in `[plugins] enable` or `disable` that no registered plugin
+    /// answers to is kept and reported once, at warn, with the list it sat
+    /// in. Names that match a plugin are not reported.
+    #[test]
+    fn test_unknown_config_names_are_reported_once_each() {
+        use crate::utils::deferred_logs::DeferredLogs;
+        use tracing::Level;
+        let switches = PluginSwitches::new(
+            &crate::config::settings::PluginsConfig {
+                enable: vec!["bogus".to_string(), "battery".to_string()],
+                disable: vec!["ghost".to_string(), "bogus".to_string()],
+            },
+            None,
+        );
+        let registered: std::collections::HashSet<String> =
+            ["battery".to_string()].into_iter().collect();
+
+        let ((), logs) =
+            DeferredLogs::capture(|| warn_about_unknown_config_names(&switches, &registered));
+
+        let reported: Vec<&str> = logs
+            .lines()
+            .iter()
+            .filter(|(level, _)| *level == Level::WARN)
+            .map(|(_, line)| line.as_str())
+            .collect();
+        assert_eq!(reported.len(), 2, "{reported:?}");
+        assert!(reported
+            .iter()
+            .all(|line| line.contains("unknown_plugin_in_config")));
+        assert!(
+            reported.iter().any(|line| line.contains("plugin=bogus")),
+            "{reported:?}"
+        );
+        assert!(
+            reported.iter().any(|line| line.contains("plugin=ghost")),
+            "{reported:?}"
+        );
+        assert!(
+            reported.iter().any(|line| line.contains("list=disable")),
+            "{reported:?}"
+        );
+    }
+
+    /// The registry gets the same switches the connection manager got: a
+    /// plugin that is off for a device is not told the device connected.
+    #[tokio::test]
+    async fn test_state_hands_the_switches_to_the_plugin_registry() {
+        let config = crate::config::settings::PluginsConfig {
+            enable: Vec::new(),
+            disable: vec!["battery".to_string()],
+        };
+        let (state, _temp) = initialized_state(config).await;
+        let packets = state.plugin_registry.notify_connected("d1").await;
+        assert!(
+            packets
+                .iter()
+                .all(|packet| packet.packet_type != "kdeconnect.battery.request"),
+            "battery is off for d1, so it sends no connect-time packet: {packets:?}"
+        );
+
+        let (state, _temp) =
+            initialized_state(crate::config::settings::PluginsConfig::default()).await;
+        let packets = state.plugin_registry.notify_connected("d1").await;
+        assert!(
+            packets
+                .iter()
+                .any(|packet| packet.packet_type == "kdeconnect.battery.request"),
+            "battery is on, so it asks for the state: {packets:?}"
+        );
     }
 
     /// Regression for the 2026-09-02 audit finding A2: `AppState::new`

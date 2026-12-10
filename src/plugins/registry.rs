@@ -35,6 +35,10 @@ pub struct PluginRegistry {
     /// (dispatch every teardown), which keeps every existing test and
     /// harness that never wired a connection manager working unchanged.
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
+    /// Optional per-device plugin switches. When wired, a plugin that is
+    /// off for a device gets no hook and no packet for it. `None` falls
+    /// through to the previous behavior (deliver every hook).
+    plugin_switches: Option<Arc<super::switches::PluginSwitches>>,
 }
 
 impl PluginRegistry {
@@ -43,7 +47,15 @@ impl PluginRegistry {
             plugins: Arc::new(RwLock::new(HashMap::new())),
             capability_index: Arc::new(RwLock::new(HashMap::new())),
             connection_manager: None,
+            plugin_switches: None,
         }
+    }
+
+    /// Wire the per-device plugin switches the hooks and the packet
+    /// dispatch read. Mirrors `with_connection_manager`.
+    pub fn with_plugin_switches(mut self, switches: Arc<super::switches::PluginSwitches>) -> Self {
+        self.plugin_switches = Some(switches);
+        self
     }
 
     /// Wire the connection manager so the registry can stand down
@@ -202,6 +214,9 @@ impl PluginRegistry {
         let mut first_error: Option<Error> = None;
         let mut any_ok = false;
         for plugin in plugins {
+            if self.packet_dropped_for_disabled(plugin.name(), device_id, packet_type) {
+                continue;
+            }
             // A panicking plugin must not unwind out of the fan-out: the
             // siblings still have packets to handle. The router catches
             // the same way; the panic surfaces as a handler failure.
@@ -258,6 +273,9 @@ impl PluginRegistry {
         let plugins = self.plugins.read().await;
         let mut packets = Vec::new();
         for (name, plugin) in plugins.iter() {
+            if self.is_off_for(name, device_id) {
+                continue;
+            }
             // A panicking plugin must not unwind out of the fan-out: the
             // siblings still need to hear about the connection. The
             // panicking plugin contributes no packets.
@@ -314,6 +332,11 @@ impl PluginRegistry {
             .map(|(name, plugin)| (name.clone(), Arc::clone(plugin)))
             .collect();
         for (name, plugin) in &plugins {
+            // A plugin that was off for this device never got
+            // `on_connected`, so it has nothing to tear down either.
+            if self.is_off_for(name, device_id) {
+                continue;
+            }
             // A panicking plugin must not unwind out of the fan-out: the
             // siblings still have to tear their state down.
             let result = AssertUnwindSafe(async { plugin.on_disconnected(device_id).await })
@@ -328,6 +351,35 @@ impl PluginRegistry {
                 }
             }
         }
+    }
+
+    /// Whether `plugin` is off for `device_id`. False when no switches are
+    /// wired: the registry then delivers every hook.
+    fn is_off_for(&self, plugin: &str, device_id: &str) -> bool {
+        self.plugin_switches
+            .as_ref()
+            .is_some_and(|switches| !switches.is_enabled(plugin, device_id))
+    }
+
+    /// True, after a debug line, when `plugin` is off for `device_id`: the
+    /// caller then drops the packet without calling the plugin.
+    fn packet_dropped_for_disabled(
+        &self,
+        plugin: &str,
+        device_id: &str,
+        packet_type: &str,
+    ) -> bool {
+        if !self.is_off_for(plugin, device_id) {
+            return false;
+        }
+        debug!(
+            device_id = %device_id,
+            plugin = %plugin,
+            packet_type = %packet_type,
+            event = "packet_dropped_plugin_disabled",
+            "Dropped a packet for a plugin that is turned off for this device"
+        );
+        true
     }
 }
 
@@ -362,6 +414,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::plugins::switches::PluginSwitches;
 
     struct MockPlugin {
         name: String,
@@ -1026,5 +1079,215 @@ mod tests {
             vec!["dev-1".to_string()],
             "genuine teardown must be dispatched when no live generation exists"
         );
+    }
+
+    /// Records, per device, every hook it is called through.
+    struct HookRecorder {
+        name: String,
+        incoming: Vec<String>,
+        connected: Arc<std::sync::Mutex<Vec<String>>>,
+        disconnected: Arc<std::sync::Mutex<Vec<String>>>,
+        handled: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl HookRecorder {
+        fn new(name: &str, incoming: &[&str]) -> Self {
+            Self {
+                name: name.to_string(),
+                incoming: incoming.iter().map(|s| s.to_string()).collect(),
+                connected: Arc::new(std::sync::Mutex::new(Vec::new())),
+                disconnected: Arc::new(std::sync::Mutex::new(Vec::new())),
+                handled: Arc::new(std::sync::Mutex::new(Vec::new())),
+            }
+        }
+
+        fn recorded(list: &Arc<std::sync::Mutex<Vec<String>>>) -> Vec<String> {
+            list.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        }
+
+        fn connected(&self) -> Vec<String> {
+            Self::recorded(&self.connected)
+        }
+
+        fn disconnected(&self) -> Vec<String> {
+            Self::recorded(&self.disconnected)
+        }
+
+        fn handled(&self) -> Vec<String> {
+            Self::recorded(&self.handled)
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Plugin for HookRecorder {
+        fn name(&self) -> &str {
+            &self.name
+        }
+
+        fn incoming_capabilities(&self) -> Vec<String> {
+            self.incoming.clone()
+        }
+
+        fn outgoing_capabilities(&self) -> Vec<String> {
+            vec![]
+        }
+
+        async fn handle_packet(
+            &self,
+            device_id: &str,
+            _packet: Packet,
+        ) -> Result<Option<Vec<Packet>>> {
+            self.handled
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(device_id.to_string());
+            Ok(None)
+        }
+
+        fn on_connected(&self, device_id: &str) -> Vec<Packet> {
+            self.connected
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(device_id.to_string());
+            vec![Packet::ping()]
+        }
+
+        async fn on_disconnected(&self, device_id: &str) {
+            self.disconnected
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(device_id.to_string());
+        }
+    }
+
+    fn no_lists() -> crate::config::settings::PluginsConfig {
+        crate::config::settings::PluginsConfig::default()
+    }
+
+    /// A plugin that is off for a device gets none of the hooks for it —
+    /// not `on_connected`, not a packet, not `on_disconnected` — and every
+    /// one of them for a device where it is on.
+    #[tokio::test]
+    async fn test_a_plugin_off_for_a_device_gets_no_hook_or_packet_for_it() {
+        let switches = Arc::new(PluginSwitches::new(&no_lists(), None));
+        switches.set("d1", "recorder", false).await.expect("set");
+        let registry = PluginRegistry::new().with_plugin_switches(switches);
+        let plugin = Arc::new(HookRecorder::new("recorder", &["kdeconnect.hooked"]));
+        registry.register(plugin.clone()).await;
+
+        assert!(
+            registry.notify_connected("d1").await.is_empty(),
+            "a plugin that is off contributes no connect-time packet"
+        );
+        assert_eq!(registry.notify_connected("d2").await.len(), 1);
+        registry
+            .handle_packet("d1", "kdeconnect.hooked", Packet::ping())
+            .await
+            .expect("the packet is dropped, not failed");
+        registry
+            .handle_packet("d2", "kdeconnect.hooked", Packet::ping())
+            .await
+            .expect("handled for the device where the plugin is on");
+        registry.notify_disconnected("d1").await;
+        registry.notify_disconnected("d2").await;
+
+        assert_eq!(plugin.connected(), vec!["d2".to_string()]);
+        assert_eq!(plugin.handled(), vec!["d2".to_string()]);
+        assert_eq!(plugin.disconnected(), vec!["d2".to_string()]);
+    }
+
+    /// The defaults reach the hooks: one of the three plugins KDE Connect
+    /// ships off stays off for every device until the config turns it on.
+    #[tokio::test]
+    async fn test_a_default_off_plugin_gets_no_hooks_until_the_config_enables_it() {
+        let registry = PluginRegistry::new()
+            .with_plugin_switches(Arc::new(PluginSwitches::new(&no_lists(), None)));
+        let plugin = Arc::new(HookRecorder::new("sendnotifications", &[]));
+        registry.register(plugin.clone()).await;
+
+        registry.notify_connected("d1").await;
+        assert!(
+            plugin.connected().is_empty(),
+            "off by default: {:?}",
+            plugin.connected()
+        );
+
+        let enable = crate::config::settings::PluginsConfig {
+            enable: vec!["sendnotifications".to_string()],
+            disable: Vec::new(),
+        };
+        let registry = PluginRegistry::new()
+            .with_plugin_switches(Arc::new(PluginSwitches::new(&enable, None)));
+        let plugin = Arc::new(HookRecorder::new("sendnotifications", &[]));
+        registry.register(plugin.clone()).await;
+
+        registry.notify_connected("d1").await;
+        assert_eq!(plugin.connected(), vec!["d1".to_string()]);
+    }
+
+    /// A packet type whose only consumer is off for the device is dropped
+    /// — `Ok(None)`, the same answer the router gives — not reported as a
+    /// type no plugin takes.
+    #[tokio::test]
+    async fn test_handle_packet_is_ok_none_when_every_consumer_is_off() {
+        let switches = Arc::new(PluginSwitches::new(&no_lists(), None));
+        switches.set("d1", "recorder", false).await.expect("set");
+        let registry = PluginRegistry::new().with_plugin_switches(switches);
+        let plugin = Arc::new(HookRecorder::new("recorder", &["kdeconnect.hooked"]));
+        registry.register(plugin.clone()).await;
+
+        let result = registry
+            .handle_packet("d1", "kdeconnect.hooked", Packet::ping())
+            .await;
+
+        assert!(
+            matches!(result, Ok(None)),
+            "dropped, not failed: {result:?}"
+        );
+        assert!(plugin.handled().is_empty());
+    }
+
+    /// Two plugins take one packet type and one of them is off: the other
+    /// still gets the packet, and the one that is off sees nothing of it.
+    #[tokio::test]
+    async fn test_handle_packet_skips_the_consumer_that_is_off_and_keeps_the_rest() {
+        let switches = Arc::new(PluginSwitches::new(&no_lists(), None));
+        switches.set("d1", "pausemusic", false).await.expect("set");
+        let registry = PluginRegistry::new().with_plugin_switches(switches);
+        let off = Arc::new(HookRecorder::new("pausemusic", &["kdeconnect.telephony"]));
+        let on = Arc::new(HookRecorder::new("telephony", &["kdeconnect.telephony"]));
+        registry.register(off.clone()).await;
+        registry.register(on.clone()).await;
+
+        let result = registry
+            .handle_packet("d1", "kdeconnect.telephony", Packet::ping())
+            .await;
+
+        assert!(matches!(result, Ok(None)), "{result:?}");
+        assert!(off.handled().is_empty());
+        assert_eq!(on.handled(), vec!["d1".to_string()]);
+    }
+
+    /// Without switches the registry behaves as it always did: a registry
+    /// built by hand (every test, every harness) delivers every hook.
+    #[tokio::test]
+    async fn test_a_registry_without_switches_delivers_every_hook() {
+        let registry = PluginRegistry::new();
+        let plugin = Arc::new(HookRecorder::new(
+            "screensaver-inhibit",
+            &["kdeconnect.hooked"],
+        ));
+        registry.register(plugin.clone()).await;
+
+        registry.notify_connected("d1").await;
+        registry
+            .handle_packet("d1", "kdeconnect.hooked", Packet::ping())
+            .await
+            .expect("handled");
+        registry.notify_disconnected("d1").await;
+
+        assert_eq!(plugin.connected(), vec!["d1".to_string()]);
+        assert_eq!(plugin.handled(), vec!["d1".to_string()]);
+        assert_eq!(plugin.disconnected(), vec!["d1".to_string()]);
     }
 }
