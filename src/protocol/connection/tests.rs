@@ -2708,15 +2708,13 @@ async fn test_send_packet_refuses_a_type_whose_only_owner_is_off() {
 #[tokio::test]
 async fn test_send_packet_sends_when_any_owner_is_on() {
     let (client_cm, server_cm, peer_id, _t) = setup_gated_pair().await;
-    let switches = Arc::new(crate::plugins::PluginSwitches::new(
-        &no_plugin_lists(),
-        None,
-    ));
-    switches.register_outgoing(
-        "sendnotifications",
-        &["kdeconnect.notification".to_string()],
-    );
-    switches.register_outgoing("notification", &["kdeconnect.notification".to_string()]);
+    let config = crate::config::settings::PluginsConfig {
+        enable: Vec::new(),
+        disable: vec!["owner-off".to_string()],
+    };
+    let switches = Arc::new(crate::plugins::PluginSwitches::new(&config, None));
+    switches.register_outgoing("owner-off", &["kdeconnect.notification".to_string()]);
+    switches.register_outgoing("owner-on", &["kdeconnect.notification".to_string()]);
     client_cm.set_plugin_switches(switches);
     client_cm
         .record_peer_capabilities(

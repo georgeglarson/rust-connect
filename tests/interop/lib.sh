@@ -52,6 +52,7 @@
 #   pactl_set_sink_volume
 #   start_notify_monitor / stop_notify_monitor / notify_log_offset
 #   rc_api_post_body / rc_api_post_body_raw (M3 JSON-bodied POST helpers)
+#   rc_api_put_body (JSON-bodied PUT, e.g. a per-device plugin switch)
 #   RC_DBUS_SESSION_BUS (override for start_rust; empty = bogus no-such-bus)
 #
 # Sets an EXIT trap that kills every leftover child, sweeps /proc for any

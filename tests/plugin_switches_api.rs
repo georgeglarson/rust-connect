@@ -630,13 +630,24 @@ async fn setting_the_clipboard_reaches_only_the_devices_the_plugin_is_on_for() {
 /// `kdeconnect.notification`). So it follows that plugin's switch alone:
 /// with the defaults (sendnotifications off, notification on) it answers
 /// 409 and nothing reaches the phone; with sendnotifications on and
-/// notification off it sends.
+/// notification off it sends. In the daemon sendnotifications is the
+/// type's only declared sender, so a send judged by type would answer the
+/// same; the test makes notification a second sender (all three of its
+/// types: the call replaces its list) so the two gates disagree.
 #[tokio::test]
 async fn a_notification_follows_the_sendnotifications_switch_alone() {
     use rust_connect::services::plugin_switch::set_plugin_switch;
 
     let (app, state, api_key, _temp) = create_test_app(PluginsConfig::default()).await;
     let (phone, _link) = connect_peer(&state, DEVICE).await;
+    state.plugin_switches.register_outgoing(
+        "notification",
+        &[
+            "kdeconnect.notification".to_string(),
+            "kdeconnect.notification.request".to_string(),
+            "kdeconnect.notification.reply".to_string(),
+        ],
+    );
     let uri = format!("/api/v1/devices/{DEVICE}/notification");
     let body = Some(r#"{"title": "Alice", "text": "on my way"}"#);
 
@@ -647,7 +658,7 @@ async fn a_notification_follows_the_sendnotifications_switch_alone() {
     assert!(
         json["error"]["message"]
             .as_str()
-            .is_some_and(|m| m.contains("'sendnotifications'")),
+            .is_some_and(|m| m.contains("sendnotifications")),
         "the refusal names the switch to turn on: {json}"
     );
     assert!(
@@ -670,6 +681,28 @@ async fn a_notification_follows_the_sendnotifications_switch_alone() {
     assert_eq!(packet.body["text"], "on my way");
     // Android shows only the ticker, so the text has to be in it.
     assert_eq!(packet.body["ticker"], "Alice: on my way");
+}
+
+/// With no text the notification goes out as upstream's sendnotifications
+/// sends one: the ticker is the title alone and there is no `text` field
+/// (kdeconnect-kde dbusnotificationslistener.cpp:301-304,327-329).
+#[tokio::test]
+async fn a_notification_without_text_is_the_title_alone() {
+    let config = PluginsConfig {
+        enable: vec!["sendnotifications".to_string()],
+        disable: Vec::new(),
+    };
+    let (app, state, api_key, _temp) = create_test_app(config).await;
+    let (phone, _link) = connect_peer(&state, DEVICE).await;
+    let uri = format!("/api/v1/devices/{DEVICE}/notification");
+    let body = Some(r#"{"title": "Alice", "text": ""}"#);
+
+    let (status, json) = call(&app, Method::POST, &uri, Some(&api_key), body).await;
+
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let packet = phone.recv_packet(&DEVICE.to_string()).await.unwrap();
+    assert_eq!(packet.body["ticker"], "Alice");
+    assert!(packet.body.get("text").is_none(), "{}", packet.body);
 }
 
 /// One route whose handler sends a packet to a device, with a request
@@ -959,8 +992,8 @@ async fn a_large_share_refused_by_the_switch_still_gets_its_409_over_a_socket() 
 
 /// The spec lists that 409 on each of those routes, with the error
 /// envelope as its body: what is not in the spec does not exist
-/// (docs/constitution.md). A route whose plugin is not the obvious one
-/// may name it after the shared wording.
+/// (docs/constitution.md). Every route uses the shared wording except
+/// the notification send, whose plugin is not the one its path names.
 #[test]
 fn the_spec_documents_the_409_on_every_send_route() {
     use utoipa::OpenApi;
@@ -968,10 +1001,14 @@ fn the_spec_documents_the_409_on_every_send_route() {
 
     for route in send_routes() {
         let refused = &spec["paths"][route.path][route.method]["responses"]["409"];
-        assert!(
-            refused["description"]
-                .as_str()
-                .is_some_and(|d| d.starts_with("The plugin is turned off for this device")),
+        let expected = if route.path == "/api/v1/devices/{device_id}/notification" {
+            "The plugin is turned off for this device: sendnotifications, which is off by default and, once on, also forwards this desktop's notifications to the device"
+        } else {
+            "The plugin is turned off for this device"
+        };
+        assert_eq!(
+            refused["description"],
+            expected,
             "{}: {refused}",
             route.label()
         );

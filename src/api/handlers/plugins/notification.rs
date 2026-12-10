@@ -120,7 +120,7 @@ pub async fn get_notifications(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
-        (status = 409, description = "The plugin is turned off for this device: sendnotifications, which is off by default", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device: sendnotifications, which is off by default and, once on, also forwards this desktop's notifications to the device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -145,25 +145,25 @@ pub async fn send_notification(
 
     let notification_id = format!("agent-{}", uuid::Uuid::new_v4());
 
-    let packet = crate::protocol::types::Packet::new(
-        "kdeconnect.notification".to_string(),
-        serde_json::json!({
-            "id": notification_id,
-            "appName": body.app_name,
-            "title": body.title,
-            "text": body.text,
-            // Android shows only the ticker, so by default it carries the
-            // text, in the shape kdeconnect-kde's sendnotifications uses
-            // (summary, then ": " and the body when there is one).
-            "ticker": body.ticker.unwrap_or_else(|| if body.text.is_empty() {
-                body.title.clone()
-            } else {
-                format!("{}: {}", body.title, body.text)
-            }),
-            "isClearable": body.is_clearable,
-            "silent": body.silent
-        }),
-    );
+    // The body sendnotifications sends: the default ticker is its rule,
+    // and an empty text is left out, as upstream leaves it out
+    // (kdeconnect-kde dbusnotificationslistener.cpp:327-329).
+    let ticker = body
+        .ticker
+        .unwrap_or_else(|| crate::plugins::sendnotifications::ticker(&body.title, &body.text));
+    let mut packet_body = serde_json::json!({
+        "id": notification_id,
+        "appName": body.app_name,
+        "title": body.title,
+        "ticker": ticker,
+        "isClearable": body.is_clearable,
+        "silent": body.silent
+    });
+    if !body.text.is_empty() {
+        packet_body["text"] = serde_json::Value::String(body.text);
+    }
+    let packet =
+        crate::protocol::types::Packet::new("kdeconnect.notification".to_string(), packet_body);
 
     state
         .connection_manager

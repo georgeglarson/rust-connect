@@ -137,16 +137,10 @@ fn build_notification_body(
     text: &str,
     expire_timeout: i32,
 ) -> serde_json::Value {
-    let ticker = if text.is_empty() {
-        summary.to_string()
-    } else {
-        format!("{summary}: {text}")
-    };
-
     let mut body = serde_json::json!({
         "id": id.to_string(),
         "appName": app_name,
-        "ticker": ticker,
+        "ticker": ticker(summary, text),
         "title": summary,
         "isClearable": expire_timeout == -1,
         "silent": false
@@ -157,6 +151,19 @@ fn build_notification_body(
     }
 
     body
+}
+
+/// The `ticker` of an outgoing `kdeconnect.notification`: the summary,
+/// then `": "` and the text when there is one
+/// (kdeconnect-kde dbusnotificationslistener.cpp:301-304). Android shows
+/// only the ticker, so this is all the phone displays. Shared by the
+/// desktop watcher and `POST /api/v1/devices/{id}/notification`.
+pub(crate) fn ticker(summary: &str, text: &str) -> String {
+    if text.is_empty() {
+        summary.to_string()
+    } else {
+        format!("{summary}: {text}")
+    }
 }
 
 async fn monitor_notifications(
@@ -614,9 +621,7 @@ mod send_targets_tests {
     }
 
     /// A daemon-shaped state with `PHONE` connected over a live link and
-    /// paired. Every plugin is loaded, so the switches know that
-    /// `notification` — on by default — sends `kdeconnect.notification`
-    /// too.
+    /// paired. Every plugin is loaded, as in the daemon.
     async fn state_with_phone(
         plugins: PluginsConfig,
     ) -> (
