@@ -52,6 +52,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says so. `POST /api/v1/clipboard` sends only to the devices the
   clipboard plugin is on for; the others count as neither sent nor
   failed.
+- `POST /api/v1/devices/{id}/notification` (and the web UI's test
+  notification) now sends as the sendnotifications plugin, the one that
+  sends notifications to the phone in KDE Connect. Since that plugin is
+  off by default, the route answers 409 `PLUGIN_DISABLED` until it is
+  turned on for the device. It used to send while the notification
+  plugin was on.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port

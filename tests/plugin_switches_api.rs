@@ -624,34 +624,38 @@ async fn setting_the_clipboard_reaches_only_the_devices_the_plugin_is_on_for() {
     );
 }
 
-/// `POST /api/v1/devices/{device_id}/notification` is judged by packet
-/// type, and `kdeconnect.notification` is declared by two plugins. With
-/// notification off and sendnotifications on, the notification still
-/// goes out. (Which plugin owns this route is an open question; see the
-/// handler's doc comment.)
+/// `POST /api/v1/devices/{device_id}/notification` belongs to
+/// sendnotifications, the plugin that sends notifications to the phone
+/// (in kdeconnect-kde the notifications plugin only receives
+/// `kdeconnect.notification`). So it follows that plugin's switch alone:
+/// with the defaults (sendnotifications off, notification on) it answers
+/// 409 and nothing reaches the phone; with sendnotifications on and
+/// notification off it sends.
 #[tokio::test]
-async fn a_notification_is_sent_while_either_plugin_that_sends_the_type_is_on() {
+async fn a_notification_follows_the_sendnotifications_switch_alone() {
     use rust_connect::services::plugin_switch::set_plugin_switch;
 
-    let config = PluginsConfig {
-        enable: vec!["sendnotifications".to_string()],
-        disable: Vec::new(),
-    };
-    let (app, state, api_key, _temp) = create_test_app(config).await;
+    let (app, state, api_key, _temp) = create_test_app(PluginsConfig::default()).await;
     let (phone, _link) = connect_peer(&state, DEVICE).await;
+    let uri = format!("/api/v1/devices/{DEVICE}/notification");
+    let body = Some(r#"{"title": "Alice", "text": "on my way"}"#);
+
+    let (status, json) = call(&app, Method::POST, &uri, Some(&api_key), body).await;
+
+    assert_eq!(status, StatusCode::CONFLICT, "{json}");
+    assert_eq!(json["error"]["code"], "PLUGIN_DISABLED", "{json}");
+    assert!(
+        received_by(&phone, DEVICE).await.is_none(),
+        "nothing reaches the phone while sendnotifications is off"
+    );
+
+    set_plugin_switch(&state, &DEVICE.to_string(), "sendnotifications", true)
+        .await
+        .unwrap();
     set_plugin_switch(&state, &DEVICE.to_string(), "notification", false)
         .await
         .unwrap();
-
-    let uri = format!("/api/v1/devices/{DEVICE}/notification");
-    let (status, json) = call(
-        &app,
-        Method::POST,
-        &uri,
-        Some(&api_key),
-        Some(r#"{"title": "Alice", "text": "on my way"}"#),
-    )
-    .await;
+    let (status, json) = call(&app, Method::POST, &uri, Some(&api_key), body).await;
 
     assert_eq!(status, StatusCode::OK, "{json}");
     let packet = phone.recv_packet(&DEVICE.to_string()).await.unwrap();

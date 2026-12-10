@@ -124,11 +124,12 @@ pub async fn get_notifications(
     ),
     security(("api_key" = []))
 )]
-// Judged by packet type: kdeconnect.notification is declared by both
-// notification and sendnotifications, so this route sends while either
-// is on for the device. Which plugin owns it is not decided yet. A plain
-// comment, not a doc comment: utoipa would publish a doc comment as the
-// operation's description.
+// Sent in sendnotifications' name, so that plugin's switch alone decides:
+// it is the plugin that sends notifications to the phone (kdeconnect-kde's
+// notifications plugin only receives kdeconnect.notification). Off by
+// default, as upstream ships it, so this route answers 409 until it is
+// turned on for the device. A plain comment, not a doc comment: utoipa
+// would publish a doc comment as the operation's description.
 pub async fn send_notification(
     State(state): State<Arc<AppState>>,
     Path(device_id): Path<String>,
@@ -159,7 +160,11 @@ pub async fn send_notification(
 
     state
         .connection_manager
-        .send_packet(&device_id, &packet)
+        .send_packet_from(
+            crate::plugins::sendnotifications::PLUGIN_NAME,
+            &device_id,
+            &packet,
+        )
         .await
         .map_err(api_err)?;
 
