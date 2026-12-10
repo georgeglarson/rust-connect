@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::settings::AppSettings;
 use crate::device::{DeviceRegistry, EventBroadcaster, LifecycleManager};
-use crate::plugins::{PluginAccess, PluginEventBroadcaster, PluginRegistry};
+use crate::plugins::{PluginAccess, PluginEventBroadcaster, PluginRegistry, PluginSwitches};
 use crate::protocol::{CertificateManager, ConnectionManager, PacketRouter, PairingHandler};
 
 pub struct AppState {
@@ -23,6 +23,7 @@ pub struct AppState {
     pub packet_router: Arc<PacketRouter>,
     pub plugin_registry: Arc<PluginRegistry>,
     pub plugin_events: Arc<PluginEventBroadcaster>,
+    pub plugin_switches: Arc<PluginSwitches>,
     pub shutdown: CancellationToken,
     pub started_at: Instant,
     pub plugins: PluginAccess,
@@ -83,6 +84,15 @@ impl AppState {
         );
         let lifecycle = Arc::new(LifecycleManager::new(registry.clone(), broadcaster.clone()));
 
+        // The per-device plugin switches: the `[plugins]` lists from the
+        // config, the device overrides from the data dir. ONE instance —
+        // the connection manager's send gate and the registry's hooks
+        // must answer the same way for the same device and plugin.
+        let plugin_switches = Arc::new(PluginSwitches::new(
+            &settings.plugins,
+            Some(settings.data_dir.join("plugin-settings.json")),
+        ));
+
         let connection_manager = Arc::new(ConnectionManager::new(cert_manager.clone())?);
         // The identity unicast (the mDNS resolve and the reverse-connection
         // fallback) targets 1716 — where stock Android listens, and where
@@ -90,6 +100,7 @@ impl AppState {
         // it differs. The connection manager is the ONE source both
         // senders read.
         connection_manager.set_discovery_udp_port(settings.udp_port);
+        connection_manager.set_plugin_switches(plugin_switches.clone());
         let packet_router = Arc::new(PacketRouter::new());
         // Wire the connection manager so `notify_disconnected` stands
         // down when a same-cert replacement is already live for the
@@ -130,6 +141,7 @@ impl AppState {
             packet_router,
             plugin_registry,
             plugin_events,
+            plugin_switches,
             shutdown,
             started_at,
             plugins,
@@ -195,6 +207,45 @@ mod tests {
             50123,
             "the connection manager must carry the configured discovery port"
         );
+    }
+
+    /// The per-device plugin switches are built from `[plugins]` in the
+    /// config and from `<data_dir>/plugin-settings.json`: the config lists
+    /// apply to every device, the file to the devices it names.
+    #[test]
+    fn test_state_builds_plugin_switches_from_the_config_and_the_data_dir() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let mut settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        settings.plugins.disable = vec!["battery".to_string()];
+        std::fs::write(
+            temp.path().join("plugin-settings.json"),
+            r#"{"d1": {"ping": false}}"#,
+        )
+        .unwrap();
+        let state = AppState::new_without_input(settings).unwrap();
+
+        assert!(!state.plugin_switches.is_enabled("battery", "any"));
+        assert!(!state
+            .plugin_switches
+            .is_enabled("screensaver-inhibit", "any"));
+        assert!(
+            !state.plugin_switches.is_enabled("ping", "d1"),
+            "the data-dir file is loaded"
+        );
+        assert!(state.plugin_switches.is_enabled("ping", "d2"));
+    }
+
+    /// The same switches reach the connection manager, so its send gate and
+    /// the plugins that ask it (`plugin_enabled`) see one answer.
+    #[test]
+    fn test_state_hands_the_switches_to_the_connection_manager() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let mut settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        settings.plugins.disable = vec!["battery".to_string()];
+        let state = AppState::new_without_input(settings).unwrap();
+
+        assert!(!state.connection_manager.plugin_enabled("battery", "d1"));
+        assert!(state.connection_manager.plugin_enabled("ping", "d1"));
     }
 
     /// Regression for the 2026-09-02 audit finding A2: `AppState::new`

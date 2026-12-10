@@ -84,6 +84,10 @@ const KNOWN_FIELDS: &[(&str, &str)] = &[
         "runcommand",
         "src/app.rs:86 (AppState::new_inner — handed to plugins.runcommand.register_from_config, populates the desktop-global allowlist at boot)",
     ),
+    (
+        "plugins",
+        "src/app.rs:91 (AppState::new_inner — handed to PluginSwitches::new; every plugin's on/off answer for a device starts from these two lists, read by src/plugins/switches.rs resolve)",
+    ),
 ];
 
 #[test]

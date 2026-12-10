@@ -5,6 +5,7 @@
 //! - plugin: Plugin trait definition
 //! - registry: Plugin storage and lookup by capability
 //! - loader: Create and register all built-in plugins
+//! - switches: Per-device plugin on/off state and its defaults
 
 pub mod battery;
 pub mod clipboard;
@@ -36,6 +37,9 @@ pub mod sftp;
 pub mod share;
 pub mod shareinputdevices;
 pub mod sms;
+pub mod switches;
+#[cfg(test)]
+mod switches_tests;
 pub mod systemvolume;
 pub mod telephony;
 pub mod tool;
@@ -68,6 +72,7 @@ pub use sftp::SftpPlugin;
 pub use share::SharePlugin;
 pub use shareinputdevices::ShareInputDevicesPlugin;
 pub use sms::SmsPlugin;
+pub use switches::{PluginSwitches, SwitchSource, DEFAULT_OFF};
 pub use systemvolume::SystemVolumePlugin;
 pub use telephony::TelephonyPlugin;
 pub use tool::{Tool, ToolParameter};

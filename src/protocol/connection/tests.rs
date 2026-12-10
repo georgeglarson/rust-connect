@@ -2587,6 +2587,45 @@ async fn test_send_packet_allows_when_peer_capabilities_unknown() {
     assert_eq!(received.packet_type, "kdeconnect.mousepad.request");
 }
 
+/// With no switches handed over (every test that builds a manager by hand,
+/// and any caller that never calls `set_plugin_switches`), every plugin
+/// counts as on — the behaviour before switches existed.
+#[test]
+fn test_plugin_enabled_is_true_when_no_switches_are_set() {
+    let (cm, _temp) = setup();
+    assert!(cm.plugin_enabled("battery", "device1"));
+    assert!(cm.plugin_enabled("screensaver-inhibit", "device1"));
+}
+
+/// Once the switches are handed over, `plugin_enabled` answers what they
+/// answer, per plugin and per device.
+#[tokio::test]
+async fn test_plugin_enabled_follows_the_switches_once_they_are_set() {
+    let (cm, _temp) = setup();
+    let config = crate::config::settings::PluginsConfig {
+        enable: Vec::new(),
+        disable: vec!["battery".to_string()],
+    };
+    let dir = tempfile::TempDir::new().expect("Value expected to be present");
+    let switches = Arc::new(crate::plugins::PluginSwitches::new(
+        &config,
+        Some(dir.path().join("plugin-settings.json")),
+    ));
+    switches.set("d1", "battery", true).await.expect("set");
+    cm.set_plugin_switches(switches);
+
+    assert!(
+        cm.plugin_enabled("battery", "d1"),
+        "the device's own override"
+    );
+    assert!(!cm.plugin_enabled("battery", "d2"), "the config list");
+    assert!(cm.plugin_enabled("ping", "d1"));
+    assert!(
+        !cm.plugin_enabled("shareinputdevices", "d1"),
+        "off by default"
+    );
+}
+
 /// A capability update (e.g. a fresh identity re-announcing a newly
 /// installed plugin) must re-allow a previously-refused type — the gate
 /// reads the CURRENT map, not a value cached from the first refusal.

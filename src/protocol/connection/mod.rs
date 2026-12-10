@@ -85,6 +85,11 @@ pub struct ConnectionManager {
     /// its own copy on `DiscoveryService`. Build default via
     /// `SplitBrainPolicy::default_for_build`.
     pub(crate) split_brain_policy: Arc<std::sync::RwLock<crate::protocol::SplitBrainPolicy>>,
+    /// The per-device plugin switches, handed over once at boot by
+    /// `AppState::new_inner` ([`Self::set_plugin_switches`]). Unset (every
+    /// manager a test builds by hand) means every plugin is on — the
+    /// behaviour before switches existed.
+    plugin_switches: std::sync::OnceLock<Arc<crate::plugins::PluginSwitches>>,
 
     /// Test-only shadow set: device IDs declared "connected" without
     /// a real TLS link. The capability gate's
@@ -248,6 +253,7 @@ impl ConnectionManager {
             split_brain_policy: Arc::new(std::sync::RwLock::new(
                 crate::protocol::SplitBrainPolicy::default_for_build(),
             )),
+            plugin_switches: std::sync::OnceLock::new(),
             #[cfg(any(test, feature = "test-helpers"))]
             fake_connected: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
             #[cfg(any(test, feature = "test-helpers"))]
@@ -360,6 +366,21 @@ impl ConnectionManager {
     pub fn set_device_identity(&self, device_id: &str, device_name: &str) {
         *self.device_id.write().unwrap_or_else(|e| e.into_inner()) = device_id.to_string();
         *self.device_name.write().unwrap_or_else(|e| e.into_inner()) = device_name.to_string();
+    }
+
+    /// Hand over the per-device plugin switches `send_packet` reads before
+    /// it sends, and [`Self::plugin_enabled`] answers from. Call once at
+    /// startup; a second call keeps the first switches.
+    pub fn set_plugin_switches(&self, switches: Arc<crate::plugins::PluginSwitches>) {
+        let _ = self.plugin_switches.set(switches);
+    }
+
+    /// Whether `plugin` is on for `device_id`. True when no switches were
+    /// ever handed over.
+    pub fn plugin_enabled(&self, plugin: &str, device_id: &str) -> bool {
+        self.plugin_switches
+            .get()
+            .is_none_or(|switches| switches.is_enabled(plugin, device_id))
     }
 
     /// Records the ACTUAL bound TCP port, once `listener::bind_port` has
