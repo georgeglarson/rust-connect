@@ -69,6 +69,10 @@ use provider::SystemVolumeProvider;
 #[cfg(test)]
 use backend::MockBackend;
 
+/// The name `Plugin::name` returns — what the per-device switch is keyed
+/// by, and the plugin this one's sends name.
+pub const PLUGIN_NAME: &str = "systemvolume";
+
 /// PulseAudio `PA_VOLUME_NORM`; the ceiling used when the sink's own
 /// `max_volume` is not yet known (kde reports it per sink, pulse.cpp:71).
 const DEFAULT_MAX_VOLUME: i64 = 65_536;
@@ -238,7 +242,7 @@ impl SystemVolumePlugin {
 #[async_trait::async_trait]
 impl Plugin for SystemVolumePlugin {
     fn name(&self) -> &str {
-        "systemvolume"
+        PLUGIN_NAME
     }
 
     fn incoming_capabilities(&self) -> Vec<String> {
@@ -586,10 +590,11 @@ async fn push_local_state(
         sinks: new_map.values().cloned().collect(),
     });
 
-    // Push deltas to every connected device.
-    for device_id in cm.connected_device_ids().await {
+    // Push to every connected device the plugin is on for, in the
+    // plugin's name: the switch set for it is the one that decides.
+    for device_id in cm.connected_device_ids_with(PLUGIN_NAME).await {
         for pkt in &deltas {
-            if let Err(e) = cm.send_packet(&device_id, pkt).await {
+            if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &device_id, pkt).await {
                 warn!(
                     device_id = %device_id,
                     error = %e,
@@ -610,7 +615,10 @@ async fn push_local_state(
                 "kdeconnect.systemvolume".to_string(),
                 serde_json::json!({ "sinkList": new_map.values().cloned().collect::<Vec<_>>() }),
             );
-            if let Err(e) = cm.send_packet(&device_id, &list_packet).await {
+            if let Err(e) = cm
+                .send_packet_from(PLUGIN_NAME, &device_id, &list_packet)
+                .await
+            {
                 warn!(
                     device_id = %device_id,
                     error = %e,
@@ -1289,6 +1297,139 @@ mod tests {
         let sinks = plugin.get_local_sinks();
         let names: Vec<&str> = sinks.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, vec!["a"]);
+    }
+
+    const LINK_OUR_ID: &str = "volume-self-aaaaaaaaaaaaaaaaaaaaa";
+    const OFF_PHONE: &str = "volume-off-phone-aaaaaaaaaaaaaaaaa";
+    const ON_PHONE: &str = "volume-on-phone-aaaaaaaaaaaaaaaaaa";
+
+    /// One local sink as the backend lists it.
+    fn local_sink(name: &str, volume: i64) -> LocalSinkState {
+        LocalSinkState {
+            name: name.to_string(),
+            description: Some("Speakers".to_string()),
+            volume: Some(volume),
+            max_volume: Some(DEFAULT_MAX_VOLUME),
+            muted: Some(false),
+            enabled: Some(true),
+        }
+    }
+
+    /// Two phones on live links over one connection manager, with
+    /// `systemvolume` off for one of them and the switches indexed as the
+    /// daemon indexes them (this plugin is the one that sends the type).
+    async fn links_with_an_off_phone() -> (
+        Arc<crate::protocol::ConnectionManager>,
+        Arc<crate::protocol::ConnectionManager>,
+        Arc<crate::protocol::ConnectionManager>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        use crate::config::settings::PluginsConfig;
+        use crate::plugins::PluginSwitches;
+        use crate::utils::test_support::{link_from, live_link_pair};
+        let (cm, off_phone, _certs) = live_link_pair(LINK_OUR_ID, OFF_PHONE).await;
+        let (on_phone, on_link) = link_from(&cm, LINK_OUR_ID, ON_PHONE).await;
+        let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
+        switches.register_outgoing(
+            PLUGIN_NAME,
+            &[
+                "kdeconnect.systemvolume".to_string(),
+                "kdeconnect.systemvolume.request".to_string(),
+            ],
+        );
+        switches
+            .set(OFF_PHONE, PLUGIN_NAME, false)
+            .await
+            .expect("Value expected to be present");
+        cm.set_plugin_switches(switches);
+        (cm, off_phone, on_phone, on_link)
+    }
+
+    /// The phone the plugin is on for was sent a `kdeconnect.systemvolume`
+    /// packet; the one it is off for was sent nothing. Returns the packet.
+    async fn only_the_on_phone_was_sent_to(
+        off_phone: &Arc<crate::protocol::ConnectionManager>,
+        on_phone: &Arc<crate::protocol::ConnectionManager>,
+    ) -> Packet {
+        let received = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            on_phone.recv_packet(&ON_PHONE.to_string()),
+        )
+        .await
+        .expect("packet expected within timeout")
+        .expect("Value expected to be present");
+        assert_eq!(received.packet_type, "kdeconnect.systemvolume");
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(300),
+                off_phone.recv_packet(&OFF_PHONE.to_string()),
+            )
+            .await
+            .is_err(),
+            "the phone the plugin is off for gets nothing"
+        );
+        received
+    }
+
+    /// A phone the plugin is turned off for is no target for the local
+    /// sink list: it is not attempted — so a switch the user set is not
+    /// logged as a failed send — while the phone the plugin is on for is
+    /// sent the list.
+    #[tokio::test]
+    async fn test_push_local_state_reaches_only_the_devices_the_plugin_is_on_for() {
+        use crate::utils::log_capture::{capture_logs_async, has_event};
+        let (cm, off_phone, on_phone, on_link) = links_with_an_off_phone().await;
+        let local_sinks = Arc::new(RwLock::new(HashMap::new()));
+        let default_sink = Arc::new(RwLock::new(None));
+        let live_sinks = Arc::new(RwLock::new(HashMap::new()));
+        let live_default = Arc::new(RwLock::new(None));
+        let plugin_events = Arc::new(PluginEventBroadcaster::new(16, "test"));
+
+        let lines = capture_logs_async(|| async {
+            push_local_state(
+                &[local_sink("sink-0", 32_768)],
+                &local_sinks,
+                &default_sink,
+                &live_sinks,
+                &live_default,
+                &plugin_events,
+                &cm,
+            )
+            .await;
+        })
+        .await;
+
+        let received = only_the_on_phone_was_sent_to(&off_phone, &on_phone).await;
+        assert_eq!(
+            received.body["sinkList"][0]["name"], "sink-0",
+            "the full list goes with a new sink set"
+        );
+        assert!(
+            !has_event(&lines, "systemvolume_send_list_failed"),
+            "a switch the user set is not a failed send: {lines:?}"
+        );
+
+        // A volume change on a known sink is a delta, and goes the same way.
+        let lines = capture_logs_async(|| async {
+            push_local_state(
+                &[local_sink("sink-0", 16_384)],
+                &local_sinks,
+                &default_sink,
+                &live_sinks,
+                &live_default,
+                &plugin_events,
+                &cm,
+            )
+            .await;
+        })
+        .await;
+        let received = only_the_on_phone_was_sent_to(&off_phone, &on_phone).await;
+        assert_eq!(received.body, json!({"name": "sink-0", "volume": 16_384}));
+        assert!(
+            !has_event(&lines, "systemvolume_send_delta_failed"),
+            "a switch the user set is not a failed send: {lines:?}"
+        );
+        on_link.abort();
     }
 
     /// The provider's per-sink deltas use the same shape as upstream
