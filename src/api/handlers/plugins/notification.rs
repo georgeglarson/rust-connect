@@ -534,7 +534,7 @@ mod tests {
             }),
         )
         .await;
-        let (status, _) = result.err().expect("refused");
+        let (status, _) = result.expect_err("refused");
         assert_eq!(status, axum::http::StatusCode::CONFLICT);
     }
 
@@ -549,7 +549,7 @@ mod tests {
             }),
         )
         .await;
-        let (status, _) = result.err().expect("refused");
+        let (status, _) = result.expect_err("refused");
         assert_eq!(status, axum::http::StatusCode::CONFLICT);
     }
 
