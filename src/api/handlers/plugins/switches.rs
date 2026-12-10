@@ -35,10 +35,13 @@ pub struct DevicePluginSwitchRequest {
 impl DevicePluginSwitch {
     /// The row for one plugin and one device, as the switches see them now.
     fn of(switches: &PluginSwitches, plugin: &str, device_id: &str) -> Self {
+        let (enabled, source) = switches.state(plugin, device_id);
         Self {
             name: plugin.to_string(),
-            enabled: switches.is_enabled(plugin, device_id),
-            source: switches.source(plugin, device_id),
+            enabled,
+            source,
+            // Not part of that state: the plugin's own default, the same
+            // for every device.
             default_enabled: !DEFAULT_OFF.contains(&plugin),
         }
     }

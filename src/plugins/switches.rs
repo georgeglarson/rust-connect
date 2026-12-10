@@ -112,6 +112,15 @@ impl PluginSwitches {
         self.resolve(plugin, device_id).0
     }
 
+    /// Whether `plugin` is on for `device_id`, and where that answer comes
+    /// from — the two halves of one state, read together: a caller that
+    /// compares before with after must see a pair that was true at the
+    /// same moment.
+    pub fn state(&self, plugin: &str, device_id: &str) -> (bool, SwitchSource) {
+        let (source, enabled) = self.resolve(plugin, device_id);
+        (enabled, source)
+    }
+
     /// Record the device's own answer for the plugin and save it. A save
     /// that fails changes nothing: the override is not switched on.
     pub async fn set(&self, device_id: &str, plugin: &str, enabled: bool) -> Result<()> {

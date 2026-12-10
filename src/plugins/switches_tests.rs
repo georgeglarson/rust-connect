@@ -136,6 +136,36 @@ fn config_disable_wins_over_enable_for_a_name_in_both() {
     assert_eq!(switches.source("battery", "d1"), SwitchSource::Config);
 }
 
+/// `state` answers what `is_enabled` and `source` answer, for a plugin
+/// each of the three sources decides.
+#[tokio::test]
+async fn state_is_the_enabled_answer_and_where_it_comes_from() {
+    let config = config(&["screensaver-inhibit"], &["battery"]);
+    let (switches, _dir) = persisted(&config);
+    switches.set("d1", "ping", false).await.expect("set");
+
+    assert_eq!(
+        switches.state("battery", "d1"),
+        (false, SwitchSource::Config),
+        "the config list turns it off"
+    );
+    assert_eq!(
+        switches.state("screensaver-inhibit", "d1"),
+        (true, SwitchSource::Config),
+        "the config list turns a default-off plugin on"
+    );
+    assert_eq!(
+        switches.state("ping", "d1"),
+        (false, SwitchSource::Device),
+        "the device's own override"
+    );
+    assert_eq!(
+        switches.state("ping", "d2"),
+        (true, SwitchSource::Default),
+        "another device is on the default"
+    );
+}
+
 // ----------------------------------------------------- device over config
 
 #[tokio::test]
