@@ -66,6 +66,14 @@ pub enum Error {
         packet_type: String,
     },
 
+    /// Send-side plugin gating (src/plugins/switches.rs): every plugin
+    /// that sends this packet type is turned off for this device. Like
+    /// `CapabilityNotSupported`, an honest refusal instead of a silent
+    /// drop. 409, not 400: it is a conflict with the device's settings,
+    /// which the client can change.
+    #[error("plugin '{plugin}' is turned off for this device")]
+    PluginDisabled { device_id: String, plugin: String },
+
     // Device Errors
     #[error("Device not found: {0}")]
     DeviceNotFound(String),
@@ -174,6 +182,7 @@ pub enum ErrorCode {
     TlsError,
     CertificateError,
     CapabilityNotSupported,
+    PluginDisabled,
 
     // Device
     DeviceNotFound,
@@ -238,6 +247,7 @@ impl ErrorCode {
             Self::TlsError => "TLS_ERROR",
             Self::CertificateError => "CERTIFICATE_ERROR",
             Self::CapabilityNotSupported => "CAPABILITY_NOT_SUPPORTED",
+            Self::PluginDisabled => "PLUGIN_DISABLED",
             Self::DeviceNotFound => "DEVICE_NOT_FOUND",
             Self::DeviceAlreadyExists => "DEVICE_ALREADY_EXISTS",
             Self::InvalidStateTransition => "INVALID_STATE_TRANSITION",
@@ -278,6 +288,9 @@ impl ErrorCode {
             | Self::InvalidPacket
             | Self::InvalidConfigValue
             | Self::CapabilityNotSupported => 400,
+            // A plugin turned off for the device: a conflict with its
+            // settings, which the client can change.
+            Self::PluginDisabled => 409,
             Self::DeviceAlreadyExists => 409,
             // Unpairing something not paired is a benign client-state
             // condition, not a server fault (audit F-M1). 500 here misled
@@ -342,6 +355,7 @@ impl Error {
             Self::TlsError(_) => ErrorCode::TlsError,
             Self::CertificateError(_) => ErrorCode::CertificateError,
             Self::CapabilityNotSupported { .. } => ErrorCode::CapabilityNotSupported,
+            Self::PluginDisabled { .. } => ErrorCode::PluginDisabled,
             Self::DeviceNotFound(_) => ErrorCode::DeviceNotFound,
             Self::DeviceAlreadyExists(_) => ErrorCode::DeviceAlreadyExists,
             Self::InvalidStateTransition { .. } => ErrorCode::InvalidStateTransition,
@@ -416,6 +430,7 @@ mod tests {
             ErrorCode::TlsError.as_str(),
             ErrorCode::CertificateError.as_str(),
             ErrorCode::CapabilityNotSupported.as_str(),
+            ErrorCode::PluginDisabled.as_str(),
             ErrorCode::DeviceNotFound.as_str(),
             ErrorCode::DeviceAlreadyExists.as_str(),
             ErrorCode::InvalidStateTransition.as_str(),
@@ -459,6 +474,9 @@ mod tests {
         // capability gating refuses honestly with a 4xx, not a 500 —
         // that's what makes it reach the API as a typed client error.
         assert_eq!(ErrorCode::CapabilityNotSupported.http_status(), 400);
+        // A plugin turned off for the device is a conflict with its
+        // settings, not a malformed request.
+        assert_eq!(ErrorCode::PluginDisabled.http_status(), 409);
     }
 
     /// Gap 8: the error message names the offending packet type — the
@@ -473,6 +491,23 @@ mod tests {
         };
         assert!(err.to_string().contains("kdeconnect.mousepad.request"));
         assert_eq!(err.code().http_status(), 400);
+    }
+
+    /// A send refused because the plugin is off for the device is a
+    /// conflict with the device's settings (409), and the message names the
+    /// plugin so a client knows which one to turn on.
+    #[test]
+    fn test_plugin_disabled_is_409_and_names_the_plugin() {
+        let err = Error::PluginDisabled {
+            device_id: "phoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+            plugin: "battery".to_string(),
+        };
+        assert_eq!(
+            err.to_string(),
+            "plugin 'battery' is turned off for this device"
+        );
+        assert_eq!(err.code().as_str(), "PLUGIN_DISABLED");
+        assert_eq!(err.code().http_status(), 409);
     }
 
     #[test]
@@ -494,6 +529,10 @@ mod tests {
             Error::CapabilityNotSupported {
                 device_id: "".into(),
                 packet_type: "".into(),
+            },
+            Error::PluginDisabled {
+                device_id: "".into(),
+                plugin: "".into(),
             },
             Error::DeviceNotFound("".into()),
             Error::DeviceAlreadyExists("".into()),

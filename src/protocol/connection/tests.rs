@@ -2626,6 +2626,211 @@ async fn test_plugin_enabled_follows_the_switches_once_they_are_set() {
     );
 }
 
+/// Switches from `config` that know one owner of one packet type.
+fn switches_naming(
+    config: &crate::config::settings::PluginsConfig,
+    plugin: &str,
+    packet_type: &str,
+) -> Arc<crate::plugins::PluginSwitches> {
+    let switches = Arc::new(crate::plugins::PluginSwitches::new(config, None));
+    switches.register_outgoing(plugin, &[packet_type.to_string()]);
+    switches
+}
+
+fn no_plugin_lists() -> crate::config::settings::PluginsConfig {
+    crate::config::settings::PluginsConfig::default()
+}
+
+/// A packet type whose only sending plugin is off for this device is
+/// refused before anything reaches the wire: a typed `PluginDisabled`
+/// naming the plugin, nothing sent, the link left up.
+#[tokio::test]
+async fn test_send_packet_refuses_a_type_whose_only_owner_is_off() {
+    use crate::utils::log_capture::{capture_logs_async, has_event};
+    let (client_cm, _server_cm, peer_id, _t) = setup_gated_pair().await;
+    let config = crate::config::settings::PluginsConfig {
+        enable: Vec::new(),
+        disable: vec!["battery".to_string()],
+    };
+    client_cm.set_plugin_switches(switches_naming(
+        &config,
+        "battery",
+        "kdeconnect.battery.request",
+    ));
+    // The peer advertises the type, so the capability gate alone would
+    // let it through.
+    client_cm
+        .record_peer_capabilities(
+            &peer_id,
+            &["kdeconnect.battery.request".to_string()],
+            &["kdeconnect.ping".to_string()],
+        )
+        .await;
+    let request = Packet::new(
+        "kdeconnect.battery.request".to_string(),
+        serde_json::json!({"request": true}),
+    );
+
+    let mut outcome = None;
+    let lines = capture_logs_async(|| async {
+        outcome = Some(client_cm.send_packet(&peer_id, &request).await);
+    })
+    .await;
+
+    match outcome.expect("one send") {
+        Err(crate::utils::errors::Error::PluginDisabled { device_id, plugin }) => {
+            assert_eq!(device_id, peer_id);
+            assert_eq!(plugin, "battery");
+        }
+        other => panic!("expected PluginDisabled, got: {other:?}"),
+    }
+    assert!(
+        has_event(&lines, "send_refused_plugin_disabled"),
+        "{lines:?}"
+    );
+    assert_eq!(
+        client_cm
+            .get_connection_info(&peer_id)
+            .await
+            .expect("Value expected to be present")
+            .packets_sent,
+        0,
+        "nothing went on the wire"
+    );
+    assert!(
+        client_cm.is_connected(&peer_id).await,
+        "a refusal is not a link failure"
+    );
+}
+
+/// Two plugins send one type and only one of them is off: the type still
+/// goes. This is the default shape of `kdeconnect.notification` — the
+/// notification plugin (on) and sendnotifications (off by default).
+#[tokio::test]
+async fn test_send_packet_sends_when_any_owner_is_on() {
+    let (client_cm, server_cm, peer_id, _t) = setup_gated_pair().await;
+    let switches = Arc::new(crate::plugins::PluginSwitches::new(
+        &no_plugin_lists(),
+        None,
+    ));
+    switches.register_outgoing(
+        "sendnotifications",
+        &["kdeconnect.notification".to_string()],
+    );
+    switches.register_outgoing("notification", &["kdeconnect.notification".to_string()]);
+    client_cm.set_plugin_switches(switches);
+    client_cm
+        .record_peer_capabilities(
+            &peer_id,
+            &["kdeconnect.notification".to_string()],
+            &["kdeconnect.ping".to_string()],
+        )
+        .await;
+
+    let packet = Packet::new("kdeconnect.notification".to_string(), serde_json::json!({}));
+    client_cm
+        .send_packet(&peer_id, &packet)
+        .await
+        .expect("one enabled owner is enough");
+
+    let received = server_cm
+        .recv_packet(&peer_id)
+        .await
+        .expect("Value expected to be present");
+    assert_eq!(received.packet_type, "kdeconnect.notification");
+}
+
+/// The plugin gate exempts `kdeconnect.identity` and `kdeconnect.pair`
+/// exactly as the capability gate does — even with every owner of those
+/// types turned off, pairing must never be blocked by a plugin switch.
+#[tokio::test]
+async fn test_send_packet_exempts_identity_and_pair_from_the_plugin_gate() {
+    let (client_cm, server_cm, peer_id, _t) = setup_gated_pair().await;
+    let config = crate::config::settings::PluginsConfig {
+        enable: Vec::new(),
+        disable: vec!["protocol-owner".to_string()],
+    };
+    let switches = Arc::new(crate::plugins::PluginSwitches::new(&config, None));
+    switches.register_outgoing(
+        "protocol-owner",
+        &[
+            "kdeconnect.identity".to_string(),
+            "kdeconnect.pair".to_string(),
+        ],
+    );
+    client_cm.set_plugin_switches(switches);
+    client_cm
+        .record_peer_capabilities(
+            &peer_id,
+            &["kdeconnect.ping".to_string()],
+            &["kdeconnect.ping".to_string()],
+        )
+        .await;
+
+    let identity = Identity::new(
+        "us-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+        "Us".to_string(),
+        crate::device::types::DeviceType::Desktop,
+        vec![],
+        vec![],
+    );
+    client_cm
+        .send_packet(&peer_id, &identity.to_packet().expect("to_packet"))
+        .await
+        .expect("kdeconnect.identity must be exempt from the plugin gate");
+    client_cm
+        .send_packet(&peer_id, &Packet::pair_request())
+        .await
+        .expect("kdeconnect.pair must be exempt from the plugin gate");
+
+    let first = server_cm
+        .recv_packet(&peer_id)
+        .await
+        .expect("Value expected to be present");
+    let second = server_cm
+        .recv_packet(&peer_id)
+        .await
+        .expect("Value expected to be present");
+    assert!(first.is_identity() && second.is_pair());
+}
+
+/// A device's own override lifts the refusal: the gate reads the switch
+/// live, not a value cached from the first refusal.
+#[tokio::test]
+async fn test_send_packet_refusal_lifts_when_the_device_turns_the_plugin_on() {
+    let (client_cm, server_cm, peer_id, _t) = setup_gated_pair().await;
+    let switches = switches_naming(&no_plugin_lists(), "battery", "kdeconnect.battery.request");
+    client_cm.set_plugin_switches(switches.clone());
+    client_cm
+        .record_peer_capabilities(
+            &peer_id,
+            &["kdeconnect.battery.request".to_string()],
+            &["kdeconnect.ping".to_string()],
+        )
+        .await;
+    switches.set(&peer_id, "battery", false).await.expect("set");
+    let request = Packet::new(
+        "kdeconnect.battery.request".to_string(),
+        serde_json::json!({"request": true}),
+    );
+    assert!(matches!(
+        client_cm.send_packet(&peer_id, &request).await,
+        Err(crate::utils::errors::Error::PluginDisabled { .. })
+    ));
+
+    switches.set(&peer_id, "battery", true).await.expect("set");
+
+    client_cm
+        .send_packet(&peer_id, &request)
+        .await
+        .expect("the device turned the plugin on");
+    let received = server_cm
+        .recv_packet(&peer_id)
+        .await
+        .expect("Value expected to be present");
+    assert_eq!(received.packet_type, "kdeconnect.battery.request");
+}
+
 /// A capability update (e.g. a fresh identity re-announcing a newly
 /// installed plugin) must re-allow a previously-refused type — the gate
 /// reads the CURRENT map, not a value cached from the first refusal.

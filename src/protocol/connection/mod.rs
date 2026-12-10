@@ -631,6 +631,24 @@ impl ConnectionManager {
             }
         }
 
+        // Send-side plugin gating (src/plugins/switches.rs): the type is
+        // sent ONLY by plugins that are off for this device. Identity and
+        // pair packets are exempt, as above — a plugin switch must never
+        // block pairing.
+        if let Some(plugin) = self.plugin_blocking(device_id, packet) {
+            debug!(
+                device_id = %device_id,
+                packet_type = %packet.packet_type,
+                plugin = %plugin,
+                event = "send_refused_plugin_disabled",
+                "Refusing to send a packet type sent only by plugins that are turned off for this device"
+            );
+            return Err(Error::PluginDisabled {
+                device_id: device_id.clone(),
+                plugin,
+            });
+        }
+
         let bytes = PacketSerializer::serialize(packet)?;
         trace!(
             device_id = %device_id,
@@ -679,6 +697,19 @@ impl ConnectionManager {
                 Err(e)
             }
         }
+    }
+
+    /// The plugin to name when `packet` is refused for the device: every
+    /// plugin that sends its type is off for the device. Identity and pair
+    /// packets are exempt, exactly as the capability gate exempts them.
+    /// `None` when the packet may go.
+    fn plugin_blocking(&self, device_id: &str, packet: &Packet) -> Option<String> {
+        if packet.is_identity() || packet.is_pair() {
+            return None;
+        }
+        self.plugin_switches
+            .get()?
+            .blocked_outgoing(device_id, &packet.packet_type)
     }
 
     /// Write one serialized packet and flush it, each half bounded by a

@@ -120,6 +120,20 @@ mod tests {
     }
 
     #[test]
+    fn test_plugin_disabled_is_409_with_the_plugin_in_the_message() {
+        let (status, body) = api_err(Error::PluginDisabled {
+            device_id: "phoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+            plugin: "battery".to_string(),
+        });
+        assert_eq!(status, StatusCode::CONFLICT, "body was {:?}", body.0.error);
+        assert_eq!(body.0.error.code, "PLUGIN_DISABLED");
+        assert_eq!(
+            body.0.error.message,
+            "plugin 'battery' is turned off for this device"
+        );
+    }
+
+    #[test]
     fn test_invalid_device_id_message_is_not_double_prefixed() {
         // Audit F-L4: the wrapper was applied twice.
         let err = validate_device_id("aaaa").expect_err("4 chars must be rejected");
