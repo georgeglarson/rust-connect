@@ -480,7 +480,9 @@ async fn sync_peers(
     let Some(reg) = registry else {
         return;
     };
-    let connected = cm.connected_device_ids().await;
+    // Only the devices the plugin is on for, and each send is made in the
+    // plugin's name: the switch set for it is the one that decides.
+    let connected = cm.connected_device_ids_with(PLUGIN_NAME).await;
     synced.retain(|d| connected.contains(d));
     for dev in connected {
         if synced.contains(&dev) {
@@ -499,7 +501,7 @@ async fn sync_peers(
             .any(|c| c == "kdeconnect.systemvolume");
         if consumes {
             let list = build_sink_list_packet(live_sinks);
-            if let Err(e) = cm.send_packet(&dev, &list).await {
+            if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &dev, &list).await {
                 tracing::warn!(
                     device_id = %dev,
                     error = %e,
@@ -513,7 +515,7 @@ async fn sync_peers(
                 "kdeconnect.systemvolume.request".to_string(),
                 serde_json::json!({ "requestSinks": true }),
             );
-            let _ = cm.send_packet(&dev, &req).await;
+            let _ = cm.send_packet_from(PLUGIN_NAME, &dev, &req).await;
         }
         synced.insert(dev);
     }
@@ -1428,6 +1430,49 @@ mod tests {
         assert!(
             !has_event(&lines, "systemvolume_send_delta_failed"),
             "a switch the user set is not a failed send: {lines:?}"
+        );
+        on_link.abort();
+    }
+
+    /// The connect-time handshake is a push too. A phone the plugin is
+    /// turned off for is sent no sink list — and is not attempted, so
+    /// nothing is logged as a failed push — while the phone the plugin is
+    /// on for is sent the list.
+    #[tokio::test]
+    async fn test_sync_peers_reaches_only_the_devices_the_plugin_is_on_for() {
+        use crate::device::{Device, DeviceRegistry, DeviceType};
+        use crate::utils::log_capture::{capture_logs_async, has_event};
+        let (cm, off_phone, on_phone, on_link) = links_with_an_off_phone().await;
+        let registry = Arc::new(DeviceRegistry::new());
+        for id in [OFF_PHONE, ON_PHONE] {
+            let mut device = Device::new(id.to_string(), "Phone".to_string(), DeviceType::Phone, 8);
+            device.incoming_capabilities = vec!["kdeconnect.systemvolume".to_string()];
+            registry
+                .add(device)
+                .await
+                .expect("Value expected to be present");
+        }
+        let live_sinks = Arc::new(RwLock::new(HashMap::from([(
+            "sink-0".to_string(),
+            local_sink("sink-0", 32_768).into(),
+        )])));
+        let mut synced = std::collections::HashSet::new();
+
+        let lines = capture_logs_async(|| async {
+            sync_peers(&Some(registry.clone()), &cm, &live_sinks, &mut synced).await;
+        })
+        .await;
+
+        let received = only_the_on_phone_was_sent_to(&off_phone, &on_phone).await;
+        assert_eq!(received.body["sinkList"][0]["name"], "sink-0");
+        assert!(
+            !has_event(&lines, "systemvolume_initial_list_failed"),
+            "a switch the user set is not a failed push: {lines:?}"
+        );
+        assert_eq!(
+            synced,
+            std::collections::HashSet::from([ON_PHONE.to_string()]),
+            "only the phone that was sent to counts as synced"
         );
         on_link.abort();
     }
