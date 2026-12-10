@@ -179,7 +179,8 @@ pub const PLUGIN_NAME: &str = "shareinputdevices";
 /// motion to a peer that merely completed the handshake advertising
 /// the caps, on a LAN that allows the handshake to even start.
 /// `pairing_handler.is_paired` is the same predicate the
-/// `sendnotifications` plugin uses on its fan-out (sendnotifications.rs:239);
+/// `sendnotifications` plugin uses on its fan-out (sendnotifications.rs
+/// `send_to_devices`);
 /// an unpaired peer is never a consumer, for activation or relay.
 ///
 /// `pairing_handler` is `Option` so test-only construction without

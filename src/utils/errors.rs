@@ -66,11 +66,12 @@ pub enum Error {
         packet_type: String,
     },
 
-    /// Send-side plugin gating (src/plugins/switches.rs): every plugin
-    /// that sends this packet type is turned off for this device. Like
-    /// `CapabilityNotSupported`, an honest refusal instead of a silent
-    /// drop. 409, not 400: it is a conflict with the device's settings,
-    /// which the client can change.
+    /// Send-side plugin gating (src/plugins/switches.rs): the plugin that
+    /// sends the packet is turned off for this device — the one the sender
+    /// named, or, where it named none, every plugin that sends the packet
+    /// type. Like `CapabilityNotSupported`, an honest refusal instead of a
+    /// silent drop. 409, not 400: it is a conflict with the device's
+    /// settings, which the client can change.
     #[error("plugin '{plugin}' is turned off for this device")]
     PluginDisabled { device_id: String, plugin: String },
 
