@@ -1775,8 +1775,12 @@ fn spawn_wire_consumer(
                         let Some(cm) = cm_for_consumer.as_ref() else {
                             continue;
                         };
+                        // In this plugin's name: its own switch decides,
+                        // whatever other plugin is listed for the type.
                         for device_id in &consumer_peers {
-                            if let Err(e) = cm.send_packet(device_id, &packet).await {
+                            if let Err(e) =
+                                cm.send_packet_from(PLUGIN_NAME, device_id, &packet).await
+                            {
                                 warn!(
                                     device_id = %device_id,
                                     error = %e,
@@ -2496,6 +2500,99 @@ mod tests {
     fn test_plugin_name() {
         let plugin = ShareInputDevicesPlugin::new();
         assert_eq!(plugin.name(), "shareinputdevices");
+    }
+
+    /// The activation relay sends `kdeconnect.shareinputdevices.request`.
+    /// It is judged by this plugin's own switch, not by the switches of
+    /// the plugins the index lists for the type. In the daemon this
+    /// plugin is the only one listed for that type, so the two gates
+    /// agree there; the index here lists another plugin, and it is off,
+    /// so they cannot. With this plugin on for the consumer, the
+    /// announcement reaches it, and nothing is logged as a failed send.
+    #[tokio::test]
+    async fn test_the_activation_relay_is_judged_by_this_plugins_switch() {
+        use crate::config::settings::PluginsConfig;
+        use crate::plugins::PluginSwitches;
+        use crate::utils::log_capture::{capture_logs_async, has_event};
+        use crate::utils::test_support::live_link_pair;
+        const CONSUMER: &str = "active-phone-aaaaaaaaaaaaaaaaaaaaa";
+
+        let (cm, phone, _certs) =
+            live_link_pair("active-self-aaaaaaaaaaaaaaaaaaaaa", CONSUMER).await;
+        let advertised: Vec<String> = CONSUMER_INCOMING_CAPS
+            .iter()
+            .map(|cap| cap.to_string())
+            .collect();
+        cm.record_peer_capabilities(&CONSUMER.to_string(), &advertised, &advertised)
+            .await;
+        let pairing = Arc::new(crate::protocol::pairing::PairingHandler::new(
+            cm.cert_manager.clone(),
+        ));
+        pairing
+            .paired_handle()
+            .write()
+            .await
+            .insert(CONSUMER.to_string(), chrono::Utc::now());
+        // remotekeyboard off and the only listed sender of the type;
+        // this plugin on for the consumer.
+        let switches = Arc::new(PluginSwitches::new(
+            &PluginsConfig {
+                enable: Vec::new(),
+                disable: vec!["remotekeyboard".to_string()],
+            },
+            None,
+        ));
+        switches.register_outgoing(
+            "remotekeyboard",
+            &["kdeconnect.shareinputdevices.request".to_string()],
+        );
+        switches
+            .set(CONSUMER, PLUGIN_NAME, true)
+            .await
+            .expect("Value expected to be present");
+        cm.set_plugin_switches(switches);
+
+        let (activated_tx, activated_rx) = mpsc::unbounded_channel::<portal::ActivatedEvent>();
+        let (wire_tx, wire_rx) = mpsc::unbounded_channel::<ei::WireBody>();
+        spawn_wire_consumer(
+            activated_rx,
+            wire_rx,
+            Some(cm.clone()),
+            Some(pairing),
+            Edge::default(),
+        );
+        activated_tx
+            .send(portal::ActivatedEvent {
+                activation_id: 7,
+                deltax: 5.0,
+                deltay: -3.0,
+                barrier_id: 1,
+            })
+            .expect("Value expected to be present");
+        drop(activated_tx);
+        drop(wire_tx);
+
+        let lines = capture_logs_async(|| async {
+            let received = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                phone.recv_packet(&CONSUMER.to_string()),
+            )
+            .await
+            .expect("this plugin is on for the consumer: the announcement reaches it")
+            .expect("Value expected to be present");
+            assert_eq!(received.packet_type, "kdeconnect.shareinputdevices.request");
+            assert_eq!(
+                received.body,
+                serde_json::to_value(plan_shareinputdevices_request(Edge::default(), 5.0, -3.0))
+                    .expect("Value expected to be present")
+            );
+        })
+        .await;
+
+        assert!(
+            !has_event(&lines, "shareinputdevices_activated_send_failed"),
+            "{lines:?}"
+        );
     }
 
     /// The relay sends `kdeconnect.mousepad.request`, a type only
