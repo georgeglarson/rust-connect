@@ -34,6 +34,10 @@ use shown_memory::DesktopAction;
 use shown_memory::ShadowEntry;
 use shown_memory::ShownMemory;
 
+/// The name `Plugin::name` returns — what the per-device switch is keyed
+/// by, and the plugin this one's sends name.
+pub const PLUGIN_NAME: &str = "notification";
+
 const MAX_NOTIFICATION_HISTORY: usize = 100;
 const MAX_ICONS_PER_DEVICE: usize = 64;
 const MAX_NOTIFICATION_ICON_BYTES: u64 = 512 * 1024;
@@ -661,7 +665,7 @@ impl Plugin for NotificationPlugin {
     }
 
     fn name(&self) -> &str {
-        "notification"
+        PLUGIN_NAME
     }
 
     /// Only `kdeconnect.notification`. `kdeconnect.notification.request` is
