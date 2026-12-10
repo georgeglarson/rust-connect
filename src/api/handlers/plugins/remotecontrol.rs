@@ -82,6 +82,7 @@ fn build(action: &PointerAction) -> Result<MousepadRequest, Error> {
         (status = 400, description = "Invalid device ID or button", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found or not connected", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]

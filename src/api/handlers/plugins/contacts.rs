@@ -40,6 +40,7 @@ pub struct ContactsListResponse {
         (status = 200, description = "Contacts sync requested from device", body = ContactsSyncResponseWrapper),
         (status = 400, description = "Invalid request or device not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]

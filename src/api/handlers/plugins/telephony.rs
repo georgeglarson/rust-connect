@@ -53,6 +53,7 @@ pub async fn get_device_telephony(
         (status = 200, description = "Mute request sent", body = SentResponseWrapper),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]

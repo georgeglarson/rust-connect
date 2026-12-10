@@ -418,6 +418,7 @@ pub struct PingSentResponse {
         (status = 200, description = "Ping sent to device", body = PingSentResponseWrapper),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
         (status = 503, description = "Connection error", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
     ),

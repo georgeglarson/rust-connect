@@ -120,6 +120,7 @@ pub async fn get_notifications(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -191,6 +192,7 @@ pub(crate) fn build_notification_reply_packet(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -310,6 +312,7 @@ pub(crate) fn build_notification_action_packet(
         (status = 200, description = "Notification action sent to device", body = NotificationActionTriggeredResponseWrapper),
         (status = 400, description = "Unknown action or disconnected device", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -410,6 +413,7 @@ mod task_1_4_wire_tests {
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]

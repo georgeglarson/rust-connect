@@ -97,6 +97,7 @@ pub async fn list_share_files(
     responses(
         (status = 200, description = "File sent to device", body = ShareFileSentResponseWrapper),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -407,6 +408,7 @@ fn build_share_url_packet(url: &str) -> Packet {
         (status = 200, description = "Text sent to device", body = ShareTextSentResponseWrapper),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -458,6 +460,7 @@ pub async fn send_text_to_device(
         (status = 200, description = "URL sent to device", body = ShareUrlSentResponseWrapper),
         (status = 400, description = "Invalid or disallowed URL", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]

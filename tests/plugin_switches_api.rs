@@ -685,3 +685,27 @@ async fn every_send_route_answers_409_while_the_plugin_is_off() {
         "no packet reached the phone"
     );
 }
+/// The spec lists that 409 on each of those routes, with the error
+/// envelope as its body: what is not in the spec does not exist
+/// (docs/constitution.md).
+#[test]
+fn the_spec_documents_the_409_on_every_send_route() {
+    use utoipa::OpenApi;
+    let spec = serde_json::to_value(rust_connect::api::openapi::ApiDoc::openapi()).unwrap();
+
+    for route in send_routes() {
+        let refused = &spec["paths"][route.path][route.method]["responses"]["409"];
+        assert_eq!(
+            refused["description"],
+            "The plugin is turned off for this device",
+            "{}: {refused}",
+            route.label()
+        );
+        assert_eq!(
+            refused["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ApiError",
+            "{}: {refused}",
+            route.label()
+        );
+    }
+}
