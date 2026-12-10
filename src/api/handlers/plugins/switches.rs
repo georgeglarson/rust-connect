@@ -109,7 +109,8 @@ pub async fn get_device_plugins(
         (status = 200, description = "the updated row", body = DevicePluginSwitchWrapper),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
-        (status = 404, description = "Device not found", body = ApiError),
+        (status = 404, description = "Device or plugin not found", body = ApiError),
+        (status = 500, description = "The setting could not be saved", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -120,10 +121,10 @@ pub async fn set_device_plugin_switch(
 ) -> Result<Json<ApiResponse<DevicePluginSwitch>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
     require_known_device(&state, &device_id).await?;
+    // The device check above answers the envelope's own 404; a name no
+    // plugin answers to is the same answer, with its own code.
     if state.plugin_registry.get(&name).await.is_none() {
-        return Err(api_err(Error::InvalidRequest(
-            Error::PluginNotFound(name).to_string(),
-        )));
+        return Err(api_err(Error::PluginNotFound(name)));
     }
 
     crate::services::plugin_switch::set_plugin_switch(&state, &device_id, &name, body.enabled)

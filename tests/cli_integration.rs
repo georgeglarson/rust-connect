@@ -1114,7 +1114,8 @@ fn test_plugin_json_prints_the_envelope() {
     assert_eq!(parsed["data"]["source"], "device");
 }
 
-/// The daemon's own refusal (a name no plugin answers to) reaches the
+/// The daemon's own refusal (a name no plugin answers to: 404
+/// `PLUGIN_NOT_FOUND`, as `tests/plugin_switches_api.rs` pins) reaches the
 /// user as the daemon's code and message, exit 1.
 #[test]
 fn test_plugin_surfaces_the_daemons_error() {
@@ -1123,8 +1124,8 @@ fn test_plugin_surfaces_the_daemons_error() {
             (200, one_device_envelope())
         } else {
             (
-                400,
-                r#"{"status":"error","error":{"code":"INVALID_REQUEST","message":"Invalid API request: Plugin not found: nope"},"metadata":{}}"#
+                404,
+                r#"{"status":"error","error":{"code":"PLUGIN_NOT_FOUND","message":"Plugin not found: nope"},"metadata":{}}"#
                     .into(),
             )
         }
@@ -1141,11 +1142,11 @@ fn test_plugin_surfaces_the_daemons_error() {
         false,
         &mut out,
     )
-    .expect_err("400 envelope must fail");
+    .expect_err("404 envelope must fail");
     assert_eq!(err.exit_code(), 1);
     assert!(
         err.to_string()
-            .contains("INVALID_REQUEST: Invalid API request: Plugin not found: nope"),
+            .contains("PLUGIN_NOT_FOUND: Plugin not found: nope"),
         "{err}"
     );
     let output = String::from_utf8(out).expect("utf8");

@@ -303,10 +303,11 @@ async fn put_round_trips() {
     );
 }
 
-/// A name no registered plugin answers to is a bad request (400), not a
-/// missing route (404), and nothing is recorded for it.
+/// A name no registered plugin answers to is not found: 404
+/// `PLUGIN_NOT_FOUND` in the envelope (it used to be a 400
+/// `INVALID_REQUEST`), and nothing is recorded for it.
 #[tokio::test]
-async fn put_an_unknown_plugin_is_400() {
+async fn put_an_unknown_plugin_is_404() {
     let (app, state, api_key, _temp) = create_test_app(PluginsConfig::default()).await;
     let uri = "/api/v1/devices/test-phone-aaaaaaaaaaaaaaaaaaaaaaa/plugins/no-such-plugin";
 
@@ -319,8 +320,9 @@ async fn put_an_unknown_plugin_is_400() {
     )
     .await;
 
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
-    assert_eq!(json["error"]["code"], "INVALID_REQUEST");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{json}");
+    assert_eq!(json["status"], "error", "{json}");
+    assert_eq!(json["error"]["code"], "PLUGIN_NOT_FOUND", "{json}");
     assert!(
         json["error"]["message"]
             .as_str()
@@ -330,10 +332,65 @@ async fn put_an_unknown_plugin_is_400() {
         json["error"]["message"]
     );
     assert_eq!(
-        state.plugin_switches.source("no-such-plugin", DEVICE),
-        rust_connect::plugins::SwitchSource::Default,
+        state.plugin_switches.state("no-such-plugin", DEVICE),
+        (true, rust_connect::plugins::SwitchSource::Default),
         "nothing was recorded"
     );
+}
+
+/// A change that cannot be saved is the daemon's failure to report: 500
+/// in the envelope, with the switch left as it was.
+#[tokio::test]
+async fn put_a_change_that_cannot_be_saved_is_500() {
+    let (app, state, api_key, temp) = create_test_app(PluginsConfig::default()).await;
+    // A directory where the save writes its temp file: the save fails.
+    std::fs::create_dir_all(temp.path().join("plugin-settings.json.tmp")).unwrap();
+
+    let (status, json) = call(
+        &app,
+        Method::PUT,
+        BATTERY_URI,
+        Some(&api_key),
+        Some(r#"{"enabled": false}"#),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{json}");
+    assert_eq!(json["status"], "error", "{json}");
+    assert_eq!(
+        state.plugin_switches.state("battery", DEVICE),
+        (true, rust_connect::plugins::SwitchSource::Default),
+        "a change that was not saved is not switched"
+    );
+}
+
+/// The spec lists what the switch PUT answers beyond 200 and 401: 400, a
+/// 404 that covers the plugin as well as the device, and a 500 for a
+/// change that could not be saved — each with the error envelope.
+#[test]
+fn the_spec_documents_the_switch_puts_404_and_500() {
+    use utoipa::OpenApi;
+    let spec = serde_json::to_value(rust_connect::api::openapi::ApiDoc::openapi()).unwrap();
+    let responses =
+        &spec["paths"]["/api/v1/devices/{device_id}/plugins/{name}"]["put"]["responses"];
+
+    for (status, description) in [
+        ("400", "Invalid request"),
+        ("404", "Device or plugin not found"),
+        ("500", "The setting could not be saved"),
+    ] {
+        assert_eq!(
+            responses[status]["description"], description,
+            "{status}: {}",
+            responses[status]
+        );
+        assert_eq!(
+            responses[status]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ApiError",
+            "{status}: {}",
+            responses[status]
+        );
+    }
 }
 
 /// Both endpoints answer 404 for a device the registry does not know —
