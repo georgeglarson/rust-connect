@@ -390,7 +390,7 @@ mod tests {
             let (state, device, plugin) = (state.clone(), peer(), "recorder".to_string());
             tokio::spawn(async move { set_plugin_switch(&state, &device, &plugin, enabled).await })
         };
-        let (first, second) = if round % 2 == 0 {
+        let (first, second) = if round.is_multiple_of(2) {
             (change(false), change(true))
         } else {
             (change(true), change(false))
