@@ -1227,7 +1227,10 @@ mod tests {
         registry.register(plugin.clone()).await;
 
         registry.notify_connected("d1").await;
-        switches.set("d1", "recorder", false).await.expect("set off");
+        switches
+            .set("d1", "recorder", false)
+            .await
+            .expect("set off");
         registry.disconnect_plugin("recorder", "d1").await;
         registry.notify_disconnected("d1").await;
         assert_eq!(plugin.disconnected(), vec!["d1".to_string()]);
@@ -1236,7 +1239,10 @@ mod tests {
         assert_eq!(plugin.connected(), vec!["d1".to_string()], "off: no hook");
         switches.set("d1", "recorder", true).await.expect("set on");
         registry.connect_plugin("recorder", "d1").await;
-        switches.set("d1", "recorder", false).await.expect("set off again");
+        switches
+            .set("d1", "recorder", false)
+            .await
+            .expect("set off again");
         registry.notify_disconnected("d1").await;
         assert_eq!(
             plugin.disconnected(),
