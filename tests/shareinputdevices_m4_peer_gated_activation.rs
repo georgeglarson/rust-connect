@@ -845,11 +845,11 @@ async fn the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_aga
     h.plugin.enable_session_backend().await;
 
     let peer = "peer-switched";
-    let settings_changed = || {
+    let settings_changed = |enabled: bool| {
         h.broadcaster.broadcast(DeviceEvent::PluginSettingsChanged {
             device_id: peer.to_string(),
             plugin: "shareinputdevices".to_string(),
-            enabled: true,
+            enabled,
         })
     };
     let create_sessions = || {
@@ -877,7 +877,7 @@ async fn the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_aga
         .set(peer, "shareinputdevices", true)
         .await
         .expect("set");
-    settings_changed();
+    settings_changed(true);
     wait_for_calls(
         &h.fake_state,
         |calls| calls.iter().any(|c| matches!(c, Call::Enable { .. })),
@@ -898,7 +898,7 @@ async fn the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_aga
         .set(peer, "shareinputdevices", false)
         .await
         .expect("set");
-    settings_changed();
+    settings_changed(false);
     let deadline = Instant::now() + Duration::from_secs(3);
     while Instant::now() < deadline && h.plugin.portal_backend_available() {
         tokio::time::sleep(Duration::from_millis(50)).await;
