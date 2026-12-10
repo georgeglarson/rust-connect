@@ -218,7 +218,7 @@ async fn put_round_trips() {
     let (status, json) = call(
         &app,
         Method::PUT,
-        &uri,
+        uri,
         Some(&api_key),
         Some(r#"{"enabled": true}"#),
     )
@@ -262,7 +262,7 @@ async fn put_an_unknown_plugin_is_400() {
     let (status, json) = call(
         &app,
         Method::PUT,
-        &uri,
+        uri,
         Some(&api_key),
         Some(r#"{"enabled": false}"#),
     )
