@@ -27,6 +27,7 @@
 use std::sync::Arc;
 
 use rust_connect::plugins::shareinputdevices::{capable_consumer_ids, CONSUMER_INCOMING_CAPS};
+use rust_connect::plugins::PluginSwitches;
 use rust_connect::protocol::pairing::PairingHandler;
 use rust_connect::protocol::CertificateManager;
 use rust_connect::protocol::ConnectionManager;
@@ -222,5 +223,80 @@ async fn wrapper_handles_mixed_peer_state() {
         vec![paired.to_string()],
         "mixed snapshot must include only both-caps-paired; got {:?}",
         result
+    );
+}
+
+/// A paired peer with both caps is NOT a consumer while the
+/// `shareinputdevices` switch is off for it — and off is the default for
+/// every device, the same three plugins KDE Connect ships disabled.
+///
+/// **Red-before-green.** The wrapper only knew the pairing predicate; a
+/// paired, capable peer was a relay target whatever the plugin's switch
+/// said.
+#[tokio::test]
+async fn wrapper_excludes_paired_peer_while_the_plugin_is_off_for_it() {
+    let (cm, pairing) = build_cm_and_pairing().await;
+    cm.set_plugin_switches(Arc::new(PluginSwitches::new(
+        &rust_connect::config::settings::PluginsConfig::default(),
+        None,
+    )));
+
+    let peer = "peer-switched-off-aaaaaaaaaaaaaaa";
+    record_full_consumer_caps(&cm, peer).await;
+    fake_pair(&pairing, peer).await;
+
+    let result = capable_consumer_ids(&cm, Some(&pairing)).await;
+    assert!(
+        !result.contains(&peer.to_string()),
+        "a paired, capable peer is no consumer while the plugin is off for it; got {:?}",
+        result
+    );
+}
+
+/// The same peer becomes a consumer once the plugin is on for it — by the
+/// config list for every device, or by the device's own override while
+/// other devices keep the default.
+#[tokio::test]
+async fn wrapper_includes_paired_peer_once_the_plugin_is_on_for_it() {
+    let by_config = rust_connect::config::settings::PluginsConfig {
+        enable: vec!["shareinputdevices".to_string()],
+        disable: Vec::new(),
+    };
+    let (cm, pairing) = build_cm_and_pairing().await;
+    cm.set_plugin_switches(Arc::new(PluginSwitches::new(&by_config, None)));
+    let peer = "peer-on-by-config-aaaaaaaaaaaaaaa";
+    record_full_consumer_caps(&cm, peer).await;
+    fake_pair(&pairing, peer).await;
+
+    let result = capable_consumer_ids(&cm, Some(&pairing)).await;
+    assert!(
+        result.contains(&peer.to_string()),
+        "`[plugins] enable` turns the plugin on for every device; got {:?}",
+        result
+    );
+
+    let (cm, pairing) = build_cm_and_pairing().await;
+    let switches = Arc::new(PluginSwitches::new(
+        &rust_connect::config::settings::PluginsConfig::default(),
+        None,
+    ));
+    cm.set_plugin_switches(switches.clone());
+    let overridden = "peer-on-by-device-aaaaaaaaaaaaaa";
+    let untouched = "peer-still-off-aaaaaaaaaaaaaaaaaaa";
+    record_full_consumer_caps(&cm, overridden).await;
+    record_full_consumer_caps(&cm, untouched).await;
+    fake_pair(&pairing, overridden).await;
+    fake_pair(&pairing, untouched).await;
+    switches
+        .set(overridden, "shareinputdevices", true)
+        .await
+        .expect("set");
+
+    let mut result = capable_consumer_ids(&cm, Some(&pairing)).await;
+    result.sort();
+    assert_eq!(
+        result,
+        vec![overridden.to_string()],
+        "only the device that turned the plugin on is a consumer"
     );
 }

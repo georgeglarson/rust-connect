@@ -153,6 +153,10 @@ pub const CONSUMER_INCOMING_CAPS: &[&str] = &[
     "kdeconnect.mousepad.request",
 ];
 
+/// The name `Plugin::name` returns — what the per-device switch is keyed
+/// by (`PluginSwitches::is_enabled(PLUGIN_NAME, device_id)`).
+pub const PLUGIN_NAME: &str = "shareinputdevices";
+
 /// Snapshot the set of currently-connected, capability-advertising,
 /// **paired** consumers. Used both by the gate's last-capable-leaves
 /// transition (count drops to 0 → deactivate) and by the wire
@@ -183,6 +187,10 @@ pub const CONSUMER_INCOMING_CAPS: &[&str] = &[
 /// view) can call with `None` — production wires it via the loader.
 /// When `None`, the pairing filter is a no-op (capability match alone
 /// decides), so test behavior is identical to the pre-fix shape.
+///
+/// **Plugin switch.** A device the `shareinputdevices` switch is off for
+/// is no consumer either — off is the plugin's default. The switch lives
+/// on the connection manager, so activation and relay follow it live.
 pub async fn capable_consumer_ids(
     cm: &crate::protocol::ConnectionManager,
     pairing_handler: Option<&crate::protocol::pairing::PairingHandler>,
@@ -206,6 +214,11 @@ pub async fn capable_consumer_ids(
         };
         let all_present = wanted.iter().all(|w| incoming.iter().any(|c| c == w));
         if !all_present {
+            continue;
+        }
+        // Plugin switch: the device's answer for THIS plugin. A manager
+        // that was never handed switches answers "on" for everything.
+        if !cm.plugin_enabled(PLUGIN_NAME, &device_id) {
             continue;
         }
         // Pairing filter. The CM's connection existence + recorded
@@ -853,7 +866,7 @@ impl ShareInputDevicesPlugin {
             loop {
                 match rx.recv().await {
                     Ok(event) => {
-                        // Three event kinds drive the gate:
+                        // Four event kinds drive the gate:
                         // (1) `StateChanged` — `Connected` /
                         // `Disconnected` transitions per peer;
                         // the brief's lane-B design.
@@ -870,21 +883,23 @@ impl ShareInputDevicesPlugin {
                         // last capable consumer, the gate's
                         // deactivation arm should tear down the
                         // session. Same seam, symmetric shape.
+                        // (4) `PluginSettingsChanged` — this
+                        // plugin was turned on or off for the
+                        // device; the consumer set changes with
+                        // no connect or disconnect to signal it
+                        // (`capable_consumer_ids` reads the
+                        // switch). The set decides which arm
+                        // runs — `gate_re_evaluates` names all
+                        // four.
                         //
-                        // All three feed into the same
+                        // All four feed into the same
                         // evaluator with `device_id=None` —
                         // the activation / deactivation
                         // decision is SET-based, not per-peer,
                         // so the device_id from StateChanged
                         // was always advisory; pairing events
                         // deliberately drop it.
-                        let should_evaluate = matches!(
-                            &event,
-                            crate::device::types::DeviceEvent::StateChanged { .. }
-                                | crate::device::types::DeviceEvent::Paired { .. }
-                                | crate::device::types::DeviceEvent::Unpaired { .. }
-                        );
-                        if !should_evaluate {
+                        if !gate_re_evaluates(&event) {
                             continue;
                         }
                         do_evaluate_after_event(
@@ -1077,6 +1092,21 @@ async fn do_evaluate_after_event(
     if consumers.is_empty() {
         do_deactivate(portal_session, release_callback, backend_available).await;
     }
+}
+
+/// Whether the gate evaluates its consumer set after `event`: on a
+/// device's connection state changing, on its trust changing, and on its
+/// plugin switches changing (the last changes the consumer set without
+/// either of the other two).
+fn gate_re_evaluates(event: &crate::device::types::DeviceEvent) -> bool {
+    use crate::device::types::DeviceEvent;
+    matches!(
+        event,
+        DeviceEvent::StateChanged { .. }
+            | DeviceEvent::Paired { .. }
+            | DeviceEvent::Unpaired { .. }
+            | DeviceEvent::PluginSettingsChanged { .. }
+    )
 }
 
 /// RAII guard that resets `activation_in_flight` to false on
@@ -1905,7 +1935,7 @@ async fn do_deactivate(
 #[async_trait::async_trait]
 impl Plugin for ShareInputDevicesPlugin {
     fn name(&self) -> &str {
-        "shareinputdevices"
+        PLUGIN_NAME
     }
 
     /// Incoming: the release packet from the phone. Same delta-only
@@ -2393,6 +2423,65 @@ mod tests {
         //   will call this with the configured edge.
         let plugin = ShareInputDevicesPlugin::new().with_edge(Edge::Top);
         assert_eq!(plugin.edge(), Edge::Top);
+    }
+
+    /// The gate looks again on the events it always did, and on a plugin
+    /// settings change: turning `shareinputdevices` on or off for a
+    /// device changes who is a consumer while nobody connects or leaves.
+    #[test]
+    fn gate_re_evaluates_on_a_plugin_settings_change() {
+        use crate::device::types::{DeviceEvent, DeviceState, DeviceType};
+        let device_id = || "dev-1".to_string();
+        let reacts_to = [
+            DeviceEvent::StateChanged {
+                device_id: device_id(),
+                old_state: DeviceState::Paired,
+                new_state: DeviceState::Connected,
+            },
+            DeviceEvent::Paired {
+                device_id: device_id(),
+                device_name: "Phone".to_string(),
+            },
+            DeviceEvent::Unpaired {
+                device_id: device_id(),
+            },
+            DeviceEvent::PluginSettingsChanged {
+                device_id: device_id(),
+            },
+        ];
+        for event in &reacts_to {
+            assert!(
+                gate_re_evaluates(event),
+                "the gate must re-evaluate on {event:?}"
+            );
+        }
+        let ignores = [
+            DeviceEvent::Discovered {
+                device_id: device_id(),
+                device_name: "Phone".to_string(),
+                device_type: DeviceType::Phone,
+            },
+            DeviceEvent::PairRequested {
+                device_id: device_id(),
+                device_name: "Phone".to_string(),
+            },
+            DeviceEvent::Connected {
+                device_id: device_id(),
+                address: "127.0.0.1:1716"
+                    .parse()
+                    .expect("Value expected to be present"),
+            },
+            DeviceEvent::Disconnected {
+                device_id: device_id(),
+                reason: "test".to_string(),
+            },
+            DeviceEvent::Removed {
+                device_id: device_id(),
+            },
+        ];
+        for event in &ignores {
+            assert!(!gate_re_evaluates(event), "{event:?} changes no consumer");
+        }
     }
 
     #[test]

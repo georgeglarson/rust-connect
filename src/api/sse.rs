@@ -84,6 +84,9 @@ fn kind(event: &ServerEvent) -> &'static str {
         ServerEvent::Device(DeviceEvent::StateChanged { .. }) => "device.state_changed",
         ServerEvent::Device(DeviceEvent::Paired { .. }) => "device.paired",
         ServerEvent::Device(DeviceEvent::Unpaired { .. }) => "device.unpaired",
+        ServerEvent::Device(DeviceEvent::PluginSettingsChanged { .. }) => {
+            "device.plugin_settings_changed"
+        }
         ServerEvent::Device(DeviceEvent::PairRequested { .. }) => "device.pair_requested",
         ServerEvent::Device(DeviceEvent::Connected { .. }) => "device.connected",
         ServerEvent::Device(DeviceEvent::Disconnected { .. }) => "device.disconnected",
@@ -116,6 +119,7 @@ pub(crate) const ALL_KINDS: &[&str] = &[
     "device.state_changed",
     "device.paired",
     "device.unpaired",
+    "device.plugin_settings_changed",
     "device.pair_requested",
     "device.connected",
     "device.disconnected",
@@ -656,10 +660,10 @@ mod tests {
 
     /// Every name in `ALL_KINDS` is what `kind` returns for a sample of
     /// constructible events, and the two lists have the same size as the
-    /// arms in `kind` (21).
+    /// arms in `kind` (22).
     #[test]
     fn test_all_kinds_matches_kind_fn_samples() {
-        assert_eq!(ALL_KINDS.len(), 21);
+        assert_eq!(ALL_KINDS.len(), 22);
         let samples: Vec<(ServerEvent, &str)> = vec![
             (
                 ServerEvent::Device(state_changed("d")),

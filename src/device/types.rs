@@ -315,6 +315,12 @@ pub enum DeviceEvent {
     /// is a notification, not a duplicate of the canonical store.
     Unpaired { device_id: DeviceId },
 
+    /// A device's plugin switches changed (`PluginSwitches::set`). The
+    /// device's reach did not change, so a gate that decides who may
+    /// receive what — shareinputdevices' consumer gate — re-evaluates on
+    /// it the way it does on `Paired` / `Unpaired`.
+    PluginSettingsChanged { device_id: DeviceId },
+
     /// A peer asked to pair and is awaiting local acceptance. Carries no
     /// verification key: clients re-read the device over the authenticated
     /// API, which keeps the key on one path.
