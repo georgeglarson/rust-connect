@@ -282,7 +282,11 @@ async fn save(path: &Path, overrides: &Overrides) -> Result<()> {
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
-    let temp_path = PathBuf::from(format!("{}.tmp", path.display()));
+    // Built from the path itself: `display()` is lossy, and a directory
+    // whose name is not UTF-8 would get its temp file somewhere else.
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(".tmp");
+    let temp_path = PathBuf::from(temp);
     tokio::fs::write(&temp_path, &json).await?;
     tokio::fs::rename(&temp_path, path).await?;
     Ok(())

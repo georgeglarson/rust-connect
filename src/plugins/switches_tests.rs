@@ -281,6 +281,32 @@ async fn the_file_holds_the_documented_shape_and_no_temp_file_is_left() {
     );
 }
 
+/// The data directory need not be UTF-8. The temp file is built from the
+/// path itself, not from its lossy display, so a save under such a
+/// directory reaches the settings file.
+#[tokio::test]
+async fn the_settings_file_can_sit_under_a_directory_that_is_not_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let odd = dir.path().join(std::ffi::OsStr::from_bytes(b"data-\xff"));
+    std::fs::create_dir(&odd).expect("a directory whose name is not UTF-8");
+    let path = odd.join("plugin-settings.json");
+    let switches = PluginSwitches::new(&config(&[], &[]), Some(path));
+
+    switches.set("d1", "battery", false).await.expect("set");
+
+    assert_eq!(
+        read_back(&odd, &config(&[], &[])).state("battery", "d1"),
+        (false, SwitchSource::Device),
+        "the change reached the file under that directory"
+    );
+    assert!(
+        !odd.join("plugin-settings.json.tmp").exists(),
+        "no temp file is left"
+    );
+}
+
 #[test]
 fn a_missing_settings_file_starts_empty() {
     let dir = tempfile::TempDir::new().expect("tempdir");
