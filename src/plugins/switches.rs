@@ -287,14 +287,14 @@ fn load(path: &Path) -> Loaded {
                 save_blocked: false,
             };
         }
-        Err(e) => return set_aside(path, format!("could not be read: {e}")),
+        Err(e) => return set_aside(path, &e),
     };
     match serde_json::from_str(&text) {
         Ok(overrides) => Loaded {
             overrides,
             save_blocked: false,
         },
-        Err(e) => set_aside(path, format!("does not parse: {e}")),
+        Err(e) => set_aside(path, &e),
     }
 }
 
@@ -303,7 +303,7 @@ fn load(path: &Path) -> Loaded {
 /// beside itself, and one warning names both files. A file that cannot
 /// be moved either stays where it is, and saving is refused until the
 /// daemon restarts.
-fn set_aside(path: &Path, error: String) -> Loaded {
+fn set_aside(path: &Path, error: impl std::fmt::Display) -> Loaded {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
