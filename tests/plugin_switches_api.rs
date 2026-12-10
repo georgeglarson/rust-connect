@@ -917,6 +917,77 @@ async fn every_send_route_answers_409_while_the_plugin_is_off() {
         "no packet reached the phone"
     );
 }
+/// The plugin whose switch refuses each send route: the one that sends
+/// its packet. The remotecontrol pointer route sends as remotekeyboard,
+/// the only plugin that declares `kdeconnect.mousepad.request`;
+/// rust-connect has no remotecontrol plugin of its own.
+fn owner_of(route: &SendRoute) -> &'static str {
+    match route.path {
+        "/api/v1/ping" => "ping",
+        "/api/v1/devices/{device_id}/battery/request" => "battery",
+        "/api/v1/devices/{device_id}/sms/request" | "/api/v1/devices/{device_id}/sms/send" => "sms",
+        "/api/v1/devices/{device_id}/clipboard/request" => "clipboard",
+        "/api/v1/devices/{device_id}/mpris/request"
+        | "/api/v1/devices/{device_id}/mpris/{player}/action" => "mpris",
+        "/api/v1/devices/{device_id}/telephony/mute" => "telephony",
+        "/api/v1/devices/{device_id}/lock" => "lock",
+        "/api/v1/devices/{device_id}/findmyphone" => "findmyphone",
+        "/api/v1/devices/{device_id}/contacts/sync" => "contacts",
+        "/api/v1/devices/{device_id}/volume" => "systemvolume",
+        "/api/v1/devices/{device_id}/remotecommands/{key}/trigger" => "remotecommands",
+        "/api/v1/devices/{device_id}/remotekeyboard/keypress"
+        | "/api/v1/devices/{device_id}/remotecontrol/pointer" => "remotekeyboard",
+        "/api/v1/devices/{device_id}/sftp/request" => "sftp",
+        "/api/v1/devices/{device_id}/share/send"
+        | "/api/v1/devices/{device_id}/share/text"
+        | "/api/v1/devices/{device_id}/share/url" => "share",
+        "/api/v1/devices/{device_id}/notification" => "sendnotifications",
+        "/api/v1/devices/{device_id}/notification/{notification_id}/reply"
+        | "/api/v1/devices/{device_id}/notification/{notification_id}/action"
+        | "/api/v1/devices/{device_id}/notification/{notification_id}/dismiss" => "notification",
+        other => panic!("no owner listed for {other}"),
+    }
+}
+
+/// Each send route is refused by its own plugin's switch. Every plugin is
+/// on for the phone (the default-off ones through `[plugins] enable`)
+/// except the route's owner, and the route answers 409 naming that owner.
+/// A route wired to another plugin's switch would go through here, which
+/// the test with every plugin off cannot tell.
+#[tokio::test]
+async fn each_send_route_is_refused_by_its_own_plugins_switch() {
+    use rust_connect::plugins::DEFAULT_OFF;
+    use rust_connect::services::plugin_switch::set_plugin_switch;
+    let every_plugin_on = PluginsConfig {
+        enable: DEFAULT_OFF.iter().map(|s| s.to_string()).collect(),
+        disable: Vec::new(),
+    };
+    for route in send_routes() {
+        let owner = owner_of(&route);
+        let (app, state, api_key, _temp) = create_test_app(every_plugin_on.clone()).await;
+        let (_phone, _link) = connect_peer(&state, DEVICE).await;
+        phone_notification_with_actions(&state).await;
+        set_plugin_switch(&state, &DEVICE.to_string(), owner, false)
+            .await
+            .unwrap();
+
+        let (status, json) = send_route(&app, &route, &api_key).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{}: {json}", route.label());
+        assert_eq!(
+            json["error"]["code"],
+            "PLUGIN_DISABLED",
+            "{}: {json}",
+            route.label()
+        );
+        assert_eq!(
+            json["error"]["message"],
+            format!("plugin '{owner}' is turned off for this device"),
+            "{}",
+            route.label()
+        );
+    }
+}
+
 /// A share to a device the share plugin is off for is refused before the
 /// upload is taken in: no transfer slot, no temp file. The body is still
 /// read to its end (a client mid-upload would otherwise see a broken
