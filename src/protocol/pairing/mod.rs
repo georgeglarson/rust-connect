@@ -950,6 +950,9 @@ impl PairingHandler {
         let Some(switches) = self.plugin_switches.get() else {
             return;
         };
+        // Dropping a device's switches is a switch change: it waits for one
+        // in flight (its hooks included) rather than land in the middle.
+        let _transition = switches.begin_transition().await;
         if let Err(e) = switches.forget_device(device_id).await {
             warn!(
                 device_id = %device_id,

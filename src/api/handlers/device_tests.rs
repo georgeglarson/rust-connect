@@ -660,6 +660,40 @@ async fn test_delete_of_a_never_paired_device_forgets_its_switches() {
     );
 }
 
+/// An unpair is a switch change: while another one holds the switch
+/// lock (a PUT running a plugin's hooks), the unpair's drop of the
+/// device's switches waits for it instead of landing in the middle.
+#[tokio::test]
+async fn test_unpair_waits_for_a_switch_change_in_flight() {
+    use crate::plugins::SwitchSource;
+    let (state, _temp) = test_state();
+    state
+        .plugin_switches
+        .set(PEER_ID, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    pair_locally(&state, PEER_ID).await;
+
+    let guard = state.plugin_switches.begin_transition().await;
+    let unpair = tokio::spawn({
+        let state = state.clone();
+        async move { unpair_device(State(state), Path(PEER_ID.to_string())).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(
+        state.plugin_switches.state("battery", PEER_ID).1,
+        SwitchSource::Device,
+        "the switches are not dropped while another change holds the lock"
+    );
+    drop(guard);
+    assert!(unpair.await.expect("join").is_ok());
+    assert_eq!(
+        state.plugin_switches.state("battery", PEER_ID).1,
+        SwitchSource::Default,
+        "dropped once the lock is free"
+    );
+}
+
 /// Removing a paired device (`DELETE /api/v1/devices/{id}`) drops its
 /// plugin switches with its pairing, as the unpair route does: in memory,
 /// on disk, and only for that device.
