@@ -85,11 +85,11 @@ use super::tool::{Tool, ToolParameter};
 use control::MprisControl;
 use remote::RemoteMprisStore;
 
-/// Well-known bus-name prefix every MPRIS2 player registers under.
 /// The name `Plugin::name` returns — what the per-device switch is keyed
 /// by, and the plugin this one's sends name.
 pub const PLUGIN_NAME: &str = "mpris";
 
+/// Well-known bus-name prefix every MPRIS2 player registers under.
 pub(crate) const MPRIS_SERVICE_PREFIX: &str = "org.mpris.MediaPlayer2.";
 
 /// Transport actions the phone can legitimately send. GSConnect whitelists

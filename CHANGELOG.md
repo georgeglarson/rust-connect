@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Plugins can be turned on or off per device (API, CLI) and in
+  config.toml. Fixes #102.
 - Clearing a phone notification's popup on the desktop clears it on the
   phone too. The daemon watches the notification server's
   `NotificationClosed` signal and acts only when the user dismissed one
@@ -33,15 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Plugins can be turned on or off per device (API, CLI) and in
-  config.toml. As in KDE Connect, screensaver-inhibit,
-  sendnotifications and shareinputdevices are now off by default; turn
-  one on with `[plugins] enable` or per device. Fixes #102.
+- screensaver-inhibit, sendnotifications and shareinputdevices are now
+  off by default, as in KDE Connect; turn one on with `[plugins] enable`
+  or per device. Fixes #102.
 - A route that sends to a device answers 409 `PLUGIN_DISABLED` when the
   plugin behind it is turned off for that device, and the API spec now
-  says so. A file share whose send fails answers with that failure's own
-  status (503 for a dropped link, 400 for a packet type the phone does
-  not take, 409 for a plugin that is off) instead of 500.
+  says so.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port
@@ -70,6 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A file share whose send fails answers with that failure's own status
+  (503 for a dropped link, 400 for a packet type the phone does not
+  take, 409 for a plugin that is off) instead of 500.
 - `rust-connect` commands that take a device refuse an empty device
   argument. An empty string matched every device id as a prefix, so with
   one device known, `unpair ""` unpaired it.

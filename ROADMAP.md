@@ -31,7 +31,8 @@ the existing KDE Connect Android app.
   or `config.toml`, with KDE Connect's defaults: screensaver-inhibit,
   sendnotifications and shareinputdevices start off (#102).
 - A CLI client on top of that API (`status`, `devices`, `pair`, `unpair`,
-  `ping`, `share`, `clipboard`), so the API is not curl-only.
+  `ping`, `share`, `clipboard`, `plugins`, `plugin`), so the API is not
+  curl-only.
 - An embedded troubleshooting web UI served from the binary at `/ui`.
 - cargo-fuzz targets over the packet deserializer and the UDP identity
   decode path, with a seeded corpus and a CI smoke pass on every PR that
