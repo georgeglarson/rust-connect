@@ -291,11 +291,22 @@ impl NotificationPlugin {
         connection_manager: Arc<crate::protocol::ConnectionManager>,
     ) -> Self {
         let mut plugin = Self::new(plugin_events);
+        // A test build (the suite builds the whole daemon through here)
+        // must never pop the notifications it feeds in on the desktop of
+        // whoever runs it, as the shown-notification memory must never
+        // touch the running daemon's file. A release build shows them.
+        plugin.show_desktop = !cfg!(any(test, feature = "test-helpers"));
         plugin.icons = plugin.icons.with_root(data_dir.join(ICON_DIR_NAME));
         plugin.cert_manager = Some(cert_manager);
         plugin.connection_manager = Some(connection_manager);
         plugin.icons.load_existing();
         plugin
+    }
+
+    /// Whether the plugin posts phone notifications to the desktop.
+    #[cfg(test)]
+    pub(crate) fn shows_desktop(&self) -> bool {
+        self.show_desktop
     }
 
     /// Give the plugin a file to remember what it showed across restarts,

@@ -266,6 +266,19 @@ mod tests {
         );
     }
 
+    /// A test build's daemon never pops a notification on the desktop of
+    /// whoever runs the tests: the phone notifications the suite feeds in
+    /// ("Alice: on my way") used to appear on the developer's screen, once
+    /// for every test that sent one.
+    #[test]
+    fn test_state_in_a_test_build_shows_no_desktop_popups() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        let state = AppState::new_without_input(settings).unwrap();
+
+        assert!(!state.plugins.notification.shows_desktop());
+    }
+
     /// The per-device plugin switches are built from `[plugins]` in the
     /// config and from `<data_dir>/plugin-settings.json`: the config lists
     /// apply to every device, the file to the devices it names.
