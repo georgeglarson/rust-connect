@@ -513,34 +513,53 @@ async fn sync_peers(
         let Ok(peer) = reg.get(&dev).await else {
             continue;
         };
-        let consumes = peer
-            .incoming_capabilities
-            .iter()
-            .any(|c| c == "kdeconnect.systemvolume");
-        let provides = peer
-            .outgoing_capabilities
-            .iter()
-            .any(|c| c == "kdeconnect.systemvolume");
-        if consumes {
-            let list = build_sink_list_packet(live_sinks);
-            if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &dev, &list).await {
-                tracing::warn!(
-                    device_id = %dev,
-                    error = %e,
-                    event = "systemvolume_initial_list_failed",
-                    "Failed to push initial sink list"
-                );
-            }
+        // Recorded only once what it was owed went out: a send refused
+        // (the switch turned off after the snapshot) or lost leaves the
+        // peer due again on the next pass.
+        if sync_peer(cm, &dev, &peer, live_sinks).await {
+            synced.lock().unwrap_or_else(|e| e.into_inner()).insert(dev);
         }
-        if provides {
-            let req = Packet::new(
-                "kdeconnect.systemvolume.request".to_string(),
-                serde_json::json!({ "requestSinks": true }),
-            );
-            let _ = cm.send_packet_from(PLUGIN_NAME, &dev, &req).await;
-        }
-        synced.lock().unwrap_or_else(|e| e.into_inner()).insert(dev);
     }
+}
+
+/// Send one peer what it is owed on connect: the sink list if it shows
+/// sinks, a request for its own if it has some. True when every send
+/// went out.
+async fn sync_peer(
+    cm: &crate::protocol::ConnectionManager,
+    dev: &crate::DeviceId,
+    peer: &crate::device::Device,
+    live_sinks: &Arc<RwLock<HashMap<String, SinkState>>>,
+) -> bool {
+    let mut sent_all = true;
+    let consumes = peer
+        .incoming_capabilities
+        .iter()
+        .any(|c| c == "kdeconnect.systemvolume");
+    let provides = peer
+        .outgoing_capabilities
+        .iter()
+        .any(|c| c == "kdeconnect.systemvolume");
+    if consumes {
+        let list = build_sink_list_packet(live_sinks);
+        if let Err(e) = cm.send_packet_from(PLUGIN_NAME, dev, &list).await {
+            tracing::warn!(
+                device_id = %dev,
+                error = %e,
+                event = "systemvolume_initial_list_failed",
+                "Failed to push initial sink list"
+            );
+            sent_all = false;
+        }
+    }
+    if provides {
+        let req = Packet::new(
+            "kdeconnect.systemvolume.request".to_string(),
+            serde_json::json!({ "requestSinks": true }),
+        );
+        sent_all &= cm.send_packet_from(PLUGIN_NAME, dev, &req).await.is_ok();
+    }
+    sent_all
 }
 
 /// Full `sinkList` packet in the upstream shape
@@ -1452,6 +1471,32 @@ mod tests {
         assert!(
             !has_event(&lines, "systemvolume_send_delta_failed"),
             "a switch the user set is not a failed send: {lines:?}"
+        );
+        on_link.abort();
+    }
+
+    /// A send the switch refuses (turned off after the pass took its list
+    /// of targets) is not a sync: the peer is not recorded as synced, so
+    /// it is sent the list on the first pass after the plugin is back on.
+    #[tokio::test]
+    async fn test_a_refused_send_is_not_a_sync() {
+        use crate::device::{Device, DeviceType};
+        let (cm, _off_phone, _on_phone, on_link) = links_with_an_off_phone().await;
+        let mut device = Device::new(
+            OFF_PHONE.to_string(),
+            "Phone".to_string(),
+            DeviceType::Phone,
+            8,
+        );
+        device.incoming_capabilities = vec!["kdeconnect.systemvolume".to_string()];
+        let live_sinks = Arc::new(RwLock::new(HashMap::new()));
+
+        assert!(!sync_peer(&cm, &OFF_PHONE.to_string(), &device, &live_sinks).await);
+
+        device.id = ON_PHONE.to_string();
+        assert!(
+            sync_peer(&cm, &ON_PHONE.to_string(), &device, &live_sinks).await,
+            "a send that goes out is a sync"
         );
         on_link.abort();
     }
