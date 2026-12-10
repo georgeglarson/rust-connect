@@ -50,6 +50,10 @@ pub(super) struct SystemVolumeProvider {
     /// Cached result of the latest backend availability check; the
     /// tripwire compares this against the committed fixture.
     pub(super) backend_available: AtomicBool,
+    /// The devices the subscribe loop has synced on their current
+    /// connection, shared with the plugin so its disconnect hook can
+    /// hand a device back to be synced again.
+    pub(super) synced: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
 
 impl SystemVolumeProvider {
@@ -177,6 +181,7 @@ impl SystemVolumeProvider {
         let backend_for_loop = backend.clone();
         let plugin_events = self.plugin_events.clone();
         let cm_for_loop = cm.clone();
+        let synced_for_loop = self.synced.clone();
 
         // Supervised subscribe loop. Exponential backoff on unexpected
         // exit (clipboard.rs WATCHER_INITIAL_BACKOFF / MAX_BACKOFF /
@@ -190,7 +195,6 @@ impl SystemVolumeProvider {
             let mut backoff = INITIAL_BACKOFF;
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(5));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            let mut synced: std::collections::HashSet<String> = Default::default();
             loop {
                 let started = std::time::Instant::now();
                 let exited = loop {
@@ -223,7 +227,13 @@ impl SystemVolumeProvider {
                         }
                         _ = tick.tick() => {}
                     }
-                    sync_peers(&registry_for_loop, &cm_for_loop, &live_sinks, &mut synced).await;
+                    sync_peers(
+                        &registry_for_loop,
+                        &cm_for_loop,
+                        &live_sinks,
+                        &synced_for_loop,
+                    )
+                    .await;
                 };
                 let _ = exited;
                 if started.elapsed() >= HEALTHY_AFTER {

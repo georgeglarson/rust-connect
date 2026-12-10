@@ -121,6 +121,11 @@ pub struct SystemVolumePlugin {
 
     /// Provider side: this desktop's own sinks and the backend seam.
     provider: SystemVolumeProvider,
+
+    /// The devices the provider loop has already sent the initial sink
+    /// list to on their current connection. The loop reads it; a device
+    /// that hears the plugin disconnect leaves it, so it is synced again.
+    synced: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
 
 impl Default for SystemVolumePlugin {
@@ -131,9 +136,12 @@ impl Default for SystemVolumePlugin {
 
 impl SystemVolumePlugin {
     pub fn new() -> Self {
+        let synced = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
         Self {
             sinks: RwLock::new(HashMap::new()),
+            synced: synced.clone(),
             provider: SystemVolumeProvider {
+                synced,
                 local_sinks: Arc::new(RwLock::new(HashMap::new())),
                 default_sink: Arc::new(RwLock::new(None)),
                 backend: RwLock::new(None),
@@ -308,6 +316,13 @@ impl Plugin for SystemVolumePlugin {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .remove(device_id);
+        // The phone dropped what it was shown, so it is due the initial
+        // list again — now if the plugin is switched back on for it
+        // while the link stays up and no tick falls in between.
+        self.synced
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(device_id);
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
@@ -470,12 +485,12 @@ async fn handle_subscribe_event(
 /// has `kdeconnect.systemvolume` — the Android app renders whatever the
 /// desktop pushes and never asks) and requests sinks only from peers
 /// that advertise a provider (desktop-to-desktop). Runs on subscribe
-/// events and a 5s tick; each peer is synced once per connection.
+/// events and a 5s tick; each peer is synced once until it disconnects.
 async fn sync_peers(
     registry: &Option<Arc<crate::device::DeviceRegistry>>,
     cm: &Arc<crate::protocol::ConnectionManager>,
     live_sinks: &Arc<RwLock<HashMap<String, SinkState>>>,
-    synced: &mut std::collections::HashSet<String>,
+    synced: &std::sync::Mutex<std::collections::HashSet<String>>,
 ) {
     let Some(reg) = registry else {
         return;
@@ -483,9 +498,16 @@ async fn sync_peers(
     // Only the devices the plugin is on for, and each send is made in the
     // plugin's name: the switch set for it is the one that decides.
     let connected = cm.connected_device_ids_with(PLUGIN_NAME).await;
-    synced.retain(|d| connected.contains(d));
+    synced
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|d| connected.contains(d));
     for dev in connected {
-        if synced.contains(&dev) {
+        if synced
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&dev)
+        {
             continue;
         }
         let Ok(peer) = reg.get(&dev).await else {
@@ -517,7 +539,7 @@ async fn sync_peers(
             );
             let _ = cm.send_packet_from(PLUGIN_NAME, &dev, &req).await;
         }
-        synced.insert(dev);
+        synced.lock().unwrap_or_else(|e| e.into_inner()).insert(dev);
     }
 }
 
@@ -1456,10 +1478,10 @@ mod tests {
             "sink-0".to_string(),
             local_sink("sink-0", 32_768).into(),
         )])));
-        let mut synced = std::collections::HashSet::new();
+        let synced = std::sync::Mutex::new(std::collections::HashSet::new());
 
         let lines = capture_logs_async(|| async {
-            sync_peers(&Some(registry.clone()), &cm, &live_sinks, &mut synced).await;
+            sync_peers(&Some(registry.clone()), &cm, &live_sinks, &synced).await;
         })
         .await;
 
@@ -1470,11 +1492,265 @@ mod tests {
             "a switch the user set is not a failed push: {lines:?}"
         );
         assert_eq!(
-            synced,
+            *synced.lock().unwrap(),
             std::collections::HashSet::from([ON_PHONE.to_string()]),
             "only the phone that was sent to counts as synced"
         );
         on_link.abort();
+    }
+
+    /// A phone on a live link that the connect-time sync sends the sink
+    /// list to: the plugin is on for it, it is in the registry as a
+    /// consumer, and the switches are indexed as the daemon indexes them.
+    struct PhoneToSync {
+        cm: Arc<crate::protocol::ConnectionManager>,
+        /// The phone's end of the link: what the plugin sends arrives here.
+        phone: Arc<crate::protocol::ConnectionManager>,
+        switches: Arc<crate::plugins::PluginSwitches>,
+        registry: Arc<crate::device::DeviceRegistry>,
+        plugin: SystemVolumePlugin,
+        live_sinks: Arc<RwLock<HashMap<String, SinkState>>>,
+    }
+
+    async fn phone_to_sync() -> PhoneToSync {
+        use crate::config::settings::PluginsConfig;
+        use crate::device::{Device, DeviceRegistry, DeviceType};
+        use crate::plugins::PluginSwitches;
+        use crate::utils::test_support::live_link_pair;
+
+        let (cm, phone, _certs) = live_link_pair(LINK_OUR_ID, ON_PHONE).await;
+        let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
+        switches.register_outgoing(
+            PLUGIN_NAME,
+            &[
+                "kdeconnect.systemvolume".to_string(),
+                "kdeconnect.systemvolume.request".to_string(),
+            ],
+        );
+        cm.set_plugin_switches(switches.clone());
+        let registry = Arc::new(DeviceRegistry::new());
+        let mut device = Device::new(
+            ON_PHONE.to_string(),
+            "Phone".to_string(),
+            DeviceType::Phone,
+            8,
+        );
+        device.incoming_capabilities = vec!["kdeconnect.systemvolume".to_string()];
+        registry
+            .add(device)
+            .await
+            .expect("Value expected to be present");
+        PhoneToSync {
+            cm,
+            phone,
+            switches,
+            registry,
+            plugin: SystemVolumePlugin::new(),
+            live_sinks: Arc::new(RwLock::new(HashMap::from([(
+                "sink-0".to_string(),
+                local_sink("sink-0", 32_768).into(),
+            )]))),
+        }
+    }
+
+    impl PhoneToSync {
+        /// One pass of the connect-time sync.
+        async fn sync(&self) {
+            sync_peers(
+                &Some(self.registry.clone()),
+                &self.cm,
+                &self.live_sinks,
+                &self.plugin.synced,
+            )
+            .await;
+        }
+
+        /// Turn the plugin on or off for the phone.
+        async fn switch(&self, enabled: bool) {
+            self.switches
+                .set(ON_PHONE, PLUGIN_NAME, enabled)
+                .await
+                .expect("Value expected to be present");
+        }
+
+        /// The next packet the phone receives — the initial sink list, by
+        /// the packet type — or the test fails with `what`.
+        async fn next_list(&self, what: &str) -> Packet {
+            let packet = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                self.phone.recv_packet(&ON_PHONE.to_string()),
+            )
+            .await
+            .expect(what)
+            .expect("Value expected to be present");
+            assert_eq!(packet.packet_type, "kdeconnect.systemvolume");
+            assert_eq!(packet.body["sinkList"][0]["name"], "sink-0");
+            packet
+        }
+
+        /// True when nothing reaches the phone in good time.
+        async fn nothing_arrives(&self) -> bool {
+            tokio::time::timeout(
+                std::time::Duration::from_millis(300),
+                self.phone.recv_packet(&ON_PHONE.to_string()),
+            )
+            .await
+            .is_err()
+        }
+    }
+
+    /// A phone the plugin was switched off for and on again, its link
+    /// staying up, is sent the initial sink list once more. The off runs
+    /// `on_disconnected` while the phone is still connected, and when no
+    /// tick falls between the off and the on, nothing else tells the sync
+    /// the phone is due again: it used to stay marked as synced and get
+    /// nothing back until a sink changed.
+    #[tokio::test]
+    async fn test_a_phone_the_plugin_was_switched_off_for_is_synced_again() {
+        let phone = phone_to_sync().await;
+
+        phone.sync().await;
+        phone
+            .next_list("the phone is sent the initial sink list")
+            .await;
+        phone.sync().await;
+        assert!(
+            phone.nothing_arrives().await,
+            "a phone that is synced is not sent the list again"
+        );
+
+        // Off for the phone — the link stays up — and on again, with no
+        // pass of the sync in between.
+        phone.switch(false).await;
+        phone.plugin.on_disconnected(ON_PHONE).await;
+        phone.switch(true).await;
+
+        phone.sync().await;
+        phone
+            .next_list("switched off and on, the phone is sent the initial sink list again")
+            .await;
+    }
+
+    /// A pass of the sync while the plugin is off for the phone finds it
+    /// no target and drops it from the record, so it is synced again once
+    /// switched back on — whether or not a disconnect hook ran.
+    #[tokio::test]
+    async fn test_a_pass_while_the_plugin_is_off_drops_the_phone_from_the_record() {
+        let phone = phone_to_sync().await;
+
+        phone.sync().await;
+        phone
+            .next_list("the phone is sent the initial sink list")
+            .await;
+
+        phone.switch(false).await;
+        phone.sync().await;
+        assert!(
+            phone.nothing_arrives().await,
+            "the plugin is off: the phone is no target"
+        );
+        phone.switch(true).await;
+
+        phone.sync().await;
+        phone
+            .next_list("a phone that was no target is synced again once it is one")
+            .await;
+    }
+
+    /// Only the phone that left the plugin's view leaves the record. A
+    /// second phone on the same links, still connected and still on for
+    /// the plugin, is not sent the list again when the first is synced
+    /// once more.
+    #[tokio::test]
+    async fn test_a_disconnect_hook_drops_only_that_phone_from_the_record() {
+        use crate::device::{Device, DeviceType};
+        use crate::utils::test_support::link_from;
+        const OTHER_ON_PHONE: &str = "volume-two-phone-aaaaaaaaaaaaaaaaa";
+
+        let phone = phone_to_sync().await;
+        let (other_phone, _other_link) = link_from(&phone.cm, LINK_OUR_ID, OTHER_ON_PHONE).await;
+        let mut device = Device::new(
+            OTHER_ON_PHONE.to_string(),
+            "Phone".to_string(),
+            DeviceType::Phone,
+            8,
+        );
+        device.incoming_capabilities = vec!["kdeconnect.systemvolume".to_string()];
+        phone
+            .registry
+            .add(device)
+            .await
+            .expect("Value expected to be present");
+
+        phone.sync().await;
+        phone
+            .next_list("the first phone is sent the initial sink list")
+            .await;
+        let other = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            other_phone.recv_packet(&OTHER_ON_PHONE.to_string()),
+        )
+        .await
+        .expect("the second phone is sent the initial sink list")
+        .expect("Value expected to be present");
+        assert_eq!(other.packet_type, "kdeconnect.systemvolume");
+
+        phone.switch(false).await;
+        phone.plugin.on_disconnected(ON_PHONE).await;
+        phone.switch(true).await;
+
+        phone.sync().await;
+        phone.next_list("the first phone is synced again").await;
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(300),
+                other_phone.recv_packet(&OTHER_ON_PHONE.to_string()),
+            )
+            .await
+            .is_err(),
+            "the second phone never left: it is not sent the list again"
+        );
+    }
+
+    /// The running subscribe loop works from the same record as the
+    /// disconnect hook. Through the watcher — not by calling `sync_peers`
+    /// — a phone switched off and on is sent the initial sink list again
+    /// on the loop's next pass. A loop that kept a record of its own
+    /// would still have the phone down as synced.
+    #[tokio::test]
+    async fn test_the_subscribe_loop_syncs_a_phone_again_after_the_disconnect_hook() {
+        use crate::plugins::events::PluginEventBroadcaster;
+
+        let phone = phone_to_sync().await;
+        let plugin = SystemVolumePlugin::new().with_connection_manager(
+            phone.cm.clone(),
+            Arc::new(PluginEventBroadcaster::new(16, "test")),
+        );
+        plugin.with_device_registry(phone.registry.clone());
+        // What the running daemon lists from the backend at start.
+        plugin.with_local_sinks_for_test(vec![local_sink("sink-0", 32_768).into()]);
+        let backend = MockBackend::new();
+        plugin.set_backend(backend.clone()).await;
+        // One pass of the loop, without waiting for its 5 s tick.
+        let one_pass = || {
+            backend.push_event(SubscribeEvent::Unclassified {
+                line: "pass".to_string(),
+            })
+        };
+
+        one_pass();
+        phone
+            .next_list("the phone is synced on a pass of the loop")
+            .await;
+
+        phone.switch(false).await;
+        plugin.on_disconnected(ON_PHONE).await;
+        phone.switch(true).await;
+
+        one_pass();
+        phone
+            .next_list("switched off and on, the loop syncs the phone again")
+            .await;
     }
 
     /// The provider's per-sink deltas use the same shape as upstream
