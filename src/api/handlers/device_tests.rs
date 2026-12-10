@@ -674,7 +674,7 @@ async fn test_unpair_waits_for_a_switch_change_in_flight() {
         .expect("Value expected to be present");
     pair_locally(&state, PEER_ID).await;
 
-    let guard = state.plugin_switches.begin_transition().await;
+    let guard = state.plugin_switches.begin_transition(PEER_ID).await;
     let unpair = tokio::spawn({
         let state = state.clone();
         async move { unpair_device(State(state), Path(PEER_ID.to_string())).await }

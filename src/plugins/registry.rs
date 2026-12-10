@@ -285,6 +285,9 @@ impl PluginRegistry {
     }
 
     pub async fn notify_connected(&self, device_id: &str) -> Vec<Packet> {
+        // A switch change for this device waits for the connect, and the
+        // connect for a change in flight: each sees the other's result.
+        let _transition = self.begin_transition(device_id).await;
         let plugins = self.plugins.read().await;
         let mut packets = Vec::new();
         for (name, plugin) in plugins.iter() {
@@ -314,8 +317,20 @@ impl PluginRegistry {
         let Some(plugin) = self.get(name).await else {
             return;
         };
-        self.forget_hooked(name, device_id);
-        dispatch_disconnected(name, &plugin, device_id).await;
+        // Only a plugin that is running for the device has something to
+        // tear down; the device's own teardown may already have done it.
+        if self.forget_hooked(name, device_id) {
+            dispatch_disconnected(name, &plugin, device_id).await;
+        }
+    }
+
+    /// The device's switch lock, when switches are wired; `None` (no
+    /// lock) for a registry without them.
+    async fn begin_transition(&self, device_id: &str) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        match &self.plugin_switches {
+            Some(switches) => Some(switches.begin_transition(device_id).await),
+            None => None,
+        }
     }
 
     fn dispatch_connected(
@@ -379,6 +394,11 @@ impl PluginRegistry {
                 return;
             }
         }
+
+        // A switch change for this device waits for the teardown, and the
+        // teardown for a change in flight (a plugin it turned on is then in
+        // the record the teardown follows).
+        let _transition = self.begin_transition(device_id).await;
 
         // Snapshot the plugin Arcs and release the read guard BEFORE
         // awaiting: plugin cleanup (sftp unmounts, up to `mount_timeout`
@@ -1249,6 +1269,64 @@ mod tests {
             vec!["d1".to_string(), "d1".to_string()],
             "connected by the switch, torn down by the device's disconnect"
         );
+    }
+
+    /// The device's teardown waits for a switch change in flight for that
+    /// device, so a plugin the change turns on is in the record the
+    /// teardown follows rather than left running for a device that is
+    /// gone. Another device is not held up.
+    #[tokio::test]
+    async fn test_a_teardown_waits_for_a_switch_change_in_flight() {
+        let switches = Arc::new(PluginSwitches::new(&no_lists(), None));
+        let registry = Arc::new(PluginRegistry::new().with_plugin_switches(switches.clone()));
+        let plugin = Arc::new(HookRecorder::new("recorder", &[]));
+        registry.register(plugin.clone()).await;
+        registry.notify_connected("d2").await;
+
+        let guard = switches.begin_transition("d1").await;
+        // What the change does while it holds the lock: turn the plugin on.
+        registry.connect_plugin("recorder", "d1").await;
+        let teardown = tokio::spawn({
+            let registry = registry.clone();
+            async move { registry.notify_disconnected("d1").await }
+        });
+        // Bounded only so a lock shared across devices fails here instead
+        // of hanging the suite; d2's teardown takes microseconds.
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            registry.notify_disconnected("d2"),
+        )
+        .await
+        .expect("d2's teardown is not held up by d1's switch change");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert_eq!(
+            plugin.disconnected(),
+            vec!["d2".to_string()],
+            "d1's teardown waits; d2's does not"
+        );
+        drop(guard);
+        teardown.await.expect("join");
+        assert_eq!(
+            plugin.disconnected(),
+            vec!["d2".to_string(), "d1".to_string()],
+            "then the plugin the change turned on is torn down"
+        );
+    }
+
+    /// A plugin turned off after the device's own teardown already ran is
+    /// not torn down a second time.
+    #[tokio::test]
+    async fn test_turning_off_after_the_teardown_does_not_tear_down_again() {
+        let switches = Arc::new(PluginSwitches::new(&no_lists(), None));
+        let registry = PluginRegistry::new().with_plugin_switches(switches);
+        let plugin = Arc::new(HookRecorder::new("recorder", &[]));
+        registry.register(plugin.clone()).await;
+
+        registry.notify_connected("d1").await;
+        registry.notify_disconnected("d1").await;
+        registry.disconnect_plugin("recorder", "d1").await;
+
+        assert_eq!(plugin.disconnected(), vec!["d1".to_string()]);
     }
 
     /// Plugins are listed in the order they were registered, so whatever

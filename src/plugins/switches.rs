@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use serde::Serialize;
 use tracing::warn;
@@ -64,7 +64,7 @@ pub struct PluginSwitches {
     save_lock: tokio::sync::Mutex<()>,
     /// Held across one switch change, from the read of the old state to
     /// the device's hooks and the broadcast that follow.
-    transition: tokio::sync::Mutex<()>,
+    transitions: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Set at load, never cleared: the settings file could neither be
     /// read nor moved aside, so it is still in place.
     save_blocked: bool,
@@ -116,19 +116,24 @@ impl PluginSwitches {
             }),
             persist_path,
             save_lock: tokio::sync::Mutex::new(()),
-            transition: tokio::sync::Mutex::new(()),
+            transitions: std::sync::Mutex::new(HashMap::new()),
             save_blocked: loaded.save_blocked,
         }
     }
 
-    /// Hold every other switch change until the guard is dropped. A
-    /// change reads the old state, records the new one, and brings the
-    /// device in line; two that overlap would both act on the state the
-    /// other is replacing, and the hooks would not follow the last switch.
-    /// One lock for every device and plugin: a change is rare, and what
-    /// it holds up is another change.
-    pub async fn begin_transition(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.transition.lock().await
+    /// Hold every other switch change for this device, and its connect
+    /// and disconnect hooks, until the guard is dropped. A change reads
+    /// the old state, records the new one, and brings the device in line;
+    /// a change and a connect or teardown that overlap would each act on
+    /// a state the other is replacing, and a plugin could be left running
+    /// for a device that is gone, or torn down twice. One lock per device:
+    /// a slow teardown on one phone holds up nothing on another.
+    pub async fn begin_transition(&self, device_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let lock = {
+            let mut locks = self.transitions.lock().unwrap_or_else(|e| e.into_inner());
+            Arc::clone(locks.entry(device_id.to_string()).or_default())
+        };
+        lock.lock_owned().await
     }
 
     pub fn is_enabled(&self, plugin: &str, device_id: &str) -> bool {

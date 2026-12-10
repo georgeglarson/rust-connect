@@ -23,7 +23,7 @@ pub async fn set_plugin_switch(
     plugin_name: &str,
     enabled: bool,
 ) -> Result<()> {
-    let _transition = state.plugin_switches.begin_transition().await;
+    let _transition = state.plugin_switches.begin_transition(device_id).await;
     let (was_enabled, was_source) = state.plugin_switches.state(plugin_name, device_id);
     state
         .plugin_switches
@@ -198,11 +198,16 @@ mod tests {
         let registry = PluginRegistry::new();
         registry.register(recorder.clone() as Arc<dyn Plugin>).await;
         let (cm, _far_end, _temp) = live_link_pair(OUR_ID, PEER).await;
+        registry.notify_connected(PEER).await;
 
         apply_to_connected_device(&registry, "recorder", &peer(), &cm, false).await;
 
         assert_eq!(recorder.disconnected(), vec![PEER.to_string()]);
-        assert!(recorder.connected().is_empty());
+        assert_eq!(
+            recorder.connected(),
+            vec![PEER.to_string()],
+            "only the connect"
+        );
     }
 
     #[tokio::test]
@@ -228,19 +233,25 @@ mod tests {
     #[tokio::test]
     async fn switching_off_while_paired_and_connected_disconnects_the_plugin_once() {
         let (state, recorder, _temp) = state_with_recorder(true, true).await;
+        state.plugin_registry.notify_connected(PEER).await;
 
         set_plugin_switch(&state, &peer(), "recorder", false)
             .await
             .expect("set");
 
         assert_eq!(recorder.disconnected(), vec![PEER.to_string()]);
-        assert!(recorder.connected().is_empty());
+        assert_eq!(
+            recorder.connected(),
+            vec![PEER.to_string()],
+            "only the connect"
+        );
         assert!(!state.plugin_switches.is_enabled("recorder", PEER));
     }
 
     #[tokio::test]
     async fn switching_on_while_paired_and_connected_connects_the_plugin_once() {
         let (state, recorder, _temp) = state_with_recorder(true, true).await;
+        state.plugin_registry.notify_connected(PEER).await;
         set_plugin_switch(&state, &peer(), "recorder", false)
             .await
             .expect("set off");
@@ -250,7 +261,11 @@ mod tests {
             .await
             .expect("set on");
 
-        assert_eq!(recorder.connected(), vec![PEER.to_string()]);
+        assert_eq!(
+            recorder.connected(),
+            vec![PEER.to_string(), PEER.to_string()],
+            "the device's connect, then the switch's"
+        );
         assert_eq!(recorder.disconnected(), vec![PEER.to_string()]);
         assert!(state.plugin_switches.is_enabled("recorder", PEER));
         // The source is the device's own answer before and after; the

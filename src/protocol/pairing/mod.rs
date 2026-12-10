@@ -952,7 +952,7 @@ impl PairingHandler {
         };
         // Dropping a device's switches is a switch change: it waits for one
         // in flight (its hooks included) rather than land in the middle.
-        let _transition = switches.begin_transition().await;
+        let _transition = switches.begin_transition(device_id).await;
         if let Err(e) = switches.forget_device(device_id).await {
             warn!(
                 device_id = %device_id,
