@@ -678,13 +678,14 @@ async fn set_with_no_persist_path_still_takes_effect() {
 
 #[tokio::test]
 async fn a_failed_save_reports_the_error_and_keeps_the_switch_unchanged() {
-    // The data dir sits under a regular file, so the settings file cannot
-    // be written.
+    // The data dir is fine and holds no settings file, so loading leaves
+    // saving allowed; a directory where the staging file goes makes the
+    // save itself fail.
     let temp = tempfile::TempDir::new().expect("tempdir");
-    let blocker = temp.path().join("not-a-dir");
-    std::fs::write(&blocker, "").expect("write blocker");
-    let path = blocker.join("data").join("plugin-settings.json");
-    let switches = PluginSwitches::new(&config(&[], &[]), Some(path));
+    let path = settings_path(temp.path());
+    let switches = PluginSwitches::new(&config(&[], &[]), Some(path.clone()));
+    std::fs::create_dir(temp.path().join("plugin-settings.json.tmp"))
+        .expect("block the staging file");
 
     assert!(
         switches.set("d1", "battery", false).await.is_err(),

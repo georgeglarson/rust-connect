@@ -1032,8 +1032,12 @@ async fn a_large_share_refused_by_the_switch_still_gets_its_409_over_a_socket() 
     let head = format!(
         "POST /api/v1/devices/{DEVICE}/share/send?filename=big.bin HTTP/1.1\r\n\
          Host: {addr}\r\nX-API-Key: {api_key}\r\n\
-         Content-Type: application/octet-stream\r\nContent-Length: {SIZE}\r\n\r\n"
+         Content-Type: application/octet-stream\r\nContent-Length: {SIZE}\r\n\
+         Connection: close\r\n\r\n"
     );
+    // `Connection: close`: whatever the server answers, it closes after,
+    // so a wrong answer ends the read loop below and fails the test
+    // instead of leaving it waiting on a kept-alive connection.
     stream.write_all(head.as_bytes()).await.unwrap();
     let chunk = vec![0u8; 64 * 1024];
     for _ in 0..SIZE / chunk.len() {

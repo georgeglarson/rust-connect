@@ -646,7 +646,17 @@ async fn test_delete_waits_for_a_switch_change_in_flight() {
         let state = state.clone();
         async move { delete_device(State(state), Path(PEER_ID.to_string())).await }
     });
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    // The registry entry goes just before the switches: once it is gone,
+    // the delete has reached the switch drop and waits on the lock.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while state.registry.contains(&PEER_ID.to_string()).await {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the delete never reached the device record"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     assert_eq!(
         state.plugin_switches.state("battery", PEER_ID).1,
         SwitchSource::Device,

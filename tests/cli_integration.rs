@@ -837,13 +837,24 @@ fn one_device_envelope() -> String {
     }))
 }
 
-fn plugin_row(name: &str, enabled: bool, source: &str) -> serde_json::Value {
+/// One row of `GET /devices/{id}/plugins`. `default_enabled` is what the
+/// plugin would be with no setting, which a device's own setting can
+/// differ from.
+fn plugin_row(name: &str, enabled: bool, default_enabled: bool, source: &str) -> serde_json::Value {
     serde_json::json!({
         "name": name,
         "enabled": enabled,
-        "default_enabled": enabled,
+        "default_enabled": default_enabled,
         "source": source
     })
+}
+
+/// The mock's answer to anything a plugins test did not expect.
+fn not_found() -> (u16, String) {
+    (
+        404,
+        r#"{"status":"error","error":{"code":"NOT_FOUND","message":"nope"}}"#.into(),
+    )
 }
 
 #[test]
@@ -857,9 +868,9 @@ fn test_plugins_prints_one_row_per_plugin() {
                 envelope(serde_json::json!({
                     "device_id": FULL_ID,
                     "plugins": [
-                        plugin_row("battery", true, "default"),
-                        plugin_row("screensaver-inhibit", false, "default"),
-                        plugin_row("ping", true, "device")
+                        plugin_row("battery", true, true, "default"),
+                        plugin_row("ping", false, true, "device"),
+                        plugin_row("screensaver-inhibit", false, false, "default")
                     ]
                 })),
             )
@@ -883,12 +894,13 @@ fn test_plugins_prints_one_row_per_plugin() {
     .expect("plugins succeeds");
     let output = String::from_utf8(out).expect("utf8");
 
-    // `NAME  ON/OFF  SOURCE`, one line per plugin, in the daemon's order.
+    // `NAME  ON/OFF  SOURCE`, one line per plugin, in the daemon's order
+    // (sorted by name).
     assert_eq!(
         output,
         "battery  ON  default\n\
-         screensaver-inhibit  OFF  default\n\
-         ping  ON  device\n"
+         ping  OFF  device\n\
+         screensaver-inhibit  OFF  default\n"
     );
 
     let requests = server.recorded();
@@ -911,14 +923,16 @@ fn test_plugins_json_prints_the_envelope() {
     let server = MockServer::start(move |request_line, _| {
         if request_line.starts_with("GET /api/v1/devices?") {
             (200, one_device_envelope())
-        } else {
+        } else if request_line == format!("GET /api/v1/devices/{FULL_ID}/plugins HTTP/1.1") {
             (
                 200,
                 envelope(serde_json::json!({
                     "device_id": FULL_ID,
-                    "plugins": [plugin_row("battery", true, "default")]
+                    "plugins": [plugin_row("battery", true, true, "default")]
                 })),
             )
+        } else {
+            not_found()
         }
     });
 
@@ -946,8 +960,10 @@ fn test_plugins_reply_without_a_plugin_list_is_an_error() {
     let server = MockServer::start(move |request_line, _| {
         if request_line.starts_with("GET /api/v1/devices?") {
             (200, one_device_envelope())
-        } else {
+        } else if request_line == format!("GET /api/v1/devices/{FULL_ID}/plugins HTTP/1.1") {
             (200, envelope(serde_json::json!({ "device_id": FULL_ID })))
+        } else {
+            not_found()
         }
     });
 
@@ -1033,7 +1049,10 @@ fn test_plugin_puts_the_state_and_prints_the_updated_row() {
                     format!("{{\"enabled\":{enabled}}}"),
                     "the body carries the state"
                 );
-                (200, envelope(plugin_row("battery", enabled, "device")))
+                (
+                    200,
+                    envelope(plugin_row("battery", enabled, true, "device")),
+                )
             } else {
                 (
                     404,
@@ -1087,11 +1106,15 @@ fn test_plugin_json_prints_the_envelope() {
     let server = MockServer::start(move |request_line, _| {
         if request_line.starts_with("GET /api/v1/devices?") {
             (200, one_device_envelope())
-        } else {
+        } else if request_line
+            == format!("PUT /api/v1/devices/{FULL_ID}/plugins/sendnotifications HTTP/1.1")
+        {
             (
                 200,
-                envelope(plugin_row("sendnotifications", true, "device")),
+                envelope(plugin_row("sendnotifications", true, false, "device")),
             )
+        } else {
+            not_found()
         }
     });
 
