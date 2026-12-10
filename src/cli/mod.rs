@@ -111,7 +111,7 @@ pub enum Command {
     Plugin {
         /// Device ID or unique prefix (see `rust-connect devices`)
         device_id: String,
-        /// Plugin name, as listed by `rust-connect plugins`
+        /// Plugin name, as listed by `rust-connect plugins <device-id>`
         name: String,
         #[arg(
             action = clap::ArgAction::Set,
@@ -405,7 +405,7 @@ mod tests {
             .expect("Value expected to be present");
         assert_eq!(
             said(name.get_help()),
-            Some("Plugin name, as listed by `rust-connect plugins`".to_string())
+            Some("Plugin name, as listed by `rust-connect plugins <device-id>`".to_string())
         );
     }
 
