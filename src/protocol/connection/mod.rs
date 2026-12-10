@@ -647,6 +647,12 @@ impl ConnectionManager {
             })?
         };
 
+        // Send-side plugin gating (src/plugins/switches.rs), first: a plugin
+        // the user turned off is refused as off, whatever the peer takes.
+        // Identity and pair packets are exempt, as below: a plugin switch
+        // must never block pairing.
+        self.plugin_gate(gate, device_id, packet)?;
+
         // Send-side capability gating (Task 2.3 gap D, `core/device.cpp:
         // 358-363` `Device::sendPacket`): kdeconnect.identity and
         // kdeconnect.pair are exempt exactly as upstream exempts
@@ -677,11 +683,6 @@ impl ConnectionManager {
                 }
             }
         }
-
-        // Send-side plugin gating (src/plugins/switches.rs): identity and
-        // pair packets are exempt, as above — a plugin switch must never
-        // block pairing.
-        self.plugin_gate(gate, device_id, packet)?;
 
         let bytes = PacketSerializer::serialize(packet)?;
         trace!(

@@ -190,6 +190,10 @@ impl AppState {
                         let plugin = plugin.clone();
                         let device_id = device_id.to_string();
                         async move {
+                            // Held while the packet is handled: a switch
+                            // change for the device waits for it, so its
+                            // teardown sees what the packet stored.
+                            let _transition = switches.begin_transition(&device_id).await;
                             if !switches.is_enabled(plugin.name(), &device_id) {
                                 tracing::debug!(
                                     device_id = %device_id,
@@ -378,6 +382,104 @@ mod tests {
         assert!(
             state.plugins.battery.get_battery("d1").is_none(),
             "what it held for the device is gone"
+        );
+    }
+
+    /// A plugin whose packet handler takes time, and stores the device
+    /// at its end, the way the sftp handler stores credentials after an
+    /// await. Its teardown drops what it holds for the device.
+    struct SlowHolder {
+        held: std::sync::Mutex<std::collections::HashSet<String>>,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::plugins::Plugin for SlowHolder {
+        fn name(&self) -> &str {
+            "slowholder"
+        }
+        fn incoming_capabilities(&self) -> Vec<String> {
+            vec!["kdeconnect.slowholder".to_string()]
+        }
+        fn outgoing_capabilities(&self) -> Vec<String> {
+            Vec::new()
+        }
+        async fn handle_packet(
+            &self,
+            device_id: &str,
+            _packet: crate::protocol::types::Packet,
+        ) -> crate::utils::errors::Result<Option<Vec<crate::protocol::types::Packet>>> {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            self.held.lock().unwrap().insert(device_id.to_string());
+            Ok(None)
+        }
+        fn on_connected(&self, _device_id: &str) -> Vec<crate::protocol::types::Packet> {
+            Vec::new()
+        }
+        async fn on_disconnected(&self, device_id: &str) {
+            self.held.lock().unwrap().remove(device_id);
+        }
+    }
+
+    /// A switch-off that lands while one of the device's packets is being
+    /// handled waits for it, so its teardown drops what that packet stored.
+    /// Without the wait the handler stores it after the teardown, and the
+    /// plugin, now off, keeps it.
+    #[tokio::test]
+    async fn test_a_switch_off_waits_for_a_packet_being_handled() {
+        const PHONE: &str = "phoneaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let temp = tempfile::TempDir::new().unwrap();
+        let settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).unwrap());
+        let plugin = Arc::new(SlowHolder {
+            held: std::sync::Mutex::new(std::collections::HashSet::new()),
+        });
+        state
+            .plugin_registry
+            .register(plugin.clone() as Arc<dyn crate::plugins::Plugin>)
+            .await;
+        state.initialize().await.unwrap();
+        state
+            .registry
+            .add(crate::device::Device::new(
+                PHONE.to_string(),
+                "Phone".to_string(),
+                crate::device::DeviceType::Phone,
+                8,
+            ))
+            .await
+            .unwrap();
+        state
+            .pairing_handler
+            .paired_handle()
+            .write()
+            .await
+            .insert(PHONE.to_string(), chrono::Utc::now());
+        state.connection_manager.mark_generation_for_test(PHONE, 7);
+
+        let delivery = tokio::spawn({
+            let state = state.clone();
+            async move {
+                let packet = crate::protocol::types::Packet::new(
+                    "kdeconnect.slowholder".to_string(),
+                    serde_json::json!({}),
+                );
+                state.packet_router.route(PHONE, packet).await
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        crate::services::plugin_switch::set_plugin_switch(
+            &state,
+            &PHONE.to_string(),
+            "slowholder",
+            false,
+        )
+        .await
+        .unwrap();
+        delivery.await.unwrap().unwrap();
+
+        assert!(
+            plugin.held.lock().unwrap().is_empty(),
+            "the off plugin holds nothing for the phone"
         );
     }
 

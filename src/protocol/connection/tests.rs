@@ -2838,6 +2838,40 @@ fn config_disabling(plugin: &str) -> crate::config::settings::PluginsConfig {
     }
 }
 
+/// A plugin that is off answers 409 even to a peer that does not take
+/// the packet type: the switch is the user's own answer and comes first,
+/// as the API promises, and as upstream, where an off plugin is never
+/// created and so never sends. The capability refusal is for plugins
+/// that are on.
+#[tokio::test]
+async fn test_an_off_plugin_is_refused_as_off_before_the_peer_capabilities_are_checked() {
+    let (client_cm, _server_cm, peer_id, _t) = setup_gated_pair().await;
+    client_cm.set_plugin_switches(switches_naming(
+        &config_disabling("ping"),
+        "ping",
+        "kdeconnect.ping",
+    ));
+    client_cm
+        .record_peer_capabilities(
+            &peer_id,
+            &["kdeconnect.battery".to_string()],
+            &["kdeconnect.battery".to_string()],
+        )
+        .await;
+
+    let outcome = client_cm
+        .send_packet_from("ping", &peer_id, &Packet::ping())
+        .await;
+
+    assert!(
+        matches!(
+            outcome,
+            Err(crate::utils::errors::Error::PluginDisabled { .. })
+        ),
+        "{outcome:?}"
+    );
+}
+
 /// A sender that names its plugin is judged by THAT plugin's switch, not
 /// by who sends the packet type. `ping` is off for the device and
 /// `battery` — on — is the only owner the type index knows for
@@ -3004,39 +3038,6 @@ async fn test_send_packet_from_exempts_identity_and_pair() {
         .await
         .expect("Value expected to be present");
     assert!(first.is_identity() && second.is_pair());
-}
-
-/// The peer is checked before the switch: a type it never advertised is
-/// refused as that, not as a turned-off plugin.
-#[tokio::test]
-async fn test_send_packet_from_checks_the_peer_before_the_switch() {
-    let (client_cm, _server_cm, peer_id, _t) = setup_gated_pair().await;
-    client_cm.set_plugin_switches(switches_naming(
-        &config_disabling("battery"),
-        "battery",
-        "kdeconnect.battery.request",
-    ));
-    client_cm
-        .record_peer_capabilities(
-            &peer_id,
-            &["kdeconnect.ping".to_string()],
-            &["kdeconnect.ping".to_string()],
-        )
-        .await;
-    let request = Packet::new(
-        "kdeconnect.battery.request".to_string(),
-        serde_json::json!({"request": true}),
-    );
-
-    match client_cm
-        .send_packet_from("battery", &peer_id, &request)
-        .await
-    {
-        Err(crate::utils::errors::Error::CapabilityNotSupported { packet_type, .. }) => {
-            assert_eq!(packet_type, "kdeconnect.battery.request");
-        }
-        other => panic!("expected CapabilityNotSupported, got: {other:?}"),
-    }
 }
 
 /// `connected_device_ids_with` lists a connected device only when the
