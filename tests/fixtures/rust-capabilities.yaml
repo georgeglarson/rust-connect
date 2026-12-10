@@ -69,7 +69,6 @@ plugins:
     incoming_capabilities:
       - kdeconnect.notification
     outgoing_capabilities:
-      - kdeconnect.notification
       - kdeconnect.notification.request
       - kdeconnect.notification.reply
   - name: pausemusic

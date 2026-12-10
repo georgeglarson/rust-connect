@@ -120,7 +120,7 @@ pub async fn get_notifications(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
-        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device: sendnotifications, which is off by default", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -152,7 +152,14 @@ pub async fn send_notification(
             "appName": body.app_name,
             "title": body.title,
             "text": body.text,
-            "ticker": body.ticker.unwrap_or_else(|| format!("{}: {}", body.app_name, body.title)),
+            // Android shows only the ticker, so by default it carries the
+            // text, in the shape kdeconnect-kde's sendnotifications uses
+            // (summary, then ": " and the body when there is one).
+            "ticker": body.ticker.unwrap_or_else(|| if body.text.is_empty() {
+                body.title.clone()
+            } else {
+                format!("{}: {}", body.title, body.text)
+            }),
             "isClearable": body.is_clearable,
             "silent": body.silent
         }),

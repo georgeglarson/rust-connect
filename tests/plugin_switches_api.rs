@@ -645,6 +645,12 @@ async fn a_notification_follows_the_sendnotifications_switch_alone() {
     assert_eq!(status, StatusCode::CONFLICT, "{json}");
     assert_eq!(json["error"]["code"], "PLUGIN_DISABLED", "{json}");
     assert!(
+        json["error"]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("'sendnotifications'")),
+        "the refusal names the switch to turn on: {json}"
+    );
+    assert!(
         received_by(&phone, DEVICE).await.is_none(),
         "nothing reaches the phone while sendnotifications is off"
     );
@@ -660,6 +666,10 @@ async fn a_notification_follows_the_sendnotifications_switch_alone() {
     assert_eq!(status, StatusCode::OK, "{json}");
     let packet = phone.recv_packet(&DEVICE.to_string()).await.unwrap();
     assert_eq!(packet.packet_type, "kdeconnect.notification");
+    assert_eq!(packet.body["title"], "Alice");
+    assert_eq!(packet.body["text"], "on my way");
+    // Android shows only the ticker, so the text has to be in it.
+    assert_eq!(packet.body["ticker"], "Alice: on my way");
 }
 
 /// One route whose handler sends a packet to a device, with a request
@@ -949,7 +959,8 @@ async fn a_large_share_refused_by_the_switch_still_gets_its_409_over_a_socket() 
 
 /// The spec lists that 409 on each of those routes, with the error
 /// envelope as its body: what is not in the spec does not exist
-/// (docs/constitution.md).
+/// (docs/constitution.md). A route whose plugin is not the obvious one
+/// may name it after the shared wording.
 #[test]
 fn the_spec_documents_the_409_on_every_send_route() {
     use utoipa::OpenApi;
@@ -957,9 +968,10 @@ fn the_spec_documents_the_409_on_every_send_route() {
 
     for route in send_routes() {
         let refused = &spec["paths"][route.path][route.method]["responses"]["409"];
-        assert_eq!(
-            refused["description"],
-            "The plugin is turned off for this device",
+        assert!(
+            refused["description"]
+                .as_str()
+                .is_some_and(|d| d.starts_with("The plugin is turned off for this device")),
             "{}: {refused}",
             route.label()
         );

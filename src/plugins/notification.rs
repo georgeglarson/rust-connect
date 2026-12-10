@@ -680,9 +680,11 @@ impl Plugin for NotificationPlugin {
         vec!["kdeconnect.notification".to_string()]
     }
 
+    /// Not `kdeconnect.notification`: sending one to the phone is
+    /// sendnotifications' job, as in kdeconnect-kde, whose notifications
+    /// plugin lists it incoming only.
     fn outgoing_capabilities(&self) -> Vec<String> {
         vec![
-            "kdeconnect.notification".to_string(),
             "kdeconnect.notification.request".to_string(),
             "kdeconnect.notification.reply".to_string(),
         ]
@@ -1508,6 +1510,24 @@ mod tests {
             plugin.incoming_capabilities(),
             vec!["kdeconnect.notification".to_string()],
             "this plugin receives notifications, not requests for them"
+        );
+    }
+
+    /// Sending a notification to the phone is sendnotifications' job, so
+    /// only that plugin declares `kdeconnect.notification` outgoing.
+    /// kdeconnect-kde's notifications plugin lists it as incoming only
+    /// (plugins/notifications/kdeconnect_notifications.json); declared here
+    /// too, the packet type had two owners.
+    #[tokio::test]
+    async fn test_sending_a_notification_belongs_to_sendnotifications() {
+        let plugin = make_plugin();
+        assert_eq!(
+            plugin.outgoing_capabilities(),
+            vec![
+                "kdeconnect.notification.request".to_string(),
+                "kdeconnect.notification.reply".to_string(),
+            ],
+            "this plugin does not send notifications to the phone"
         );
     }
 

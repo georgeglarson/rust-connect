@@ -642,7 +642,6 @@ mod tests {
         switches.register_outgoing(
             PLUGIN_NAME,
             &[
-                "kdeconnect.notification".to_string(),
                 "kdeconnect.notification.request".to_string(),
                 "kdeconnect.notification.reply".to_string(),
             ],

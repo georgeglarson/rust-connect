@@ -1114,6 +1114,15 @@ rc_api_post_body_raw() {
         "http://127.0.0.1:9090$path" 2>/dev/null
 }
 
+# PUT with a JSON body; non-zero on a non-2xx answer, as rc_api_post_body.
+rc_api_put_body() {
+    local path="$1" body="${2:-}"
+    ip netns exec "$NS_B" curl -sf -X PUT -H "X-API-Key: $API_KEY" \
+        -H "Content-Type: application/json" \
+        -d "$body" \
+        "http://127.0.0.1:9090$path" 2>/dev/null
+}
+
 # We intentionally do NOT return a non-zero status from sourcing; the
 # milestone script owns the exit code. The EXIT trap fires on whatever
 # exit path the milestone takes.

@@ -329,6 +329,8 @@ pub struct SendNotificationRequest {
     pub text: String,
     #[serde(default = "default_app_name")]
     pub app_name: String,
+    /// What the phone shows. Default: `title`, then `": "` and `text` when
+    /// `text` is not empty.
     #[serde(default)]
     pub ticker: Option<String>,
     #[serde(default = "default_true")]

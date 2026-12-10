@@ -2703,9 +2703,8 @@ async fn test_send_packet_refuses_a_type_whose_only_owner_is_off() {
     );
 }
 
-/// Two plugins send one type and only one of them is off: the type still
-/// goes. This is the default shape of `kdeconnect.notification` — the
-/// notification plugin (on) and sendnotifications (off by default).
+/// Two plugins send one type and only one of them is off: a send that
+/// names no plugin still goes, since one owner of the type is on.
 #[tokio::test]
 async fn test_send_packet_sends_when_any_owner_is_on() {
     let (client_cm, server_cm, peer_id, _t) = setup_gated_pair().await;

@@ -252,8 +252,7 @@ async fn monitor_notifications(
 /// plugin turned on. The targets come from the plugin's own switch and
 /// each send is made in the plugin's name
 /// (`ConnectionManager::send_packet_from`), so a device the plugin is off
-/// for is never attempted. The packet type would not do here:
-/// `kdeconnect.notification` is also sent by the `notification` plugin.
+/// for is never attempted.
 pub(crate) async fn send_to_devices(
     cm: &crate::protocol::ConnectionManager,
     pairing_handler: &crate::protocol::pairing::PairingHandler,

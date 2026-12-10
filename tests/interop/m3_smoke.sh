@@ -371,6 +371,11 @@ else
     # SendNotificationRequest which expects {title, text, appName?}. `text`
     # is required; `body` is rejected by serde. App defaults to "Agent"
     # when omitted.
+    # The route sends as sendnotifications, which ships off (as in KDE
+    # Connect), so turn it on for the kde peer first.
+    rc_api_put_body "/api/v1/devices/$KDE_ID/plugins/sendnotifications" \
+        '{"enabled": true}' >/dev/null 2>&1 \
+        || log "  enabling sendnotifications for $KDE_ID returned non-zero (the POST below will 409)"
     rc_api_post_body "/api/v1/devices/$KDE_ID/notification" \
         "{\"appName\":\"m3-harness\",\"title\":\"$NOTIF_SUMMARY\",\"text\":\"$NOTIF_BODY\"}" \
         >/dev/null 2>&1 \

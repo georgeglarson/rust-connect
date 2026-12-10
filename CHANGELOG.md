@@ -57,7 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sends notifications to the phone in KDE Connect. Since that plugin is
   off by default, the route answers 409 `PLUGIN_DISABLED` until it is
   turned on for the device. It used to send while the notification
-  plugin was on.
+  plugin was on. Turning sendnotifications on for a device also forwards
+  your desktop's notifications to it, as in KDE Connect; there is no
+  switch for the route alone. When it sends, the ticker (all the phone
+  shows) now carries the text too: `title: text`, not
+  `appName: title`.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port
