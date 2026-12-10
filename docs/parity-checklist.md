@@ -116,6 +116,8 @@ The Gaps section at the end lists only DIVERGENT / UNIMPLEMENTED rows, ranked.
 | Send-side capability gating (refuse types the peer didn't advertise) | `core/device.cpp:358-363` | Absent | **CONFORMANT\*** (kde-only, fixed Task 2.3) — `kdeconnect.identity`/`kdeconnect.pair` exempt, refuses honestly with a typed 4xx (not a silent drop). DIVERGENCE: gates only when the peer's known capabilities are NON-EMPTY (upstream gates unconditionally); a device with no exchanged capabilities yet is not gated, to avoid breaking send calls made during the pairing-flow window | `src/protocol/connection/mod.rs` (`send_packet`, `record_peer_capabilities`) |
 | Reachable = has live link | `core/device.cpp:110-113,291-294,348-351` | M `Device.kt#312-313,362-368` | **CONFORMANT** | `src/device/lifecycle` |
 | Unreachable + unpaired devices purged | `core/daemon.cpp:268-270` | (registry model) | **CONFORMANT\*** — registry persists them (history-first model) | `src/device/registry.rs` |
+| Per-device plugin enable/disable (`Device::setPluginEnabled`) | `core/device.cpp` `Device::setPluginEnabled` (per device; symbols cited, not lines) | Not audited (source not vendored) | **CONFORMANT** (kde) — `PUT /api/v1/devices/{device_id}/plugins/{name}` and `rust-connect plugin <device> <name> on\|off` record the device's own answer in `<data_dir>/plugin-settings.json`. A plugin that is off for a device gets no incoming packet and no `on_connected` / `on_disconnected` for it, and a packet type only off plugins send is refused with `PLUGIN_DISABLED` (409). Unpair deletes the device's overrides | `src/plugins/switches.rs` (`PluginSwitches::set`, `forget_device`), `src/api/handlers/plugins/switches.rs`, `src/api/handlers/device.rs` (`unpair_device`), `src/plugins/registry.rs` (`handle_packet`, `notify_connected`, `notify_disconnected`), `src/app.rs` (`wire_packet_router`), `src/protocol/connection/mod.rs` (`send_packet`) |
+| Plugin `EnabledByDefault` defaults | `"EnabledByDefault": false` in the `screensaver-inhibit`, `sendnotifications` and `shareinputdevices` plugin JSONs | Not audited (source not vendored) | **CONFORMANT** (kde) — those three are off for every device until something turns them on (`[plugins] enable` or a per-device override); every other plugin is on | `src/plugins/switches.rs` (`DEFAULT_OFF`, `resolve`) |
 
 ---
 
@@ -138,6 +140,12 @@ The Gaps section at the end lists only DIVERGENT / UNIMPLEMENTED rows, ranked.
 > retry, `payloadSize = -1`, send-side capability gating) — see the
 > Discovery, Payload transfers, and Lifecycle tables above, all now
 > CONFORMANT or CONFORMANT\*. No open gaps remain.
+>
+> Also revised 2026-12-10 (issue #102): two Lifecycle rows added —
+> per-device plugin enable/disable and the plugin `EnabledByDefault`
+> defaults — both CONFORMANT against kde. The android side of those two
+> rows was not audited (the source is not vendored and the pass ran
+> offline), and the kde references name symbols, not lines.
 
 ### User-visible breakage
 

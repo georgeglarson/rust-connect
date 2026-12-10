@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Plugins can be turned on or off per device (API, CLI) and in
+  config.toml. As in KDE Connect, screensaver-inhibit,
+  sendnotifications and shareinputdevices are now off by default; turn
+  one on with `[plugins] enable` or per device. Fixes #102.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port

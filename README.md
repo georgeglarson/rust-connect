@@ -62,7 +62,7 @@ session:
   phone notifications are already on screen lives in the session's runtime
   folder (`$XDG_RUNTIME_DIR/rust-connect/`).
 - The identity and paired-device state live in `~/.local/share/rust-connect`
-  (`own.crt`, `own.key`, `device_id`, `paired.json`).
+  (`own.crt`, `own.key`, `device_id`, `paired.json`, `plugin-settings.json`).
 - Received files land in `~/Downloads`.
 
 A system unit with `ProtectHome=yes` cannot see any of that, so it would mint a
@@ -136,6 +136,9 @@ rust-connect pair <device-id>   # Outgoing: shows the SAS, waits for the phone.
                                 # asks before accepting (--yes to skip the prompt).
 rust-connect unpair <device-id>
 rust-connect ping <device-id>
+rust-connect plugins <device-id>  # NAME  ON/OFF  SOURCE rows
+rust-connect plugin <device-id> <name> on|off
+                                # prints the updated row
 rust-connect share <device-id> <file>
 rust-connect clipboard          # Print clipboard (or: clipboard set "text")
 ```
@@ -160,6 +163,8 @@ POST   /api/v1/devices/:device_id/pair           Pair a device
 DELETE /api/v1/devices/:device_id/unpair         Unpair a device
 POST   /api/v1/ping                              Send ping
 GET    /api/v1/plugins                           List loaded plugins
+GET    /api/v1/devices/:device_id/plugins        one row per registered plugin, sorted by name
+PUT    /api/v1/devices/:device_id/plugins/:name  {"enabled": bool} → the updated row
 GET    /api/v1/events?api_key=YOUR_KEY           SSE event stream (text/event-stream)
 GET    /api/v1/health                            Liveness, no auth required
 GET    /docs                                     Swagger UI (spec: /api-docs/openapi.json)
@@ -240,6 +245,30 @@ warning at boot (a bad row never fails the daemon). For duplicate keys,
 the first entry is kept and the rest are skipped with a warning. There
 is no runtime write path — to change the allowlist, edit the file and
 restart the daemon.
+
+### `[plugins]` — turn plugins on or off
+
+```toml
+[plugins]
+enable = []    # names to turn on that are off by default
+disable = []   # names to turn off
+```
+
+Plugin names are the strings each plugin's `Plugin::name()` returns
+(for example `screensaver-inhibit`, `sendnotifications`,
+`shareinputdevices`, `battery`). As in KDE Connect,
+screensaver-inhibit, sendnotifications and shareinputdevices are off by
+default; turn one on with `[plugins] enable` or per device.
+
+A plugin's state for a device resolves in a fixed order: the device's
+own override if present; else `config.toml` (`[plugins] disable` wins
+over `[plugins] enable` if a name is in both); else the default — every
+other plugin defaults ON. A device's own override is set with
+`PUT /api/v1/devices/:device_id/plugins/:name` or
+`rust-connect plugin <device-id> <name> on|off`, lives in
+`plugin-settings.json` in the data directory, and is dropped when the
+device is unpaired. `GET /api/v1/devices/:device_id/plugins` and
+`rust-connect plugins <device-id>` list every plugin with its state.
 
 ## Security
 
