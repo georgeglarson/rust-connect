@@ -389,6 +389,19 @@ impl ConnectionManager {
 
     /// Whether `plugin` is on for `device_id`. True when no switches were
     /// ever handed over.
+    /// The device's switch lock (see `PluginSwitches::begin_transition`),
+    /// for work outside a packet handler that a switch change must not
+    /// land in the middle of. `None` when no switches are wired.
+    pub async fn begin_plugin_transition(
+        &self,
+        device_id: &str,
+    ) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        match self.plugin_switches.get() {
+            Some(switches) => Some(switches.begin_transition(device_id).await),
+            None => None,
+        }
+    }
+
     pub fn plugin_enabled(&self, plugin: &str, device_id: &str) -> bool {
         self.plugin_switches
             .get()

@@ -515,7 +515,10 @@ async fn sync_peers(
         };
         // Recorded only once what it was owed went out: a send refused
         // (the switch turned off after the snapshot) or lost leaves the
-        // peer due again on the next pass.
+        // peer due again on the next pass. Send and record hold the
+        // device's switch lock, so a switch-off's teardown, which clears
+        // the record, comes wholly before or after them.
+        let _transition = cm.begin_plugin_transition(&dev).await;
         if sync_peer(cm, &dev, &peer, live_sinks).await {
             synced.lock().unwrap_or_else(|e| e.into_inner()).insert(dev);
         }
@@ -1472,6 +1475,44 @@ mod tests {
             !has_event(&lines, "systemvolume_send_delta_failed"),
             "a switch the user set is not a failed send: {lines:?}"
         );
+        on_link.abort();
+    }
+
+    /// One peer's sync, send and record, holds the device's switch lock:
+    /// a switch-off waits for it, so its teardown clears the record the
+    /// sync made, instead of the sync putting it back after the teardown
+    /// (the phone, switched on again, would then never get a fresh list).
+    #[tokio::test]
+    async fn test_a_peer_sync_waits_for_a_switch_change_on_the_device() {
+        use crate::device::{Device, DeviceRegistry, DeviceType};
+        let (cm, _off_phone, _on_phone, on_link) = links_with_an_off_phone().await;
+        let registry = Arc::new(DeviceRegistry::new());
+        let mut device = Device::new(
+            ON_PHONE.to_string(),
+            "Phone".to_string(),
+            DeviceType::Phone,
+            8,
+        );
+        device.incoming_capabilities = vec!["kdeconnect.systemvolume".to_string()];
+        registry.add(device).await.expect("add");
+        let live_sinks = Arc::new(RwLock::new(HashMap::new()));
+        let synced = std::sync::Mutex::new(std::collections::HashSet::new());
+
+        let guard = cm.begin_plugin_transition(ON_PHONE).await;
+        let held = async {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            let during = synced.lock().unwrap().clone();
+            drop(guard);
+            during
+        };
+        let reg = Some(registry.clone());
+        let (_, during) = tokio::join!(sync_peers(&reg, &cm, &live_sinks, &synced), held);
+
+        assert!(
+            during.is_empty(),
+            "the sync waited for the change in flight"
+        );
+        assert!(synced.lock().unwrap().contains(ON_PHONE), "then it ran");
         on_link.abort();
     }
 
