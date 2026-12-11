@@ -13,10 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Contact names that are not plain ASCII read as names. An Android phone
-  sends them in its vCards as quoted-printable (`=C3=A9` for `é`), split
-  over several lines once longer than 23 bytes; the daemon showed the
-  `=XX` codes, and only the first line of a longer name.
+- Contact names that are not plain ASCII now display correctly. An
+  Android phone sends them in its vCards as quoted-printable (`=C3=A9`
+  for `é`), split over several lines once longer than 23 bytes; the
+  daemon showed the `=XX` codes, and only the first line of a longer name.
 
 ## [0.3.1] - 2026-12-11
 

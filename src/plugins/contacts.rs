@@ -200,26 +200,40 @@ impl ContactsPlugin {
         let mut phones = Vec::new();
         let mut emails = Vec::new();
 
-        // Unfold continuation lines.
-        let mut lines: Vec<String> = Vec::new();
+        // Unfold continuation lines. Each logical line carries whether its
+        // value is quoted-printable, decided once, when its parameters are
+        // complete (the line has its first ':'), so a long run of joined
+        // lines never rescans them.
+        let mut lines: Vec<(String, Option<bool>)> = Vec::new();
         for raw in vcard.lines() {
-            if let Some(last) = lines.last_mut() {
+            let raw = raw.trim_end_matches('\r');
+            if let Some((last, quoted_printable)) = lines.last_mut() {
                 // Quoted-printable soft line break (RFC 2045 §6.7 rule 5):
                 // the value goes on in the next line, which is not indented.
-                if Self::is_quoted_printable(last) && last.ends_with('=') {
+                // A line that starts a new property is not taken in, so a
+                // stray '=' at the end of a value cannot swallow it.
+                if *quoted_printable == Some(true)
+                    && last.ends_with('=')
+                    && !Self::starts_property(raw)
+                {
                     last.pop();
-                    last.push_str(raw.trim_end_matches('\r'));
+                    last.push_str(raw);
                     continue;
                 }
                 if raw.starts_with(' ') || raw.starts_with('\t') {
-                    last.push_str(raw.trim_start());
+                    let cont = raw.trim_start();
+                    last.push_str(cont);
+                    if quoted_printable.is_none() && cont.contains(':') {
+                        *quoted_printable = Some(Self::is_quoted_printable(last));
+                    }
                     continue;
                 }
             }
-            lines.push(raw.trim_end_matches('\r').to_string());
+            let quoted_printable = raw.contains(':').then(|| Self::is_quoted_printable(raw));
+            lines.push((raw.to_string(), quoted_printable));
         }
 
-        for line in lines {
+        for (line, quoted_printable) in lines {
             let Some(colon) = line.find(':') else {
                 continue;
             };
@@ -234,7 +248,7 @@ impl ContactsPlugin {
                 _ => raw_prop,
             };
             let value = line[colon + 1..].trim();
-            let value = if Self::is_quoted_printable(&line) {
+            let value = if quoted_printable == Some(true) {
                 Self::decode_quoted_printable(value)
             } else {
                 value.to_string()
@@ -270,6 +284,29 @@ impl ContactsPlugin {
                 .map_or(param, |(_, value)| value.trim());
             value.eq_ignore_ascii_case("QUOTED-PRINTABLE")
         })
+    }
+
+    /// Whether a physical line opens a new property: a name (with an
+    /// optional `group.` prefix) of letters, digits and '-', then ';' or
+    /// ':'. A quoted-printable continuation line from Android starts with
+    /// '=' or is empty, so it never matches.
+    fn starts_property(line: &str) -> bool {
+        let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        let rest = line.trim_start_matches(is_name);
+        if rest.len() == line.len() {
+            return false;
+        }
+        let rest = match rest.strip_prefix('.') {
+            Some(after_group) => {
+                let name_rest = after_group.trim_start_matches(is_name);
+                if name_rest.len() == after_group.len() {
+                    return false;
+                }
+                name_rest
+            }
+            None => rest,
+        };
+        rest.starts_with(';') || rest.starts_with(':')
     }
 
     /// Decode a quoted-printable value (`=XX` is one byte) as UTF-8, the
@@ -938,6 +975,22 @@ mod tests {
         );
         assert_eq!(name.as_deref(), Some("Анна Каренин"));
         assert_eq!(phones, vec!["+7 900 000 00 00"]);
+    }
+
+    /// A quoted-printable value that ends in a stray '=' does not take in
+    /// the property on the next line.
+    #[tokio::test]
+    async fn test_parse_vcard_quoted_printable_stray_equals_keeps_next_property() {
+        let (name, phones, emails) = ContactsPlugin::parse_vcard_fields(
+            "BEGIN:VCARD\r\nVERSION:2.1\r\n\
+             FN;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9=\r\n\
+             TEL;CELL:+33 600 000 000\r\n\
+             EMAIL;ENCODING=QUOTED-PRINTABLE:cafe@example.com=\r\n\
+             item1.TEL:+33 611 111 111\r\nEND:VCARD\r\n",
+        );
+        assert_eq!(name.as_deref(), Some("Café="));
+        assert_eq!(phones, vec!["+33 600 000 000", "+33 611 111 111"]);
+        assert_eq!(emails, vec!["cafe@example.com="]);
     }
 
     /// The bare vCard 2.1 `QUOTED-PRINTABLE` parameter counts too, in any
