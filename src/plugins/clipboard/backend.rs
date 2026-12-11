@@ -322,14 +322,27 @@ async fn run_watcher(tx: UnboundedSender<String>) -> WatcherExit {
     exit
 }
 
+/// The arguments of a one-shot clipboard read. Text only (`text` is
+/// wl-paste's name for any text type): KDE Connect's clipboard carries
+/// text, and without a type wl-paste hands back whatever was copied, an
+/// image's bytes included. With nothing textual on offer wl-paste exits 1,
+/// which the read below takes as nothing to send.
+const WL_PASTE_READ_ARGS: &[&str] = &["--no-newline", "--type", "text"];
+
 /// A single `wl-paste --no-newline` read with a hard timeout, so a stuck
 /// wl-paste can't hang the watcher loop indefinitely. kill_on_drop makes the
 /// timed-out child get reaped instead of leaking.
 async fn read_clipboard_once() -> Result<Option<String>> {
+    read_clipboard_via("wl-paste").await
+}
+
+/// The read itself, with the wl-paste program named, so a test can stand
+/// in for it.
+async fn read_clipboard_via(program: &str) -> Result<Option<String>> {
     use tokio::process::Command;
 
-    let read = Command::new("wl-paste")
-        .arg("--no-newline")
+    let read = Command::new(program)
+        .args(WL_PASTE_READ_ARGS)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true)
@@ -524,6 +537,55 @@ mod tests {
     use super::*;
     use std::sync::atomic::Ordering;
     use std::sync::Arc;
+
+    /// Text on the clipboard is still read, through the text-only request.
+    #[tokio::test]
+    async fn text_on_the_clipboard_is_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let fake = dir.path().join("wl-paste");
+        std::fs::write(
+            &fake,
+            "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = text ] && { printf 'copied words'; exit 0; }; done\nexit 1\n",
+        )
+        .expect("write fake wl-paste");
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        let read = read_clipboard_via(fake.to_str().expect("utf-8 path"))
+            .await
+            .expect("read");
+        assert_eq!(read.as_deref(), Some("copied words"));
+    }
+
+    /// A clipboard holding only an image must send nothing. KDE Connect's
+    /// clipboard carries text; an untyped `wl-paste` hands back the image
+    /// bytes, which went out as 1.6 MB of replacement characters (2026-12-10,
+    /// a 672 KB PNG). The stand-in answers as wl-paste 2.2 does with only
+    /// image/png offered: the image bytes when no type is asked for, and
+    /// exit 1 when text is asked for.
+    #[tokio::test]
+    async fn an_image_on_the_clipboard_is_not_sent_as_text() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let fake = dir.path().join("wl-paste");
+        std::fs::write(
+            &fake,
+            "#!/bin/sh\n\
+             for a in \"$@\"; do\n\
+               if [ \"$a\" = text ] || [ \"$a\" = text/plain ]; then\n\
+                 echo 'Clipboard content is not available as requested type' >&2; exit 1\n\
+               fi\n\
+             done\n\
+             printf '\\211PNG\\r\\n\\032\\n\\377\\376'\n",
+        )
+        .expect("write fake wl-paste");
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        let read = read_clipboard_via(fake.to_str().expect("utf-8 path"))
+            .await
+            .expect("read");
+        assert_eq!(read, None, "an image-only clipboard has no text to send");
+    }
 
     // -----------------------------------------------------------------
     // X11 backend selection (Task 1.6 Backend C, vk #1010) — pure
