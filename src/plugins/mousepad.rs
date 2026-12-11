@@ -429,6 +429,7 @@ impl InputWriter {
             return Queued::Full(std::time::Duration::from_micros(waiting));
         }
         if self.queue.send(actions).is_err() {
+            self.waiting_us.fetch_sub(cost, Ordering::SeqCst);
             return Queued::Stopped;
         }
         Queued::Yes
@@ -1645,6 +1646,23 @@ mod tests {
             assert_eq!(seen.recv().unwrap(), Step::Paused(KEY_GAP));
         }
         assert!(plugin.handle_packet("phone", typed(1)).await.is_ok());
+    }
+
+    /// A stopped input thread is always reported as that; input it will
+    /// never play out does not add up to a full queue.
+    #[test]
+    fn test_a_stopped_thread_is_never_reported_as_a_full_queue() {
+        let (queue, jobs) = std::sync::mpsc::channel();
+        drop(jobs);
+        let writer = InputWriter {
+            queue,
+            waiting_us: Arc::new(AtomicU64::new(0)),
+        };
+        let step = InputAction::Move { dx: 1, dy: 0 };
+        for _ in 0..3 {
+            let half = vec![step; 6000];
+            assert_eq!(writer.send(half, MAX_WAIT), Queued::Stopped);
+        }
     }
 
     /// Pointer input has a limit too, so a flood cannot grow the queue
