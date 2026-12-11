@@ -211,7 +211,8 @@ impl Plugin for SmsPlugin {
 /// full thread drops its oldest by date: the phone sends a thread in no
 /// set order, so arrival order says nothing about age. Threads past the
 /// per-device cap are dropped once the whole batch is stored, so a thread
-/// is judged by its newest message in the batch, not its first.
+/// is judged by its newest stored message, not by the first one this
+/// batch brought.
 fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<SmsMessage>) {
     for msg in messages {
         trace!(
@@ -237,21 +238,27 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
     evict_oldest_threads_over_cap(threads, device_id);
 }
 
-/// While the device is past the per-device cap, drop its thread whose
-/// newest message is oldest. Threads that just arrived are candidates too,
-/// so an old conversation never pushes out a newer one.
+/// Past the per-device cap, drop the device's threads whose newest message
+/// is oldest, down to the cap. Threads that just arrived are candidates
+/// too, so an old conversation never pushes out a newer one. Each thread's
+/// newest date is read once and the candidates sorted once, so a large
+/// batch costs a sort, not a scan per dropped thread.
 fn evict_oldest_threads_over_cap(threads: &mut SmsThreadStore, device_id: &str) {
-    let device_threads = threads.iter().filter(|(k, _)| k.0 == device_id).count();
-    for _ in MAX_SMS_THREADS_PER_DEVICE..device_threads {
-        let Some(oldest) = threads
-            .iter()
-            .filter(|(k, _)| k.0 == device_id)
-            .min_by_key(|(_, msgs)| msgs.iter().filter_map(|m| m.date).max().unwrap_or(0))
-            .map(|(k, _)| k.clone())
-        else {
-            break;
-        };
-        threads.remove(&oldest);
+    let mut by_newest: Vec<(i64, ThreadKey)> = threads
+        .iter()
+        .filter(|(k, _)| k.0 == device_id)
+        .map(|(k, msgs)| {
+            let newest = msgs.iter().filter_map(|m| m.date).max().unwrap_or(0);
+            (newest, k.clone())
+        })
+        .collect();
+    if by_newest.len() <= MAX_SMS_THREADS_PER_DEVICE {
+        return;
+    }
+    let excess = by_newest.len() - MAX_SMS_THREADS_PER_DEVICE;
+    by_newest.select_nth_unstable_by_key(excess - 1, |(newest, _)| *newest);
+    for (_, key) in by_newest.into_iter().take(excess) {
+        threads.remove(&key);
     }
 }
 
