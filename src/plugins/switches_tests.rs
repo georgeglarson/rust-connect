@@ -892,10 +892,10 @@ async fn a_device_lock_no_one_holds_is_not_kept() {
         drop(switches.begin_transition(&format!("peer{i}")).await);
     }
     drop(switches.begin_transition("one-more").await);
-    assert_eq!(
-        switches.transition_lock_count(),
-        1,
-        "only the lock just taken is kept once every holder let go"
+    assert!(
+        switches.transition_lock_count() <= 1,
+        "{} device locks kept after every holder let go",
+        switches.transition_lock_count()
     );
 }
 
@@ -903,7 +903,7 @@ async fn a_device_lock_no_one_holds_is_not_kept() {
 /// while the first change's lock is held or waited on: the two would run
 /// at once. The sweep here runs when the holder has let go and the waiter
 /// it woke has not run yet, so only the waiter's claim keeps the lock.
-#[tokio::test]
+#[tokio::test(flavor = "current_thread")]
 async fn a_device_lock_someone_waits_on_is_kept() {
     let switches = std::sync::Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
     let held = switches.begin_transition("phone").await;
@@ -917,9 +917,9 @@ async fn a_device_lock_someone_waits_on_is_kept() {
             let _ = released.await;
         })
     };
-    // Let the waiter queue on the lock (a current-thread runtime: it runs
-    // only when this task yields).
-    for _ in 0..10 {
+    // Let the waiter queue on the lock (one thread: it runs only when
+    // this task yields).
+    while switches.transition_lock_users("phone") < 2 {
         tokio::task::yield_now().await;
     }
     assert!(

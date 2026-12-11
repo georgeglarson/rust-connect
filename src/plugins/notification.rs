@@ -296,8 +296,8 @@ impl NotificationPlugin {
         // A test build (the suite builds the whole daemon through here)
         // must never pop the notifications it feeds in on the desktop of
         // whoever runs it. Same cfg as `shown_memory_path_from_env`, which
-        // keeps test builds off the running daemon's file. A release build
-        // shows them. With popups off, `enable_session_backend` starts no
+        // keeps test builds off the running daemon's file. Every other
+        // build shows them. With popups off, `enable_session_backend` starts no
         // dismissal watch either.
         plugin.show_desktop = !cfg!(any(test, feature = "test-helpers"));
         plugin.icons = plugin.icons.with_root(data_dir.join(ICON_DIR_NAME));

@@ -23,6 +23,18 @@ async fn create_test_app() -> (Arc<AppState>, tempfile::TempDir, String) {
     (state, temp_dir, api_key)
 }
 
+/// The daemon a test builds never pops a notification on the desktop of
+/// whoever runs the tests. The phone notifications the tests feed in
+/// ("Alice: on my way" in `plugin_switches_api.rs`) used to appear on the
+/// developer's screen, once for every test that sent one. Integration
+/// tests build the library with the `test-helpers` feature and without
+/// `cfg(test)`, so this is checked here.
+#[tokio::test]
+async fn the_test_daemon_shows_no_desktop_popups() {
+    let (state, _temp, _api_key) = create_test_app().await;
+    assert!(!state.plugins.notification.shows_desktop());
+}
+
 async fn create_test_app_with_keys(keys: Vec<String>) -> (Arc<AppState>, tempfile::TempDir) {
     let temp_dir = tempfile::TempDir::new().unwrap();
     let settings =
