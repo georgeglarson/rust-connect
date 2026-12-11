@@ -329,7 +329,7 @@ async fn run_watcher(tx: UnboundedSender<String>) -> WatcherExit {
 /// which the read below takes as nothing to send.
 const WL_PASTE_READ_ARGS: &[&str] = &["--no-newline", "--type", "text"];
 
-/// A single `wl-paste --no-newline` read with a hard timeout, so a stuck
+/// A single text-only `wl-paste` read with a hard timeout, so a stuck
 /// wl-paste can't hang the watcher loop indefinitely. kill_on_drop makes the
 /// timed-out child get reaped instead of leaking.
 async fn read_clipboard_once() -> Result<Option<String>> {
@@ -561,7 +561,7 @@ mod tests {
     /// A clipboard holding only an image must send nothing. KDE Connect's
     /// clipboard carries text; an untyped `wl-paste` hands back the image
     /// bytes, which went out as 1.6 MB of replacement characters (2026-12-10,
-    /// a 672 KB PNG). The stand-in answers as wl-paste 2.2 does with only
+    /// a 672 KB PNG). The stand-in answers as wl-paste (2.3.0) does with only
     /// image/png offered: the image bytes when no type is asked for, and
     /// exit 1 when text is asked for.
     #[tokio::test]

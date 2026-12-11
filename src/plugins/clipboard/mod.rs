@@ -31,7 +31,7 @@
 //!
 //! Watcher mechanism: a supervised `wl-paste --watch <notifier>` subprocess
 //! whose notifier prints one line per clipboard change; each line triggers a
-//! fresh `wl-paste --no-newline` read (timeout-guarded). This is GSConnect's
+//! fresh text-only `wl-paste --no-newline --type text` read (timeout-guarded). This is GSConnect's
 //! mechanism verbatim
 //! (`wl-paste -w dbus-send ...` + on-demand `wl-paste -n`, gsconnect
 //! src/wl_clipboard.js:67-74 and :208) with the dbus notifier swapped for
