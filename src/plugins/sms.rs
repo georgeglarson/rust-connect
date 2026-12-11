@@ -23,7 +23,10 @@ pub struct SmsAddress {
 pub struct SmsMessage {
     #[serde(rename = "messageID")]
     pub message_id: Option<i64>,
-    #[serde(rename = "threadID", default)]
+    // The Android app sends its database column names (`thread_id`,
+    // `_id`, `sub_id`; captured from KDE Connect Android 1.37.6,
+    // 2026-12-10). The API keeps answering with the names below.
+    #[serde(rename = "threadID", alias = "thread_id", default)]
     pub thread_id: Option<i64>,
     #[serde(default)]
     pub addresses: Vec<SmsAddress>,
@@ -35,11 +38,11 @@ pub struct SmsMessage {
     pub message_type: Option<i32>,
     #[serde(default)]
     pub read: Option<i32>,
-    #[serde(rename = "uID")]
+    #[serde(rename = "uID", alias = "_id")]
     pub uid: Option<i64>,
     #[serde(default)]
     pub event: Option<i32>,
-    #[serde(rename = "subscriptionID")]
+    #[serde(rename = "subscriptionID", alias = "sub_id")]
     pub subscription_id: Option<i32>,
     #[serde(rename = "attachments")]
     pub attachments: Option<Vec<serde_json::Value>>,
@@ -192,7 +195,10 @@ impl Plugin for SmsPlugin {
 }
 
 /// Store a batch of received messages: one thread per (device, thread id),
-/// capped per device and per thread.
+/// capped per device and per thread. A thread reads oldest to newest by
+/// date, a message the phone sends again (same id) is kept once, and a
+/// full thread drops its oldest by date: the phone sends a thread in no
+/// set order, so arrival order says nothing about age.
 fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<SmsMessage>) {
     for msg in messages {
         trace!(
@@ -217,7 +223,14 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
             }
         }
         let thread = threads.entry(key).or_default();
-        thread.push(msg);
+        match msg.uid {
+            Some(uid) => match thread.iter_mut().find(|m| m.uid == Some(uid)) {
+                Some(existing) => *existing = msg,
+                None => thread.push(msg),
+            },
+            None => thread.push(msg),
+        }
+        thread.sort_by_key(|m| m.date.unwrap_or(0));
         if thread.len() > MAX_SMS_MESSAGES_PER_THREAD {
             let excess = thread.len() - MAX_SMS_MESSAGES_PER_THREAD;
             thread.drain(..excess);
@@ -436,7 +449,7 @@ mod tests {
         // tests/fixtures/upstream-wire/provenance.yaml: sms/message_batch.json
         // cited against kdeconnect-android SMSHelper.kt:911-933
         // (Message.toJSONObject() emits the {addresses, body, date, type,
-        // read, threadID, uID, event, subscriptionID} shape).
+        // read, thread_id, _id, event, sub_id} shape).
         let plugin = SmsPlugin::new();
 
         let body: serde_json::Value = serde_json::from_str(
@@ -560,5 +573,100 @@ mod tests {
             result.is_ok(),
             "SMS plugin should handle minimal message format"
         );
+    }
+
+    /// One message in the shape the Android app actually sends, captured
+    /// from a Galaxy S21 on KDE Connect 1.37.6 (2026-12-10): the keys are
+    /// the Android database column names, `_id`, `thread_id`, `sub_id`.
+    fn captured_shape(id: i64, thread_id: i64, date: i64) -> serde_json::Value {
+        serde_json::json!({
+            "_id": id,
+            "addresses": [{"address": "+15550100"}],
+            "body": format!("m{id}"),
+            "date": date,
+            "event": 1,
+            "read": 0,
+            "sub_id": 1,
+            "thread_id": thread_id,
+            "type": 1
+        })
+    }
+
+    #[tokio::test]
+    async fn test_messages_from_the_phone_land_in_their_own_threads() {
+        let plugin = SmsPlugin::new();
+        let packet = Packet::new(
+            "kdeconnect.sms.messages".to_string(),
+            serde_json::json!({"messages": [
+                captured_shape(4996, 20, 1_796_933_636_546),
+                captured_shape(4995, 21, 1_796_933_600_000),
+            ]}),
+        );
+        plugin
+            .handle_packet("phone1", packet)
+            .await
+            .expect("handle");
+
+        let first = plugin.get_thread("phone1", 20);
+        assert_eq!(first.len(), 1, "thread 20 holds its own message");
+        assert_eq!(first[0].thread_id, Some(20));
+        assert_eq!(first[0].uid, Some(4996));
+        assert_eq!(first[0].subscription_id, Some(1));
+        assert_eq!(plugin.get_thread("phone1", 21).len(), 1);
+        assert!(
+            plugin.get_thread("phone1", 0).is_empty(),
+            "nothing falls back to thread 0"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_a_full_thread_drops_its_oldest_by_date_not_by_arrival() {
+        let plugin = SmsPlugin::new();
+        let newest = 1_796_933_636_546;
+        // The newest message arrives first, then a full thread of older ones.
+        let mut batch = vec![captured_shape(1, 20, newest)];
+        for i in 0..MAX_SMS_MESSAGES_PER_THREAD as i64 {
+            batch.push(captured_shape(100 + i, 20, 1_600_000_000_000 + i));
+        }
+        let packet = Packet::new(
+            "kdeconnect.sms.messages".to_string(),
+            serde_json::json!({ "messages": batch }),
+        );
+        plugin
+            .handle_packet("phone1", packet)
+            .await
+            .expect("handle");
+
+        let msgs = plugin.get_thread("phone1", 20);
+        assert_eq!(msgs.len(), MAX_SMS_MESSAGES_PER_THREAD);
+        assert!(
+            msgs.iter().any(|m| m.date == Some(newest)),
+            "the newest message must survive the cap"
+        );
+        assert!(
+            !msgs.iter().any(|m| m.date == Some(1_600_000_000_000)),
+            "the oldest message is the one dropped"
+        );
+        assert_eq!(
+            msgs.last().and_then(|m| m.date),
+            Some(newest),
+            "a thread reads oldest to newest"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_a_message_sent_again_is_kept_once() {
+        let plugin = SmsPlugin::new();
+        for _ in 0..3 {
+            let packet = Packet::new(
+                "kdeconnect.sms.messages".to_string(),
+                serde_json::json!({"messages": [captured_shape(4996, 20, 1_796_933_636_546)]}),
+            );
+            plugin
+                .handle_packet("phone1", packet)
+                .await
+                .expect("handle");
+        }
+        assert_eq!(plugin.get_thread("phone1", 20).len(), 1);
     }
 }
