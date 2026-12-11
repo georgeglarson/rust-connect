@@ -74,7 +74,7 @@
   ]
  },
  {
-  "why": "text committed by the on-screen keyboard is one packet (KeyInputConnection.kt:13-16, MousePadPlugin.kt:187-191)",
+  "why": "text committed by the on-screen keyboard is one packet (KeyInputConnection.kt:13-16, MousePadPlugin.kt:182-186)",
   "body": {
    "key": "Hi there, 12?"
   },
@@ -229,7 +229,7 @@
   ]
  },
  {
-  "why": "every printable US character",
+  "why": "every US punctuation key, plain and shifted, and the shifted digits",
   "body": {
    "key": "`~-_=+[{]}\\|;:'\",<.>/?@#$%^&*()0"
   },
