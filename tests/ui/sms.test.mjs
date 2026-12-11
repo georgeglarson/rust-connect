@@ -73,7 +73,7 @@ test('Send posts the names the API takes', async () => {
 });
 
 test('switching phones closes the open thread and forgets its names', () => {
-  const el = () => ({ style: {}, classList: { add() {}, remove() {} }, innerHTML: '', textContent: '' });
+  const el = () => ({ style: {}, classList: { add() {}, remove() {} }, innerHTML: '', textContent: '', replaceChildren() {} });
   const els = {};
   const document = {
     getElementById: id => (els[id] ??= el()),
@@ -82,7 +82,7 @@ test('switching phones closes the open thread and forgets its names', () => {
   const ctx = {
     document, TABS: [], loadDevices() {}, refreshDeviceState() {},
     openSmsThreadId: 42, smsThreadNames: { 42: 'Brother' }, smsRefreshTimer: null,
-    clearTimeout() {}, currentDeviceId: 'phone-a',
+    smsListSeq: 0, smsThreadSeq: 0, clearTimeout() {}, currentDeviceId: 'phone-a',
   };
   const names = ['selectDevice'];
   if (/function resetSmsView\(/.test(page)) names.push('resetSmsView', 'closeSmsThread');
@@ -110,7 +110,7 @@ function smsPage(fetchAPI) {
   const ctx = {
     document: { getElementById: id => (els[id] ??= mk()), createElement: () => mk(), createTextNode: t => ({ textContent: t }) },
     fetchAPI, currentDeviceId: 'phone-a', openSmsThreadId: null, smsThreadNames: {},
-    smsRefreshTimer: null, console: { warn() {} }, clearTimeout() {}, setTimeout() {},
+    smsRefreshTimer: null, smsListSeq: 0, smsThreadSeq: 0, console: { warn() {} }, clearTimeout() {}, setTimeout() {},
     renderPluginData(plugin, data) { ctx.rendered = data; },
   };
   vm.createContext(ctx);
@@ -136,21 +136,78 @@ test('a slow reply for an earlier thread does not paint over the open one', asyn
 });
 
 test('a list that finishes after a switch to another phone is dropped', async () => {
-  const pending = [];
   const asked = [];
-  const fetchAPI = (m, path) => { asked.push(path); return new Promise(r => pending.push({ path, r })); };
+  const fetchAPI = async (m, path) => {
+    asked.push(path);
+    const page = Number(new URL(path, 'http://x').searchParams.get('page'));
+    if (page === 1) vm.runInContext("currentDeviceId = 'phone-b'", ctx); // switch mid-load
+    return { data: { threads: [{ thread_id: page }], total: 3 } };
+  };
   const { ctx } = smsPage(fetchAPI);
-  const loading = vm.runInContext("refreshData('sms')", ctx);
-  vm.runInContext("currentDeviceId = 'phone-b'", ctx);
-  for (let i = 0; i < 5 && pending.length; i++) {
-    const p = pending.shift();
-    p.r({ data: { threads: [{ thread_id: 1 }], total: 3 } });
-    await new Promise(r => setImmediate(r));
-  }
-  await Promise.race([loading, new Promise(r => setTimeout(r, 50))]);
-  assert.ok(asked.every(p => p.includes('phone-a')),
-    'paged on the new phone: ' + asked.join(' '));
+  await vm.runInContext("refreshData('sms')", ctx);
+  assert.deepEqual(asked.map(p => p.split('?')[0]), Array(3).fill('/devices/phone-a/sms/threads'),
+    'all pages from the phone the load started on: ' + asked.join(' '));
   assert.equal(ctx.rendered, undefined, 'rendered phone A\'s list while phone B is selected');
+});
+
+test('of two overlapping list loads for one phone, the newer wins', async () => {
+  const gates = [];
+  let call = 0;
+  const fetchAPI = (m, path) => {
+    const n = ++call;
+    return new Promise(r => gates.push(() => r({ data: { threads: [{ thread_id: n }], total: 1 } })));
+  };
+  const { ctx } = smsPage(fetchAPI);
+  const older = vm.runInContext("refreshData('sms')", ctx);
+  const newer = vm.runInContext("refreshData('sms')", ctx);
+  gates[1](); await newer;
+  gates[0](); await older;
+  assert.equal(ctx.rendered.threads[0].thread_id, 2, 'the older load painted over the newer');
+});
+
+test('switching phones while a thread loads leaves the pane closed and asks the old phone only', async () => {
+  const asked = [];
+  let release;
+  const fetchAPI = (m, path) => {
+    asked.push(`${m} ${path}`);
+    if (m === 'GET') return new Promise(r => { release = () => r({ data: { messages: [] } }); });
+    return Promise.resolve({});
+  };
+  const { ctx, els } = smsPage(fetchAPI);
+  const opening = vm.runInContext('viewSmsThread(42)', ctx);
+  vm.runInContext("currentDeviceId = 'phone-b'; openSmsThreadId = null; document.getElementById('sms-thread-detail').style.display = 'none'", ctx);
+  release(); await opening;
+  assert.equal(els['sms-thread-detail'].style.display, 'none', 'the pane reopened on the other phone');
+  assert.ok(!asked.some(a => a.includes('phone-b')), 'asked the new phone: ' + asked.join(' | '));
+  assert.ok(asked.includes('POST /devices/phone-a/sms/threads/42/request'), asked.join(' | '));
+});
+
+test('a stale thread failure does not replace what is shown', async () => {
+  let fail;
+  const fetchAPI = (m, path) => m === 'POST' ? Promise.resolve({}) :
+    path.endsWith('/1') ? new Promise((_, j) => { fail = () => j(new Error('slow and failed')); }) :
+    Promise.resolve({ data: { messages: [{ body: 'two', date: 1 }] } });
+  const { ctx, els } = smsPage(fetchAPI);
+  const first = vm.runInContext('viewSmsThread(1)', ctx);
+  await vm.runInContext('viewSmsThread(2)', ctx);
+  fail(); await first;
+  assert.match(els['sms-thread-title'].textContent, /\(1 messages\)/, els['sms-thread-title'].textContent);
+});
+
+test('switching phones empties the conversation list', () => {
+  const el = () => ({ style: {}, classList: { add() {}, remove() {} }, innerHTML: '', textContent: '',
+    children: ['old row'], replaceChildren() { this.children = []; } });
+  const els = {};
+  const ctx = {
+    document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [] },
+    TABS: [], loadDevices() {}, refreshDeviceState() {}, clearTimeout() {},
+    openSmsThreadId: null, smsThreadNames: {}, smsRefreshTimer: null, currentDeviceId: 'phone-a',
+    smsListSeq: 0, smsThreadSeq: 0,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['selectDevice', 'resetSmsView', 'closeSmsThread'].map(cut).join('\n'), ctx);
+  vm.runInContext("selectDevice('phone-b')", ctx);
+  assert.deepEqual(els['sms-threads'].children, [], 'phone A rows still listed');
 });
 
 test('an oversized thumbnail is not turned into an image', async () => {
@@ -164,4 +221,30 @@ test('an oversized thumbnail is not turned into an image', async () => {
   const walk = e => { if (e && e._src) imgs.push(e._src); (e?.children || []).forEach(walk); };
   walk(els['sms-thread-messages']);
   assert.equal(imgs.length, 1, 'images: ' + imgs.map(s => s.length).join(','));
+  assert.equal(imgs[0], 'data:image/png;base64,iVBORw0KGgo=', 'the small thumbnail is the one shown');
+});
+
+test('two loads of the same open thread: the newer one stays', async () => {
+  const gates = [];
+  const fetchAPI = (m, path) => m === 'POST' ? Promise.resolve({}) :
+    new Promise(r => gates.push(r));
+  const { ctx, els } = smsPage(fetchAPI);
+  const opening = vm.runInContext('viewSmsThread(42)', ctx);          // first load: slow
+  const update = vm.runInContext('renderSmsThread(42)', ctx);          // live update: fast
+  gates[1]({ data: { messages: Array.from({ length: 50 }, (_, i) => ({ body: 'm' + i, date: i + 1 })) } });
+  await update;
+  gates[0]({ data: { messages: [{ body: 'old', date: 1 }] } });
+  await opening;
+  assert.match(els['sms-thread-title'].textContent, /\(50 messages\)/, els['sms-thread-title'].textContent);
+});
+
+test('a thread reply after the phone is deselected is not painted', async () => {
+  let release;
+  const fetchAPI = (m) => m === 'POST' ? Promise.resolve({}) :
+    new Promise(r => { release = () => r({ data: { messages: [{ body: 'late', date: 1 }] } }); });
+  const { ctx, els } = smsPage(fetchAPI);
+  const opening = vm.runInContext('viewSmsThread(42)', ctx);
+  vm.runInContext('currentDeviceId = null', ctx); // the device list dropped the phone
+  release(); await opening;
+  assert.equal(els['sms-thread-title']?.textContent ?? '', '', 'painted after the phone went away');
 });

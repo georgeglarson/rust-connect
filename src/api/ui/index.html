@@ -246,6 +246,10 @@
         let apiKey = localStorage.getItem('rust_connect_api_key') || '';
         let openSmsThreadId = null;
         const smsThreadNames = {};
+        // Each list or thread load takes the next number; only the newest
+        // may paint, so a slow older reply never covers a newer one.
+        let smsListSeq = 0;
+        let smsThreadSeq = 0;
         let currentDeviceId = null;
         let eventSource = null;
 
@@ -538,10 +542,11 @@
                 if (plugin === 'clipboard') path = '/clipboard';
                 if (plugin === 'sms') {
                     const device = currentDeviceId;
+                    const seq = ++smsListSeq;
                     const list = await loadAllSmsThreads(device);
-                    // The selection moved while the pages loaded: this
-                    // list belongs to the other phone.
-                    if (currentDeviceId !== device) return;
+                    // A newer load started, or the selection moved to
+                    // another phone, while these pages loaded.
+                    if (seq !== smsListSeq || currentDeviceId !== device) return;
                     renderPluginData('sms', list);
                     if (openSmsThreadId !== null) await renderSmsThread(openSmsThreadId);
                     return;
@@ -903,20 +908,23 @@
         // re-renders the open thread.
         async function viewSmsThread(threadId) {
             if (!currentDeviceId) return;
+            const device = currentDeviceId;
             openSmsThreadId = threadId;
-            await renderSmsThread(threadId);
             document.getElementById('sms-thread-detail').style.display = 'block';
-            try {
-                await fetchAPI('POST', `/devices/${currentDeviceId}/sms/threads/${threadId}/request`);
-            } catch (e) { /* logged by fetchAPI; stored messages still show */ }
+            // Ask first, from the phone this click was for; nothing after
+            // an await may assume the selection is unchanged.
+            fetchAPI('POST', `/devices/${device}/sms/threads/${threadId}/request`)
+                .catch(() => { /* logged by fetchAPI; stored messages still show */ });
+            await renderSmsThread(threadId);
         }
 
         async function renderSmsThread(threadId) {
             if (!currentDeviceId) return;
             const device = currentDeviceId;
-            // A reply for a thread that is no longer the open one (another
-            // was clicked, or the phone changed) is dropped, not painted.
-            const stale = () => currentDeviceId !== device || openSmsThreadId !== threadId;
+            const seq = ++smsThreadSeq;
+            // A reply that is not the newest load, or for a thread or phone
+            // no longer open, is dropped, not painted.
+            const stale = () => seq !== smsThreadSeq || currentDeviceId !== device || openSmsThreadId !== threadId;
             try {
                 const res = await fetchAPI('GET', `/devices/${device}/sms/threads/${threadId}`);
                 if (stale()) return;
@@ -1017,6 +1025,9 @@
         function resetSmsView() {
             clearTimeout(smsRefreshTimer);
             smsRefreshTimer = null;
+            smsListSeq++;
+            smsThreadSeq++;
+            document.getElementById('sms-threads').replaceChildren();
             for (const id of Object.keys(smsThreadNames)) delete smsThreadNames[id];
             closeSmsThread();
         }

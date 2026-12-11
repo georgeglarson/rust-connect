@@ -87,21 +87,53 @@ pub fn conversation_request_packet(thread_id: i64) -> Packet {
     )
 }
 
-/// Whether a text's address and a contact's number name the same phone.
-/// Only digits count, and a North American number's leading country code
-/// 1 is dropped (the phone's contacts hold "7245550123" where its texts
-/// hold "+17245550123"); after that the digits must be equal. So short
-/// codes match exactly, and "+447245550123" is not "7245550123".
+/// kdeconnect-kde's `SmsHelper::canonicalizePhoneNumber`
+/// (smsapp/smshelper.cpp, at 39ddfd1a): drop spaces, dashes, brackets and
+/// `+`, then leading zeros; a number that is all zeros stays as it was.
+fn canonical_number(number: &str) -> String {
+    let stripped: String = number
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '-' | '(' | ')' | '+'))
+        .collect();
+    let trimmed = stripped.trim_start_matches('0');
+    if trimmed.is_empty() {
+        number.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// kdeconnect-kde's `SmsHelper::isShortCode`: six digits or fewer
+/// anywhere; in Australia (numbers starting 41) eight digits starting 19;
+/// in the Czech Republic (420) nine digits or fewer. The country is read
+/// from the longer of the two numbers, as upstream does.
+fn is_short_code(number: &str, country_of: &str) -> bool {
+    number.len() <= 6
+        || (country_of.starts_with("41") && number.len() == 8 && number.starts_with("19"))
+        || (country_of.starts_with("420") && number.len() <= 9)
+}
+
+/// Whether a text's address and a contact's number name the same phone,
+/// by kdeconnect-kde's rule (`SmsHelper::isPhoneNumberMatchCanonicalized`):
+/// after canonicalizing, the longer must end with the shorter, and a short
+/// code never matches a full number. So a contact saved as "7245550123"
+/// matches a text from "+17245550123", and "07700 900123" matches
+/// "+447700900123". The rule cannot tell a national number from the same
+/// digits abroad: "7245550123" also matches "+447245550123", as upstream.
 fn numbers_match(a: &str, b: &str) -> bool {
-    let normal = |s: &str| {
-        let d: String = s.chars().filter(char::is_ascii_digit).collect();
-        match d.strip_prefix('1') {
-            Some(rest) if d.len() == 11 => rest.to_string(),
-            _ => d,
-        }
+    let (a, b) = (canonical_number(a), canonical_number(b));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let (longer, shorter) = if a.len() >= b.len() {
+        (&a, &b)
+    } else {
+        (&b, &a)
     };
-    let (a, b) = (normal(a), normal(b));
-    !a.is_empty() && a == b
+    if is_short_code(shorter, longer) != is_short_code(longer, longer) {
+        return false;
+    }
+    longer.ends_with(shorter.as_str())
 }
 
 /// A conversation's name from the phone's contacts: each member's contact
@@ -287,10 +319,14 @@ impl Plugin for SmsPlugin {
             "Received SMS message batch"
         );
 
-        let stored_any = !messages.is_empty();
-        if let Ok(mut threads) = self.threads.write() {
-            store_messages(&mut threads, device_id, messages);
-        }
+        let stored_any = !messages.is_empty()
+            && match self.threads.write() {
+                Ok(mut threads) => {
+                    store_messages(&mut threads, device_id, messages);
+                    true
+                }
+                Err(_) => false,
+            };
         if let (true, Some(events)) = (stored_any, &self.events) {
             events.broadcast(crate::plugins::events::PluginEvent::SmsThreadsUpdate {
                 device_id: device_id.to_string(),
@@ -1128,6 +1164,45 @@ mod tests {
         }
     }
 
+    /// Number matching is kdeconnect-kde's (smsapp/smshelper.cpp
+    /// isPhoneNumberMatch, at 39ddfd1a); these are its own test cases
+    /// (tests/smshelpertest.cpp), each with upstream's expected answer.
+    #[test]
+    fn test_number_matching_follows_kdeconnect_kde() {
+        let cases: &[(&str, &str, bool)] = &[
+            ("+1 (222) 333-4444", "+1 (222) 333-4444", true), // testSimplePhoneMatch
+            ("12223334444", "+1 (222) 333-4444", true),       // testMessyPhoneMatch
+            ("(222) 333-4444", "+1 (222) 333-4444", true),    // testMissingCountryCode
+            ("+1 (222) 333-4444", "001 (222) 333-4444", true), // testLeadingZeros
+            ("333-4444", "+1 (222) 333-4444", true),          // testLongDistancePhoneNumber
+            ("44455", "222-334-4455", false),                 // testShortCodePhoneNumberNonMatch
+            ("44455", "44455", true),                         // testShortCodeMatch
+            ("44455", "66677", false),                        // testShortCodeNonMatch
+            ("19333444", "+41 02 1233 3444", false), // testAustralianShortCodeNumberNonMatch
+            ("12333444", "12333444", true),          // testAustralianShortCodeMatch
+            ("12333444", "12555666", false),         // testAustralianShortCodeNonMatch
+            ("9090930", "+420 809 090 930", false),  // testCzechRepublicShortCodeNumberNonMatch
+            ("9090930", "9090930", true),            // testCzechRepublicShortCodeMatch
+            ("9090930", "9080990", false),           // testCzechRepublicShortCodeNonMatch
+            ("+1 (222) 333-4444", "+1 (333) 222-4444", false), // testDifferentPhoneNumbers1
+            ("+1 (222) 333-4444", "122-2333", false), // testDifferentPhoneNumbers2
+            ("", "44455", false),                    // testEmptyInput
+            ("", "+1 (222) 333-4444", false),        // testEmptyInput
+            // National-format contacts abroad (review round 2 on #197).
+            ("07700 900123", "+447700900123", true),
+            ("9876543210", "+919876543210", true),
+            // Upstream's Australian rule where it decides the answer: an
+            // eight-digit 19 number is a short code against an Australian
+            // (41) number even when the digits are a suffix.
+            ("19333444", "+41 02 1933 3444", false),
+            ("19333444", "+1 (222) 1933-3444", true),
+        ];
+        for (a, b, want) in cases {
+            assert_eq!(numbers_match(a, b), *want, "{a:?} vs {b:?}");
+            assert_eq!(numbers_match(b, a), *want, "{b:?} vs {a:?}");
+        }
+    }
+
     /// A batch that stores nothing tells nobody (review finding on #197:
     /// an empty batch made the page re-read every page of the list).
     #[tokio::test]
@@ -1147,7 +1222,13 @@ mod tests {
             )
             .await
             .expect("handle");
-        assert!(rx.try_recv().is_err(), "an empty batch sent an update");
+        assert!(
+            matches!(
+                rx.try_recv(),
+                Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+            ),
+            "an empty batch sent an update"
+        );
     }
 
     /// Past the per-device message budget, the oldest conversations lose
@@ -1245,18 +1326,13 @@ mod tests {
             Some("Bank alerts")
         );
         assert_eq!(
-            thread_display_name(&[addr("172727")], &contacts),
+            thread_display_name(&[addr("+1 (222) 337-2727")], &contacts),
             None,
-            "short codes match exactly"
+            "a full number ending in a short code is not that short code"
         );
         assert_eq!(
             thread_display_name(&[addr("+19995550123")], &contacts),
             None
-        );
-        assert_eq!(
-            thread_display_name(&[addr("+447245550123")], &contacts),
-            None,
-            "a UK number is not the US contact with the same last ten digits"
         );
         assert_eq!(
             thread_display_name(&[addr("17245550123")], &contacts).as_deref(),
