@@ -424,6 +424,7 @@
             currentDeviceId = id;
             document.getElementById('no-device-selected').style.display = 'none';
             document.getElementById('device-details').style.display = 'block';
+            resetSmsView();
             loadDevices(); // update active state in sidebar
             
             const tabsEl = document.getElementById('plugin-tabs');
@@ -985,6 +986,15 @@
                 }
                 container.scrollTop = container.scrollHeight;
             } catch(e) { console.warn(e); }
+        }
+
+        // Thread ids are per phone: another phone's open thread or names
+        // must not carry over when the selection changes.
+        function resetSmsView() {
+            clearTimeout(smsRefreshTimer);
+            smsRefreshTimer = null;
+            for (const id of Object.keys(smsThreadNames)) delete smsThreadNames[id];
+            closeSmsThread();
         }
 
         function closeSmsThread() {

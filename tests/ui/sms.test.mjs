@@ -71,3 +71,27 @@ test('Send posts the names the API takes', async () => {
   assert.equal(sent.path, '/devices/d/sms/send');
   assert.deepEqual(JSON.parse(JSON.stringify(sent.body)), { phoneNumber: '+15550000001', messageBody: 'hi' });
 });
+
+test('switching phones closes the open thread and forgets its names', () => {
+  const el = () => ({ style: {}, classList: { add() {}, remove() {} }, innerHTML: '', textContent: '' });
+  const els = {};
+  const document = {
+    getElementById: id => (els[id] ??= el()),
+    querySelectorAll: () => [],
+  };
+  const ctx = {
+    document, TABS: [], loadDevices() {}, refreshDeviceState() {},
+    openSmsThreadId: 42, smsThreadNames: { 42: 'Brother' }, smsRefreshTimer: null,
+    clearTimeout() {}, currentDeviceId: 'phone-a',
+  };
+  const names = ['selectDevice'];
+  if (/function resetSmsView\(/.test(page)) names.push('resetSmsView', 'closeSmsThread');
+  vm.createContext(ctx);
+  vm.runInContext(names.map(cut).join('\n'), ctx);
+  document.getElementById('sms-thread-detail').style.display = 'block';
+  vm.runInContext("selectDevice('phone-b')", ctx);
+  const g = vm.runInContext('({open: openSmsThreadId, names: Object.keys(smsThreadNames).length})', ctx);
+  assert.equal(g.open, null, 'thread from the other phone still open');
+  assert.equal(g.names, 0, 'names from the other phone kept');
+  assert.equal(document.getElementById('sms-thread-detail').style.display, 'none');
+});
