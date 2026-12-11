@@ -134,7 +134,7 @@
   ]
  },
  {
-  "why": "ctrl+c: with a modifier the app sends the lowercase display label (KeyListenerView.java:155-159)",
+  "why": "a committed word that names a key is still text",
   "body": {
    "key": "end"
   },
@@ -154,7 +154,7 @@
   ]
  },
  {
-  "why": "ctrl+c: with a modifier the app sends the lowercase display label (KeyListenerView.kt:107-111)",
+  "why": "ctrl+c: with a modifier the app sends the lowercase display label (KeyListenerView.java:155-159)",
   "body": {
    "key": "c",
    "ctrl": true

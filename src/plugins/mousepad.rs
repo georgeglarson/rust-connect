@@ -326,6 +326,70 @@ impl InputDevice {
     }
 }
 
+/// Pause after each key press. The kernel keeps 128 unread events per
+/// reader of this device and throws the backlog away when they overflow; a
+/// shifted character is five events, so a sentence sent in one burst lost
+/// its start (#199 review). At this pace the desktop can stall for 125 ms
+/// before anything is lost.
+const KEY_GAP: std::time::Duration = std::time::Duration::from_millis(5);
+
+/// The most text one packet may type, about 20 s at `KEY_GAP`. Typing
+/// cannot be stopped once it starts, so a longer text is refused.
+const MAX_TYPED_CHARS: usize = 4096;
+
+/// Applies one packet's actions in order, pausing after each key press.
+fn run_actions(
+    actions: Vec<InputAction>,
+    mut apply: impl FnMut(InputAction),
+    mut pause: impl FnMut(),
+) {
+    for action in actions {
+        apply(action);
+        if matches!(action, InputAction::KeyPress { .. }) {
+            pause();
+        }
+    }
+}
+
+/// Owns the input device on its own thread, so paced typing never holds up
+/// the async workers. One queue keeps keys, clicks and moves in the order
+/// the phone sent them.
+struct InputWriter {
+    queue: std::sync::mpsc::Sender<Vec<InputAction>>,
+}
+
+impl InputWriter {
+    /// `None` if the thread cannot be started.
+    fn spawn(mut device: InputDevice) -> Option<Self> {
+        let (queue, jobs) = std::sync::mpsc::channel::<Vec<InputAction>>();
+        std::thread::Builder::new()
+            .name("mousepad-input".to_string())
+            .spawn(move || {
+                for actions in jobs {
+                    run_actions(
+                        actions,
+                        |action| device.apply(action),
+                        || std::thread::sleep(KEY_GAP),
+                    );
+                }
+            })
+            .map_err(|e| {
+                warn!(error = %e, event = "mousepad_writer_failed", "Could not start the input thread");
+            })
+            .ok()?;
+        Some(Self { queue })
+    }
+
+    fn send(&self, actions: Vec<InputAction>) {
+        if self.queue.send(actions).is_err() {
+            warn!(
+                event = "mousepad_writer_gone",
+                "The input thread has stopped; input dropped"
+            );
+        }
+    }
+}
+
 /// Every key the virtual keyboard registers. The kernel silently drops an
 /// event for a key code the uinput device did not register, so this must
 /// hold every key `plan_actions` can press (issue #199: punctuation keys
@@ -812,7 +876,8 @@ fn key_actions(req: &MousepadRequest, has_key: bool, special: i32) -> Vec<InputA
 
 pub struct MousepadPlugin {
     events_received: AtomicUsize,
-    input_device: Mutex<Option<InputDevice>>,
+    /// `None` when no uinput device could be opened.
+    input_writer: Option<InputWriter>,
     /// Lazily created on the first absolute-positioning packet — see
     /// `AbsoluteInputDevice`'s doc.
     abs_input_device: Mutex<Option<AbsoluteInputDevice>>,
@@ -821,10 +886,10 @@ pub struct MousepadPlugin {
     /// "tried and failed", and without the distinction a host with no
     /// usable `/dev/uinput` re-opens the device and re-warns on EVERY
     /// absolute packet a peer streams (PR #11 review). One attempt per
-    /// plugin instance, matching `input_device`'s decided-once semantics.
+    /// plugin instance, matching `input_writer`'s decided-once semantics.
     abs_device_attempted: std::sync::atomic::AtomicBool,
     /// Whether this instance may open real uinput devices at all.
-    /// `new_without_input()` sets this false: unlike `input_device` (which
+    /// `new_without_input()` sets this false: unlike `input_writer` (which
     /// is decided once at construction and never retried), the absolute
     /// device is created lazily on first use, so without this flag a
     /// fixture packet routed through `new_without_input()` would still
@@ -856,7 +921,7 @@ impl MousepadPlugin {
         }
         Self {
             events_received: AtomicUsize::new(0),
-            input_device: Mutex::new(input_device),
+            input_writer: input_device.and_then(InputWriter::spawn),
             abs_input_device: Mutex::new(None),
             abs_device_attempted: std::sync::atomic::AtomicBool::new(false),
             uinput_enabled: true,
@@ -869,7 +934,7 @@ impl MousepadPlugin {
     pub fn new_without_input() -> Self {
         Self {
             events_received: AtomicUsize::new(0),
-            input_device: Mutex::new(None),
+            input_writer: None,
             abs_input_device: Mutex::new(None),
             abs_device_attempted: std::sync::atomic::AtomicBool::new(false),
             uinput_enabled: false,
@@ -958,11 +1023,7 @@ impl Plugin for MousepadPlugin {
         // loaded and Android defaults it to true (MousePadPlugin.kt:27).
         // We report whether the uinput device actually opened, because a
         // daemon that cannot reach /dev/uinput cannot type.
-        let state = self
-            .input_device
-            .lock()
-            .map(|guard| guard.is_some())
-            .unwrap_or(false);
+        let state = self.input_writer.is_some();
 
         debug!(
             device_id = %device_id,
@@ -1024,6 +1085,19 @@ impl Plugin for MousepadPlugin {
             }
         }
 
+        let types_text = keys_used && req.special_key.unwrap_or(0) == 0;
+        if let Some(text) = req.key.as_deref().filter(|_| types_text) {
+            let count = text.chars().count();
+            if count > MAX_TYPED_CHARS {
+                // The count only: the text itself never reaches the log.
+                return Err(super::peer_value::refuse(
+                    device_id,
+                    "key",
+                    &format!("{count} characters of text, the limit is {MAX_TYPED_CHARS}"),
+                ));
+            }
+        }
+
         self.events_received.fetch_add(1, Ordering::SeqCst);
 
         if req.is_ack {
@@ -1051,17 +1125,13 @@ impl Plugin for MousepadPlugin {
             return Ok(None);
         }
 
-        if let Ok(mut guard) = self.input_device.lock() {
-            if let Some(ref mut dev) = *guard {
-                for action in actions {
-                    dev.apply(action);
-                }
-                info!(
-                    device_id = %device_id,
-                    event = "mousepad_injected",
-                    "Injected mousepad input"
-                );
-            }
+        if let Some(ref writer) = self.input_writer {
+            writer.send(actions);
+            info!(
+                device_id = %device_id,
+                event = "mousepad_injected",
+                "Injected mousepad input"
+            );
         }
 
         Ok(None)
@@ -1418,6 +1488,120 @@ mod tests {
                 .collect();
             assert_eq!(plan_actions(&req), want, "{}", case["why"]);
         }
+    }
+
+    /// Keys are paced, pointer actions are not, and order is kept.
+    #[test]
+    fn test_a_pause_follows_every_key_press() {
+        let mut actions = plan_actions(&request_from(serde_json::json!({"key": "aB"})));
+        actions.push(InputAction::Move { dx: 1, dy: 0 });
+        actions.push(InputAction::Click(KeyCode::BTN_LEFT));
+        let log = std::cell::RefCell::new(Vec::new());
+        run_actions(
+            actions.clone(),
+            |a| log.borrow_mut().push(Some(a)),
+            || log.borrow_mut().push(None),
+        );
+        assert_eq!(
+            log.into_inner(),
+            [
+                Some(actions[0]),
+                None,
+                Some(actions[1]),
+                None,
+                Some(actions[2]),
+                Some(actions[3])
+            ]
+        );
+    }
+
+    /// Text over the limit is refused whole; text at the limit is accepted.
+    /// Characters are counted, not bytes.
+    #[tokio::test]
+    async fn test_text_over_the_limit_is_refused() {
+        let plugin = MousepadPlugin::new_without_input();
+        let typed = |text: String| {
+            Packet::new(
+                "kdeconnect.mousepad.request".to_string(),
+                serde_json::json!({ "key": text }),
+            )
+        };
+        let at_limit = typed("é".repeat(MAX_TYPED_CHARS));
+        assert!(plugin.handle_packet("phone", at_limit).await.is_ok());
+        let over = typed("a".repeat(MAX_TYPED_CHARS + 1));
+        let err = plugin.handle_packet("phone", over).await.unwrap_err();
+        assert!(!err.to_string().contains("aaaa"), "{err}");
+        assert_eq!(plugin.events_received(), 1);
+    }
+
+    /// A sentence sent in one packet arrives whole on a real uinput device
+    /// whose reader stalls for 60 ms at a time, longer than a slow frame.
+    /// The device is grabbed before anything is typed, so no key reaches
+    /// the desktop.
+    #[test]
+    #[ignore = "Requires read access to /dev/uinput and /dev/input"]
+    fn test_a_long_sentence_survives_a_slow_reader() {
+        use std::os::unix::fs::OpenOptionsExt;
+        use std::time::{Duration, Instant};
+        let mut device = InputDevice::new().expect("uinput");
+        let node = device
+            .device
+            .enumerate_dev_nodes_blocking()
+            .unwrap()
+            .next()
+            .expect("a device node")
+            .unwrap();
+        // udev grants access to the new node a moment after it appears.
+        let start = Instant::now();
+        let mut reader = loop {
+            let opened = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&node)
+                .and_then(evdev::raw_stream::RawDevice::try_from);
+            match opened {
+                Ok(r) => break r,
+                Err(e) => assert!(start.elapsed() < Duration::from_secs(5), "{node:?}: {e}"),
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        reader.grab().expect("grab, or the keys reach the desktop");
+
+        let text = "Can You Send Me The Link Before 5:00 PM? ".repeat(4);
+        let req = request_from(serde_json::json!({ "key": text }));
+        let want: Vec<KeyCode> = text.chars().map(|c| us_key(c).unwrap().0).collect();
+        // Held to the end: dropping it removes the device, unread keys and all.
+        let writer = InputWriter::spawn(device).unwrap();
+        writer.send(plan_actions(&req));
+
+        let mut got = Vec::new();
+        let mut dropped = 0;
+        let mut last = Instant::now();
+        while got.len() < want.len() && last.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(60));
+            // Everything waiting, as a desktop does; one read is 32 events.
+            while let Ok(events) = reader.fetch_events() {
+                for e in events {
+                    last = Instant::now();
+                    if e.event_type() == EventType::SYNCHRONIZATION && e.code() == 3 {
+                        dropped += 1;
+                    }
+                    if e.event_type() == EventType::KEY
+                        && e.value() == 1
+                        && e.code() != KeyCode::KEY_LEFTSHIFT.0
+                    {
+                        got.push(KeyCode(e.code()));
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            (got.len(), dropped),
+            (want.len(), 0),
+            "keys arrived, overflows"
+        );
+        assert_eq!(got, want);
     }
 
     /// The device registers every key a packet can press: every special
