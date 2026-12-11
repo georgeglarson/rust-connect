@@ -6,7 +6,7 @@
 
 use std::str::FromStr;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use evdev::AttributeSet;
 use evdev::{AbsoluteAxisCode, EventType, InputEvent, KeyCode, RelativeAxisCode};
@@ -333,54 +333,72 @@ impl InputDevice {
 /// before anything is lost.
 const KEY_GAP: std::time::Duration = std::time::Duration::from_millis(5);
 
-/// The most text one packet may type, about 20 s at `KEY_GAP`. Typing
-/// cannot be stopped once it starts, so a longer text is refused.
-const MAX_TYPED_CHARS: usize = 4096;
+/// Pause after each pointer action, at most four events each. Moves that
+/// waited behind typed text would otherwise leave as one burst and
+/// overflow the same buffer. Short enough not to slow a live touchpad.
+const POINTER_GAP: std::time::Duration = std::time::Duration::from_millis(2);
 
-/// Applies one packet's actions in order, pausing after each key press.
-fn run_actions(
-    actions: Vec<InputAction>,
-    mut apply: impl FnMut(InputAction),
-    mut pause: impl FnMut(),
-) {
-    for action in actions {
-        apply(action);
-        if matches!(action, InputAction::KeyPress { .. }) {
-            pause();
-        }
-    }
-}
+/// The most key presses that may be waiting when text arrives, its own
+/// included: about 10 s at `KEY_GAP`. Pointer input waits its turn behind
+/// typed text (a click that overtook it would send the rest to another
+/// window), so this is also the longest the pointer can be held up. Text
+/// that would pass it is refused whole.
+const MAX_QUEUED_KEYS: usize = 2000;
 
 /// Owns the input device on its own thread, so paced typing never holds up
 /// the async workers. One queue keeps keys, clicks and moves in the order
 /// the phone sent them.
 struct InputWriter {
     queue: std::sync::mpsc::Sender<Vec<InputAction>>,
+    /// Key presses sent and not yet typed.
+    queued_keys: Arc<AtomicUsize>,
 }
 
 impl InputWriter {
     /// `None` if the thread cannot be started.
     fn spawn(mut device: InputDevice) -> Option<Self> {
+        Self::start(move |action| device.apply(action), std::thread::sleep)
+    }
+
+    /// The queue and its thread over any sink, so tests need no device.
+    fn start(
+        mut apply: impl FnMut(InputAction) + Send + 'static,
+        mut pause: impl FnMut(std::time::Duration) + Send + 'static,
+    ) -> Option<Self> {
         let (queue, jobs) = std::sync::mpsc::channel::<Vec<InputAction>>();
+        let queued_keys = Arc::new(AtomicUsize::new(0));
+        let typed = queued_keys.clone();
         std::thread::Builder::new()
             .name("mousepad-input".to_string())
             .spawn(move || {
-                for actions in jobs {
-                    run_actions(
-                        actions,
-                        |action| device.apply(action),
-                        || std::thread::sleep(KEY_GAP),
-                    );
+                for action in jobs.into_iter().flatten() {
+                    apply(action);
+                    if matches!(action, InputAction::KeyPress { .. }) {
+                        typed.fetch_sub(1, Ordering::SeqCst);
+                        pause(KEY_GAP);
+                    } else {
+                        pause(POINTER_GAP);
+                    }
                 }
             })
             .map_err(|e| {
                 warn!(error = %e, event = "mousepad_writer_failed", "Could not start the input thread");
             })
             .ok()?;
-        Some(Self { queue })
+        Some(Self { queue, queued_keys })
+    }
+
+    fn queued_keys(&self) -> usize {
+        self.queued_keys.load(Ordering::SeqCst)
     }
 
     fn send(&self, actions: Vec<InputAction>) {
+        let keys = actions
+            .iter()
+            .filter(|a| matches!(a, InputAction::KeyPress { .. }))
+            .count();
+        // Before the send: the thread may type them at once.
+        self.queued_keys.fetch_add(keys, Ordering::SeqCst);
         if self.queue.send(actions).is_err() {
             warn!(
                 event = "mousepad_writer_gone",
@@ -906,8 +924,8 @@ impl Default for MousepadPlugin {
 
 impl MousepadPlugin {
     pub fn new() -> Self {
-        let input_device = InputDevice::new();
-        if input_device.is_none() {
+        let input_writer = InputDevice::new().and_then(InputWriter::spawn);
+        if input_writer.is_none() {
             warn!(
                 event = "mousepad_uinput_unavailable",
                 "Could not create uinput device. Mousepad input injection will be disabled. \
@@ -921,7 +939,7 @@ impl MousepadPlugin {
         }
         Self {
             events_received: AtomicUsize::new(0),
-            input_writer: input_device.and_then(InputWriter::spawn),
+            input_writer,
             abs_input_device: Mutex::new(None),
             abs_device_attempted: std::sync::atomic::AtomicBool::new(false),
             uinput_enabled: true,
@@ -1088,12 +1106,19 @@ impl Plugin for MousepadPlugin {
         let types_text = keys_used && req.special_key.unwrap_or(0) == 0;
         if let Some(text) = req.key.as_deref().filter(|_| types_text) {
             let count = text.chars().count();
-            if count > MAX_TYPED_CHARS {
-                // The count only: the text itself never reaches the log.
+            let waiting = self
+                .input_writer
+                .as_ref()
+                .map_or(0, InputWriter::queued_keys);
+            if count + waiting > MAX_QUEUED_KEYS {
+                // Counts only: the text itself never reaches the log.
                 return Err(super::peer_value::refuse(
                     device_id,
                     "key",
-                    &format!("{count} characters of text, the limit is {MAX_TYPED_CHARS}"),
+                    &format!(
+                        "{count} characters of text with {waiting} still to type, \
+                         the limit is {MAX_QUEUED_KEYS}"
+                    ),
                 ));
             }
         }
@@ -1129,8 +1154,8 @@ impl Plugin for MousepadPlugin {
             writer.send(actions);
             info!(
                 device_id = %device_id,
-                event = "mousepad_injected",
-                "Injected mousepad input"
+                event = "mousepad_queued",
+                "Queued mousepad input"
             );
         }
 
@@ -1490,29 +1515,89 @@ mod tests {
         }
     }
 
-    /// Keys are paced, pointer actions are not, and order is kept.
-    #[test]
-    fn test_a_pause_follows_every_key_press() {
-        let mut actions = plan_actions(&request_from(serde_json::json!({"key": "aB"})));
-        actions.push(InputAction::Move { dx: 1, dy: 0 });
-        actions.push(InputAction::Click(KeyCode::BTN_LEFT));
-        let log = std::cell::RefCell::new(Vec::new());
-        run_actions(
-            actions.clone(),
-            |a| log.borrow_mut().push(Some(a)),
-            || log.borrow_mut().push(None),
+    /// What a recording writer saw: an action applied, or a pause.
+    #[derive(Debug, PartialEq)]
+    enum Step {
+        Did(InputAction),
+        Paused(std::time::Duration),
+    }
+
+    /// A plugin whose writer reports each step. The writer waits at every
+    /// pause until `go` gets a message or is dropped.
+    fn recording_plugin() -> (
+        MousepadPlugin,
+        std::sync::mpsc::Receiver<Step>,
+        std::sync::mpsc::Sender<()>,
+    ) {
+        let (steps, seen) = std::sync::mpsc::channel();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let pauses = steps.clone();
+        let mut plugin = MousepadPlugin::new_without_input();
+        plugin.input_writer = InputWriter::start(
+            move |a| drop(steps.send(Step::Did(a))),
+            move |gap| {
+                let _ = pauses.send(Step::Paused(gap));
+                let _ = wait.recv();
+            },
         );
-        assert_eq!(
-            log.into_inner(),
-            [
-                Some(actions[0]),
-                None,
-                Some(actions[1]),
-                None,
-                Some(actions[2]),
-                Some(actions[3])
-            ]
-        );
+        (plugin, seen, go)
+    }
+
+    fn mousepad_packet(body: serde_json::Value) -> Packet {
+        Packet::new("kdeconnect.mousepad.request".to_string(), body)
+    }
+
+    /// Keys, moves and clicks are applied in the order they came, each
+    /// followed by its own pause.
+    #[tokio::test]
+    async fn test_input_keeps_its_order_and_every_action_is_paced() {
+        let (plugin, seen, go) = recording_plugin();
+        drop(go);
+        let bodies = [
+            serde_json::json!({"key": "aB"}),
+            serde_json::json!({"dx": 1.0, "dy": 0.0}),
+            serde_json::json!({"singleclick": true}),
+        ];
+        let mut want = Vec::new();
+        for body in bodies {
+            for action in plan_actions(&request_from(body.clone())) {
+                let is_key = matches!(action, InputAction::KeyPress { .. });
+                want.push(Step::Did(action));
+                want.push(Step::Paused(if is_key { KEY_GAP } else { POINTER_GAP }));
+            }
+            plugin
+                .handle_packet("phone", mousepad_packet(body))
+                .await
+                .unwrap();
+        }
+        assert_eq!(want.len(), 8);
+        drop(plugin);
+        assert_eq!(seen.iter().collect::<Vec<_>>(), want);
+    }
+
+    /// The limit covers everything still waiting to be typed, not each
+    /// packet alone; pointer input is never refused for it, and room comes
+    /// back as the text is typed.
+    #[tokio::test]
+    async fn test_text_is_refused_while_too_much_is_waiting() {
+        let (plugin, seen, go) = recording_plugin();
+        let typed = |n: usize| mousepad_packet(serde_json::json!({ "key": "a".repeat(n) }));
+        plugin
+            .handle_packet("phone", typed(MAX_QUEUED_KEYS))
+            .await
+            .unwrap();
+        // The first key is typed and the writer is held at its pause.
+        assert!(matches!(seen.recv().unwrap(), Step::Did(_)));
+        assert_eq!(seen.recv().unwrap(), Step::Paused(KEY_GAP));
+        assert!(plugin.handle_packet("phone", typed(2)).await.is_err());
+        let click = mousepad_packet(serde_json::json!({"singleclick": true}));
+        assert!(plugin.handle_packet("phone", click).await.is_ok());
+        assert!(plugin.handle_packet("phone", typed(1)).await.is_ok());
+        assert!(plugin.handle_packet("phone", typed(1)).await.is_err());
+        go.send(()).unwrap();
+        assert!(matches!(seen.recv().unwrap(), Step::Did(_)));
+        assert_eq!(seen.recv().unwrap(), Step::Paused(KEY_GAP));
+        assert!(plugin.handle_packet("phone", typed(1)).await.is_ok());
     }
 
     /// Text over the limit is refused whole; text at the limit is accepted.
@@ -1520,15 +1605,10 @@ mod tests {
     #[tokio::test]
     async fn test_text_over_the_limit_is_refused() {
         let plugin = MousepadPlugin::new_without_input();
-        let typed = |text: String| {
-            Packet::new(
-                "kdeconnect.mousepad.request".to_string(),
-                serde_json::json!({ "key": text }),
-            )
-        };
-        let at_limit = typed("é".repeat(MAX_TYPED_CHARS));
+        let typed = |text: String| mousepad_packet(serde_json::json!({ "key": text }));
+        let at_limit = typed("é".repeat(MAX_QUEUED_KEYS));
         assert!(plugin.handle_packet("phone", at_limit).await.is_ok());
-        let over = typed("a".repeat(MAX_TYPED_CHARS + 1));
+        let over = typed("a".repeat(MAX_QUEUED_KEYS + 1));
         let err = plugin.handle_packet("phone", over).await.unwrap_err();
         assert!(!err.to_string().contains("aaaa"), "{err}");
         assert_eq!(plugin.events_received(), 1);
