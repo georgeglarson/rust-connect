@@ -450,7 +450,7 @@ fixtures:
     source_file: src/main/java/org/kde/kdeconnect/helpers/SMSHelper.kt
     source_lines: "911-933"
     extraction_date: "2026-08-06"
-    note: "Message.toJSONObject() emits the {addresses, body, date, type, read, threadID, uID, event, subscriptionID, attachments} shape. The rust SmsMessage struct mirrors those camelCase keys."
+    note: "Message.toJSONObject() emits {addresses, body, date, type, read, thread_id, _id, event, sub_id, attachments}: THREAD_ID, U_ID and SUBSCRIPTION_ID are Telephony.Sms.THREAD_ID, _ID and SUBSCRIPTION_ID, whose values are the database column names. Corrected 2026-12-10 (issue #109): the first extraction wrote the Kotlin constant names (threadID, uID, subscriptionID) instead of their values; the pinned source lines are unchanged and support the corrected names. Separately observed on 2026-12-10 in a capture from a Galaxy S21 on KDE Connect Android 1.37.6 (key names only, no message contents kept)."
     used_by: "src/plugins/sms.rs::test_handle_sms_with_addresses_array_from_android"
 
   - file: sendnotifications/outgoing.json

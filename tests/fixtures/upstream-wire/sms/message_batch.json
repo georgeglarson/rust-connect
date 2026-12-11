@@ -8,10 +8,10 @@
       "date": 1700000000000,
       "type": 1,
       "read": 0,
-      "threadID": 100,
-      "uID": 1,
+      "thread_id": 100,
+      "_id": 1,
       "event": 0,
-      "subscriptionID": 1
+      "sub_id": 1
     }
   ]
 }

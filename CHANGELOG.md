@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Texts from an Android phone land in their own conversations. The app
+  sends a message's thread, id and SIM as `thread_id`, `_id` and `sub_id`;
+  the daemon read other names, so every text went into one thread 0 and
+  the newest could be dropped. Threads are kept in date order, a full
+  thread drops its oldest by date, and a text sent again is kept once.
+  With more conversations than the 200 kept, the newest 200 stay, in
+  whatever order the phone sends them. The API keeps its field names.
+  Fixes #109.
+- An image on the Wayland clipboard is no longer sent to the phone as
+  text. Its bytes went out as a 1.6 MB clipboard packet on every connect,
+  which dropped the link every few seconds while the image was there.
+- The web UI's SMS thread view labels sent and received texts the right
+  way round, and counts queued and failed outgoing texts as sent.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added
