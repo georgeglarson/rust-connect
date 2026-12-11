@@ -1102,3 +1102,46 @@ fn the_spec_documents_the_409_on_every_send_route() {
         );
     }
 }
+
+/// Opening a conversation on the web page asks the phone for that
+/// conversation's history: the packet must reach the phone with the
+/// thread asked for (review finding on #197: the route test only
+/// checked for not-404).
+#[tokio::test]
+async fn the_history_route_sends_the_phone_a_conversation_request() {
+    let (app, state, api_key, _temp) = create_test_app(PluginsConfig::default()).await;
+    let (phone, _link) = connect_peer(&state, DEVICE).await;
+    let (status, json) = call(
+        &app,
+        Method::POST,
+        "/api/v1/devices/test-phone-aaaaaaaaaaaaaaaaaaaaaaa/sms/threads/928/request",
+        Some(&api_key),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    // The link keeps order: a ping sent after the request marks the point
+    // by which the request must have arrived. No clock in the wait.
+    let (status, json) = call(
+        &app,
+        Method::POST,
+        "/api/v1/ping",
+        Some(&api_key),
+        Some(r#"{"device_id": "test-phone-aaaaaaaaaaaaaaaaaaaaaaa"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let mut seen = Vec::new();
+    loop {
+        let packet = phone.recv_packet(&DEVICE.to_string()).await.unwrap();
+        if packet.packet_type == "kdeconnect.sms.request_conversation" {
+            assert_eq!(packet.body["threadID"], 928, "{:?}", packet.body);
+            assert_eq!(packet.body["numberToRequest"], 500, "{:?}", packet.body);
+            return;
+        }
+        if packet.packet_type == "kdeconnect.ping" {
+            panic!("no conversation request before the ping; the phone got {seen:?}");
+        }
+        seen.push(packet.packet_type);
+    }
+}
