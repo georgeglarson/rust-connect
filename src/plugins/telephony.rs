@@ -43,13 +43,23 @@ pub struct TelephonyInfo {
     #[serde(default, deserialize_with = "de_is_cancel")]
     pub is_cancel: bool,
     /// When rust-connect received this event, ms since the epoch. The
-    /// phone sends no time; never read from the packet.
-    #[serde(default, skip_deserializing)]
+    /// phone sends no time; whatever a packet carries here is discarded.
+    /// (Not skip_deserializing: utoipa 4 drops such fields from the schema.)
+    #[serde(default, deserialize_with = "discard_peer_time")]
     pub received_at: Option<i64>,
     /// When the phone said this event ended (its cancel), ms since the
-    /// epoch. Never read from the packet.
-    #[serde(default, skip_deserializing)]
+    /// epoch. Discarded from packets, as above.
+    #[serde(default, deserialize_with = "discard_peer_time")]
     pub ended_at: Option<i64>,
+}
+
+/// The call times are rust-connect's own clock: any value a packet puts in
+/// those keys, of any type, is read and thrown away.
+fn discard_peer_time<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<i64>, D::Error> {
+    <serde::de::IgnoredAny as serde::Deserialize>::deserialize(d)?;
+    Ok(None)
 }
 
 /// A bool, or the string "true" / "false" (case-insensitive). Anything
@@ -99,6 +109,58 @@ impl TelephonyPlugin {
     pub fn get_calls(&self, device_id: &str) -> Vec<TelephonyInfo> {
         let calls = self.calls.read().unwrap_or_else(|e| e.into_inner());
         calls.get(device_id).cloned().unwrap_or_default()
+    }
+
+    /// Stores one decoded call event received at `now` (ms since the
+    /// epoch) and returns it with its time set.
+    pub(crate) fn record(
+        &self,
+        device_id: &str,
+        mut info: TelephonyInfo,
+        now: i64,
+    ) -> TelephonyInfo {
+        info.received_at = Some(now);
+        // A cancel RESENDS the previous event (TelephonyPlugin.kt:113-116),
+        // so it is the END of the call already in the list, not a new one.
+        // kdeconnect-kde returns before creating any notification
+        // (telephonyplugin.cpp:74-79). Appending would duplicate the entry;
+        // instead the newest open entry it repeats (same event, same
+        // number) is marked ended.
+        if info.is_cancel {
+            if let Ok(mut calls) = self.calls.write() {
+                if let Some(open) = calls.get_mut(device_id).and_then(|log| {
+                    log.iter_mut().rev().find(|c| {
+                        c.ended_at.is_none()
+                            && c.event == info.event
+                            && c.phone_number == info.phone_number
+                    })
+                }) {
+                    open.ended_at = Some(now);
+                }
+            }
+        } else {
+            if let Ok(mut calls) = self.calls.write() {
+                let log = calls.entry(device_id.to_string()).or_default();
+                // Answering sends talking and never ends the ringing
+                // (seen on the S21): talking closes that number's ringing.
+                if info.event == "talking" {
+                    if let Some(open) = log.iter_mut().rev().find(|c| {
+                        c.ended_at.is_none()
+                            && c.event == "ringing"
+                            && c.phone_number == info.phone_number
+                    }) {
+                        open.ended_at = Some(now);
+                    }
+                }
+                log.push(info.clone());
+                if log.len() > MAX_CALLS_PER_DEVICE {
+                    let excess = log.len() - MAX_CALLS_PER_DEVICE;
+                    log.drain(..excess);
+                }
+            }
+        }
+
+        info
     }
 }
 
@@ -163,13 +225,12 @@ impl Plugin for TelephonyPlugin {
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         // Display-only: the call is shown (plugins::peer_value).
-        let mut info: TelephonyInfo = super::peer_value::display_body(device_id, &packet.body)?;
+        let info: TelephonyInfo = super::peer_value::display_body(device_id, &packet.body)?;
         // The phone sends no time (TelephonyPlugin.kt); this is ours.
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
-        info.received_at = Some(now);
 
         // Mask by CHARACTER, not by byte: phoneNumber is peer-controlled and
         // a byte slice panics when the tail splits a multi-byte character.
@@ -192,45 +253,7 @@ impl Plugin for TelephonyPlugin {
             "Received telephony update"
         );
 
-        // A cancel RESENDS the previous event (TelephonyPlugin.kt:113-116),
-        // so it is the END of the call already in the list, not a new one.
-        // kdeconnect-kde returns before creating any notification
-        // (telephonyplugin.cpp:74-79). Appending would duplicate the entry;
-        // instead the newest open entry it repeats (same event, same
-        // number) is marked ended.
-        if info.is_cancel {
-            if let Ok(mut calls) = self.calls.write() {
-                if let Some(open) = calls.get_mut(device_id).and_then(|log| {
-                    log.iter_mut().rev().find(|c| {
-                        c.ended_at.is_none()
-                            && c.event == info.event
-                            && c.phone_number == info.phone_number
-                    })
-                }) {
-                    open.ended_at = Some(now);
-                }
-            }
-        } else {
-            if let Ok(mut calls) = self.calls.write() {
-                let log = calls.entry(device_id.to_string()).or_default();
-                // Answering sends talking and never ends the ringing
-                // (seen on the S21): talking closes that number's ringing.
-                if info.event == "talking" {
-                    if let Some(open) = log.iter_mut().rev().find(|c| {
-                        c.ended_at.is_none()
-                            && c.event == "ringing"
-                            && c.phone_number == info.phone_number
-                    }) {
-                        open.ended_at = Some(now);
-                    }
-                }
-                log.push(info.clone());
-                if log.len() > MAX_CALLS_PER_DEVICE {
-                    let excess = log.len() - MAX_CALLS_PER_DEVICE;
-                    log.drain(..excess);
-                }
-            }
-        }
+        let info = self.record(device_id, info, now);
 
         self.plugin_events.broadcast(PluginEvent::TelephonyUpdate {
             device_id: device_id.to_string(),
@@ -638,6 +661,26 @@ mod tests {
         }
     }
 
+    /// A call ends at the time its end arrives: the stored interval is the
+    /// gap between the two packets, never zero.
+    #[test]
+    fn test_a_call_ends_when_its_end_arrives() {
+        let (plugin, _b) = setup();
+        let info = |cancel: bool| TelephonyInfo {
+            event: "talking".to_string(),
+            phone_number: Some("+15550000001".to_string()),
+            contact_name: None,
+            phone_thumbnail: None,
+            is_cancel: cancel,
+            received_at: None,
+            ended_at: None,
+        };
+        plugin.record("s21", info(false), 1_000);
+        plugin.record("s21", info(true), 7_408);
+        let c = &plugin.get_calls("s21")[0];
+        assert_eq!((c.received_at, c.ended_at), (Some(1_000), Some(7_408)));
+    }
+
     fn call(event: &str, number: &str, cancel: bool) -> Packet {
         Packet::new(
             "kdeconnect.telephony".to_string(),
@@ -706,7 +749,7 @@ mod tests {
         let packet = Packet::new(
             "kdeconnect.telephony".to_string(),
             serde_json::json!({"event": "ringing", "phoneNumber": "+15550000001",
-                               "receivedAt": 1, "endedAt": 2}),
+                               "receivedAt": "junk", "endedAt": {"a": 2}}),
         );
         plugin.handle_packet("s21", packet).await.unwrap();
         let c = &plugin.get_calls("s21")[0];

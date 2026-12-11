@@ -63,11 +63,96 @@ test('a call with no number says Unknown', () => {
 
 test('a live call event reloads the list instead of painting the event', () => {
   const seen = [];
-  const { routePluginEvent } = load(['routePluginEvent'], {
+  const timers = [];
+  const { routePluginEvent } = load(['routePluginEvent', 'scheduleCallsRefresh'], {
     renderPluginData: (p) => seen.push(`render ${p}`),
     refreshData: (p) => seen.push(`refresh ${p}`),
     scheduleSmsRefresh: () => {}, logEvent: () => {},
+    callsRefreshTimer: null, clearTimeout() {}, setTimeout: (f) => timers.push(f),
   });
   routePluginEvent('TelephonyUpdate', { type: 'TelephonyUpdate', device_id: 'd', info: { event: 'ringing' } });
+  timers.forEach(t => t());
   assert.deepEqual(seen, ['refresh telephony']);
+});
+
+test('switching phones forgets the other phone\'s calls', () => {
+  let cleared = 0;
+  const el = () => ({ style: {}, classList: { add() {}, remove() {} }, innerHTML: '', textContent: '', replaceChildren() {}, appendChild() {} });
+  const els = { 'telephony-state': { ...el(), replaceChildren() { cleared++; } } };
+  const ctx = {
+    document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
+    TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
+    callsSeq: 0, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a',
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['selectDevice', 'resetCallsView'].map(cut).join('\n'), ctx);
+  vm.runInContext("selectDevice('phone-b')", ctx);
+  assert.equal(cleared, 1);
+  assert.equal(ctx.callsSeq, 1);
+});
+
+// Review findings on #200: a burst of call events, or a phone switch,
+// must not let an older or other phone's list paint last.
+function callsPage({ fetchAPI, device = 'a' } = {}) {
+  const painted = [];
+  const timers = [];
+  const ctx = {
+    currentDeviceId: device, callsSeq: 0, callsRefreshTimer: null,
+    smsListSeq: 0, smsListShown: 0, openSmsThreadId: null,
+    fetchAPI,
+    renderPluginData: (p, d) => painted.push(JSON.parse(JSON.stringify(d))),
+    scheduleSmsRefresh() {}, logEvent() {}, console: { warn() {} },
+    setTimeout: (f) => { timers.push(f); return timers.length; },
+    clearTimeout: (id) => { if (id) timers[id - 1] = null; },
+    document: { getElementById: () => ({ replaceChildren() {} }) },
+  };
+  vm.createContext(ctx);
+  const names = ['refreshData', 'routePluginEvent', 'scheduleCallsRefresh', 'resetCallsView'];
+  vm.runInContext(names.map(cut).join('\n') + `\n;globalThis.__f = {${names.join(',')}};`, ctx);
+  return { f: ctx.__f, ctx, painted, timers, run: () => timers.splice(0).forEach(t => t && t()) };
+}
+
+test('a burst of call events reloads the list once', async () => {
+  let gets = 0;
+  const { f, run } = callsPage({ fetchAPI: async () => { gets++; return { data: { calls: [] } }; } });
+  f.routePluginEvent('TelephonyUpdate', {});
+  f.routePluginEvent('TelephonyUpdate', {});
+  run();
+  await new Promise(r => setImmediate(r));
+  assert.equal(gets, 1);
+});
+
+test('an older call list finishing last does not paint', async () => {
+  const replies = [];
+  const fetchAPI = () => new Promise(r => replies.push(r));
+  const { f, painted } = callsPage({ fetchAPI });
+  const first = f.refreshData('telephony');
+  const second = f.refreshData('telephony');
+  replies[1]({ data: { calls: ['newer'] } }); await second;
+  replies[0]({ data: { calls: ['older'] } }); await first;
+  assert.deepEqual(painted, [{ calls: ['newer'] }]);
+});
+
+test("a call list for the phone you left does not paint", async () => {
+  const replies = [];
+  const fetchAPI = () => new Promise(r => replies.push(r));
+  const { f, ctx, painted } = callsPage({ fetchAPI });
+  const load1 = f.refreshData('telephony');
+  ctx.currentDeviceId = 'b';
+  replies[0]({ data: { calls: ['phone a'] } }); await load1;
+  assert.deepEqual(painted, []);
+});
+
+test('switching phones drops a pending reload and abandons one in flight', async () => {
+  const replies = [];
+  let gets = 0;
+  const fetchAPI = () => { gets++; return new Promise(r => replies.push(r)); };
+  const { f, ctx, painted, run } = callsPage({ fetchAPI });
+  const load1 = f.refreshData('telephony');
+  f.routePluginEvent('TelephonyUpdate', {});
+  f.resetCallsView();          // selectDevice('a') again: same phone id
+  run();
+  assert.equal(gets, 1, 'the pending reload was dropped');
+  replies[0]({ data: { calls: ['before the switch'] } }); await load1;
+  assert.deepEqual(painted, []);
 });
