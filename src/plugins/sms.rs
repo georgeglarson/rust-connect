@@ -209,7 +209,9 @@ impl Plugin for SmsPlugin {
 /// date, a message the phone sends again (same id, and SMS or MMS alike)
 /// is kept once, and a
 /// full thread drops its oldest by date: the phone sends a thread in no
-/// set order, so arrival order says nothing about age.
+/// set order, so arrival order says nothing about age. Threads past the
+/// per-device cap are dropped once the whole batch is stored, so a thread
+/// is judged by its newest message in the batch, not its first.
 fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<SmsMessage>) {
     for msg in messages {
         trace!(
@@ -218,7 +220,6 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
             "Received individual SMS message"
         );
         let key = (device_id.to_string(), msg.thread_id.unwrap_or(0));
-        let is_new_thread = !threads.contains_key(&key);
         let thread = threads.entry(key).or_default();
         match msg.uid {
             Some(uid) => match thread.iter_mut().find(|m| m.is_same_message(uid, &msg)) {
@@ -232,26 +233,24 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
             let excess = thread.len() - MAX_SMS_MESSAGES_PER_THREAD;
             thread.drain(..excess);
         }
-        if is_new_thread {
-            evict_oldest_thread_over_cap(threads, device_id);
-        }
     }
+    evict_oldest_threads_over_cap(threads, device_id);
 }
 
-/// Past the per-device cap, drop the device's thread whose newest message
-/// is oldest. The thread that just arrived is a candidate too, so an old
-/// conversation never pushes out a newer one.
-fn evict_oldest_thread_over_cap(threads: &mut SmsThreadStore, device_id: &str) {
+/// While the device is past the per-device cap, drop its thread whose
+/// newest message is oldest. Threads that just arrived are candidates too,
+/// so an old conversation never pushes out a newer one.
+fn evict_oldest_threads_over_cap(threads: &mut SmsThreadStore, device_id: &str) {
     let device_threads = threads.iter().filter(|(k, _)| k.0 == device_id).count();
-    if device_threads <= MAX_SMS_THREADS_PER_DEVICE {
-        return;
-    }
-    if let Some(oldest) = threads
-        .iter()
-        .filter(|(k, _)| k.0 == device_id)
-        .min_by_key(|(_, msgs)| msgs.iter().filter_map(|m| m.date).max().unwrap_or(0))
-        .map(|(k, _)| k.clone())
-    {
+    for _ in MAX_SMS_THREADS_PER_DEVICE..device_threads {
+        let Some(oldest) = threads
+            .iter()
+            .filter(|(k, _)| k.0 == device_id)
+            .min_by_key(|(_, msgs)| msgs.iter().filter_map(|m| m.date).max().unwrap_or(0))
+            .map(|(k, _)| k.clone())
+        else {
+            break;
+        };
         threads.remove(&oldest);
     }
 }
@@ -771,5 +770,78 @@ mod tests {
             plugin.get_thread("phone1", total - 1).is_empty(),
             "the oldest conversation is the one left out"
         );
+    }
+
+    #[tokio::test]
+    async fn test_a_new_conversation_keeps_its_older_texts_from_the_same_batch() {
+        // At the cap, a batch brings a new conversation whose first text is
+        // older than every stored one and whose second is the newest of
+        // all. The conversation stays, with both texts.
+        let plugin = SmsPlugin::new();
+        let base = 1_796_900_000_000i64;
+        for t in 0..MAX_SMS_THREADS_PER_DEVICE as i64 {
+            let packet = Packet::new(
+                "kdeconnect.sms.messages".to_string(),
+                serde_json::json!({"messages": [captured_shape(t, t, base + t * 1000)]}),
+            );
+            plugin
+                .handle_packet("phone1", packet)
+                .await
+                .expect("handle");
+        }
+        let new_thread = 9_999i64;
+        let packet = Packet::new(
+            "kdeconnect.sms.messages".to_string(),
+            serde_json::json!({"messages": [
+                captured_shape(50_000, new_thread, base - 1_000_000),
+                captured_shape(50_001, new_thread, base + 10_000_000),
+            ]}),
+        );
+        plugin
+            .handle_packet("phone1", packet)
+            .await
+            .expect("handle");
+        assert_eq!(
+            plugin.get_threads("phone1").len(),
+            MAX_SMS_THREADS_PER_DEVICE
+        );
+        assert_eq!(
+            plugin.get_thread("phone1", new_thread).len(),
+            2,
+            "both texts of the new conversation are kept"
+        );
+        assert!(
+            plugin.get_thread("phone1", 0).is_empty(),
+            "the stored conversation with the oldest newest text is the one dropped"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_one_batch_of_more_conversations_than_the_cap_keeps_the_newest() {
+        // The phone can send its whole conversation list in one packet.
+        let plugin = SmsPlugin::new();
+        let total = MAX_SMS_THREADS_PER_DEVICE as i64 + 25;
+        let newest = 1_796_933_636_546i64;
+        let messages: Vec<_> = (0..total)
+            .map(|rank| captured_shape(rank, rank, newest - rank * 1000))
+            .collect();
+        let packet = Packet::new(
+            "kdeconnect.sms.messages".to_string(),
+            serde_json::json!({ "messages": messages }),
+        );
+        plugin
+            .handle_packet("phone1", packet)
+            .await
+            .expect("handle");
+        assert_eq!(
+            plugin.get_threads("phone1").len(),
+            MAX_SMS_THREADS_PER_DEVICE
+        );
+        assert!(!plugin
+            .get_thread("phone1", MAX_SMS_THREADS_PER_DEVICE as i64 - 1)
+            .is_empty());
+        assert!(plugin
+            .get_thread("phone1", MAX_SMS_THREADS_PER_DEVICE as i64)
+            .is_empty());
     }
 }
