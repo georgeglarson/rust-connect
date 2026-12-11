@@ -73,21 +73,20 @@ pub async fn get_sms_threads(
         .and_then(|s| s.parse().ok())
         .unwrap_or(50);
 
+    let all_threads = state.plugins.sms.get_threads(&device_id);
+    let total = all_threads.len();
+    let start = page.saturating_sub(1).saturating_mul(limit);
+    // Names only for the page returned.
     let contacts = state.plugins.contacts.get_contacts(&device_id);
-    let all_threads: Vec<SmsThread> = state
-        .plugins
-        .sms
-        .get_threads(&device_id)
+    let threads: Vec<SmsThread> = all_threads
         .into_iter()
+        .skip(start)
+        .take(limit)
         .map(|mut t| {
             t.name = crate::plugins::sms::thread_display_name(&t.addresses, &contacts);
             t
         })
         .collect();
-    let total = all_threads.len();
-    let start = page.saturating_sub(1).saturating_mul(limit);
-    let _end = start.saturating_add(limit).min(total);
-    let threads: Vec<_> = all_threads.into_iter().skip(start).take(limit).collect();
 
     Ok(Json(ApiResponse::ok(SmsThreadsResponse {
         device_id,

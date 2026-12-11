@@ -1120,14 +1120,28 @@ async fn the_history_route_sends_the_phone_a_conversation_request() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{json}");
+    // The link keeps order: a ping sent after the request marks the point
+    // by which the request must have arrived. No clock in the wait.
+    let (status, json) = call(
+        &app,
+        Method::POST,
+        "/api/v1/ping",
+        Some(&api_key),
+        Some(r#"{"device_id": "test-phone-aaaaaaaaaaaaaaaaaaaaaaa"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
     let mut seen = Vec::new();
-    while let Some(packet) = received_by(&phone, DEVICE).await {
+    loop {
+        let packet = phone.recv_packet(&DEVICE.to_string()).await.unwrap();
         if packet.packet_type == "kdeconnect.sms.request_conversation" {
             assert_eq!(packet.body["threadID"], 928, "{:?}", packet.body);
             assert_eq!(packet.body["numberToRequest"], 500, "{:?}", packet.body);
             return;
         }
+        if packet.packet_type == "kdeconnect.ping" {
+            panic!("no conversation request before the ping; the phone got {seen:?}");
+        }
         seen.push(packet.packet_type);
     }
-    panic!("no conversation request reached the phone; it got {seen:?}");
 }

@@ -1,5 +1,5 @@
 // Web page SMS logic, run against the functions in the shipped page.
-// `node --test tests/ui/` (CI runs it). Each function is cut out of
+// `node --test tests/ui/*.test.mjs` (CI runs it; Node 22 needs the glob). Each function is cut out of
 // src/api/ui/index.html by name and run with stubs for what it calls.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
