@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added
 
 - Plugins can be turned on or off per device (API, CLI) and in
@@ -327,6 +329,7 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/georgeglarson/rust-connect/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/georgeglarson/rust-connect/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/georgeglarson/rust-connect/releases/tag/v0.1.0
