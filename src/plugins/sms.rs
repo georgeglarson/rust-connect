@@ -1266,6 +1266,10 @@ mod tests {
             ),
             "announced a batch that was not stored"
         );
+        assert!(
+            plugin.get_threads("s21").is_empty(),
+            "stored into a poisoned store"
+        );
     }
 
     /// Past the per-device message budget, the oldest conversations lose

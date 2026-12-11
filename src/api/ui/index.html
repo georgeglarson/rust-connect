@@ -255,6 +255,8 @@
         let smsListShown = 0;
         let smsThreadShown = 0;
         let smsThreadShownId = null; // thread whose messages are on screen
+        // Clearing the pane or switching phones sets ...Shown to the last
+        // number handed out: every load started before it is abandoned.
         let currentDeviceId = null;
         let eventSource = null;
 
@@ -549,8 +551,8 @@
                     const device = currentDeviceId;
                     const seq = ++smsListSeq;
                     const list = await loadAllSmsThreads(device);
-                    // A newer load started, or the selection moved to
-                    // another phone, while these pages loaded.
+                    // Something newer is on screen, the list was reset, or
+                    // the selection moved to another phone meanwhile.
                     if (seq <= smsListShown || currentDeviceId !== device) return;
                     smsListShown = seq;
                     renderPluginData('sms', list);
@@ -929,8 +931,9 @@
             if (!currentDeviceId) return;
             const device = currentDeviceId;
             const seq = ++smsThreadSeq;
-            // A reply that is not the newest load, or for a thread or phone
-            // no longer open, is dropped, not painted.
+            // A reply older than what is on screen (or than the last
+            // pane reset), or for a thread or phone no longer open, is
+            // dropped, not painted.
             const stale = () => seq <= smsThreadShown || currentDeviceId !== device || openSmsThreadId !== threadId;
             try {
                 const res = await fetchAPI('GET', `/devices/${device}/sms/threads/${threadId}`);
@@ -1020,7 +1023,8 @@
                 console.warn(e);
                 // Keep what is on screen for this thread; only an empty
                 // pane gets the error.
-                if (stale() || smsThreadShownId === threadId) return;
+                // A newer load of this thread may still succeed: let it.
+                if (stale() || smsThreadShownId === threadId || seq !== smsThreadSeq) return;
                 document.getElementById('sms-thread-title').textContent = `Thread ${threadId}`;
                 const container = document.getElementById('sms-thread-messages');
                 container.replaceChildren();
@@ -1036,12 +1040,14 @@
         function resetSmsView() {
             clearTimeout(smsRefreshTimer);
             smsRefreshTimer = null;
+            smsListShown = smsListSeq;
             document.getElementById('sms-threads').replaceChildren();
             for (const id of Object.keys(smsThreadNames)) delete smsThreadNames[id];
             closeSmsThread();
         }
 
         function clearSmsThreadPane(title, note) {
+            smsThreadShown = smsThreadSeq;
             smsThreadShownId = null;
             document.getElementById('sms-thread-title').textContent = title;
             const container = document.getElementById('sms-thread-messages');

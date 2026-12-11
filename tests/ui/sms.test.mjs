@@ -115,7 +115,7 @@ function smsPage(fetchAPI) {
     renderPluginData(plugin, data) { ctx.rendered = data; },
   };
   vm.createContext(ctx);
-  vm.runInContext(['smsTime', 'loadAllSmsThreads', 'renderSmsThread', 'viewSmsThread', 'refreshData', 'clearSmsThreadPane']
+  vm.runInContext(['smsTime', 'loadAllSmsThreads', 'renderSmsThread', 'viewSmsThread', 'refreshData', 'clearSmsThreadPane', 'closeSmsThread']
     .map(cut).join('\n'), ctx);
   return { ctx, els };
 }
@@ -285,6 +285,8 @@ test('a failed live update keeps the conversation on screen', async () => {
   await vm.runInContext('viewSmsThread(9)', ctx);
   await vm.runInContext('renderSmsThread(9)', ctx);
   assert.match(els['sms-thread-title'].textContent, /\(1 messages\)/, els['sms-thread-title'].textContent);
+  const shown = JSON.stringify(els['sms-thread-messages'].children.map(c => c.children?.map(x => x.textContent) ?? c.textContent));
+  assert.ok(shown.includes('kept') && !shown.includes('HTTP 500'), 'messages replaced: ' + shown);
 });
 
 test('a newer thread load that fails lets an older good reply paint', async () => {
@@ -296,4 +298,40 @@ test('a newer thread load that fails lets an older good reply paint', async () =
   gates[1].rej(new Error('HTTP 500')); await update;
   gates[0].res({ data: { messages: [{ body: 'a', date: 1 }, { body: 'b', date: 2 }] } }); await opening;
   assert.match(els['sms-thread-title'].textContent, /\(2 messages\)/, els['sms-thread-title'].textContent);
+});
+
+test('a load abandoned by close and reopen never paints', async () => {
+  const gates = [];
+  const fetchAPI = (m) => m === 'POST' ? Promise.resolve({}) : new Promise((res, rej) => gates.push({ res, rej }));
+  const { ctx, els } = smsPage(fetchAPI);
+  const first = vm.runInContext('viewSmsThread(1)', ctx);
+  vm.runInContext('closeSmsThread()', ctx);
+  const again = vm.runInContext('viewSmsThread(1)', ctx);
+  gates[0].res({ data: { messages: [{ body: 'from before close', date: 1 }] } }); await first;
+  assert.match(els['sms-thread-title'].textContent, /^(?!.*messages\))/, 'abandoned load painted: ' + els['sms-thread-title'].textContent);
+  gates[1].res({ data: { messages: [] } }); await again;
+});
+
+test('a list abandoned by switching away and back never paints', async () => {
+  const gates = [];
+  const fetchAPI = () => new Promise(r => gates.push(r));
+  const { ctx } = smsPage(fetchAPI);
+  ctx.document.querySelectorAll = () => [];
+  vm.runInContext(cut('resetSmsView'), ctx);
+  const old = vm.runInContext("refreshData('sms')", ctx);
+  vm.runInContext("currentDeviceId = 'phone-b'; resetSmsView(); currentDeviceId = 'phone-a'; resetSmsView()", ctx);
+  gates[0]({ data: { threads: [{ thread_id: 1 }], total: 1 } }); await old;
+  assert.equal(ctx.rendered, undefined, 'the pre-switch list came back');
+});
+
+test('an older failure does not paint while a newer load of the thread is running', async () => {
+  const gates = [];
+  const fetchAPI = (m) => m === 'POST' ? Promise.resolve({}) : new Promise((res, rej) => gates.push({ res, rej }));
+  const { ctx, els } = smsPage(fetchAPI);
+  const opening = vm.runInContext('viewSmsThread(9)', ctx);
+  const update = vm.runInContext('renderSmsThread(9)', ctx);
+  gates[0].rej(new Error('HTTP 500')); await opening;
+  const shown = JSON.stringify(els['sms-thread-messages'].children.map(c => c.textContent));
+  assert.ok(!shown.includes('HTTP 500'), 'older failure painted while newer load runs: ' + shown);
+  gates[1].res({ data: { messages: [] } }); await update;
 });
