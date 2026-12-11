@@ -218,21 +218,7 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
             "Received individual SMS message"
         );
         let key = (device_id.to_string(), msg.thread_id.unwrap_or(0));
-        if !threads.contains_key(&key) {
-            // New thread: evict this device's oldest thread (by its
-            // newest message date) once the per-device cap is hit.
-            let device_threads = threads.iter().filter(|(k, _)| k.0 == device_id).count();
-            if device_threads >= MAX_SMS_THREADS_PER_DEVICE {
-                if let Some(oldest) = threads
-                    .iter()
-                    .filter(|(k, _)| k.0 == device_id)
-                    .min_by_key(|(_, msgs)| msgs.iter().filter_map(|m| m.date).max().unwrap_or(0))
-                    .map(|(k, _)| k.clone())
-                {
-                    threads.remove(&oldest);
-                }
-            }
-        }
+        let is_new_thread = !threads.contains_key(&key);
         let thread = threads.entry(key).or_default();
         match msg.uid {
             Some(uid) => match thread.iter_mut().find(|m| m.is_same_message(uid, &msg)) {
@@ -246,6 +232,27 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
             let excess = thread.len() - MAX_SMS_MESSAGES_PER_THREAD;
             thread.drain(..excess);
         }
+        if is_new_thread {
+            evict_oldest_thread_over_cap(threads, device_id);
+        }
+    }
+}
+
+/// Past the per-device cap, drop the device's thread whose newest message
+/// is oldest. The thread that just arrived is a candidate too, so an old
+/// conversation never pushes out a newer one.
+fn evict_oldest_thread_over_cap(threads: &mut SmsThreadStore, device_id: &str) {
+    let device_threads = threads.iter().filter(|(k, _)| k.0 == device_id).count();
+    if device_threads <= MAX_SMS_THREADS_PER_DEVICE {
+        return;
+    }
+    if let Some(oldest) = threads
+        .iter()
+        .filter(|(k, _)| k.0 == device_id)
+        .min_by_key(|(_, msgs)| msgs.iter().filter_map(|m| m.date).max().unwrap_or(0))
+        .map(|(k, _)| k.clone())
+    {
+        threads.remove(&oldest);
     }
 }
 
@@ -668,17 +675,25 @@ mod tests {
     #[tokio::test]
     async fn test_a_message_sent_again_is_kept_once() {
         let plugin = SmsPlugin::new();
-        for _ in 0..3 {
+        for read in 0..3 {
+            let mut msg = captured_shape(4996, 20, 1_796_933_636_546);
+            msg["read"] = serde_json::json!(read);
             let packet = Packet::new(
                 "kdeconnect.sms.messages".to_string(),
-                serde_json::json!({"messages": [captured_shape(4996, 20, 1_796_933_636_546)]}),
+                serde_json::json!({"messages": [msg]}),
             );
             plugin
                 .handle_packet("phone1", packet)
                 .await
                 .expect("handle");
         }
-        assert_eq!(plugin.get_thread("phone1", 20).len(), 1);
+        let thread = plugin.get_thread("phone1", 20);
+        assert_eq!(thread.len(), 1);
+        assert_eq!(
+            thread[0].read,
+            Some(2),
+            "the latest copy replaces the earlier one"
+        );
     }
 
     #[tokio::test]
@@ -724,5 +739,37 @@ mod tests {
         assert_eq!(out["uID"], 4996);
         assert_eq!(out["subscriptionID"], 1);
         assert!(out.get("thread_id").is_none() && out.get("_id").is_none());
+    }
+
+    #[tokio::test]
+    async fn test_the_newest_conversations_are_kept_whatever_order_they_arrive() {
+        // The phone lists its conversations newest first. Once the cap is
+        // full, a conversation older than every stored one must not push
+        // out a newer one.
+        let plugin = SmsPlugin::new();
+        let total = MAX_SMS_THREADS_PER_DEVICE as i64 + 1;
+        let newest = 1_796_933_636_546i64;
+        for rank in 0..total {
+            let packet = Packet::new(
+                "kdeconnect.sms.messages".to_string(),
+                serde_json::json!({"messages": [captured_shape(rank, rank, newest - rank * 1000)]}),
+            );
+            plugin
+                .handle_packet("phone1", packet)
+                .await
+                .expect("handle");
+        }
+        assert_eq!(
+            plugin.get_threads("phone1").len(),
+            MAX_SMS_THREADS_PER_DEVICE
+        );
+        assert!(
+            !plugin.get_thread("phone1", total - 2).is_empty(),
+            "the 200th newest conversation stays"
+        );
+        assert!(
+            plugin.get_thread("phone1", total - 1).is_empty(),
+            "the oldest conversation is the one left out"
+        );
     }
 }

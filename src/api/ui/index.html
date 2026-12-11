@@ -873,7 +873,7 @@
                 } else {
                     messages.forEach(m => {
                         const addr = m.addresses?.[0]?.address || 'Unknown';
-                        const type = m.type === 2 ? 'Sent' : 'Received';
+                        const type = [2, 4, 5, 6].includes(m.type) ? 'Sent' : 'Received';
                         const time = m.date ? formatTime(m.date) : '';
 
                         const msg = document.createElement('div');

@@ -21,13 +21,14 @@ mod tests {
     use super::UI_HTML;
 
     /// The SMS thread view labels each message by Android's message type:
-    /// 1 is the inbox (received), 2 is sent (Telephony.TextBasedSmsColumns
-    /// MESSAGE_TYPE_INBOX / MESSAGE_TYPE_SENT).
+    /// Android's message types (Telephony.TextBasedSmsColumns): 1 inbox,
+    /// 2 sent, 3 draft, 4 outbox, 5 failed, 6 queued. Everything the user
+    /// sent or tried to send (2, 4, 5, 6) reads as sent.
     #[test]
-    fn the_thread_view_calls_type_2_sent() {
+    fn the_thread_view_calls_outgoing_types_sent() {
         assert!(
-            UI_HTML.contains("const type = m.type === 2 ? 'Sent' : 'Received';"),
-            "type 2 is sent, type 1 is received"
+            UI_HTML.contains("const type = [2, 4, 5, 6].includes(m.type) ? 'Sent' : 'Received';"),
+            "types 2, 4, 5 and 6 are outgoing, the rest received"
         );
     }
 }
