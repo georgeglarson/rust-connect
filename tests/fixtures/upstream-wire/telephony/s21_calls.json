@@ -1,0 +1,89 @@
+[
+ {
+  "offset_ms": 0,
+  "type": "kdeconnect.telephony",
+  "body": {
+   "event": "ringing",
+   "phoneNumber": "+15550000001"
+  }
+ },
+ {
+  "offset_ms": 45164,
+  "type": "kdeconnect.telephony",
+  "body": {
+   "event": "ringing",
+   "isCancel": "true",
+   "phoneNumber": "+15550000001"
+  }
+ },
+ {
+  "offset_ms": 45164,
+  "type": "kdeconnect.telephony",
+  "body": {
+   "event": "missedCall",
+   "phoneNumber": "+15550000001"
+  }
+ },
+ {
+  "offset_ms": 7019336,
+  "type": "kdeconnect.telephony",
+  "body": {
+   "contactName": "Test Contact",
+   "event": "ringing",
+   "phoneNumber": "+15550000002",
+   "phoneThumbnail": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////8="
+  }
+ },
+ {
+  "offset_ms": 7028272,
+  "type": "kdeconnect.telephony",
+  "body": {
+   "contactName": "Test Contact",
+   "event": "ringing",
+   "isCancel": "true",
+   "phoneNumber": "+15550000002",
+   "phoneThumbnail": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////8="
+  }
+ },
+ {
+  "offset_ms": 7028274,
+  "type": "kdeconnect.telephony",
+  "body": {
+   "contactName": "Test Contact",
+   "event": "missedCall",
+   "phoneNumber": "+15550000002",
+   "phoneThumbnail": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////8="
+  }
+ },
+ {
+  "offset_ms": 7055003,
+  "type": "kdeconnect.telephony",
+  "body": {
+   "contactName": "Test Contact",
+   "event": "ringing",
+   "phoneNumber": "+15550000002",
+   "phoneThumbnail": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////8="
+  }
+ },
+ {
+  "offset_ms": 7062091,
+  "type": "kdeconnect.telephony",
+  "body": {
+   "contactName": "Test Contact",
+   "event": "talking",
+   "phoneNumber": "+15550000002",
+   "phoneThumbnail": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////8="
+  }
+ },
+ {
+  "offset_ms": 7068499,
+  "type": "kdeconnect.telephony",
+  "body": {
+   "contactName": "Test Contact",
+   "event": "talking",
+   "isCancel": "true",
+   "phoneNumber": "+15550000002",
+   "phoneThumbnail": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////8="
+  }
+ }
+]

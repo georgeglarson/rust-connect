@@ -459,6 +459,12 @@ fixtures:
     note: "The conversation list a Galaxy S21 (SM-G998U1, Android 15, KDE Connect Android 1.37.6) sent on connect, recorded with RUST_CONNECT_TRANSCRIPT_DIR: one kdeconnect.sms.messages packet per conversation, 564 in all. Scrubbed before commit: every address replaced (same format, consistent per number), message text replaced, MMS thumbnails replaced with a placeholder, attachment ids replaced. Kept as sent: packet and message keys, thread and message ids, dates, types, read/event/sub_id, address counts. Deduplicated: the daemon asked three times on connect (a separate bug), so the phone sent the list three times."
     used_by: "src/plugins/sms.rs::test_real_s21_conversation_list_keeps_every_conversation,src/plugins/sms.rs::test_real_s21_threads_are_listed_newest_first,src/plugins/sms.rs::test_a_history_reply_fills_the_thread,src/plugins/sms.rs::test_a_stored_batch_tells_listeners"
 
+  - file: telephony/s21_calls.json
+    kind: live-transcript
+    extraction_date: "2026-12-11"
+    note: "Three calls to a Galaxy S21 (SM-G998U1, Android 15, KDE Connect Android 1.37.6), recorded with RUST_CONNECT_TRANSCRIPT_DIR: two left to ring out (ringing, its cancel, missedCall) and one answered (ringing, talking, talking's cancel; no cancel for the ringing). The phone sends no time; offset_ms is the arrival gap. Scrubbed before commit: numbers replaced (consistent per number), contact name and photo replaced. Kept as sent: event names, isCancel, key set."
+    used_by: "src/plugins/telephony.rs::test_real_calls_carry_the_time_they_arrived,src/plugins/telephony.rs::test_real_call_ends_mark_the_event_they_end,src/plugins/telephony.rs::test_the_api_shape_of_a_call"
+
   - file: sendnotifications/outgoing.json
     kind: upstream-derived
     upstream_repo: kdeconnect-kde

@@ -314,6 +314,8 @@ mod tests {
             contact_name: Some("John".to_string()),
             phone_thumbnail: None,
             is_cancel: false,
+            received_at: None,
+            ended_at: None,
         };
 
         broadcaster.broadcast(PluginEvent::TelephonyUpdate {

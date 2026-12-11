@@ -350,6 +350,17 @@ mod tests {
         );
     }
 
+    /// The call times the API returns are in the published schema
+    /// (review finding on #200: skip_deserializing hid them).
+    #[test]
+    fn test_openapi_call_schema_lists_the_times() {
+        let json = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let props = &json["components"]["schemas"]["TelephonyInfo"]["properties"];
+        for key in ["receivedAt", "endedAt", "phoneNumber", "event"] {
+            assert!(props.get(key).is_some(), "{key} missing from {props}");
+        }
+    }
+
     #[test]
     fn test_openapi_spec_has_security_scheme() {
         let spec = ApiDoc::openapi();
