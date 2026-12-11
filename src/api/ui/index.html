@@ -932,7 +932,13 @@
         let smsRefreshTimer = null;
         function scheduleCallsRefresh() {
             clearTimeout(callsRefreshTimer);
-            callsRefreshTimer = setTimeout(() => refreshData('telephony'), 300);
+            callsRefreshTimer = setTimeout(() => {
+                callsRefreshTimer = null;
+                // A hidden pane is reloaded when its tab opens.
+                if (document.getElementById('pane-telephony').classList.contains('active')) {
+                    refreshData('telephony');
+                }
+            }, 300);
         }
 
         // A phone switch: forget the other phone's calls and its loads.
@@ -1187,10 +1193,7 @@
             if (eventType === 'TelephonyUpdate') {
                 // The event carries one call, not the list; reload it.
                 // An end and a missed call arrive 2 ms apart: one reload.
-                // A hidden pane is reloaded when its tab opens.
-                if (document.getElementById('pane-telephony').classList.contains('active')) {
-                    scheduleCallsRefresh();
-                }
+                scheduleCallsRefresh();
             }
             if (eventType === 'SftpUpdate') {
                 logEvent('SSE', `SFTP ${payload.available ? 'available' : 'unavailable'} at ${payload.ip}:${payload.port}`);

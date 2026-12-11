@@ -1,7 +1,8 @@
 // Web page call log, run against the functions in the shipped page.
-// `node --test tests/ui/*.test.mjs`. Packets are the scrubbed S21 calls in
-// tests/fixtures/upstream-wire/telephony/s21_calls.json, as the API
-// returns them (issue #200).
+// `node --test tests/ui/*.test.mjs`. The call objects are written here in
+// the API's shape, with the event names and keys the S21 sent (the
+// recording is tests/fixtures/upstream-wire/telephony/s21_calls.json,
+// used by the Rust tests). Issue #200.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -69,7 +70,7 @@ test('a live call event reloads the list instead of painting the event', () => {
     refreshData: (p) => seen.push(`refresh ${p}`),
     scheduleSmsRefresh: () => {}, logEvent: () => {},
     callsRefreshTimer: null, clearTimeout() {}, setTimeout: (f) => timers.push(f),
-    document: { getElementById: () => ({ classList: { contains: () => true } }) },
+    document: { getElementById: (id) => ({ classList: { contains: (c) => c === 'active' && id === 'pane-telephony' } }) },
   });
   routePluginEvent('TelephonyUpdate', { type: 'TelephonyUpdate', device_id: 'd', info: { event: 'ringing' } });
   timers.forEach(t => t());
@@ -94,7 +95,7 @@ test('switching phones forgets the other phone\'s calls', () => {
 
 // Review findings on #200: a burst of call events, or a phone switch,
 // must not let an older or other phone's list paint last.
-function callsPage({ fetchAPI, device = 'a', visible = true } = {}) {
+function callsPage({ fetchAPI, device = 'a', open = 'pane-telephony' } = {}) {
   const painted = [];
   const timers = [];
   const ctx = {
@@ -105,7 +106,7 @@ function callsPage({ fetchAPI, device = 'a', visible = true } = {}) {
     scheduleSmsRefresh() {}, logEvent() {}, console: { warn() {} },
     setTimeout: (f) => { timers.push(f); return timers.length; },
     clearTimeout: (id) => { if (id) timers[id - 1] = null; },
-    document: { getElementById: () => ({ replaceChildren() {}, classList: { contains: () => visible } }) },
+    document: { getElementById: (id) => ({ replaceChildren() {}, classList: { contains: (c) => c === 'active' && id === open } }) },
   };
   vm.createContext(ctx);
   const names = ['refreshData', 'routePluginEvent', 'scheduleCallsRefresh', 'resetCallsView'];
@@ -169,9 +170,21 @@ test('an older call list still paints when the newer load fails', async () => {
   assert.deepEqual(painted, [{ calls: ['older'] }]);
 });
 
-test('call events do not reload a hidden call list', () => {
+test('call events do not reload a hidden call list', async () => {
   let gets = 0;
-  const { f, timers } = callsPage({ fetchAPI: async () => { gets++; return { data: { calls: [] } }; }, visible: false });
+  const { f, run } = callsPage({ fetchAPI: async () => { gets++; return { data: { calls: [] } }; }, open: 'pane-sms' });
   f.routePluginEvent('TelephonyUpdate', {});
-  assert.equal(timers.length, 0);
+  run();
+  await new Promise(r => setImmediate(r));
+  assert.equal(gets, 0);
+});
+
+test('leaving the Calls tab before the reload fires skips it', async () => {
+  let gets = 0;
+  const page = callsPage({ fetchAPI: async () => { gets++; return { data: { calls: [] } }; } });
+  page.f.routePluginEvent('TelephonyUpdate', {});
+  page.ctx.document = { getElementById: (id) => ({ classList: { contains: (c) => c === 'active' && id === 'pane-sms' } }) };
+  page.run();
+  await new Promise(r => setImmediate(r));
+  assert.equal(gets, 0);
 });

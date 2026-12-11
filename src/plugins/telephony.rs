@@ -714,11 +714,26 @@ mod tests {
             call("ringing", "+15550000001", false),
             call("ringing", "+15550000001", false),
             call("ringing", "+15550000001", true),
-            call("ringing", "+15550000001", true),
         ] {
             plugin.handle_packet("s21", p).await.unwrap();
         }
-        assert!(plugin.get_calls("s21").iter().all(|c| c.ended_at.is_some()));
+        let ended = |plugin: &TelephonyPlugin| -> Vec<bool> {
+            plugin
+                .get_calls("s21")
+                .iter()
+                .map(|c| c.ended_at.is_some())
+                .collect()
+        };
+        assert_eq!(
+            ended(&plugin),
+            [false, true],
+            "the first end takes the newest"
+        );
+        plugin
+            .handle_packet("s21", call("ringing", "+15550000001", true))
+            .await
+            .unwrap();
+        assert_eq!(ended(&plugin), [true, true]);
     }
 
     /// An end closes only the event it repeats: a ringing end never closes
@@ -781,10 +796,13 @@ mod tests {
         for p in s21_calls() {
             plugin.handle_packet("s21", p).await.unwrap();
         }
-        let v = serde_json::to_value(&plugin.get_calls("s21")[0]).unwrap();
-        for key in ["event", "phoneNumber", "receivedAt", "endedAt", "isCancel"] {
+        let c = &plugin.get_calls("s21")[0];
+        let v = serde_json::to_value(c).unwrap();
+        for key in ["event", "phoneNumber", "isCancel"] {
             assert!(v.get(key).is_some(), "{key} missing from {v}");
         }
+        assert_eq!(v["receivedAt"], c.received_at.unwrap());
+        assert_eq!(v["endedAt"], c.ended_at.unwrap());
         assert!(v.get("number").is_none());
     }
 }
