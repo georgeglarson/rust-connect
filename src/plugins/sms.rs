@@ -108,9 +108,10 @@ fn canonical_number(number: &str) -> String {
 /// in the Czech Republic (420) nine digits or fewer. The country is read
 /// from the longer of the two numbers, as upstream does.
 fn is_short_code(number: &str, country_of: &str) -> bool {
-    number.len() <= 6
-        || (country_of.starts_with("41") && number.len() == 8 && number.starts_with("19"))
-        || (country_of.starts_with("420") && number.len() <= 9)
+    let len = number.chars().count();
+    len <= 6
+        || (country_of.starts_with("41") && len == 8 && number.starts_with("19"))
+        || (country_of.starts_with("420") && len <= 9)
 }
 
 /// Whether a text's address and a contact's number name the same phone,
@@ -1196,7 +1197,16 @@ mod tests {
             // (41) number even when the digits are a suffix.
             ("19333444", "+41 02 1933 3444", false),
             ("19333444", "+1 (222) 1933-3444", true),
+            // The suffix rule cannot tell a national number from the same
+            // digits abroad; upstream answers yes, and so does this.
+            ("7245550123", "+447245550123", true),
+            // Lengths are characters, as QString::length() counts them.
+            // "44455é" is six characters (a short code) but seven bytes.
+            ("44455é", "144455é", false),
         ];
+        // testAllZeros: an all-zero number is kept whole, not emptied.
+        assert_eq!(canonical_number("00000"), "00000");
+        assert!(numbers_match("00000", "00000"));
         for (a, b, want) in cases {
             assert_eq!(numbers_match(a, b), *want, "{a:?} vs {b:?}");
             assert_eq!(numbers_match(b, a), *want, "{b:?} vs {a:?}");
@@ -1228,6 +1238,33 @@ mod tests {
                 Err(tokio::sync::broadcast::error::TryRecvError::Empty)
             ),
             "an empty batch sent an update"
+        );
+    }
+
+    /// If the store's lock is poisoned nothing is stored, so nothing is
+    /// announced.
+    #[tokio::test]
+    async fn test_a_batch_that_could_not_be_stored_tells_nobody() {
+        let events = Arc::new(crate::plugins::events::PluginEventBroadcaster::new(
+            16, "plugin",
+        ));
+        let mut rx = events.subscribe();
+        let plugin = SmsPlugin::with_events(events);
+        let threads = plugin.threads.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = threads.write().unwrap();
+            panic!("poison the store");
+        })
+        .join();
+        assert!(plugin.threads.is_poisoned());
+        let packet = s21_conversation_list().remove(0);
+        plugin.handle_packet("s21", packet).await.expect("handle");
+        assert!(
+            matches!(
+                rx.try_recv(),
+                Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+            ),
+            "announced a batch that was not stored"
         );
     }
 
