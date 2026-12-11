@@ -254,6 +254,7 @@
         // Call-log loads, newest wins: a burst of call events or a phone
         // switch must not let an older list paint last (review on #200).
         let callsSeq = 0;
+        let callsShown = 0;
         let callsRefreshTimer = null;
         let smsThreadSeq = 0;
         let smsListShown = 0;
@@ -569,7 +570,9 @@
                     const device = currentDeviceId;
                     const seq = ++callsSeq;
                     const res = await fetchAPI('GET', path);
-                    if (seq !== callsSeq || currentDeviceId !== device) return;
+                    // Something newer is on screen, or the phone changed.
+                    if (seq <= callsShown || currentDeviceId !== device) return;
+                    callsShown = seq;
                     renderPluginData('telephony', res.data || res);
                     return;
                 }
@@ -936,7 +939,7 @@
         function resetCallsView() {
             clearTimeout(callsRefreshTimer);
             callsRefreshTimer = null;
-            callsSeq++;
+            callsShown = callsSeq;
             document.getElementById('telephony-state').replaceChildren();
         }
 
@@ -1184,7 +1187,10 @@
             if (eventType === 'TelephonyUpdate') {
                 // The event carries one call, not the list; reload it.
                 // An end and a missed call arrive 2 ms apart: one reload.
-                scheduleCallsRefresh();
+                // A hidden pane is reloaded when its tab opens.
+                if (document.getElementById('pane-telephony').classList.contains('active')) {
+                    scheduleCallsRefresh();
+                }
             }
             if (eventType === 'SftpUpdate') {
                 logEvent('SSE', `SFTP ${payload.available ? 'available' : 'unavailable'} at ${payload.ip}:${payload.port}`);

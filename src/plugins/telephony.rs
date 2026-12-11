@@ -43,23 +43,15 @@ pub struct TelephonyInfo {
     #[serde(default, deserialize_with = "de_is_cancel")]
     pub is_cancel: bool,
     /// When rust-connect received this event, ms since the epoch. The
-    /// phone sends no time; whatever a packet carries here is discarded.
-    /// (Not skip_deserializing: utoipa 4 drops such fields from the schema.)
-    #[serde(default, deserialize_with = "discard_peer_time")]
+    /// phone sends no time; `record` overwrites whatever a packet carried.
+    /// (Not skip_deserializing: utoipa 4 drops such fields from the schema,
+    /// and API clients read them back.)
+    #[serde(default)]
     pub received_at: Option<i64>,
     /// When the phone said this event ended (its cancel), ms since the
-    /// epoch. Discarded from packets, as above.
-    #[serde(default, deserialize_with = "discard_peer_time")]
+    /// epoch. Set only by `record`.
+    #[serde(default)]
     pub ended_at: Option<i64>,
-}
-
-/// The call times are rust-connect's own clock: any value a packet puts in
-/// those keys, of any type, is read and thrown away.
-fn discard_peer_time<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> std::result::Result<Option<i64>, D::Error> {
-    <serde::de::IgnoredAny as serde::Deserialize>::deserialize(d)?;
-    Ok(None)
 }
 
 /// A bool, or the string "true" / "false" (case-insensitive). Anything
@@ -120,6 +112,7 @@ impl TelephonyPlugin {
         now: i64,
     ) -> TelephonyInfo {
         info.received_at = Some(now);
+        info.ended_at = None;
         // A cancel RESENDS the previous event (TelephonyPlugin.kt:113-116),
         // so it is the END of the call already in the list, not a new one.
         // kdeconnect-kde returns before creating any notification
@@ -681,6 +674,30 @@ mod tests {
         assert_eq!((c.received_at, c.ended_at), (Some(1_000), Some(7_408)));
     }
 
+    /// A phone's junk in the time keys never drops its call.
+    #[tokio::test]
+    async fn test_junk_times_from_a_phone_still_store_the_call() {
+        let (plugin, _b) = setup();
+        let packet = Packet::new(
+            "kdeconnect.telephony".to_string(),
+            serde_json::json!({"event": "ringing", "phoneNumber": "+15550000001",
+                               "receivedAt": "junk", "endedAt": {"a": 2}}),
+        );
+        plugin.handle_packet("s21", packet).await.unwrap();
+        let c = &plugin.get_calls("s21")[0];
+        assert!(c.received_at.unwrap() > 1_700_000_000_000);
+        assert_eq!(c.ended_at, None);
+    }
+
+    /// An API client reading a call back gets the times the daemon sent.
+    #[test]
+    fn test_a_call_reads_back_with_its_times() {
+        let json = serde_json::json!({"event": "talking", "phoneNumber": "+15550000001",
+                                      "isCancel": false, "receivedAt": 1000, "endedAt": 7408});
+        let c: TelephonyInfo = serde_json::from_value(json).unwrap();
+        assert_eq!((c.received_at, c.ended_at), (Some(1000), Some(7408)));
+    }
+
     fn call(event: &str, number: &str, cancel: bool) -> Packet {
         Packet::new(
             "kdeconnect.telephony".to_string(),
@@ -749,7 +766,7 @@ mod tests {
         let packet = Packet::new(
             "kdeconnect.telephony".to_string(),
             serde_json::json!({"event": "ringing", "phoneNumber": "+15550000001",
-                               "receivedAt": "junk", "endedAt": {"a": 2}}),
+                               "receivedAt": 1, "endedAt": 2}),
         );
         plugin.handle_packet("s21", packet).await.unwrap();
         let c = &plugin.get_calls("s21")[0];

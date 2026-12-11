@@ -84,7 +84,7 @@ test('switching phones closes the open thread and forgets its names', () => {
     document, TABS: [], loadDevices() {}, refreshDeviceState() {},
     openSmsThreadId: 42, smsThreadNames: { 42: 'Brother' }, smsRefreshTimer: null,
     smsListSeq: 0, smsThreadSeq: 0, clearTimeout() {}, currentDeviceId: 'phone-a',
-    callsSeq: 0, callsRefreshTimer: null,
+    callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
   };
   const names = ['selectDevice'];
   if (/function resetSmsView\(/.test(page)) names.push('resetSmsView', 'closeSmsThread', 'clearSmsThreadPane');
@@ -205,7 +205,7 @@ test('switching phones empties the conversation list', () => {
     document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
     TABS: [], loadDevices() {}, refreshDeviceState() {}, clearTimeout() {},
     openSmsThreadId: null, smsThreadNames: {}, smsRefreshTimer: null, currentDeviceId: 'phone-a',
-    callsSeq: 0, callsRefreshTimer: null,
+    callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
     smsListSeq: 0, smsThreadSeq: 0,
   };
   vm.createContext(ctx);
