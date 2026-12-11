@@ -537,7 +537,12 @@
                 if (plugin === 'notifications') path = '/notifications';
                 if (plugin === 'clipboard') path = '/clipboard';
                 if (plugin === 'sms') {
-                    renderPluginData('sms', await loadAllSmsThreads());
+                    const device = currentDeviceId;
+                    const list = await loadAllSmsThreads(device);
+                    // The selection moved while the pages loaded: this
+                    // list belongs to the other phone.
+                    if (currentDeviceId !== device) return;
+                    renderPluginData('sms', list);
                     if (openSmsThreadId !== null) await renderSmsThread(openSmsThreadId);
                     return;
                 }
@@ -862,10 +867,12 @@
 
         // The thread list, every page of it: the API pages (default 50)
         // and a phone holds hundreds of conversations (#197).
-        async function loadAllSmsThreads() {
+        // Every page comes from `device`, whatever is selected meanwhile;
+        // the caller decides whether the list is still wanted.
+        async function loadAllSmsThreads(device = currentDeviceId) {
             const threads = [];
             for (let page = 1; ; page++) {
-                const res = await fetchAPI('GET', `/devices/${currentDeviceId}/sms/threads?page=${page}&limit=200`);
+                const res = await fetchAPI('GET', `/devices/${device}/sms/threads?page=${page}&limit=200`);
                 const d = res.data || res;
                 const batch = d.threads || [];
                 threads.push(...batch);
@@ -906,8 +913,13 @@
 
         async function renderSmsThread(threadId) {
             if (!currentDeviceId) return;
+            const device = currentDeviceId;
+            // A reply for a thread that is no longer the open one (another
+            // was clicked, or the phone changed) is dropped, not painted.
+            const stale = () => currentDeviceId !== device || openSmsThreadId !== threadId;
             try {
-                const res = await fetchAPI('GET', `/devices/${currentDeviceId}/sms/threads/${threadId}`);
+                const res = await fetchAPI('GET', `/devices/${device}/sms/threads/${threadId}`);
+                if (stale()) return;
                 const data = res.data || res;
                 const messages = data.messages || [];
                 const name = smsThreadNames[threadId] || `Thread ${threadId}`;
@@ -966,7 +978,9 @@
                         // reaches the data: URL.
                         (m.attachments || []).forEach(a => {
                             const thumb = a && a.encoded_thumbnail;
-                            if (typeof thumb === 'string' && /^[A-Za-z0-9+/=]+$/.test(thumb)) {
+                            // Real thumbnails run to ~40 KB (S21, 2026-12-11);
+                            // a peer-sent giant is not decoded.
+                            if (typeof thumb === 'string' && thumb.length <= 256 * 1024 && /^[A-Za-z0-9+/=]+$/.test(thumb)) {
                                 const img = document.createElement('img');
                                 img.src = `data:image/png;base64,${thumb}`;
                                 img.style.maxWidth = '160px';
@@ -985,7 +999,17 @@
                     });
                 }
                 container.scrollTop = container.scrollHeight;
-            } catch(e) { console.warn(e); }
+            } catch(e) {
+                console.warn(e);
+                if (stale()) return;
+                document.getElementById('sms-thread-title').textContent = `Thread ${threadId}`;
+                const container = document.getElementById('sms-thread-messages');
+                container.replaceChildren();
+                const err = document.createElement('div');
+                err.className = 'empty';
+                err.textContent = `Could not load this conversation: ${e.message}`;
+                container.appendChild(err);
+            }
         }
 
         // Thread ids are per phone: another phone's open thread or names

@@ -88,21 +88,20 @@ pub fn conversation_request_packet(thread_id: i64) -> Packet {
 }
 
 /// Whether a text's address and a contact's number name the same phone.
-/// Only digits count. Two numbers of 10 or more digits match on their
-/// last 10 (the phone's contacts hold "7245550123" where its texts hold
-/// "+17245550123"); anything shorter, such as a short code, must match
-/// exactly.
+/// Only digits count, and a North American number's leading country code
+/// 1 is dropped (the phone's contacts hold "7245550123" where its texts
+/// hold "+17245550123"); after that the digits must be equal. So short
+/// codes match exactly, and "+447245550123" is not "7245550123".
 fn numbers_match(a: &str, b: &str) -> bool {
-    let digits = |s: &str| s.chars().filter(char::is_ascii_digit).collect::<String>();
-    let (a, b) = (digits(a), digits(b));
-    if a.is_empty() || b.is_empty() {
-        return false;
-    }
-    if a.len() >= 10 && b.len() >= 10 {
-        a[a.len() - 10..] == b[b.len() - 10..]
-    } else {
-        a == b
-    }
+    let normal = |s: &str| {
+        let d: String = s.chars().filter(char::is_ascii_digit).collect();
+        match d.strip_prefix('1') {
+            Some(rest) if d.len() == 11 => rest.to_string(),
+            _ => d,
+        }
+    };
+    let (a, b) = (normal(a), normal(b));
+    !a.is_empty() && a == b
 }
 
 /// A conversation's name from the phone's contacts: each member's contact
@@ -288,10 +287,11 @@ impl Plugin for SmsPlugin {
             "Received SMS message batch"
         );
 
+        let stored_any = !messages.is_empty();
         if let Ok(mut threads) = self.threads.write() {
             store_messages(&mut threads, device_id, messages);
         }
-        if let Some(events) = &self.events {
+        if let (true, Some(events)) = (stored_any, &self.events) {
             events.broadcast(crate::plugins::events::PluginEvent::SmsThreadsUpdate {
                 device_id: device_id.to_string(),
             });
@@ -1128,6 +1128,28 @@ mod tests {
         }
     }
 
+    /// A batch that stores nothing tells nobody (review finding on #197:
+    /// an empty batch made the page re-read every page of the list).
+    #[tokio::test]
+    async fn test_an_empty_batch_tells_nobody() {
+        let events = Arc::new(crate::plugins::events::PluginEventBroadcaster::new(
+            16, "plugin",
+        ));
+        let mut rx = events.subscribe();
+        let plugin = SmsPlugin::with_events(events);
+        plugin
+            .handle_packet(
+                "s21",
+                Packet::new(
+                    "kdeconnect.sms.messages".to_string(),
+                    serde_json::json!({"version": 2, "messages": []}),
+                ),
+            )
+            .await
+            .expect("handle");
+        assert!(rx.try_recv().is_err(), "an empty batch sent an update");
+    }
+
     /// Past the per-device message budget, the oldest conversations lose
     /// their history first, down to their newest message, so every
     /// conversation stays in the list; the batch just stored is spared.
@@ -1230,6 +1252,16 @@ mod tests {
         assert_eq!(
             thread_display_name(&[addr("+19995550123")], &contacts),
             None
+        );
+        assert_eq!(
+            thread_display_name(&[addr("+447245550123")], &contacts),
+            None,
+            "a UK number is not the US contact with the same last ten digits"
+        );
+        assert_eq!(
+            thread_display_name(&[addr("17245550123")], &contacts).as_deref(),
+            Some("Brother"),
+            "a US number with its 1 and without its + is still the contact"
         );
     }
 }

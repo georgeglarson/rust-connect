@@ -95,3 +95,73 @@ test('switching phones closes the open thread and forgets its names', () => {
   assert.equal(g.names, 0, 'names from the other phone kept');
   assert.equal(document.getElementById('sms-thread-detail').style.display, 'none');
 });
+
+// A context holding the page's SMS functions over a fake DOM, for the
+// stale-reply tests below.
+function smsPage(fetchAPI) {
+  const els = {};
+  const mk = () => {
+    const e = { style: {}, children: [], textContent: '', className: '',
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren() { this.children = []; },
+      addEventListener() {}, set src(v) { this._src = v; }, get src() { return this._src; } };
+    return e;
+  };
+  const ctx = {
+    document: { getElementById: id => (els[id] ??= mk()), createElement: () => mk(), createTextNode: t => ({ textContent: t }) },
+    fetchAPI, currentDeviceId: 'phone-a', openSmsThreadId: null, smsThreadNames: {},
+    smsRefreshTimer: null, console: { warn() {} }, clearTimeout() {}, setTimeout() {},
+    renderPluginData(plugin, data) { ctx.rendered = data; },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['smsTime', 'loadAllSmsThreads', 'renderSmsThread', 'viewSmsThread', 'refreshData']
+    .map(cut).join('\n'), ctx);
+  return { ctx, els };
+}
+
+test('a slow reply for an earlier thread does not paint over the open one', async () => {
+  const replies = {};
+  const fetchAPI = (m, path) => {
+    if (m === 'POST') return Promise.resolve({});
+    return new Promise(r => { replies[path] = r; });
+  };
+  const { ctx, els } = smsPage(fetchAPI);
+  const first = vm.runInContext('viewSmsThread(1)', ctx);
+  const second = vm.runInContext('viewSmsThread(2)', ctx);
+  replies['/devices/phone-a/sms/threads/2']({ data: { messages: [{ body: 'two', date: 1 }] } });
+  await second;
+  replies['/devices/phone-a/sms/threads/1']({ data: { messages: [{ body: 'one', date: 1 }, { body: 'one b', date: 2 }] } });
+  await first;
+  assert.match(els['sms-thread-title'].textContent, /\(1 messages\)/, els['sms-thread-title'].textContent);
+});
+
+test('a list that finishes after a switch to another phone is dropped', async () => {
+  const pending = [];
+  const asked = [];
+  const fetchAPI = (m, path) => { asked.push(path); return new Promise(r => pending.push({ path, r })); };
+  const { ctx } = smsPage(fetchAPI);
+  const loading = vm.runInContext("refreshData('sms')", ctx);
+  vm.runInContext("currentDeviceId = 'phone-b'", ctx);
+  for (let i = 0; i < 5 && pending.length; i++) {
+    const p = pending.shift();
+    p.r({ data: { threads: [{ thread_id: 1 }], total: 3 } });
+    await new Promise(r => setImmediate(r));
+  }
+  await Promise.race([loading, new Promise(r => setTimeout(r, 50))]);
+  assert.ok(asked.every(p => p.includes('phone-a')),
+    'paged on the new phone: ' + asked.join(' '));
+  assert.equal(ctx.rendered, undefined, 'rendered phone A\'s list while phone B is selected');
+});
+
+test('an oversized thumbnail is not turned into an image', async () => {
+  const big = 'A'.repeat(600 * 1024);
+  const fetchAPI = async () => ({ data: { messages: [{ body: '', date: 1, attachments: [
+    { mime_type: 'image/jpeg', encoded_thumbnail: big }, { mime_type: 'image/png', encoded_thumbnail: 'iVBORw0KGgo=' }] }] } });
+  const { ctx, els } = smsPage(fetchAPI);
+  vm.runInContext('openSmsThreadId = 5', ctx);
+  await vm.runInContext('renderSmsThread(5)', ctx);
+  const imgs = [];
+  const walk = e => { if (e && e._src) imgs.push(e._src); (e?.children || []).forEach(walk); };
+  walk(els['sms-thread-messages']);
+  assert.equal(imgs.length, 1, 'images: ' + imgs.map(s => s.length).join(','));
+});
