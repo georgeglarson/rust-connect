@@ -538,7 +538,8 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::sync::Arc;
 
-    /// Text on the clipboard is still read, through the text-only request.
+    /// Text on the clipboard is still read, through exactly the text-only
+    /// request (the stand-in refuses any other arguments).
     #[tokio::test]
     async fn text_on_the_clipboard_is_read() {
         use std::os::unix::fs::PermissionsExt;
@@ -546,7 +547,7 @@ mod tests {
         let fake = dir.path().join("wl-paste");
         std::fs::write(
             &fake,
-            "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = text ] && { printf 'copied words'; exit 0; }; done\nexit 1\n",
+            "#!/bin/sh\n[ \"$*\" = '--no-newline --type text' ] || exit 2\nprintf 'copied words'\n",
         )
         .expect("write fake wl-paste");
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("chmod");
@@ -571,11 +572,9 @@ mod tests {
         std::fs::write(
             &fake,
             "#!/bin/sh\n\
-             for a in \"$@\"; do\n\
-               if [ \"$a\" = text ] || [ \"$a\" = text/plain ]; then\n\
-                 echo 'Clipboard content is not available as requested type' >&2; exit 1\n\
-               fi\n\
-             done\n\
+             if [ \"$*\" = '--no-newline --type text' ]; then\n\
+               echo 'Clipboard content is not available as requested type' >&2; exit 1\n\
+             fi\n\
              printf '\\211PNG\\r\\n\\032\\n\\377\\376'\n",
         )
         .expect("write fake wl-paste");

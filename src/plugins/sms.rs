@@ -48,6 +48,16 @@ pub struct SmsMessage {
     pub attachments: Option<Vec<serde_json::Value>>,
 }
 
+impl SmsMessage {
+    /// Whether this is the message with id `uid` that `other` is. Android
+    /// numbers SMS and MMS rows in separate tables, so an id names a
+    /// message only together with which of the two it is; the app sends
+    /// an MMS with an `attachments` list and an SMS without one.
+    fn is_same_message(&self, uid: i64, other: &SmsMessage) -> bool {
+        self.uid == Some(uid) && self.attachments.is_some() == other.attachments.is_some()
+    }
+}
+
 type ThreadKey = (String, i64);
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
@@ -196,7 +206,8 @@ impl Plugin for SmsPlugin {
 
 /// Store a batch of received messages: one thread per (device, thread id),
 /// capped per device and per thread. A thread reads oldest to newest by
-/// date, a message the phone sends again (same id) is kept once, and a
+/// date, a message the phone sends again (same id, and SMS or MMS alike)
+/// is kept once, and a
 /// full thread drops its oldest by date: the phone sends a thread in no
 /// set order, so arrival order says nothing about age.
 fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<SmsMessage>) {
@@ -224,7 +235,7 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
         }
         let thread = threads.entry(key).or_default();
         match msg.uid {
-            Some(uid) => match thread.iter_mut().find(|m| m.uid == Some(uid)) {
+            Some(uid) => match thread.iter_mut().find(|m| m.is_same_message(uid, &msg)) {
                 Some(existing) => *existing = msg,
                 None => thread.push(msg),
             },
@@ -668,5 +679,50 @@ mod tests {
                 .expect("handle");
         }
         assert_eq!(plugin.get_thread("phone1", 20).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_an_sms_and_an_mms_sharing_an_id_are_both_kept() {
+        // Android numbers SMS and MMS rows in separate tables, so one
+        // conversation can hold an SMS and an MMS with the same `_id`. The
+        // app sends an MMS with an `attachments` list (empty or not) and an
+        // SMS without one (SMSHelper.kt parseSMS / parseMMS).
+        let plugin = SmsPlugin::new();
+        let sms = captured_shape(5, 20, 1_796_933_600_000);
+        let mut mms = captured_shape(5, 20, 1_796_933_636_000);
+        mms["attachments"] = serde_json::json!([]);
+        for _ in 0..2 {
+            let packet = Packet::new(
+                "kdeconnect.sms.messages".to_string(),
+                serde_json::json!({"messages": [sms.clone(), mms.clone()]}),
+            );
+            plugin
+                .handle_packet("phone1", packet)
+                .await
+                .expect("handle");
+        }
+        assert_eq!(
+            plugin.get_thread("phone1", 20).len(),
+            2,
+            "the SMS and the MMS are different messages, each kept once"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_the_api_still_names_the_ids_as_before() {
+        let plugin = SmsPlugin::new();
+        let packet = Packet::new(
+            "kdeconnect.sms.messages".to_string(),
+            serde_json::json!({"messages": [captured_shape(4996, 20, 1_796_933_636_546)]}),
+        );
+        plugin
+            .handle_packet("phone1", packet)
+            .await
+            .expect("handle");
+        let out = serde_json::to_value(&plugin.get_thread("phone1", 20)[0]).expect("serialize");
+        assert_eq!(out["threadID"], 20);
+        assert_eq!(out["uID"], 4996);
+        assert_eq!(out["subscriptionID"], 1);
+        assert!(out.get("thread_id").is_none() && out.get("_id").is_none());
     }
 }
