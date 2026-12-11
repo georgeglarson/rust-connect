@@ -13,7 +13,7 @@ use crate::api::extractors::ApiJson;
 use crate::api::extractors::{api_err, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
-use crate::device::types::{Device, DeviceId, DeviceState};
+use crate::device::types::{Device, DeviceState};
 use crate::utils::errors::Error;
 
 async fn reconcile_rendered_connection_state(state: &AppState, device: &mut Device) {
@@ -326,7 +326,7 @@ pub async fn unpair_device(
 ) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    notify_peer_unpair(&state, &device_id).await;
+    crate::services::device_removal::notify_peer_unpair(&state, &device_id).await;
 
     // Generation-scoped forced teardown (audit §C). The
     // registry-level guard stands down `notify_disconnected` while a
@@ -364,6 +364,8 @@ pub async fn unpair_device(
     // cert, which would break a pending incoming request's later accept.
     let has_work = state.pairing_handler.is_paired(&device_id).await
         || state.pairing_handler.has_leftover_certificates(&device_id);
+    // The device's plugin switches stay, as in KDE Connect: paired again,
+    // it comes back with the plugins it had. Removing the device drops them.
     if has_work {
         match state.pairing_handler.unpair(&device_id).await {
             Ok(()) => {}
@@ -376,29 +378,6 @@ pub async fn unpair_device(
         device_id,
         status: "unpaired",
     })))
-}
-
-/// Best-effort `{"pair": false}` to a connected peer before a local unpair,
-/// mirroring Android's `PairingHandler.unpair()` (PairingHandler.kt:213-221)
-/// — a reachable peer must drop its side of the pairing too, but an
-/// unreachable or dead link must never fail the unpair itself.
-async fn notify_peer_unpair(state: &AppState, device_id: &DeviceId) {
-    if !state.connection_manager.is_connected(device_id).await {
-        return;
-    }
-    let unpair_pkt = crate::protocol::types::Packet::pair_response(false);
-    if let Err(e) = state
-        .connection_manager
-        .send_packet(device_id, &unpair_pkt)
-        .await
-    {
-        tracing::warn!(
-            device_id = %device_id,
-            error = %e,
-            event = "unpair_notify_failed",
-            "Failed to notify peer of unpair (pair=false)"
-        );
-    }
 }
 
 /// Acknowledgement for `POST /api/v1/ping`. Distinct from the shared
@@ -418,6 +397,7 @@ pub struct PingSentResponse {
         (status = 200, description = "Ping sent to device", body = PingSentResponseWrapper),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
         (status = 503, description = "Connection error", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
     ),
@@ -458,8 +438,10 @@ pub struct DeviceRemovedResponse {
     ),
     responses(
         (status = 200, description = "Device removed", body = DeviceRemovedResponseWrapper),
+        (status = 400, description = "Invalid device ID", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 500, description = "Internal error: the removal stopped partway", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -469,41 +451,26 @@ pub async fn delete_device(
 ) -> Result<Json<ApiResponse<DeviceRemovedResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.registry.contains(&device_id).await {
-        return Err(api_err(Error::not_found("device", Some(device_id))));
-    }
-
-    // Notify the peer BEFORE tearing the link down (same as unpair_device).
-    notify_peer_unpair(&state, &device_id).await;
-
-    // Clean up SFTP state before disconnect fires on_disconnected. The
-    // disconnect path also runs cleanup via the plugin's on_disconnected,
-    // but doing it here means the device's mount point is released even
-    // if the link teardown races with the registry removal.
-    state.plugins.sftp.cleanup_device(&device_id).await;
-
-    if state.connection_manager.is_connected(&device_id).await {
-        let generation = state.connection_manager.get_generation(&device_id).await;
-        if let Some(gen) = generation {
-            let _ = state.connection_manager.disconnect(&device_id, gen).await;
-        }
-    }
-
-    // The unpair is best-effort here: the device record goes away
-    // either way. A failed certificate cleanup is worth a log line — the
-    // pin it leaves behind keeps the old device trusted.
-    if let Err(e) = state.pairing_handler.unpair(&device_id).await {
-        if !matches!(e, Error::DeviceNotPaired(_)) {
-            tracing::warn!(
-                device_id = %device_id,
-                error = %e,
-                event = "delete_device_unpair_failed",
-                "Unpairing a deleted device failed; its certificate pin may still be on disk"
-            );
-        }
-    }
-    let _ = state.registry.remove(&device_id).await;
-    state.lifecycle.remove(&device_id).await;
+    // Run apart from the request, and wait for it: a client that hangs up
+    // drops this handler, and a removal cut off between the device record
+    // and its plugin switches would leave the switches for a device seen
+    // again later.
+    let task_state = Arc::clone(&state);
+    let id = device_id.clone();
+    tokio::spawn(
+        async move { crate::services::device_removal::remove_device(&task_state, &id).await },
+    )
+    .await
+    .map_err(|e| {
+        tracing::error!(
+            device_id = %device_id,
+            error = %e,
+            event = "delete_device_task_failed",
+            "The device removal stopped partway"
+        );
+        api_err(Error::Internal("the device removal stopped partway".into()))
+    })?
+    .map_err(api_err)?;
 
     Ok(Json(ApiResponse::ok(DeviceRemovedResponse {
         device_id,

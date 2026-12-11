@@ -94,6 +94,7 @@ pub async fn get_local_players(
         (status = 200, description = "MPRIS request sent", body = SentResponseWrapper),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -133,6 +134,7 @@ pub async fn request_mpris(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]

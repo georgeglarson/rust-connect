@@ -93,6 +93,10 @@ mod backend;
 use backend::DisplayServer;
 pub use backend::{ClipboardBackend, WaylandClipboard, X11Clipboard};
 
+/// The name `Plugin::name` returns — what the per-device switch is keyed
+/// by, and the plugin this one's sends name.
+pub const PLUGIN_NAME: &str = "clipboard";
+
 #[derive(Default)]
 struct ClipboardState {
     content: Option<String>,
@@ -351,11 +355,11 @@ impl ClipboardPlugin {
                         .map_or(0, str::len),
                     "Local clipboard changed, syncing to connected devices"
                 );
-                // Fan out to every connected device — same recipient set the
-                // REST API's set_clipboard uses
-                // (api/handlers/plugins/clipboard.rs:55-70).
-                for device_id in cm.connected_device_ids().await {
-                    if let Err(e) = cm.send_packet(&device_id, &packet).await {
+                // Fan out to every connected device the plugin is on for,
+                // in the plugin's name: the switch set for it is the one
+                // that decides, not who else sends the packet type.
+                for device_id in cm.connected_device_ids_with(PLUGIN_NAME).await {
+                    if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &device_id, &packet).await {
                         warn!(
                             device_id = %device_id,
                             error = %e,
@@ -437,7 +441,7 @@ impl ClipboardPlugin {
 #[async_trait::async_trait]
 impl Plugin for ClipboardPlugin {
     fn name(&self) -> &str {
-        "clipboard"
+        PLUGIN_NAME
     }
 
     fn incoming_capabilities(&self) -> Vec<String> {
@@ -1101,6 +1105,70 @@ mod tests {
         );
 
         server.abort();
+    }
+
+    /// A phone the plugin is turned off for is no target. The change
+    /// reaches the phone it is on for; the other is not attempted, so a
+    /// switch the user set is not logged as a failed send.
+    #[tokio::test]
+    async fn test_watcher_change_reaches_only_the_devices_the_plugin_is_on_for() {
+        use crate::config::settings::PluginsConfig;
+        use crate::plugins::PluginSwitches;
+        use crate::utils::log_capture::{capture_logs_async, has_event};
+        use crate::utils::test_support::link_from;
+        const ON_PEER_ID: &str = "clip-on-peer-aaaaaaaaaaaaaaaaaaa";
+        let (client_cm, off_phone, server, _t) = cm_with_live_link().await;
+        let (on_phone, on_server) = link_from(&client_cm, LINK_OUR_ID, ON_PEER_ID).await;
+        // The daemon's index: this plugin is the one that sends the type.
+        let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
+        switches.register_outgoing(
+            PLUGIN_NAME,
+            &[
+                "kdeconnect.clipboard".to_string(),
+                "kdeconnect.clipboard.connect".to_string(),
+            ],
+        );
+        switches
+            .set(LINK_PEER_ID, PLUGIN_NAME, false)
+            .await
+            .expect("Value expected to be present");
+        client_cm.set_plugin_switches(switches);
+        let (plugin, _) = make_plugin();
+        let plugin = plugin.with_connection_manager(client_cm);
+        let mock = MockClipboard::new();
+        plugin.set_backend(mock.clone());
+
+        let lines = capture_logs_async(|| async {
+            mock.inject_change("live clipboard text");
+            let received = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                on_phone.recv_packet(&ON_PEER_ID.to_string()),
+            )
+            .await
+            .expect("packet expected within timeout")
+            .expect("Value expected to be present");
+            assert_eq!(
+                received.body,
+                serde_json::json!({ "content": "live clipboard text" })
+            );
+            assert!(
+                tokio::time::timeout(
+                    std::time::Duration::from_millis(300),
+                    off_phone.recv_packet(&LINK_PEER_ID.to_string()),
+                )
+                .await
+                .is_err(),
+                "the phone the plugin is off for gets nothing"
+            );
+        })
+        .await;
+
+        assert!(
+            !has_event(&lines, "clipboard_send_failed"),
+            "a switch the user set is not a failed send: {lines:?}"
+        );
+        server.abort();
+        on_server.abort();
     }
 
     #[tokio::test]

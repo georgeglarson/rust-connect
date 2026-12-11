@@ -15,6 +15,10 @@ use crate::plugins::plugin::Plugin;
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+/// The name `Plugin::name` returns — what the per-device switch is keyed
+/// by, and the plugin this one's sends name.
+pub const PLUGIN_NAME: &str = "sendnotifications";
+
 /// Body of an inbound `kdeconnect.notification.request`.
 ///
 /// `cancel` is the id of a notification the peer dismissed, as a **string**.
@@ -133,16 +137,10 @@ fn build_notification_body(
     text: &str,
     expire_timeout: i32,
 ) -> serde_json::Value {
-    let ticker = if text.is_empty() {
-        summary.to_string()
-    } else {
-        format!("{summary}: {text}")
-    };
-
     let mut body = serde_json::json!({
         "id": id.to_string(),
         "appName": app_name,
-        "ticker": ticker,
+        "ticker": ticker(summary, text),
         "title": summary,
         "isClearable": expire_timeout == -1,
         "silent": false
@@ -153,6 +151,19 @@ fn build_notification_body(
     }
 
     body
+}
+
+/// The `ticker` of an outgoing `kdeconnect.notification`: the summary,
+/// then `": "` and the text when there is one
+/// (kdeconnect-kde dbusnotificationslistener.cpp:301-304). Android shows
+/// only the ticker, so this is all the phone displays. Shared by the
+/// desktop watcher and `POST /api/v1/devices/{id}/notification`.
+pub(crate) fn ticker(summary: &str, text: &str) -> String {
+    if text.is_empty() {
+        summary.to_string()
+    } else {
+        format!("{summary}: {text}")
+    }
 }
 
 async fn monitor_notifications(
@@ -236,20 +247,7 @@ async fn monitor_notifications(
                     build_notification_body(id, &app_name, &summary, &text, _expire_timeout);
 
                 let packet = Packet::new("kdeconnect.notification".to_string(), payload);
-
-                for device_id in cm.connected_device_ids().await {
-                    if !pairing_handler.is_paired(&device_id).await {
-                        continue;
-                    }
-                    if let Err(e) = cm.send_packet(&device_id, &packet).await {
-                        warn!(
-                            device_id = %device_id,
-                            error = %e,
-                            event = "sendnotifications_send_failed",
-                            "Failed to send notification packet"
-                        );
-                    }
-                }
+                send_to_devices(&cm, &pairing_handler, &packet).await;
             }
         }
     }
@@ -257,10 +255,35 @@ async fn monitor_notifications(
     Ok(())
 }
 
+/// Send `packet` to every connected device that is paired and has this
+/// plugin turned on. The targets come from the plugin's own switch and
+/// each send is made in the plugin's name
+/// (`ConnectionManager::send_packet_from`), so a device the plugin is off
+/// for is never attempted.
+pub(crate) async fn send_to_devices(
+    cm: &crate::protocol::ConnectionManager,
+    pairing_handler: &crate::protocol::pairing::PairingHandler,
+    packet: &Packet,
+) {
+    for device_id in cm.connected_device_ids_with(PLUGIN_NAME).await {
+        if !pairing_handler.is_paired(&device_id).await {
+            continue;
+        }
+        if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &device_id, packet).await {
+            warn!(
+                device_id = %device_id,
+                error = %e,
+                event = "sendnotifications_send_failed",
+                "Failed to send notification packet"
+            );
+        }
+    }
+}
+
 #[async_trait::async_trait]
 impl Plugin for SendNotificationsPlugin {
     fn name(&self) -> &str {
-        "sendnotifications"
+        PLUGIN_NAME
     }
 
     fn incoming_capabilities(&self) -> Vec<String> {
@@ -570,5 +593,163 @@ mod notification_request_tests {
                 .await,
             Ok(None)
         ));
+    }
+}
+
+#[cfg(test)]
+mod send_targets_tests {
+    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::expect_used)]
+    use super::*;
+    use crate::app::AppState;
+    use crate::config::settings::{AppSettings, PluginsConfig};
+    use crate::utils::test_support::link_from;
+    use std::time::Duration;
+
+    const OUR_ID: &str = "notifier-aaaaaaaaaaaaaaaaaaaaaaaa";
+    const PHONE: &str = "sendtargets-phone-aaaaaaaaaaaaaaaa";
+
+    /// Long enough for a packet on a loopback link; short enough that
+    /// three of them do not slow the suite.
+    const SILENCE: Duration = Duration::from_millis(300);
+
+    fn notification_packet() -> Packet {
+        Packet::new(
+            "kdeconnect.notification".to_string(),
+            build_notification_body(7, "Signal", "Camille", "on my way", 5000),
+        )
+    }
+
+    /// A daemon-shaped state with `PHONE` connected over a live link and
+    /// paired. Every plugin is loaded, as in the daemon.
+    async fn state_with_phone(
+        plugins: PluginsConfig,
+    ) -> (
+        Arc<AppState>,
+        Arc<crate::protocol::ConnectionManager>,
+        tempfile::TempDir,
+    ) {
+        let temp = tempfile::TempDir::new().unwrap();
+        let mut settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        settings.plugins = plugins;
+        let state = Arc::new(AppState::new_without_input(settings).unwrap());
+        state.initialize().await.unwrap();
+        let phone = link_from(&state.connection_manager, OUR_ID, PHONE).await;
+        pair(&state, PHONE).await;
+        (state, phone.0, temp)
+    }
+
+    async fn pair(state: &AppState, device_id: &str) {
+        state
+            .pairing_handler
+            .paired_handle()
+            .write()
+            .await
+            .insert(device_id.to_string(), chrono::Utc::now());
+    }
+
+    async fn send(state: &AppState) {
+        send_to_devices(
+            &state.connection_manager,
+            &state.pairing_handler,
+            &notification_packet(),
+        )
+        .await;
+    }
+
+    /// Read what `device` received, or `None` when nothing arrives.
+    async fn arrived(
+        device: &crate::protocol::ConnectionManager,
+        device_id: &str,
+    ) -> Option<String> {
+        tokio::time::timeout(SILENCE, device.recv_packet(&device_id.to_string()))
+            .await
+            .ok()
+            .and_then(|result| result.ok())
+            .map(|packet| packet.packet_type)
+    }
+
+    /// "sendnotifications ... off by default" (README, CHANGELOG). With
+    /// the default config a paired, connected phone is sent no desktop
+    /// notification; turned on for that phone, it is sent them.
+    #[tokio::test]
+    async fn a_paired_connected_phone_is_sent_no_desktop_notifications_by_default() {
+        let (state, phone, _temp) = state_with_phone(PluginsConfig::default()).await;
+
+        send(&state).await;
+        assert_eq!(
+            arrived(&phone, PHONE).await,
+            None,
+            "sendnotifications is off by default: nothing reaches the phone"
+        );
+
+        state
+            .plugin_switches
+            .set(PHONE, PLUGIN_NAME, true)
+            .await
+            .unwrap();
+        send(&state).await;
+
+        let received = phone
+            .recv_packet(&PHONE.to_string())
+            .await
+            .expect("turned on for the phone, the notification reaches it");
+        assert_eq!(received.packet_type, "kdeconnect.notification");
+        assert_eq!(received.body["ticker"], "Camille: on my way");
+    }
+
+    /// The plugin's switch picks the targets. Of two paired phones it is
+    /// on for one only: that one is sent to, the other is not attempted —
+    /// and so is not logged as a failed send.
+    #[tokio::test]
+    async fn only_the_paired_phones_the_plugin_is_on_for_are_sent_to() {
+        use crate::utils::log_capture::{capture_logs_async, has_event};
+        const OTHER: &str = "sendtargets-other-aaaaaaaaaaaaa";
+        let (state, off_phone, _temp) = state_with_phone(PluginsConfig::default()).await;
+        let (on_phone, _link) = link_from(&state.connection_manager, OUR_ID, OTHER).await;
+        pair(&state, OTHER).await;
+        state
+            .plugin_switches
+            .set(OTHER, PLUGIN_NAME, true)
+            .await
+            .unwrap();
+
+        let lines = capture_logs_async(|| async {
+            send(&state).await;
+            let received = on_phone
+                .recv_packet(&OTHER.to_string())
+                .await
+                .expect("the phone the plugin is on for is sent to");
+            assert_eq!(received.packet_type, "kdeconnect.notification");
+            assert_eq!(arrived(&off_phone, PHONE).await, None, "off for this phone");
+        })
+        .await;
+
+        assert!(
+            !has_event(&lines, "sendnotifications_send_failed"),
+            "a switch the user set is not a failed send: {lines:?}"
+        );
+    }
+
+    /// Paired devices only, as before: an unpaired device is not sent to
+    /// even where the plugin is on for it.
+    #[tokio::test]
+    async fn an_unpaired_device_is_never_sent_to() {
+        const UNPAIRED: &str = "sendtargets-unpaired-aaaaaaaaaaa";
+        let on_everywhere = PluginsConfig {
+            enable: vec![PLUGIN_NAME.to_string()],
+            disable: Vec::new(),
+        };
+        let (state, paired_phone, _temp) = state_with_phone(on_everywhere).await;
+        let (unpaired, _link) = link_from(&state.connection_manager, OUR_ID, UNPAIRED).await;
+
+        send(&state).await;
+
+        assert_eq!(arrived(&unpaired, UNPAIRED).await, None, "not paired");
+        assert_eq!(
+            arrived(&paired_phone, PHONE).await,
+            Some("kdeconnect.notification".to_string()),
+            "the paired phone is sent to"
+        );
     }
 }

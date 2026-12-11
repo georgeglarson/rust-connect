@@ -7,7 +7,7 @@ need and why; concrete use cases carry more weight than votes.
 
 ## Where we are
 
-rust-connect 0.1.0 is a working daemon with a REST API, compatible with
+rust-connect is a working daemon with a REST API, compatible with
 the existing KDE Connect Android app.
 
 - KDE Connect protocol on the LAN: UDP and mDNS discovery, TCP transport,
@@ -27,8 +27,14 @@ the existing KDE Connect Android app.
   63 NOT-APPLICABLE, 4 INTENTIONAL-DIVERGENCE. UNVERIFIED is the honest
   state of a plugin that works on this desk and has not been proven
   against the reference implementations yet.
+- Plugins can be switched on or off per device through the API or the
+  CLI, and for every device at once in `config.toml` (read at start; a
+  device's own setting wins). KDE Connect's defaults apply:
+  screensaver-inhibit, sendnotifications and shareinputdevices start off
+  (#102).
 - A CLI client on top of that API (`status`, `devices`, `pair`, `unpair`,
-  `ping`, `share`, `clipboard`), so the API is not curl-only.
+  `ping`, `share`, `clipboard`, `plugins`, `plugin`), so the API is not
+  curl-only.
 - An embedded troubleshooting web UI served from the binary at `/ui`.
 - cargo-fuzz targets over the packet deserializer and the UDP identity
   decode path, with a seeded corpus and a CI smoke pass on every PR that
@@ -38,6 +44,28 @@ the existing KDE Connect Android app.
 
 Interop focus is Android; kdeconnect-kde and GSConnect peers work but get
 less validation.
+
+## How it differs from KDE Connect today
+
+rust-connect aims to do everything KDE Connect's desktop app does. Where it
+doesn't yet, the gap is listed here, so nobody finds it the hard way.
+
+- **Plugin settings** ([#110](https://github.com/georgeglarson/rust-connect/issues/110)).
+  KDE Connect has 17 settings across its plugins: where received files are
+  saved, whether the clipboard syncs on its own, which screen edge hands
+  over the mouse and keyboard, notification filters, and others.
+  rust-connect does what KDE does by default for most of them but doesn't
+  let you change them per device yet (one, the run-command list, is set
+  for every device in `config.toml`). Two behave differently: forwarded
+  desktop notifications carry no icon, and "find this device" plays a
+  different sound. The full list, with sources, is in
+  [`docs/audits/2026-12-09-plugin-settings-parity.md`](docs/audits/2026-12-09-plugin-settings-parity.md).
+- **Clipboard files and images.** Only text syncs.
+- **Presenter.** The phone moves the real cursor; there is no on-screen
+  laser pointer.
+- **SMS history** ([#109](https://github.com/georgeglarson/rust-connect/issues/109)).
+  Messages from the phone aren't kept in separate conversations, and the
+  newest ones can be dropped.
 
 ## Functional completeness
 

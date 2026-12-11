@@ -120,9 +120,16 @@ pub async fn get_notifications(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device: sendnotifications, which is off by default and, once on, also forwards this desktop's notifications to the device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
+// Sent in sendnotifications' name, so that plugin's switch alone decides:
+// it is the plugin that sends notifications to the phone (kdeconnect-kde's
+// notifications plugin only receives kdeconnect.notification). Off by
+// default, as upstream ships it, so this route answers 409 until it is
+// turned on for the device. A plain comment, not a doc comment: utoipa
+// would publish a doc comment as the operation's description.
 pub async fn send_notification(
     State(state): State<Arc<AppState>>,
     Path(device_id): Path<String>,
@@ -138,22 +145,33 @@ pub async fn send_notification(
 
     let notification_id = format!("agent-{}", uuid::Uuid::new_v4());
 
-    let packet = crate::protocol::types::Packet::new(
-        "kdeconnect.notification".to_string(),
-        serde_json::json!({
-            "id": notification_id,
-            "appName": body.app_name,
-            "title": body.title,
-            "text": body.text,
-            "ticker": body.ticker.unwrap_or_else(|| format!("{}: {}", body.app_name, body.title)),
-            "isClearable": body.is_clearable,
-            "silent": body.silent
-        }),
-    );
+    // The body sendnotifications sends: the default ticker is its rule,
+    // and an empty text is left out, as upstream leaves it out
+    // (kdeconnect-kde dbusnotificationslistener.cpp:327-329).
+    let ticker = body
+        .ticker
+        .unwrap_or_else(|| crate::plugins::sendnotifications::ticker(&body.title, &body.text));
+    let mut packet_body = serde_json::json!({
+        "id": notification_id,
+        "appName": body.app_name,
+        "title": body.title,
+        "ticker": ticker,
+        "isClearable": body.is_clearable,
+        "silent": body.silent
+    });
+    if !body.text.is_empty() {
+        packet_body["text"] = serde_json::Value::String(body.text);
+    }
+    let packet =
+        crate::protocol::types::Packet::new("kdeconnect.notification".to_string(), packet_body);
 
     state
         .connection_manager
-        .send_packet(&device_id, &packet)
+        .send_packet_from(
+            crate::plugins::sendnotifications::PLUGIN_NAME,
+            &device_id,
+            &packet,
+        )
         .await
         .map_err(api_err)?;
 
@@ -191,6 +209,7 @@ pub(crate) fn build_notification_reply_packet(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -207,6 +226,7 @@ pub async fn reply_notification(
             "Device is not connected".to_string(),
         )));
     }
+    refuse_if_notification_off(&state, &device_id)?;
 
     // The phone keys its pendingIntents map by the handle it minted for this
     // notification, not by the notification id (NotificationsPlugin.kt:261, and
@@ -227,7 +247,11 @@ pub async fn reply_notification(
 
     state
         .connection_manager
-        .send_packet(&device_id, &packet)
+        .send_packet_from(
+            crate::plugins::notification::PLUGIN_NAME,
+            &device_id,
+            &packet,
+        )
         .await
         .map_err(api_err)?;
 
@@ -310,6 +334,7 @@ pub(crate) fn build_notification_action_packet(
         (status = 200, description = "Notification action sent to device", body = NotificationActionTriggeredResponseWrapper),
         (status = 400, description = "Unknown action or disconnected device", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -328,6 +353,7 @@ pub async fn activate_notification_action(
             "Device is not connected".to_string(),
         )));
     }
+    refuse_if_notification_off(&state, &device_id)?;
 
     if !state
         .plugins
@@ -340,10 +366,17 @@ pub async fn activate_notification_action(
         ))));
     }
 
+    // In the notification plugin's name. No plugin declares
+    // `kdeconnect.notification.action`, so a send judged by type would go
+    // out however the plugin's switch is set.
     let packet = build_notification_action_packet(&notification_id, &body.action);
     state
         .connection_manager
-        .send_packet(&device_id, &packet)
+        .send_packet_from(
+            crate::plugins::notification::PLUGIN_NAME,
+            &device_id,
+            &packet,
+        )
         .await
         .map_err(api_err)?;
 
@@ -353,6 +386,24 @@ pub async fn activate_notification_action(
         action: body.action,
         sent: true,
     })))
+}
+
+/// 409 `PLUGIN_DISABLED` when the notification plugin is off for the
+/// device. Asked before the notification history: turning the plugin off
+/// for a connected phone drops that history, and "no such notification"
+/// would then hide the reason.
+fn refuse_if_notification_off(
+    state: &AppState,
+    device_id: &str,
+) -> Result<(), (axum::http::StatusCode, Json<ApiError>)> {
+    let plugin = crate::plugins::notification::PLUGIN_NAME;
+    if state.connection_manager.plugin_enabled(plugin, device_id) {
+        return Ok(());
+    }
+    Err(api_err(Error::PluginDisabled {
+        device_id: device_id.to_string(),
+        plugin: plugin.to_string(),
+    }))
 }
 
 #[cfg(test)]
@@ -403,6 +454,7 @@ mod task_1_4_wire_tests {
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -428,12 +480,17 @@ pub async fn dismiss_notification(
     }
 
     // The same packet the desktop dismissal watch sends: a `cancel`
-    // string and nothing else (see dismiss_request_packet).
+    // string and nothing else (see dismiss_request_packet). Sent in the
+    // notification plugin's name, so its switch alone decides.
     let packet = crate::plugins::notification::dismiss_request_packet(&notification_id);
 
     state
         .connection_manager
-        .send_packet(&device_id, &packet)
+        .send_packet_from(
+            crate::plugins::notification::PLUGIN_NAME,
+            &device_id,
+            &packet,
+        )
         .await
         .map_err(api_err)?;
 
@@ -457,6 +514,57 @@ pub async fn dismiss_notification(
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    /// A connected device the notification plugin is turned off for. Turning
+    /// the plugin off for a paired, connected phone drops its notification
+    /// history, so no action or reply can be found for it; the routes must
+    /// say the plugin is off (409), not that the notification has no such
+    /// action (400).
+    async fn state_with_notification_off(device: &str) -> (Arc<AppState>, tempfile::TempDir) {
+        let temp = tempfile::TempDir::new().unwrap();
+        let settings =
+            crate::config::settings::AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).unwrap());
+        state
+            .plugin_switches
+            .set(device, crate::plugins::notification::PLUGIN_NAME, false)
+            .await
+            .unwrap();
+        state.connection_manager.mark_generation_for_test(device, 1);
+        (state, temp)
+    }
+
+    const PHONE: &str = "phoneaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    #[tokio::test]
+    async fn test_an_action_for_a_device_the_plugin_is_off_for_is_409() {
+        let (state, _temp) = state_with_notification_off(PHONE).await;
+        let result = activate_notification_action(
+            State(state),
+            axum::extract::Path((PHONE.to_string(), "n1".to_string())),
+            ApiJson(NotificationActionRequest {
+                action: "Reply".to_string(),
+            }),
+        )
+        .await;
+        let (status, _) = result.expect_err("refused");
+        assert_eq!(status, axum::http::StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn test_a_reply_for_a_device_the_plugin_is_off_for_is_409() {
+        let (state, _temp) = state_with_notification_off(PHONE).await;
+        let result = reply_notification(
+            State(state),
+            axum::extract::Path((PHONE.to_string(), "n1".to_string())),
+            ApiJson(ReplyNotificationRequest {
+                message: "hi".to_string(),
+            }),
+        )
+        .await;
+        let (status, _) = result.expect_err("refused");
+        assert_eq!(status, axum::http::StatusCode::CONFLICT);
+    }
 
     #[test]
     fn test_notifications_list_response_matches_legacy_shape() {

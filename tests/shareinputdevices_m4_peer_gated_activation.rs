@@ -50,10 +50,11 @@ use std::time::{Duration, Instant};
 use reis::eis::{self};
 use reis::handshake::EisHandshaker;
 
+use rust_connect::config::settings::PluginsConfig;
 use rust_connect::device::types::{DeviceEvent, DeviceState};
 use rust_connect::device::EventBroadcaster;
 use rust_connect::plugins::shareinputdevices::ShareInputDevicesPlugin;
-use rust_connect::plugins::Plugin;
+use rust_connect::plugins::{Plugin, PluginSwitches};
 use rust_connect::protocol::CertificateManager;
 use rust_connect::protocol::ConnectionManager;
 
@@ -817,6 +818,99 @@ async fn last_capable_peer_disconnect_closes_and_reconnect_reactivates() {
     assert!(
         h.plugin.portal_backend_available(),
         "backend_available must flip true again on reconnect"
+    );
+}
+
+/// **The plugin's switch gates activation, live.** The switch is off
+/// by default, so a capable peer's arrival opens no session. Turning
+/// the plugin on for that device — a settings change, not a connect or
+/// a disconnect — must make the gate look again and activate; turning
+/// it off while the session is live must make the gate close it.
+///
+/// **Red-before-green.** The gate reacted to `StateChanged`, `Paired`
+/// and `Unpaired` only, so a switch flipped while the peer stayed
+/// connected changed nothing until the next reconnect.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_again() {
+    let _bus_lock = BUS.lock().await;
+
+    let h = build_harness(
+        "/org/freedesktop/portal/desktop/session/peer_gate_switch",
+        1,
+    )
+    .await;
+    // The default config: `shareinputdevices` is off for every device.
+    let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
+    h.cm.set_plugin_switches(switches.clone());
+    h.plugin.enable_session_backend().await;
+
+    let peer = "peer-switched";
+    let settings_changed = |enabled: bool| {
+        h.broadcaster.broadcast(DeviceEvent::PluginSettingsChanged {
+            device_id: peer.to_string(),
+            plugin: "shareinputdevices".to_string(),
+            enabled,
+        })
+    };
+    let create_sessions = || {
+        h.fake_state
+            .lock()
+            .unwrap()
+            .calls
+            .iter()
+            .filter(|c| matches!(c, Call::CreateSession { .. }))
+            .count()
+    };
+
+    // Off: the capable peer arrives, and no session opens.
+    make_capable_peer(&h.cm, peer).await;
+    broadcast_connected(&h.broadcaster, peer);
+    tokio::time::sleep(Duration::from_millis(750)).await;
+    assert_eq!(
+        create_sessions(),
+        0,
+        "the plugin is off for the peer: no session may open"
+    );
+
+    // Turned on for the device: the gate re-evaluates and activates.
+    switches
+        .set(peer, "shareinputdevices", true)
+        .await
+        .expect("set");
+    settings_changed(true);
+    wait_for_calls(
+        &h.fake_state,
+        |calls| calls.iter().any(|c| matches!(c, Call::Enable { .. })),
+        Duration::from_secs(10),
+    )
+    .await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !h.plugin.portal_backend_available() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(
+        h.plugin.portal_backend_available(),
+        "the gate must activate once the plugin is on for the peer"
+    );
+
+    // Turned off while the session is live: the gate closes it.
+    switches
+        .set(peer, "shareinputdevices", false)
+        .await
+        .expect("set");
+    settings_changed(false);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline && h.plugin.portal_backend_available() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(
+        !h.plugin.portal_backend_available(),
+        "the gate must close the session once the plugin is off for its last consumer"
+    );
+    assert_eq!(
+        create_sessions(),
+        1,
+        "exactly one session opened: after the plugin was turned on"
     );
 }
 

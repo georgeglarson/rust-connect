@@ -673,10 +673,13 @@ impl SharePlugin {
     }
 }
 
+/// The share plugin's name, as its switch knows it.
+pub const PLUGIN_NAME: &str = "share";
+
 #[async_trait::async_trait]
 impl Plugin for SharePlugin {
     fn name(&self) -> &str {
-        "share"
+        PLUGIN_NAME
     }
 
     fn incoming_capabilities(&self) -> Vec<String> {

@@ -556,6 +556,207 @@ async fn test_disconnect_device_after_replacement_tears_down_current_link() {
     server2.abort();
 }
 
+/// Unpairing a device keeps its plugin switches, as KDE Connect does
+/// (`KdeConnectConfig::removeTrustedDevice` removes the trust and leaves
+/// the device's config files): a phone paired again comes back with the
+/// plugins it had. Removing the device is what drops them.
+#[tokio::test]
+async fn test_unpair_keeps_the_device_plugin_switches() {
+    use crate::plugins::SwitchSource;
+    let (state, temp) = test_state();
+    state
+        .plugin_switches
+        .set(PEER_ID, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    pair_locally(&state, PEER_ID).await;
+
+    let result = unpair_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_ok(), "unpair must succeed: {:?}", result.err());
+
+    assert_eq!(
+        state.plugin_switches.state("battery", PEER_ID),
+        (false, SwitchSource::Device),
+        "the unpaired device keeps its switch"
+    );
+    let on_disk: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(temp.path().join("plugin-settings.json"))
+            .expect("Value expected to be present"),
+    )
+    .expect("Value expected to be present");
+    assert_eq!(on_disk, serde_json::json!({PEER_ID: {"battery": false}}));
+}
+
+/// Removing a device that was never paired drops its switches too.
+#[tokio::test]
+async fn test_delete_of_a_never_paired_device_forgets_its_switches() {
+    use crate::plugins::SwitchSource;
+    let (state, _temp) = test_state();
+    battery_off_for_a_known_peer(&state).await;
+
+    let result = delete_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_ok(), "delete must succeed: {:?}", result.err());
+
+    assert_eq!(
+        state.plugin_switches.source("battery", PEER_ID),
+        SwitchSource::Default,
+        "a never-paired device's switch is dropped by delete"
+    );
+}
+
+/// A DELETE whose client goes away mid-removal still removes the device
+/// all the way, switches included. The caller is dropped while the
+/// removal waits on the device's switch lock: the device record is gone
+/// and the switch drop has not run. Cut off there, a device seen again
+/// would come back with the removed device's plugins.
+#[tokio::test]
+async fn test_delete_whose_caller_goes_away_still_forgets_the_switches() {
+    use crate::plugins::SwitchSource;
+    let (state, _temp) = test_state();
+    battery_off_for_a_known_peer(&state).await;
+    let held = state.plugin_switches.begin_transition(PEER_ID).await;
+
+    let caller = tokio::spawn({
+        let state = state.clone();
+        async move { delete_device(State(state), Path(PEER_ID.to_string())).await }
+    });
+    wait_for_lock_users(&state, 2).await;
+    caller.abort();
+    assert!(
+        caller
+            .await
+            .expect_err("the caller was dropped")
+            .is_cancelled(),
+        "the caller was cancelled mid-removal"
+    );
+    drop(held);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while state.plugin_switches.state("battery", PEER_ID).1 != SwitchSource::Default {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the removed device's switches were never forgotten"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(!state.registry.contains(&PEER_ID.to_string()).await);
+}
+
+/// Battery turned off for `PEER_ID`, and `PEER_ID` in the registry.
+async fn battery_off_for_a_known_peer(state: &Arc<AppState>) {
+    state
+        .plugin_switches
+        .set(PEER_ID, "battery", false)
+        .await
+        .expect("set");
+    state
+        .registry
+        .add(crate::device::Device::new(
+            PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::DeviceType::Phone,
+            8,
+        ))
+        .await
+        .expect("add");
+}
+
+/// Wait until `PEER_ID`'s switch lock has `users` holders and waiters.
+async fn wait_for_lock_users(state: &Arc<AppState>, users: usize) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while state.plugin_switches.transition_lock_users(PEER_ID) < users {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the delete never reached the switch drop"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// Removing a device is a switch change: while another one holds the
+/// device's switch lock (a PUT running a plugin's hooks), the drop of its
+/// switches waits for it instead of landing in the middle.
+#[tokio::test]
+async fn test_delete_waits_for_a_switch_change_in_flight() {
+    use crate::plugins::SwitchSource;
+    let (state, _temp) = test_state();
+    battery_off_for_a_known_peer(&state).await;
+
+    let guard = state.plugin_switches.begin_transition(PEER_ID).await;
+    let delete = tokio::spawn({
+        let state = state.clone();
+        async move { delete_device(State(state), Path(PEER_ID.to_string())).await }
+    });
+    // The guard here is one user of the lock, the delete's switch drop
+    // the second.
+    wait_for_lock_users(&state, 2).await;
+    assert_eq!(
+        state.plugin_switches.state("battery", PEER_ID).1,
+        SwitchSource::Device,
+        "the switches are not dropped while another change holds the lock"
+    );
+    drop(guard);
+    assert!(delete.await.expect("join").is_ok());
+    assert_eq!(
+        state.plugin_switches.state("battery", PEER_ID).1,
+        SwitchSource::Default,
+        "dropped once the lock is free"
+    );
+}
+
+/// Removing a paired device (`DELETE /api/v1/devices/{id}`) drops its
+/// plugin switches with the device record: in memory, on disk, and only
+/// for that device.
+#[tokio::test]
+async fn test_delete_device_forgets_the_device_plugin_switches() {
+    use crate::plugins::SwitchSource;
+    const OTHER: &str = "other-phone-aaaaaaaaaaaaaaaaaaaaaa";
+    let (state, temp) = test_state();
+    state
+        .plugin_switches
+        .set(PEER_ID, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    state
+        .plugin_switches
+        .set(OTHER, "battery", false)
+        .await
+        .expect("Value expected to be present");
+    pair_locally(&state, PEER_ID).await;
+    state
+        .registry
+        .add(crate::device::Device::new(
+            PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::DeviceType::Phone,
+            8,
+        ))
+        .await
+        .expect("Value expected to be present");
+
+    let result = delete_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_ok(), "delete must succeed: {:?}", result.err());
+
+    assert!(
+        state.plugin_switches.is_enabled("battery", PEER_ID),
+        "the removed device is back on the defaults"
+    );
+    assert_eq!(
+        state.plugin_switches.source("battery", PEER_ID),
+        SwitchSource::Default
+    );
+    assert!(
+        !state.plugin_switches.is_enabled("battery", OTHER),
+        "another device keeps its switches"
+    );
+    let on_disk: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(temp.path().join("plugin-settings.json"))
+            .expect("Value expected to be present"),
+    )
+    .expect("Value expected to be present");
+    assert_eq!(on_disk, serde_json::json!({OTHER: {"battery": false}}));
+}
+
 /// Audit §C, R5: the forced path. Unpair is a trust-boundary
 /// teardown — the registry-level guard stands down
 /// `notify_disconnected` while a live generation exists for the
@@ -646,5 +847,22 @@ impl crate::plugins::Plugin for UnpairRecorderPlugin {
 
     async fn on_disconnected(&self, device_id: &str) {
         self.disconnected.lock().await.push(device_id.to_string());
+    }
+}
+
+/// What `DELETE /api/v1/devices/{device_id}` can answer is in the spec,
+/// the API's contract: 400 for an id that is not one, 500 for a removal
+/// that stopped partway.
+#[test]
+fn test_delete_device_spec_lists_its_400_and_500() {
+    use utoipa::OpenApi;
+    let spec = serde_json::to_value(crate::api::openapi::ApiDoc::openapi()).unwrap();
+    let responses = &spec["paths"]["/api/v1/devices/{device_id}"]["delete"]["responses"];
+    for code in ["400", "500"] {
+        assert_eq!(
+            responses[code]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ApiError",
+            "{code}: {responses}"
+        );
     }
 }

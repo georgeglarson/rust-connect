@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Plugins can be turned on or off per device (API, CLI) and in
+  config.toml. Fixes #102. `GET /api/v1/devices/{id}/plugins` lists each
+  plugin's state and where it comes from; `PUT .../plugins/{name}` sets
+  it (404 `PLUGIN_NOT_FOUND` for a name the daemon does not have). Each
+  change is announced on the event stream as
+  `device.plugin_settings_changed`, with the plugin and its new state.
+  Per-device settings live in `plugin-settings.json` in the data
+  directory; unpairing keeps them, as in KDE Connect, and removing the
+  device drops them. A copy that does not parse is renamed to
+  `plugin-settings.json.bad-<time>` and kept, and one that cannot be read
+  is left alone and no change is saved until the daemon restarts.
 - Clearing a phone notification's popup on the desktop clears it on the
   phone too. The daemon watches the notification server's
   `NotificationClosed` signal and acts only when the user dismissed one
@@ -33,6 +44,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- screensaver-inhibit, sendnotifications and shareinputdevices are now
+  off by default, as in KDE Connect; turn one on with `[plugins] enable`
+  or per device. Fixes #102.
+- A route that sends to a connected device answers 409 `PLUGIN_DISABLED`
+  when the plugin behind it is turned off for that device, and the API
+  spec now says so. A device that is not connected is still reported as
+  not connected first. `POST /api/v1/clipboard` sends only to the
+  devices the clipboard plugin is on for; the others count as neither
+  sent nor failed.
+- `POST /api/v1/devices/{id}/notification` (and the web UI's test
+  notification) now sends as the sendnotifications plugin, the one that
+  sends notifications to the phone in KDE Connect. Since that plugin is
+  off by default, the route answers 409 `PLUGIN_DISABLED` until it is
+  turned on for the device. It used to send while the notification
+  plugin was on. Turning sendnotifications on for a device also forwards
+  your desktop's notifications to it, as in KDE Connect; there is no
+  switch for the route alone. When the request sets no `ticker`, the
+  default (all the phone shows) now carries the text too, `title: text`,
+  not `appName: title`, and an empty `text` is left out of the packet,
+  as KDE Connect leaves it out.
 - An mDNS resolve now answers with our UDP identity to the resolved
   address and lets the peer dial us, which is what both reference
   implementations do. Until now the daemon dialed the resolved SRV port
@@ -61,6 +92,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A file share whose request packet cannot be sent answers with that
+  failure's own status (503 for a dropped link, 400 for a packet type the
+  phone does not take, 409 for a plugin that is off) instead of 500. A
+  share to a device the share plugin is off for is refused before the
+  upload takes a transfer slot.
 - `rust-connect` commands that take a device refuse an empty device
   argument. An empty string matched every device id as a prefix, so with
   one device known, `unpair ""` unpaired it.

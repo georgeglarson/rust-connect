@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::http::HeaderValue;
 use axum::middleware;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::Router;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use utoipa::OpenApi;
@@ -79,6 +79,14 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/v1/ping", post(handlers::send_ping))
         .route("/api/v1/plugins", get(handlers::list_plugins))
+        .route(
+            "/api/v1/devices/:device_id/plugins",
+            get(handlers::get_device_plugins),
+        )
+        .route(
+            "/api/v1/devices/:device_id/plugins/:name",
+            put(handlers::set_device_plugin_switch),
+        )
         .route(
             "/api/v1/plugins/capabilities",
             get(handlers::get_capabilities),

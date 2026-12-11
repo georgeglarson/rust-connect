@@ -19,7 +19,7 @@ This is deliberately NOT a polished user-facing UI. It's a technical interface t
 | Tab | What It Tests |
 |-----|---------------|
 | **Device Management** | Pair/Unpair, Connect/Disconnect, Ping, Lock |
-| **Notifications** | View received notifications, send test notifications |
+| **Notifications** | View received notifications, send test notifications (needs the sendnotifications plugin on for the device) |
 | **Battery** | Current charge state, request updates |
 | **SMS** | Fetch threads, send messages |
 | **Clipboard** | Push to phone, pull from phone (with protocol notes) |

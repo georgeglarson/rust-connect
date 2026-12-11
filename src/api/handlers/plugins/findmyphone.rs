@@ -27,6 +27,7 @@ pub struct FindMyPhoneResponse {
         (status = 200, description = "Ring request sent to device", body = FindMyPhoneResponseWrapper),
         (status = 400, description = "Invalid request or device not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]

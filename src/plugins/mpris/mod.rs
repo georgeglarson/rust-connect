@@ -85,6 +85,10 @@ use super::tool::{Tool, ToolParameter};
 use control::MprisControl;
 use remote::RemoteMprisStore;
 
+/// The name `Plugin::name` returns — what the per-device switch is keyed
+/// by, and the plugin this one's sends name.
+pub const PLUGIN_NAME: &str = "mpris";
+
 /// Well-known bus-name prefix every MPRIS2 player registers under.
 pub(crate) const MPRIS_SERVICE_PREFIX: &str = "org.mpris.MediaPlayer2.";
 
@@ -796,7 +800,7 @@ impl MprisPlugin {
 #[async_trait::async_trait]
 impl Plugin for MprisPlugin {
     fn name(&self) -> &str {
-        "mpris"
+        PLUGIN_NAME
     }
 
     fn incoming_capabilities(&self) -> Vec<String> {
@@ -2813,6 +2817,76 @@ mod tests {
                 .is_some(),
             "watcher must be retryable after a failed start_watching"
         );
+    }
+
+    /// A phone the plugin is turned off for is no target. A player
+    /// appearing on the bus reaches the phone the plugin is on for; the
+    /// other is not attempted, so a switch the user set is not logged as
+    /// a failed send.
+    #[tokio::test]
+    async fn test_watcher_reaches_only_the_devices_the_plugin_is_on_for() {
+        use crate::config::settings::PluginsConfig;
+        use crate::plugins::PluginSwitches;
+        use crate::utils::log_capture::{capture_logs_async, has_event};
+        use crate::utils::test_support::{link_from, live_link_pair};
+        const OUR_ID: &str = "mpris-self-aaaaaaaaaaaaaaaaaaaaa";
+        const OFF_PHONE: &str = "mpris-off-phone-aaaaaaaaaaaaaaaaa";
+        const ON_PHONE: &str = "mpris-on-phone-aaaaaaaaaaaaaaaaaa";
+
+        let (cm, off_phone, _certs) = live_link_pair(OUR_ID, OFF_PHONE).await;
+        let (on_phone, on_link) = link_from(&cm, OUR_ID, ON_PHONE).await;
+        // The daemon's index: this plugin is the one that sends the type.
+        let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
+        switches.register_outgoing(
+            PLUGIN_NAME,
+            &[
+                "kdeconnect.mpris".to_string(),
+                "kdeconnect.mpris.request".to_string(),
+            ],
+        );
+        switches
+            .set(OFF_PHONE, PLUGIN_NAME, false)
+            .await
+            .expect("Value expected to be present");
+        cm.set_plugin_switches(switches);
+        let (plugin, _) = setup();
+        let plugin = plugin.with_connection_manager(cm);
+        let mock = MockMprisBackend::new();
+        plugin.set_backend(mock.clone());
+
+        let lines = capture_logs_async(|| async {
+            mock.event_tx
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .expect("watcher started")
+                .send(MprisBackendEvent::PlayerAdded(sample_state()))
+                .expect("watcher channel open");
+            let received = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                on_phone.recv_packet(&ON_PHONE.to_string()),
+            )
+            .await
+            .expect("packet expected within timeout")
+            .expect("Value expected to be present");
+            assert_eq!(received.packet_type, "kdeconnect.mpris");
+            assert!(
+                tokio::time::timeout(
+                    std::time::Duration::from_millis(300),
+                    off_phone.recv_packet(&OFF_PHONE.to_string()),
+                )
+                .await
+                .is_err(),
+                "the phone the plugin is off for gets nothing"
+            );
+        })
+        .await;
+
+        assert!(
+            !has_event(&lines, "mpris_send_failed"),
+            "a switch the user set is not a failed send: {lines:?}"
+        );
+        on_link.abort();
     }
 
     // -----------------------------------------------------------------

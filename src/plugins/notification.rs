@@ -34,6 +34,10 @@ use shown_memory::DesktopAction;
 use shown_memory::ShadowEntry;
 use shown_memory::ShownMemory;
 
+/// The name `Plugin::name` returns — what the per-device switch is keyed
+/// by, and the plugin this one's sends name.
+pub const PLUGIN_NAME: &str = "notification";
+
 const MAX_NOTIFICATION_HISTORY: usize = 100;
 const MAX_ICONS_PER_DEVICE: usize = 64;
 const MAX_NOTIFICATION_ICON_BYTES: u64 = 512 * 1024;
@@ -280,6 +284,8 @@ impl NotificationPlugin {
 
     /// Production constructor: cache icons under the configured data directory
     /// and receive their payloads over the same pinned TLS channel as shares.
+    /// In a test build (`cfg(test)` or the `test-helpers` feature) it posts
+    /// nothing to the desktop, like `new_without_desktop`.
     pub fn with_storage(
         plugin_events: Arc<PluginEventBroadcaster>,
         data_dir: PathBuf,
@@ -287,11 +293,26 @@ impl NotificationPlugin {
         connection_manager: Arc<crate::protocol::ConnectionManager>,
     ) -> Self {
         let mut plugin = Self::new(plugin_events);
+        // A test build (the suite builds the whole daemon through here)
+        // must never pop the notifications it feeds in on the desktop of
+        // whoever runs it. Same cfg as `shown_memory_path_from_env`, which
+        // keeps test builds off the running daemon's file. Every other
+        // build shows them. With popups off, `enable_session_backend` starts no
+        // dismissal watch either.
+        plugin.show_desktop = !cfg!(any(test, feature = "test-helpers"));
         plugin.icons = plugin.icons.with_root(data_dir.join(ICON_DIR_NAME));
         plugin.cert_manager = Some(cert_manager);
         plugin.connection_manager = Some(connection_manager);
         plugin.icons.load_existing();
         plugin
+    }
+
+    /// Whether the plugin posts phone notifications to the desktop. For
+    /// tests, which must not pop anything on the desktop of whoever runs
+    /// them.
+    #[cfg(any(test, feature = "test-helpers"))]
+    pub fn shows_desktop(&self) -> bool {
+        self.show_desktop
     }
 
     /// Give the plugin a file to remember what it showed across restarts,
@@ -661,7 +682,7 @@ impl Plugin for NotificationPlugin {
     }
 
     fn name(&self) -> &str {
-        "notification"
+        PLUGIN_NAME
     }
 
     /// Only `kdeconnect.notification`. `kdeconnect.notification.request` is
@@ -676,9 +697,11 @@ impl Plugin for NotificationPlugin {
         vec!["kdeconnect.notification".to_string()]
     }
 
+    /// Not `kdeconnect.notification`: sending one to the phone is
+    /// sendnotifications' job, as in kdeconnect-kde, whose notifications
+    /// plugin lists it incoming only.
     fn outgoing_capabilities(&self) -> Vec<String> {
         vec![
-            "kdeconnect.notification".to_string(),
             "kdeconnect.notification.request".to_string(),
             "kdeconnect.notification.reply".to_string(),
         ]
@@ -1504,6 +1527,24 @@ mod tests {
             plugin.incoming_capabilities(),
             vec!["kdeconnect.notification".to_string()],
             "this plugin receives notifications, not requests for them"
+        );
+    }
+
+    /// Sending a notification to the phone is sendnotifications' job, so
+    /// only that plugin declares `kdeconnect.notification` outgoing.
+    /// kdeconnect-kde's notifications plugin lists it as incoming only
+    /// (plugins/notifications/kdeconnect_notifications.json); declared here
+    /// too, the packet type had two owners.
+    #[tokio::test]
+    async fn test_sending_a_notification_belongs_to_sendnotifications() {
+        let plugin = make_plugin();
+        assert_eq!(
+            plugin.outgoing_capabilities(),
+            vec![
+                "kdeconnect.notification.request".to_string(),
+                "kdeconnect.notification.reply".to_string(),
+            ],
+            "this plugin does not send notifications to the phone"
         );
     }
 

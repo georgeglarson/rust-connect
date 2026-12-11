@@ -96,7 +96,11 @@ pub async fn list_share_files(
     request_body(description = "Raw file bytes, or multipart/form-data with a single file part", content = Vec<u8>),
     responses(
         (status = 200, description = "File sent to device", body = ShareFileSentResponseWrapper),
+        (status = 400, description = "Invalid request, the device is not connected, or it does not take this packet type", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
+        (status = 500, description = "The file transfer could not be set up, or failed once the phone was told of it", body = ApiError),
+        (status = 503, description = "Too many transfers are running, the upload timed out, or there is no live link to send over", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -112,6 +116,19 @@ pub async fn send_file_to_device(
         return Err(api_err(Error::InvalidRequest(
             "Device is not connected".to_string(),
         )));
+    }
+
+    // A share the switch already refuses takes no transfer slot and no
+    // temp file. The body is read to its end and dropped first: a client
+    // still uploading would otherwise see a broken pipe, not the 409. The
+    // send below checks again for a switch turned off mid-upload.
+    let share = crate::plugins::share::PLUGIN_NAME;
+    if !state.connection_manager.plugin_enabled(share, &device_id) {
+        let _ = tokio::time::timeout(UPLOAD_READ_TIMEOUT, drain_body(request)).await;
+        return Err(api_err(Error::PluginDisabled {
+            device_id,
+            plugin: share.to_string(),
+        }));
     }
 
     // Each send spawns a payload-transfer server; cap in-flight sends so a
@@ -201,16 +218,16 @@ pub async fn send_file_to_device(
         "totalStreams": transfer_info.total_streams,
     }));
 
+    // The send's own error reaches the caller, as it does on the text and
+    // url routes: a plugin turned off for the device is a 409 with its
+    // code, not an internal error.
     if let Err(e) = state
         .connection_manager
         .send_packet(&device_id, &share_packet)
         .await
     {
         handle.abort();
-        return Err(api_err(Error::Internal(format!(
-            "Failed to send share request: {}",
-            e
-        ))));
+        return Err(api_err(e));
     }
 
     let result = handle.await;
@@ -261,6 +278,20 @@ static SEND_TRANSFER_PERMITS: tokio::sync::Semaphore =
 pub struct UploadMeta {
     pub name: Option<String>,
     pub size: u64,
+}
+
+/// Read a request body to its end and drop it, stopping past the upload
+/// cap or at the first read error.
+async fn drain_body(request: axum::extract::Request) {
+    use futures::StreamExt;
+    let mut stream = request.into_body().into_data_stream();
+    let mut read: u64 = 0;
+    while let Some(Ok(chunk)) = stream.next().await {
+        read += chunk.len() as u64;
+        if read > MAX_UPLOAD_BYTES as u64 {
+            break;
+        }
+    }
 }
 
 /// Stream an upload body straight to `dest`, enforcing the cap on the
@@ -407,6 +438,7 @@ fn build_share_url_packet(url: &str) -> Packet {
         (status = 200, description = "Text sent to device", body = ShareTextSentResponseWrapper),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -458,6 +490,7 @@ pub async fn send_text_to_device(
         (status = 200, description = "URL sent to device", body = ShareUrlSentResponseWrapper),
         (status = 400, description = "Invalid or disallowed URL", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]

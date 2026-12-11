@@ -123,6 +123,7 @@
                             <div id="notifications-list" class="log-box"></div>
                             
                             <h3 style="margin-top: 1.5rem;">Send Test Notification to Device</h3>
+                            <p style="font-size:0.8rem; color:#888; margin-bottom:0.5rem;">Needs the sendnotifications plugin turned on for this device (<code>rust-connect plugin &lt;device&gt; sendnotifications on</code>), which also forwards this desktop's notifications to it.</p>
                             <input type="text" id="notif-title" placeholder="Title">
                             <textarea id="notif-body" placeholder="Body" rows="3"></textarea>
                             <button onclick="sendNotification()">Send Notification</button>

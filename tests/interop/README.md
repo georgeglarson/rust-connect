@@ -140,7 +140,7 @@ The eight phase gates in `m3_smoke.sh`:
 | 2 | share | kde→rust | `$RUST_HOME/Downloads/<file>` content match |
 | 3 | clipboard | both | `xclip -o` on the receiving side's Xvfb |
 | 4 | sendnotifications | kde SENDS | REST `GET /api/v1/notifications` |
-| 5 | notifications | kde RECEIVES | Notify() on kde private bus (notif_server.py) |
+| 5 | notifications | kde RECEIVES | Notify() on kde private bus (notif_server.py); rust turns sendnotifications on for the kde peer first (it ships off) |
 | 6 | mpris | both | `REST /api/v1/mpris/local-players` + kdeconnect.mpris reply packet |
 | 7 | runcommand | both | WALL (vk #1007 — production allowlist empty) |
 | 8 | remotesystemvolume-out | rust→kde | WALL (per-instance pipewire-pulse headless in netns) |

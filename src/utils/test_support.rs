@@ -115,3 +115,169 @@ pub(crate) async fn live_link_pair(
     tokio::join!(accept, connect);
     (near_end, far_end, temp)
 }
+
+/// One more live link out of `cm`, the near end: a far end that answers
+/// as `peer_id` and shares `cm`'s certificates, the way
+/// [`live_link_pair`] does. The near end is the client, so `cm` needs no
+/// identity; `our_id` is what the far end's certificate is made for, when
+/// the shared certificates have none yet. What the far end receives is
+/// read with `recv_packet(peer_id)` on it. The handle keeps the far end's
+/// listener alive; abort it when the test is done.
+pub(crate) async fn link_from(
+    cm: &std::sync::Arc<crate::protocol::ConnectionManager>,
+    our_id: &str,
+    peer_id: &str,
+) -> (
+    std::sync::Arc<crate::protocol::ConnectionManager>,
+    tokio::task::JoinHandle<()>,
+) {
+    use crate::protocol::ConnectionManager;
+    use std::sync::Arc;
+
+    let far_end = Arc::new(ConnectionManager::new(cm.cert_manager.clone()).expect("far-end cm"));
+    far_end.set_device_identity(our_id, "Us");
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind loopback");
+    let addr = listener.local_addr().expect("listener addr");
+    let peer = peer_id.to_string();
+    let server = far_end.clone();
+    let handle = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("accept the link");
+        server.accept_test(peer, stream).await.expect("accept_test");
+        std::future::pending::<()>().await;
+    });
+
+    cm.connect(&peer_id.to_string(), addr)
+        .await
+        .expect("connect the link");
+    (far_end, handle)
+}
+
+/// A plugin that records, per device, every hook it is called through.
+/// `connected()` / `disconnected()` / `handled()` list the devices each
+/// hook fired for, in call order; `on_connected` answers two packets.
+pub(crate) struct HookRecorder {
+    name: String,
+    incoming: Vec<String>,
+    connected: std::sync::Mutex<Vec<String>>,
+    disconnected: std::sync::Mutex<Vec<String>>,
+    handled: std::sync::Mutex<Vec<String>>,
+    /// The two lifecycle hooks in one list, so their order relative to
+    /// each other is on record: `true` for a connect, `false` for a
+    /// disconnect.
+    lifecycle: std::sync::Mutex<Vec<bool>>,
+    /// How long `on_disconnected` takes before it is on record. Zero
+    /// unless a test asks for a teardown that takes time.
+    disconnect_delay: std::time::Duration,
+}
+
+impl HookRecorder {
+    pub(crate) fn new(name: &str, incoming: &[&str]) -> Self {
+        Self {
+            name: name.to_string(),
+            incoming: incoming.iter().map(|s| s.to_string()).collect(),
+            connected: std::sync::Mutex::new(Vec::new()),
+            disconnected: std::sync::Mutex::new(Vec::new()),
+            handled: std::sync::Mutex::new(Vec::new()),
+            lifecycle: std::sync::Mutex::new(Vec::new()),
+            disconnect_delay: std::time::Duration::ZERO,
+        }
+    }
+
+    /// A plugin whose teardown takes `delay`: `on_disconnected` is on
+    /// record only once that time has passed, the way a plugin that
+    /// unmounts something has let go of it only at the end.
+    pub(crate) fn with_disconnect_delay(mut self, delay: std::time::Duration) -> Self {
+        self.disconnect_delay = delay;
+        self
+    }
+
+    fn recorded(list: &std::sync::Mutex<Vec<String>>) -> Vec<String> {
+        list.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub(crate) fn connected(&self) -> Vec<String> {
+        Self::recorded(&self.connected)
+    }
+
+    pub(crate) fn disconnected(&self) -> Vec<String> {
+        Self::recorded(&self.disconnected)
+    }
+
+    pub(crate) fn handled(&self) -> Vec<String> {
+        Self::recorded(&self.handled)
+    }
+
+    /// The lifecycle hook that fired last: `Some(true)` when the device
+    /// last connected, `Some(false)` when it last disconnected, `None`
+    /// when neither fired.
+    pub(crate) fn last_hook_connected(&self) -> Option<bool> {
+        self.lifecycle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .last()
+            .copied()
+    }
+
+    fn record_lifecycle(&self, connected: bool) {
+        self.lifecycle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(connected);
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::plugins::Plugin for HookRecorder {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn incoming_capabilities(&self) -> Vec<String> {
+        self.incoming.clone()
+    }
+
+    fn outgoing_capabilities(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    async fn handle_packet(
+        &self,
+        device_id: &str,
+        _packet: crate::protocol::types::Packet,
+    ) -> crate::utils::errors::Result<Option<Vec<crate::protocol::types::Packet>>> {
+        self.handled
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(device_id.to_string());
+        Ok(None)
+    }
+
+    fn on_connected(&self, device_id: &str) -> Vec<crate::protocol::types::Packet> {
+        self.connected
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(device_id.to_string());
+        self.record_lifecycle(true);
+        vec![
+            crate::protocol::types::Packet::ping(),
+            crate::protocol::types::Packet::new(
+                "kdeconnect.hooked".to_string(),
+                serde_json::json!({}),
+            ),
+        ]
+    }
+
+    async fn on_disconnected(&self, device_id: &str) {
+        if !self.disconnect_delay.is_zero() {
+            tokio::time::sleep(self.disconnect_delay).await;
+        }
+        self.disconnected
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(device_id.to_string());
+        self.record_lifecycle(false);
+    }
+}

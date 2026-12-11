@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 use futures::StreamExt;
 use tracing::{debug, info, warn};
 
-use super::NotificationPlugin;
+use super::{NotificationPlugin, PLUGIN_NAME};
 use crate::protocol::types::Packet;
 
 /// `NotificationClosed` reason: dismissed by the user.
@@ -198,7 +198,9 @@ impl NotificationPlugin {
         );
     }
 
-    /// Whether the dismissal reached the phone.
+    /// Whether the dismissal reached the phone. It does not while the
+    /// plugin is turned off for the device: nothing of a plugin that is
+    /// off is sent to it.
     async fn deliver_dismiss(&self, device_id: &str, notification_id: &str) -> bool {
         let Some(connection_manager) = &self.connection_manager else {
             return false;
@@ -207,8 +209,16 @@ impl NotificationPlugin {
         if !connection_manager.is_connected(&device).await {
             return false;
         }
+        // Nothing is attempted, so this is not a failed send: no line.
+        if !connection_manager.plugin_enabled(PLUGIN_NAME, &device) {
+            return false;
+        }
         match connection_manager
-            .send_packet(&device, &dismiss_request_packet(notification_id))
+            .send_packet_from(
+                PLUGIN_NAME,
+                &device,
+                &dismiss_request_packet(notification_id),
+            )
             .await
         {
             Ok(()) => true,
@@ -609,6 +619,73 @@ mod tests {
             .expect("the phone receives a packet");
         assert_eq!(packet.packet_type, "kdeconnect.notification.request");
         assert_eq!(packet.body, serde_json::json!({ "cancel": NOTIF_ID }));
+    }
+
+    /// The plugin turned off for the phone: the dismissal is not
+    /// delivered. The phone is not told and nothing is logged as a failed
+    /// send; the notification is kept, as for any phone that cannot be
+    /// reached. Turned on again, the next dismissal is delivered.
+    #[tokio::test]
+    async fn test_a_dismissal_is_not_delivered_while_the_plugin_is_off_for_the_phone() {
+        use crate::config::settings::PluginsConfig;
+        use crate::plugins::PluginSwitches;
+        use crate::utils::log_capture::{capture_logs_async, has_event};
+        let device_id = "0123456789abcdef0123456789abcdef";
+        let (cm, phone, _certs) = crate::utils::test_support::live_link_pair(
+            "notif-daemon-aaaaaaaaaaaaaaaaaaa",
+            device_id,
+        )
+        .await;
+        // The daemon's index: this plugin alone sends the dismissal's
+        // packet type.
+        let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
+        switches.register_outgoing(
+            PLUGIN_NAME,
+            &[
+                "kdeconnect.notification.request".to_string(),
+                "kdeconnect.notification.reply".to_string(),
+            ],
+        );
+        switches
+            .set(device_id, PLUGIN_NAME, false)
+            .await
+            .expect("Value expected to be present");
+        cm.set_plugin_switches(switches.clone());
+        let mut plugin = make_plugin();
+        plugin.connection_manager = Some(cm);
+        shown(&plugin, device_id, 7).await;
+
+        let lines = capture_logs_async(|| async {
+            plugin.on_desktop_closed(7, 2).await;
+        })
+        .await;
+
+        assert!(
+            !has_event(&lines, "notification_dismiss_send_failed"),
+            "a switch the user set is not a failed send: {lines:?}"
+        );
+        assert_eq!(plugin.get_history(Some(device_id), 10).len(), 1, "kept");
+        assert!(
+            tokio::time::timeout(
+                Duration::from_millis(300),
+                phone.recv_packet(&device_id.to_string()),
+            )
+            .await
+            .is_err(),
+            "the phone is not told"
+        );
+
+        switches
+            .set(device_id, PLUGIN_NAME, true)
+            .await
+            .expect("Value expected to be present");
+        plugin.on_desktop_closed(7, 2).await;
+        let packet = phone
+            .recv_packet(&device_id.to_string())
+            .await
+            .expect("turned on for the phone, the dismissal is delivered");
+        assert_eq!(packet.body, serde_json::json!({ "cancel": NOTIF_ID }));
+        assert!(plugin.get_history(Some(device_id), 10).is_empty());
     }
 
     /// The dismissal is the packet the phone understands: a `cancel`

@@ -87,12 +87,18 @@ pub async fn set_clipboard(
         serde_json::json!({ "content": content }),
     );
 
-    let device_ids = state.connection_manager.connected_device_ids().await;
+    // Only the devices the plugin is on for, and each send in the
+    // plugin's name: a device the plugin is off for is no target, not a
+    // failed one.
+    let device_ids = state
+        .connection_manager
+        .connected_device_ids_with(crate::plugins::clipboard::PLUGIN_NAME)
+        .await;
     let mut failed = 0usize;
     for device_id in &device_ids {
         if let Err(e) = state
             .connection_manager
-            .send_packet(device_id, &packet)
+            .send_packet_from(crate::plugins::clipboard::PLUGIN_NAME, device_id, &packet)
             .await
         {
             tracing::warn!(
@@ -127,6 +133,7 @@ pub async fn set_clipboard(
         (status = 200, description = "Clipboard sync request sent", body = SentResponseWrapper),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
 )]

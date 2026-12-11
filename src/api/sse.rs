@@ -84,6 +84,9 @@ fn kind(event: &ServerEvent) -> &'static str {
         ServerEvent::Device(DeviceEvent::StateChanged { .. }) => "device.state_changed",
         ServerEvent::Device(DeviceEvent::Paired { .. }) => "device.paired",
         ServerEvent::Device(DeviceEvent::Unpaired { .. }) => "device.unpaired",
+        ServerEvent::Device(DeviceEvent::PluginSettingsChanged { .. }) => {
+            "device.plugin_settings_changed"
+        }
         ServerEvent::Device(DeviceEvent::PairRequested { .. }) => "device.pair_requested",
         ServerEvent::Device(DeviceEvent::Connected { .. }) => "device.connected",
         ServerEvent::Device(DeviceEvent::Disconnected { .. }) => "device.disconnected",
@@ -116,6 +119,7 @@ pub(crate) const ALL_KINDS: &[&str] = &[
     "device.state_changed",
     "device.paired",
     "device.unpaired",
+    "device.plugin_settings_changed",
     "device.pair_requested",
     "device.connected",
     "device.disconnected",
@@ -656,14 +660,22 @@ mod tests {
 
     /// Every name in `ALL_KINDS` is what `kind` returns for a sample of
     /// constructible events, and the two lists have the same size as the
-    /// arms in `kind` (21).
+    /// arms in `kind` (22).
     #[test]
     fn test_all_kinds_matches_kind_fn_samples() {
-        assert_eq!(ALL_KINDS.len(), 21);
+        assert_eq!(ALL_KINDS.len(), 22);
         let samples: Vec<(ServerEvent, &str)> = vec![
             (
                 ServerEvent::Device(state_changed("d")),
                 "device.state_changed",
+            ),
+            (
+                ServerEvent::Device(DeviceEvent::PluginSettingsChanged {
+                    device_id: "d".to_string(),
+                    plugin: "battery".to_string(),
+                    enabled: false,
+                }),
+                "device.plugin_settings_changed",
             ),
             (
                 ServerEvent::Plugin(Box::new(PluginEvent::Battery {
@@ -678,5 +690,40 @@ mod tests {
             assert_eq!(kind(&event), expected);
             assert!(ALL_KINDS.contains(&expected));
         }
+    }
+
+    /// A plugin-settings frame says what changed, in the keys every other
+    /// device event uses: the tag, the device, the plugin, and whether
+    /// that plugin is on for the device now.
+    #[test]
+    fn test_render_sse_plugin_settings_changed_names_the_plugin_and_its_state() {
+        let event = ServerEvent::Device(DeviceEvent::PluginSettingsChanged {
+            device_id: "dev-1".to_string(),
+            plugin: "battery".to_string(),
+            enabled: false,
+        });
+
+        let rendered = render_sse_item(StreamItem::Event(event), 0).expect("event frame renders");
+        let data_line = rendered
+            .lines()
+            .nth(1)
+            .unwrap_or_else(|| panic!("rendered frame has a data line; got: {rendered}"));
+        let json: serde_json::Value = serde_json::from_str(
+            data_line
+                .strip_prefix("data: ")
+                .unwrap_or_else(|| panic!("a data line; got: {rendered}")),
+        )
+        .expect("the data line is JSON");
+
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "event_type": "plugin_settings_changed",
+                "device_id": "dev-1",
+                "plugin": "battery",
+                "enabled": false,
+                "kind": "device.plugin_settings_changed",
+            })
+        );
     }
 }

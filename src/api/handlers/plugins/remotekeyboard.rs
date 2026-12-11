@@ -69,6 +69,7 @@ fn keypress_payload(req: &SendKeypressRequest) -> serde_json::Value {
         (status = 400, description = "Invalid device ID", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found or not connected", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
     ),
     security(("api_key" = []))

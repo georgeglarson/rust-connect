@@ -85,6 +85,11 @@ pub struct ConnectionManager {
     /// its own copy on `DiscoveryService`. Build default via
     /// `SplitBrainPolicy::default_for_build`.
     pub(crate) split_brain_policy: Arc<std::sync::RwLock<crate::protocol::SplitBrainPolicy>>,
+    /// The per-device plugin switches, handed over once at boot by
+    /// `AppState::new_inner` ([`Self::set_plugin_switches`]). Unset (every
+    /// manager a test builds by hand) means every plugin is on — the
+    /// behaviour before switches existed.
+    plugin_switches: std::sync::OnceLock<Arc<crate::plugins::PluginSwitches>>,
 
     /// Test-only shadow set: device IDs declared "connected" without
     /// a real TLS link. The capability gate's
@@ -228,6 +233,17 @@ where
     }
 }
 
+/// How a send is held to the per-device plugin switches
+/// (src/plugins/switches.rs).
+enum SendGate<'a> {
+    /// The caller names no plugin. The packet type decides: the send is
+    /// refused when every plugin that sends the type is off for the device.
+    ByType,
+    /// The caller is the plugin it names. That plugin's switch alone
+    /// decides, whatever other plugins send the same type.
+    ByPlugin(&'a str),
+}
+
 impl ConnectionManager {
     pub fn new(cert_manager: Arc<CertificateManager>) -> Result<Self> {
         Ok(Self {
@@ -248,6 +264,7 @@ impl ConnectionManager {
             split_brain_policy: Arc::new(std::sync::RwLock::new(
                 crate::protocol::SplitBrainPolicy::default_for_build(),
             )),
+            plugin_switches: std::sync::OnceLock::new(),
             #[cfg(any(test, feature = "test-helpers"))]
             fake_connected: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
             #[cfg(any(test, feature = "test-helpers"))]
@@ -360,6 +377,35 @@ impl ConnectionManager {
     pub fn set_device_identity(&self, device_id: &str, device_name: &str) {
         *self.device_id.write().unwrap_or_else(|e| e.into_inner()) = device_id.to_string();
         *self.device_name.write().unwrap_or_else(|e| e.into_inner()) = device_name.to_string();
+    }
+
+    /// Hand over the per-device plugin switches `send_packet` and
+    /// `send_packet_from` read before they send, [`Self::plugin_enabled`]
+    /// answers from and [`Self::connected_device_ids_with`] filters by.
+    /// Call once at startup; a second call keeps the first switches.
+    pub fn set_plugin_switches(&self, switches: Arc<crate::plugins::PluginSwitches>) {
+        let _ = self.plugin_switches.set(switches);
+    }
+
+    /// The device's switch lock (see `PluginSwitches::begin_transition`),
+    /// for work outside a packet handler that a switch change must not
+    /// land in the middle of. `None` when no switches are wired.
+    pub async fn begin_plugin_transition(
+        &self,
+        device_id: &str,
+    ) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        match self.plugin_switches.get() {
+            Some(switches) => Some(switches.begin_transition(device_id).await),
+            None => None,
+        }
+    }
+
+    /// Whether `plugin` is on for `device_id`. True when no switches were
+    /// ever handed over.
+    pub fn plugin_enabled(&self, plugin: &str, device_id: &str) -> bool {
+        self.plugin_switches
+            .get()
+            .is_none_or(|switches| switches.is_enabled(plugin, device_id))
     }
 
     /// Records the ACTUAL bound TCP port, once `listener::bind_port` has
@@ -564,7 +610,42 @@ impl ConnectionManager {
         shadow.remove(device_id);
     }
 
+    /// Send `packet` to `device_id` on behalf of no plugin in particular:
+    /// the caller reaches for a packet type (the REST API, the protocol
+    /// itself). The packet type decides — it is refused with
+    /// [`Error::PluginDisabled`] when every plugin that sends it is turned
+    /// off for the device. A plugin sending outside its hooks names itself
+    /// instead: [`Self::send_packet_from`].
     pub async fn send_packet(&self, device_id: &DeviceId, packet: &Packet) -> Result<()> {
+        self.send_gated(SendGate::ByType, device_id, packet).await
+    }
+
+    /// Send `packet` to `device_id` on behalf of `plugin`. Only that
+    /// plugin's switch decides, whatever other plugins send the same type:
+    /// the packet goes when the plugin is on for the device and is refused
+    /// with [`Error::PluginDisabled`], naming it, when it is off. A plugin
+    /// that pushes packets outside its hooks (a desktop watcher, a
+    /// fan-out) sends this way, so the switch set for it is the one that
+    /// counts — upstream does not load a disabled plugin for the device at
+    /// all (`Device::reloadPlugins`), so nothing it does reaches it.
+    pub async fn send_packet_from(
+        &self,
+        plugin: &str,
+        device_id: &DeviceId,
+        packet: &Packet,
+    ) -> Result<()> {
+        self.send_gated(SendGate::ByPlugin(plugin), device_id, packet)
+            .await
+    }
+
+    /// The one send path: find the link, check the peer advertises the
+    /// type, check the plugin switch, serialize, write.
+    async fn send_gated(
+        &self,
+        gate: SendGate<'_>,
+        device_id: &DeviceId,
+        packet: &Packet,
+    ) -> Result<()> {
         trace!(
             device_id = %device_id,
             packet_type = %packet.packet_type,
@@ -578,6 +659,12 @@ impl ConnectionManager {
                 Error::ConnectionError(format!("No connection for device: {}", device_id))
             })?
         };
+
+        // Send-side plugin gating (src/plugins/switches.rs), first: a plugin
+        // the user turned off is refused as off, whatever the peer takes.
+        // Identity and pair packets are exempt, as below: a plugin switch
+        // must never block pairing.
+        self.plugin_gate(gate, device_id, packet)?;
 
         // Send-side capability gating (Task 2.3 gap D, `core/device.cpp:
         // 358-363` `Device::sendPacket`): kdeconnect.identity and
@@ -658,6 +745,69 @@ impl ConnectionManager {
                 Err(e)
             }
         }
+    }
+
+    /// Hold `packet` to the per-device plugin switches
+    /// (src/plugins/switches.rs). Identity and pair packets are exempt,
+    /// exactly as the capability gate exempts them. Under
+    /// [`SendGate::ByType`] the type is refused when every plugin sending
+    /// it is off for the device; under [`SendGate::ByPlugin`] only the
+    /// named plugin's switch decides. A refusal is on record at debug and
+    /// comes back as [`Error::PluginDisabled`] naming the plugin.
+    fn plugin_gate(&self, gate: SendGate<'_>, device_id: &str, packet: &Packet) -> Result<()> {
+        if packet.is_identity() || packet.is_pair() {
+            return Ok(());
+        }
+        match gate {
+            SendGate::ByType => {
+                let Some(plugin) = self.plugin_blocking(device_id, packet) else {
+                    return Ok(());
+                };
+                Self::log_refusal(
+                    device_id,
+                    packet,
+                    &plugin,
+                    "Refusing to send a packet type sent only by plugins that are turned off for this device",
+                );
+                Err(Error::PluginDisabled {
+                    device_id: device_id.to_string(),
+                    plugin,
+                })
+            }
+            SendGate::ByPlugin(plugin) => {
+                if self.plugin_enabled(plugin, device_id) {
+                    return Ok(());
+                }
+                let error = Error::PluginDisabled {
+                    device_id: device_id.to_string(),
+                    plugin: plugin.to_string(),
+                };
+                Self::log_refusal(device_id, packet, plugin, &error.to_string());
+                Err(error)
+            }
+        }
+    }
+
+    /// Put one plugin-gate refusal on record. The line carries the plugin
+    /// the switch refused; `message` says which way it was refused.
+    fn log_refusal(device_id: &str, packet: &Packet, plugin: &str, message: &str) {
+        debug!(
+            device_id = %device_id,
+            packet_type = %packet.packet_type,
+            plugin = %plugin,
+            event = "send_refused_plugin_disabled",
+            "{message}"
+        );
+    }
+
+    /// The plugin to name when `packet` is refused by its type: every
+    /// plugin that sends its type is off for the device. `None` when the
+    /// packet may go. Called from `plugin_gate` only, which has let
+    /// identity and pair packets through already.
+    fn plugin_blocking(&self, device_id: &str, packet: &Packet) -> Option<String> {
+        self.plugin_switches
+            .get()?
+            .blocked_outgoing(device_id, &packet.packet_type)
     }
 
     /// Write one serialized packet and flush it, each half bounded by a
@@ -1085,6 +1235,19 @@ impl ConnectionManager {
     pub async fn connected_device_ids(&self) -> Vec<DeviceId> {
         let connections = self.connections.read().await;
         connections.keys().cloned().collect()
+    }
+
+    /// The connected device IDs `plugin` is on for: the devices a plugin
+    /// may send to. A device the plugin is turned off for is left out, so
+    /// a fan-out over this list never attempts it
+    /// ([`Self::send_packet_from`] would refuse it).
+    pub async fn connected_device_ids_with(&self, plugin: &str) -> Vec<DeviceId> {
+        let connections = self.connections.read().await;
+        connections
+            .keys()
+            .filter(|device_id| self.plugin_enabled(plugin, device_id))
+            .cloned()
+            .collect()
     }
 
     pub async fn cleanup_stale_generations(&self) {

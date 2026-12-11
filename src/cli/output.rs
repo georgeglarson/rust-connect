@@ -9,6 +9,21 @@ pub struct DeviceRow {
     pub paired_at: Option<String>,
 }
 
+/// One plugin's switch for one device: its name, whether it is on, and
+/// where that answer comes from (device, config or default).
+pub struct PluginSwitchRow {
+    pub name: String,
+    pub enabled: bool,
+    pub source: String,
+}
+
+/// One plugin switch as one line — `NAME  ON/OFF  SOURCE` — the same line
+/// for a device's whole list and for the single row a change answers with.
+pub fn render_plugin_switch_row(row: &PluginSwitchRow) -> String {
+    let state = if row.enabled { "ON" } else { "OFF" };
+    format!("{}  {}  {}\n", row.name, state, row.source)
+}
+
 /// Device IDs are 32+ chars of wire-safe ASCII; the first 8 are plenty for
 /// telling devices apart in a terminal. `chars().take()` keeps this safe
 /// even for off-spec input.
@@ -206,6 +221,28 @@ mod tests {
         assert!(lines[2].contains("ab12cd34"));
         assert!(lines[2].ends_with('-'), "unpaired shows '-': {}", lines[2]);
         assert!(lines[2].contains('…'), "long name truncated: {}", lines[2]);
+    }
+
+    /// A plugin switch prints as one line: the plugin's name, `ON` or
+    /// `OFF`, and where that answer comes from, two spaces apart.
+    #[test]
+    fn test_render_plugin_switch_row() {
+        let on = PluginSwitchRow {
+            name: "battery".to_string(),
+            enabled: true,
+            source: "default".to_string(),
+        };
+        assert_eq!(render_plugin_switch_row(&on), "battery  ON  default\n");
+
+        let off = PluginSwitchRow {
+            name: "screensaver-inhibit".to_string(),
+            enabled: false,
+            source: "device".to_string(),
+        };
+        assert_eq!(
+            render_plugin_switch_row(&off),
+            "screensaver-inhibit  OFF  device\n"
+        );
     }
 
     #[test]

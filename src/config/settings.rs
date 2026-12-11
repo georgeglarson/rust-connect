@@ -48,6 +48,21 @@ pub struct AppSettings {
     /// changed by editing the config and restarting the daemon.
     #[serde(default)]
     pub runcommand: RuncommandConfig,
+    /// Plugin on/off lists for every device, read once at boot into
+    /// `PluginSwitches` (src/plugins/switches.rs). An absent section leaves
+    /// every plugin on its own default.
+    #[serde(default)]
+    pub plugins: PluginsConfig,
+}
+
+/// The `[plugins]` section of the config file. `enable` names plugins to
+/// turn on that are off by default; `disable` names plugins to turn off.
+/// A name in both lists is off. Both default to empty.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct PluginsConfig {
+    pub enable: Vec<String>,
+    pub disable: Vec<String>,
 }
 
 /// One entry under `[[runcommand.commands]]` in the config file. `key` is
@@ -99,6 +114,7 @@ impl Default for AppSettings {
             ui_enabled: DEFAULT_UI_ENABLED,
             allowed_origins: Vec::new(),
             runcommand: RuncommandConfig::default(),
+            plugins: PluginsConfig::default(),
         }
     }
 }
@@ -584,6 +600,70 @@ command = "loginctl lock-session"
         assert_eq!(settings.runcommand.commands.len(), 2);
         assert!(settings.runcommand.commands[0].command.is_empty());
         assert_eq!(settings.runcommand.commands[1].command, "echo ok");
+    }
+
+    /// `[plugins]` round-trips: parse + serialize preserves both lists.
+    /// Mirrors the per-field round-trip tests above so the new section is
+    /// held to the same shape bar.
+    #[test]
+    fn test_plugins_section_round_trip() {
+        let temp = tempfile::TempDir::new().expect("Value expected to be present");
+        let path = temp.path().join("plugins.toml");
+        let toml = r#"
+device_name = "with-plugins"
+
+[plugins]
+enable = ["screensaver-inhibit"]
+disable = ["battery", "mousepad"]
+"#;
+        std::fs::write(&path, toml).expect("Value expected to be present");
+
+        let settings = AppSettings::load_from_file(&path).expect("Value expected to be present");
+        assert_eq!(settings.plugins.enable, vec!["screensaver-inhibit"]);
+        assert_eq!(settings.plugins.disable, vec!["battery", "mousepad"]);
+
+        // Save and re-load; the on-disk form must keep the section intact.
+        settings
+            .save_to_file(&path)
+            .expect("Value expected to be present");
+        let reloaded = AppSettings::load_from_file(&path).expect("Value expected to be present");
+        assert_eq!(reloaded.plugins.enable, vec!["screensaver-inhibit"]);
+        assert_eq!(reloaded.plugins.disable, vec!["battery", "mousepad"]);
+    }
+
+    /// Absent `[plugins]` section deserializes to two empty lists (every
+    /// plugin then follows its own default).
+    #[test]
+    fn test_plugins_section_absent_is_empty() {
+        let temp = tempfile::TempDir::new().expect("Value expected to be present");
+        let path = temp.path().join("no-plugins.toml");
+        std::fs::write(&path, "device_name = \"minimal\"").expect("Value expected to be present");
+
+        let settings = AppSettings::load_from_file(&path).expect("Value expected to be present");
+        assert!(settings.plugins.enable.is_empty());
+        assert!(settings.plugins.disable.is_empty());
+    }
+
+    /// A section naming only one list parses; the other stays empty (the
+    /// document an upgrade writes carries only the list the user set).
+    #[test]
+    fn test_plugins_section_one_list_defaults_the_other_to_empty() {
+        let temp = tempfile::TempDir::new().expect("Value expected to be present");
+        let path = temp.path().join("one-list.toml");
+        std::fs::write(&path, "[plugins]\ndisable = [\"battery\"]\n")
+            .expect("Value expected to be present");
+
+        let settings = AppSettings::load_from_file(&path).expect("Value expected to be present");
+        assert!(settings.plugins.enable.is_empty());
+        assert_eq!(settings.plugins.disable, vec!["battery"]);
+    }
+
+    /// The default settings carry no plugin lists.
+    #[test]
+    fn test_default_settings_have_empty_plugin_lists() {
+        let settings = AppSettings::default();
+        assert!(settings.plugins.enable.is_empty());
+        assert!(settings.plugins.disable.is_empty());
     }
 
     #[test]

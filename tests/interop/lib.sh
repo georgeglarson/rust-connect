@@ -52,6 +52,7 @@
 #   pactl_set_sink_volume
 #   start_notify_monitor / stop_notify_monitor / notify_log_offset
 #   rc_api_post_body / rc_api_post_body_raw (M3 JSON-bodied POST helpers)
+#   rc_api_put_body (JSON-bodied PUT, e.g. a per-device plugin switch)
 #   RC_DBUS_SESSION_BUS (override for start_rust; empty = bogus no-such-bus)
 #
 # Sets an EXIT trap that kills every leftover child, sweeps /proc for any
@@ -1109,6 +1110,15 @@ rc_api_post_body() {
 rc_api_post_body_raw() {
     local path="$1" body="${2:-}"
     ip netns exec "$NS_B" curl -s -X POST -H "X-API-Key: $API_KEY" \
+        -H "Content-Type: application/json" \
+        -d "$body" \
+        "http://127.0.0.1:9090$path" 2>/dev/null
+}
+
+# PUT with a JSON body; non-zero on a non-2xx answer, as rc_api_post_body.
+rc_api_put_body() {
+    local path="$1" body="${2:-}"
+    ip netns exec "$NS_B" curl -sf -X PUT -H "X-API-Key: $API_KEY" \
         -H "Content-Type: application/json" \
         -d "$body" \
         "http://127.0.0.1:9090$path" 2>/dev/null
