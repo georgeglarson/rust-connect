@@ -94,7 +94,7 @@ base64 = "0.23"
 
 # System utilities
 hostname = "0.4"
-dirs = "6.0.0"
+dirs = "7.0.0"
 tokio-stream = { version = "0.1.18", features = ["sync"] }
 socket2 = "0.6.3"
 # mDNS (DNS-SD) discovery: pure-Rust responder + browser, no system avahi.
@@ -108,7 +108,7 @@ mdns-sd = "0.20"
 # plans/task-2.2-report.md for the alternatives considered and the
 # dependency-tree diff that backs this pick.
 if-watch = { version = "3", default-features = false, features = ["tokio"] }
-tracing-appender = "0.2.4"
+tracing-appender = "0.2.5"
 evdev = "0.13"
 moka = { version = "0.12", features = ["sync"] }
 async-trait = "0.1.89"
