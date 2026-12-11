@@ -567,6 +567,32 @@
             }
         }
 
+        // What one call row shows. `color` is only ever one of these
+        // literals (keyed off the event); the event name itself is peer
+        // data and reaches the page through textContent only.
+        function callFields(c) {
+            // Event names as the Android app sends them
+            // (TelephonyPlugin.kt): ringing, talking, missedCall, sms.
+            const eventIcons = { ringing: '🔔', talking: '📞', missedCall: '📵' };
+            const eventColors = { ringing: '#ffcc00', talking: '#00d4ff', missedCall: '#ff4444' };
+            const ended = typeof c.endedAt === 'number' && typeof c.receivedAt === 'number';
+            let label;
+            if (c.event === 'missedCall') label = 'missed call';
+            else if (c.event === 'talking') {
+                label = ended ? `answered, ${Math.max(0, Math.round((c.endedAt - c.receivedAt) / 1000))} s` : 'answered';
+            } else if (c.event === 'ringing') label = ended ? 'rang' : 'ringing';
+            else label = String(c.event || '');
+            return {
+                icon: Object.hasOwn(eventIcons, c.event) ? eventIcons[c.event] : '📱',
+                color: Object.hasOwn(eventColors, c.event) ? eventColors[c.event] : '#888',
+                label,
+                name: c.contactName || '',
+                number: c.phoneNumber || 'Unknown',
+                // receivedAt is rust-connect's own clock, in ms.
+                time: smsTime(c.receivedAt),
+            };
+        }
+
         function renderPluginData(plugin, data) {
             console.log(`[UI] Rendering ${plugin} with data:`, data);
             
@@ -615,19 +641,8 @@
                     container.innerHTML = '<div class="empty">No telephony events recorded</div>';
                     return;
                 }
-                const eventIcons = { incoming: '📲', ringing: '🔔', talking: '📞', missed: '📵', silent: '🔇', offgoing: '📤' };
-                // `color` is only ever one of these literals (lookup is
-                // keyed off the event field); the inline-style sink is
-                // not a peer-data channel here. Keep `color` for
-                // readability, but the event name itself — which IS
-                // peer-controlled — is rendered via textContent below.
-                const eventColors = { incoming: '#00ff88', ringing: '#ffcc00', talking: '#00d4ff', missed: '#ff4444', silent: '#888', offgoing: '#888' };
                 calls.slice().reverse().forEach(c => {
-                    const icon = eventIcons[c.event] || '📱';
-                    const color = eventColors[c.event] || '#888';
-                    const number = c.number || 'Unknown';
-                    const name = c.contactName || c.contact_name || '';
-                    const time = c.timestamp ? formatTime(c.timestamp) : '';
+                    const { icon, color, label, name, number, time } = callFields(c);
 
                     const entry = document.createElement('div');
                     entry.className = 'log-entry';
@@ -640,7 +655,7 @@
                     const evSpan = document.createElement('span');
                     evSpan.style.color = color;
                     evSpan.style.fontWeight = 'bold';
-                    evSpan.textContent = `${icon} ${c.event || ''}`;
+                    evSpan.textContent = `${icon} ${label}`;
                     entry.appendChild(evSpan);
 
                     if (name) {
@@ -1122,6 +1137,33 @@
 
         // --- SSE & Event Log ---
 
+        // Sends a live event for the selected phone to its pane.
+        function routePluginEvent(eventType, payload) {
+            if (eventType === 'Battery') {
+                renderPluginData('battery', payload);
+            }
+            if (eventType === 'ClipboardUpdate') {
+                renderPluginData('clipboard', payload);
+            }
+            if (eventType === 'MprisUpdate') {
+                refreshData('mpris');
+            }
+            if (eventType === 'Notification') {
+                refreshData('notifications');
+            }
+            if (eventType === 'SmsThreadsUpdate') {
+                scheduleSmsRefresh();
+            }
+            if (eventType === 'TelephonyUpdate') {
+                // The event carries one call, not the list; reload it.
+                refreshData('telephony');
+            }
+            if (eventType === 'SftpUpdate') {
+                logEvent('SSE', `SFTP ${payload.available ? 'available' : 'unavailable'} at ${payload.ip}:${payload.port}`);
+                refreshData('sftp');
+            }
+        }
+
         function setupSSE() {
             if (eventSource) return;
             const url = `${API_BASE}/events?api_key=${encodeURIComponent(apiKey)}`;
@@ -1140,28 +1182,7 @@
 
                     // Target updates to the active UI
                     if (currentDeviceId && (payload.device_id === currentDeviceId || !payload.device_id)) {
-                        if (eventType === 'Battery') {
-                            renderPluginData('battery', payload);
-                        }
-                        if (eventType === 'ClipboardUpdate') {
-                            renderPluginData('clipboard', payload);
-                        }
-                        if (eventType === 'MprisUpdate') {
-                            refreshData('mpris');
-                        }
-                        if (eventType === 'Notification') {
-                            refreshData('notifications');
-                        }
-                        if (eventType === 'SmsThreadsUpdate') {
-                            scheduleSmsRefresh();
-                        }
-                        if (eventType === 'TelephonyUpdate') {
-                            renderPluginData('telephony', payload);
-                        }
-                        if (eventType === 'SftpUpdate') {
-                            logEvent('SSE', `SFTP ${payload.available ? 'available' : 'unavailable'} at ${payload.ip}:${payload.port}`);
-                            refreshData('sftp');
-                        }
+                        routePluginEvent(eventType, payload);
                     }
                 } catch(err) {}
             };
