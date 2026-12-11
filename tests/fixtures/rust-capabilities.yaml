@@ -134,6 +134,7 @@ plugins:
     outgoing_capabilities:
       - kdeconnect.sms.request
       - kdeconnect.sms.request_conversations
+      - kdeconnect.sms.request_conversation
   - name: systemvolume
     incoming_capabilities:
       - kdeconnect.systemvolume

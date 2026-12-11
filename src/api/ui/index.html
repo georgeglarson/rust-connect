@@ -244,6 +244,8 @@
     <script>
         const API_BASE = '/api/v1';
         let apiKey = localStorage.getItem('rust_connect_api_key') || '';
+        let openSmsThreadId = null;
+        const smsThreadNames = {};
         let currentDeviceId = null;
         let eventSource = null;
 
@@ -533,8 +535,12 @@
                 let path = `/devices/${currentDeviceId}/${plugin}`;
                 if (plugin === 'notifications') path = '/notifications';
                 if (plugin === 'clipboard') path = '/clipboard';
-                if (plugin === 'sms') path = `/devices/${currentDeviceId}/sms/threads`;
-                
+                if (plugin === 'sms') {
+                    renderPluginData('sms', await loadAllSmsThreads());
+                    if (openSmsThreadId !== null) await renderSmsThread(openSmsThreadId);
+                    return;
+                }
+
                 const res = await fetchAPI('GET', path);
                 renderPluginData(plugin, res.data || res);
             } catch(e) {
@@ -701,8 +707,9 @@
                     container.appendChild(empty);
                 } else {
                     threads.forEach(t => {
-                        const phone = t.addresses?.[0]?.address || 'Unknown';
-                        const name = t.name || phone;
+                        const numbers = (t.addresses || []).map(a => a.address).filter(Boolean).join(', ') || 'Unknown';
+                        const name = t.name || numbers;
+                        smsThreadNames[t.thread_id] = name;
                         const row = document.createElement('div');
                         row.className = 'log-entry';
                         row.style.cursor = 'pointer';
@@ -715,27 +722,29 @@
                         row.appendChild(strong);
                         row.appendChild(document.createTextNode(' '));
 
-                        const phoneSpan = document.createElement('span');
-                        phoneSpan.style.color = '#888';
-                        phoneSpan.style.fontSize = '0.75rem';
-                        phoneSpan.textContent = phone;
-                        row.appendChild(phoneSpan);
+                        if (t.name) {
+                            const phoneSpan = document.createElement('span');
+                            phoneSpan.style.color = '#888';
+                            phoneSpan.style.fontSize = '0.75rem';
+                            phoneSpan.textContent = numbers;
+                            row.appendChild(phoneSpan);
+                            row.appendChild(document.createTextNode(' '));
+                        }
 
-                        // read_count comes from the phone; render via
-                        // textContent so any non-numeric value stays
-                        // unparsed.
-                        row.appendChild(document.createTextNode(` (${t.read_count} msgs)`));
+                        const dateSpan = document.createElement('span');
+                        dateSpan.className = 'log-time';
+                        dateSpan.textContent = smsTime(t.date);
+                        row.appendChild(dateSpan);
                         row.appendChild(document.createElement('br'));
 
                         const snippetSpan = document.createElement('span');
                         snippetSpan.style.color = '#666';
-                        snippetSpan.textContent = t.snippet || '...';
+                        snippetSpan.textContent = t.snippet || '(picture or attachment)';
                         row.appendChild(snippetSpan);
 
                         container.appendChild(row);
                     });
                 }
-                document.getElementById('sms-thread-detail').style.display = 'none';
             }
             if (plugin === 'mpris') {
                 // security-audit-2026-08-20 P1: `p.player` is peer-controlled
@@ -841,21 +850,67 @@
             const body = document.getElementById('sms-msg').value;
             if (!phone || !body) return alert("Number and message required");
             try {
-                await fetchAPI('POST', `/devices/${currentDeviceId}/sms/send`, { 
-                    phone_number: phone,
-                    message_body: body
+                await fetchAPI('POST', `/devices/${currentDeviceId}/sms/send`, {
+                    phoneNumber: phone,
+                    messageBody: body
                 });
                 logEvent('ACTION', `Sent SMS to ${phone}`);
                 document.getElementById('sms-msg').value = '';
             } catch(e) { alert(e.message); }
         }
 
+        // The thread list, every page of it: the API pages (default 50)
+        // and a phone holds hundreds of conversations (#197).
+        async function loadAllSmsThreads() {
+            const threads = [];
+            for (let page = 1; ; page++) {
+                const res = await fetchAPI('GET', `/devices/${currentDeviceId}/sms/threads?page=${page}&limit=200`);
+                const d = res.data || res;
+                const batch = d.threads || [];
+                threads.push(...batch);
+                if (!batch.length || threads.length >= (d.total ?? 0)) break;
+            }
+            return { threads };
+        }
+
+        // The phone sends its conversation list one packet per
+        // conversation (hundreds on connect), each an SmsThreadsUpdate:
+        // re-read once they stop arriving, not once per packet.
+        let smsRefreshTimer = null;
+        function scheduleSmsRefresh() {
+            clearTimeout(smsRefreshTimer);
+            smsRefreshTimer = setTimeout(() => refreshData('sms'), 400);
+        }
+
+        // SMS dates are milliseconds since the epoch (formatTime() takes
+        // seconds).
+        function smsTime(ms) {
+            if (!ms) return '';
+            const d = new Date(Number(ms));
+            return isNaN(d) ? '' : d.toLocaleString();
+        }
+
+        // Opening a conversation shows what is stored and asks the phone
+        // for its history; the reply arrives as SmsThreadsUpdate, which
+        // re-renders the open thread.
         async function viewSmsThread(threadId) {
             if (!currentDeviceId) return;
+            openSmsThreadId = threadId;
+            await renderSmsThread(threadId);
+            document.getElementById('sms-thread-detail').style.display = 'block';
             try {
-                const data = await fetchAPI('GET', `/devices/${currentDeviceId}/sms/threads/${threadId}`);
+                await fetchAPI('POST', `/devices/${currentDeviceId}/sms/threads/${threadId}/request`);
+            } catch (e) { /* logged by fetchAPI; stored messages still show */ }
+        }
+
+        async function renderSmsThread(threadId) {
+            if (!currentDeviceId) return;
+            try {
+                const res = await fetchAPI('GET', `/devices/${currentDeviceId}/sms/threads/${threadId}`);
+                const data = res.data || res;
                 const messages = data.messages || [];
-                document.getElementById('sms-thread-title').textContent = `Thread ${threadId} (${messages.length} messages)`;
+                const name = smsThreadNames[threadId] || `Thread ${threadId}`;
+                document.getElementById('sms-thread-title').textContent = `${name} (${messages.length} messages)`;
                 // security-audit-2026-08-20 P1: peer fields (addr, body)
                 // were already escapeHtml'd; `${time}` came from
                 // formatTime (peer input → Date → toLocaleTimeString,
@@ -868,13 +923,13 @@
                 if (!messages.length) {
                     const empty = document.createElement('div');
                     empty.className = 'empty';
-                    empty.textContent = 'No messages in this thread. KDE Connect protocol does not sync SMS message history - only notifications of new incoming/outgoing messages.';
+                    empty.textContent = 'Asking the phone for this conversation...';
                     container.appendChild(empty);
                 } else {
                     messages.forEach(m => {
                         const addr = m.addresses?.[0]?.address || 'Unknown';
                         const type = [2, 4, 5, 6].includes(m.type) ? 'Sent' : 'Received';
-                        const time = m.date ? formatTime(m.date) : '';
+                        const time = smsTime(m.date);
 
                         const msg = document.createElement('div');
                         msg.style.marginBottom = '0.75rem';
@@ -905,14 +960,35 @@
                         body.textContent = m.body || '';
                         msg.appendChild(body);
 
+                        // MMS: the phone sends a PNG thumbnail per part
+                        // (SmsMmsUtils.bitMapToBase64). Only plain base64
+                        // reaches the data: URL.
+                        (m.attachments || []).forEach(a => {
+                            const thumb = a && a.encoded_thumbnail;
+                            if (typeof thumb === 'string' && /^[A-Za-z0-9+/=]+$/.test(thumb)) {
+                                const img = document.createElement('img');
+                                img.src = `data:image/png;base64,${thumb}`;
+                                img.style.maxWidth = '160px';
+                                img.style.display = 'block';
+                                img.style.marginTop = '0.25rem';
+                                msg.appendChild(img);
+                            } else if (a && a.mime_type) {
+                                const tag = document.createElement('div');
+                                tag.style.color = '#888';
+                                tag.textContent = `[${a.mime_type}]`;
+                                msg.appendChild(tag);
+                            }
+                        });
+
                         container.appendChild(msg);
                     });
                 }
-                document.getElementById('sms-thread-detail').style.display = 'block';
-            } catch(e) { alert(e.message); }
+                container.scrollTop = container.scrollHeight;
+            } catch(e) { console.warn(e); }
         }
 
         function closeSmsThread() {
+            openSmsThreadId = null;
             document.getElementById('sms-thread-detail').style.display = 'none';
         }
 
@@ -1005,7 +1081,7 @@
                             refreshData('notifications');
                         }
                         if (eventType === 'SmsThreadsUpdate') {
-                            refreshData('sms');
+                            scheduleSmsRefresh();
                         }
                         if (eventType === 'TelephonyUpdate') {
                             renderPluginData('telephony', payload);

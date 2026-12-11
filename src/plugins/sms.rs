@@ -63,6 +63,8 @@ type ThreadKey = (String, i64);
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct SmsThread {
     pub thread_id: i64,
+    /// Date of the conversation's newest message (ms since the epoch).
+    pub date: Option<i64>,
     pub read_count: usize,
     pub addresses: Vec<SmsAddress>,
     pub name: Option<String>,
@@ -71,11 +73,84 @@ pub struct SmsThread {
 
 type SmsThreadStore = HashMap<ThreadKey, Vec<SmsMessage>>;
 
+/// Ask the phone for one conversation's history: its newest
+/// `MAX_SMS_MESSAGES_PER_THREAD` messages, answered with one
+/// `kdeconnect.sms.messages` packet (kdeconnect-android SMSPlugin.kt
+/// `handleRequestSingleConversation`).
+pub fn conversation_request_packet(thread_id: i64) -> Packet {
+    Packet::new(
+        "kdeconnect.sms.request_conversation".to_string(),
+        serde_json::json!({
+            "threadID": thread_id,
+            "numberToRequest": MAX_SMS_MESSAGES_PER_THREAD,
+        }),
+    )
+}
+
+/// Whether a text's address and a contact's number name the same phone.
+/// Only digits count. Two numbers of 10 or more digits match on their
+/// last 10 (the phone's contacts hold "7245550123" where its texts hold
+/// "+17245550123"); anything shorter, such as a short code, must match
+/// exactly.
+fn numbers_match(a: &str, b: &str) -> bool {
+    let digits = |s: &str| s.chars().filter(char::is_ascii_digit).collect::<String>();
+    let (a, b) = (digits(a), digits(b));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a.len() >= 10 && b.len() >= 10 {
+        a[a.len() - 10..] == b[b.len() - 10..]
+    } else {
+        a == b
+    }
+}
+
+/// A conversation's name from the phone's contacts: each member's contact
+/// name, or their address when no contact matches, joined with ", ".
+/// None when no member is a contact, so the caller shows the address.
+pub fn thread_display_name(
+    addresses: &[SmsAddress],
+    contacts: &[crate::plugins::contacts::Contact],
+) -> Option<String> {
+    let mut any_named = false;
+    let parts: Vec<String> = addresses
+        .iter()
+        .filter_map(|a| a.address.as_deref())
+        .map(|address| {
+            let found = contacts.iter().find_map(|c| {
+                let hit = if address.contains('@') {
+                    c.emails.iter().any(|e| e.eq_ignore_ascii_case(address))
+                } else {
+                    c.phone_numbers.iter().any(|n| numbers_match(n, address))
+                };
+                if hit {
+                    c.name.clone()
+                } else {
+                    None
+                }
+            });
+            match found {
+                Some(name) => {
+                    any_named = true;
+                    name
+                }
+                None => address.to_string(),
+            }
+        })
+        .collect();
+    any_named.then(|| parts.join(", "))
+}
+
 /// Caps on peer-fed SMS state (2026-09-02 audit, B5): thread ids are
-/// peer-controlled, so both the thread count per device and the messages
-/// per thread are bounded, oldest out.
-pub const MAX_SMS_THREADS_PER_DEVICE: usize = 200;
+/// peer-controlled, so the thread count per device, the messages per
+/// thread and the messages per device are all bounded, oldest out.
+/// Sized from a real phone (#197): a Galaxy S21 sent 564 conversations,
+/// and the first cap of 200 dropped most of them. Opening a conversation
+/// fetches up to `MAX_SMS_MESSAGES_PER_THREAD`; the per-device budget
+/// holds about 40 full histories next to the whole list.
+pub const MAX_SMS_THREADS_PER_DEVICE: usize = 2_000;
 pub const MAX_SMS_MESSAGES_PER_THREAD: usize = 500;
+pub const MAX_SMS_MESSAGES_PER_DEVICE: usize = 20_000;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SmsMessagePayload {
@@ -87,6 +162,7 @@ pub struct SmsMessagePayload {
 
 pub struct SmsPlugin {
     threads: Arc<StdRwLock<SmsThreadStore>>,
+    events: Option<Arc<crate::plugins::events::PluginEventBroadcaster>>,
 }
 
 impl Default for SmsPlugin {
@@ -99,12 +175,24 @@ impl SmsPlugin {
     pub fn new() -> Self {
         Self {
             threads: Arc::new(StdRwLock::new(HashMap::new())),
+            events: None,
         }
     }
 
+    /// The plugin as the daemon runs it: each stored batch is announced
+    /// as `SmsThreadsUpdate`, which the web page listens for.
+    pub fn with_events(events: Arc<crate::plugins::events::PluginEventBroadcaster>) -> Self {
+        Self {
+            events: Some(events),
+            ..Self::new()
+        }
+    }
+
+    /// The device's conversations, newest message first (ties by thread
+    /// id, so the order is stable between calls).
     pub fn get_threads(&self, device_id: &str) -> Vec<SmsThread> {
         let threads = self.threads.read().unwrap_or_else(|e| e.into_inner());
-        threads
+        let mut list = threads
             .iter()
             .filter(|((did, _), _)| did == device_id)
             .map(|((_, thread_id), msgs)| {
@@ -119,10 +207,13 @@ impl SmsPlugin {
                     read_count,
                     addresses,
                     name: None,
+                    date: msgs.last().and_then(|m| m.date),
                     snippet,
                 }
             })
-            .collect()
+            .collect::<Vec<_>>();
+        list.sort_by(|a, b| b.date.cmp(&a.date).then(b.thread_id.cmp(&a.thread_id)));
+        list
     }
 
     pub fn get_thread(&self, device_id: &str, thread_id: i64) -> Vec<SmsMessage> {
@@ -148,6 +239,7 @@ impl Plugin for SmsPlugin {
         vec![
             "kdeconnect.sms.request".to_string(),
             "kdeconnect.sms.request_conversations".to_string(),
+            "kdeconnect.sms.request_conversation".to_string(),
         ]
     }
 
@@ -199,6 +291,11 @@ impl Plugin for SmsPlugin {
         if let Ok(mut threads) = self.threads.write() {
             store_messages(&mut threads, device_id, messages);
         }
+        if let Some(events) = &self.events {
+            events.broadcast(crate::plugins::events::PluginEvent::SmsThreadsUpdate {
+                device_id: device_id.to_string(),
+            });
+        }
 
         Ok(None)
     }
@@ -214,7 +311,9 @@ impl Plugin for SmsPlugin {
 /// is judged by its newest stored message, not by the first one this
 /// batch brought.
 fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<SmsMessage>) {
+    let mut touched: std::collections::HashSet<i64> = std::collections::HashSet::new();
     for msg in messages {
+        touched.insert(msg.thread_id.unwrap_or(0));
         trace!(
             thread_id = msg.thread_id.unwrap_or(0),
             event = "sms_received",
@@ -236,6 +335,46 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
         }
     }
     evict_oldest_threads_over_cap(threads, device_id);
+    trim_history_over_budget(threads, device_id, &touched);
+}
+
+/// Past the per-device message budget, cut the history of the
+/// conversations whose newest message is oldest, each down to that newest
+/// message, until the device is within budget. Every conversation stays in
+/// the list; the ones this batch just filled (`spared`) are cut last, so a
+/// history the user just opened is not thrown away on arrival.
+fn trim_history_over_budget(
+    threads: &mut SmsThreadStore,
+    device_id: &str,
+    spared: &std::collections::HashSet<i64>,
+) {
+    let mut total: usize = threads
+        .iter()
+        .filter(|(k, _)| k.0 == device_id)
+        .map(|(_, m)| m.len())
+        .sum();
+    if total <= MAX_SMS_MESSAGES_PER_DEVICE {
+        return;
+    }
+    let mut order: Vec<(bool, i64, ThreadKey)> = threads
+        .iter()
+        .filter(|(k, m)| k.0 == device_id && m.len() > 1)
+        .map(|(k, m)| {
+            let newest = m.last().and_then(|x| x.date).unwrap_or(0);
+            (spared.contains(&k.1), newest, k.clone())
+        })
+        .collect();
+    order.sort();
+    for (_, _, key) in order {
+        if total <= MAX_SMS_MESSAGES_PER_DEVICE {
+            break;
+        }
+        if let Some(msgs) = threads.get_mut(&key) {
+            let cut = (msgs.len() - 1).min(total - MAX_SMS_MESSAGES_PER_DEVICE);
+            msgs.drain(..cut);
+            total -= cut;
+        }
+    }
 }
 
 /// Past the per-device cap, drop the device's threads whose newest message
@@ -850,5 +989,247 @@ mod tests {
         assert!(plugin
             .get_thread("phone1", MAX_SMS_THREADS_PER_DEVICE as i64)
             .is_empty());
+    }
+
+    // =====================================================================
+    // Real phone: the conversation list a Galaxy S21 (KDE Connect Android
+    // 1.37.6) sent on connect, 2026-12-11, scrubbed (numbers, text and
+    // thumbnails replaced; ids, dates, types and shapes kept). Issue #197.
+    // =====================================================================
+
+    fn s21_conversation_list() -> Vec<Packet> {
+        let raw = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/upstream-wire/sms/s21_conversation_list.json"),
+        )
+        .expect("sms/s21_conversation_list.json");
+        let packets: Vec<serde_json::Value> = serde_json::from_str(&raw).expect("parses");
+        packets
+            .into_iter()
+            .map(|p| Packet::new(p["type"].as_str().unwrap().to_string(), p["body"].clone()))
+            .collect()
+    }
+
+    async fn load_s21(plugin: &SmsPlugin) -> usize {
+        let packets = s21_conversation_list();
+        let n = packets.len();
+        for packet in packets {
+            plugin.handle_packet("s21", packet).await.expect("handle");
+        }
+        n
+    }
+
+    /// The S21 holds 564 conversations; the old cap of 200 silently
+    /// dropped 364 of them from the list.
+    #[tokio::test]
+    async fn test_real_s21_conversation_list_keeps_every_conversation() {
+        let plugin = SmsPlugin::new();
+        let sent = load_s21(&plugin).await;
+        assert_eq!(sent, 564);
+        assert_eq!(plugin.get_threads("s21").len(), 564);
+    }
+
+    /// The list reads like the phone's: the conversation with the newest
+    /// message first.
+    #[tokio::test]
+    async fn test_real_s21_threads_are_listed_newest_first() {
+        let plugin = SmsPlugin::new();
+        load_s21(&plugin).await;
+        let threads = plugin.get_threads("s21");
+        let dates: Vec<i64> = threads.iter().map(|t| t.date.unwrap_or(0)).collect();
+        let mut sorted = dates.clone();
+        sorted.sort_unstable_by(|a, b| b.cmp(a));
+        assert_eq!(dates, sorted, "threads must be newest first");
+        assert!(dates[0] > dates[dates.len() - 1]);
+    }
+
+    /// Opening a conversation asks the phone for its history: the packet
+    /// kdeconnect-android answers with the thread's messages
+    /// (SMSPlugin.kt handleRequestSingleConversation: `threadID`, and
+    /// `numberToRequest` for the newest N).
+    #[test]
+    fn test_conversation_history_request_packet() {
+        let packet = conversation_request_packet(928);
+        assert_eq!(packet.packet_type, "kdeconnect.sms.request_conversation");
+        assert_eq!(
+            packet.body,
+            serde_json::json!({"threadID": 928, "numberToRequest": MAX_SMS_MESSAGES_PER_THREAD})
+        );
+        assert!(SmsPlugin::new()
+            .outgoing_capabilities()
+            .contains(&"kdeconnect.sms.request_conversation".to_string()));
+    }
+
+    /// A history reply is one packet holding the whole thread; all of it
+    /// is kept, newest last.
+    #[tokio::test]
+    async fn test_a_history_reply_fills_the_thread() {
+        let plugin = SmsPlugin::new();
+        load_s21(&plugin).await;
+        let first = plugin.get_threads("s21")[0].clone();
+        let messages: Vec<serde_json::Value> = (0..40i64)
+            .map(|i| {
+                serde_json::json!({
+                    "_id": 900_000 + i, "thread_id": first.thread_id,
+                    "addresses": [{"address": "+15550000001"}],
+                    "body": format!("history {i}"), "date": 1_700_000_000_000i64 + i,
+                    "type": 1 + (i % 2), "read": 1, "event": 1, "sub_id": 1
+                })
+            })
+            .collect();
+        plugin
+            .handle_packet(
+                "s21",
+                Packet::new(
+                    "kdeconnect.sms.messages".to_string(),
+                    serde_json::json!({"version": 2, "messages": messages}),
+                ),
+            )
+            .await
+            .expect("handle");
+        let thread = plugin.get_thread("s21", first.thread_id);
+        assert_eq!(thread.len(), 41);
+        assert_eq!(
+            thread.last().and_then(|m| m.date),
+            first.date,
+            "the newest message stays last"
+        );
+        let listed = plugin.get_threads("s21");
+        let again = listed
+            .iter()
+            .find(|t| t.thread_id == first.thread_id)
+            .unwrap();
+        assert_eq!(
+            again.date, first.date,
+            "a thread is dated by its newest message"
+        );
+        assert_eq!(
+            listed[0].thread_id, first.thread_id,
+            "older history does not move it down"
+        );
+    }
+
+    /// The web page refreshes SMS on `SmsThreadsUpdate`; the plugin must
+    /// send it when a batch lands (before this, nothing did).
+    #[tokio::test]
+    async fn test_a_stored_batch_tells_listeners() {
+        let events = Arc::new(crate::plugins::events::PluginEventBroadcaster::new(
+            16, "plugin",
+        ));
+        let mut rx = events.subscribe();
+        let plugin = SmsPlugin::with_events(events);
+        let packet = s21_conversation_list().remove(0);
+        plugin.handle_packet("s21", packet).await.expect("handle");
+        match rx.try_recv().expect("an event") {
+            crate::plugins::events::PluginEvent::SmsThreadsUpdate { device_id } => {
+                assert_eq!(device_id, "s21")
+            }
+            other => panic!("wrong event {other:?}"),
+        }
+    }
+
+    /// Past the per-device message budget, the oldest conversations lose
+    /// their history first, down to their newest message, so every
+    /// conversation stays in the list; the batch just stored is spared.
+    #[tokio::test]
+    async fn test_the_message_budget_trims_old_history_not_conversations() {
+        let plugin = SmsPlugin::new();
+        let mut store = SmsThreadStore::new();
+        // Conversation t (1..=n) has `per` messages, newest dated t.
+        let per = 500i64;
+        let n = (MAX_SMS_MESSAGES_PER_DEVICE as i64 / per) + 2;
+        for t in 1..=n {
+            let msgs = (0..per)
+                .map(|i| SmsMessage {
+                    uid: Some(t * 10_000 + i),
+                    thread_id: Some(t),
+                    date: Some(t * 1_000_000 - (per - i)),
+                    ..Default::default()
+                })
+                .collect();
+            store_messages(&mut store, "d", msgs);
+        }
+        let total: usize = store.values().map(Vec::len).sum();
+        assert!(total <= MAX_SMS_MESSAGES_PER_DEVICE, "total {total}");
+        assert_eq!(store.len() as i64, n, "no conversation is dropped");
+        assert_eq!(
+            store[&("d".to_string(), 1)].len(),
+            1,
+            "oldest trimmed to one"
+        );
+        assert_eq!(
+            store[&("d".to_string(), n)].len(),
+            per as usize,
+            "the batch just stored keeps its history"
+        );
+        // Opening the OLDEST conversation: its fresh history survives,
+        // newer conversations give up theirs instead.
+        let history = (0..per)
+            .map(|i| SmsMessage {
+                uid: Some(10_000 + i),
+                thread_id: Some(1),
+                date: Some(1_000_000 - (per - i)),
+                ..Default::default()
+            })
+            .collect();
+        store_messages(&mut store, "d", history);
+        assert_eq!(store[&("d".to_string(), 1)].len(), per as usize);
+        let total: usize = store.values().map(Vec::len).sum();
+        assert!(total <= MAX_SMS_MESSAGES_PER_DEVICE, "total {total}");
+        drop(plugin);
+    }
+
+    // ----- names from the phone's contacts -----
+
+    fn contact(name: &str, numbers: &[&str]) -> crate::plugins::contacts::Contact {
+        crate::plugins::contacts::Contact {
+            uid: name.to_string(),
+            name: Some(name.to_string()),
+            phone_numbers: numbers.iter().map(|s| s.to_string()).collect(),
+            emails: vec![],
+            vcard: String::new(),
+        }
+    }
+
+    /// The S21's contacts store 10-digit numbers ("7245550123") while its
+    /// texts carry +1 numbers ("+17245550123"); short codes are exact.
+    #[test]
+    fn test_thread_names_come_from_contacts() {
+        let contacts = vec![
+            contact("Brother", &["7245550123"]),
+            contact("Pharmacy", &["(412) 555-0199"]),
+            contact("Bank alerts", &["72727"]),
+        ];
+        let addr = |a: &str| SmsAddress {
+            address: Some(a.to_string()),
+        };
+        assert_eq!(
+            thread_display_name(&[addr("+17245550123")], &contacts).as_deref(),
+            Some("Brother")
+        );
+        assert_eq!(
+            thread_display_name(&[addr("+14125550199"), addr("+17245550123")], &contacts)
+                .as_deref(),
+            Some("Pharmacy, Brother")
+        );
+        assert_eq!(
+            thread_display_name(&[addr("+14125550100"), addr("+17245550123")], &contacts)
+                .as_deref(),
+            Some("+14125550100, Brother"),
+            "an unknown member shows as their number"
+        );
+        assert_eq!(
+            thread_display_name(&[addr("72727")], &contacts).as_deref(),
+            Some("Bank alerts")
+        );
+        assert_eq!(
+            thread_display_name(&[addr("172727")], &contacts),
+            None,
+            "short codes match exactly"
+        );
+        assert_eq!(
+            thread_display_name(&[addr("+19995550123")], &contacts),
+            None
+        );
     }
 }

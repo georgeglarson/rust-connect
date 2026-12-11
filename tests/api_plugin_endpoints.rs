@@ -396,16 +396,30 @@ async fn test_volume_control_route_exists() {
     );
 }
 
-#[tokio::test]
-async fn test_sms_send_route_exists() {
-    let (state, _temp, api_key) = create_test_app().await;
-    let app = build_router(state);
+/// The keys the web page's Send button puts in its request body, read
+/// from `sendSms()` in the shipped page (#197: the page sent
+/// `phone_number`/`message_body` and every send failed with 400 while
+/// the old test, which only checked for not-404, passed).
+fn web_page_sms_send_keys() -> Vec<String> {
+    let page = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/api/ui/index.html"),
+    )
+    .unwrap();
+    let func = &page[page
+        .find("async function sendSms()")
+        .expect("sendSms in page")..];
+    let call = &func[func.find("/sms/send`").expect("sendSms posts to /sms/send")..];
+    let body = &call[call.find('{').unwrap() + 1..call.find('}').unwrap()];
+    body.split(',')
+        .filter_map(|line| line.split(':').next())
+        .map(|k| k.trim().trim_matches(|c| c == '"' || c == '\'').to_string())
+        .filter(|k| !k.is_empty())
+        .collect()
+}
 
-    let body = serde_json::json!({
-        "phone_number": "+1234567890",
-        "message_body": "Test message"
-    });
-    let response = app
+async fn post_sms_send(body: serde_json::Value) -> (StatusCode, serde_json::Value) {
+    let (state, _temp, api_key) = create_test_app().await;
+    let response = build_router(state)
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -417,13 +431,124 @@ async fn test_sms_send_route_exists() {
         )
         .await
         .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
 
-    // Route exists, but may fail with 422 (validation) or 400 (not connected)
-    assert_ne!(
-        response.status(),
-        StatusCode::NOT_FOUND,
-        "Route should exist"
+/// The request the web page builds must get past parsing: with no phone
+/// connected, the answer is "not connected", never a missing field.
+#[tokio::test]
+async fn test_sms_send_accepts_the_web_pages_request() {
+    let keys = web_page_sms_send_keys();
+    assert_eq!(keys.len(), 2, "page keys: {keys:?}");
+    let body: serde_json::Map<String, serde_json::Value> = keys
+        .iter()
+        .map(|k| (k.clone(), serde_json::json!("+15550000001")))
+        .collect();
+    let (status, json) = post_sms_send(serde_json::Value::Object(body)).await;
+    let text = json.to_string();
+    assert!(
+        text.contains("not connected"),
+        "page keys {keys:?} were refused: {status} {text}"
     );
+}
+
+/// The API's names are camelCase (`phoneNumber`, `messageBody`), the
+/// phone's own packet names; snake_case is refused with the missing field.
+#[tokio::test]
+async fn test_sms_send_names_the_missing_field_for_snake_case() {
+    let (status, json) = post_sms_send(serde_json::json!({
+        "phone_number": "+15550000001",
+        "message_body": "hi"
+    }))
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(json.to_string().contains("phoneNumber"), "{json}");
+}
+
+/// The thread list names each conversation from the phone's contacts
+/// (#197: every thread showed its bare number).
+#[tokio::test]
+async fn test_sms_threads_are_named_from_contacts() {
+    use rust_connect::plugins::plugin::Plugin;
+    use rust_connect::protocol::Packet;
+    let (state, _temp, api_key) = create_test_app().await;
+    let device = "test-phoneaaaaaaaaaaaaaaaaaaaaaa";
+    let contacts = &state.plugins.contacts;
+    contacts
+        .handle_packet(
+            device,
+            Packet::new(
+                "kdeconnect.contacts.response_uids_timestamps".to_string(),
+                serde_json::json!({"uids": ["7"], "7": "1765000000000"}),
+            ),
+        )
+        .await
+        .unwrap();
+    contacts
+        .handle_packet(
+            device,
+            Packet::new(
+                "kdeconnect.contacts.response_vcards".to_string(),
+                serde_json::json!({"uids": ["7"], "7": "BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Brother\r\nTEL;CELL:7245550123\r\nEND:VCARD"}),
+            ),
+        )
+        .await
+        .unwrap();
+    state
+        .plugins
+        .sms
+        .handle_packet(
+            device,
+            Packet::new(
+                "kdeconnect.sms.messages".to_string(),
+                serde_json::json!({"version": 2, "messages": [{
+                    "_id": 1, "thread_id": 42, "addresses": [{"address": "+17245550123"}],
+                    "body": "hey", "date": 1765000000000i64, "type": 1, "read": 1,
+                    "event": 1, "sub_id": 1
+                }]}),
+            ),
+        )
+        .await
+        .unwrap();
+    let response = build_router(state)
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/devices/{device}/sms/threads"))
+                .header("X-API-Key", &api_key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["data"]["threads"][0]["name"], "Brother", "{json}");
+}
+
+/// Opening a conversation asks the phone for its history. Routed; with
+/// no phone connected the send fails, which is not a 404/405.
+#[tokio::test]
+async fn test_sms_thread_history_request_route_exists() {
+    let (state, _temp, api_key) = create_test_app().await;
+    let response = build_router(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/devices/test-phoneaaaaaaaaaaaaaaaaaaaaaa/sms/threads/928/request")
+                .header("X-API-Key", &api_key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(response.status(), StatusCode::NOT_FOUND);
+    assert_ne!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
 }
 
 #[tokio::test]

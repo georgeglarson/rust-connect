@@ -48,6 +48,11 @@ jobs:
       - name: Test
         run: cargo test --all-features --locked
 
+      - name: Web page tests
+        # Functions cut from src/api/ui/index.html, run under node's own
+        # test runner (the runner image ships node; no npm install).
+        run: node --test tests/ui/*.test.mjs
+
       - name: Clippy
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
 

@@ -116,6 +116,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(handlers::get_sms_thread),
         )
         .route(
+            "/api/v1/devices/:device_id/sms/threads/:thread_id/request",
+            post(handlers::request_sms_thread),
+        )
+        .route(
             "/api/v1/devices/:device_id/sms/request",
             post(handlers::request_sms_threads),
         )

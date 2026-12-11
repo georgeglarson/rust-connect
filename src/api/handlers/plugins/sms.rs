@@ -73,7 +73,17 @@ pub async fn get_sms_threads(
         .and_then(|s| s.parse().ok())
         .unwrap_or(50);
 
-    let all_threads = state.plugins.sms.get_threads(&device_id);
+    let contacts = state.plugins.contacts.get_contacts(&device_id);
+    let all_threads: Vec<SmsThread> = state
+        .plugins
+        .sms
+        .get_threads(&device_id)
+        .into_iter()
+        .map(|mut t| {
+            t.name = crate::plugins::sms::thread_display_name(&t.addresses, &contacts);
+            t
+        })
+        .collect();
     let total = all_threads.len();
     let start = page.saturating_sub(1).saturating_mul(limit);
     let _end = start.saturating_add(limit).min(total);
@@ -152,6 +162,41 @@ mod conversations_request_tests {
         );
         assert_eq!(packet.packet_type, "kdeconnect.sms.request_conversations");
     }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/devices/{device_id}/sms/threads/{thread_id}/request",
+    tag = "sms",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier"),
+        ("thread_id" = i64, Path, description = "SMS thread ID")
+    ),
+    responses(
+        (status = 200, description = "Asked the phone for this conversation's newest messages; they arrive as a plugin.sms_threads_update event", body = SentResponseWrapper),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn request_sms_thread(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path((device_id, thread_id)): axum::extract::Path<(String, i64)>,
+) -> Result<Json<ApiResponse<SentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+
+    let packet = crate::plugins::sms::conversation_request_packet(thread_id);
+    state
+        .connection_manager
+        .send_packet(&device_id, &packet)
+        .await
+        .map_err(api_err)?;
+
+    Ok(Json(ApiResponse::ok(SentResponse {
+        device_id,
+        sent: true,
+    })))
 }
 
 #[utoipa::path(
