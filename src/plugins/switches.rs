@@ -181,7 +181,9 @@ impl PluginSwitches {
     }
 
     /// Record the device's own answer for the plugin and save it. A save
-    /// that fails changes nothing: the override is not switched on.
+    /// that fails changes nothing: the override is not switched on. Run it
+    /// in a task its caller cannot drop: dropped mid-save, the file and the
+    /// live overrides disagree until a later save writes the old ones back.
     pub async fn set(&self, device_id: &str, plugin: &str, enabled: bool) -> Result<()> {
         self.allow_save()?;
         // One writer at a time, from the snapshot to the publish: two
@@ -196,7 +198,8 @@ impl PluginSwitches {
     }
 
     /// Drop every override the device had and save. A device without
-    /// overrides is left as it is — there is nothing to save.
+    /// overrides is left as it is — there is nothing to save. Run it in a
+    /// task its caller cannot drop, as for `set`.
     pub async fn forget_device(&self, device_id: &str) -> Result<()> {
         // Refused first while saving is blocked: the file this run could
         // not read may hold the device's switches, and they would be back
@@ -288,9 +291,7 @@ impl PluginSwitches {
     /// Save `next` and, once it is on disk, make it the live overrides.
     /// The caller holds `save_lock`. A future dropped between the two
     /// leaves the file ahead of the live map, and the next save writes the
-    /// stale map back: `set` and `forget_device` (which come here) must run
-    /// in a task their caller cannot drop, as `services::plugin_switch`
-    /// and `DELETE /api/v1/devices/{device_id}` run them.
+    /// stale map back.
     async fn store(&self, next: Overrides) -> Result<()> {
         if let Some(path) = &self.persist_path {
             save(path, &next).await?;

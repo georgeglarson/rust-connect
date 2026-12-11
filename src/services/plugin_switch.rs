@@ -85,7 +85,7 @@ async fn change_switch(
 /// Call it from a task of its own (`DELETE` runs the whole removal in
 /// one): dropped between the file's write and the live map's update, the
 /// next save would write the device's switches back.
-pub async fn forget_device(state: &AppState, device_id: &DeviceId) {
+pub(crate) async fn forget_device(state: &AppState, device_id: &DeviceId) {
     let _transition = state.plugin_switches.begin_transition(device_id).await;
     if let Err(e) = state.plugin_switches.forget_device(device_id).await {
         tracing::warn!(
