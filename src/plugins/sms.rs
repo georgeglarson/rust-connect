@@ -240,10 +240,13 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
 
 /// Past the per-device cap, drop the device's threads whose newest message
 /// is oldest, down to the cap. Threads that just arrived are candidates
-/// too, so an old conversation never pushes out a newer one. Each thread's
-/// newest date is read once and the candidates sorted once, so a large
-/// batch costs a sort, not a scan per dropped thread.
+/// too, so an old conversation never pushes out a newer one. Under the cap
+/// this only counts. Past it, each thread's newest date is read once and
+/// one partition picks the oldest excess, not a scan per dropped thread.
 fn evict_oldest_threads_over_cap(threads: &mut SmsThreadStore, device_id: &str) {
+    if threads.keys().filter(|k| k.0 == device_id).count() <= MAX_SMS_THREADS_PER_DEVICE {
+        return;
+    }
     let mut by_newest: Vec<(i64, ThreadKey)> = threads
         .iter()
         .filter(|(k, _)| k.0 == device_id)
@@ -252,9 +255,6 @@ fn evict_oldest_threads_over_cap(threads: &mut SmsThreadStore, device_id: &str) 
             (newest, k.clone())
         })
         .collect();
-    if by_newest.len() <= MAX_SMS_THREADS_PER_DEVICE {
-        return;
-    }
     let excess = by_newest.len() - MAX_SMS_THREADS_PER_DEVICE;
     by_newest.select_nth_unstable_by_key(excess - 1, |(newest, _)| *newest);
     for (_, key) in by_newest.into_iter().take(excess) {
