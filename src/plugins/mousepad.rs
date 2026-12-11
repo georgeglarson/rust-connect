@@ -463,41 +463,67 @@ fn special_key_code(code: i32) -> Option<KeyCode> {
     }
 }
 
-fn parse_key_code(key: &str) -> Option<KeyCode> {
-    match key.to_lowercase().as_str() {
-        "enter" | "return" => Some(KeyCode::KEY_ENTER),
-        "esc" | "escape" => Some(KeyCode::KEY_ESC),
-        "backspace" => Some(KeyCode::KEY_BACKSPACE),
-        "tab" => Some(KeyCode::KEY_TAB),
-        "space" => Some(KeyCode::KEY_SPACE),
-        "delete" | "del" => Some(KeyCode::KEY_DELETE),
-        "home" => Some(KeyCode::KEY_HOME),
-        "end" => Some(KeyCode::KEY_END),
-        "pageup" | "page_up" => Some(KeyCode::KEY_PAGEUP),
-        "pagedown" | "page_down" => Some(KeyCode::KEY_PAGEDOWN),
-        "left" | "arrowleft" => Some(KeyCode::KEY_LEFT),
-        "right" | "arrowright" => Some(KeyCode::KEY_RIGHT),
-        "up" | "arrowup" => Some(KeyCode::KEY_UP),
-        "down" | "arrowdown" => Some(KeyCode::KEY_DOWN),
-        "volumemute" | "mute" => Some(KeyCode::KEY_MUTE),
-        "volumeup" => Some(KeyCode::KEY_VOLUMEUP),
-        "volumedown" => Some(KeyCode::KEY_VOLUMEDOWN),
-        "playpause" | "play" | "pause" => Some(KeyCode::KEY_PLAYPAUSE),
-        "nextsong" | "next" => Some(KeyCode::KEY_NEXTSONG),
-        "previoussong" | "previous" => Some(KeyCode::KEY_PREVIOUSSONG),
-        c if c.len() == 1 => {
-            #[allow(clippy::expect_used)]
-            let ch = c
-                .chars()
-                .next()
-                .expect("len == 1 guarantees at least one char");
-            if ch.is_ascii_lowercase() || ch.is_ascii_uppercase() {
-                let upper = ch.to_ascii_uppercase();
-                KeyCode::from_str(&format!("KEY_{}", upper)).ok()
-            } else {
-                None
-            }
+/// The key and shift state that type `ch` on a US keyboard layout.
+///
+/// A `key` from the phone is text, never a key name: kdeconnect-android
+/// sends the already-shifted character a key produced
+/// (KeyListenerView.kt:97-114) or a whole string the on-screen keyboard
+/// committed (KeyInputConnection.kt:13-16, MousePadPlugin.kt:187-191), and
+/// names keys only through `specialKey`. kdeconnect-kde types such text one
+/// character at a time through the host keymap and skips what the keymap
+/// lacks (waylandremoteinput.cpp:448-452). uinput sends key codes, which
+/// the compositor reads through its own layout; this table is the US
+/// layout, the layout of the keyboards this runs with. A character
+/// outside it is `None` and is skipped.
+fn us_key(ch: char) -> Option<(KeyCode, bool)> {
+    use KeyCode as K;
+    let plain = |k| Some((k, false));
+    let shifted = |k| Some((k, true));
+    match ch {
+        'a'..='z' | 'A'..='Z' => {
+            let upper = ch.to_ascii_uppercase();
+            KeyCode::from_str(&format!("KEY_{upper}"))
+                .ok()
+                .map(|k| (k, ch.is_ascii_uppercase()))
         }
+        '1'..='9' | '0' => KeyCode::from_str(&format!("KEY_{ch}"))
+            .ok()
+            .map(|k| (k, false)),
+        ' ' => plain(K::KEY_SPACE),
+        '\n' => plain(K::KEY_ENTER),
+        '\t' => plain(K::KEY_TAB),
+        '`' => plain(K::KEY_GRAVE),
+        '~' => shifted(K::KEY_GRAVE),
+        '!' => shifted(K::KEY_1),
+        '@' => shifted(K::KEY_2),
+        '#' => shifted(K::KEY_3),
+        '$' => shifted(K::KEY_4),
+        '%' => shifted(K::KEY_5),
+        '^' => shifted(K::KEY_6),
+        '&' => shifted(K::KEY_7),
+        '*' => shifted(K::KEY_8),
+        '(' => shifted(K::KEY_9),
+        ')' => shifted(K::KEY_0),
+        '-' => plain(K::KEY_MINUS),
+        '_' => shifted(K::KEY_MINUS),
+        '=' => plain(K::KEY_EQUAL),
+        '+' => shifted(K::KEY_EQUAL),
+        '[' => plain(K::KEY_LEFTBRACE),
+        '{' => shifted(K::KEY_LEFTBRACE),
+        ']' => plain(K::KEY_RIGHTBRACE),
+        '}' => shifted(K::KEY_RIGHTBRACE),
+        '\\' => plain(K::KEY_BACKSLASH),
+        '|' => shifted(K::KEY_BACKSLASH),
+        ';' => plain(K::KEY_SEMICOLON),
+        ':' => shifted(K::KEY_SEMICOLON),
+        '\'' => plain(K::KEY_APOSTROPHE),
+        '"' => shifted(K::KEY_APOSTROPHE),
+        ',' => plain(K::KEY_COMMA),
+        '<' => shifted(K::KEY_COMMA),
+        '.' => plain(K::KEY_DOT),
+        '>' => shifted(K::KEY_DOT),
+        '/' => plain(K::KEY_SLASH),
+        '?' => shifted(K::KEY_SLASH),
         _ => None,
     }
 }
@@ -746,13 +772,20 @@ fn key_actions(req: &MousepadRequest, has_key: bool, special: i32) -> Vec<InputA
     }
 
     if has_key {
-        if let Some(ref key) = req.key {
-            if let Some(key_code) = parse_key_code(key) {
-                return vec![InputAction::KeyPress {
-                    key: key_code,
-                    mods,
-                }];
-            }
+        if let Some(ref text) = req.key {
+            // Each character is one press; the packet's modifiers are held
+            // around every one, and shift also when the character needs it.
+            return text
+                .chars()
+                .filter_map(us_key)
+                .map(|(key, needs_shift)| InputAction::KeyPress {
+                    key,
+                    mods: Modifiers {
+                        shift: mods.shift || needs_shift,
+                        ..mods
+                    },
+                })
+                .collect();
         }
     }
 
@@ -1330,35 +1363,43 @@ mod tests {
         assert!(!req.is_ack);
     }
 
-    #[tokio::test]
-    async fn test_parse_key_code_lowercase() {
-        assert_eq!(parse_key_code("a"), Some(KeyCode::KEY_A));
-        assert_eq!(parse_key_code("z"), Some(KeyCode::KEY_Z));
-    }
-
-    #[tokio::test]
-    async fn test_parse_key_code_special() {
-        assert_eq!(parse_key_code("enter"), Some(KeyCode::KEY_ENTER));
-        assert_eq!(parse_key_code("esc"), Some(KeyCode::KEY_ESC));
-        assert_eq!(parse_key_code("backspace"), Some(KeyCode::KEY_BACKSPACE));
-        assert_eq!(parse_key_code("tab"), Some(KeyCode::KEY_TAB));
-        assert_eq!(parse_key_code("space"), Some(KeyCode::KEY_SPACE));
-        assert_eq!(parse_key_code("delete"), Some(KeyCode::KEY_DELETE));
-        assert_eq!(parse_key_code("left"), Some(KeyCode::KEY_LEFT));
-        assert_eq!(parse_key_code("right"), Some(KeyCode::KEY_RIGHT));
-        assert_eq!(parse_key_code("up"), Some(KeyCode::KEY_UP));
-        assert_eq!(parse_key_code("down"), Some(KeyCode::KEY_DOWN));
-    }
-
-    #[tokio::test]
-    async fn test_parse_key_code_unknown() {
-        assert!(parse_key_code("f1").is_none());
-        assert!(parse_key_code("unknown").is_none());
-        assert!(parse_key_code("123").is_none());
-    }
-
     fn request_from(body: serde_json::Value) -> MousepadRequest {
         serde_json::from_value(body).expect("fixture must deserialize")
+    }
+
+    /// Typing from the phone, every packet shape kdeconnect-android sends
+    /// for text (fixture mousepad/android_typing.json; issue #199). Each
+    /// character is one key press on the US layout, shift pressed when the
+    /// character needs it or the packet asks.
+    #[tokio::test]
+    async fn test_android_typing_fixture() {
+        let raw = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/upstream-wire/mousepad/android_typing.json"),
+        )
+        .expect("fixture");
+        let cases: Vec<serde_json::Value> = serde_json::from_str(&raw).expect("parses");
+        for case in cases {
+            let req = request_from(case["body"].clone());
+            let want: Vec<InputAction> = case["keys"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|k| {
+                    let mods = k[1].as_str().unwrap();
+                    InputAction::KeyPress {
+                        key: KeyCode::from_str(k[0].as_str().unwrap()).unwrap(),
+                        mods: Modifiers {
+                            ctrl: mods.contains("ctrl"),
+                            alt: mods.contains("alt"),
+                            shift: mods.contains("shift"),
+                            super_key: mods.contains("super"),
+                        },
+                    }
+                })
+                .collect();
+            assert_eq!(plan_actions(&req), want, "{}", case["why"]);
+        }
     }
 
     #[tokio::test]

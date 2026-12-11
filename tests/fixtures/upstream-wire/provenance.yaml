@@ -465,6 +465,16 @@ fixtures:
     note: "Three calls to a Galaxy S21 (SM-G998U1, Android 15, KDE Connect Android 1.37.6), recorded with RUST_CONNECT_TRANSCRIPT_DIR: two left to ring out (ringing, its cancel, missedCall) and one answered (ringing, talking, talking's cancel; no cancel for the ringing). The phone sends no time; offset_ms is the arrival gap. Scrubbed before commit: numbers replaced (consistent per number), contact name and photo replaced. Kept as sent: event names, isCancel, key set."
     used_by: "src/plugins/telephony.rs::test_real_calls_carry_the_time_they_arrived,src/plugins/telephony.rs::test_real_call_ends_mark_the_event_they_end,src/plugins/telephony.rs::test_the_api_shape_of_a_call"
 
+  - file: mousepad/android_typing.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-android
+    pinned_commit: a88f6fa0000773dd3fd0787640ad9c4dfb4af681
+    source_file: src/main/java/org/kde/kdeconnect/plugins/mousepad/KeyListenerView.java
+    source_lines: "128-166"
+    extraction_date: "2026-12-11"
+    note: "The kdeconnect.mousepad.request bodies the Android app sends for typing. onKeyUp puts the character a key produced, already shifted, in `key` (KeyListenerView.java:160-163) and sets shift whenever shift is held (:142-143); with ctrl/alt/super it sends the lowercase display label (:155-159). Text the on-screen keyboard commits is one packet with the whole string in `key` (KeyInputConnection.kt:13-16 -> MousePadPlugin.kt:182-186). Newer app code (8ec1816, KeyListenerView.kt:97-103) sends shift only with a special key or another modifier; both shapes are cases here. Expected presses are the US layout. Desktop side: kdeconnect-kde types `key` as text one character at a time and skips characters its keymap lacks (plugins/mousepad/waylandremoteinput.cpp:444-452 at 39ddfd1a7)."
+    used_by: "src/plugins/mousepad.rs::test_android_typing_fixture"
+
   - file: sendnotifications/outgoing.json
     kind: upstream-derived
     upstream_repo: kdeconnect-kde

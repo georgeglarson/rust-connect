@@ -1,0 +1,367 @@
+[
+ {
+  "why": "a typed capital arrives already shifted; newer app versions send no shift flag (kdeconnect-android 8ec1816 KeyListenerView.kt:97-103)",
+  "body": {
+   "key": "H"
+  },
+  "keys": [
+   [
+    "KEY_H",
+    "shift"
+   ]
+  ]
+ },
+ {
+  "why": "older app versions (the pinned commit, KeyListenerView.java:142-143) also set shift for an already-shifted character",
+  "body": {
+   "key": "H",
+   "shift": true
+  },
+  "keys": [
+   [
+    "KEY_H",
+    "shift"
+   ]
+  ]
+ },
+ {
+  "why": "space bar: unicodeChar ' '",
+  "body": {
+   "key": " "
+  },
+  "keys": [
+   [
+    "KEY_SPACE",
+    ""
+   ]
+  ]
+ },
+ {
+  "why": "digit",
+  "body": {
+   "key": "1"
+  },
+  "keys": [
+   [
+    "KEY_1",
+    ""
+   ]
+  ]
+ },
+ {
+  "why": "shifted symbol arrives as the symbol",
+  "body": {
+   "key": "!"
+  },
+  "keys": [
+   [
+    "KEY_1",
+    "shift"
+   ]
+  ]
+ },
+ {
+  "why": "same for a shifted symbol on older app versions",
+  "body": {
+   "key": "!",
+   "shift": true
+  },
+  "keys": [
+   [
+    "KEY_1",
+    "shift"
+   ]
+  ]
+ },
+ {
+  "why": "text committed by the on-screen keyboard is one packet (KeyInputConnection.kt:13-16, MousePadPlugin.kt:187-191)",
+  "body": {
+   "key": "Hi there, 12?"
+  },
+  "keys": [
+   [
+    "KEY_H",
+    "shift"
+   ],
+   [
+    "KEY_I",
+    ""
+   ],
+   [
+    "KEY_SPACE",
+    ""
+   ],
+   [
+    "KEY_T",
+    ""
+   ],
+   [
+    "KEY_H",
+    ""
+   ],
+   [
+    "KEY_E",
+    ""
+   ],
+   [
+    "KEY_R",
+    ""
+   ],
+   [
+    "KEY_E",
+    ""
+   ],
+   [
+    "KEY_COMMA",
+    ""
+   ],
+   [
+    "KEY_SPACE",
+    ""
+   ],
+   [
+    "KEY_1",
+    ""
+   ],
+   [
+    "KEY_2",
+    ""
+   ],
+   [
+    "KEY_SLASH",
+    "shift"
+   ]
+  ]
+ },
+ {
+  "why": "ctrl+c: with a modifier the app sends the lowercase display label (KeyListenerView.java:155-159)",
+  "body": {
+   "key": "end"
+  },
+  "keys": [
+   [
+    "KEY_E",
+    ""
+   ],
+   [
+    "KEY_N",
+    ""
+   ],
+   [
+    "KEY_D",
+    ""
+   ]
+  ]
+ },
+ {
+  "why": "ctrl+c: with a modifier the app sends the lowercase display label (KeyListenerView.kt:107-111)",
+  "body": {
+   "key": "c",
+   "ctrl": true
+  },
+  "keys": [
+   [
+    "KEY_C",
+    "ctrl"
+   ]
+  ]
+ },
+ {
+  "why": "shift is sent along with another modifier (KeyListenerView.kt:101-103)",
+  "body": {
+   "key": "t",
+   "ctrl": true,
+   "shift": true
+  },
+  "keys": [
+   [
+    "KEY_T",
+    "ctrl+shift"
+   ]
+  ]
+ },
+ {
+  "why": "newline and tab in committed text",
+  "body": {
+   "key": "a\nb\t"
+  },
+  "keys": [
+   [
+    "KEY_A",
+    ""
+   ],
+   [
+    "KEY_ENTER",
+    ""
+   ],
+   [
+    "KEY_B",
+    ""
+   ],
+   [
+    "KEY_TAB",
+    ""
+   ]
+  ]
+ },
+ {
+  "why": "characters the US layout lacks are dropped, as upstream drops what the keymap lacks (waylandremoteinput.cpp:448-452)",
+  "body": {
+   "key": "café 😀"
+  },
+  "keys": [
+   [
+    "KEY_C",
+    ""
+   ],
+   [
+    "KEY_A",
+    ""
+   ],
+   [
+    "KEY_F",
+    ""
+   ],
+   [
+    "KEY_SPACE",
+    ""
+   ]
+  ]
+ },
+ {
+  "why": "every printable US character",
+  "body": {
+   "key": "`~-_=+[{]}\\|;:'\",<.>/?@#$%^&*()0"
+  },
+  "keys": [
+   [
+    "KEY_GRAVE",
+    ""
+   ],
+   [
+    "KEY_GRAVE",
+    "shift"
+   ],
+   [
+    "KEY_MINUS",
+    ""
+   ],
+   [
+    "KEY_MINUS",
+    "shift"
+   ],
+   [
+    "KEY_EQUAL",
+    ""
+   ],
+   [
+    "KEY_EQUAL",
+    "shift"
+   ],
+   [
+    "KEY_LEFTBRACE",
+    ""
+   ],
+   [
+    "KEY_LEFTBRACE",
+    "shift"
+   ],
+   [
+    "KEY_RIGHTBRACE",
+    ""
+   ],
+   [
+    "KEY_RIGHTBRACE",
+    "shift"
+   ],
+   [
+    "KEY_BACKSLASH",
+    ""
+   ],
+   [
+    "KEY_BACKSLASH",
+    "shift"
+   ],
+   [
+    "KEY_SEMICOLON",
+    ""
+   ],
+   [
+    "KEY_SEMICOLON",
+    "shift"
+   ],
+   [
+    "KEY_APOSTROPHE",
+    ""
+   ],
+   [
+    "KEY_APOSTROPHE",
+    "shift"
+   ],
+   [
+    "KEY_COMMA",
+    ""
+   ],
+   [
+    "KEY_COMMA",
+    "shift"
+   ],
+   [
+    "KEY_DOT",
+    ""
+   ],
+   [
+    "KEY_DOT",
+    "shift"
+   ],
+   [
+    "KEY_SLASH",
+    ""
+   ],
+   [
+    "KEY_SLASH",
+    "shift"
+   ],
+   [
+    "KEY_2",
+    "shift"
+   ],
+   [
+    "KEY_3",
+    "shift"
+   ],
+   [
+    "KEY_4",
+    "shift"
+   ],
+   [
+    "KEY_5",
+    "shift"
+   ],
+   [
+    "KEY_6",
+    "shift"
+   ],
+   [
+    "KEY_7",
+    "shift"
+   ],
+   [
+    "KEY_8",
+    "shift"
+   ],
+   [
+    "KEY_9",
+    "shift"
+   ],
+   [
+    "KEY_0",
+    "shift"
+   ],
+   [
+    "KEY_0",
+    ""
+   ]
+  ]
+ }
+]
