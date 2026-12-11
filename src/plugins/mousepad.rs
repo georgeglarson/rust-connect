@@ -244,91 +244,7 @@ struct InputDevice {
 
 impl InputDevice {
     fn new() -> Option<Self> {
-        let keys: AttributeSet<KeyCode> = [
-            KeyCode::KEY_A,
-            KeyCode::KEY_B,
-            KeyCode::KEY_C,
-            KeyCode::KEY_D,
-            KeyCode::KEY_E,
-            KeyCode::KEY_F,
-            KeyCode::KEY_G,
-            KeyCode::KEY_H,
-            KeyCode::KEY_I,
-            KeyCode::KEY_J,
-            KeyCode::KEY_K,
-            KeyCode::KEY_L,
-            KeyCode::KEY_M,
-            KeyCode::KEY_N,
-            KeyCode::KEY_O,
-            KeyCode::KEY_P,
-            KeyCode::KEY_Q,
-            KeyCode::KEY_R,
-            KeyCode::KEY_S,
-            KeyCode::KEY_T,
-            KeyCode::KEY_U,
-            KeyCode::KEY_V,
-            KeyCode::KEY_W,
-            KeyCode::KEY_X,
-            KeyCode::KEY_Y,
-            KeyCode::KEY_Z,
-            KeyCode::KEY_0,
-            KeyCode::KEY_1,
-            KeyCode::KEY_2,
-            KeyCode::KEY_3,
-            KeyCode::KEY_4,
-            KeyCode::KEY_5,
-            KeyCode::KEY_6,
-            KeyCode::KEY_7,
-            KeyCode::KEY_8,
-            KeyCode::KEY_9,
-            KeyCode::KEY_ENTER,
-            KeyCode::KEY_ESC,
-            KeyCode::KEY_BACKSPACE,
-            KeyCode::KEY_TAB,
-            KeyCode::KEY_SPACE,
-            KeyCode::KEY_LEFT,
-            KeyCode::KEY_RIGHT,
-            KeyCode::KEY_UP,
-            KeyCode::KEY_DOWN,
-            KeyCode::KEY_LEFTSHIFT,
-            KeyCode::KEY_RIGHTSHIFT,
-            KeyCode::KEY_LEFTCTRL,
-            KeyCode::KEY_RIGHTCTRL,
-            KeyCode::KEY_LEFTALT,
-            KeyCode::KEY_RIGHTALT,
-            KeyCode::KEY_DELETE,
-            KeyCode::KEY_HOME,
-            KeyCode::KEY_END,
-            KeyCode::KEY_PAGEUP,
-            KeyCode::KEY_PAGEDOWN,
-            KeyCode::KEY_LINEFEED,
-            KeyCode::KEY_SYSRQ,
-            KeyCode::KEY_SCROLLLOCK,
-            KeyCode::KEY_F1,
-            KeyCode::KEY_F2,
-            KeyCode::KEY_F3,
-            KeyCode::KEY_F4,
-            KeyCode::KEY_F5,
-            KeyCode::KEY_F6,
-            KeyCode::KEY_F7,
-            KeyCode::KEY_F8,
-            KeyCode::KEY_F9,
-            KeyCode::KEY_F10,
-            KeyCode::KEY_F11,
-            KeyCode::KEY_F12,
-            KeyCode::KEY_VOLUMEUP,
-            KeyCode::KEY_VOLUMEDOWN,
-            KeyCode::KEY_MUTE,
-            KeyCode::KEY_PLAYPAUSE,
-            KeyCode::KEY_NEXTSONG,
-            KeyCode::KEY_PREVIOUSSONG,
-            KeyCode::KEY_LEFTMETA,
-            KeyCode::BTN_LEFT,
-            KeyCode::BTN_RIGHT,
-            KeyCode::BTN_MIDDLE,
-        ]
-        .into_iter()
-        .collect();
+        let keys: AttributeSet<KeyCode> = device_keys().into_iter().collect();
 
         let device = evdev::uinput::VirtualDevice::builder()
             .ok()?
@@ -408,6 +324,108 @@ impl InputDevice {
             warn!(error = %e, event = "mousepad_emit_failed", "Failed to emit input event");
         }
     }
+}
+
+/// Every key the virtual keyboard registers. The kernel silently drops an
+/// event for a key code the uinput device did not register, so this must
+/// hold every key `plan_actions` can press (issue #199: punctuation keys
+/// were missing and `.` never arrived).
+fn device_keys() -> Vec<KeyCode> {
+    vec![
+        KeyCode::KEY_A,
+        KeyCode::KEY_B,
+        KeyCode::KEY_C,
+        KeyCode::KEY_D,
+        KeyCode::KEY_E,
+        KeyCode::KEY_F,
+        KeyCode::KEY_G,
+        KeyCode::KEY_H,
+        KeyCode::KEY_I,
+        KeyCode::KEY_J,
+        KeyCode::KEY_K,
+        KeyCode::KEY_L,
+        KeyCode::KEY_M,
+        KeyCode::KEY_N,
+        KeyCode::KEY_O,
+        KeyCode::KEY_P,
+        KeyCode::KEY_Q,
+        KeyCode::KEY_R,
+        KeyCode::KEY_S,
+        KeyCode::KEY_T,
+        KeyCode::KEY_U,
+        KeyCode::KEY_V,
+        KeyCode::KEY_W,
+        KeyCode::KEY_X,
+        KeyCode::KEY_Y,
+        KeyCode::KEY_Z,
+        KeyCode::KEY_0,
+        KeyCode::KEY_1,
+        KeyCode::KEY_2,
+        KeyCode::KEY_3,
+        KeyCode::KEY_4,
+        KeyCode::KEY_5,
+        KeyCode::KEY_6,
+        KeyCode::KEY_7,
+        KeyCode::KEY_8,
+        KeyCode::KEY_9,
+        KeyCode::KEY_ENTER,
+        KeyCode::KEY_ESC,
+        KeyCode::KEY_BACKSPACE,
+        KeyCode::KEY_TAB,
+        KeyCode::KEY_SPACE,
+        // The US layout's punctuation keys (us_key).
+        KeyCode::KEY_GRAVE,
+        KeyCode::KEY_MINUS,
+        KeyCode::KEY_EQUAL,
+        KeyCode::KEY_LEFTBRACE,
+        KeyCode::KEY_RIGHTBRACE,
+        KeyCode::KEY_BACKSLASH,
+        KeyCode::KEY_SEMICOLON,
+        KeyCode::KEY_APOSTROPHE,
+        KeyCode::KEY_COMMA,
+        KeyCode::KEY_DOT,
+        KeyCode::KEY_SLASH,
+        KeyCode::KEY_LEFT,
+        KeyCode::KEY_RIGHT,
+        KeyCode::KEY_UP,
+        KeyCode::KEY_DOWN,
+        KeyCode::KEY_LEFTSHIFT,
+        KeyCode::KEY_RIGHTSHIFT,
+        KeyCode::KEY_LEFTCTRL,
+        KeyCode::KEY_RIGHTCTRL,
+        KeyCode::KEY_LEFTALT,
+        KeyCode::KEY_RIGHTALT,
+        KeyCode::KEY_DELETE,
+        KeyCode::KEY_HOME,
+        KeyCode::KEY_END,
+        KeyCode::KEY_PAGEUP,
+        KeyCode::KEY_PAGEDOWN,
+        KeyCode::KEY_LINEFEED,
+        KeyCode::KEY_SYSRQ,
+        KeyCode::KEY_SCROLLLOCK,
+        KeyCode::KEY_F1,
+        KeyCode::KEY_F2,
+        KeyCode::KEY_F3,
+        KeyCode::KEY_F4,
+        KeyCode::KEY_F5,
+        KeyCode::KEY_F6,
+        KeyCode::KEY_F7,
+        KeyCode::KEY_F8,
+        KeyCode::KEY_F9,
+        KeyCode::KEY_F10,
+        KeyCode::KEY_F11,
+        KeyCode::KEY_F12,
+        KeyCode::KEY_VOLUMEUP,
+        KeyCode::KEY_VOLUMEDOWN,
+        KeyCode::KEY_MUTE,
+        KeyCode::KEY_PLAYPAUSE,
+        KeyCode::KEY_NEXTSONG,
+        KeyCode::KEY_PREVIOUSSONG,
+        KeyCode::KEY_LEFTMETA,
+        KeyCode::BTN_LEFT,
+        KeyCode::BTN_RIGHT,
+        KeyCode::BTN_MIDDLE,
+    ]
 }
 
 /// Maps an Android specialKey integer code to an evdev key.
@@ -1399,6 +1417,34 @@ mod tests {
                 })
                 .collect();
             assert_eq!(plan_actions(&req), want, "{}", case["why"]);
+        }
+    }
+
+    /// The device registers every key a packet can press: every special
+    /// key, every character the US table types, and the modifiers.
+    #[test]
+    fn test_the_device_registers_every_key_it_can_press() {
+        let keys = device_keys();
+        for code in 1..=32 {
+            let k = special_key_code(code).unwrap();
+            assert!(
+                keys.contains(&k),
+                "specialKey {code} ({k:?}) not registered"
+            );
+        }
+        for ch in (0u8..=127).map(char::from) {
+            if let Some((k, _)) = us_key(ch) {
+                assert!(keys.contains(&k), "{ch:?} ({k:?}) not registered");
+            }
+        }
+        let all = Modifiers {
+            ctrl: true,
+            alt: true,
+            shift: true,
+            super_key: true,
+        };
+        for k in all.keys() {
+            assert!(keys.contains(&k), "{k:?} not registered");
         }
     }
 
