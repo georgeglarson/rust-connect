@@ -57,6 +57,9 @@ pub(crate) async fn remove_device(
             let _ = state.connection_manager.disconnect(device_id, gen).await;
         }
     }
+    // The packet loop sees its link already gone and tells nobody, so the
+    // plugins are told here to drop what the device sent.
+    state.plugin_registry.notify_disconnected(device_id).await;
 
     // The unpair is best-effort here: the device record goes away
     // either way. A failed certificate cleanup is worth a log line — the

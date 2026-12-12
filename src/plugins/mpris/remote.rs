@@ -189,7 +189,7 @@ impl RemoteMprisStore {
                     // no pruning, so unknown names past the cap are refused.
                     warn!(
                         device_id = %device_id,
-                        player = %player_name,
+                        player = ?player_name,
                         event = "mpris_player_cap",
                         "Refusing a new player past the per-device cap"
                     );

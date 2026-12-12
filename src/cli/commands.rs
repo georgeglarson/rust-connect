@@ -383,8 +383,8 @@ fn cmd_pair(
     }
 
     // Daemon-initiated: surface the SAS and wait for the phone to accept.
-    let mut detail_body = client.get(&device_path(&device_id))?;
-    let mut detail = envelope_data(&detail_body)?;
+    let detail_body = client.get(&device_path(&device_id))?;
+    let detail = envelope_data(&detail_body)?;
 
     if !json {
         writeln!(out, "Pairing request sent to {device_id}.")?;
@@ -405,26 +405,49 @@ fn cmd_pair(
         out.flush()?;
     }
 
-    let deadline = Instant::now() + PAIR_TIMEOUT;
+    let detail_body = wait_until_paired(client, &device_id, detail_body, PAIR_TIMEOUT)?;
+    if json {
+        writeln!(out, "{detail_body}")?;
+    } else {
+        writeln!(out, "Paired with {device_id}.")?;
+    }
+    Ok(())
+}
+
+/// Poll the device until it is paired, for at most `limit`, a poll that
+/// gets no answer included. Returns the device as last read.
+fn wait_until_paired(
+    client: &ApiClient,
+    device_id: &str,
+    mut detail_body: String,
+    limit: Duration,
+) -> Result<String, CliError> {
+    let deadline = Instant::now() + limit;
+    let timed_out = || {
+        CliError::Api(format!(
+            "pairing timed out after {}s — the phone's pairing window \
+             closes after ~30s; run `rust-connect pair {device_id}` again to retry",
+            limit.as_secs()
+        ))
+    };
     loop {
-        if is_paired(&detail) {
-            if json {
-                writeln!(out, "{detail_body}")?;
-            } else {
-                writeln!(out, "Paired with {device_id}.")?;
-            }
-            return Ok(());
-        }
-        if Instant::now() >= deadline {
-            return Err(CliError::Api(format!(
-                "pairing timed out after {}s — the phone's pairing window \
-                 closes after ~30s; run `rust-connect pair {device_id}` again to retry",
-                PAIR_TIMEOUT.as_secs()
-            )));
+        if is_paired(&envelope_data(&detail_body)?) {
+            return Ok(detail_body);
         }
         std::thread::sleep(PAIR_POLL_INTERVAL);
-        detail_body = client.get(&device_path(&device_id))?;
-        detail = envelope_data(&detail_body)?;
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(timed_out());
+        }
+        detail_body = client
+            .get_within(&device_path(device_id), left)
+            .map_err(|e| {
+                if Instant::now() >= deadline {
+                    timed_out()
+                } else {
+                    e
+                }
+            })?;
     }
 }
 
@@ -657,6 +680,27 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+
+    /// The wait for the phone ends when it says it does, also when the
+    /// daemon takes a request and then says nothing.
+    #[test]
+    fn test_pair_wait_ends_on_time_when_a_poll_gets_no_answer() {
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let client = ApiClient::new(ClientConfig {
+            base_url: format!("http://{}", silent.local_addr().expect("address")),
+            api_key: "key".to_string(),
+        });
+        let unpaired = r#"{"data":{"pair_state":"requested"}}"#.to_string();
+        let limit = PAIR_POLL_INTERVAL + Duration::from_secs(1);
+        let started = Instant::now();
+        let err = wait_until_paired(&client, "phone", unpaired, limit).expect_err("no answer");
+        assert!(
+            started.elapsed() < limit + Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(err.to_string().contains("pairing timed out"), "{err}");
+    }
 
     #[test]
     fn test_envelope_data_unwraps_and_passes_through() {

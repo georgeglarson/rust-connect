@@ -910,6 +910,15 @@ fn key_actions(req: &MousepadRequest, has_key: bool, special: i32) -> Vec<InputA
 
     if has_key {
         if let Some(ref text) = req.key {
+            let untypable = text.chars().filter(|c| us_key(*c).is_none()).count();
+            if untypable > 0 {
+                // Never the characters: this can be a password.
+                warn!(
+                    count = untypable,
+                    event = "mousepad_untypable",
+                    "Left out characters that a US keyboard layout cannot type"
+                );
+            }
             // Each character is one press; the packet's modifiers are held
             // around every one, and shift also when the character needs it.
             return text

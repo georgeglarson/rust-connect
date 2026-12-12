@@ -409,7 +409,7 @@ impl SystemVolumePlugin {
         let Some(sink) = guard.get_mut(device_id).and_then(|m| m.get_mut(name)) else {
             warn!(
                 device_id = %device_id,
-                sink = %name,
+                sink = ?name,
                 event = "systemvolume_unknown_sink",
                 "Update for a sink not in the last sinkList, ignoring"
             );
@@ -428,7 +428,7 @@ impl SystemVolumePlugin {
 
         info!(
             device_id = %device_id,
-            sink = %name,
+            sink = ?name,
             volume = ?sink.volume,
             muted = ?sink.muted,
             enabled = ?sink.enabled,

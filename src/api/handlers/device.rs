@@ -230,11 +230,11 @@ pub async fn pair_device(
             return Err(api_err(e));
         }
 
-        state
-            .pairing_handler
-            .accept_pairing(&device_id)
-            .await
-            .map_err(api_err)?;
+        if let Err(e) = state.pairing_handler.accept_pairing(&device_id).await {
+            // The phone has our yes and shows the pairing as done.
+            crate::services::device_removal::notify_peer_unpair(&state, &device_id).await;
+            return Err(api_err(e));
+        }
 
         // late-pairing plugin init: pairing just completed on a connection that was UNPAIRED
         // at connect time, so no connect-time plugin notify ever fired —

@@ -895,6 +895,63 @@ impl crate::plugins::Plugin for UnpairRecorderPlugin {
     }
 }
 
+/// Deleting a connected device takes what it sent with it, as unpairing does.
+#[tokio::test]
+async fn test_delete_of_a_connected_device_tells_the_plugins() {
+    let (state, _t) = test_state();
+    let (_peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    state
+        .registry
+        .upsert_device(crate::device::Device::new(
+            PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::types::DeviceType::Phone,
+            8,
+        ))
+        .await
+        .expect("device");
+    let recorder = Arc::new(UnpairRecorderPlugin::new());
+    state.plugin_registry.register(recorder.clone()).await;
+
+    let result = delete_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_ok(), "{:?}", result.err().map(|e| e.0));
+    assert_eq!(recorder.disconnected_for_test().await, vec![PEER_ID]);
+    server_handle.abort();
+}
+
+/// The yes goes out before the pairing is stored here. When storing it
+/// fails, the phone is told that it is not paired after all.
+#[tokio::test]
+async fn test_pair_accept_that_fails_after_the_yes_takes_it_back() {
+    let (state, _t) = test_state();
+    let (peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    state
+        .pairing_handler
+        .receive_pair_request(&PEER_ID.to_string(), Some(1_700_000_000))
+        .await
+        .expect("request");
+    // Another certificate is pinned for this id: the accept will refuse.
+    state
+        .cert_manager
+        .store_peer_certificate(PEER_ID, &make_test_peer_cert_der(PEER_ID))
+        .expect("pin");
+
+    let result = pair_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_err(), "the accept was expected to fail");
+    assert!(!state.pairing_handler.is_paired(&PEER_ID.to_string()).await);
+    for expected in [true, false] {
+        let packet = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            peer_cm.recv_packet(&OUR_ID.to_string()),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("pair={expected} never arrived"))
+        .expect("packet");
+        assert_eq!(packet.body["pair"], expected);
+    }
+    server_handle.abort();
+}
+
 /// What `DELETE /api/v1/devices/{device_id}` can answer is in the spec,
 /// the API's contract: 400 for an id that is not one, 500 for a removal
 /// that stopped partway.

@@ -379,7 +379,7 @@ impl Plugin for RuncommandPlugin {
                     // same "not a configured command" case upstream).
                     warn!(
                         device_id = %device_id,
-                        key = %key,
+                        key = ?key,
                         event = "runcommand_blocked",
                         "Command key is not in the allowlist"
                     );
@@ -390,7 +390,7 @@ impl Plugin for RuncommandPlugin {
             let Some(run) = self.executor.admit(device_id) else {
                 warn!(
                     device_id = %device_id,
-                    key = %key,
+                    key = ?key,
                     event = "runcommand_too_many",
                     "Too many commands are running already; not starting another"
                 );

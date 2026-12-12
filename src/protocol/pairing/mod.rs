@@ -406,20 +406,22 @@ impl PairingHandler {
             }
         }
 
-        let request = PairingRequest {
-            device_id: device_id.clone(),
-            created_at: Timestamp::now(),
-            timeout: self.timeout,
-            pair_timestamp: Timestamp::now().as_second(),
-            generation: self.new_generation(),
-        };
-        let pair_timestamp = request.pair_timestamp;
-
-        let displaced = self
-            .outgoing
-            .write()
-            .await
-            .insert(device_id.clone(), request);
+        // Numbered and timed under the lock, so that of two requests made at
+        // once the later one is the one kept.
+        let mut outgoing = self.outgoing.write().await;
+        let now = Timestamp::now();
+        let pair_timestamp = now.as_second();
+        let displaced = outgoing.insert(
+            device_id.clone(),
+            PairingRequest {
+                device_id: device_id.clone(),
+                created_at: now,
+                timeout: self.timeout,
+                pair_timestamp,
+                generation: self.new_generation(),
+            },
+        );
+        drop(outgoing);
         // A second initiate replaces the first request; its cert goes with it.
         if let Some(displaced) = displaced {
             self.retire_staged_cert(device_id, displaced.generation)

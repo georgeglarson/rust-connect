@@ -343,7 +343,7 @@ impl Plugin for SendNotificationsPlugin {
             // before anyone writes the close path.
             info!(
                 device_id = %device_id,
-                notification_id = %dismissed_id,
+                notification_id = ?dismissed_id,
                 event = "notification_cancel_received",
                 "Peer dismissed a notification we sent; no local popup handle to close"
             );

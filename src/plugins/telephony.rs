@@ -217,6 +217,9 @@ impl Plugin for TelephonyPlugin {
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
+        // It ends a call here and resumes the music in pausemusic: both
+        // refuse a packet where it is unusable.
+        super::peer_value::action(device_id, &packet.body, "isCancel", is_cancel_value)?;
         // Display-only: the call is shown (plugins::peer_value).
         let info: TelephonyInfo = super::peer_value::display_body(device_id, &packet.body)?;
         // The phone sends no time (TelephonyPlugin.kt); this is ours.
@@ -239,7 +242,7 @@ impl Plugin for TelephonyPlugin {
 
         info!(
             device_id = %device_id,
-            event_type = %info.event,
+            event_type = ?info.event,
             phone_number = ?masked_number,
             is_cancel = info.is_cancel,
             event = "telephony_update",

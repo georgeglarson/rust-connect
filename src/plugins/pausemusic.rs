@@ -408,7 +408,7 @@ impl Plugin for PausemusicPlugin {
         if event != "ringing" && event != "talking" {
             debug!(
                 device_id = %device_id,
-                event_type = %event,
+                event_type = ?event,
                 event = "pausemusic_event_ignored",
                 "Telephony event is not a call trigger, ignoring"
             );
@@ -481,14 +481,14 @@ impl Plugin for PausemusicPlugin {
                 if acted.is_empty() {
                     debug!(
                         device_id = %device_id,
-                        event_type = %event,
+                        event_type = ?event,
                         event = "pausemusic_nothing_playing",
                         "Call started but no MPRIS player is Playing"
                     );
                 } else {
                     info!(
                         device_id = %device_id,
-                        event_type = %event,
+                        event_type = ?event,
                         players = ?acted,
                         event = "pausemusic_paused",
                         "Call started, paused Playing MPRIS players"
@@ -505,7 +505,7 @@ impl Plugin for PausemusicPlugin {
             None => {
                 debug!(
                     device_id = %device_id,
-                    event_type = %event,
+                    event_type = ?event,
                     event = "pausemusic_no_backend",
                     "Call started but no session backend, nothing paused"
                 );

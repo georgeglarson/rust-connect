@@ -19,7 +19,7 @@ pub(crate) fn persist(path: &Path, key: &str) -> std::io::Result<()> {
         // permanently loose.
         // For a pre-existing loose file, .mode() is ignored — tighten
         // BEFORE truncating and writing the new secret.
-        if path.exists() {
+        if path.is_file() {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
         }
         let mut file = std::fs::OpenOptions::new()
