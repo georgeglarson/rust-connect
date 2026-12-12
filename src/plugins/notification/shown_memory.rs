@@ -481,6 +481,25 @@ impl ShownMemory {
             })
     }
 
+    /// The popup is not on screen any more. What it showed still counts as
+    /// shown: the same again shows nothing, and something else a new popup.
+    /// Returns whether it was one of ours.
+    pub(super) fn popup_gone(&self, popup_id: u32) -> bool {
+        if popup_id == 0 {
+            return false;
+        }
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        let mut ours = false;
+        for entry in live.values_mut().filter(|e| e.replaces_id == popup_id) {
+            (entry.replaces_id, entry.restored, ours) = (0, true, true);
+        }
+        for entry in shadow.values_mut().filter(|e| e.replaces_id == popup_id) {
+            (entry.replaces_id, entry.restored, ours) = (0, true, true);
+        }
+        ours
+    }
+
     /// The watch learned which server owns the notification name now
     /// (`None`: none runs). If it is the server the held ids came from,
     /// the ids waiting in `pending` are used again; otherwise every id is
