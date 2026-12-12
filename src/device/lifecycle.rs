@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use tracing::{debug, info, warn};
 
 use crate::device::events::EventBroadcaster;
@@ -53,7 +53,7 @@ impl LifecycleManager {
                 }
 
                 device.state = new_state;
-                device.state_since = Utc::now();
+                device.state_since = Timestamp::now();
 
                 // A transition is contact with the device, so the record
                 // should say so. last_seen used to advance only on discovery
@@ -67,7 +67,7 @@ impl LifecycleManager {
                 // `is_none()` guard made this field mean "first ever paired",
                 // so the two stores disagreed after any re-pair.
                 if new_state == DeviceState::Paired {
-                    device.paired_at = Some(Utc::now());
+                    device.paired_at = Some(Timestamp::now());
                 }
                 Ok(Some(old_state))
             })
@@ -103,15 +103,12 @@ impl LifecycleManager {
     pub async fn get_state_with_since(
         &self,
         device_id: &DeviceId,
-    ) -> Result<(DeviceState, chrono::DateTime<chrono::Utc>)> {
+    ) -> Result<(DeviceState, Timestamp)> {
         let device = self.registry.get(device_id).await?;
         Ok((device.state, device.state_since))
     }
 
-    pub async fn get_state_since(
-        &self,
-        device_id: &DeviceId,
-    ) -> Result<chrono::DateTime<chrono::Utc>> {
+    pub async fn get_state_since(&self, device_id: &DeviceId) -> Result<Timestamp> {
         let device = self.registry.get(device_id).await?;
         Ok(device.state_since)
     }
@@ -194,7 +191,7 @@ impl LifecycleManager {
             let mut device = self.registry.get(device_id).await?;
             let old = device.state;
             device.state = DeviceState::Connected;
-            device.state_since = Utc::now();
+            device.state_since = Timestamp::now();
             self.registry.update(device).await?;
             info!(
                 device_id = %device_id,
@@ -736,7 +733,7 @@ mod record_freshness_tests {
         let (manager, registry) = setup();
         let id = "aaaabbbbccccddddeeeeffff00005555".to_string();
         let mut device = Device::new(id.clone(), "phone".to_string(), DeviceType::Phone, 8);
-        device.last_seen = chrono::Utc::now() - chrono::Duration::hours(6);
+        device.last_seen = Timestamp::now() - jiff::SignedDuration::from_hours(6);
         let stale = device.last_seen;
         registry.add(device).await?;
 

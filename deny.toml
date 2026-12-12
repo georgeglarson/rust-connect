@@ -13,10 +13,6 @@ ignore = [
     # unmaintained. Re-check when netlink-packet-core drops it (a fork,
     # pastey, already exists as the suggested replacement upstream).
     "RUSTSEC-2024-0436",
-    # chrono unmaintained (2026-12-08): a direct runtime dependency, not
-    # vulnerable, no patched release. Keep this only while OpenProject #178
-    # (replace chrono) is open.
-    "RUSTSEC-2026-0543",
 ]
 
 [licenses]

@@ -4,7 +4,7 @@
 
 use axum::extract::{Path, State};
 use axum::Json;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -632,7 +632,7 @@ pub struct DeviceStateResponse {
     pub device_id: String,
     /// Never `null` on a 200 (see the struct doc).
     pub state: Option<String>,
-    pub state_since: Option<DateTime<Utc>>,
+    pub state_since: Option<Timestamp>,
 }
 
 #[utoipa::path(

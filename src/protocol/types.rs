@@ -2,7 +2,7 @@
 //!
 //! Single Responsibility: Define protocol-level types
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -475,7 +475,7 @@ impl Packet {
     }
 
     pub fn pair_request() -> Self {
-        Self::pair_request_with_timestamp(chrono::Utc::now().timestamp())
+        Self::pair_request_with_timestamp(Timestamp::now().as_second())
     }
 
     /// Pair request carrying a specific v8 timestamp. The pairing handler
@@ -496,7 +496,7 @@ impl Packet {
             "kdeconnect.pair".to_string(),
             serde_json::json!({
                 "pair": accepted,
-                "timestamp": chrono::Utc::now().timestamp()
+                "timestamp": Timestamp::now().as_second()
             }),
         )
     }
@@ -518,8 +518,8 @@ impl Packet {
 #[derive(Debug, Clone)]
 pub struct PairingRequest {
     pub device_id: DeviceId,
-    pub created_at: DateTime<Utc>,
-    pub timeout: chrono::Duration,
+    pub created_at: Timestamp,
+    pub timeout: jiff::SignedDuration,
     /// The v8 pair-packet timestamp. Both sides must compute the SAS over
     /// this exact value (Android PairingHandler.pairingTimestamp), so the
     /// timestamp from the pair packet is recorded here, not re-sampled.
@@ -536,9 +536,9 @@ impl PairingRequest {
     pub fn new(device_id: DeviceId) -> Self {
         Self {
             device_id,
-            created_at: Utc::now(),
-            timeout: chrono::Duration::minutes(30),
-            pair_timestamp: Utc::now().timestamp(),
+            created_at: Timestamp::now(),
+            timeout: jiff::SignedDuration::from_mins(30),
+            pair_timestamp: Timestamp::now().as_second(),
             generation: 0,
         }
     }
@@ -549,12 +549,12 @@ impl PairingRequest {
     }
 
     pub fn is_expired(&self) -> bool {
-        Utc::now() > self.created_at + self.timeout
+        Timestamp::now() > self.created_at + self.timeout
     }
 
-    pub fn time_remaining(&self) -> chrono::Duration {
+    pub fn time_remaining(&self) -> jiff::SignedDuration {
         let expires_at = self.created_at + self.timeout;
-        expires_at - Utc::now()
+        expires_at - Timestamp::now()
     }
 }
 
@@ -562,8 +562,8 @@ impl PairingRequest {
 #[derive(Debug, Clone)]
 pub struct ConnectionInfo {
     pub device_id: DeviceId,
-    pub connected_at: DateTime<Utc>,
-    pub last_activity: DateTime<Utc>,
+    pub connected_at: Timestamp,
+    pub last_activity: Timestamp,
     pub packets_sent: u64,
     pub packets_received: u64,
     pub generation: u64,
@@ -571,7 +571,7 @@ pub struct ConnectionInfo {
 
 impl ConnectionInfo {
     pub fn new(device_id: DeviceId, generation: u64) -> Self {
-        let now = Utc::now();
+        let now = Timestamp::now();
         Self {
             device_id,
             connected_at: now,
@@ -583,7 +583,7 @@ impl ConnectionInfo {
     }
 
     pub fn update_activity(&mut self) {
-        self.last_activity = Utc::now();
+        self.last_activity = Timestamp::now();
     }
 
     pub fn increment_sent(&mut self) {
@@ -596,12 +596,12 @@ impl ConnectionInfo {
         self.update_activity();
     }
 
-    pub fn duration(&self) -> chrono::Duration {
-        Utc::now() - self.connected_at
+    pub fn duration(&self) -> jiff::SignedDuration {
+        Timestamp::now() - self.connected_at
     }
 
-    pub fn is_idle(&self, threshold: chrono::Duration) -> bool {
-        Utc::now() - self.last_activity > threshold
+    pub fn is_idle(&self, threshold: jiff::SignedDuration) -> bool {
+        Timestamp::now() - self.last_activity > threshold
     }
 }
 
@@ -780,7 +780,7 @@ mod tests {
         let mut request = PairingRequest::new("test-id".to_string());
         assert!(!request.is_expired());
 
-        request.created_at = Utc::now() - chrono::Duration::hours(1);
+        request.created_at = Timestamp::now() - jiff::SignedDuration::from_hours(1);
         assert!(request.is_expired());
     }
 
@@ -796,7 +796,7 @@ mod tests {
         info.increment_received();
         assert_eq!(info.packets_received, 1);
 
-        assert!(!info.is_idle(chrono::Duration::seconds(1)));
+        assert!(!info.is_idle(jiff::SignedDuration::from_secs(1)));
     }
 
     #[test]
@@ -1003,7 +1003,7 @@ mod tests {
     // that includes the response, not just the request.
     #[test]
     fn test_pair_response_includes_timestamp() {
-        let before = chrono::Utc::now().timestamp() - 1;
+        let before = Timestamp::now().as_second() - 1;
         for accepted in [true, false] {
             let packet = Packet::pair_response(accepted);
             let ts = packet.body["timestamp"]
@@ -1141,32 +1141,32 @@ mod tests {
     fn test_pairing_request_time_remaining_positive() {
         let request = PairingRequest::new("test-id".to_string());
         let remaining = request.time_remaining();
-        assert!(remaining.num_seconds() > 0);
-        assert!(remaining.num_seconds() <= 1800);
+        assert!(remaining.as_secs() > 0);
+        assert!(remaining.as_secs() <= 1800);
     }
 
     #[test]
     fn test_pairing_request_time_remaining_negative_when_expired() {
         let mut request = PairingRequest::new("test-id".to_string());
-        request.created_at = Utc::now() - chrono::Duration::hours(1);
+        request.created_at = Timestamp::now() - jiff::SignedDuration::from_hours(1);
         let remaining = request.time_remaining();
-        assert!(remaining.num_seconds() < 0);
+        assert!(remaining.as_secs() < 0);
     }
 
     #[test]
     fn test_connection_info_duration() {
         let info = ConnectionInfo::new("test-id".to_string(), 0);
         let duration = info.duration();
-        assert!(duration.num_seconds() >= 0);
-        assert!(duration.num_seconds() < 2);
+        assert!(duration.as_secs() >= 0);
+        assert!(duration.as_secs() < 2);
     }
 
     #[test]
     fn test_connection_info_duration_increases() {
         let info = ConnectionInfo::new("test-id".to_string(), 0);
-        let d1 = info.duration().num_milliseconds();
+        let d1 = info.duration().as_millis();
         std::thread::sleep(std::time::Duration::from_millis(10));
-        let d2 = info.duration().num_milliseconds();
+        let d2 = info.duration().as_millis();
         assert!(d2 >= d1);
     }
 }

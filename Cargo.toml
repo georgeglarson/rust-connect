@@ -61,7 +61,8 @@ tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 tracing-journald = "0.3"
 
 # OpenAPI generation (AI-friendly documentation)
-utoipa = { version = "6", features = ["axum_extras", "chrono"] }
+# jiff_0_2 matches the type by name, so it describes jiff 1 as well.
+utoipa = { version = "6", features = ["axum_extras", "jiff_0_2"] }
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 
 # Configuration (TOML only; the `config` crate was a 54-crate subtree with
@@ -81,7 +82,7 @@ ureq = { version = "3", default-features = false }
 
 # Utilities
 uuid = { version = "1", features = ["v4", "serde"] }
-chrono = { version = "0.4", features = ["serde"] }
+jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 futures = "0.3"
 
 # Crypto

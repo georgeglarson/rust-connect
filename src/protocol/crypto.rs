@@ -4,7 +4,7 @@
 //! following SRP: ONLY certificate management, nothing else.
 
 use crate::utils::errors::{Error, Result};
-use chrono::Datelike;
+use jiff::SignedDuration;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -295,11 +295,17 @@ impl CertificateManager {
 
         // Validity period matching Android (SslHelper.kt:110-111):
         // notBefore = now - 1 year, notAfter = now + 10 years.
-        let now = chrono::Utc::now();
-        let nb = (now - chrono::Duration::days(365)).date_naive();
-        let na = (now + chrono::Duration::days(3650)).date_naive();
-        params.not_before = rcgen::date_time_ymd(nb.year(), nb.month() as u8, nb.day() as u8);
-        params.not_after = rcgen::date_time_ymd(na.year(), na.month() as u8, na.day() as u8);
+        let now = jiff::Timestamp::now();
+        let day = |offset: i64| {
+            let at = now + SignedDuration::from_hours(offset * 24);
+            jiff::tz::Offset::UTC.to_datetime(at).date()
+        };
+        let nb = day(-365);
+        let na = day(3650);
+        params.not_before =
+            rcgen::date_time_ymd(i32::from(nb.year()), nb.month() as u8, nb.day() as u8);
+        params.not_after =
+            rcgen::date_time_ymd(i32::from(na.year()), na.month() as u8, na.day() as u8);
 
         // Generate the self-signed certificate
         let cert = params

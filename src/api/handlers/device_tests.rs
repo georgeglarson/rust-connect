@@ -346,7 +346,7 @@ async fn test_a_type_the_phone_does_not_take_does_not_repeat_the_rest() {
         .paired_handle()
         .write()
         .await
-        .insert(peer.clone(), chrono::Utc::now());
+        .insert(peer.clone(), jiff::Timestamp::now());
     let taken = [
         "kdeconnect.sms.request_conversations",
         "kdeconnect.contacts.request_all_uids_timestamps",

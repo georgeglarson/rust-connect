@@ -2,7 +2,7 @@
 //!
 //! Single Responsibility: Define API request/response structures.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -48,7 +48,7 @@ pub struct ApiErrorBody {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ResponseMetadata {
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub request_id: String,
 }
 
@@ -61,7 +61,7 @@ impl Default for ResponseMetadata {
 impl ResponseMetadata {
     pub fn new() -> Self {
         Self {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             // Inside a request: the id the logging middleware minted, so
             // header, body, and log lines agree. Outside one (tests, the
             // CLI rendering an envelope): a fresh id.
@@ -107,9 +107,9 @@ pub struct DeviceSummary {
     pub name: String,
     pub device_type: DeviceType,
     pub state: DeviceState,
-    pub last_seen: DateTime<Utc>,
+    pub last_seen: Timestamp,
     /// Stamped by the pairing store (authoritative), None when unpaired.
-    pub paired_at: Option<DateTime<Utc>>,
+    pub paired_at: Option<Timestamp>,
     /// Pairing lifecycle state, overlaid from the pairing store.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pair_state: Option<String>,

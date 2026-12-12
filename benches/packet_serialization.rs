@@ -7,7 +7,7 @@ fn bench_packet_creation(c: &mut Criterion) {
         b.iter(|| {
             Packet::new(
                 "kdeconnect.ping".to_string(),
-                serde_json::json!({ "timestamp": chrono::Utc::now().timestamp() }),
+                serde_json::json!({ "timestamp": jiff::Timestamp::now().as_second() }),
             )
         })
     });

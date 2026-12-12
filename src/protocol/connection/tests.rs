@@ -1408,7 +1408,7 @@ async fn test_only_a_paired_device_may_send_large_packets() {
         cm.set_device_identity(INBOUND_OUR_ID, "Us");
         let mut devices = std::collections::HashMap::new();
         if paired {
-            devices.insert(INBOUND_PEER_ID.to_string(), chrono::Utc::now());
+            devices.insert(INBOUND_PEER_ID.to_string(), jiff::Timestamp::now());
         }
         cm.set_paired_source(Arc::new(tokio::sync::RwLock::new(devices)));
         let (peer_certs, _pt) = peer_cert_manager(INBOUND_PEER_ID);
@@ -3378,7 +3378,7 @@ async fn test_a_queued_packet_is_not_sent_once_the_device_is_unpaired() {
     paired
         .write()
         .await
-        .insert(peer.clone(), chrono::Utc::now());
+        .insert(peer.clone(), jiff::Timestamp::now());
     cm.set_paired_source(paired.clone());
     cm.send_packet(&peer, &Packet::ping())
         .await

@@ -646,7 +646,7 @@ mod send_targets_tests {
             .paired_handle()
             .write()
             .await
-            .insert(device_id.to_string(), chrono::Utc::now());
+            .insert(device_id.to_string(), jiff::Timestamp::now());
     }
 
     async fn send(state: &AppState) {

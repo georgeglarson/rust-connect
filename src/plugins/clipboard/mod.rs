@@ -144,7 +144,7 @@ impl ClipboardCore {
             if state.content.as_deref() == Some(content.as_str()) {
                 return None;
             }
-            state.timestamp = chrono::Utc::now().timestamp_millis();
+            state.timestamp = jiff::Timestamp::now().as_millisecond();
             state.content = Some(content.clone());
         }
 
@@ -170,7 +170,7 @@ impl ClipboardCore {
     fn apply_remote(&self, device_id: &str, content: String) {
         {
             let mut state = self.write_state();
-            state.timestamp = chrono::Utc::now().timestamp_millis();
+            state.timestamp = jiff::Timestamp::now().as_millisecond();
             state.content = Some(content.clone());
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
@@ -204,7 +204,7 @@ impl ClipboardCore {
             // newer than the stored one) until a local copy or a plain
             // clipboard packet replaces it. Clamp to now; the content is
             // still accepted.
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = jiff::Timestamp::now().as_millisecond();
             let stored_ts = timestamp.min(now);
             if stored_ts != timestamp {
                 debug!(
@@ -426,7 +426,7 @@ impl ClipboardPlugin {
     /// pushed the packet to devices itself
     /// (api/handlers/plugins/clipboard.rs:72-75). Newer timestamps win.
     pub fn update_content(&self, device_id: Option<&str>, content: String, timestamp: Option<i64>) {
-        let ts = timestamp.unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+        let ts = timestamp.unwrap_or_else(|| jiff::Timestamp::now().as_millisecond());
 
         {
             let mut state = self.core.write_state();
@@ -845,7 +845,7 @@ mod tests {
         // fails the assertion below instead of hanging the suite.
         let clamped = plugin.core.read_state().timestamp;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
-        while chrono::Utc::now().timestamp_millis() <= clamped
+        while jiff::Timestamp::now().as_millisecond() <= clamped
             && std::time::Instant::now() < deadline
         {
             tokio::time::sleep(std::time::Duration::from_millis(1)).await;

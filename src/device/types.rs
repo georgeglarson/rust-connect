@@ -7,7 +7,7 @@
 //!
 //! Single Responsibility: Define device-related types
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use utoipa::ToSchema;
@@ -127,7 +127,7 @@ pub struct Device {
     pub state: DeviceState,
 
     /// When the device entered current state
-    pub state_since: DateTime<Utc>,
+    pub state_since: Timestamp,
 
     /// Network address (if connected)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -148,14 +148,14 @@ pub struct Device {
     pub certificate_fingerprint: Option<String>,
 
     /// When device was first discovered
-    pub discovered_at: DateTime<Utc>,
+    pub discovered_at: Timestamp,
 
     /// When device was last seen
-    pub last_seen: DateTime<Utc>,
+    pub last_seen: Timestamp,
 
     /// When device was paired (if paired)
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub paired_at: Option<DateTime<Utc>>,
+    pub paired_at: Option<Timestamp>,
 
     /// Verification key for pairing confirmation (8 hex chars, present during pending pairing)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -170,7 +170,7 @@ pub struct Device {
 impl Device {
     /// Create a new device from discovery information
     pub fn new(id: DeviceId, name: String, device_type: DeviceType, protocol_version: u32) -> Self {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         Self {
             id,
@@ -235,7 +235,7 @@ impl Device {
     ///
     /// `None` means the pairing store does not know this device, so it is not
     /// paired regardless of what the record remembers.
-    pub fn reconcile_paired_at(&mut self, authoritative: Option<DateTime<Utc>>) {
+    pub fn reconcile_paired_at(&mut self, authoritative: Option<Timestamp>) {
         self.paired_at = authoritative;
     }
 
@@ -266,7 +266,7 @@ impl Device {
 
     /// Update last seen timestamp
     pub fn update_last_seen(&mut self) {
-        self.last_seen = Utc::now();
+        self.last_seen = Timestamp::now();
     }
 
     /// Check if device has capability
@@ -541,10 +541,10 @@ mod paired_at_reconciliation_tests {
             DeviceType::Phone,
             8,
         );
-        let april = Utc::now() - chrono::Duration::days(114);
+        let april = Timestamp::now() - jiff::SignedDuration::from_hours(114 * 24);
         device.paired_at = Some(april);
 
-        let authoritative = Utc::now();
+        let authoritative = Timestamp::now();
         device.reconcile_paired_at(Some(authoritative));
         assert_eq!(device.paired_at, Some(authoritative));
     }
@@ -560,7 +560,7 @@ mod paired_at_reconciliation_tests {
             DeviceType::Phone,
             8,
         );
-        device.paired_at = Some(Utc::now() - chrono::Duration::days(114));
+        device.paired_at = Some(Timestamp::now() - jiff::SignedDuration::from_hours(114 * 24));
 
         device.reconcile_paired_at(None);
         assert_eq!(device.paired_at, None);

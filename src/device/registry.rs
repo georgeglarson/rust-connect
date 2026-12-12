@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
@@ -39,7 +39,7 @@ const MAX_UNPAIRED_DEVICES: usize = 64;
 
 /// The shape of `PairingHandler`'s `paired` map, shared by `Arc` — see
 /// `PairingHandler::paired_handle` and the `paired_ids` field below.
-type PairedIds = Arc<RwLock<HashMap<DeviceId, DateTime<Utc>>>>;
+type PairedIds = Arc<RwLock<HashMap<DeviceId, Timestamp>>>;
 
 pub struct DeviceRegistry {
     devices: Arc<RwLock<HashMap<DeviceId, Device>>>,
@@ -162,7 +162,7 @@ impl DeviceRegistry {
         // converging — the invariant is "at most MAX_UNPAIRED_DEVICES
         // unpaired records after an unpaired insert", and only a drain
         // restores it. (PR #15 review: coderabbit MAJOR.)
-        let mut unpaired: Vec<(DeviceId, DateTime<Utc>)> = devices
+        let mut unpaired: Vec<(DeviceId, Timestamp)> = devices
             .values()
             .filter(|d| !is_paired(d))
             .map(|d| (d.id.clone(), d.last_seen))
@@ -447,7 +447,8 @@ impl DeviceRegistry {
     ///
     /// Returns the ids that were removed.
     pub async fn prune_stale_devices(&self, paired_ids: &HashSet<DeviceId>) -> Vec<DeviceId> {
-        let cutoff = Utc::now() - chrono::Duration::days(STALE_DEVICE_TTL_DAYS);
+        let cutoff =
+            Timestamp::now() - jiff::SignedDuration::from_hours(STALE_DEVICE_TTL_DAYS * 24);
         let (pruned, should_save) = {
             let mut devices = self.devices.write().await;
             let mut pruned = Vec::new();
@@ -663,10 +664,10 @@ mod tests {
         let registry = DeviceRegistry::with_persistence(path.clone());
         let mut d1 = test_device("dev-1");
         d1.state = DeviceState::Paired;
-        d1.paired_at = Some(chrono::Utc::now());
+        d1.paired_at = Some(Timestamp::now());
         let mut d2 = test_device("dev-2");
         d2.state = DeviceState::Paired;
-        d2.paired_at = Some(chrono::Utc::now());
+        d2.paired_at = Some(Timestamp::now());
         registry
             .add(d1)
             .await
@@ -710,7 +711,7 @@ mod tests {
         let registry = Arc::new(DeviceRegistry::with_persistence(path.clone()));
         let mut d1 = test_device("dev-1");
         d1.state = DeviceState::Paired;
-        d1.paired_at = Some(chrono::Utc::now());
+        d1.paired_at = Some(Timestamp::now());
         registry
             .add(d1)
             .await
@@ -920,15 +921,16 @@ mod tests {
 
         let mut paired_old = test_device("paired-old");
         paired_old.state = DeviceState::Disconnected;
-        paired_old.last_seen = Utc::now() - chrono::Duration::days(400);
+        paired_old.last_seen = Timestamp::now() - jiff::SignedDuration::from_hours(400 * 24);
 
         let mut unpaired_old = test_device("unpaired-old");
         unpaired_old.state = DeviceState::Disconnected;
-        unpaired_old.last_seen = Utc::now() - chrono::Duration::days(400);
+        unpaired_old.last_seen = Timestamp::now() - jiff::SignedDuration::from_hours(400 * 24);
 
         let mut unpaired_recent = test_device("unpaired-recent");
         unpaired_recent.state = DeviceState::Disconnected;
-        unpaired_recent.last_seen = Utc::now() - chrono::Duration::days(1);
+        unpaired_recent.last_seen =
+            Timestamp::now() - jiff::SignedDuration::from_hours((STALE_DEVICE_TTL_DAYS - 1) * 24);
 
         for device in [paired_old, unpaired_old, unpaired_recent] {
             registry.add(device).await.expect("add device");
@@ -950,7 +952,7 @@ mod tests {
         let registry = DeviceRegistry::new();
         let mut connected = test_device("connected-old");
         connected.state = DeviceState::Connected;
-        connected.last_seen = Utc::now() - chrono::Duration::days(400);
+        connected.last_seen = Timestamp::now() - jiff::SignedDuration::from_hours(400 * 24);
         registry.add(connected).await.expect("add device");
 
         let pruned = registry.prune_stale_devices(&HashSet::new()).await;
@@ -1178,7 +1180,7 @@ mod device_record_accuracy_tests {
         let registry = DeviceRegistry::new();
         let mut known = dev("aaaabbbbccccddddeeeeffff00002222");
         known.state = DeviceState::Paired;
-        let paired_at = chrono::Utc::now();
+        let paired_at = Timestamp::now();
         known.paired_at = Some(paired_at);
         known.certificate_fingerprint = Some("aa:bb:cc".to_string());
         let discovered_at = known.discovered_at;
@@ -1273,12 +1275,12 @@ mod unpaired_cap_tests {
         let temp = tempfile::TempDir::new().expect("tempdir");
         let path = temp.path().join("devices.json");
 
-        let paired_ids: Arc<RwLock<HashMap<DeviceId, chrono::DateTime<Utc>>>> =
+        let paired_ids: Arc<RwLock<HashMap<DeviceId, Timestamp>>> =
             Arc::new(RwLock::new(HashMap::new()));
         paired_ids
             .write()
             .await
-            .insert("real-paired-device".to_string(), Utc::now());
+            .insert("real-paired-device".to_string(), Timestamp::now());
 
         let registry =
             DeviceRegistry::with_persistence(path.clone()).with_paired_source(paired_ids.clone());
@@ -1331,8 +1333,8 @@ mod unpaired_cap_tests {
             let mut device = unpaired_device(&format!("cap-{i}"));
             // Spread last_seen deterministically so ordering never races on
             // wall-clock resolution: cap-0 is the oldest, cap-63 the newest.
-            device.last_seen =
-                Utc::now() - chrono::Duration::seconds((MAX_UNPAIRED_DEVICES - i) as i64);
+            device.last_seen = Timestamp::now()
+                - jiff::SignedDuration::from_secs((MAX_UNPAIRED_DEVICES - i) as i64);
             registry.add(device).await.expect("add device");
         }
         assert_eq!(registry.count().await, MAX_UNPAIRED_DEVICES);
@@ -1368,7 +1370,7 @@ mod unpaired_cap_tests {
     /// drain-loop fix: the count stayed at cap+N.
     #[tokio::test]
     async fn test_mass_unpair_then_insert_drains_back_to_cap() -> anyhow::Result<()> {
-        let paired_ids: Arc<RwLock<HashMap<DeviceId, chrono::DateTime<Utc>>>> =
+        let paired_ids: Arc<RwLock<HashMap<DeviceId, Timestamp>>> =
             Arc::new(RwLock::new(HashMap::new()));
         let registry = DeviceRegistry::new().with_paired_source(paired_ids.clone());
 
@@ -1376,8 +1378,11 @@ mod unpaired_cap_tests {
         // they are exempt from the cap and all persist in the registry.
         for i in 0..100 {
             let mut d = unpaired_device(&format!("paired-{i}"));
-            d.last_seen = Utc::now() - chrono::Duration::seconds((100 - i) as i64);
-            paired_ids.write().await.insert(d.id.clone(), Utc::now());
+            d.last_seen = Timestamp::now() - jiff::SignedDuration::from_secs((100 - i) as i64);
+            paired_ids
+                .write()
+                .await
+                .insert(d.id.clone(), Timestamp::now());
             registry.add(d).await.expect("add paired device");
         }
         assert_eq!(registry.count().await, 100, "100 paired records, no cap");
@@ -1413,7 +1418,7 @@ mod unpaired_cap_tests {
         let temp = tempfile::TempDir::new().expect("tempdir");
         let path = temp.path().join("devices.json");
 
-        let paired_ids: Arc<RwLock<HashMap<DeviceId, chrono::DateTime<Utc>>>> =
+        let paired_ids: Arc<RwLock<HashMap<DeviceId, Timestamp>>> =
             Arc::new(RwLock::new(HashMap::new()));
         let registry =
             DeviceRegistry::with_persistence(path.clone()).with_paired_source(paired_ids.clone());
@@ -1428,7 +1433,7 @@ mod unpaired_cap_tests {
         paired_ids
             .write()
             .await
-            .insert("truly-paired".to_string(), Utc::now());
+            .insert("truly-paired".to_string(), Timestamp::now());
         registry.save_to_disk().await?;
 
         let on_disk = tokio::fs::read_to_string(&path).await?;

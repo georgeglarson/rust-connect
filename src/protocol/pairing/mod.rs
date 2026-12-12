@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
 
@@ -78,7 +78,7 @@ pub struct PairingHandler {
     cert_manager: Arc<CertificateManager>,
     outgoing: Arc<RwLock<HashMap<DeviceId, PairingRequest>>>,
     incoming: Arc<RwLock<HashMap<DeviceId, PairingRequest>>>,
-    paired: Arc<RwLock<HashMap<DeviceId, DateTime<Utc>>>>,
+    paired: Arc<RwLock<HashMap<DeviceId, Timestamp>>>,
     /// Peer certs captured at connection time, held ONLY while a pairing is
     /// pending. Verify-before-write: the cert reaches disk
     /// (`store_peer_certificate`) exclusively inside accept_pairing, after
@@ -94,9 +94,9 @@ pub struct PairingHandler {
     /// never while one is held.
     pair_ops: tokio::sync::Mutex<()>,
     /// Requester-side timeout (outgoing requests).
-    timeout: Duration,
+    timeout: SignedDuration,
     /// Accepter-side timeout (incoming requests).
-    accept_timeout: Duration,
+    accept_timeout: SignedDuration,
     max_pending: usize,
     persist_path: Option<PathBuf>,
     /// The daemon's own device id, when known. A peer_id equal to this is
@@ -145,8 +145,8 @@ impl PairingHandler {
             pending_certs: Arc::new(RwLock::new(HashMap::new())),
             next_generation: std::sync::atomic::AtomicU64::new(1),
             pair_ops: tokio::sync::Mutex::new(()),
-            timeout: Duration::seconds(PAIR_REQUEST_TIMEOUT_SECS),
-            accept_timeout: Duration::seconds(PAIR_ACCEPT_TIMEOUT_SECS),
+            timeout: SignedDuration::from_secs(PAIR_REQUEST_TIMEOUT_SECS),
+            accept_timeout: SignedDuration::from_secs(PAIR_ACCEPT_TIMEOUT_SECS),
             max_pending: 10,
             persist_path: None,
             own_device_id: Arc::new(RwLock::new(None)),
@@ -231,16 +231,16 @@ impl PairingHandler {
     /// Sprint 2 security audit. Sharing the inner `Arc` here — never
     /// `Arc<PairingHandler>` itself — keeps the registry from holding a
     /// back-reference to this handler, so there is no reference cycle.
-    pub fn paired_handle(&self) -> Arc<RwLock<HashMap<DeviceId, DateTime<Utc>>>> {
+    pub fn paired_handle(&self) -> Arc<RwLock<HashMap<DeviceId, Timestamp>>> {
         self.paired.clone()
     }
 
-    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+    pub fn with_timeout(mut self, timeout: SignedDuration) -> Self {
         self.timeout = timeout;
         self
     }
 
-    pub fn with_accept_timeout(mut self, timeout: Duration) -> Self {
+    pub fn with_accept_timeout(mut self, timeout: SignedDuration) -> Self {
         self.accept_timeout = timeout;
         self
     }
@@ -408,9 +408,9 @@ impl PairingHandler {
 
         let request = PairingRequest {
             device_id: device_id.clone(),
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             timeout: self.timeout,
-            pair_timestamp: Utc::now().timestamp(),
+            pair_timestamp: Timestamp::now().as_second(),
             generation: self.new_generation(),
         };
         let pair_timestamp = request.pair_timestamp;
@@ -554,7 +554,7 @@ impl PairingHandler {
 
         let request = PairingRequest {
             device_id: device_id.clone(),
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             timeout: self.accept_timeout,
             pair_timestamp,
             generation: self.new_generation(),
@@ -720,7 +720,7 @@ impl PairingHandler {
         }
 
         let mut paired = self.paired.write().await;
-        paired.insert(device_id.clone(), Utc::now());
+        paired.insert(device_id.clone(), Timestamp::now());
 
         info!(
             device_id = %device_id,
@@ -794,7 +794,7 @@ impl PairingHandler {
         }
 
         let mut paired = self.paired.write().await;
-        paired.insert(device_id.clone(), Utc::now());
+        paired.insert(device_id.clone(), Timestamp::now());
 
         info!(
             device_id = %device_id,
@@ -1190,7 +1190,7 @@ impl PairingHandler {
         Ok(removed)
     }
 
-    pub async fn paired_since(&self, device_id: &DeviceId) -> Option<DateTime<Utc>> {
+    pub async fn paired_since(&self, device_id: &DeviceId) -> Option<Timestamp> {
         let paired = self.paired.read().await;
         paired.get(device_id).copied()
     }
@@ -1263,7 +1263,7 @@ impl PairingHandler {
             )
         })?;
 
-        let mut loaded: HashMap<DeviceId, DateTime<Utc>> =
+        let mut loaded: HashMap<DeviceId, Timestamp> =
             serde_json::from_str(&json).map_err(|e| {
                 Error::io(
                     format!("Failed to parse paired devices: {}", e),
