@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Settings per device for what happens here during a call: pause what plays,
+  mute the computer, wait until the call is answered, and whether it all
+  resumes afterwards.
+- A sound of your own for when a device looks for this computer, with a
+  button on the web page to try it.
+
+### Changed
+
+- When a device looks for this computer, it plays KDE Connect's own ring if
+  the Oxygen sound theme is installed, and unmutes every output for it, not
+  only the default one. Without the theme it is the same alarm as before.
+
 ## [0.4.0] - 2026-12-12
 
 ### Added

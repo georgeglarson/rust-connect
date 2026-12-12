@@ -14,6 +14,7 @@ use serde_json::json;
 use super::client::{self, ApiClient, ClientConfig};
 use super::output::{self, format_uptime, DeviceRow};
 use super::{Cli, CliError, ClipboardAction, Command};
+use crate::plugins::DeviceSettingsChange;
 
 /// Android closes its pairing window after ~30s; poll a little past it.
 const PAIR_TIMEOUT: Duration = Duration::from_secs(35);
@@ -72,22 +73,7 @@ pub fn execute(
             name,
             enabled,
         } => cmd_plugin(client, device_id, name, *enabled, json, out),
-        Command::Settings {
-            device_id,
-            receive_folder,
-            clipboard_send,
-            clipboard_send_passwords,
-        } => {
-            let mut change = serde_json::Map::new();
-            if let Some(folder) = receive_folder {
-                change.insert("receive_folder".into(), json!(folder));
-            }
-            if let Some(send) = clipboard_send {
-                change.insert("clipboard_send".into(), json!(send));
-            }
-            if let Some(send) = clipboard_send_passwords {
-                change.insert("clipboard_send_passwords".into(), json!(send));
-            }
+        Command::Settings { device_id, change } => {
             cmd_settings(client, device_id, change, json, out)
         }
         Command::Share { device_id, file } => cmd_share(client, device_id, file, json, out),
@@ -604,44 +590,36 @@ fn cmd_plugin(
 fn cmd_settings(
     client: &ApiClient,
     device_id: &str,
-    change: serde_json::Map<String, serde_json::Value>,
+    change: &DeviceSettingsChange,
     json: bool,
     out: &mut impl Write,
 ) -> Result<(), CliError> {
     let device_id = resolve_device_id(client, device_id)?;
     let path = format!("{}/settings", device_path(&device_id));
-    let body = if change.is_empty() {
+    let change = json!(change);
+    let body = if change == json!({}) {
         client.get(&path)?
     } else {
-        client.put_json(&path, &change.into())?
+        client.put_json(&path, &change)?
     };
     if json {
         writeln!(out, "{body}")?;
         return Ok(());
     }
     let data = envelope_data(&body)?;
-    let malformed = || CliError::Api("daemon reply has no device settings".to_string());
-    let on_off = |name: &str| -> Result<&str, CliError> {
-        let on = data
-            .get(name)
-            .and_then(|v| v.as_bool())
-            .ok_or_else(malformed)?;
-        Ok(if on { "on" } else { "off" })
-    };
-    let folder = match data.get("receive_folder").ok_or_else(malformed)? {
-        serde_json::Value::Null => "Downloads",
-        folder => folder.as_str().ok_or_else(malformed)?,
-    };
-    let rows = [
-        ("receive-folder", folder),
-        ("clipboard-send", on_off("clipboard_send")?),
-        (
-            "clipboard-send-passwords",
-            on_off("clipboard_send_passwords")?,
-        ),
-    ];
-    for (name, value) in rows {
-        writeln!(out, "{name}  {value}")?;
+    let settings = data
+        .as_object()
+        .ok_or_else(|| CliError::Api("daemon reply has no device settings".to_string()))?;
+    // Named as the options that change them.
+    for (name, value) in settings {
+        let value = match (value, name.as_str()) {
+            (serde_json::Value::Bool(on), _) => if *on { "on" } else { "off" }.to_string(),
+            (serde_json::Value::String(text), _) => text.clone(),
+            (serde_json::Value::Null, "receive_folder") => "Downloads".to_string(),
+            (serde_json::Value::Null, _) => "default".to_string(),
+            (other, _) => other.to_string(),
+        };
+        writeln!(out, "{}  {value}", name.replace('_', "-"))?;
     }
     Ok(())
 }

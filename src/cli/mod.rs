@@ -15,6 +15,8 @@ use clap::{Parser, Subcommand};
 
 pub use commands::{execute, run};
 
+use crate::plugins::device_settings::{on_off, DeviceSettingsChange};
+
 /// Default REST API base URL (mirrors `AppSettings::default().api_port` on
 /// the loopback bind).
 pub const DEFAULT_API_URL: &str = "http://127.0.0.1:9090";
@@ -78,14 +80,6 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
-/// `on` or `off`, as a bool.
-fn on_off() -> impl clap::builder::TypedValueParser<Value = bool> {
-    clap::builder::TypedValueParser::map(
-        clap::builder::PossibleValuesParser::new(["on", "off"]),
-        |state| state == "on",
-    )
-}
-
 #[derive(Subcommand, Debug)]
 pub enum Command {
     /// Show daemon health and device count
@@ -132,19 +126,12 @@ pub enum Command {
         )]
         enabled: bool,
     },
-    /// Show or change how a device's files and clipboard are handled
+    /// Show or change what is set for a device
     Settings {
         /// Device ID or unique prefix (see `rust-connect devices`)
         device_id: String,
-        /// Folder for what the device sends; "" for the Downloads folder
-        #[arg(long)]
-        receive_folder: Option<String>,
-        /// Send what is copied here to the device
-        #[arg(long, value_parser = on_off())]
-        clipboard_send: Option<bool>,
-        /// Send copies a password manager marked as secret, too
-        #[arg(long, value_parser = on_off())]
-        clipboard_send_passwords: Option<bool>,
+        #[command(flatten)]
+        change: DeviceSettingsChange,
     },
     /// Send a file to a device
     Share {

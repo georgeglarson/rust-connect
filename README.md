@@ -144,7 +144,7 @@ rust-connect ping <device-id>
 rust-connect ring <device-id>   # Make the phone ring so it can be found
 rust-connect plugins <device-id>  # NAME  ON/OFF  SOURCE rows
 rust-connect plugin <device-id> <name> on|off
-rust-connect settings <device-id> # --receive-folder, --clipboard-send, --clipboard-send-passwords
+rust-connect settings <device-id> # show them; `--help` lists what can be changed
                                 # prints the updated row
 rust-connect share <device-id> <file>
 rust-connect clipboard          # Print clipboard (or: clipboard set "text")
@@ -179,8 +179,9 @@ POST   /api/v1/ping                              Send ping
 GET    /api/v1/plugins                           List loaded plugins
 GET    /api/v1/devices/:device_id/plugins        one row per registered plugin, sorted by name
 PUT    /api/v1/devices/:device_id/plugins/:name  {"enabled": bool} → the updated row
-GET    /api/v1/devices/:device_id/settings       folder for received files, what the clipboard sends
-PUT    /api/v1/devices/:device_id/settings       {"receive_folder": "/path", "clipboard_send": bool, "clipboard_send_passwords": bool}; a field left out stays as it is
+GET    /api/v1/devices/:device_id/settings       what is set for the device (Settings per device, below)
+PUT    /api/v1/devices/:device_id/settings       the same fields; one left out stays as it is
+POST   /api/v1/devices/:device_id/settings/ring-sound/play   play the sound the device rings this computer with
 GET    /api/v1/events?api_key=YOUR_KEY           SSE event stream (text/event-stream)
 GET    /api/v1/health                            Liveness, no auth required
 GET    /docs                                     Swagger UI (spec: /api-docs/openapi.json)
@@ -312,6 +313,17 @@ Set on the web page's Settings tab, or with
   KeePassXC and `wl-copy --sensitive` set). `pass` does not mark its copies, so
   they are sent like any other text. On X11 only `xclip` can see the mark;
   with `xsel`, `off` holds back every copy.
+- During a call on the device: `--call-pause-media on|off` pauses what plays
+  here (on), `--call-mute on|off` mutes every output (off),
+  `--call-only-when-answered on|off` waits until the call is answered (off),
+  and `--call-resume on|off` plays and unmutes again afterwards (on). If the
+  device disconnects during the call, what was muted is unmuted under the same
+  setting, and what was paused stays paused.
+- `--ring-sound <file>`: what this computer plays when the device looks for
+  it, `""` for the default. A full path, or one that starts with `~/`. That is KDE Connect's own ring if the Oxygen
+  sound theme is installed (`oxygen-sounds` on Fedora), and an alarm that
+  comes with rust-connect if not. A file that will not play is followed by
+  the default.
 
 They are kept in `device-settings.json` in the data directory until the
 device is removed. The file is read at startup. If it is there and cannot be
