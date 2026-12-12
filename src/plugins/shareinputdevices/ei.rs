@@ -146,8 +146,9 @@ pub struct ActivationGate {
     /// (`inputcapturesession.cpp:394-396`).
     eis_sequence: u32,
     /// Updated when the D-Bus `Activated` signal arrives
-    /// (`inputcapturesession.cpp:288-301`).
-    activation_id: u32,
+    /// (`inputcapturesession.cpp:288-301`). None before the first: any
+    /// number can be the first one.
+    activation_id: Option<u32>,
     /// Events held while `eis_sequence > activation_id`
     /// (`inputcapturesession.cpp:362-366`), each with the sequence it
     /// came in.
@@ -198,7 +199,7 @@ impl ActivationGate {
     /// Upstream returns all of it. What belongs to a later activation
     /// waits here for that one: it may be for another device.
     pub fn note_activated(&mut self, activation_id: u32) -> Vec<(u32, PendingInput)> {
-        self.activation_id = activation_id;
+        self.activation_id = Some(activation_id);
         let (now, later) = std::mem::take(&mut self.pending)
             .into_iter()
             .partition(|(sequence, _)| !is_after(*sequence, activation_id));
@@ -219,7 +220,7 @@ impl ActivationGate {
     /// `activation_id`), so any further events pass through
     /// normally.
     pub fn note_activated_retain_pending(&mut self, activation_id: u32) {
-        self.activation_id = activation_id;
+        self.activation_id = Some(activation_id);
     }
 
     /// The gate condition from `inputcapturesession.cpp:362` —
@@ -227,7 +228,8 @@ impl ActivationGate {
     /// input event should be queued, not passed through.
     #[must_use]
     pub fn should_queue(&self) -> bool {
-        is_after(self.eis_sequence, self.activation_id)
+        self.activation_id
+            .is_none_or(|activation_id| is_after(self.eis_sequence, activation_id))
     }
 
     pub fn queue(&mut self, event: PendingInput) {
@@ -237,7 +239,7 @@ impl ActivationGate {
     /// Test seam: peek at the current activation_id.
     #[cfg(test)]
     #[must_use]
-    pub fn activation_id(&self) -> u32 {
+    pub fn activation_id(&self) -> Option<u32> {
         self.activation_id
     }
 
@@ -434,8 +436,8 @@ impl EiReceiver {
         // re-queue here.
         let mut gate_guard = self.gate.lock().await;
         let wire_tx_guard = self.wire_tx.lock().await;
-        if let Some(wire_tx) = wire_tx_guard.as_ref() {
-            let activation_id = gate_guard.activation_id;
+        let activated = gate_guard.activation_id;
+        if let Some((wire_tx, activation_id)) = wire_tx_guard.as_ref().zip(activated) {
             let pending = gate_guard.note_activated(activation_id);
             for (sequence, event) in pending {
                 let body = match event {
@@ -984,7 +986,7 @@ impl EiReceiver {
     /// and a u32 read); the gating is the change, not the access
     /// cost.
     #[cfg(any(test, feature = "test-helpers"))]
-    pub async fn gate_activation_id_for_test(&self) -> u32 {
+    pub async fn gate_activation_id_for_test(&self) -> Option<u32> {
         self.gate.lock().await.activation_id
     }
 }
@@ -1192,18 +1194,20 @@ mod tests {
     }
 
     #[test]
-    fn gate_starts_unarmed() {
-        // Initial state mirrors the cpp's
-        // `m_currentEisSequence = 0; m_currentActivationId = 0`
-        // (inputcapturesession.h:62-63).
+    fn gate_starts_before_any_activation() {
         let g = ActivationGate::new();
         assert_eq!(g.eis_sequence(), 0);
-        assert_eq!(g.activation_id(), 0);
+        assert_eq!(g.activation_id(), None);
         assert_eq!(g.pending_len(), 0);
-        // 0 > 0 is false — first event passes through (the cpp's
-        // guard is the same: with sequence 0 the condition is
-        // always false).
-        assert!(!g.should_queue());
+        // Any number can be the first, also one that 0 would come after.
+        for first in [0, 1, u32::MAX] {
+            let mut g = ActivationGate::new();
+            g.note_start_emulating(first);
+            assert!(g.should_queue(), "{first}");
+            g.queue(PendingInput::Motion(1.0, 2.0));
+            assert_eq!(g.note_activated(first).len(), 1);
+            assert!(!g.should_queue());
+        }
     }
 
     #[test]
@@ -1213,7 +1217,6 @@ mod tests {
         let mut g = ActivationGate::new();
         g.note_start_emulating(7);
         assert_eq!(g.eis_sequence(), 7);
-        // activation_id still 0; now should_queue is true.
         assert!(g.should_queue());
     }
 
@@ -1228,7 +1231,7 @@ mod tests {
         g.queue(PendingInput::ScrollDiscrete(0, 1));
         assert_eq!(g.pending_len(), 2);
         let flushed = g.note_activated(42);
-        assert_eq!(g.activation_id(), 42);
+        assert_eq!(g.activation_id(), Some(42));
         // After flush, queue is empty and the gate passes through.
         assert_eq!(g.pending_len(), 0);
         assert!(!g.should_queue());

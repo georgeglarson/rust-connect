@@ -190,33 +190,39 @@ async fn consumer_edges(
 /// A capture: from the pointer leaving this screen until it is back.
 struct Capture {
     activation_id: u32,
-    /// The devices that were behind the edge then. One that is moved there
-    /// later was not told of it.
+    edge: Edge,
+    /// The devices that were told of it, and have been behind that edge
+    /// since. One that is moved there later was not told.
     devices: Vec<String>,
 }
 
-/// Send to these devices, as far as they are still shared with.
+/// Send to the devices that have this capture. Those it does not reach do
+/// not have it any more.
 async fn relay(
     cm: &crate::protocol::ConnectionManager,
     pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
-    devices: &[String],
+    device_settings: &DeviceSettingsStore,
+    capture: &mut Capture,
     packet: &Packet,
     failed: &'static str,
 ) {
-    // Asked for every packet: a device that left meanwhile gets nothing.
-    let mut consumers = capable_consumer_ids(cm, pairing_handler.map(|a| a.as_ref())).await;
-    consumers.retain(|id| devices.contains(id));
-    if consumers.is_empty() {
+    // Asked for every packet: a device that left meanwhile, or is behind
+    // another edge now, gets nothing.
+    let edges = consumer_edges(cm, pairing_handler, device_settings).await;
+    let edge = capture.edge;
+    capture.devices.retain(|id| edges.get(id) == Some(&edge));
+    if capture.devices.is_empty() {
         debug!(
             packet_type = %packet.packet_type,
             event = "shareinputdevices_no_peers",
             "No device to share with; packet dropped"
         );
     }
-    for device_id in &consumers {
+    let mut reached = Vec::new();
+    for device_id in std::mem::take(&mut capture.devices) {
         // In this plugin's name: its own switch decides, whatever other
         // plugin is listed for the type.
-        if let Err(e) = cm.send_packet_from(PLUGIN_NAME, device_id, packet).await {
+        if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &device_id, packet).await {
             warn!(
                 device_id = %device_id,
                 error = %e,
@@ -224,8 +230,11 @@ async fn relay(
                 "Send of {} failed",
                 packet.packet_type
             );
+        } else {
+            reached.push(device_id);
         }
     }
+    capture.devices = reached;
 }
 
 /// Snapshot the set of currently-connected, capability-advertising,
@@ -1172,7 +1181,8 @@ async fn do_evaluate_after_event(
         .clone();
     if let Some(session) = session {
         session.set_edges(consumers.values().copied().collect());
-        session.let_go_unless(|id| consumers.contains_key(id)).await;
+        session.keep(|id, edge| consumers.get(id) == Some(&edge));
+        session.let_go_if_nobody_has_it().await;
     }
 }
 
@@ -1786,9 +1796,7 @@ async fn do_activate(
         move |activation_id, devices: &[String]| {
             if let Some(session) = held_by.upgrade() {
                 session.hand_to(activation_id, devices);
-                if devices.is_empty() {
-                    tokio::spawn(async move { session.let_go_unless(|_| false).await });
-                }
+                tokio::spawn(async move { session.let_go_if_nobody_has_it().await });
             }
         },
     );
@@ -1798,7 +1806,7 @@ async fn do_activate(
 /// Activated events into `kdeconnect.shareinputdevices.request` packets and
 /// the EI wire bodies into `kdeconnect.mousepad.request` packets, and fans
 /// both out to the capable consumers. `hand_to` hears which devices a capture
-/// goes to.
+/// is going to, and then, whenever it loses some, which of them still have it.
 fn spawn_wire_consumer(
     mut activated_rx: mpsc::UnboundedReceiver<portal::ActivatedEvent>,
     mut wire_rx: mpsc::UnboundedReceiver<ei::Relayed>,
@@ -1814,7 +1822,7 @@ fn spawn_wire_consumer(
         // The last crossing. Input of one before that is still waiting is
         // dropped: the pointer has been back since, and the device would
         // take it for the new crossing.
-        let mut capture = None;
+        let mut capture: Option<Capture> = None;
         loop {
             tokio::select! {
                 // The crossing first, then what came after it.
@@ -1824,15 +1832,20 @@ fn spawn_wire_consumer(
                         activated_closed = true;
                         continue;
                     };
-                    let mut devices = Vec::new();
+                    capture = None;
                     if let Some(edge) = event.edge {
                         let edges = consumer_edges(&cm, pairing, &device_settings).await;
-                        devices = edges
+                        let devices = edges
                             .into_iter()
                             .filter_map(|(id, its)| (its == edge).then_some(id))
                             .collect();
+                        let capture = capture.insert(Capture {
+                            activation_id: event.activation_id,
+                            edge,
+                            devices,
+                        });
                         // Before they are told, and can give it back.
-                        hand_to(event.activation_id, &devices);
+                        hand_to(event.activation_id, &capture.devices);
                         let body =
                             plan_shareinputdevices_request(edge, event.deltax, event.deltay);
                         let packet = Packet::new(
@@ -1849,16 +1862,14 @@ fn spawn_wire_consumer(
                         relay(
                             &cm,
                             pairing,
-                            &devices,
+                            &device_settings,
+                            capture,
                             &packet,
                             "shareinputdevices_activated_send_failed",
                         )
                         .await;
+                        hand_to(event.activation_id, &capture.devices);
                     }
-                    capture = Some(Capture {
-                        activation_id: event.activation_id,
-                        devices,
-                    });
                 }
                 input = wire_rx.recv() => {
                     let Some(input) = input else {
@@ -1869,9 +1880,9 @@ fn spawn_wire_consumer(
                         return;
                     };
                     let current = capture
-                        .as_ref()
+                        .as_mut()
                         .filter(|capture| capture.activation_id == input.sequence);
-                    let Some(Capture { devices, .. }) = current else {
+                    let Some(capture) = current else {
                         debug!(
                             sequence = input.sequence,
                             event = "shareinputdevices_input_for_nobody",
@@ -1883,14 +1894,19 @@ fn spawn_wire_consumer(
                         "kdeconnect.mousepad.request".to_string(),
                         input.into_json(),
                     );
+                    let had_it = capture.devices.len();
                     relay(
                         &cm,
                         pairing,
-                        devices,
+                        &device_settings,
+                        capture,
                         &packet,
                         "shareinputdevices_wire_send_failed",
                     )
                     .await;
+                    if capture.devices.len() < had_it {
+                        hand_to(capture.activation_id, &capture.devices);
+                    }
                 }
             }
         }
@@ -2827,15 +2843,19 @@ mod tests {
         assert_eq!(next().await, motion(2.0));
         assert_eq!(next().await, motion(2.0));
         // The same device again: what is late from the last time is not
-        // sent after the new crossing. Then one to another device, and one
-        // to none.
-        for (id, edge) in [(4, Some(Edge::Right)), (5, Some(Edge::Left)), (6, None)] {
-            let told = handed.lock().expect("lock").len() + usize::from(edge.is_some());
+        // sent after the new crossing. Then one to no device, and one
+        // to another.
+        for (id, edge, late) in [
+            (4, Some(Edge::Right), 2),
+            (5, None, 4),
+            (6, Some(Edge::Left), 4),
+        ] {
+            let told = handed.lock().expect("lock").len() + 2 * usize::from(edge.is_some());
             activated_tx.send(crossed(id, edge)).expect("open");
             while !activated_tx.is_closed() && handed.lock().expect("lock").len() < told {
                 tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             }
-            for sequence in [2, id] {
+            for sequence in [late, id] {
                 wire_tx.send(moved(sequence)).expect("open");
             }
             if id == 4 {
@@ -2843,16 +2863,49 @@ mod tests {
                 assert_eq!(next().await, motion(4.0));
             }
         }
+        activated_tx
+            .send(crossed(7, Some(Edge::Right)))
+            .expect("open");
+        assert_eq!(next().await, crossing(9.0));
+        let away = |s: &mut crate::plugins::DeviceSettings| s.screen_edge = ScreenEdge::Top;
+        settings.change(CONSUMER, away).await.expect("set");
+        wire_tx.send(moved(7)).expect("open");
         drop((activated_tx, wire_tx));
         consumer.await.expect("relayed");
         assert_eq!(
             *handed.lock().expect("lock"),
             [
                 (2, vec![CONSUMER.to_string()]),
+                (2, vec![CONSUMER.to_string()]),
                 (4, vec![CONSUMER.to_string()]),
-                (5, vec![])
+                (4, vec![CONSUMER.to_string()]),
+                (6, vec![]),
+                (6, vec![]),
+                (7, vec![CONSUMER.to_string()]),
+                (7, vec![CONSUMER.to_string()]),
+                (7, vec![])
             ]
         );
+        // Moved to another edge while it has the pointer: it gets no more,
+        // also not once it is back.
+        let mut capture = Capture {
+            activation_id: 7,
+            edge: Edge::Right,
+            devices: vec![CONSUMER.to_string(), "gone".to_string()],
+        };
+        for (number, edge, left) in [
+            (7.0, ScreenEdge::Right, 1),
+            (8.0, ScreenEdge::Top, 0),
+            (9.0, ScreenEdge::Right, 0),
+        ] {
+            let set = |s: &mut crate::plugins::DeviceSettings| s.screen_edge = edge;
+            settings.change(CONSUMER, set).await.expect("set");
+            let (kind, body) = motion(number);
+            let packet = Packet::new(kind, body);
+            relay(&cm, None, &settings, &mut capture, &packet, "failed").await;
+            assert_eq!(capture.devices.len(), left, "{number}");
+        }
+        assert_eq!(next().await, motion(7.0));
         // Whatever else was relayed would be there before this.
         cm.send_packet_from(
             PLUGIN_NAME,

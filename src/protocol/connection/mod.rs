@@ -828,6 +828,16 @@ impl ConnectionManager {
             "Starting send_packet"
         );
 
+        // Such a device takes whatever it is sent.
+        #[cfg(any(test, feature = "test-helpers"))]
+        if self
+            .fake_connected
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(device_id)
+        {
+            return Ok(());
+        }
         let conn_handle = {
             let connections = self.connections.read().await;
             connections.get(device_id).cloned().ok_or_else(|| {

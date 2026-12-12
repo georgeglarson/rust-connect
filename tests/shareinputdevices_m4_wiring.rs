@@ -1533,7 +1533,7 @@ async fn m4_activated_before_populate_is_replayed_on_populate() {
     // populate may have come in between; the handler then hands the id to
     // the receiver itself, a moment later.
     let replayed = tokio::time::timeout(Duration::from_secs(5), async {
-        while receiver.gate_activation_id_for_test().await != 42 {
+        while receiver.gate_activation_id_for_test().await != Some(42) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })

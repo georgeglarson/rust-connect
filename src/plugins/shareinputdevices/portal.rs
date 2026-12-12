@@ -949,6 +949,12 @@ impl PortalSession {
         let _: () = call_input_capture(&self.conn, "Release", &body)
             .await
             .map_err(|e| internal(format!("Release call: {e}")))?;
+        // The portal does not say Deactivated for this.
+        let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = barriers
+            .crossed
+            .take_if(|current| current.activation_id == crossing.activation_id);
+        drop(barriers);
         debug!(
             deltax,
             deltay,
@@ -1020,31 +1026,39 @@ impl PortalSession {
     /// The pointer went to these devices in this capture.
     pub fn hand_to(&self, activation_id: u32, devices: &[String]) {
         let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+        let crossing = barriers.crossed.as_mut();
+        let Some(crossing) = crossing.filter(|c| c.activation_id == activation_id) else {
+            return;
+        };
+        match &mut crossing.devices {
+            Some(told) => told.retain(|id| devices.contains(id)),
+            none => *none = Some(devices.to_vec()),
+        }
+    }
+
+    /// The capture stays only with the devices that `is_there` finds behind
+    /// the edge it went through.
+    pub fn keep(&self, is_there: impl Fn(&str, Edge) -> bool) {
+        let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(crossing) = &mut barriers.crossed {
-            if crossing.activation_id == activation_id {
-                crossing.devices = Some(devices.to_vec());
+            let edge = crossing.edge;
+            if let Some(devices) = &mut crossing.devices {
+                devices.retain(|id| is_there(id, edge));
             }
         }
     }
 
-    /// End the capture if none of the devices it went to is there any more:
-    /// nobody could give the pointer back.
-    pub async fn let_go_unless(&self, is_there: impl Fn(&str) -> bool) {
-        let left = {
+    /// End the capture if no device has it: nobody could give the pointer
+    /// back.
+    pub async fn let_go_if_nobody_has_it(&self) {
+        let nobodys = {
             let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
-            let told = barriers.crossed.as_ref().and_then(|c| c.devices.as_ref());
-            match told {
-                Some(devices) if !devices.iter().any(|id| is_there(id)) => barriers.crossed.take(),
-                _ => None,
-            }
+            let is_nobodys = |c: &Crossing| c.devices.as_ref().is_some_and(Vec::is_empty);
+            barriers.crossed.take_if(|crossing| is_nobodys(crossing))
         };
-        if let Some(crossing) = left {
-            let_go(
-                &self.conn,
-                &self.session_handle,
-                Some(crossing.activation_id),
-            )
-            .await;
+        if let Some(crossing) = nobodys {
+            let number = Some(crossing.activation_id);
+            let_go(&self.conn, &self.session_handle, number).await;
         }
     }
 

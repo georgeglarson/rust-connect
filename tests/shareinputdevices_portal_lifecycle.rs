@@ -1632,8 +1632,10 @@ async fn a_crossing_is_told_apart_by_its_edge() {
     assert_eq!(session.held_by("phone"), None, "not told yet");
     session.hand_to(9, &phones);
     assert_eq!(session.held_by("phone"), None, "of another capture");
+    session.hand_to(1, &["other".to_string(), phones[0].clone()]);
+    assert!(session.held_by("other").is_some());
     session.hand_to(1, &phones);
-    assert_eq!(session.held_by("other"), None);
+    assert_eq!(session.held_by("other"), None, "it was not reached");
     let crossing = session.held_by("phone").expect("it has the pointer");
     session.release(&crossing, -10, 40).await.expect("release");
     assert!(
@@ -1645,6 +1647,12 @@ async fn a_crossing_is_told_apart_by_its_edge() {
         "relative to the right edge: {:?}",
         state.lock().unwrap().calls
     );
+    assert_eq!(session.held_by("phone"), None, "it gave it back");
+
+    emit_activated(&fake_conn, SESSION, (0.0, 60.0), Some(4)).await;
+    activated.recv().await.expect("open");
+    session.hand_to(1, &phones);
+    assert!(session.held_by("phone").is_some());
     let options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::new();
     let handle = zbus::wire::ObjectPath::from_static_str_unchecked(SESSION);
     let body = (handle, options);

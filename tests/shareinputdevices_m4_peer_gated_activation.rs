@@ -1116,6 +1116,33 @@ async fn the_pointer_comes_back_when_the_device_that_has_it_leaves() {
         .expect("set");
     cross(2).await;
     until(|state| state.let_go == [1, 2]).await;
+
+    // The set of edges stays the same; the one who has the pointer moves.
+    make_capable_peer(&h.cm, "peer-third").await;
+    for (device, edge) in [
+        ("peer-second", ScreenEdge::Left),
+        ("peer-third", ScreenEdge::Top),
+    ] {
+        h.settings
+            .change(device, |s| s.screen_edge = edge)
+            .await
+            .expect("set");
+    }
+    broadcast_connected(&h.broadcaster, "peer-third");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    cross(3).await;
+    assert_eq!(
+        h.fake_state.lock().unwrap().let_go,
+        [1, 2],
+        "peer-second has it"
+    );
+    make_capable_peer(&h.cm, "peer-fourth").await;
+    h.settings
+        .change("peer-second", |s| s.screen_edge = ScreenEdge::Top)
+        .await
+        .expect("set");
+    broadcast_connected(&h.broadcaster, "peer-fourth");
+    until(|state| state.let_go == [1, 2, 3]).await;
 }
 
 /// An edge that changes while the session starts is the one watched, with

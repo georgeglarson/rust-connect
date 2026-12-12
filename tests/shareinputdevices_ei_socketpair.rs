@@ -539,17 +539,14 @@ fn activation_gate_queues_until_activated() {
 }
 
 #[test]
-fn events_passthrough_when_not_armed() {
+fn events_of_no_sequence_pass_after_the_first_activation() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
     let local = tokio::task::LocalSet::new();
     local.block_on(&rt, async {
-        // The default state: no start_emulating has run. Events should
-        // flow straight through (matches the cpp's initial 0/0 gate
-        // condition).
-        let (connection, _receiver, mut wire_rx, _disconnect, drive, eis_done_tx, _bind_rx) =
+        let (connection, receiver, mut wire_rx, _disconnect, drive, eis_done_tx, _bind_rx) =
             setup().await;
         let pump = tokio::task::spawn_local(drive);
 
@@ -570,11 +567,11 @@ fn events_passthrough_when_not_armed() {
             |_device| {},
         );
         device.resumed();
-        // Note: no start_emulating — gate never arms.
-
-        tokio::time::sleep(Duration::from_millis(150)).await;
-
+        // Note: no start_emulating.
         pointer_motion(&connection, &device, 3.0, 4.0);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert!(wire_rx.try_recv().is_err(), "nothing was captured yet");
+        receiver.handle_activated(1).await;
         let body = timeout(Duration::from_secs(2), wire_rx.recv())
             .await
             .expect("motion timed out")
