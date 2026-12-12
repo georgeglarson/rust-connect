@@ -435,6 +435,14 @@ impl Mounter {
         self.release(mount_point, "-uz")
     }
 
+    /// [`Self::unmount`], and [`Self::detach`] if that fails.
+    pub fn unmount_or_detach(&self, mount_point: &Path) -> Result<UnmountOutcome> {
+        match self.unmount(mount_point)? {
+            UnmountOutcome::Unmounted => Ok(UnmountOutcome::Unmounted),
+            UnmountOutcome::Failed(_) => self.detach(mount_point),
+        }
+    }
+
     fn release(&self, mount_point: &Path, flag: &str) -> Result<UnmountOutcome> {
         let program = self
             .fusermount3_path
