@@ -75,6 +75,8 @@ jobs:
           apt-get install -y ./packaging/*.deb
           rust-connect --version
           needs=$(dpkg-deb -f packaging/*.deb Depends | sed -n 's/.*libc6 (>= \([0-9.]*\)).*/\1/p')
+          # An empty version counts as older than any other.
+          [ -n "$needs" ] || { echo "the package names no glibc version"; exit 1; }
           dpkg --compare-versions "$needs" le 2.35
 
       - name: Release notes from the changelog
@@ -104,7 +106,8 @@ jobs:
           cat SHA256SUMS
 
       - name: Upload Release Assets
-        if: github.ref_type == 'tag'
+        # A run by hand can be started on a tag too, so ask for the push.
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           body_path: notes.md
