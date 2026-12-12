@@ -73,10 +73,17 @@ the sanitized facts below are the evidence.
 3. **ETXTBSY flake** in the fake-binary test harness under parallel
    execution (~2/31 runs) — bounded retry on errno 26.
 
-### The sandbox carve-out (why FUSE works under this unit now)
+### The sandbox carve-out (2026-08-06, since removed)
 
-The hardened user unit killed/blocked sshfs three different ways; the
-permanent carve-out lives in a documented drop-in
+**Superseded 2026-12-11.** On systemd 262 this carve-out does not work:
+each remaining hardening option brings a private user namespace or
+no-new-privileges, and either one alone makes `fusermount3` fail with
+"Operation not permitted". The daemon now mounts outside the sandbox
+(`src/plugins/sftp/mounter.rs`), and the exceptions below are gone from the
+unit. Why the same configuration mounted on systemd 258 was not found.
+
+What it was: the hardened user unit killed/blocked sshfs three different
+ways, and the carve-out lived in a documented drop-in
 (`~/.config/systemd/user/rust-connect.service.d/sftp-fuse.conf`, mirrored
 in `packaging/rust-connect.service`):
 

@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Typing from the phone's keyboard: spaces, digits, punctuation, capitals
+  and whole strings all arrive. Input is paced so a long text is not lost,
+  and text that would take more than 10 s to type is refused. US layout.
+- The web UI's call list shows who called and when.
+- "Find my device" from the phone makes a sound under the systemd unit.
+  The sandbox killed the audio player for asking for realtime priority;
+  that request is now refused with an error. If a player fails, the next
+  installed one is tried.
+- Browsing the phone's files works under the systemd unit. The mount runs
+  outside the unit's sandbox through `systemd-run --user`, and the unit's
+  exceptions for it are gone. Both this and the alarm need the new unit
+  file installed with the new binary. If you added the `sftp-fuse.conf`
+  drop-in, remove it.
+- The phone's "file server is not running" message is no longer stored as
+  a login. It restarts a mount that is in use.
+
 ## [0.3.1] - 2026-12-11
 
 ### Fixed
