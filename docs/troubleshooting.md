@@ -220,7 +220,8 @@ daemon then has your systemd run the mount outside the sandbox with
 `systemd-run --user`. If you see this error:
 
 - use the packaged unit, or add that variable to your own;
-- check that `systemd-run` is installed. Without it `browse_sftp` is
+- check that `systemd-run` is installed, from systemd 236 or newer (only
+  262 has been tested). Without it `browse_sftp` is
   unavailable and the log says `sftp_launcher_missing` at startup;
 - remove an old `rust-connect.service.d/sftp-fuse.conf` drop-in. Earlier
   versions documented it; it does not help and it weakens the sandbox.

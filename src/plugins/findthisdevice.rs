@@ -160,7 +160,7 @@ impl Plugin for FindThisDevicePlugin {
             if !played {
                 warn!(
                     event = "findthisdevice_ring_failed",
-                    "The alarm did not play: no installed audio player worked (looked for pw-play, paplay, ffplay, aplay)"
+                    "The alarm did not play"
                 );
             }
         });

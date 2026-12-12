@@ -242,6 +242,13 @@ impl SftpPlugin {
         )
     }
 
+    fn restart_is_pending(&self, device_id: &str) -> bool {
+        self.restart_pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(device_id)
+    }
+
     /// Records whether the next login should mount. Returns what it was.
     fn set_restart_pending(&self, device_id: &str, pending: bool) -> bool {
         let mut set = self
@@ -261,35 +268,103 @@ impl SftpPlugin {
     /// (as kdeconnect-kde's Mounter::restart does), so a phone that keeps
     /// repeating this gets one request per successful mount, and one that
     /// never answers leaves nothing mounted.
-    async fn handle_server_stopped(&self, device_id: &str) -> Result<Option<Vec<Packet>>> {
-        let mounted = matches!(
-            self.get_mount_status(device_id).state,
-            MountState::Mounted | MountState::Mounting
-        );
+    ///
+    /// All of it happens under the device's mount lock: an unmount or a
+    /// disconnect comes either before (nothing is left to restart) or
+    /// after (it calls the restart off). `is_live` is the seam
+    /// `cleanup_device_with` takes.
+    async fn handle_server_stopped(
+        &self,
+        device_id: &str,
+        is_live: fn(&std::path::Path) -> bool,
+    ) -> Option<Vec<Packet>> {
+        let guard = self.acquire_mount_lock(device_id).await;
+        let old = self
+            .connections
+            .write()
+            .ok()
+            .and_then(|mut connections| connections.remove(device_id));
+        let guard = match guard {
+            Ok(guard) => guard,
+            Err(msg) => {
+                warn!(
+                    device_id = %device_id,
+                    error = %msg,
+                    event = "sftp_restart_lock_busy",
+                    "The phone's file server stopped, but its mount is busy; not restarting it"
+                );
+                return None;
+            }
+        };
+        let mp = self.mount_point(device_id);
+        // `Failed` can be a mount that would not let go.
+        let mounted = match self.get_mount_status(device_id).state {
+            MountState::Mounted | MountState::Mounting => true,
+            MountState::Failed(_) => is_live(&mp),
+            MountState::Unmounted => false,
+        };
+        let mut leftover = None;
+        let mut released = false;
+        if mounted {
+            let (outcome, task) = self.unmount_via_mounter_tracked(mp.clone()).await;
+            leftover = task;
+            released = matches!(outcome, Ok(UnmountOutcome::Unmounted))
+                || (leftover.is_none() && !is_live(&mp));
+            let state = if released {
+                MountState::Unmounted
+            } else {
+                warn!(
+                    device_id = %device_id,
+                    outcome = ?outcome,
+                    event = "sftp_restart_unmount_failed",
+                    "The phone's file server stopped, and its mount could not be released"
+                );
+                MountState::Mounted
+            };
+            self.set_mount_state(device_id, state);
+            // Mounting over a mount that is still there would fail, so only
+            // a released one is restarted. With nothing mounted, a restart
+            // already waiting for its login keeps waiting: the phone may
+            // repeat this message.
+            self.set_restart_pending(device_id, released);
+        }
         info!(
             device_id = %device_id,
-            remounting = mounted,
+            remounting = released,
             event = "sftp_server_stopped",
             "The phone's file server is not running"
         );
-        let old = self.get_connection(device_id);
-        if mounted {
-            self.unmount_device(device_id).await?;
-        }
-        if let Ok(mut connections) = self.connections.write() {
-            connections.remove(device_id);
-        }
         if let Some(mut info) = old {
             // An empty password is what "not available" means to listeners.
             info.password.clear();
             let state = self.get_mount_status(device_id).state;
             self.broadcast_update(device_id, &info, &state, None);
         }
-        if !mounted {
-            return Ok(None);
+        Self::hand_lock_to_leftover_task(guard, leftover);
+        released.then(|| vec![self.request_sftp(device_id)])
+    }
+
+    /// Mounts with the login a restart was waiting for, unless the restart
+    /// was called off before the mount lock was free.
+    async fn finish_restart(&self, device_id: &str, info: &SftpConnectionInfo) -> Result<()> {
+        let guard = match self.acquire_mount_lock(device_id).await {
+            Ok(guard) => guard,
+            Err(msg) => {
+                warn!(
+                    device_id = %device_id,
+                    error = %msg,
+                    event = "sftp_restart_lock_busy",
+                    "Not restarting the phone's mount: it is busy"
+                );
+                return Ok(());
+            }
+        };
+        if !self.set_restart_pending(device_id, false) {
+            return Ok(());
         }
-        self.set_restart_pending(device_id, true);
-        Ok(Some(vec![self.request_sftp(device_id)]))
+        let (status, leftover) = self.mount_device_locked(device_id, info).await;
+        Self::hand_lock_to_leftover_task(guard, leftover);
+        status.map(drop)
     }
 
     pub fn set_connection(&self, device_id: &str, info: SftpConnectionInfo) {
@@ -435,6 +510,8 @@ impl SftpPlugin {
         Result<MountStatus>,
         Option<tokio::task::JoinHandle<Result<MountOutcome>>>,
     ) {
+        // Any mount is the one a restart was waiting for.
+        self.set_restart_pending(device_id, false);
         let mp = self.mount_point(device_id);
         let req = MountRequest {
             ip: info.ip.clone(),
@@ -478,7 +555,6 @@ impl SftpPlugin {
 
     /// Unmount the device's filesystem. No-op if nothing is mounted.
     pub async fn unmount_device(&self, device_id: &str) -> Result<MountStatus> {
-        self.set_restart_pending(device_id, false);
         let mp = self.mount_point(device_id);
         // Serialize with a mount or disconnect cleanup racing for the
         // same path (PR #40 review round 2).
@@ -496,6 +572,8 @@ impl SftpPlugin {
                 });
             }
         };
+        // Under the lock, so it also calls off a restart that held it.
+        self.set_restart_pending(device_id, false);
         let (outcome, leftover) = self.unmount_via_mounter_tracked(mp.clone()).await;
         let outcome = match outcome {
             Ok(outcome) => outcome,
@@ -539,7 +617,6 @@ impl SftpPlugin {
     /// can stand in for /proc/self/mountinfo (the same seam
     /// `cleanup_mount_on_disconnect` takes).
     async fn cleanup_device_with(&self, device_id: &str, is_live: fn(&std::path::Path) -> bool) {
-        self.set_restart_pending(device_id, false);
         let mp = self.mount_point(device_id);
         // A failed unmount can leave the mount in place, and the state
         // table must then say so: reporting "unmounted" for a live mount
@@ -552,6 +629,7 @@ impl SftpPlugin {
         // same path (PR #40 review round 2).
         match self.acquire_mount_lock(device_id).await {
             Ok(guard) => {
+                self.set_restart_pending(device_id, false);
                 let mut unmount_failed = false;
                 let leftover = if mp.exists() {
                     let (outcome, leftover) = self.unmount_via_mounter_tracked(mp.clone()).await;
@@ -850,6 +928,7 @@ impl SftpPlugin {
                 return;
             }
         }
+        self.set_restart_pending(device_id, false);
         if !live_mount {
             self.set_mount_state(device_id, MountState::Unmounted);
             debug!(
@@ -996,7 +1075,6 @@ impl Plugin for SftpPlugin {
     }
 
     async fn on_disconnected(&self, device_id: &str) {
-        self.set_restart_pending(device_id, false);
         if let Ok(mut connections) = self.connections.write() {
             connections.remove(device_id);
         }
@@ -1014,7 +1092,9 @@ impl Plugin for SftpPlugin {
             if running != &serde_json::Value::Bool(false) {
                 return Ok(None);
             }
-            return self.handle_server_stopped(device_id).await;
+            return Ok(self
+                .handle_server_stopped(device_id, mount_point_is_live)
+                .await);
         }
 
         if let Some(error_msg) = packet.body.get("errorMessage") {
@@ -1130,10 +1210,9 @@ impl Plugin for SftpPlugin {
             MountState::Mounted | MountState::Mounting
         );
         self.set_connection(device_id, info.clone());
-        let restarting = self.set_restart_pending(device_id, false);
 
-        if restarting && !was_mounted {
-            self.mount_device(device_id, &info).await?;
+        if self.restart_is_pending(device_id) {
+            self.finish_restart(device_id, &info).await?;
         } else if was_mounted {
             // Re-mount with the rotated creds. The new password flows
             // through the same mount path the request originally used.
@@ -2240,6 +2319,92 @@ mod tests {
         plugin.unmount_device("dev1").await.unwrap();
         plugin.handle_packet("dev1", login()).await.unwrap();
         assert_eq!(state(), MountState::Unmounted, "mounted unasked");
+    }
+
+    /// A mount that cannot be released is not restarted: a new one on top
+    /// of it would fail. It is still reported as mounted, and a later stop
+    /// tries again, also when an earlier attempt left it `Failed`.
+    #[tokio::test]
+    async fn test_a_mount_that_will_not_release_is_not_restarted() {
+        let runner = ScriptedRunner::with_outcomes(
+            MountOutcome::Mounted,
+            UnmountOutcome::Failed("busy".to_string()),
+        );
+        let (plugin, _d) = test_plugin_with_runner(runner);
+        let state = || plugin.get_mount_status("dev1").state;
+        for before in [MountState::Mounted, MountState::Failed("busy".into())] {
+            plugin.set_connection("dev1", sample_info());
+            plugin.set_mount_state("dev1", before);
+            let reply = plugin.handle_server_stopped("dev1", |_| true).await;
+            assert!(reply.is_none(), "{reply:?}");
+            assert_eq!(state(), MountState::Mounted);
+            assert!(!plugin.restart_is_pending("dev1"));
+            assert!(plugin.get_connection("dev1").is_none(), "dead login kept");
+        }
+        // The tool failed because nothing was mounted: that is released.
+        let reply = plugin.handle_server_stopped("dev1", |_| false).await;
+        assert!(reply.is_some());
+        assert_eq!(state(), MountState::Unmounted);
+        // A failed mount with nothing there has nothing to restart.
+        plugin.set_mount_state("dev1", MountState::Failed("no route".into()));
+        let reply = plugin.handle_server_stopped("dev1", |_| false).await;
+        assert!(reply.is_none());
+    }
+
+    /// A mount made while a restart waits for its login is the mount that
+    /// restart wanted: the login must not mount a second time over it.
+    #[tokio::test]
+    async fn test_a_mount_settles_a_waiting_restart() {
+        let runner =
+            ScriptedRunner::with_outcomes(MountOutcome::Mounted, UnmountOutcome::Unmounted);
+        let (plugin, _d) = test_plugin_with_runner(runner);
+        plugin.mount_device("dev1", &sample_info()).await.unwrap();
+        let reply = plugin.handle_server_stopped("dev1", |_| false).await;
+        assert!(reply.is_some());
+        assert!(plugin.restart_is_pending("dev1"));
+        plugin.mount_device("dev1", &sample_info()).await.unwrap();
+        assert!(!plugin.restart_is_pending("dev1"), "would mount twice");
+    }
+
+    /// An unmount the user asked for while the stop was being handled wins,
+    /// whichever of the two gets the mount lock first; and one that comes
+    /// in while the new login waits for the lock keeps it from mounting.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn test_a_user_unmount_beats_a_restart() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let plugin = Arc::new(SftpPlugin::with_mounter(
+            Arc::new(crate::plugins::events::PluginEventBroadcaster::new(
+                8, "test",
+            )),
+            dir.path().to_path_buf(),
+            Arc::new(SleepyRunner {
+                sleep_for: std::time::Duration::from_millis(100),
+            }),
+        ));
+        let state = || plugin.get_mount_status("dev1").state;
+        for stop_first in [true, false] {
+            plugin.mount_device("dev1", &sample_info()).await.unwrap();
+            let stop = plugin.handle_server_stopped("dev1", |_| false);
+            let unmount = plugin.unmount_device("dev1");
+            if stop_first {
+                let _ = tokio::join!(biased; stop, unmount);
+            } else {
+                let _ = tokio::join!(biased; unmount, stop);
+            }
+            assert!(!plugin.restart_is_pending("dev1"), "{stop_first}");
+        }
+
+        plugin.mount_device("dev1", &sample_info()).await.unwrap();
+        let reply = plugin.handle_server_stopped("dev1", |_| false).await;
+        assert!(reply.is_some());
+        let login = sample_info();
+        let (_, finished) = tokio::join!(
+            biased;
+            plugin.unmount_device("dev1"),
+            plugin.finish_restart("dev1", &login)
+        );
+        finished.unwrap();
+        assert_eq!(state(), MountState::Unmounted, "mounted after the unmount");
     }
 
     /// The restart is forgotten when the phone refuses, the link drops, the

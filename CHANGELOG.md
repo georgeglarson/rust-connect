@@ -23,8 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installed one is tried.
 - Browsing the phone's files works under the systemd unit. The mount runs
   outside the unit's sandbox through `systemd-run --user`, and the unit's
-  exceptions for it are gone. If you added the `sftp-fuse.conf` drop-in,
-  remove it.
+  exceptions for it are gone. Both this and the alarm need the new unit
+  file installed with the new binary. If you added the `sftp-fuse.conf`
+  drop-in, remove it.
 - The phone's "file server is not running" message is no longer stored as
   a login. It restarts a mount that is in use.
 
