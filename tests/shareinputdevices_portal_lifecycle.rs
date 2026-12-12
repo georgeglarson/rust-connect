@@ -1654,6 +1654,10 @@ async fn a_capture_that_leads_nowhere_is_released() {
         };
         calls.iter().filter(released).count()
     };
+    // One through an edge first: the next is not taken for it.
+    emit_activated(&fake_conn, SESSION, (0.0, 100.0), Some(2)).await;
+    let event = tokio::time::timeout(Duration::from_secs(5), activated.recv()).await;
+    assert_eq!(event.expect("told").expect("open").edge, Some(Edge::Left));
     for (round, (cursor, id)) in [
         ((3.0, 100.0), None),
         ((960.0, 100.0), Some(0)),
@@ -1669,7 +1673,6 @@ async fn a_capture_that_leads_nowhere_is_released() {
             .expect("open");
         assert_eq!(event.edge, None, "{cursor:?} {id:?}");
         assert_eq!(session.crossed(), None);
-        assert!(wait_for_calls(&state, |_| true).await);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while released() <= round {
             assert!(std::time::Instant::now() < deadline, "{cursor:?} {id:?}");
