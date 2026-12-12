@@ -854,7 +854,7 @@ async fn setup_m4_harness(session_handle: &str, with_emitter: bool) -> Option<M4
     // completes; for the test's lifetime the harness holds the Arc.
     let mut session = tokio::time::timeout(
         Duration::from_secs(5),
-        PortalSession::start(conn, Edge::Left, activated_tx),
+        PortalSession::start(conn, [Edge::Left].into(), activated_tx),
     )
     .await
     .expect("PortalSession::start timed out")
@@ -1504,7 +1504,7 @@ async fn m4_activated_before_populate_is_replayed_on_populate() {
     let conn = zbus::Connection::session().await.unwrap();
     let mut session = tokio::time::timeout(
         Duration::from_secs(5),
-        PortalSession::start(conn, Edge::Left, activated_tx),
+        PortalSession::start(conn, [Edge::Left].into(), activated_tx),
     )
     .await
     .expect("PortalSession::start timed out")

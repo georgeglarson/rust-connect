@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without their picture and text, the least urgency, without those that go
   away after a time of their own, and per application whether they are sent and which texts
   are not. The pictures are new: until now none was sent.
-
+- A setting per device for the screen edge that hands the mouse and keyboard
+  over to it. Until now every device was behind the left one.
 - Commands per device, on the web page's Settings tab, with
   `rust-connect commands` and in the API. The device gets a change at once,
   without a restart. Lock, restart, log out, power off and suspend are there

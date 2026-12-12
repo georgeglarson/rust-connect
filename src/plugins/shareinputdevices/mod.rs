@@ -67,6 +67,7 @@
 //! tests only — see `tests_shareinputdevices_plugin_*` and the final
 //! message that records the gating.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -78,6 +79,7 @@ use tracing::{debug, info, warn};
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+use super::device_settings::{DeviceSettingsStore, ScreenEdge};
 use super::plugin::Plugin;
 
 pub mod barrier;
@@ -92,7 +94,7 @@ pub mod special_key;
 /// onto its own INVERTED edge constants (InputDevicesReceiver.kt:83-108,
 /// :123-129) at the consumer, not at the producer. See `task-1042-brief`
 /// § Wire contract item 1.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(into = "i32", from = "i32")]
 pub enum Edge {
     Top = 1,
@@ -156,6 +158,67 @@ pub const CONSUMER_INCOMING_CAPS: &[&str] = &[
 /// The name `Plugin::name` returns — what the per-device switch is keyed
 /// by (`PluginSwitches::is_enabled(PLUGIN_NAME, device_id)`).
 pub const PLUGIN_NAME: &str = "shareinputdevices";
+
+impl From<ScreenEdge> for Edge {
+    fn from(edge: ScreenEdge) -> Self {
+        match edge {
+            ScreenEdge::Top => Edge::Top,
+            ScreenEdge::Left => Edge::Left,
+            ScreenEdge::Right => Edge::Right,
+            ScreenEdge::Bottom => Edge::Bottom,
+        }
+    }
+}
+
+/// The devices to share with, each with the edge that leads to it.
+async fn consumer_edges(
+    cm: &crate::protocol::ConnectionManager,
+    pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
+    device_settings: &DeviceSettingsStore,
+) -> BTreeMap<String, Edge> {
+    let ids = capable_consumer_ids(cm, pairing_handler.map(|a| a.as_ref())).await;
+    ids.into_iter()
+        .map(|id| {
+            let edge = device_settings.get(&id).screen_edge.into();
+            (id, edge)
+        })
+        .collect()
+}
+
+/// Send to the devices behind this edge.
+async fn send_to_edge(
+    cm: &crate::protocol::ConnectionManager,
+    pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
+    device_settings: &DeviceSettingsStore,
+    edge: Edge,
+    packet: &Packet,
+    failed: &'static str,
+) {
+    // Asked for every packet: a device that left meanwhile gets nothing.
+    let mut consumers = consumer_edges(cm, pairing_handler, device_settings).await;
+    consumers.retain(|_, its| *its == edge);
+    if consumers.is_empty() {
+        debug!(
+            packet_type = %packet.packet_type,
+            ?edge,
+            event = "shareinputdevices_no_peers",
+            "No device to share with behind this edge; packet dropped"
+        );
+    }
+    for device_id in consumers.keys() {
+        // In this plugin's name: its own switch decides, whatever other
+        // plugin is listed for the type.
+        if let Err(e) = cm.send_packet_from(PLUGIN_NAME, device_id, packet).await {
+            warn!(
+                device_id = %device_id,
+                error = %e,
+                event = failed,
+                "Send of {} failed",
+                packet.packet_type
+            );
+        }
+    }
+}
 
 /// Snapshot the set of currently-connected, capability-advertising,
 /// **paired** consumers. Used both by the gate's last-capable-leaves
@@ -432,7 +495,8 @@ pub fn plan_key(
 pub type ReleaseCallback = Arc<dyn Fn(i32, i32) + Send + Sync>;
 
 pub struct ShareInputDevicesPlugin {
-    edge: Edge,
+    /// Which edge of the screen leads to which device.
+    device_settings: Arc<DeviceSettingsStore>,
     /// Optional connection manager for the M2 send path. M1 holds it
     /// but never calls it; the optional is here so M2 wires send
     /// without changing the struct.
@@ -506,7 +570,7 @@ impl Default for ShareInputDevicesPlugin {
 impl ShareInputDevicesPlugin {
     pub fn new() -> Self {
         Self {
-            edge: Edge::default(),
+            device_settings: Arc::default(),
             connection_manager: None,
             pairing_handler: None,
             broadcaster: None,
@@ -520,13 +584,8 @@ impl ShareInputDevicesPlugin {
         }
     }
 
-    /// Replace the configured edge. Mirrors the `with_execution_timeout`
-    /// pattern from `crate::plugins::runcommand::RuncommandPlugin`
-    /// (runcommand.rs:97-100). Settings plumbing is a later decision —
-    /// see task-1042-brief § Repo reuse points; this seam is the
-    /// caller-side hookup point.
-    pub fn with_edge(mut self, edge: Edge) -> Self {
-        self.edge = edge;
+    pub fn with_device_settings(mut self, device_settings: Arc<DeviceSettingsStore>) -> Self {
+        self.device_settings = device_settings;
         self
     }
 
@@ -589,12 +648,6 @@ impl ShareInputDevicesPlugin {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
-    }
-
-    /// Read the configured edge. Mirrors `configuredEdge()` at
-    /// shareinputdevicesplugin.cpp:124-127.
-    pub fn edge(&self) -> Edge {
-        self.edge
     }
 
     /// Test/inspection seam: whether the M2 portal backend is wired.
@@ -818,14 +871,8 @@ impl ShareInputDevicesPlugin {
         // keyed on the Arc-shared field bundle cloned above; the
         // plugin methods are thin wrappers.
 
-        // Capture the configured edge — the gate is a free
-        // function call site, not `self.method()`, so it can't
-        // read `self.edge` at evaluate time. The brief says one
-        // plugin instance, one configured edge; capturing it
-        // here at gate-spawn time is the right shape (settings
-        // changes would need a re-spawn, but that's a future
-        // concern).
-        let edge = self.edge;
+        let device_settings = self.device_settings.clone();
+        let device_settings_for_eager = device_settings.clone();
 
         // **Subscribe BEFORE the eager re-eval (panel M4 round 2
         // fix — P4).** The pre-fix order spawned the eager re-eval
@@ -857,7 +904,7 @@ impl ShareInputDevicesPlugin {
                 &backend_available_for_eager,
                 &activation_in_flight_for_eager,
                 pairing_handler_for_eager.as_ref(),
-                edge,
+                &device_settings_for_eager,
             )
             .await;
         });
@@ -915,7 +962,7 @@ impl ShareInputDevicesPlugin {
                             &backend_available,
                             &activation_in_flight,
                             pairing_handler_for_loop.as_ref(),
-                            edge,
+                            &device_settings,
                         )
                         .await;
                     }
@@ -947,7 +994,7 @@ impl ShareInputDevicesPlugin {
                             &backend_available,
                             &activation_in_flight,
                             pairing_handler_for_loop.as_ref(),
-                            edge,
+                            &device_settings,
                         )
                         .await;
                     }
@@ -977,7 +1024,7 @@ impl ShareInputDevicesPlugin {
             &self.backend_available,
             &self.activation_in_flight,
             self.pairing_handler.as_ref(),
-            self.edge,
+            &self.device_settings,
         )
         .await;
     }
@@ -1042,10 +1089,10 @@ async fn do_evaluate_after_event(
     backend_available: &Arc<AtomicBool>,
     activation_in_flight: &Arc<AtomicBool>,
     pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
-    edge: Edge,
+    device_settings: &Arc<DeviceSettingsStore>,
 ) {
     let _ = event_device_id;
-    let consumers = capable_consumer_ids(cm, pairing_handler.map(|a| a.as_ref())).await;
+    let consumers = consumer_edges(cm, pairing_handler, device_settings).await;
     let session_live = portal_session
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -1084,7 +1131,7 @@ async fn do_evaluate_after_event(
                 backend_available,
                 activation_in_flight,
                 pairing_handler,
-                edge,
+                device_settings,
             )
             .await;
         }
@@ -1095,6 +1142,14 @@ async fn do_evaluate_after_event(
     // consumer set has emptied.
     if consumers.is_empty() {
         do_deactivate(portal_session, release_callback, backend_available).await;
+        return;
+    }
+    let session = portal_session
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    if let Some(session) = session {
+        session.set_edges(consumers.into_values().collect());
     }
 }
 
@@ -1157,7 +1212,7 @@ async fn do_activate(
     backend_available: &Arc<AtomicBool>,
     activation_in_flight: &Arc<AtomicBool>,
     pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
-    edge: Edge,
+    device_settings: &Arc<DeviceSettingsStore>,
 ) {
     // Re-entry guard — two layers. (a) Cross-armed
     // `activation_in_flight`: set TRUE for the duration of the
@@ -1216,6 +1271,16 @@ async fn do_activate(
         return;
     };
 
+    let edges = match cm {
+        Some(cm) => consumer_edges(cm, pairing_handler, device_settings).await,
+        None => BTreeMap::new(),
+    };
+    let mut edges: BTreeSet<Edge> = edges.into_values().collect();
+    // With nobody left to share with, the session is closed again below.
+    if edges.is_empty() {
+        edges.insert(Edge::default());
+    }
+
     // Build a channel for Activated events. The PortalSession
     // owns the sender; we own the receiver and turn each event
     // into a kdeconnect.shareinputdevices.request packet.
@@ -1225,7 +1290,7 @@ async fn do_activate(
     // `Arc<PortalSession>` doesn't implement `DerefMut`). We
     // wrap into `Arc` only after the M4 wiring finishes taking
     // the fd and populating the receiver slot.
-    let mut session = match portal::PortalSession::start(conn, edge, activated_tx).await {
+    let mut session = match portal::PortalSession::start(conn, edges, activated_tx).await {
         Ok(s) => s,
         Err(e) => {
             warn!(
@@ -1639,7 +1704,6 @@ async fn do_activate(
     info!(
         event = "shareinputdevices_backend_enabled",
         session_handle = session.session_handle().as_str(),
-        edge = ?edge,
         "shareinputdevices session backend wired"
     );
 
@@ -1703,7 +1767,7 @@ async fn do_activate(
         wire_rx,
         cm_for_consumer,
         pairing_handler_for_consumer,
-        edge,
+        device_settings.clone(),
     );
 }
 
@@ -1716,143 +1780,83 @@ fn spawn_wire_consumer(
     mut wire_rx: mpsc::UnboundedReceiver<ei::WireBody>,
     cm_for_consumer: Option<Arc<crate::protocol::ConnectionManager>>,
     pairing_handler_for_consumer: Option<Arc<crate::protocol::pairing::PairingHandler>>,
-    edge: Edge,
-) {
+    device_settings: Arc<DeviceSettingsStore>,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
+        let Some(cm) = cm_for_consumer else { return };
+        let pairing = pairing_handler_for_consumer.as_ref();
         let mut activated_closed = false;
-        let mut wire_closed = false;
+        // The edge the pointer left through: what is typed and moved goes
+        // to the devices behind it.
+        let mut crossed = None;
         loop {
-            if activated_closed && wire_closed {
-                debug!(
-                    event = "shareinputdevices_wire_consumer_exit",
-                    "Wire consumer task ended (both channels closed)"
-                );
-                return;
-            }
             tokio::select! {
+                // The crossing first, then what came after it.
                 biased;
                 event = activated_rx.recv(), if !activated_closed => {
-                    if let Some(event) = event {
-                        // **Refresh consumer snapshot after event
-                        // (panel M4 round 3 fix — P1).** Pre-fix the
-                        // snapshot was read once before the loop and
-                        // used for every relay — peers
-                        // connected/disconnected during the idle wait
-                        // were stale for the first relayed packet
-                        // (and every packet, until the loop exited).
-                        // Now the snapshot is taken AFTER `select!`
-                        // returns the event, so the relay decision
-                        // follows connection state at RELAY time,
-                        // not at WAIT time.
-                        let consumer_peers: Vec<String> = match cm_for_consumer.as_ref() {
-                            Some(cm) => {
-                                let pairing_ref = pairing_handler_for_consumer
-                                    .as_deref();
-                                capable_consumer_ids(cm, pairing_ref).await
-                            }
-                            None => Vec::new(),
-                        };
-                        let body = plan_shareinputdevices_request(
-                            edge,
-                            event.deltax,
-                            event.deltay,
-                        );
-                        let packet = Packet::new(
-                            "kdeconnect.shareinputdevices.request".to_string(),
-                            serde_json::to_value(&body).unwrap_or_else(|e| {
-                                warn!(
-                                    error = %e,
-                                    event = "shareinputdevices_request_serialize_failed",
-                                    "ShareInputDevicesRequest serialize failed"
-                                );
-                                serde_json::json!({})
-                            }),
-                        );
-                        if consumer_peers.is_empty() {
-                            debug!(
-                                event = "shareinputdevices_activated_no_peers",
-                                "Activated: no capable consumers connected; request dropped"
-                            );
-                            continue;
-                        }
-                        let Some(cm) = cm_for_consumer.as_ref() else {
-                            continue;
-                        };
-                        // In this plugin's name: its own switch decides,
-                        // whatever other plugin is listed for the type.
-                        for device_id in &consumer_peers {
-                            if let Err(e) =
-                                cm.send_packet_from(PLUGIN_NAME, device_id, &packet).await
-                            {
-                                warn!(
-                                    device_id = %device_id,
-                                    error = %e,
-                                    event = "shareinputdevices_activated_send_failed",
-                                    "Send of shareinputdevices.request failed"
-                                );
-                            }
-                        }
-                    } else {
-                        debug!(
-                            event = "shareinputdevices_activated_channel_closed",
-                            "Activated channel closed"
-                        );
+                    let Some(event) = event else {
                         activated_closed = true;
-                    }
-                }
-                body = wire_rx.recv(), if !wire_closed => {
-                    if let Some(wire_body) = body {
-                        // **Refresh consumer snapshot after event
-                        // (panel M4 round 3 fix — P1).** Same
-                        // rationale as the activated arm above.
-                        let consumer_peers: Vec<String> = match cm_for_consumer.as_ref() {
-                            Some(cm) => {
-                                let pairing_ref = pairing_handler_for_consumer
-                                    .as_deref();
-                                capable_consumer_ids(cm, pairing_ref).await
-                            }
-                            None => Vec::new(),
-                        };
-                        let packet = Packet::new(
-                            "kdeconnect.mousepad.request".to_string(),
-                            wire_body.into_json(),
-                        );
-                        if consumer_peers.is_empty() {
-                            debug!(
-                                event = "shareinputdevices_wire_no_peers",
-                                "Wire body: no capable consumers connected; packet dropped"
+                        continue;
+                    };
+                    crossed = Some(event.edge);
+                    let body = plan_shareinputdevices_request(
+                        event.edge,
+                        event.deltax,
+                        event.deltay,
+                    );
+                    let packet = Packet::new(
+                        "kdeconnect.shareinputdevices.request".to_string(),
+                        serde_json::to_value(&body).unwrap_or_else(|e| {
+                            warn!(
+                                error = %e,
+                                event = "shareinputdevices_request_serialize_failed",
+                                "ShareInputDevicesRequest serialize failed"
                             );
-                            continue;
-                        }
-                        let Some(cm) = cm_for_consumer.as_ref() else {
-                            continue;
-                        };
-                        // In this plugin's name: `kdeconnect.mousepad.request`
-                        // is declared by `remotekeyboard`, and a send judged
-                        // by type would be refused in its name.
-                        for device_id in &consumer_peers {
-                            if let Err(e) =
-                                cm.send_packet_from(PLUGIN_NAME, device_id, &packet).await
-                            {
-                                warn!(
-                                    device_id = %device_id,
-                                    error = %e,
-                                    event = "shareinputdevices_wire_send_failed",
-                                    "Send of mousepad.request failed"
-                                );
-                            }
-                        }
-                    } else {
+                            serde_json::json!({})
+                        }),
+                    );
+                    send_to_edge(
+                        &cm,
+                        pairing,
+                        &device_settings,
+                        event.edge,
+                        &packet,
+                        "shareinputdevices_activated_send_failed",
+                    )
+                    .await;
+                }
+                body = wire_rx.recv() => {
+                    let Some(body) = body else {
                         debug!(
-                            event = "shareinputdevices_wire_channel_closed",
-                            "Wire channel closed"
+                            event = "shareinputdevices_wire_consumer_exit",
+                            "Wire consumer task ended"
                         );
-                        wire_closed = true;
-                    }
+                        return;
+                    };
+                    let Some(edge) = crossed else {
+                        debug!(
+                            event = "shareinputdevices_wire_before_crossing",
+                            "Input before the pointer crossed an edge; dropped"
+                        );
+                        continue;
+                    };
+                    let packet = Packet::new(
+                        "kdeconnect.mousepad.request".to_string(),
+                        body.into_json(),
+                    );
+                    send_to_edge(
+                        &cm,
+                        pairing,
+                        &device_settings,
+                        edge,
+                        &packet,
+                        "shareinputdevices_wire_send_failed",
+                    )
+                    .await;
                 }
             }
         }
-    });
+    })
 }
 
 /// Tear down the live portal session, if any. Idempotent. Mirrors
@@ -2002,6 +2006,23 @@ impl Plugin for ShareInputDevicesPlugin {
             "Received release packet from peer"
         );
         *self.last_release.lock().unwrap_or_else(|e| e.into_inner()) = Some(release.clone());
+        // The pointer is with the devices behind one edge; another device
+        // does not take it from them.
+        let crossed = self
+            .portal_session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|session| session.crossed());
+        let edge = Edge::from(self.device_settings.get(device_id).screen_edge);
+        if crossed.is_some_and(|crossed| crossed != edge) {
+            debug!(
+                device_id = %device_id,
+                event = "shareinputdevices_release_other_edge",
+                "Release from a device that does not have the pointer; ignored"
+            );
+            return Ok(None);
+        }
         let cb = self
             .release_callback
             .lock()
@@ -2429,15 +2450,6 @@ mod tests {
         assert!(!plugin.is_backend_available());
     }
 
-    #[test]
-    fn test_with_edge_replaces_configured_edge() {
-        // Mirrors the `with_execution_timeout` builder pattern
-        // used in runcommand.rs:97-100. M2's settings plumbing
-        //   will call this with the configured edge.
-        let plugin = ShareInputDevicesPlugin::new().with_edge(Edge::Top);
-        assert_eq!(plugin.edge(), Edge::Top);
-    }
-
     /// The gate looks again on the events it always did, and on a plugin
     /// settings change: turning `shareinputdevices` on or off for a
     /// device changes who is a consumer while nobody connects or leaves.
@@ -2562,14 +2574,14 @@ mod tests {
             wire_rx,
             Some(cm.clone()),
             Some(pairing),
-            Edge::default(),
+            Arc::default(),
         );
         activated_tx
             .send(portal::ActivatedEvent {
                 activation_id: 7,
                 deltax: 5.0,
                 deltay: -3.0,
-                barrier_id: 1,
+                edge: Edge::Left,
             })
             .expect("Value expected to be present");
         drop(activated_tx);
@@ -2654,14 +2666,25 @@ mod tests {
             wire_rx,
             Some(cm.clone()),
             Some(pairing),
-            Edge::default(),
+            Arc::default(),
         );
-        drop(activated_tx);
+        let crossing = |edge| portal::ActivatedEvent {
+            activation_id: 7,
+            deltax: 0.0,
+            deltay: 0.0,
+            edge,
+        };
+        activated_tx.send(crossing(Edge::Left)).expect("open");
         wire_tx
             .send(ei::WireBody::Motion(plan_motion(5.0, -3.0)))
             .expect("Value expected to be present");
 
         let lines = capture_logs_async(|| async {
+            let announced = phone.recv_packet(&CONSUMER.to_string()).await;
+            assert_eq!(
+                announced.expect("announced").packet_type,
+                "kdeconnect.shareinputdevices.request"
+            );
             let received = tokio::time::timeout(
                 std::time::Duration::from_secs(5),
                 phone.recv_packet(&CONSUMER.to_string()),
@@ -2678,5 +2701,75 @@ mod tests {
             !has_event(&lines, "shareinputdevices_wire_send_failed"),
             "{lines:?}"
         );
+    }
+    /// What happens behind another edge is not for this device: not the
+    /// crossing, and not what is typed and moved after it.
+    #[tokio::test]
+    async fn test_a_device_gets_only_what_goes_through_its_own_edge() {
+        use crate::config::settings::PluginsConfig;
+        use crate::plugins::PluginSwitches;
+        use crate::utils::test_support::live_link_pair;
+        const CONSUMER: &str = "edge-phone-aaaaaaaaaaaaaaaaaaaaaa";
+
+        let (cm, phone, _certs) =
+            live_link_pair("edge-self-aaaaaaaaaaaaaaaaaaaaaaa", CONSUMER).await;
+        let advertised: Vec<String> = CONSUMER_INCOMING_CAPS
+            .iter()
+            .map(|cap| cap.to_string())
+            .collect();
+        cm.record_peer_capabilities(&CONSUMER.to_string(), &advertised, &advertised)
+            .await;
+        let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
+        switches
+            .set(CONSUMER, PLUGIN_NAME, true)
+            .await
+            .expect("switched on");
+        cm.set_plugin_switches(switches);
+        let settings = Arc::new(DeviceSettingsStore::default());
+        settings
+            .change(CONSUMER, |s| s.screen_edge = ScreenEdge::Right)
+            .await
+            .expect("set");
+
+        let moved = |x: f64| ei::WireBody::Motion(plan_motion(x, 0.0));
+        // Each crossing in a capture of its own, seen to its end.
+        for (edge, x) in [
+            (None, 1.0),
+            (Some(Edge::Left), 2.0),
+            (Some(Edge::Right), 3.0),
+        ] {
+            let (activated_tx, activated_rx) = mpsc::unbounded_channel();
+            let (wire_tx, wire_rx) = mpsc::unbounded_channel();
+            if let Some(edge) = edge {
+                activated_tx
+                    .send(portal::ActivatedEvent {
+                        activation_id: 1,
+                        deltax: 0.0,
+                        deltay: 9.0,
+                        edge,
+                    })
+                    .expect("open");
+            }
+            wire_tx.send(moved(x)).expect("open");
+            drop((activated_tx, wire_tx));
+            spawn_wire_consumer(
+                activated_rx,
+                wire_rx,
+                Some(cm.clone()),
+                None,
+                settings.clone(),
+            )
+            .await
+            .expect("relayed");
+        }
+
+        for expected in [
+            serde_json::to_value(plan_shareinputdevices_request(Edge::Right, 0.0, 9.0))
+                .expect("json"),
+            plan_motion(3.0, 0.0),
+        ] {
+            let received = phone.recv_packet(&CONSUMER.to_string()).await;
+            assert_eq!(received.expect("received").body, expected);
+        }
     }
 }

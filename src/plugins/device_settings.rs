@@ -53,6 +53,8 @@ pub struct DeviceSettings {
     pub notify_apps: BTreeMap<String, NotifyApp>,
     // What the device may run here, by the key it sends back.
     pub commands: BTreeMap<String, CommandEntry>,
+    // Where the pointer leaves this screen for the device.
+    pub screen_edge: ScreenEdge,
 }
 
 #[derive(
@@ -75,6 +77,27 @@ pub enum Urgency {
     Low,
     Normal,
     Critical,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum ScreenEdge {
+    Top,
+    #[default]
+    Left,
+    Right,
+    Bottom,
 }
 
 // A command as the device lists it and as the shell gets it, the two fields
@@ -121,6 +144,7 @@ impl Default for DeviceSettings {
             notify_lasting_only: false,
             notify_apps: BTreeMap::new(),
             commands: BTreeMap::new(),
+            screen_edge: ScreenEdge::Left,
         }
     }
 }
@@ -186,6 +210,13 @@ pub struct DeviceSettingsChange {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schema(schema_with = commands_schema)]
     pub commands: BTreeMap<String, Option<CommandEntry>>,
+    #[arg(
+        long,
+        value_enum,
+        help = "Edge of the screen where the mouse and keyboard go over to the device"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen_edge: Option<ScreenEdge>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema, clap::Args)]
@@ -265,6 +296,7 @@ impl DeviceSettingsChange {
             set(&mut app.send, change.send);
             set(&mut app.except, text(change.except));
         }
+        set(&mut settings.screen_edge, self.screen_edge);
         for (key, command) in self.commands {
             match command {
                 Some(command) => settings.commands.insert(key, command),

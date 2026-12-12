@@ -89,7 +89,7 @@
 //! the cpp's `~InputCaptureSession` keeping `m_session` alive across
 //! EI death).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 /// Late-binding slot for the portal's `Disabled` signal callback
@@ -100,13 +100,13 @@ pub(crate) type DisabledCallbackSlot = Arc<Mutex<Option<Arc<dyn Fn() + Send + Sy
 use std::time::Duration;
 
 use futures::StreamExt;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tracing::{debug, info, warn};
 use zbus::names::InterfaceName;
 use zbus::wire::{Fd, OwnedObjectPath, OwnedVariant, Variant};
 use zbus::{Connection, MessageStream};
 
-use crate::plugins::shareinputdevices::barrier::{self, Zone};
+use crate::plugins::shareinputdevices::barrier::{self, Barrier, Zone};
 use crate::plugins::shareinputdevices::ei::EiReceiver;
 use crate::plugins::shareinputdevices::Edge;
 use crate::utils::errors::{Error, Result};
@@ -435,7 +435,11 @@ fn require_success(code: u32, where_: &str) -> Result<()> {
 ///
 /// `where_` names the call the answer belongs to ("SetPointerBarriers"
 /// or "SetPointerBarriers(rearm)") and goes into every message.
-fn check_failed_barriers(results: &HashMap<String, OwnedVariant>, where_: &str) -> Result<()> {
+fn armed_barriers(
+    mut planned: BTreeMap<Edge, Barrier>,
+    results: &HashMap<String, OwnedVariant>,
+    where_: &str,
+) -> Result<BTreeMap<Edge, Barrier>> {
     let failed_v = results
         .get("failed_barriers")
         .map(|v| v.try_clone())
@@ -453,11 +457,83 @@ fn check_failed_barriers(results: &HashMap<String, OwnedVariant>, where_: &str) 
             event = "shareinputdevices_barriers_failed",
             "Portal refused one or more barriers"
         );
-        return Err(internal(format!(
-            "{where_} reported failed_barriers={failed:?}"
-        )));
+        planned.retain(|edge, _| !failed.contains(&barrier_id(*edge)));
+        if planned.is_empty() {
+            return Err(internal(format!(
+                "{where_} reported failed_barriers={failed:?}"
+            )));
+        }
     }
-    Ok(())
+    Ok(planned)
+}
+
+/// The id a barrier has with the portal: its edge, so that a crossing
+/// names the edge whatever was armed before it.
+fn barrier_id(edge: Edge) -> u32 {
+    edge as u32
+}
+
+/// One barrier per edge.
+fn plan_barriers(zones: &[Zone], edges: &BTreeSet<Edge>) -> Result<BTreeMap<Edge, Barrier>> {
+    let planned: BTreeMap<_, _> = edges
+        .iter()
+        .filter_map(|edge| Some((*edge, barrier::plan_barrier(zones, *edge)?)))
+        .collect();
+    if planned.is_empty() {
+        return Err(internal("no edge to put a barrier on"));
+    }
+    Ok(planned)
+}
+
+/// The `barriers` argument of `SetPointerBarriers`.
+fn barrier_entries(planned: &BTreeMap<Edge, Barrier>) -> Vec<HashMap<String, Variant<'static>>> {
+    let entry = |(edge, barrier): (&Edge, &Barrier)| {
+        HashMap::from([
+            ("barrier_id".to_string(), Variant::U32(barrier_id(*edge))),
+            ("position".to_string(), barrier_position(barrier)),
+        ])
+    };
+    planned.iter().map(entry).collect()
+}
+
+/// The barriers the portal watches, and the one the pointer went through
+/// last.
+struct Barriers {
+    armed: BTreeMap<Edge, Barrier>,
+    crossed: Option<Edge>,
+}
+
+impl Barriers {
+    /// The pointer crossed the barrier with this id. The id is optional
+    /// (InputCapture.xml, `Activated`): without a known one it is the
+    /// barrier nearest to the pointer.
+    fn cross(&mut self, id: u32, (x, y): (f64, f64)) -> Option<(Edge, (i32, i32))> {
+        let distance = |barrier: &Barrier| {
+            let nearest_x = x.clamp(f64::from(barrier.x1), f64::from(barrier.x2));
+            let nearest_y = y.clamp(f64::from(barrier.y1), f64::from(barrier.y2));
+            (x - nearest_x).hypot(y - nearest_y)
+        };
+        let by_id = self.armed.keys().find(|edge| barrier_id(**edge) == id);
+        let nearest = || {
+            let by_distance = self
+                .armed
+                .iter()
+                .min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)));
+            by_distance.map(|(edge, _)| edge)
+        };
+        let edge = *by_id.or_else(nearest)?;
+        self.crossed = Some(edge);
+        Some((edge, self.origin()?))
+    }
+
+    /// The top left of the barrier crossed last, which the positions from
+    /// and for the other device are relative to
+    /// (inputcapturesession.cpp:295-296, shareinputdevicesplugin.cpp:137).
+    fn origin(&self) -> Option<(i32, i32)> {
+        let crossed = self.crossed.and_then(|edge| self.armed.get(&edge));
+        let barrier = crossed.or_else(|| self.armed.values().next())?;
+        Some((barrier.x1, barrier.y1))
+    }
 }
 
 /// Generate a unique-per-call token. The portal uses this as the
@@ -536,7 +612,8 @@ pub struct PortalSession {
     /// replace the `Option`; the async `handle_activated` runs
     /// without the guard.
     pending_activation_id: Arc<Mutex<Option<u32>>>,
-    edge: Edge,
+    /// The edges to watch. The signal handler arms what is set here.
+    edges: watch::Sender<BTreeSet<Edge>>,
     /// Sender for Activated events. The owner translates each into
     /// the M1 planner's `ShareInputDevicesRequest` body and pushes
     /// it as a `kdeconnect.shareinputdevices.request` packet to the
@@ -546,12 +623,8 @@ pub struct PortalSession {
     /// sender is dropped (i.e. on `close()` or on `PortalSession`
     /// drop).
     _shutdown_tx: Option<oneshot::Sender<()>>,
-    /// The barrier rectangle we set on `start()` / `rearm_barriers()`.
-    /// Used to compute the relative delta on Activated
-    /// (`cursor_position - barrier.topLeft()`,
-    /// inputcapturesession.cpp:295-296). Updated on every rearm so
-    /// that a ZonesChanged-driven rearm uses the new coordinates.
-    barrier_origin: Arc<Mutex<(i32, i32)>>,
+    /// The barriers of `start()` or the last rearm.
+    barriers: Arc<Mutex<Barriers>>,
     /// Late-binding `Disabled`-signal callback (panel M4 round 2
     /// fix — P2). The signal handler reads this slot when the
     /// portal emits Disabled and invokes the closure if set.
@@ -580,7 +653,8 @@ pub struct ActivatedEvent {
     pub deltax: f64,
     /// `cursor_position.y - barrier.y1` — the relative y delta.
     pub deltay: f64,
-    pub barrier_id: u32,
+    /// The edge the pointer left through.
+    pub edge: Edge,
 }
 
 /// Pure computation behind `PortalSession::release`'s `cursor_position`.
@@ -602,7 +676,7 @@ impl std::fmt::Debug for PortalSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PortalSession")
             .field("session_handle", &self.session_handle.as_str())
-            .field("edge", &self.edge)
+            .field("edges", &*self.edges.borrow())
             .finish_non_exhaustive()
     }
 }
@@ -612,7 +686,7 @@ impl PortalSession {
     /// release/teardown. The signal-handling task is spawned inside.
     pub async fn start(
         conn: Connection,
-        edge: Edge,
+        edges: BTreeSet<Edge>,
         activated_tx: mpsc::UnboundedSender<ActivatedEvent>,
     ) -> Result<Self> {
         // Subscribe to ALL Response signals from the portal BEFORE
@@ -737,21 +811,13 @@ impl PortalSession {
         }
 
         // 4. Barrier math (pure planner).
-        let barrier_id: u32 = 1;
-        let barrier_rect = barrier::plan_barrier(&zones.zones, edge, barrier_id)
-            .ok_or_else(|| internal("barrier::plan_barrier returned None"))?;
-        let mut barrier_entry = HashMap::new();
-        barrier_entry.insert("barrier_id".to_string(), Variant::U32(barrier_id));
-        barrier_entry.insert("position".to_string(), barrier_position(&barrier_rect));
-        let barriers_arg: Vec<HashMap<String, Variant<'static>>> = vec![barrier_entry];
-
-        // 5. SetPointerBarriers.
+        let planned = plan_barriers(&zones.zones, &edges)?;
         let barriers_token = unique_token();
         let set_opts = Options::new().insert_str("handle_token", &barriers_token);
         let set_body = (
             session_handle.clone(),
             set_opts.into_body(),
-            barriers_arg,
+            barrier_entries(&planned),
             zones.zone_set,
         );
         let barriers_request: OwnedObjectPath =
@@ -766,7 +832,7 @@ impl PortalSession {
         .await
         .map_err(|e| internal(format!("SetPointerBarriers Response: {e}")))?;
         require_success(code, "SetPointerBarriers")?;
-        check_failed_barriers(&results, "SetPointerBarriers")?;
+        let armed = armed_barriers(planned, &results, "SetPointerBarriers")?;
 
         // 6. Subscribe to the session signals BEFORE Enable (panel
         // 66ae8992): the portal can emit Activated/Disabled/
@@ -787,13 +853,17 @@ impl PortalSession {
             session_handle = session_handle.as_str(),
             zone_set = zones.zone_set,
             num_zones = zones.zones.len(),
-            edge = ?edge,
+            edges = ?armed.keys(),
             event = "shareinputdevices_session_enabled",
-            "InputCapture portal session enabled; barrier armed"
+            "InputCapture portal session enabled; barriers armed"
         );
 
         let current_zone_set = Arc::new(Mutex::new(zones.zone_set));
-        let barrier_origin = Arc::new(Mutex::new((barrier_rect.x1, barrier_rect.y1)));
+        let barriers = Arc::new(Mutex::new(Barriers {
+            armed,
+            crossed: None,
+        }));
+        let (edges_tx, edges_rx) = watch::channel(edges);
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let ei_receiver_slot: Arc<Mutex<Option<Arc<EiReceiver>>>> = Arc::new(Mutex::new(None));
         let pending_activation_id: Arc<Mutex<Option<u32>>> = Arc::new(Mutex::new(None));
@@ -811,9 +881,9 @@ impl PortalSession {
             signal_stream,
             conn.clone(),
             session_handle.clone(),
-            edge,
+            edges_rx,
             current_zone_set.clone(),
-            barrier_origin.clone(),
+            barriers.clone(),
             activated_tx.clone(),
             ei_receiver_slot.clone(),
             pending_activation_id.clone(),
@@ -831,10 +901,10 @@ impl PortalSession {
             ei_fd: Some(ei_fd),
             ei_receiver_slot,
             pending_activation_id,
-            edge,
+            edges: edges_tx,
             activated_tx,
             _shutdown_tx: Some(shutdown_tx),
-            barrier_origin,
+            barriers,
             on_disabled: on_disabled_slot,
             pending_disabled,
         })
@@ -848,10 +918,12 @@ impl PortalSession {
     /// at (deltax, deltay) absolute, wrong on any barrier away from
     /// (0,0) (panel be6019eb). M2 is position-only.
     pub async fn release(&self, deltax: i32, deltay: i32) -> Result<()> {
-        let (bx, by) = *self
-            .barrier_origin
+        let origin = self
+            .barriers
             .lock()
-            .unwrap_or_else(|e| e.into_inner());
+            .unwrap_or_else(|e| e.into_inner())
+            .origin();
+        let (bx, by) = origin.ok_or_else(|| internal("Release with no barrier armed"))?;
         let (cx, cy) = release_cursor_position(bx, by, deltax, deltay);
         let opts = Options::new().insert_doubles("cursor_position", cx, cy);
         let body = (self.session_handle.clone(), opts.into_body());
@@ -907,6 +979,24 @@ impl PortalSession {
 
     /// Read-only access to the session handle path, for diagnostics
     /// and for tests asserting the session object is exposed.
+    /// Watch these edges from now on. The same ones again change nothing;
+    /// a change ends a capture that is going on.
+    pub fn set_edges(&self, edges: BTreeSet<Edge>) {
+        self.edges.send_if_modified(|current| {
+            let changed = *current != edges;
+            *current = edges;
+            changed
+        });
+    }
+
+    /// The edge the pointer left through, once it did.
+    pub fn crossed(&self) -> Option<Edge> {
+        self.barriers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .crossed
+    }
+
     pub fn session_handle(&self) -> &OwnedObjectPath {
         &self.session_handle
     }
@@ -1210,9 +1300,9 @@ fn spawn_signal_handler(
     mut stream: MessageStream,
     conn: Connection,
     session_handle: OwnedObjectPath,
-    edge: Edge,
+    mut edges: watch::Receiver<BTreeSet<Edge>>,
     current_zone_set: Arc<Mutex<u32>>,
-    barrier_origin: Arc<Mutex<(i32, i32)>>,
+    barriers: Arc<Mutex<Barriers>>,
     activated_tx: mpsc::UnboundedSender<ActivatedEvent>,
     ei_receiver_slot: Arc<Mutex<Option<Arc<EiReceiver>>>>,
     pending_activation_id: Arc<Mutex<Option<u32>>>,
@@ -1235,6 +1325,20 @@ fn spawn_signal_handler(
                 _ = &mut shutdown_rx => {
                     debug!(event = "shareinputdevices_signal_handler_exit", "shutdown signalled");
                     return;
+                }
+                Ok(()) = edges.changed() => {
+                    let wanted = edges.borrow_and_update().clone();
+                    if let Err(e) = rearm_barriers(
+                        &conn,
+                        &session_handle,
+                        &wanted,
+                        &current_zone_set,
+                        &barriers,
+                    ).await {
+                        warn!(error = %e,
+                              event = "shareinputdevices_edges_rearm_failed",
+                              "Could not watch the changed screen edges");
+                    }
                 }
                 next = stream.next() => {
                     let Some(msg_result) = next else { return };
@@ -1279,7 +1383,7 @@ fn spawn_signal_handler(
                             if let Some(activation_id) = handle_activated(
                                 &msg.body(),
                                 &activated_tx,
-                                &barrier_origin,
+                                &barriers,
                                 &session_handle,
                             ) {
                                 // Step 2: drain the EI gate. The slot
@@ -1437,12 +1541,13 @@ fn spawn_signal_handler(
                                     continue;
                                 }
                             }
+                            let wanted = edges.borrow_and_update().clone();
                             if let Err(e) = rearm_barriers(
                                 &conn,
                                 &session_handle,
-                                edge,
+                                &wanted,
                                 &current_zone_set,
-                                &barrier_origin,
+                                &barriers,
                             ).await {
                                 // A failed rearm leaves the session
                                 // suspended until the next
@@ -1488,7 +1593,7 @@ fn activated_u32(
 fn handle_activated(
     body: &zbus::message::Body,
     activated_tx: &mpsc::UnboundedSender<ActivatedEvent>,
-    barrier_origin: &Arc<Mutex<(i32, i32)>>,
+    barriers: &Arc<Mutex<Barriers>>,
     handle: &OwnedObjectPath,
 ) -> Option<u32> {
     let (_, opts): (OwnedObjectPath, HashMap<String, OwnedVariant>) = match body.deserialize() {
@@ -1517,14 +1622,18 @@ fn handle_activated(
             return None;
         }
     };
-    let (bx, by) = *barrier_origin.lock().unwrap_or_else(|e| e.into_inner());
+    let crossed = barriers
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .cross(barrier_id, (cursor_x, cursor_y));
+    let (edge, (bx, by)) = crossed?;
     let deltax = cursor_x - f64::from(bx);
     let deltay = cursor_y - f64::from(by);
     if let Err(e) = activated_tx.send(ActivatedEvent {
         activation_id,
         deltax,
         deltay,
-        barrier_id,
+        edge,
     }) {
         warn!(error = %e, event = "shareinputdevices_activated_send_failed",
               "Activated receiver dropped");
@@ -1547,9 +1656,9 @@ fn handle_activated(
 async fn rearm_barriers(
     conn: &Connection,
     session_handle: &OwnedObjectPath,
-    edge: Edge,
+    edges: &BTreeSet<Edge>,
     current_zone_set: &Arc<Mutex<u32>>,
-    barrier_origin: &Arc<Mutex<(i32, i32)>>,
+    barriers: &Arc<Mutex<Barriers>>,
 ) -> Result<()> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -1605,18 +1714,13 @@ async fn rearm_barriers(
     .await?;
     require_success(code, "GetZones(rearm)")?;
     let zones = decode_zones(&results)?;
-    let barrier_id: u32 = 1;
-    let barrier_rect = barrier::plan_barrier(&zones.zones, edge, barrier_id)
-        .ok_or_else(|| internal("barrier::plan_barrier returned None on rearm"))?;
-    let mut barrier_entry = HashMap::new();
-    barrier_entry.insert("barrier_id".to_string(), Variant::U32(barrier_id));
-    barrier_entry.insert("position".to_string(), barrier_position(&barrier_rect));
+    let planned = plan_barriers(&zones.zones, edges)?;
     let barriers_token = unique_token();
     let set_opts = Options::new().insert_str("handle_token", &barriers_token);
     let set_body = (
         session_handle.clone(),
         set_opts.into_body(),
-        vec![barrier_entry],
+        barrier_entries(&planned),
         zones.zone_set,
     );
     let barriers_req: OwnedObjectPath =
@@ -1628,9 +1732,12 @@ async fn rearm_barriers(
     )
     .await?;
     require_success(code, "SetPointerBarriers(rearm)")?;
-    check_failed_barriers(&results, "SetPointerBarriers(rearm)")?;
+    let armed = armed_barriers(planned, &results, "SetPointerBarriers(rearm)")?;
     *current_zone_set.lock().unwrap_or_else(|e| e.into_inner()) = zones.zone_set;
-    *barrier_origin.lock().unwrap_or_else(|e| e.into_inner()) = (barrier_rect.x1, barrier_rect.y1);
+    *barriers.lock().unwrap_or_else(|e| e.into_inner()) = Barriers {
+        armed,
+        crossed: None,
+    };
     // The spec says setting pointer barriers immediately suspends the
     // session and the application must call Enable() after this
     // method; upstream calls enable() in barriersSet for every
@@ -1644,7 +1751,7 @@ async fn rearm_barriers(
     info!(
         zone_set = zones.zone_set,
         event = "shareinputdevices_zones_changed_rearmed",
-        "ZonesChanged: barriers re-armed"
+        "Barriers re-armed"
     );
     Ok(())
 }

@@ -30,6 +30,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use rust_connect::plugins::shareinputdevices::portal::{ActivatedEvent, PortalSession};
+use rust_connect::plugins::shareinputdevices::Edge;
 use zbus::wire::OwnedVariant;
 
 /// The strict barrier-`position` decoder the four portal fakes share.
@@ -102,6 +104,9 @@ enum Call {
         session_handle: String,
     },
     SetPointerBarriers {
+        /// How many barriers the call set; the id and position are the
+        /// first one's.
+        count: usize,
         barrier_id: Option<u32>,
         /// The barrier `position` decoded STRICTLY as the spec's
         /// `(i32, i32, i32, i32)` struct — `None` when the value
@@ -427,6 +432,7 @@ impl FakePortal {
                 }
             }
             guard.calls.push(Call::SetPointerBarriers {
+                count: barriers.len(),
                 barrier_id,
                 position,
                 zone_set,
@@ -646,7 +652,7 @@ async fn start_session(
         Duration::from_secs(5),
         rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
             conn,
-            rust_connect::plugins::shareinputdevices::Edge::Left,
+            [Edge::Left].into(),
             activated_tx,
         ),
     )
@@ -828,7 +834,7 @@ async fn v1_session_records_call_sequence_in_spec_order() {
         Duration::from_secs(5),
         rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
             conn,
-            rust_connect::plugins::shareinputdevices::Edge::Left,
+            [Edge::Left].into(),
             activated_tx,
         ),
     )
@@ -886,7 +892,7 @@ async fn v1_session_records_call_sequence_in_spec_order() {
         ..
     } = &calls[3]
     {
-        assert_eq!(*barrier_id, Some(1), "barrier_id must be 1");
+        assert_eq!(*barrier_id, Some(2), "a barrier's id is its edge");
         assert_eq!(
             *position,
             Some((0, 0, 0, 1079)),
@@ -954,7 +960,7 @@ async fn v1_session_aborts_on_empty_zones() {
         Duration::from_secs(5),
         rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
             conn,
-            rust_connect::plugins::shareinputdevices::Edge::Left,
+            [Edge::Left].into(),
             activated_tx,
         ),
     )
@@ -1041,7 +1047,7 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
         Duration::from_secs(5),
         rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
             conn,
-            rust_connect::plugins::shareinputdevices::Edge::Left,
+            [Edge::Left].into(),
             activated_tx,
         ),
     )
@@ -1272,7 +1278,7 @@ async fn zones_changed_rearm_calls_enable_again() {
         "the rearm must carry the barrier the NEW geometry gives — the Left \
          edge of a 1280x1024 zone at (100, 50), inclusive bottom 1073"
     );
-    assert_eq!(*barrier_id, Some(1), "barrier_id must be 1");
+    assert_eq!(*barrier_id, Some(2), "a barrier's id is its edge");
 }
 
 /// The rearm decodes `failed_barriers` as strictly as `start()` does.
@@ -1507,5 +1513,166 @@ async fn zones_changed_burst_rearms_from_a_disabled_session() {
     assert!(
         state.lock().unwrap().enabled,
         "the session must be ENABLED again after the burst"
+    );
+}
+
+/// A session of one 1920x1080 screen that watches these edges, and what
+/// it reports.
+async fn session_on(
+    state: &Arc<Mutex<FakePortalState>>,
+    edges: &[Edge],
+) -> (
+    PortalSession,
+    zbus::Connection,
+    tokio::sync::mpsc::UnboundedReceiver<ActivatedEvent>,
+) {
+    let fake_conn = state.lock().unwrap().conn.clone().expect("setup() ran");
+    let conn = zbus::Connection::session().await.unwrap();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let session = PortalSession::start(conn, edges.iter().copied().collect(), tx)
+        .await
+        .expect("start");
+    (session, fake_conn, rx)
+}
+
+async fn emit_activated(
+    conn: &zbus::Connection,
+    session_handle: &str,
+    cursor: (f64, f64),
+    barrier_id: Option<u32>,
+) {
+    let mut options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::new();
+    options.insert("activation_id".into(), zbus::wire::Variant::U32(1));
+    options.insert("cursor_position".into(), cursor.into());
+    if let Some(id) = barrier_id {
+        options.insert("barrier_id".into(), zbus::wire::Variant::U32(id));
+    }
+    let session = zbus::wire::ObjectPath::from_string_unchecked(session_handle.to_string());
+    conn.emit_signal(
+        None::<&str>,
+        PORTAL_PATH_STR,
+        INPUT_CAPTURE_IFACE,
+        "Activated",
+        &(session, options),
+    )
+    .await
+    .expect("emit Activated");
+}
+
+/// With devices behind two edges, a crossing names its edge, is measured
+/// from that edge's barrier, and the pointer comes back relative to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crossing_is_told_apart_by_its_edge() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/edges1";
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: SESSION.to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (session, fake_conn, mut activated) = session_on(&state, &[Edge::Left, Edge::Right]).await;
+    assert!(state
+        .lock()
+        .unwrap()
+        .calls
+        .iter()
+        .any(|call| matches!(call, Call::SetPointerBarriers { count: 2, .. })));
+    assert_eq!(session.crossed(), None);
+
+    // The id says which, then, without one, where the pointer is.
+    for (cursor, id, edge, delta) in [
+        ((1920.0, 300.0), Some(4), Edge::Right, (0.0, 300.0)),
+        ((0.0, 200.0), Some(2), Edge::Left, (0.0, 200.0)),
+        ((1919.0, 100.0), None, Edge::Right, (-1.0, 100.0)),
+        ((3.0, 100.0), None, Edge::Left, (3.0, 100.0)),
+        ((1920.0, 50.0), Some(4), Edge::Right, (0.0, 50.0)),
+    ] {
+        emit_activated(&fake_conn, SESSION, cursor, id).await;
+        let event = tokio::time::timeout(Duration::from_secs(5), activated.recv())
+            .await
+            .expect("the crossing is reported")
+            .expect("open");
+        assert_eq!(event.edge, edge, "{cursor:?} {id:?}");
+        assert_eq!((event.deltax, event.deltay), delta, "{cursor:?} {id:?}");
+        assert_eq!(session.crossed(), Some(edge));
+    }
+
+    session.release(-10, 40).await.expect("release");
+    assert!(
+        wait_for_calls(&state, |calls| calls.iter().any(|call| matches!(
+            call,
+            Call::Release { cursor_position: Some(at), .. } if *at == (1910.0, 40.0)
+        )))
+        .await,
+        "relative to the right edge: {:?}",
+        state.lock().unwrap().calls
+    );
+}
+
+/// The edges change while the session runs; the same ones again do not
+/// interrupt a capture.
+#[tokio::test(flavor = "multi_thread")]
+async fn changed_edges_are_armed_and_the_same_ones_are_not() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/edges2".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (session, _conn, _activated) = session_on(&state, &[Edge::Left]).await;
+    session.set_edges([Edge::Left].into());
+    session.set_edges([Edge::Bottom].into());
+    assert!(
+        wait_for_calls(&state, |calls| call_kinds(calls)
+            .iter()
+            .filter(|kind| **kind == "Enable")
+            .count()
+            == 2)
+        .await
+    );
+    session.set_edges([Edge::Bottom].into());
+    // A further change shows that nothing came of the one before it.
+    session.set_edges([Edge::Top].into());
+    assert!(
+        wait_for_calls(&state, |calls| call_kinds(calls)
+            .iter()
+            .filter(|kind| **kind == "Enable")
+            .count()
+            == 3)
+        .await
+    );
+    let armed: Vec<_> = state
+        .lock()
+        .unwrap()
+        .calls
+        .iter()
+        .filter_map(|call| match call {
+            Call::SetPointerBarriers {
+                count,
+                barrier_id,
+                position,
+                refused,
+                ..
+            } => Some((*count, *barrier_id, *position, refused.len())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        armed,
+        [
+            (1, Some(2), Some((0, 0, 0, 1079)), 0),
+            (1, Some(8), Some((0, 1080, 1919, 1080)), 0),
+            (1, Some(1), Some((0, 0, 1919, 0)), 0),
+        ]
     );
 }
