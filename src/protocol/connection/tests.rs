@@ -1134,8 +1134,10 @@ async fn test_a_packet_sent_along_with_the_identity_is_not_lost() {
     let (cm, _t) = setup();
     cm.set_device_identity(INBOUND_OUR_ID, "Us");
     let (peer_certs, _pt) = peer_cert_manager(INBOUND_PEER_ID);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("works");
+    let addr = listener.local_addr().expect("works");
     let phone = Identity::new(
         INBOUND_PEER_ID.to_string(),
         "Peer".to_string(),
@@ -1143,12 +1145,16 @@ async fn test_a_packet_sent_along_with_the_identity_is_not_lost() {
         vec![],
         vec![],
     );
-    let ping = crate::protocol::packet::PacketSerializer::serialize(&Packet::ping()).unwrap();
+    let ping =
+        crate::protocol::packet::PacketSerializer::serialize(&Packet::ping()).expect("works");
     let _peer = spawn_talking_tls_peer(listener, peer_certs, phone, ping).await;
 
-    let us = cm.get_identity().unwrap();
-    let (id, _, generation) = cm.connect_to_device(&us, addr, None).await.unwrap();
-    let first = cm.recv_packet_current(&id, generation).await.unwrap();
+    let us = cm.get_identity().expect("works");
+    let (id, _, generation) = cm.connect_to_device(&us, addr, None).await.expect("works");
+    let first = cm
+        .recv_packet_current(&id, generation)
+        .await
+        .expect("works");
     assert_eq!(first.packet_type, "kdeconnect.ping");
 }
 
@@ -3396,7 +3402,7 @@ async fn test_a_slow_packet_is_read_and_a_stuck_one_is_not() {
         let send = async {
             for part in parts {
                 tokio::time::sleep(READ_WAIT - Duration::from_secs(1)).await;
-                peer.write_all(part.as_bytes()).await.unwrap();
+                peer.write_all(part.as_bytes()).await.expect("works");
             }
         };
         let mut reader = BufReader::new(ours);
