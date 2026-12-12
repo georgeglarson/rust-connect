@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resumes afterwards.
 - A sound of your own for when a device looks for this computer, with a
   button on the web page to try it.
+- Settings per device for the desktop notifications it is sent: with or
+  without their picture and text, the least urgency, without those that go
+  away after a time of their own, and per application whether they are sent and which texts
+  are not. The pictures are new: until now none was sent.
 
 ### Changed
 

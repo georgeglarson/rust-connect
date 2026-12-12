@@ -41,6 +41,56 @@ pub struct DeviceSettings {
     pub call_resume: bool,
     // The sound file for "find this computer"; none is KDE Connect's own.
     pub ring_sound: Option<String>,
+    // Desktop notifications sent to the device: with their picture.
+    pub notify_icon: bool,
+    // With their text, or the title alone.
+    pub notify_text: bool,
+    // None less urgent than this.
+    pub notify_min_urgency: Urgency,
+    // None that go away after a time they set themselves.
+    pub notify_lasting_only: bool,
+    // Applications that are treated differently, by name.
+    pub notify_apps: BTreeMap<String, NotifyApp>,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Urgency {
+    #[default]
+    Low,
+    Normal,
+    Critical,
+}
+
+// What an application's notifications do: go to the device, except those
+// whose title or text matches a regular expression.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(default)]
+pub struct NotifyApp {
+    pub send: bool,
+    pub except: Option<String>,
+}
+
+impl Default for NotifyApp {
+    fn default() -> Self {
+        Self {
+            send: true,
+            except: None,
+        }
+    }
 }
 
 /// What KDE Connect does out of the box.
@@ -55,6 +105,11 @@ impl Default for DeviceSettings {
             call_only_when_answered: false,
             call_resume: true,
             ring_sound: None,
+            notify_icon: true,
+            notify_text: true,
+            notify_min_urgency: Urgency::Low,
+            notify_lasting_only: false,
+            notify_apps: BTreeMap::new(),
         }
     }
 }
@@ -99,6 +154,39 @@ pub struct DeviceSettingsChange {
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ring_sound: Option<String>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send a notification's picture with it")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notify_icon: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send a notification's text, not only its title")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notify_text: Option<bool>,
+    #[arg(long, value_enum, help = "Send no notification less urgent than this")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notify_min_urgency: Option<Urgency>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send no notification that goes away after a time of its own")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notify_lasting_only: Option<bool>,
+    // `rust-connect notify-apps` on the command line.
+    #[arg(skip)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub notify_apps: BTreeMap<String, NotifyAppChange>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema, clap::Args)]
+#[schema(as = NotifyAppRequest, description = "")]
+#[serde(deny_unknown_fields)]
+pub struct NotifyAppChange {
+    #[arg(long, value_name = "on|off", value_parser = on_off(), requires = "app", help = "Send this application's notifications")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send: Option<bool>,
+    #[arg(
+        long,
+        value_name = "REGEX",
+        requires = "app",
+        help = "Except those whose title or text matches this; \"\" for no exception"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub except: Option<String>,
 }
 
 /// `on` or `off` on the command line, as a bool.
@@ -118,8 +206,8 @@ impl DeviceSettingsChange {
             }
         }
         // `""` is back to the default.
-        let path = |path: Option<String>| path.map(|p| Some(p).filter(|p| !p.is_empty()));
-        set(&mut settings.receive_folder, path(self.receive_folder));
+        let text = |text: Option<String>| text.map(|t| Some(t).filter(|t| !t.is_empty()));
+        set(&mut settings.receive_folder, text(self.receive_folder));
         set(&mut settings.clipboard_send, self.clipboard_send);
         set(
             &mut settings.clipboard_send_passwords,
@@ -132,7 +220,20 @@ impl DeviceSettingsChange {
             self.call_only_when_answered,
         );
         set(&mut settings.call_resume, self.call_resume);
-        set(&mut settings.ring_sound, path(self.ring_sound));
+        set(&mut settings.ring_sound, text(self.ring_sound));
+        set(&mut settings.notify_icon, self.notify_icon);
+        set(&mut settings.notify_text, self.notify_text);
+        set(&mut settings.notify_min_urgency, self.notify_min_urgency);
+        set(&mut settings.notify_lasting_only, self.notify_lasting_only);
+        for (name, change) in self.notify_apps {
+            let app = settings.notify_apps.entry(name).or_default();
+            set(&mut app.send, change.send);
+            set(&mut app.except, text(change.except));
+        }
+        // One treated like any other needs no entry.
+        settings
+            .notify_apps
+            .retain(|_, app| *app != NotifyApp::default());
     }
 }
 
@@ -151,8 +252,8 @@ pub struct DeviceSettingsStore {
     persist_path: Option<PathBuf>,
     save_lock: tokio::sync::Mutex<()>,
     /// The file is there and cannot be used. It may say that a device gets
-    /// no passwords, so until it is fixed no copy is sent to any device,
-    /// and no change is saved over it.
+    /// no passwords, so until it is fixed no copy and no notification is
+    /// sent to any device, and no change is saved over it.
     unusable: bool,
 }
 
@@ -169,7 +270,7 @@ impl DeviceSettingsStore {
                 path = %persist_path.display(),
                 error,
                 event = "device_settings_unreadable",
-                "Could not read the per-device settings; what is copied here is sent to no device until the file is fixed or removed and the daemon restarted"
+                "Could not read the per-device settings; what is copied here and notifications are sent to no device until the file is fixed or removed and the daemon restarted"
             );
         }
         Self {
@@ -181,19 +282,21 @@ impl DeviceSettingsStore {
     }
 
     pub fn get(&self, device_id: &str) -> DeviceSettings {
+        self.known(device_id).unwrap_or_else(|| DeviceSettings {
+            clipboard_send: false,
+            clipboard_send_passwords: false,
+            ..DeviceSettings::default()
+        })
+    }
+
+    /// The device's settings, or `None` while the file cannot be used and
+    /// what was set is not known.
+    pub fn known(&self, device_id: &str) -> Option<DeviceSettings> {
         if self.unusable {
-            return DeviceSettings {
-                clipboard_send: false,
-                clipboard_send_passwords: false,
-                ..DeviceSettings::default()
-            };
+            return None;
         }
-        self.devices
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(device_id)
-            .cloned()
-            .unwrap_or_default()
+        let devices = self.devices.read().unwrap_or_else(|e| e.into_inner());
+        Some(devices.get(device_id).cloned().unwrap_or_default())
     }
 
     /// Change the device's settings and save them. A save that fails

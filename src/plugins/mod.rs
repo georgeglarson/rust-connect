@@ -22,6 +22,8 @@ pub mod lock;
 pub mod mousepad;
 pub mod mpris;
 pub mod notification;
+mod notification_icon;
+pub mod notifying_apps;
 mod output_mutes;
 pub mod pausemusic;
 pub(crate) mod peer_value;
@@ -53,7 +55,9 @@ pub use battery::BatteryPlugin;
 pub use clipboard::ClipboardPlugin;
 pub use connectivity::ConnectivityPlugin;
 pub use contacts::ContactsPlugin;
-pub use device_settings::{DeviceSettings, DeviceSettingsChange, DeviceSettingsStore};
+pub use device_settings::{
+    DeviceSettings, DeviceSettingsChange, DeviceSettingsStore, NotifyApp, NotifyAppChange, Urgency,
+};
 pub use digitizer::DigitizerPlugin;
 pub use events::{PluginEvent, PluginEventBroadcaster};
 pub use findmyphone::FindMyPhonePlugin;
@@ -62,6 +66,7 @@ pub use loader::{load_all, load_default_plugins};
 pub use lock::LockPlugin;
 pub use mpris::MprisPlugin;
 pub use notification::NotificationPlugin;
+pub use notifying_apps::NotifyingApps;
 pub use output_mutes::OutputMutes;
 pub use pausemusic::PausemusicPlugin;
 pub use ping::PingPlugin;

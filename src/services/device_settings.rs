@@ -23,6 +23,14 @@ pub async fn change_device_settings(
     if let Some(sound) = change.ring_sound.as_mut().filter(|s| !s.is_empty()) {
         *sound = readable_file(sound).await?;
     }
+    for (app, change) in &change.notify_apps {
+        let except = change.except.as_deref().unwrap_or_default();
+        if let Err(e) = regex::Regex::new(except) {
+            return Err(Error::InvalidRequest(format!(
+                "not a regular expression for {app:?}: {e}"
+            )));
+        }
+    }
     // Last: it creates the folder.
     if let Some(folder) = change.receive_folder.as_mut().filter(|f| !f.is_empty()) {
         *folder = usable_folder(folder).await?;

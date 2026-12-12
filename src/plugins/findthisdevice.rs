@@ -295,7 +295,7 @@ impl ProcessRingBackend {
 }
 
 /// `$XDG_DATA_HOME`, then `$XDG_DATA_DIRS`, with their defaults.
-fn data_dirs() -> Vec<PathBuf> {
+pub(super) fn data_dirs() -> Vec<PathBuf> {
     let shared = std::env::var_os("XDG_DATA_DIRS")
         .filter(|dirs| !dirs.is_empty())
         .unwrap_or_else(|| "/usr/local/share:/usr/share".into());

@@ -214,6 +214,19 @@
                             <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_send" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
                             <p style="font-size:0.75rem; color:#888;">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
+                            <h4 style="margin-top: 1.5rem;">Notifications this computer sends to the device</h4>
+                            <p style="font-size:0.75rem; color:#888;">They are sent once the plugin is on: <code>rust-connect plugin &lt;device&gt; sendnotifications on</code></p>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked })"> With their picture</label></p>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked })"> With their text, not only the title</label></p>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked })"> None that go away after a time of their own</label></p>
+                            <p><label>Least urgent one to send
+                                <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value })" style="width:auto;">
+                                    <option value="low">Low: all of them</option>
+                                    <option value="normal">Normal</option>
+                                    <option value="critical">Critical</option>
+                                </select></label></p>
+                            <p>From these applications, except where the title or text matches (a regular expression):</p>
+                            <div id="notify-apps"></div>
                             <h4 style="margin-top: 1.5rem;">During a call on this device</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_pause_media" onchange="saveSettings({ call_pause_media: this.checked })"> Pause music and video here</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_mute" onchange="saveSettings({ call_mute: this.checked })"> Mute this computer</label></p>
@@ -542,7 +555,7 @@
             if (tabId === 'mpris') refreshData('mpris');
             if (tabId === 'telephony') refreshData('telephony');
             if (tabId === 'files') refreshData('sftp');
-            if (tabId === 'settings') saveSettings(null);
+            if (tabId === 'settings') { saveSettings(null); loadNotifyApps(); }
         }
 
         // Another phone was selected: the last one's settings must not be
@@ -569,6 +582,7 @@
             settingsSeq++;
             document.getElementById('settings-form').disabled = true;
             showSettings({});
+            document.getElementById('notify-apps').textContent = '';
             document.getElementById('settings-status').textContent = '';
         }
 
@@ -599,12 +613,68 @@
                 status.textContent = e.message;
                 // A box that was not saved goes back; a path stays, to be
                 // corrected.
-                if (change && Object.values(change).some((v) => typeof v === 'string')) form.disabled = false;
+                const typed = (name) => document.querySelector(`[data-setting="${name}"]`)?.type === 'text';
+                if (change && Object.keys(change).some(typed)) form.disabled = false;
                 else if (change) {
                     const res = await fetchAPI('GET', path).catch(() => null);
                     if (res && current()) show(res);
                 }
             }
+        }
+
+        // The applications that have notified on this computer, and whether
+        // the selected phone is sent theirs. Names come from other programs:
+        // they are set as text, never as markup.
+        function showNotifyApps(apps) {
+            const list = document.getElementById('notify-apps');
+            // What was typed and not saved yet outlives a change elsewhere.
+            const typed = new Map([...list.children ?? []].filter((row) => row.pattern?.value !== row.pattern?.shown)
+                .map((row) => [row.app, row.pattern.value]));
+            list.replaceChildren(...apps.map(({ name, send, except }) => {
+                const row = document.createElement('div');
+                row.className = 'row';
+                const label = document.createElement('label');
+                label.style = 'flex:1;';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.style = 'width:auto;';
+                box.checked = send;
+                box.onchange = () => saveNotifyApp(name, { send: box.checked });
+                label.append(box, ` ${name}`);
+                const pattern = document.createElement('input');
+                pattern.type = 'text';
+                pattern.style = 'flex:1;';
+                pattern.shown = except ?? '';
+                pattern.value = typed.get(name) ?? pattern.shown;
+                Object.assign(row, { app: name, pattern });
+                pattern.placeholder = 'no exception';
+                pattern.ariaLabel = `Do not send from ${name} what matches`;
+                const save = document.createElement('button');
+                save.textContent = 'Save';
+                save.onclick = () => saveNotifyApp(name, { except: pattern.value }, pattern);
+                row.append(label, pattern, save);
+                return row;
+            }));
+            if (!apps.length) list.textContent = 'None has shown a notification yet.';
+        }
+
+        async function saveNotifyApp(name, change, pattern) {
+            const device = currentDeviceId;
+            await saveSettings({ notify_apps: { [name]: change } });
+            // A pattern that was refused stays, to be corrected; a box goes back.
+            const saved = document.getElementById('settings-status').textContent === 'Saved';
+            if (saved && pattern) pattern.shown = pattern.value;
+            if (currentDeviceId === device && (saved || !pattern)) await loadNotifyApps();
+        }
+
+        let notifyAppsSeq = 0;
+        async function loadNotifyApps() {
+            const device = currentDeviceId;
+            if (!device) return;
+            const turn = ++notifyAppsSeq;
+            const res = await fetchAPI('GET', `/devices/${device}/settings/notify-apps`).catch(() => null);
+            // An answer from before a later change is not shown over it.
+            if (res && turn === notifyAppsSeq && currentDeviceId === device) showNotifyApps(res.data.apps);
         }
 
         async function tryRingSound() {

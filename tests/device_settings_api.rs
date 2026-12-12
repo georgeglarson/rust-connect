@@ -32,6 +32,11 @@ fn settings_with(changed: Value) -> Value {
         "call_only_when_answered": false,
         "call_resume": true,
         "ring_sound": null,
+        "notify_icon": true,
+        "notify_text": true,
+        "notify_min_urgency": "low",
+        "notify_lasting_only": false,
+        "notify_apps": {},
     });
     let changed = changed.as_object().unwrap().clone();
     settings.as_object_mut().unwrap().extend(changed);
@@ -111,6 +116,11 @@ async fn each_setting_changes_alone() {
     for (name, default) in defaults.as_object().unwrap() {
         let (value, back) = match default {
             Value::Bool(on) => (json!(!on), default.clone()),
+            _ if name == "notify_min_urgency" => (json!("critical"), default.clone()),
+            _ if name == "notify_apps" => (
+                json!({ "Signal": { "send": false, "except": null } }),
+                json!({ "Signal": { "send": true } }),
+            ),
             _ if name == "ring_sound" => (json!(sound), json!("")),
             _ => (json!(dir.path()), json!("")),
         };
@@ -165,4 +175,45 @@ async fn removing_a_device_drops_its_settings() {
 
     assert_eq!(call(&app, "DELETE", DEVICE, None).await.0, StatusCode::OK);
     assert!(!std::fs::read_to_string(&file).unwrap().contains(DEVICE));
+}
+
+/// The list has what notified here and what was set apart; a change to one
+/// application leaves the others, and the rest of that one, as they are.
+#[tokio::test]
+async fn applications_are_listed_and_changed_one_by_one() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("notifying-apps.json"),
+        r#"["Firefox", "Signal"]"#,
+    )
+    .unwrap();
+    let app = app(&dir).await;
+    let settings = format!("{DEVICE}/settings");
+    let list = format!("{settings}/notify-apps");
+    let one = |name: &str, send: bool, except: Value| json!({ "name": name, "send": send, "except": except });
+    for change in [
+        json!({ "Signal": { "except": "^Code" }, "Slack": { "send": false } }),
+        json!({ "Signal": { "send": false } }),
+    ] {
+        let change = json!({ "notify_apps": change });
+        let (status, body) = call(&app, "PUT", &settings, Some(change)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (_, body) = call(&app, "GET", &list, None).await;
+    let expected = json!([
+        one("Firefox", true, json!(null)),
+        one("Signal", false, json!("^Code")),
+        one("Slack", false, json!(null)),
+    ]);
+    assert_eq!(body["data"]["apps"], expected);
+
+    for wrong in [json!({ "except": "(" }), json!({ "sned": true })] {
+        let change = json!({ "notify_apps": { "Signal": wrong } });
+        let (status, _) = call(&app, "PUT", &settings, Some(change)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(
+        call(&app, "GET", &list, None).await.1["data"]["apps"],
+        expected
+    );
 }

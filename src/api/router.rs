@@ -180,6 +180,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(handlers::find_my_phone),
         )
         .route(
+            "/api/v1/devices/{device_id}/settings/notify-apps",
+            get(handlers::get_notifying_apps),
+        )
+        .route(
             "/api/v1/devices/{device_id}/settings/ring-sound/play",
             post(handlers::ring_this_computer),
         )

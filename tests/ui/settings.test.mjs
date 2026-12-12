@@ -8,7 +8,7 @@ import vm from 'node:vm';
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
 // The form's fields, as the page has them.
-const fields = [...page.matchAll(/<input type="(\w+)"[^>]*? data-setting="(\w+)"/g)];
+const fields = [...page.matchAll(/<(?:input type="(\w+)"|select)[^>]*? data-setting="(\w+)"/g)];
 
 function open(fetchAPI) {
   const els = {};
@@ -33,7 +33,8 @@ const settings = (o) => ({ data: { receive_folder: null, clipboard_send: true, c
 test('the form has every setting, and each field saves the one it shows', () => {
   const rust = readFileSync(new URL('../../src/plugins/device_settings.rs', import.meta.url), 'utf8');
   const struct = rust.match(/pub struct DeviceSettings \{([^}]*)\}/)[1];
-  const known = [...struct.matchAll(/pub (\w+):/g)].map((m) => m[1]);
+  // The applications have a list of their own.
+  const known = [...struct.matchAll(/pub (\w+):/g)].map((m) => m[1]).filter((name) => name !== 'notify_apps');
   assert.deepEqual(fields.map((f) => f[2]).sort(), known.sort());
   const saved = [...page.matchAll(/data-setting="(\w+)"[^]*?saveSettings\(\{ (\w+):/g)];
   assert.equal(saved.length, known.length);
@@ -69,6 +70,29 @@ test('a box that was not saved goes back', async () => {
   await save({ clipboard_send_passwords: false });
   assert.equal(set.clipboard_send_passwords.checked, true);
   assert.equal(els['settings-status'].textContent, 'no');
+});
+
+test('a choice that was not saved goes back', async () => {
+  const { set, save } = open(async (method) => {
+    if (method === 'PUT') throw new Error('no');
+    return settings({ notify_min_urgency: 'low' });
+  });
+  await save(null);
+  set.notify_min_urgency.value = 'critical';
+  await save({ notify_min_urgency: 'critical' });
+  assert.equal(set.notify_min_urgency.value, 'low');
+});
+
+test('a list of applications read before a change is not shown after it', async () => {
+  const waiting = [];
+  const { ctx } = open(() => new Promise((answer) => waiting.push(answer)));
+  const shown = [];
+  ctx.showNotifyApps = (apps) => shown.push(apps);
+  const both = [ctx.loadNotifyApps(), ctx.loadNotifyApps()];
+  waiting[1]({ data: { apps: ['new'] } });
+  waiting[0]({ data: { apps: ['old'] } });
+  await Promise.all(both);
+  assert.deepEqual(shown, [['new']]);
 });
 
 test('an answer for another phone is not shown', async () => {
@@ -127,4 +151,43 @@ test('saving one setting keeps what is typed in another, and shows what changed 
   await save({ call_mute: true });
   assert.equal(set.ring_sound.value, '/by/cli.ogg');
   assert.equal(set.call_mute.checked, true);
+});
+
+test('applications are listed as text, and changed one by one', async () => {
+  const calls = [];
+  let refuse = false;
+  const { ctx, els } = open(async (method, path, change) => {
+    calls.push([method, path, change]);
+    if (method === 'PUT' && refuse) throw new Error('not a regular expression');
+    if (path.endsWith('notify-apps')) return { data: { apps: [{ name: '<b>x', send: true, except: null }] } };
+    return settings();
+  });
+  const made = () => ({ append(...c) { this.children = c; } });
+  ctx.document.createElement = made;
+  els['notify-apps'] = { replaceChildren(...rows) { this.rows = this.children = rows; } };
+  await ctx.loadNotifyApps();
+  const [label, pattern, button] = els['notify-apps'].rows[0].children;
+  const [box, name] = label.children;
+  assert.equal(name, ' <b>x');
+  assert.equal(box.checked, true);
+  calls.length = 0;
+  box.checked = false;
+  await box.onchange();
+  const put = (change) => ['PUT', '/devices/a/settings', { notify_apps: { '<b>x': change } }];
+  assert.equal(JSON.stringify(calls[0]), JSON.stringify(put({ send: false })));
+  assert.equal(calls.at(-1)[1], '/devices/a/settings/notify-apps');
+  // What is typed survives the box beside it, and a save shows what is kept.
+  const shown = els['notify-apps'].rows[0].children;
+  shown[1].value = 'half';
+  await shown[0].children[0].onchange();
+  const [, again, saveAgain] = els['notify-apps'].rows[0].children;
+  assert.equal(again.value, 'half');
+  await saveAgain.onclick();
+  assert.equal(els['notify-apps'].rows[0].children[1].value, '');
+  calls.length = 0;
+  refuse = true;
+  pattern.value = '(';
+  await button.onclick();
+  assert.equal(JSON.stringify(calls[0]), JSON.stringify(put({ except: '(' })));
+  assert.ok(!calls.some(([, path]) => path.endsWith('notify-apps')), 'what was typed stays');
 });
