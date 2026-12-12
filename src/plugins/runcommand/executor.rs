@@ -62,8 +62,13 @@ impl Say {
         }
     }
 
-    fn close(&self) {
-        *self.report.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    /// Say one last thing. In one step with closing, so that output still
+    /// being read cannot come after it.
+    fn finish(&self, progress: Progress) {
+        let mut report = self.report.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(report) = report.take() {
+            let _ = report.send((self.id, progress));
+        }
     }
 }
 
@@ -96,6 +101,29 @@ fn signal_group(group: libc::pid_t, signal: libc::c_int) -> bool {
     #[allow(unsafe_code)]
     unsafe {
         libc::killpg(group, signal) == 0
+    }
+}
+
+/// The process group of a run that is not over. Dropped before its end, as
+/// when the daemon goes away, it takes everything in it along: nobody could
+/// stop that any more.
+struct Group(Option<libc::pid_t>);
+
+impl Group {
+    /// False when nothing is left of it.
+    fn signal(&self, signal: libc::c_int) -> bool {
+        self.0.is_some_and(|group| signal_group(group, signal))
+    }
+
+    /// The run is over. What it left in the background may stay.
+    fn let_go(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        self.signal(libc::SIGKILL);
     }
 }
 
@@ -200,11 +228,10 @@ impl CommandExecutor {
         let result = self
             .run(&run.device_id, key, command, &run.stop, &say)
             .await;
-        say.say(Progress::Finished {
+        say.finish(Progress::Finished {
             success: result.success,
             exit_code: result.exit_code.unwrap_or(-1),
         });
-        say.close();
 
         // Keep every outcome, a command that never started included: the
         // history holds the most recent `MAX_EXECUTED_RECORDS` executions,
@@ -235,6 +262,15 @@ impl CommandExecutor {
             stdout: String::new(),
             stderr: String::new(),
         };
+        if stop.asked() > 0 {
+            info!(
+                device_id = %device_id,
+                key = %key,
+                event = "runcommand_stopped_before_start",
+                "Command was stopped before it started"
+            );
+            return result;
+        }
         // In a process group of its own, so that stopping it reaches what it
         // started too: the shell alone would leave `( … ) &` running.
         let spawn = tokio::process::Command::new("/bin/sh")
@@ -244,7 +280,7 @@ impl CommandExecutor {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .process_group(0)
-            // Nobody could stop it once the daemon is gone.
+            // Reaps the shell when [`Group`] has ended it.
             .kill_on_drop(true)
             .spawn();
         let mut child = match spawn {
@@ -276,13 +312,11 @@ impl CommandExecutor {
         }
 
         // Its own id is the id of its group as well.
-        let group = child.id().and_then(|id| libc::pid_t::try_from(id).ok());
+        let group = Group(child.id().and_then(|id| libc::pid_t::try_from(id).ok()));
         let pass_on_stop = || {
-            if let Some(group) = group {
-                signal_group(group, libc::SIGTERM);
-                if stop.asked() > 1 {
-                    signal_group(group, libc::SIGKILL);
-                }
+            group.signal(libc::SIGTERM);
+            if stop.asked() > 1 {
+                group.signal(libc::SIGKILL);
             }
         };
         let status = loop {
@@ -294,12 +328,13 @@ impl CommandExecutor {
         // Told to stop, the shell may go before what it started. The phone
         // can force that only while the run is not reported as finished.
         // The group keeps its id for as long as anything is left in it.
-        while stop.asked() > 0 && group.is_some_and(|group| signal_group(group, 0)) {
+        while stop.asked() > 0 && group.signal(0) {
             tokio::select! {
                 () = tokio::time::sleep(LEFT_IN_GROUP) => {}
                 () = stop.wake.notified() => pass_on_stop(),
             }
         }
+        group.let_go();
         let all_read = async { while readers.join_next().await.is_some() {} };
         if tokio::time::timeout(LAST_OUTPUT, all_read).await.is_err() {
             // Read on, so that a program still writing is not ended by a
@@ -562,7 +597,8 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let pid = dir.path().join("pid");
             let command = format!(
-                "(trap '' TERM; while :; do sleep 0.05; done) & echo $! > {0}.part; mv {0}.part {0}; wait",
+                "(trap '' TERM; touch {0}.deaf; while :; do sleep 0.05; done) & echo $! > {0}; \
+                 while [ ! -e {0}.deaf ]; do sleep 0.01; done; touch {0}.ready; wait",
                 pid.display()
             );
             let executor = CommandExecutor::default();
@@ -570,7 +606,7 @@ mod tests {
             let (report, _said) = mpsc::unbounded_channel();
             let execute = executor.execute(&run, "k", &command, report);
             let press = async {
-                while !pid.exists() {
+                while !pid.with_extension("ready").exists() {
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
                 executor.stop_all("dev");
@@ -624,11 +660,14 @@ mod tests {
         let executor = CommandExecutor::default();
         let run = executor.admit("dev").unwrap();
         executor.stop_all("dev");
-        let (report, _said) = mpsc::unbounded_channel();
-        let start = std::time::Instant::now();
-        let result = executor.execute(&run, "k", "sleep 5", report).await;
+        let (report, mut said) = mpsc::unbounded_channel();
+        // No program can be given a NUL, so trying to start this would put
+        // an error between the start and the end.
+        let result = executor.execute(&run, "k", "\0", report).await;
         assert!(!result.success);
-        assert!(start.elapsed() < Duration::from_secs(4));
+        said.recv().await.unwrap();
+        let (_, end) = said.recv().await.unwrap();
+        assert!(matches!(end, Progress::Finished { success: false, .. }));
     }
 
     #[test]
@@ -641,35 +680,57 @@ mod tests {
         assert!(executor.admit("b").is_some(), "an ended run makes room");
     }
 
-    /// The daemon going away takes the command with it, as before.
+    /// The daemon going away takes the command with it and what that
+    /// started, also when a stop has ended the shell already.
     #[tokio::test]
     async fn test_a_command_ends_with_the_daemon() {
-        let dir = tempfile::tempdir().unwrap();
-        let pid_file = dir.path().join("pid");
-        let command = format!("echo $$ > '{}'; exec sleep 30", pid_file.display());
-        let executor = CommandExecutor::default();
-        let run = executor.admit("dev").unwrap();
-        let (report, _said) = mpsc::unbounded_channel();
-        let task = {
-            let executor = executor.clone();
-            tokio::spawn(async move { executor.execute(&run, "k", &command, report).await })
-        };
-        let pid = loop {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-            let text = std::fs::read_to_string(&pid_file).unwrap_or_default();
-            if let Ok(pid) = text.trim().parse::<u32>() {
-                break pid;
+        for stopped in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let pids = dir.path().join("pids");
+            let command = format!(
+                "(trap '' TERM; touch {0}.deaf; while :; do sleep 0.05; done) & \
+                 while [ ! -e {0}.deaf ]; do sleep 0.01; done; \
+                 echo $$ $! > {0}.part; mv {0}.part {0}; wait",
+                pids.display()
+            );
+            let executor = CommandExecutor::default();
+            let run = executor.admit("dev").unwrap();
+            let (report, _said) = mpsc::unbounded_channel();
+            let task = {
+                let executor = executor.clone();
+                tokio::spawn(async move { executor.execute(&run, "k", &command, report).await })
+            };
+            while !pids.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
-        };
-        task.abort();
-        for _ in 0..300 {
-            let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
-            if status.is_empty() || status.contains("State:\tZ") {
+            let pids = std::fs::read_to_string(&pids).unwrap();
+            let mut pids = pids.split_whitespace();
+            let (shell, child) = (pids.next().unwrap(), pids.next().unwrap());
+            assert!(!is_gone(child));
+            if stopped {
+                executor.stop_all("dev");
+                wait_until_gone(shell).await;
+                assert!(!is_gone(child));
+            }
+            task.abort();
+            wait_until_gone(shell).await;
+            wait_until_gone(child).await;
+        }
+    }
+
+    fn is_gone(pid: &str) -> bool {
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+        status.is_empty() || status.contains("State:\tZ")
+    }
+
+    async fn wait_until_gone(pid: &str) {
+        for _ in 0..500 {
+            if is_gone(pid) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        panic!("still running");
+        panic!("{pid} is still running");
     }
 
     #[test]
