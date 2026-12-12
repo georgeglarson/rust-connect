@@ -7,65 +7,84 @@ import vm from 'node:vm';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
+// The form's fields, as the page has them.
+const fields = [...page.matchAll(/<input type="(\w+)"[^>]*? data-setting="(\w+)"/g)];
+
 function open(fetchAPI) {
   const els = {};
+  const set = Object.fromEntries(fields.map(([, type, name]) => [name, { type, dataset: { setting: name } }]));
   const ctx = vm.createContext({
     currentDeviceId: 'a',
     fetchAPI,
-    document: { getElementById: (id) => (els[id] ??= {}) },
+    document: {
+      getElementById: (id) => (els[id] ??= {}),
+      querySelectorAll: () => Object.values(set),
+      querySelector: (selector) => set[selector.match(/"(\w+)"/)[1]],
+    },
   });
   const start = page.indexOf('let settingsSeq = 0;');
   const end = page.indexOf('async function refreshDeviceState(');
   vm.runInContext(page.slice(start, end), ctx);
-  return { ctx, els, save: ctx.saveSettings, reset: ctx.resetSettings };
+  return { ctx, els, set, save: ctx.saveSettings, reset: ctx.resetSettings };
 }
 const settings = (o) => ({ data: { receive_folder: null, clipboard_send: true, clipboard_send_passwords: true, ...o } });
 
+// Every setting the daemon knows has a field, and a field changes its own.
+test('the form has every setting, and each field saves the one it shows', () => {
+  const rust = readFileSync(new URL('../../src/plugins/device_settings.rs', import.meta.url), 'utf8');
+  const struct = rust.match(/pub struct DeviceSettings \{([^}]*)\}/)[1];
+  const known = [...struct.matchAll(/pub (\w+):/g)].map((m) => m[1]);
+  assert.deepEqual(fields.map((f) => f[2]).sort(), known.sort());
+  const saved = [...page.matchAll(/data-setting="(\w+)"[^]*?saveSettings\(\{ (\w+):/g)];
+  assert.equal(saved.length, known.length);
+  for (const [, shown, changed] of saved) assert.equal(changed, shown);
+});
+
 test('the tab shows what the daemon holds', async () => {
-  const { els, save } = open(async (method, path) => {
+  const { els, set, save } = open(async (method, path) => {
     assert.deepEqual([method, path], ['GET', '/devices/a/settings']);
     return settings({ receive_folder: '/data/s21', clipboard_send: false });
   });
   await save(null);
-  assert.equal(els['setting-folder'].value, '/data/s21');
-  assert.equal(els['setting-clipboard'].checked, false);
-  assert.equal(els['setting-passwords'].disabled, true, 'nothing is sent, so nothing to choose');
+  assert.equal(set.receive_folder.value, '/data/s21');
+  assert.equal(set.clipboard_send.checked, false);
+  assert.equal(set.clipboard_send_passwords.disabled, true, 'nothing is sent, so nothing to choose');
 });
 
 test('a refused folder says why and stays to be corrected', async () => {
-  const { els, save } = open(async () => { throw new Error('cannot write to "/x"'); });
-  els['setting-folder'] = { value: '/x' };
+  const { els, set, save } = open(async () => { throw new Error('cannot write to "/x"'); });
+  set.receive_folder.value = '/x';
   await save({ receive_folder: '/x' });
   assert.equal(els['settings-status'].textContent, 'cannot write to "/x"');
-  assert.equal(els['setting-folder'].value, '/x');
+  assert.equal(set.receive_folder.value, '/x');
   assert.equal(els['settings-form'].disabled, false);
 });
 
 test('a box that was not saved goes back', async () => {
-  const { els, save } = open(async (method) => {
+  const { els, set, save } = open(async (method) => {
     if (method === 'PUT') throw new Error('no');
     return settings();
   });
-  els['setting-passwords'] = { checked: false };
+  set.clipboard_send_passwords.checked = false;
   await save({ clipboard_send_passwords: false });
-  assert.equal(els['setting-passwords'].checked, true);
+  assert.equal(set.clipboard_send_passwords.checked, true);
   assert.equal(els['settings-status'].textContent, 'no');
 });
 
 test('an answer for another phone is not shown', async () => {
   let answer;
-  const { ctx, els, save, reset } = open(() => new Promise((f) => { answer = f; }));
+  const { ctx, els, set, save, reset } = open(() => new Promise((f) => { answer = f; }));
   const loading = save(null);
   ctx.currentDeviceId = 'b';
   reset();
   answer(settings({ receive_folder: '/data/a' }));
   await loading;
-  assert.equal(els['setting-folder'].value, '');
+  assert.equal(set.receive_folder.value, '');
   assert.equal(els['settings-form'].disabled, true);
 });
 
 test('nothing can be edited until the settings are read, or while a change is sent', async () => {
-  const { els, save, reset } = open(async (method) => {
+  const { els, set, save, reset } = open(async (method) => {
     assert.equal(els['settings-form'].disabled, true, method);
     return settings({ receive_folder: '/data/a' });
   });
@@ -75,12 +94,21 @@ test('nothing can be edited until the settings are read, or while a change is se
   assert.equal(els['settings-form'].disabled, false);
   reset();
   assert.equal(els['settings-form'].disabled, true);
-  assert.equal(els['setting-folder'].value, '');
+  assert.equal(set.receive_folder.value, '');
 });
 
 test('settings that cannot be read cannot be edited', async () => {
-  const { els, save } = open(async () => { throw new Error('no answer'); });
+  const { els, set, save } = open(async () => { throw new Error('no answer'); });
   await save(null);
   assert.equal(els['settings-form'].disabled, true);
   assert.equal(els['settings-status'].textContent, 'no answer');
+});
+
+test('the sound can be tried', async () => {
+  const { ctx, els } = open(async (method, path) => {
+    assert.deepEqual([method, path], ['POST', '/devices/a/settings/ring-sound/play']);
+    return { data: { ringing: true } };
+  });
+  await ctx.tryRingSound();
+  assert.equal(els['settings-status'].textContent, 'Playing the saved sound');
 });

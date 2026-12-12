@@ -69,8 +69,8 @@ sources in
 
 - [ ] Desktop notifications sent to the phone: their icon, which apps, the
       least urgency, with or without the text, skipping short-lived ones.
-- [ ] Music during a call: pause, mute, only once answered, resume afterwards.
-- [ ] The "find this device" sound; KDE Connect's own by default.
+- [x] Music during a call: pause, mute, only once answered, resume afterwards.
+- [x] The "find this device" sound; KDE Connect's own by default.
 - [ ] The screen edge that hands over the mouse and keyboard.
 - [ ] Commands the phone can run: per device, changed without a restart.
 

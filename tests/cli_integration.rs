@@ -1117,7 +1117,7 @@ fn test_settings_reads_and_changes() {
     };
     assert_eq!(
         run(&[]),
-        "receive-folder  Downloads\nclipboard-send  on\nclipboard-send-passwords  on\n"
+        "clipboard-send  on\nclipboard-send-passwords  on\nreceive-folder  Downloads\n"
     );
     assert_eq!(
         run(&[
@@ -1126,7 +1126,7 @@ fn test_settings_reads_and_changes() {
             "--clipboard-send-passwords",
             "off"
         ]),
-        "receive-folder  /data/s21\nclipboard-send  on\nclipboard-send-passwords  off\n"
+        "clipboard-send  on\nclipboard-send-passwords  off\nreceive-folder  /data/s21\n"
     );
 }
 

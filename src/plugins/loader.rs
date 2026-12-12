@@ -46,7 +46,7 @@ pub fn load_default_plugins(
                 .with_connection_manager(connection_manager.clone())
                 .with_events(plugin_events.clone())
                 .with_clipboard(clipboard.clone())
-                .with_device_settings(device_settings),
+                .with_device_settings(device_settings.clone()),
         ),
         battery: Arc::new(super::BatteryPlugin::new(plugin_events.clone())),
         sms: Arc::new(super::SmsPlugin::with_events(plugin_events.clone())),
@@ -73,7 +73,9 @@ pub fn load_default_plugins(
         telephony: Arc::new(super::TelephonyPlugin::new(plugin_events.clone())),
         // Session D-Bus pause backend is enabled only at the production
         // entry point (bootstrap.rs create_state), same as clipboard/mpris.
-        pausemusic: Arc::new(super::PausemusicPlugin::new()),
+        pausemusic: Arc::new(
+            super::PausemusicPlugin::new().with_device_settings(device_settings.clone()),
+        ),
         connectivity: Arc::new(super::ConnectivityPlugin::new()),
         sftp: Arc::new(
             super::SftpPlugin::with_events_and_data_dir(plugin_events.clone(), data_dir)
@@ -90,7 +92,9 @@ pub fn load_default_plugins(
         ),
         ping: Arc::new(super::PingPlugin::new()),
         findmyphone: Arc::new(super::FindMyPhonePlugin::new()),
-        findthisdevice: Arc::new(super::FindThisDevicePlugin::new()),
+        findthisdevice: Arc::new(
+            super::FindThisDevicePlugin::new().with_device_settings(device_settings),
+        ),
         presenter: Arc::new(presenter),
         contacts: Arc::new(super::ContactsPlugin::with_events(plugin_events.clone())),
         runcommand: Arc::new(

@@ -30,4 +30,6 @@ Totals: PRESENT 1, HARDCODED 12, DIFFERENT 2, MISSING 2.
 
 Not covered: upstream's global KNotification events (`kdeconnect.notifyrc`); behaviour of `dirs::download_dir()` vs Qt `DownloadLocation` with no XDG dir set; upstream behaviour was read from source, not run.
 
+The table is the state on 2026-12-09. Built since: 1, 2 and 16 (0.4.0); 4 to 8 (2026-12-12). What is left is listed in [`ROADMAP.md`](../../ROADMAP.md).
+
 Follow-up: [#110](https://github.com/georgeglarson/rust-connect/issues/110).

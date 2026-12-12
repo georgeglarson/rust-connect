@@ -52,7 +52,7 @@ pub use battery::BatteryPlugin;
 pub use clipboard::ClipboardPlugin;
 pub use connectivity::ConnectivityPlugin;
 pub use contacts::ContactsPlugin;
-pub use device_settings::{DeviceSettings, DeviceSettingsStore};
+pub use device_settings::{DeviceSettings, DeviceSettingsChange, DeviceSettingsStore};
 pub use digitizer::DigitizerPlugin;
 pub use events::{PluginEvent, PluginEventBroadcaster};
 pub use findmyphone::FindMyPhonePlugin;

@@ -12,15 +12,16 @@
 //! findmyphoneplugin.cpp:17-21 sends `{}` and findthisdeviceplugin.cpp:25
 //! ignores the contents entirely, so we do too.
 //!
-//! Action (findthisdeviceplugin.cpp:25-52): play a ringtone at full player
+//! Action (findthisdeviceplugin.cpp:29-80): play a sound at full player
 //! volume, temporarily UNMUTING muted PulseAudio sinks and re-muting them
-//! when playback ends. Differences from upstream, documented:
-//! - Fixed bundled alarm (assets/findthisdevice-alarm.wav, generated
-//!   in-repo, embedded via include_bytes) instead of the configurable
-//!   `ringtone` setting — no config surface, same default behavior.
-//! - Mute handling covers the DEFAULT sink only (`pactl get/set-sink-mute
-//!   @DEFAULT_SINK@`), not every sink — restoring per-sink state needs
-//!   PulseAudioQt; pactl is the only PA surface this codebase uses.
+//! when playback ends. The sound is the device's `ring_sound` setting; by
+//! default it is KDE Connect's own, the Oxygen theme's phone ring, looked up
+//! where upstream looks (findthisdevicehelper.cpp:27-54). Differences from
+//! upstream, documented:
+//! - A sound that is gone or will not play is followed by the next: the one
+//!   that was set, the Oxygen ring, and an alarm built into the daemon
+//!   (assets/findthisdevice-alarm.wav, generated in-repo). Upstream stays
+//!   silent, which does not help to find a computer.
 //! - Single-flight: upstream spawns one QMediaPlayer per packet, so a
 //!   packet flood stacks overlapping alarms. A paired device is trusted but
 //!   not infallible; a second request while an alarm is playing is logged
@@ -30,7 +31,7 @@
 //! with none of them (or no pactl/PA at all) the plugin degrades to a log
 //! event, mousepad/clipboard-style.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock as StdRwLock};
 
@@ -40,6 +41,7 @@ use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
+use super::systemvolume::backend::{self, VolumeBackend};
 
 /// The generated two-tone alarm, embedded so the daemon never depends on an
 /// asset install path. Written to a temp file at play time because every
@@ -51,15 +53,16 @@ const ALARM_WAV: &[u8] = include_bytes!("../../assets/findthisdevice-alarm.wav")
 /// split: detection is lazy and everything degrades to a log event.
 #[async_trait::async_trait]
 pub(crate) trait RingBackend: Send + Sync {
-    /// Play the alarm once, handling unmute/restore. Returns false when no
-    /// player is available (degraded).
-    async fn ring(&self) -> bool;
+    /// Play `sound`, or the default one, once, handling unmute/restore.
+    /// Returns false when nothing could be played.
+    async fn ring(&self, sound: Option<&Path>) -> bool;
 }
 
 pub struct FindThisDevicePlugin {
     backend: StdRwLock<Option<Arc<dyn RingBackend>>>,
     /// Single-flight guard: one alarm at a time (see module docs).
     ringing: Arc<AtomicBool>,
+    device_settings: Arc<super::DeviceSettingsStore>,
 }
 
 impl Default for FindThisDevicePlugin {
@@ -73,7 +76,13 @@ impl FindThisDevicePlugin {
         Self {
             backend: StdRwLock::new(Some(Arc::new(ProcessRingBackend::new()))),
             ringing: Arc::new(AtomicBool::new(false)),
+            device_settings: Arc::default(),
         }
+    }
+
+    pub fn with_device_settings(mut self, settings: Arc<super::DeviceSettingsStore>) -> Self {
+        self.device_settings = settings;
+        self
     }
 
     #[cfg(test)]
@@ -89,6 +98,58 @@ impl FindThisDevicePlugin {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    /// Ring as `device_id` asked for it, without waiting for the end. False
+    /// when this computer is ringing already, or cannot.
+    pub fn ring_for(&self, device_id: &str) -> bool {
+        let Some(backend) = self.backend() else {
+            warn!(
+                device_id = %device_id,
+                event = "findthisdevice_no_backend",
+                "Find-this-device requested but no ring backend available"
+            );
+            return false;
+        };
+
+        // Single-flight: compare-and-swap so concurrent packets can't both
+        // pass the gate.
+        if self.ringing.swap(true, Ordering::SeqCst) {
+            debug!(
+                device_id = %device_id,
+                event = "findthisdevice_already_ringing",
+                "Alarm already playing, dropping duplicate request"
+            );
+            return false;
+        }
+
+        info!(
+            device_id = %device_id,
+            event = "findthisdevice_ring",
+            "Find-this-device requested, playing alarm"
+        );
+
+        let ringing = self.ringing.clone();
+        let sound = self.device_settings.get(device_id).ring_sound;
+        tokio::spawn(async move {
+            struct RingGuard(Arc<AtomicBool>);
+            impl Drop for RingGuard {
+                fn drop(&mut self) {
+                    self.0.store(false, Ordering::SeqCst);
+                }
+            }
+            let _guard = RingGuard(ringing);
+
+            let played = backend.ring(sound.as_deref().map(Path::new)).await;
+            if !played {
+                warn!(
+                    event = "findthisdevice_ring_failed",
+                    "The alarm did not play"
+                );
+            }
+        });
+
+        true
     }
 
     /// Test-visible single-flight state.
@@ -115,56 +176,10 @@ impl Plugin for FindThisDevicePlugin {
         vec![]
     }
 
-    async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
-        // Body is ignored upstream (findthisdeviceplugin.cpp:25 takes the
-        // packet as unused); we only log that a request arrived.
-        let _ = packet;
-
-        let Some(backend) = self.backend() else {
-            warn!(
-                device_id = %device_id,
-                event = "findthisdevice_no_backend",
-                "Find-this-device requested but no ring backend available"
-            );
-            return Ok(None);
-        };
-
-        // Single-flight: compare-and-swap so concurrent packets can't both
-        // pass the gate.
-        if self.ringing.swap(true, Ordering::SeqCst) {
-            debug!(
-                device_id = %device_id,
-                event = "findthisdevice_already_ringing",
-                "Alarm already playing, dropping duplicate request"
-            );
-            return Ok(None);
-        }
-
-        info!(
-            device_id = %device_id,
-            event = "findthisdevice_ring",
-            "Find-this-device requested, playing alarm"
-        );
-
-        let ringing = self.ringing.clone();
-        tokio::spawn(async move {
-            struct RingGuard(Arc<AtomicBool>);
-            impl Drop for RingGuard {
-                fn drop(&mut self) {
-                    self.0.store(false, Ordering::SeqCst);
-                }
-            }
-            let _guard = RingGuard(ringing);
-
-            let played = backend.ring().await;
-            if !played {
-                warn!(
-                    event = "findthisdevice_ring_failed",
-                    "The alarm did not play"
-                );
-            }
-        });
-
+    async fn handle_packet(&self, device_id: &str, _packet: Packet) -> Result<Option<Vec<Packet>>> {
+        // The body is ignored, as upstream (findthisdeviceplugin.cpp:29
+        // takes the packet as unused).
+        self.ring_for(device_id);
         Ok(None)
     }
 }
@@ -172,8 +187,8 @@ impl Plugin for FindThisDevicePlugin {
 /// An audio player: its binary and the arguments before the file.
 type Player = (&'static str, &'static [&'static str]);
 
-/// Real backend: best-effort default-sink unmute, play the bundled alarm
-/// with the first installed player that works, restore the mute afterwards.
+/// Real backend: best-effort unmute, play the first sound an installed
+/// player can, restore the mutes afterwards.
 struct ProcessRingBackend {
     // `Arc`-wrapped (not a bare `std::sync::Mutex` field) so `ring()` can
     // clone a 'static handle and hand it to `spawn_blocking` — the
@@ -252,46 +267,103 @@ impl ProcessRingBackend {
         Self::choose_players(Self::PLAYER_CANDIDATES.map(|(bin, _)| which_exists(bin)))
     }
 
-    /// Some(was_muted) when pactl is usable — the state to restore after.
-    async fn unmute_default_sink() -> Option<bool> {
-        let out = match run_pactl("pactl", &["get-sink-mute", "@DEFAULT_SINK@"]).await {
-            Ok(out) => out,
-            Err(error) => {
-                warn!(
-                    error = %error,
-                    event = "findthisdevice_get_mute_failed",
-                    "Could not read the default sink's mute state; ringing without unmuting"
-                );
-                return None;
-            }
-        };
-        let was_muted = out.contains("yes");
-        if was_muted {
-            if let Err(error) = run_pactl("pactl", &["set-sink-mute", "@DEFAULT_SINK@", "0"]).await
-            {
-                warn!(
-                    error = %error,
-                    event = "findthisdevice_unmute_failed",
-                    "Could not unmute the default sink; the ring may be silent"
-                );
-            }
-        }
-        Some(was_muted)
+    /// What to play, best first: the sound that was set, KDE Connect's own
+    /// where it is installed, the built-in alarm.
+    fn sounds(
+        set: Option<&Path>,
+        data_dirs: impl IntoIterator<Item = PathBuf>,
+        built_in: Option<PathBuf>,
+    ) -> Vec<PathBuf> {
+        let oxygen = data_dirs
+            .into_iter()
+            .map(|dir| dir.join("sounds/Oxygen-Im-Phone-Ring.ogg"));
+        set.map(Path::to_path_buf)
+            .into_iter()
+            .chain(oxygen.filter(|file| file.is_file()).take(1))
+            .chain(built_in)
+            .collect()
     }
+}
 
-    async fn restore_mute(was_muted: bool) {
-        if was_muted {
-            // findthisdeviceplugin.cpp:45-50 re-mutes what it unmuted.
-            if let Err(error) = run_pactl("pactl", &["set-sink-mute", "@DEFAULT_SINK@", "1"]).await
-            {
-                warn!(
-                    error = %error,
-                    event = "findthisdevice_remute_failed",
-                    "Could not re-mute the default sink after ringing"
-                );
-            }
+/// `$XDG_DATA_HOME`, then `$XDG_DATA_DIRS`, with their defaults.
+fn data_dirs() -> Vec<PathBuf> {
+    let shared = std::env::var_os("XDG_DATA_DIRS")
+        .filter(|dirs| !dirs.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    dirs::data_dir()
+        .into_iter()
+        .chain(std::env::split_paths(&shared))
+        .collect()
+}
+
+/// Unmute every muted sink, as findthisdeviceplugin.cpp:46-60, and answer
+/// which.
+async fn unmute_all(volume: &dyn VolumeBackend) -> Vec<String> {
+    let sinks = match volume.list_sinks().await {
+        Ok(sinks) => sinks,
+        Err(error) => {
+            warn!(
+                error = %error,
+                event = "findthisdevice_get_mute_failed",
+                "Could not read which outputs are muted; ringing without unmuting"
+            );
+            return Vec::new();
+        }
+    };
+    let mut unmuted = Vec::new();
+    for sink in sinks.into_iter().filter(|s| s.muted == Some(true)) {
+        match volume.set_muted(&sink.name, false).await {
+            Ok(()) => unmuted.push(sink.name),
+            Err(error) => warn!(
+                sink = %sink.name,
+                error = %error,
+                event = "findthisdevice_unmute_failed",
+                "Could not unmute an output; the ring may be silent"
+            ),
         }
     }
+    unmuted
+}
+
+async fn mute_again(volume: &dyn VolumeBackend, sinks: &[String]) {
+    for sink in sinks {
+        if let Err(error) = volume.set_muted(sink, true).await {
+            warn!(
+                sink = %sink,
+                error = %error,
+                event = "findthisdevice_remute_failed",
+                "Could not mute an output again after ringing"
+            );
+        }
+    }
+}
+
+/// The players for `sound`. aplay knows WAV only, and plays anything else
+/// as noise.
+fn players_for(sound: &Path, players: &[Player]) -> Vec<Player> {
+    let wav = sound
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
+    players
+        .iter()
+        .filter(|(player, _)| wav || *player != "aplay")
+        .copied()
+        .collect()
+}
+
+/// Play the first of `sounds` that any of `players` can.
+async fn play_first(sounds: &[PathBuf], players: &[Player]) -> bool {
+    for sound in sounds {
+        if play_with_first_working(&players_for(sound, players), sound).await {
+            return true;
+        }
+        warn!(
+            sound = %sound.display(),
+            event = "findthisdevice_sound_failed",
+            "No player could play this sound"
+        );
+    }
+    false
 }
 
 /// Play `file` with each player in turn until one exits cleanly. A player
@@ -319,28 +391,6 @@ async fn play_with_first_working(players: &[Player], file: &std::path::Path) -> 
     false
 }
 
-/// Run a pactl invocation and return its stdout. The error string says
-/// why it failed: the binary could not be run, or it exited non-zero
-/// (with its stderr). The program is a parameter so the tests can drive
-/// a missing binary and a failing one; production always passes
-/// "pactl".
-async fn run_pactl(program: &str, args: &[&str]) -> std::result::Result<String, String> {
-    let output = tokio::process::Command::new(program)
-        .args(args)
-        .output()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if stderr.is_empty() {
-            format!("{program} failed ({})", output.status)
-        } else {
-            format!("{program} failed ({}): {stderr}", output.status)
-        });
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).to_string())
-}
-
 fn which_exists(bin: &str) -> bool {
     std::process::Command::new("which")
         .arg(bin)
@@ -353,7 +403,7 @@ fn which_exists(bin: &str) -> bool {
 
 #[async_trait::async_trait]
 impl RingBackend for ProcessRingBackend {
-    async fn ring(&self) -> bool {
+    async fn ring(&self, sound: Option<&Path>) -> bool {
         // Both lookups are blocking (`which_exists` shells out to `which`
         // per candidate; the alarm path may create + write a temp file):
         // run them on the blocking thread pool instead of inline on this
@@ -369,21 +419,22 @@ impl RingBackend for ProcessRingBackend {
             return false;
         }
         let alarm_file = self.alarm_file.clone();
-        let Some(alarm) =
-            tokio::task::spawn_blocking(move || Self::alarm_path_blocking(&alarm_file))
-                .await
-                .unwrap_or(None)
-        else {
-            return false;
+        let set = sound.map(Path::to_path_buf);
+        let (sounds, volume) = tokio::task::spawn_blocking(move || {
+            let built_in = Self::alarm_path_blocking(&alarm_file);
+            let sounds = Self::sounds(set.as_deref(), data_dirs(), built_in);
+            (sounds, backend::detect())
+        })
+        .await
+        .unwrap_or_default();
+
+        let unmuted = match &volume {
+            Some(volume) => unmute_all(volume).await,
+            None => Vec::new(),
         };
-
-        // findthisdeviceplugin.cpp:35-44 unmutes muted sinks for the alarm.
-        let was_muted = Self::unmute_default_sink().await;
-
-        let played = play_with_first_working(&players, &alarm).await;
-
-        if let Some(was_muted) = was_muted {
-            Self::restore_mute(was_muted).await;
+        let played = play_first(&sounds, &players).await;
+        if let Some(volume) = &volume {
+            mute_again(volume, &unmuted).await;
         }
         played
     }
@@ -403,7 +454,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl RingBackend for FastMock {
-        async fn ring(&self) -> bool {
+        async fn ring(&self, _sound: Option<&Path>) -> bool {
             self.completed.fetch_add(1, Ordering::SeqCst);
             true
         }
@@ -417,7 +468,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl RingBackend for GatedMock {
-        async fn ring(&self) -> bool {
+        async fn ring(&self, _sound: Option<&Path>) -> bool {
             self.started.fetch_add(1, Ordering::SeqCst);
             self.gate.notified().await;
             true
@@ -579,28 +630,120 @@ mod tests {
         assert!(file.path().exists(), "a player ran after one that worked");
     }
 
-    // -----------------------------------------------------------------
-    // pactl invocation: a missing binary and a failing binary must both
-    // be reported, not silently swallowed.
-    // -----------------------------------------------------------------
-
-    #[tokio::test]
-    async fn test_run_pactl_reports_a_missing_binary() {
-        let err = run_pactl("rust-connect-no-such-pactl", &["get-sink-mute"])
-            .await
-            .expect_err("a pactl that cannot be run must be an error");
-        assert!(!err.is_empty(), "the error carries a reason: {err}");
+    /// What was set, then the Oxygen ring of the first directory that has
+    /// one, then the alarm that is always there.
+    #[test]
+    fn test_sounds_are_tried_best_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let (none, home, usr) = (
+            dir.path().join("none"),
+            dir.path().join("home"),
+            dir.path().join("usr"),
+        );
+        let ring = |data: &Path| data.join("sounds/Oxygen-Im-Phone-Ring.ogg");
+        for data in [&home, &usr] {
+            std::fs::create_dir_all(data.join("sounds")).unwrap();
+            std::fs::write(ring(data), "x").unwrap();
+        }
+        let alarm = PathBuf::from("/tmp/alarm.wav");
+        let dirs = || [none.clone(), home.clone(), usr.clone()];
+        let sounds = |set, dirs: &[PathBuf]| {
+            ProcessRingBackend::sounds(set, dirs.to_vec(), Some(alarm.clone()))
+        };
+        assert_eq!(sounds(None, &dirs()), [ring(&home), alarm.clone()]);
+        let set = Path::new("/data/ring.mp3");
+        assert_eq!(
+            sounds(Some(set), &dirs()),
+            [set.to_path_buf(), ring(&home), alarm.clone()]
+        );
+        assert_eq!(sounds(None, std::slice::from_ref(&none)), [alarm]);
     }
 
+    /// A sound no player can play hands over to the next one, and aplay is
+    /// not given anything but WAV.
     #[tokio::test]
-    async fn test_run_pactl_reports_a_non_zero_exit() {
-        let err = run_pactl("false", &["get-sink-mute"])
-            .await
-            .expect_err("a pactl that exits non-zero must be an error");
-        assert!(
-            err.contains("status"),
-            "the error carries the exit status: {err}"
+    async fn test_a_sound_that_will_not_play_hands_over_to_the_next() {
+        let dir = tempfile::tempdir().unwrap();
+        let (gone, ring, alarm) = (
+            dir.path().join("gone.ogg"),
+            dir.path().join("ring.ogg"),
+            dir.path().join("alarm.WAV"),
         );
+        std::fs::write(&ring, "x").unwrap();
+        std::fs::write(&alarm, "x").unwrap();
+        let sounds = [gone, ring.clone(), alarm.clone()];
+        // `rm` fails on what is not there, and shows what it was given.
+        assert!(play_first(&sounds, &[("rm", &[])]).await);
+        assert!(!ring.exists() && alarm.exists());
+        let players: [Player; 2] = [("pw-play", &[]), ("aplay", &[])];
+        assert_eq!(players_for(&ring, &players), players[..1]);
+        assert_eq!(players_for(&alarm, &players), players);
+        assert!(!play_first(&[], &[("true", &[])]).await);
+    }
+
+    /// Every muted output is unmuted for the ring, and only those are
+    /// muted again.
+    #[tokio::test]
+    async fn test_muted_outputs_are_unmuted_for_the_ring() {
+        use backend::{LocalSinkState, MockBackend};
+        let sink = |name: &str, muted| LocalSinkState {
+            name: name.to_string(),
+            muted: Some(muted),
+            ..Default::default()
+        };
+        let volume = MockBackend::new();
+        volume.with_sinks(vec![
+            sink("tv", true),
+            sink("desk", false),
+            sink("usb", true),
+        ]);
+        let muted = || async {
+            let sinks = volume.list_sinks().await.unwrap();
+            sinks
+                .iter()
+                .map(|s| s.muted == Some(true))
+                .collect::<Vec<_>>()
+        };
+        let unmuted = unmute_all(volume.as_ref()).await;
+        assert_eq!(unmuted, ["tv", "usb"]);
+        assert_eq!(muted().await, [false; 3]);
+        mute_again(volume.as_ref(), &unmuted).await;
+        assert_eq!(muted().await, [true, false, true]);
+    }
+
+    /// The device that asks decides the sound.
+    #[tokio::test]
+    async fn test_the_devices_own_sound_is_played() {
+        struct Heard(std::sync::Mutex<Vec<Option<PathBuf>>>);
+        #[async_trait::async_trait]
+        impl RingBackend for Heard {
+            async fn ring(&self, sound: Option<&Path>) -> bool {
+                self.0.lock().unwrap().push(sound.map(Path::to_path_buf));
+                true
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let settings =
+            crate::config::settings::AppSettings::default().with_data_dir(dir.path().to_path_buf());
+        let state = crate::app::AppState::new_without_input(settings).unwrap();
+        state
+            .device_settings
+            .change("device1", |s| s.ring_sound = Some("/data/ring.ogg".into()))
+            .await
+            .unwrap();
+        let heard = Arc::new(Heard(std::sync::Mutex::default()));
+        // The daemon's own plugin, so its settings are the daemon's.
+        let plugin = &state.plugins.findthisdevice;
+        *plugin.backend.write().unwrap() = Some(heard.clone());
+        for device in ["device1", "device2"] {
+            plugin
+                .handle_packet(device, request_packet())
+                .await
+                .unwrap();
+            assert!(wait_until(|| !plugin.is_ringing()).await);
+        }
+        let expected = [Some(PathBuf::from("/data/ring.ogg")), None];
+        assert_eq!(*heard.0.lock().unwrap(), expected);
     }
 
     // -----------------------------------------------------------------
@@ -623,7 +766,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl RingBackend for FailingMock {
-        async fn ring(&self) -> bool {
+        async fn ring(&self, _sound: Option<&Path>) -> bool {
             self.attempts.fetch_add(1, Ordering::SeqCst);
             false
         }

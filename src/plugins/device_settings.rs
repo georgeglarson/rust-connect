@@ -1,7 +1,7 @@
 //! Per-device settings beyond a plugin's on/off switch.
 //!
-//! Single Responsibility: answer how a device's files and clipboard are to
-//! be handled, and keep that answer on disk.
+//! Single Responsibility: hold what can be set for a device, and keep it on
+//! disk.
 //!
 //! They have their own file: `plugin-settings.json` holds only on/off
 //! values, and a release that knows no others would set it aside.
@@ -31,6 +31,16 @@ pub struct DeviceSettings {
     pub clipboard_send: bool,
     // Whether that includes what a password manager marked as secret.
     pub clipboard_send_passwords: bool,
+    // During a call on the device: pause what plays here.
+    pub call_pause_media: bool,
+    // Mute every output.
+    pub call_mute: bool,
+    // Do so only once the call is answered, not as it rings.
+    pub call_only_when_answered: bool,
+    // Play and unmute again when the call ends.
+    pub call_resume: bool,
+    // The sound file for "find this computer"; none is KDE Connect's own.
+    pub ring_sound: Option<String>,
 }
 
 /// What KDE Connect does out of the box.
@@ -40,7 +50,89 @@ impl Default for DeviceSettings {
             receive_folder: None,
             clipboard_send: true,
             clipboard_send_passwords: true,
+            call_pause_media: true,
+            call_mute: false,
+            call_only_when_answered: false,
+            call_resume: true,
+            ring_sound: None,
         }
+    }
+}
+
+/// A change to a device's settings, as the API takes it and the command
+/// line sends it: what is `None` stays as it is. `""` sets a path back to
+/// its default.
+// No doc comments on the fields, as above; `help` is for the command line.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema, clap::Args)]
+#[schema(as = DeviceSettingsRequest, description = "")]
+#[serde(deny_unknown_fields)]
+pub struct DeviceSettingsChange {
+    #[arg(
+        long,
+        value_name = "PATH",
+        help = "Folder for what the device sends; \"\" for the Downloads folder"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receive_folder: Option<String>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send what is copied here to the device")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clipboard_send: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send copies a password manager marked as secret, too")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clipboard_send_passwords: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Pause what plays here during a call on the device")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_pause_media: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Mute this computer during a call on the device")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_mute: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Pause and mute once a call is answered, not as it rings")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_only_when_answered: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Play and unmute again when the call ends")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_resume: Option<bool>,
+    #[arg(
+        long,
+        value_name = "PATH",
+        help = "Sound this computer makes when the device looks for it; \"\" for the default"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ring_sound: Option<String>,
+}
+
+/// `on` or `off` on the command line, as a bool.
+pub(crate) fn on_off() -> impl clap::builder::TypedValueParser<Value = bool> {
+    clap::builder::TypedValueParser::map(
+        clap::builder::PossibleValuesParser::new(["on", "off"]),
+        |state| state == "on",
+    )
+}
+
+impl DeviceSettingsChange {
+    /// Put the change into `settings`.
+    pub fn apply(self, settings: &mut DeviceSettings) {
+        fn set<T>(to: &mut T, value: Option<T>) {
+            if let Some(value) = value {
+                *to = value;
+            }
+        }
+        // `""` is back to the default.
+        let path = |path: Option<String>| path.map(|p| Some(p).filter(|p| !p.is_empty()));
+        set(&mut settings.receive_folder, path(self.receive_folder));
+        set(&mut settings.clipboard_send, self.clipboard_send);
+        set(
+            &mut settings.clipboard_send_passwords,
+            self.clipboard_send_passwords,
+        );
+        set(&mut settings.call_pause_media, self.call_pause_media);
+        set(&mut settings.call_mute, self.call_mute);
+        set(
+            &mut settings.call_only_when_answered,
+            self.call_only_when_answered,
+        );
+        set(&mut settings.call_resume, self.call_resume);
+        set(&mut settings.ring_sound, path(self.ring_sound));
     }
 }
 
@@ -234,9 +326,9 @@ mod tests {
     #[test]
     fn a_secret_copy_needs_both_settings() {
         let with = |clipboard_send, clipboard_send_passwords| DeviceSettings {
-            receive_folder: None,
             clipboard_send,
             clipboard_send_passwords,
+            ..DeviceSettings::default()
         };
         assert!(with(true, true).sends_copy(true) && with(true, true).sends_copy(false));
         assert!(with(true, false).sends_copy(false) && !with(true, false).sends_copy(true));

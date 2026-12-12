@@ -21,6 +21,23 @@ const DEVICE: &str = "test-phone-aaaaaaaaaaaaaaaaaaaaaaa";
 const OTHER: &str = "other-phone-aaaaaaaaaaaaaaaaaaaaaa";
 const KEY: &str = "test-api-key";
 
+/// What a device has that nothing was set for, with `changed` in it.
+fn settings_with(changed: Value) -> Value {
+    let mut settings = json!({
+        "receive_folder": null,
+        "clipboard_send": true,
+        "clipboard_send_passwords": true,
+        "call_pause_media": true,
+        "call_mute": false,
+        "call_only_when_answered": false,
+        "call_resume": true,
+        "ring_sound": null,
+    });
+    let changed = changed.as_object().unwrap().clone();
+    settings.as_object_mut().unwrap().extend(changed);
+    settings
+}
+
 async fn app(dir: &tempfile::TempDir) -> Router {
     let settings = AppSettings::default()
         .with_data_dir(dir.path().to_path_buf())
@@ -57,18 +74,15 @@ async fn a_change_is_kept_for_that_device_alone() {
     let dir = tempfile::tempdir().unwrap();
     let app = app(&dir).await;
     let (settings, other) = (format!("{DEVICE}/settings"), format!("{OTHER}/settings"));
-    let defaults = json!({
-        "receive_folder": null, "clipboard_send": true, "clipboard_send_passwords": true
-    });
+    let defaults = settings_with(json!({}));
     assert_eq!(call(&app, "GET", &settings, None).await.1["data"], defaults);
 
     let folder = dir.path().join("from phone");
     let change = json!({ "receive_folder": folder, "clipboard_send_passwords": false });
     let (status, body) = call(&app, "PUT", &settings, Some(change)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let changed = json!({
-        "receive_folder": folder, "clipboard_send": true, "clipboard_send_passwords": false
-    });
+    let changed =
+        settings_with(json!({ "receive_folder": folder, "clipboard_send_passwords": false }));
     assert_eq!(body["data"], changed);
     assert!(folder.is_dir(), "the folder is created");
 
@@ -80,11 +94,32 @@ async fn a_change_is_kept_for_that_device_alone() {
         Some(json!({ "receive_folder": "" })),
     )
     .await;
-    let left = json!({
-        "receive_folder": null, "clipboard_send": true, "clipboard_send_passwords": false
-    });
+    let left = settings_with(json!({ "clipboard_send_passwords": false }));
     assert_eq!(body["data"], left);
     assert_eq!(call(&app, "GET", &other, None).await.1["data"], defaults);
+}
+
+/// Every setting can be changed on its own, and back.
+#[tokio::test]
+async fn each_setting_changes_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir).await;
+    let settings = format!("{DEVICE}/settings");
+    let sound = dir.path().join("ring.ogg");
+    std::fs::write(&sound, "x").unwrap();
+    let defaults = settings_with(json!({}));
+    for (name, default) in defaults.as_object().unwrap() {
+        let (value, back) = match default {
+            Value::Bool(on) => (json!(!on), default.clone()),
+            _ if name == "ring_sound" => (json!(sound), json!("")),
+            _ => (json!(dir.path()), json!("")),
+        };
+        let (status, body) = call(&app, "PUT", &settings, Some(json!({ name: value }))).await;
+        assert_eq!(status, StatusCode::OK, "{name}: {body}");
+        assert_eq!(body["data"], settings_with(json!({ name: value })));
+        let (_, body) = call(&app, "PUT", &settings, Some(json!({ name: back }))).await;
+        assert_eq!(body["data"], defaults, "{name}");
+    }
 }
 
 #[tokio::test]
@@ -94,6 +129,7 @@ async fn a_bad_change_is_refused_and_changes_nothing() {
     let settings = format!("{DEVICE}/settings");
     for bad in [
         json!({ "receive_folder": "pictures", "clipboard_send": false }),
+        json!({ "ring_sound": dir.path(), "clipboard_send": false }),
         json!({ "clipboard_send": "off" }),
         json!({ "clipboard": false }),
     ] {
@@ -101,9 +137,7 @@ async fn a_bad_change_is_refused_and_changes_nothing() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {body}");
     }
     let (_, body) = call(&app, "GET", &settings, None).await;
-    let defaults = json!({
-        "receive_folder": null, "clipboard_send": true, "clipboard_send_passwords": true
-    });
+    let defaults = settings_with(json!({}));
     assert_eq!(body["data"], defaults);
 
     let ghost = "ghost-phone-aaaaaaaaaaaaaaaaaaaaaa/settings";
@@ -113,6 +147,11 @@ async fn a_bad_change_is_refused_and_changes_nothing() {
             StatusCode::NOT_FOUND
         );
     }
+    let ring = "ghost-phone-aaaaaaaaaaaaaaaaaaaaaa/settings/ring-sound/play";
+    assert_eq!(
+        call(&app, "POST", ring, None).await.0,
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]

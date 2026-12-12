@@ -8,31 +8,24 @@ use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::device::types::DeviceId;
-use crate::plugins::DeviceSettings;
+use crate::plugins::{DeviceSettings, DeviceSettingsChange};
 use crate::utils::errors::{Error, Result};
 
-/// A change to a device's settings: what is `None` stays as it is.
-#[derive(Debug, Default)]
-pub struct DeviceSettingsChange {
-    /// An absolute path, or one that starts with `~/`. Empty goes back to
-    /// the Downloads folder.
-    pub receive_folder: Option<String>,
-    pub clipboard_send: Option<bool>,
-    pub clipboard_send_passwords: Option<bool>,
-}
-
 /// Apply `change` and answer the settings it left. A folder that cannot be
-/// written to is refused here, while someone is there to read why.
+/// written to, or a sound that cannot be read, is refused here, while
+/// someone is there to read why.
 pub async fn change_device_settings(
     state: &Arc<AppState>,
     device_id: &DeviceId,
-    change: DeviceSettingsChange,
+    mut change: DeviceSettingsChange,
 ) -> Result<DeviceSettings> {
-    let folder = match change.receive_folder.as_deref() {
-        None => None,
-        Some("") => Some(None),
-        Some(folder) => Some(Some(usable_folder(folder).await?)),
-    };
+    // Checked and expanded; an empty path, the default, has nothing to check.
+    if let Some(folder) = change.receive_folder.as_mut().filter(|f| !f.is_empty()) {
+        *folder = usable_folder(folder).await?;
+    }
+    if let Some(sound) = change.ring_sound.as_mut().filter(|s| !s.is_empty()) {
+        *sound = readable_file(sound).await?;
+    }
     // In a task of its own, like a switch change: a client that hangs up
     // does not stop it halfway.
     let state = Arc::clone(state);
@@ -44,36 +37,56 @@ pub async fn change_device_settings(
         state.registry.get(&device_id).await?;
         state
             .device_settings
-            .change(&device_id, |settings| {
-                if let Some(folder) = folder {
-                    settings.receive_folder = folder;
-                }
-                if let Some(send) = change.clipboard_send {
-                    settings.clipboard_send = send;
-                }
-                if let Some(send) = change.clipboard_send_passwords {
-                    settings.clipboard_send_passwords = send;
-                }
-            })
+            .change(&device_id, |settings| change.apply(settings))
             .await
     })
     .await
     .map_err(|e| Error::Internal(format!("the settings change stopped: {e}")))?
 }
 
-/// `folder` as it is kept, once a file could be written there.
-async fn usable_folder(folder: &str) -> Result<String> {
-    let path = match folder.strip_prefix("~/") {
+/// `path` in full: it must be absolute, or start with `~/`.
+fn full_path(path: &str) -> Result<PathBuf> {
+    let full = match path.strip_prefix("~/") {
         Some(rest) => dirs::home_dir()
             .ok_or_else(|| Error::InvalidRequest("no home directory for ~".to_string()))?
             .join(rest),
-        None => PathBuf::from(folder),
+        None => PathBuf::from(path),
     };
-    if !path.is_absolute() {
-        return Err(Error::InvalidRequest(format!(
-            "the folder must be a full path, or start with ~/: {folder:?}"
-        )));
+    if full.is_absolute() {
+        Ok(full)
+    } else {
+        Err(Error::InvalidRequest(format!(
+            "the path must be a full one, or start with ~/: {path:?}"
+        )))
     }
+}
+
+fn kept(path: PathBuf) -> Result<String> {
+    path.into_os_string()
+        .into_string()
+        .map_err(|_| Error::InvalidRequest("the path is not UTF-8".to_string()))
+}
+
+/// `file` as it is kept, once it was opened.
+async fn readable_file(file: &str) -> Result<String> {
+    let path = full_path(file)?;
+    let refused = |why: &dyn std::fmt::Display| {
+        Error::InvalidRequest(format!("cannot read {}: {why}", path.display()))
+    };
+    // Asked first: opening a pipe would wait for someone to write to it.
+    let metadata = tokio::fs::metadata(&path).await.map_err(|e| refused(&e))?;
+    if !metadata.is_file() {
+        return Err(refused(&"it is not a file"));
+    }
+    tokio::fs::File::open(&path)
+        .await
+        .map_err(|e| refused(&e))?;
+    kept(path)
+}
+
+/// `folder` as it is kept, once a file could be written there.
+async fn usable_folder(folder: &str) -> Result<String> {
+    let path = full_path(folder)?;
     let writable = async {
         tokio::fs::create_dir_all(&path).await?;
         crate::plugins::share::check_writable(&path).await
@@ -81,9 +94,7 @@ async fn usable_folder(folder: &str) -> Result<String> {
     writable
         .await
         .map_err(|e| Error::InvalidRequest(not_writable(&path, &e)))?;
-    path.into_os_string()
-        .into_string()
-        .map_err(|_| Error::InvalidRequest("the folder's path is not UTF-8".to_string()))
+    kept(path)
 }
 
 /// Why the folder was refused, and for the packaged service, which may
@@ -142,6 +153,23 @@ mod tests {
             assert!(
                 matches!(refused, Err(Error::InvalidRequest(_))),
                 "{folder}: {refused:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_sound_must_be_a_file_that_can_be_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let sound = dir.path().join("ring.ogg");
+        std::fs::write(&sound, "x").expect("write");
+        let sound = sound.to_str().expect("utf-8");
+        assert_eq!(readable_file(sound).await.expect("readable"), sound);
+        let missing = format!("{sound}.missing");
+        for bad in ["ring.ogg", dir.path().to_str().expect("utf-8"), &missing] {
+            let refused = readable_file(bad).await;
+            assert!(
+                matches!(refused, Err(Error::InvalidRequest(_))),
+                "{bad}: {refused:?}"
             );
         }
     }
