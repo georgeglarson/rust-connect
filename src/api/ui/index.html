@@ -613,7 +613,8 @@
                 status.textContent = e.message;
                 // A box that was not saved goes back; a path stays, to be
                 // corrected.
-                if (change && Object.values(change).some((v) => typeof v === 'string')) form.disabled = false;
+                const typed = (name) => document.querySelector(`[data-setting="${name}"]`)?.type === 'text';
+                if (change && Object.keys(change).some(typed)) form.disabled = false;
                 else if (change) {
                     const res = await fetchAPI('GET', path).catch(() => null);
                     if (res && current()) show(res);
@@ -666,11 +667,14 @@
             if (currentDeviceId === device && (saved || !pattern)) await loadNotifyApps();
         }
 
+        let notifyAppsSeq = 0;
         async function loadNotifyApps() {
             const device = currentDeviceId;
             if (!device) return;
+            const turn = ++notifyAppsSeq;
             const res = await fetchAPI('GET', `/devices/${device}/settings/notify-apps`).catch(() => null);
-            if (res && currentDeviceId === device) showNotifyApps(res.data.apps);
+            // An answer from before a later change is not shown over it.
+            if (res && turn === notifyAppsSeq && currentDeviceId === device) showNotifyApps(res.data.apps);
         }
 
         async function tryRingSound() {

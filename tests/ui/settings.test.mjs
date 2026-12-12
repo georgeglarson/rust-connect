@@ -72,6 +72,29 @@ test('a box that was not saved goes back', async () => {
   assert.equal(els['settings-status'].textContent, 'no');
 });
 
+test('a choice that was not saved goes back', async () => {
+  const { set, save } = open(async (method) => {
+    if (method === 'PUT') throw new Error('no');
+    return settings({ notify_min_urgency: 'low' });
+  });
+  await save(null);
+  set.notify_min_urgency.value = 'critical';
+  await save({ notify_min_urgency: 'critical' });
+  assert.equal(set.notify_min_urgency.value, 'low');
+});
+
+test('a list of applications read before a change is not shown after it', async () => {
+  const waiting = [];
+  const { ctx } = open(() => new Promise((answer) => waiting.push(answer)));
+  const shown = [];
+  ctx.showNotifyApps = (apps) => shown.push(apps);
+  const both = [ctx.loadNotifyApps(), ctx.loadNotifyApps()];
+  waiting[1]({ data: { apps: ['new'] } });
+  waiting[0]({ data: { apps: ['old'] } });
+  await Promise.all(both);
+  assert.deepEqual(shown, [['new']]);
+});
+
 test('an answer for another phone is not shown', async () => {
   let answer;
   const { ctx, els, set, save, reset } = open(() => new Promise((f) => { answer = f; }));

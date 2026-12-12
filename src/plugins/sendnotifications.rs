@@ -69,7 +69,14 @@ pub struct SendNotificationsPlugin {
     watcher_started: Arc<AtomicBool>,
     device_settings: Arc<DeviceSettingsStore>,
     apps: Arc<NotifyingApps>,
+    /// Places for pictures that wait to be fetched.
+    pictures: Arc<tokio::sync::Semaphore>,
 }
+
+/// A picture nobody fetches holds one of the 26 ports that files are sent
+/// from too, until the wait for the device ends. More pictures than this at
+/// once are left out.
+const PICTURES_AT_ONCE: usize = 8;
 
 impl SendNotificationsPlugin {
     pub fn new(
@@ -83,6 +90,7 @@ impl SendNotificationsPlugin {
             watcher_started: Arc::new(AtomicBool::new(false)),
             device_settings: Arc::default(),
             apps: Arc::default(),
+            pictures: Arc::new(tokio::sync::Semaphore::new(PICTURES_AT_ONCE)),
         }
     }
 
@@ -115,6 +123,7 @@ impl SendNotificationsPlugin {
             cm: self.connection_manager.clone()?,
             pairing_handler: self.pairing_handler.clone(),
             device_settings: self.device_settings.clone(),
+            pictures: self.pictures.clone(),
         })
     }
 
@@ -217,7 +226,8 @@ impl Notice {
             let shown = [&self.summary, &self.text, &whole];
             let excepted = |except: &String| {
                 regex::Regex::new(except).map_or(true, |except| {
-                    shown.iter().any(|shown| except.is_match(shown))
+                    let mut shown = shown.iter().filter(|shown| !shown.is_empty());
+                    shown.any(|shown| except.is_match(shown))
                 })
             };
             if !app.send || app.except.as_ref().is_some_and(excepted) {
@@ -343,6 +353,7 @@ struct Sender {
     cm: Arc<crate::protocol::ConnectionManager>,
     pairing_handler: Arc<crate::protocol::pairing::PairingHandler>,
     device_settings: Arc<DeviceSettingsStore>,
+    pictures: Arc<tokio::sync::Semaphore>,
 }
 
 impl Sender {
@@ -396,14 +407,14 @@ impl Sender {
         picture: Option<&Arc<Picture>>,
     ) -> Result<()> {
         let mut packet = packet;
-        let Some((picture, offer)) = self.offer(device_id, picture).await else {
+        let Some((held, offer)) = self.offer(device_id, picture).await else {
             return self
                 .cm
                 .send_packet_from(PLUGIN_NAME, device_id, &packet)
                 .await;
         };
         let (size, info, transfer) = offer;
-        packet.body["payloadHash"] = picture.hash.clone().into();
+        packet.body["payloadHash"] = held.0.hash.clone().into();
         let packet = packet
             .with_payload_size(size)
             .with_payload_transfer_info(info);
@@ -418,7 +429,7 @@ impl Sender {
         let device_id = device_id.clone();
         tokio::spawn(async move {
             let done = transfer.await;
-            drop(picture);
+            drop(held);
             // A device may leave the picture where it is.
             if let Ok(Err(error)) = done {
                 debug!(
@@ -436,8 +447,9 @@ impl Sender {
         &self,
         device_id: &String,
         picture: Option<&Arc<Picture>>,
-    ) -> Option<(Arc<Picture>, Offer)> {
+    ) -> Option<(Held, Offer)> {
         let picture = picture?.clone();
+        let place = self.pictures.clone().try_acquire_owned().ok()?;
         let local_ip = self.cm.get_local_addr(device_id).await?.ip();
         let transfer = PayloadTransfer::new(self.cm.cert_manager.clone(), device_id.clone());
         let offer = async {
@@ -446,7 +458,7 @@ impl Sender {
             Ok::<_, crate::utils::errors::Error>((size, serde_json::to_value(info)?, handle))
         };
         match offer.await {
-            Ok(offer) => Some((picture, offer)),
+            Ok(offer) => Some(((picture, place), offer)),
             Err(error) => {
                 warn!(
                     device_id = %device_id,
@@ -469,6 +481,9 @@ struct Picture {
     /// plugins/notifications/notification.cpp:194-213).
     hash: String,
 }
+
+/// What an offered picture needs until it is fetched or given up.
+type Held = (Arc<Picture>, tokio::sync::OwnedSemaphorePermit);
 
 /// The size of a picture, where to fetch it, and the task that hands it out.
 type Offer = (u64, serde_json::Value, tokio::task::JoinHandle<Result<()>>);
@@ -680,6 +695,15 @@ mod tests {
         assert!(!with("Signal", true, Some("^Code$")));
         assert!(!with("Signal", true, Some("^is")));
         assert!(with("Signal", true, Some("code")));
+        // A text that is not there fits nothing.
+        let only_title = sent(&notice("Meeting", "", -1), |s| {
+            let app = NotifyApp {
+                send: true,
+                except: Some(r"^\d*$".to_string()),
+            };
+            s.notify_apps.insert("Signal".to_string(), app);
+        });
+        assert!(only_title.is_some());
         // Nothing says what this was to hold back.
         assert!(!with("Signal", true, Some("(")));
         // The text counts also where only the title would be sent.
@@ -1166,6 +1190,21 @@ mod send_targets_tests {
             send_notice(&state, notice).await;
             let again = phone.recv_packet(&PHONE.to_string()).await.unwrap();
             assert_eq!(again.payload_transfer_info, None);
+        }
+    }
+
+    /// Pictures that nobody fetches do not use up the ports files need.
+    #[tokio::test]
+    async fn only_so_many_pictures_wait_at_once() {
+        let (state, phone, temp) = state_with_phone(ON()).await;
+        let file = temp.path().join("icon.png");
+        image::RgbaImage::new(48, 48).save(&file).unwrap();
+        let file = file.to_str().unwrap();
+        for sent in 0..=PICTURES_AT_ONCE {
+            send_notice(&state, notice(file, 0)).await;
+            let packet = phone.recv_packet(&PHONE.to_string()).await.unwrap();
+            let offered = packet.payload_transfer_info.is_some();
+            assert_eq!(offered, sent < PICTURES_AT_ONCE, "{sent}");
         }
     }
 

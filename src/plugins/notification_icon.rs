@@ -42,6 +42,7 @@ pub(crate) struct Pixels {
     width: i32,
     height: i32,
     row_stride: i32,
+    alpha: bool,
     bits: i32,
     channels: i32,
     data: Vec<u8>,
@@ -60,7 +61,7 @@ impl Pixels {
     }
 
     fn from_structure(structure: &Structure<'_>) -> Option<Self> {
-        let [Variant::I32(width), Variant::I32(height), Variant::I32(row_stride), Variant::Bool(_), Variant::I32(bits), Variant::I32(channels), Variant::Array(data)] =
+        let [Variant::I32(width), Variant::I32(height), Variant::I32(row_stride), Variant::Bool(alpha), Variant::I32(bits), Variant::I32(channels), Variant::Array(data)] =
             structure.fields()
         else {
             return None;
@@ -69,6 +70,7 @@ impl Pixels {
             width: *width,
             height: *height,
             row_stride: *row_stride,
+            alpha: *alpha,
             bits: *bits,
             channels: *channels,
             data: Vec::new(),
@@ -112,6 +114,12 @@ impl Pixels {
             tight.extend_from_slice(self.data.get(start..start + layout.row)?);
         }
         if self.channels == 4 {
+            if !self.alpha {
+                // The fourth byte says nothing.
+                tight
+                    .chunks_exact_mut(4)
+                    .for_each(|pixel| pixel[3] = u8::MAX);
+            }
             RgbaImage::from_raw(width, height, tight).map(Into::into)
         } else {
             RgbImage::from_raw(width, height, tight).map(Into::into)
@@ -263,6 +271,7 @@ mod tests {
             width: 2,
             height: 2,
             row_stride: 2 * channels + pad as i32,
+            alpha: channels == 4,
             bits: 8,
             channels,
             data: [row(10), row(50)].concat(),
@@ -291,6 +300,11 @@ mod tests {
         let png = png(vec![Icon::Pixels(pixels(4, 0))], &[]).unwrap();
         let image = image::load_from_memory(&png).unwrap().into_rgba8();
         assert_eq!(image.into_raw(), pixels(4, 0).data);
+        let mut opaque = pixels(4, 0);
+        opaque.alpha = false;
+        let image = opaque.image().unwrap().into_rgba8();
+        let alphas: Vec<u8> = image.pixels().map(|pixel| pixel[3]).collect();
+        assert_eq!(alphas, [255; 4]);
     }
 
     #[test]
@@ -316,6 +330,7 @@ mod tests {
             width: 1,
             height,
             row_stride: 3,
+            alpha: false,
             bits: 8,
             channels: 3,
             data: vec![0; 3 * height as usize],
@@ -336,7 +351,7 @@ mod tests {
                 p.width,
                 p.height,
                 p.row_stride,
-                true,
+                p.alpha,
                 p.bits,
                 p.channels,
                 p.data,
