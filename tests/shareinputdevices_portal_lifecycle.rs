@@ -1061,15 +1061,13 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
     .expect("PortalSession::start must complete well under the timeout")
     .expect("PortalSession::start must succeed with one real zone");
 
-    session
-        .release(1, 1)
-        .await
-        .expect_err("the pointer is here");
     let handle = state.lock().unwrap().session_handle.clone();
     emit_activated(&fake_conn, &handle, (0.0, 0.0), Some(2)).await;
     activated_rx.recv().await.expect("crossed");
+    session.hand_to(1, &["phone".to_string()]);
+    let crossing = session.held_by("phone").expect("it has the pointer");
     session
-        .release(50, 100)
+        .release(&crossing, 50, 100)
         .await
         .expect("release must succeed against the fake portal");
 
@@ -1555,8 +1553,20 @@ async fn emit_activated(
     cursor: (f64, f64),
     barrier_id: Option<u32>,
 ) {
+    emit_numbered(conn, session_handle, Some(1), cursor, barrier_id).await;
+}
+
+async fn emit_numbered(
+    conn: &zbus::Connection,
+    session_handle: &str,
+    number: Option<u32>,
+    cursor: (f64, f64),
+    barrier_id: Option<u32>,
+) {
     let mut options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::new();
-    options.insert("activation_id".into(), zbus::wire::Variant::U32(1));
+    if let Some(number) = number {
+        options.insert("activation_id".into(), zbus::wire::Variant::U32(number));
+    }
     options.insert("cursor_position".into(), cursor.into());
     if let Some(id) = barrier_id {
         options.insert("barrier_id".into(), zbus::wire::Variant::U32(id));
@@ -1618,11 +1628,18 @@ async fn a_crossing_is_told_apart_by_its_edge() {
         assert_eq!(session.crossed(), Some(edge));
     }
 
-    session.release(-10, 40).await.expect("release");
+    let phones = ["phone".to_string()];
+    assert_eq!(session.held_by("phone"), None, "not told yet");
+    session.hand_to(9, &phones);
+    assert_eq!(session.held_by("phone"), None, "of another capture");
+    session.hand_to(1, &phones);
+    assert_eq!(session.held_by("other"), None);
+    let crossing = session.held_by("phone").expect("it has the pointer");
+    session.release(&crossing, -10, 40).await.expect("release");
     assert!(
         wait_for_calls(&state, |calls| calls.iter().any(|call| matches!(
             call,
-            Call::Release { cursor_position: Some(at), .. } if *at == (1910.0, 40.0)
+            Call::Release { cursor_position: Some(at), activation_id: Some(1), .. } if *at == (1910.0, 40.0)
         )))
         .await,
         "relative to the right edge: {:?}",
@@ -1643,7 +1660,7 @@ async fn a_crossing_is_told_apart_by_its_edge() {
         .await
         .expect("emit");
     let deadline = Instant::now() + Duration::from_secs(5);
-    while session.crossed().is_some() {
+    while session.held_by("phone").is_some() {
         assert!(Instant::now() < deadline, "the pointer is back");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
@@ -1668,31 +1685,31 @@ async fn a_capture_that_leads_nowhere_is_released() {
     let (session, fake_conn, mut activated) = session_on(&state, &[Edge::Left, Edge::Right]).await;
     let released = || {
         let calls = &state.lock().unwrap().calls;
-        let released = |call: &&Call| {
-            matches!(
-                call,
-                Call::Release {
-                    cursor_position: None,
-                    activation_id: Some(1),
-                    ..
-                }
-            )
-        };
-        calls.iter().filter(released).count()
+        let released = calls.iter().filter_map(|call| match call {
+            Call::Release {
+                cursor_position: None,
+                activation_id,
+                ..
+            } => Some(*activation_id),
+            _ => None,
+        });
+        released.collect::<Vec<_>>()
     };
     // One through an edge first: the next is not taken for it.
     emit_activated(&fake_conn, SESSION, (0.0, 100.0), Some(2)).await;
     let event = tokio::time::timeout(Duration::from_secs(5), activated.recv()).await;
     assert_eq!(event.expect("told").expect("open").edge, Some(Edge::Left));
-    for (round, (cursor, id)) in [
-        ((3.0, 100.0), None),
-        ((960.0, 100.0), Some(0)),
-        ((3.0, 100.0), Some(8)),
+    for (round, (number, cursor, id)) in [
+        (Some(1), (3.0, 100.0), None),
+        (Some(1), (960.0, 100.0), Some(0)),
+        (Some(1), (3.0, 100.0), Some(8)),
+        // Its input could not be told from that of another.
+        (None, (0.0, 100.0), Some(2)),
     ]
     .into_iter()
     .enumerate()
     {
-        emit_activated(&fake_conn, SESSION, cursor, id).await;
+        emit_numbered(&fake_conn, SESSION, number, cursor, id).await;
         let event = tokio::time::timeout(Duration::from_secs(5), activated.recv())
             .await
             .expect("it is reported, so that its input goes nowhere")
@@ -1700,7 +1717,7 @@ async fn a_capture_that_leads_nowhere_is_released() {
         assert_eq!(event.edge, None, "{cursor:?} {id:?}");
         assert_eq!(session.crossed(), None);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while released() <= round {
+        while released().get(round) != Some(&number) {
             assert!(std::time::Instant::now() < deadline, "{cursor:?} {id:?}");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -1710,7 +1727,7 @@ async fn a_capture_that_leads_nowhere_is_released() {
 
     // With one edge there is nothing to tell apart.
     let (_session, fake_conn, mut activated) = session_on(&state, &[Edge::Left]).await;
-    emit_activated(&fake_conn, SESSION, (3.0, 100.0), None).await;
+    emit_activated(&fake_conn, SESSION, (3.0, 100.0), Some(0)).await;
     let event = tokio::time::timeout(Duration::from_secs(5), activated.recv()).await;
     assert_eq!(event.expect("told").expect("open").edge, Some(Edge::Left));
 }
@@ -1833,7 +1850,7 @@ async fn a_refused_edge_is_left_out() {
     };
     let (_session, fake_conn, mut activated) = session_on(&state, &[Edge::Left, Edge::Right]).await;
     // Nearest to the refused one, which cannot be what was crossed.
-    emit_activated(&fake_conn, SESSION, (1919.0, 10.0), None).await;
+    emit_activated(&fake_conn, SESSION, (1919.0, 10.0), Some(0)).await;
     let event = tokio::time::timeout(Duration::from_secs(5), activated.recv())
         .await
         .expect("the crossing is reported")

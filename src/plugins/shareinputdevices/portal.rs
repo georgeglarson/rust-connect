@@ -500,18 +500,34 @@ fn barrier_entries(planned: &BTreeMap<Edge, Barrier>) -> Vec<HashMap<String, Var
 /// if it is not back.
 struct Barriers {
     armed: BTreeMap<Edge, Barrier>,
-    crossed: Option<Edge>,
+    crossed: Option<Crossing>,
+}
+
+/// The pointer left this screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Crossing {
+    activation_id: u32,
+    edge: Edge,
+    /// The top left of the barrier, which the positions from and for the
+    /// other device are relative to (inputcapturesession.cpp:295-296,
+    /// shareinputdevicesplugin.cpp:137).
+    origin: (i32, i32),
+    /// The devices it went to.
+    devices: Vec<String>,
 }
 
 impl Barriers {
     /// The pointer crossed the barrier with this id. An id of 0 is a
     /// barrier the portal could not tell, and no id a capture that no
     /// barrier began (InputCapture.xml, `Activated`). The first is the
-    /// barrier nearest to the pointer, if one is; with one barrier there is
-    /// nothing to tell. `None`: it leads to no device, as a barrier that is
-    /// not there any more does.
-    fn cross(&mut self, id: Option<u32>, (x, y): (f64, f64)) -> Option<(Edge, (i32, i32))> {
-        self.crossed = None;
+    /// barrier nearest to the pointer, if one is. `None`: it leads to no
+    /// device, as a barrier that is not there any more does.
+    fn cross(
+        &mut self,
+        activation_id: u32,
+        id: Option<u32>,
+        (x, y): (f64, f64),
+    ) -> Option<&Crossing> {
         let distance = |barrier: &Barrier| {
             let nearest_x = x.clamp(f64::from(barrier.x1), f64::from(barrier.x2));
             let nearest_y = y.clamp(f64::from(barrier.y1), f64::from(barrier.y2));
@@ -523,22 +539,19 @@ impl Barriers {
             .map(|(edge, barrier)| (distance(barrier), *edge))
             .collect();
         by_distance.sort_by(|(a, _), (b, _)| a.total_cmp(b));
-        let edge = match (id, &by_distance[..]) {
-            (Some(0) | None, [(_, only)]) => *only,
-            (Some(0), [(near, edge), (next, _), ..]) if next - near >= 1.0 => *edge,
-            (Some(0) | None, _) => return None,
-            (Some(id), _) => *self.armed.keys().find(|edge| barrier_id(**edge) == id)?,
+        let edge = match (id?, &by_distance[..]) {
+            (0, [(_, only)]) => *only,
+            (0, [(near, edge), (next, _), ..]) if next - near >= 1.0 => *edge,
+            (0, _) => return None,
+            (id, _) => *self.armed.keys().find(|edge| barrier_id(**edge) == id)?,
         };
-        self.crossed = Some(edge);
-        Some((edge, self.origin()?))
-    }
-
-    /// The top left of the barrier crossed last, which the positions from
-    /// and for the other device are relative to
-    /// (inputcapturesession.cpp:295-296, shareinputdevicesplugin.cpp:137).
-    fn origin(&self) -> Option<(i32, i32)> {
-        let barrier = self.armed.get(&self.crossed?)?;
-        Some((barrier.x1, barrier.y1))
+        let barrier = self.armed.get(&edge)?;
+        Some(self.crossed.insert(Crossing {
+            activation_id,
+            edge,
+            origin: (barrier.x1, barrier.y1),
+            devices: Vec::new(),
+        }))
     }
 }
 
@@ -924,15 +937,14 @@ impl PortalSession {
     /// the barrier origin; sending it raw would release the cursor
     /// at (deltax, deltay) absolute, wrong on any barrier away from
     /// (0,0) (panel be6019eb). M2 is position-only.
-    pub async fn release(&self, deltax: i32, deltay: i32) -> Result<()> {
-        let origin = self
-            .barriers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .origin();
-        let (bx, by) = origin.ok_or_else(|| internal("Release with no capture"))?;
+    ///
+    /// It names the capture: another one that began meanwhile goes on.
+    pub async fn release(&self, crossing: &Crossing, deltax: i32, deltay: i32) -> Result<()> {
+        let (bx, by) = crossing.origin;
         let (cx, cy) = release_cursor_position(bx, by, deltax, deltay);
-        let opts = Options::new().insert_doubles("cursor_position", cx, cy);
+        let opts = Options::new()
+            .insert_u32("activation_id", crossing.activation_id)
+            .insert_doubles("cursor_position", cx, cy);
         let body = (self.session_handle.clone(), opts.into_body());
         let _: () = call_input_capture(&self.conn, "Release", &body)
             .await
@@ -1000,6 +1012,26 @@ impl PortalSession {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .crossed
+            .as_ref()
+            .map(|crossing| crossing.edge)
+    }
+
+    /// The pointer went to these devices in this capture.
+    pub fn hand_to(&self, activation_id: u32, devices: &[String]) {
+        let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(crossing) = &mut barriers.crossed {
+            if crossing.activation_id == activation_id {
+                crossing.devices = devices.to_vec();
+            }
+        }
+    }
+
+    /// The capture that is going on, if the pointer is with this device.
+    pub fn held_by(&self, device_id: &str) -> Option<Crossing> {
+        let barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+        let crossing = barriers.crossed.as_ref()?;
+        let held = crossing.devices.iter().any(|id| id == device_id);
+        held.then(|| crossing.clone())
     }
 
     /// Read-only access to the session handle path, for diagnostics
@@ -1589,14 +1621,17 @@ fn end_session(
     }
 }
 
-/// End a capture that leads to no device.
+/// End a capture that leads to no device. 0: the portal gave no number.
 async fn let_go(conn: &Connection, session_handle: &OwnedObjectPath, activation_id: u32) {
     warn!(
         activation_id,
         event = "shareinputdevices_capture_for_nobody",
         "The portal captured the pointer without a screen edge that leads to a device; released"
     );
-    let options = Options::new().insert_u32("activation_id", activation_id);
+    let mut options = Options::new();
+    if activation_id != 0 {
+        options = options.insert_u32("activation_id", activation_id);
+    }
     let body = (session_handle.clone(), options.into_body());
     if let Err(e) = call_input_capture::<_, ()>(conn, "Release", &body).await {
         warn!(error = %e, event = "shareinputdevices_release_failed", "Portal Release failed");
@@ -1657,10 +1692,18 @@ fn handle_activated(
             "Activated signal missing cursor_position (dd)"
         );
     }
+    let mut barriers = barriers.lock().unwrap_or_else(|e| e.into_inner());
+    barriers.crossed = None;
+    // Without a number its input cannot be told from that of another.
+    let cursor = cursor.filter(|_| activation_id != 0);
     let crossed = cursor.and_then(|cursor| {
-        let mut barriers = barriers.lock().unwrap_or_else(|e| e.into_inner());
-        let (edge, (bx, by)) = barriers.cross(barrier_id, cursor)?;
-        Some((edge, cursor.0 - f64::from(bx), cursor.1 - f64::from(by)))
+        let crossing = barriers.cross(activation_id, barrier_id, cursor)?;
+        let (bx, by) = crossing.origin;
+        Some((
+            crossing.edge,
+            cursor.0 - f64::from(bx),
+            cursor.1 - f64::from(by),
+        ))
     });
     // One that leads nowhere is told too: what comes in it is for nobody.
     let edge = crossed.map(|(edge, ..)| edge);

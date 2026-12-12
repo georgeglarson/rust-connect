@@ -200,26 +200,10 @@ struct Capture {
 struct Captures(VecDeque<Capture>);
 
 impl Captures {
-    /// More than that pass between two looks at the input only if there is
-    /// none to relay.
-    const KEPT: usize = 16;
-
-    fn begin(&mut self, capture: Capture) {
-        if self.0.len() == Self::KEPT {
-            self.0.pop_front();
-        }
-        self.0.push_back(capture);
-    }
-
     /// Who gets the input of this sequence. Input comes in the order of the
-    /// captures: the ones before are over.
+    /// captures: the ones before are over. Nobody gets that of none.
     fn devices(&mut self, sequence: u32) -> &[String] {
-        let found = match sequence {
-            // The portal numbers nothing: the last one.
-            0 => self.0.len().checked_sub(1),
-            _ => self.0.iter().position(|c| c.activation_id == sequence),
-        };
-        let Some(found) = found else {
+        let Some(found) = self.0.iter().position(|c| c.activation_id == sequence) else {
             return &[];
         };
         self.0.drain(..found);
@@ -532,7 +516,33 @@ pub fn plan_key(
 /// D-Bus call. The signature is `f(release_deltax, release_deltay)`
 /// so the callback can be a free function or a closure that captures
 /// the portal session.
-pub type ReleaseCallback = Arc<dyn Fn(i32, i32) + Send + Sync>;
+pub type ReleaseCallback = Arc<dyn Fn(&str, i32, i32) + Send + Sync>;
+
+/// What a device's release does: it gives the pointer back if the device has
+/// it. Another device does not move it.
+fn release_into(session: Arc<portal::PortalSession>) -> ReleaseCallback {
+    Arc::new(move |device_id, deltax, deltay| {
+        // Looked up now: later another capture may be going on.
+        let Some(crossing) = session.held_by(device_id) else {
+            debug!(
+                device_id = %device_id,
+                event = "shareinputdevices_release_not_held",
+                "Release from a device that does not have the pointer; ignored"
+            );
+            return;
+        };
+        let session = session.clone();
+        tokio::spawn(async move {
+            if let Err(e) = session.release(&crossing, deltax, deltay).await {
+                warn!(
+                    error = %e,
+                    event = "shareinputdevices_release_dbus_failed",
+                    "Portal Release() failed"
+                );
+            }
+        });
+    })
+}
 
 pub struct ShareInputDevicesPlugin {
     /// Which edge of the screen leads to which device.
@@ -749,19 +759,7 @@ impl ShareInputDevicesPlugin {
             .unwrap_or_else(|e| e.into_inner()) = Some(session.clone());
         self.backend_available.store(true, Ordering::SeqCst);
         // Wire release callback to the injected session.
-        let session_for_cb = session.clone();
-        let cb: ReleaseCallback = Arc::new(move |deltax, deltay| {
-            let s = session_for_cb.clone();
-            tokio::spawn(async move {
-                if let Err(e) = s.release(deltax, deltay).await {
-                    warn!(
-                        error = %e,
-                        event = "shareinputdevices_release_dbus_failed",
-                        "Portal Release() failed"
-                    );
-                }
-            });
-        });
+        let cb = release_into(session.clone());
         *self
             .release_callback
             .lock()
@@ -1580,19 +1578,7 @@ async fn do_activate(
 
     // Wire release callback to session.release(). The callback
     // is async-required (D-Bus call) so we spawn a tokio task.
-    let session_for_cb = session.clone();
-    let cb: ReleaseCallback = Arc::new(move |deltax, deltay| {
-        let s = session_for_cb.clone();
-        tokio::spawn(async move {
-            if let Err(e) = s.release(deltax, deltay).await {
-                warn!(
-                    error = %e,
-                    event = "shareinputdevices_release_dbus_failed",
-                    "Portal Release() failed"
-                );
-            }
-        });
-    });
+    let cb = release_into(session.clone());
     *release_callback.lock().unwrap_or_else(|e| e.into_inner()) = Some(cb);
 
     // Wire the portal `Disabled`-signal callback (panel M4 round 2
@@ -1805,25 +1791,33 @@ async fn do_activate(
     // Cloned so the `'static` task can hold it.
     let pairing_handler_for_consumer: Option<Arc<crate::protocol::pairing::PairingHandler>> =
         pairing_handler.cloned();
+    let held_by = Arc::downgrade(&session);
     spawn_wire_consumer(
         activated_rx,
         wire_rx,
         cm_for_consumer,
         pairing_handler_for_consumer,
         device_settings.clone(),
+        move |activation_id, devices: &[String]| {
+            if let Some(session) = held_by.upgrade() {
+                session.hand_to(activation_id, devices);
+            }
+        },
     );
 }
 
 /// Spawn the unified wire consumer: the task that turns the portal's
 /// Activated events into `kdeconnect.shareinputdevices.request` packets and
 /// the EI wire bodies into `kdeconnect.mousepad.request` packets, and fans
-/// both out to the capable consumers.
+/// both out to the capable consumers. `hand_to` hears which devices a capture
+/// goes to.
 fn spawn_wire_consumer(
     mut activated_rx: mpsc::UnboundedReceiver<portal::ActivatedEvent>,
     mut wire_rx: mpsc::UnboundedReceiver<ei::Relayed>,
     cm_for_consumer: Option<Arc<crate::protocol::ConnectionManager>>,
     pairing_handler_for_consumer: Option<Arc<crate::protocol::pairing::PairingHandler>>,
     device_settings: Arc<DeviceSettingsStore>,
+    hand_to: impl Fn(u32, &[String]) + Send + Sync + 'static,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let Some(cm) = cm_for_consumer else { return };
@@ -1846,6 +1840,8 @@ fn spawn_wire_consumer(
                             .into_iter()
                             .filter_map(|(id, its)| (its == edge).then_some(id))
                             .collect();
+                        // Before they are told, and can give it back.
+                        hand_to(event.activation_id, &devices);
                         let body =
                             plan_shareinputdevices_request(edge, event.deltax, event.deltay);
                         let packet = Packet::new(
@@ -1868,7 +1864,7 @@ fn spawn_wire_consumer(
                         )
                         .await;
                     }
-                    captures.begin(Capture {
+                    captures.0.push_back(Capture {
                         activation_id: event.activation_id,
                         devices,
                     });
@@ -2055,30 +2051,13 @@ impl Plugin for ShareInputDevicesPlugin {
             "Received release packet from peer"
         );
         *self.last_release.lock().unwrap_or_else(|e| e.into_inner()) = Some(release.clone());
-        // The pointer is with the devices behind one edge, or here: another
-        // device does not move it.
-        let crossed = self
-            .portal_session
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map(|session| session.crossed());
-        let edge = Edge::from(self.device_settings.get(device_id).screen_edge);
-        if crossed.is_some_and(|crossed| crossed != Some(edge)) {
-            debug!(
-                device_id = %device_id,
-                event = "shareinputdevices_release_other_edge",
-                "Release from a device that does not have the pointer; ignored"
-            );
-            return Ok(None);
-        }
         let cb = self
             .release_callback
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         if let Some(cb) = cb {
-            cb(release.release_deltax, release.release_deltay);
+            cb(device_id, release.release_deltax, release.release_deltay);
         } else {
             warn!(
                 device_id = %device_id,
@@ -2430,7 +2409,7 @@ mod tests {
         use std::sync::atomic::{AtomicI32, Ordering};
         let observed = Arc::new((AtomicI32::new(0), AtomicI32::new(0)));
         let observed_clone = observed.clone();
-        let cb: ReleaseCallback = Arc::new(move |dx, dy| {
+        let cb: ReleaseCallback = Arc::new(move |_, dx, dy| {
             observed_clone.0.store(dx, Ordering::SeqCst);
             observed_clone.1.store(dy, Ordering::SeqCst);
         });
@@ -2646,6 +2625,7 @@ mod tests {
             Some(cm.clone()),
             Some(pairing),
             Arc::default(),
+            |_, _: &[String]| (),
         );
         activated_tx
             .send(portal::ActivatedEvent {
@@ -2738,6 +2718,7 @@ mod tests {
             Some(cm.clone()),
             Some(pairing),
             Arc::default(),
+            |_, _: &[String]| (),
         );
         activated_tx
             .send(portal::ActivatedEvent {
@@ -2818,6 +2799,8 @@ mod tests {
         };
         let (activated_tx, activated_rx) = mpsc::unbounded_channel();
         let (wire_tx, wire_rx) = mpsc::unbounded_channel();
+        let handed = Arc::new(Mutex::new(Vec::new()));
+        let noted = handed.clone();
         // All there at once: the crossings are read first, and each input
         // still goes where its own crossing led.
         for (id, edge) in [
@@ -2838,9 +2821,14 @@ mod tests {
             Some(cm.clone()),
             None,
             settings.clone(),
+            move |id, devices: &[String]| noted.lock().expect("lock").push((id, devices.to_vec())),
         )
         .await
         .expect("relayed");
+        assert_eq!(
+            *handed.lock().expect("lock"),
+            [(1, vec![]), (2, vec![CONSUMER.to_string()]), (3, vec![])]
+        );
         // Whatever else was relayed would be there before this.
         cm.send_packet_from(
             PLUGIN_NAME,
@@ -2906,24 +2894,19 @@ mod tests {
     fn input_goes_to_the_devices_of_its_own_capture() {
         let mut captures = Captures::default();
         let none: &[String] = &[];
-        assert_eq!(captures.devices(0), none);
-        for id in 1..=3 {
-            captures.begin(Capture {
+        // However far behind the input is.
+        for id in 1..=1000 {
+            captures.0.push_back(Capture {
                 activation_id: id,
                 devices: vec![id.to_string()],
             });
         }
-        assert_eq!(captures.devices(2), ["2"]);
-        assert_eq!(captures.devices(1), none, "that one is over");
-        assert_eq!(captures.devices(4), none);
-        assert_eq!(captures.devices(2), ["2"]);
-        assert_eq!(captures.devices(0), ["3"], "no number: the last one");
-        for id in 10..100 {
-            captures.begin(Capture {
-                activation_id: id,
-                devices: Vec::new(),
-            });
-        }
-        assert_eq!(captures.0.len(), Captures::KEPT);
+        assert_eq!(captures.devices(0), none);
+        assert_eq!(captures.devices(1), ["1"]);
+        assert_eq!(captures.devices(3), ["3"]);
+        assert_eq!(captures.devices(2), none, "that one is over");
+        assert_eq!(captures.devices(1001), none);
+        assert_eq!(captures.devices(3), ["3"]);
+        assert_eq!(captures.devices(1000), ["1000"]);
     }
 }
