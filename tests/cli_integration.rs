@@ -1394,3 +1394,55 @@ fn test_clipboard_set_without_a_device_count_is_an_error() {
         "unexpected error: {err}"
     );
 }
+
+/// `notify-apps` lists the applications, and changes the one it is given.
+#[test]
+fn test_notify_apps_lists_and_changes() {
+    use clap::Parser;
+    let puts = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = puts.clone();
+    let server = MockServer::start(move |request_line, body| {
+        let path = format!("/api/v1/devices/{FULL_ID}/settings");
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else if request_line == format!("GET {path}/notify-apps HTTP/1.1") {
+            let apps = serde_json::json!({ "apps": [
+                { "name": "Fire\u{1b}fox", "send": true, "except": null },
+                { "name": "Signal", "send": false, "except": "^Code" },
+            ] });
+            (200, envelope(apps))
+        } else if request_line == format!("PUT {path} HTTP/1.1") {
+            let sent: serde_json::Value = serde_json::from_str(body).expect("JSON");
+            seen.lock().expect("lock").push(sent);
+            (200, envelope(serde_json::json!({})))
+        } else {
+            not_found()
+        }
+    });
+    let run = |options: &[&str]| {
+        let args = ["rust-connect", "notify-apps", "01234567"];
+        let cli =
+            rust_connect::cli::Cli::try_parse_from(args.iter().chain(options)).expect("parse");
+        let mut out = Vec::new();
+        execute(
+            &server.client(),
+            &cli.command.expect("command"),
+            false,
+            &mut out,
+        )
+        .expect("runs");
+        String::from_utf8(out).expect("utf8")
+    };
+    let list = "on   Fire\u{fffd}fox\noff  Signal  except \"^Code\"\n";
+    assert_eq!(run(&[]), list);
+    assert!(puts.lock().expect("lock").is_empty());
+    assert_eq!(run(&["Signal", "--send", "off", "--except", ""]), list);
+    assert_eq!(
+        *puts.lock().expect("lock"),
+        [serde_json::json!({ "notify_apps": { "Signal": { "send": false, "except": "" } } })]
+    );
+    for wrong in [&["Signal"][..], &["--send", "off"]] {
+        let args = ["rust-connect", "notify-apps", "01234567"];
+        assert!(rust_connect::cli::Cli::try_parse_from(args.iter().chain(wrong)).is_err());
+    }
+}

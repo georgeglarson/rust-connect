@@ -14,7 +14,7 @@ use serde_json::json;
 use super::client::{self, ApiClient, ClientConfig};
 use super::output::{self, format_uptime, DeviceRow};
 use super::{Cli, CliError, ClipboardAction, Command};
-use crate::plugins::DeviceSettingsChange;
+use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
 
 /// Android closes its pairing window after ~30s; poll a little past it.
 const PAIR_TIMEOUT: Duration = Duration::from_secs(35);
@@ -76,6 +76,11 @@ pub fn execute(
         Command::Settings { device_id, change } => {
             cmd_settings(client, device_id, change, json, out)
         }
+        Command::NotifyApps {
+            device_id,
+            app,
+            change,
+        } => cmd_notify_apps(client, device_id, app.as_deref(), change, json, out),
         Command::Share { device_id, file } => cmd_share(client, device_id, file, json, out),
         Command::Clipboard { action } => cmd_clipboard(client, action.as_ref(), json, out),
     }
@@ -617,9 +622,52 @@ fn cmd_settings(
             (serde_json::Value::String(text), _) => text.clone(),
             (serde_json::Value::Null, "receive_folder") => "Downloads".to_string(),
             (serde_json::Value::Null, _) => "default".to_string(),
+            (serde_json::Value::Object(apps), "notify_apps") => {
+                format!("{} set apart (see `rust-connect notify-apps`)", apps.len())
+            }
             (other, _) => other.to_string(),
         };
         writeln!(out, "{}  {value}", name.replace('_', "-"))?;
+    }
+    Ok(())
+}
+
+/// `notify-apps <device> [app]`: make the change, if there is one, and print
+/// every application that has notified here.
+fn cmd_notify_apps(
+    client: &ApiClient,
+    device_id: &str,
+    app: Option<&str>,
+    change: &NotifyAppChange,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let path = format!("{}/settings", device_path(&device_id));
+    if let Some(app) = app {
+        client.put_json(&path, &json!({ "notify_apps": { app: change } }))?;
+    }
+    let body = client.get(&format!("{path}/notify-apps"))?;
+    if json {
+        writeln!(out, "{body}")?;
+        return Ok(());
+    }
+    let data = envelope_data(&body)?;
+    let apps = data["apps"]
+        .as_array()
+        .ok_or_else(|| CliError::Api("daemon reply has no applications".to_string()))?;
+    if apps.is_empty() {
+        writeln!(out, "No application has shown a notification here yet")?;
+    }
+    for app in apps {
+        let on = if app["send"] == false { "off" } else { "on" };
+        // Other programs chose the name; it must not steer the terminal.
+        let name = app["name"].as_str().unwrap_or_default();
+        let name = name.replace(char::is_control, "\u{fffd}");
+        match app["except"].as_str() {
+            Some(except) => writeln!(out, "{on:<3}  {name}  except {except:?}")?,
+            None => writeln!(out, "{on:<3}  {name}")?,
+        }
     }
     Ok(())
 }

@@ -15,7 +15,7 @@ use clap::{Parser, Subcommand};
 
 pub use commands::{execute, run};
 
-use crate::plugins::device_settings::{on_off, DeviceSettingsChange};
+use crate::plugins::device_settings::{on_off, DeviceSettingsChange, NotifyAppChange};
 
 /// Default REST API base URL (mirrors `AppSettings::default().api_port` on
 /// the loopback bind).
@@ -132,6 +132,16 @@ pub enum Command {
         device_id: String,
         #[command(flatten)]
         change: DeviceSettingsChange,
+    },
+    /// List the applications whose notifications a device is sent, or change one
+    NotifyApps {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+        /// Application to change, named as in the list
+        #[arg(requires = "NotifyAppChange")]
+        app: Option<String>,
+        #[command(flatten)]
+        change: NotifyAppChange,
     },
     /// Send a file to a device
     Share {

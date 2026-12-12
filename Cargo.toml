@@ -122,6 +122,8 @@ tempfile = "3"
 # directly).
 reis = { version = "0.7.1", default-features = false, features = ["tokio"] }
 xkbcommon = "0.9"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+regex = "1.13.2"
 # reis re-exports enumflags2 (`pub use enumflags2;` at lib.rs:38), so
 # `BitFlags` is reachable as `reis::enumflags2::BitFlags` without a
 # direct dep on enumflags2. `futures` (above) re-exports the StreamExt

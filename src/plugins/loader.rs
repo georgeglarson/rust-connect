@@ -39,6 +39,9 @@ pub fn load_default_plugins(
             .with_connection_manager(connection_manager.clone()),
     );
 
+    let notifying_apps = Arc::new(super::NotifyingApps::new(
+        data_dir.join("notifying-apps.json"),
+    ));
     let output_mutes: Arc<super::OutputMutes> = Arc::default();
 
     PluginAccess {
@@ -98,7 +101,7 @@ pub fn load_default_plugins(
         findmyphone: Arc::new(super::FindMyPhonePlugin::new()),
         findthisdevice: Arc::new(
             super::FindThisDevicePlugin::new()
-                .with_device_settings(device_settings)
+                .with_device_settings(device_settings.clone())
                 .with_output_mutes(output_mutes),
         ),
         presenter: Arc::new(presenter),
@@ -108,7 +111,9 @@ pub fn load_default_plugins(
         ),
         sendnotifications: Arc::new(
             super::SendNotificationsPlugin::new(plugin_events.clone(), pairing_handler.clone())
-                .with_connection_manager(connection_manager.clone()),
+                .with_connection_manager(connection_manager.clone())
+                .with_device_settings(device_settings.clone())
+                .with_notifying_apps(notifying_apps),
         ),
         remotekeyboard: Arc::new(super::RemoteKeyboardPlugin::new(plugin_events.clone())),
         digitizer: Arc::new(super::DigitizerPlugin::new()),

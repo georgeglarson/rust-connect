@@ -324,6 +324,17 @@ Set on the web page's Settings tab, or with
   sound theme is installed (`oxygen-sounds` on Fedora), and an alarm that
   comes with rust-connect if not. A file that will not play is followed by
   the default.
+- For this computer's notifications, which the device gets once its
+  `sendnotifications` plugin is on: `--notify-icon on|off` sends their picture
+  (on), `--notify-text on|off` their text and not only the title (on),
+  `--notify-min-urgency low|normal|critical` nothing less urgent (low), and
+  `--notify-lasting-only on|off` only those that stay until they are dismissed
+  (off).
+
+`rust-connect notify-apps <device-id>` lists the applications that have shown
+a notification here. With a name from that list, `--send off` keeps that
+application's notifications from the device, and `--except <regex>` holds back
+those whose title or text matches (`""` for none).
 
 They are kept in `device-settings.json` in the data directory until the
 device is removed. The file is read at startup. If it is there and cannot be

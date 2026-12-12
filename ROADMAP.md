@@ -68,7 +68,7 @@ working is the last group.
 **Being built now: settings**
 ([#110](https://github.com/georgeglarson/rust-connect/issues/110))
 
-- [ ] Desktop notifications sent to the phone: their icon, which apps and which
+- [x] Desktop notifications sent to the phone: their icon, which apps and which
       texts, the least urgency, with or without the text, skipping short-lived
       ones.
 - [x] Music during a call: pause, mute, only once answered, resume afterwards.
