@@ -302,7 +302,7 @@ Set on the web page's Settings tab, or with
 
   ```ini
   [Service]
-  ReadWritePaths=-/path/to/folder
+  ReadWritePaths="-/path/to/folder"
   ```
 - `--clipboard-send on|off`: whether what is copied here goes to the device.
   Sending a text from the web page or with `rust-connect clipboard` still does.

@@ -161,6 +161,17 @@ mod tests {
         assert!(a.clipboard_send && !a.clipboard_send_passwords);
         assert_eq!(again.get("b"), DeviceSettings::default());
 
+        // Back on the defaults, nothing is left to keep.
+        again
+            .change("a", |s| *s = DeviceSettings::default())
+            .await
+            .expect("save");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "{}");
+
+        again
+            .change("a", |s| s.clipboard_send = false)
+            .await
+            .expect("save");
         again.forget_device("a").await.expect("forget");
         assert_eq!(
             DeviceSettingsStore::new(path).get("a"),

@@ -90,8 +90,9 @@ fn not_writable(path: &Path, error: &std::io::Error) -> String {
         format!(
             "{refused}. The rust-connect service may only write to Downloads. To allow this \
              folder, create it, run `systemctl --user edit rust-connect`, add the lines \
-             [Service] and ReadWritePaths=-{}, and restart rust-connect",
-            path.display()
+             [Service] and ReadWritePaths=\"-{}\", and restart rust-connect",
+            // systemd reads `%` as the start of a specifier.
+            path.display().to_string().replace('%', "%%")
         )
     } else {
         refused
@@ -135,7 +136,10 @@ mod tests {
     #[test]
     fn a_folder_the_service_may_not_write_to_says_how_to_allow_it() {
         let error = std::io::Error::from(std::io::ErrorKind::ReadOnlyFilesystem);
-        let said = not_writable(Path::new("/data/phone"), &error);
-        assert!(said.contains("ReadWritePaths=-/data/phone"), "{said}");
+        let said = not_writable(Path::new("/data/my 100% phone"), &error);
+        assert!(
+            said.contains("ReadWritePaths=\"-/data/my 100%% phone\""),
+            "{said}"
+        );
     }
 }

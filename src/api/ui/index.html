@@ -210,10 +210,10 @@
                                 <button onclick="saveSettings({ receive_folder: document.getElementById('setting-folder').value.trim() })">Save</button>
                             </div>
                             <h4 style="margin-top: 1.5rem;">Clipboard</h4>
-                            <p><label><input type="checkbox" id="setting-clipboard" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
-                            <p><label><input type="checkbox" id="setting-passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
-                            <p style="font-size:0.75rem; color:#888;">Only works when the password manager marks what it copies as a password.</p>
-                            <p id="settings-status" role="status"></p>
+                            <p><label><input type="checkbox" style="width:auto;" id="setting-clipboard" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
+                            <p><label><input type="checkbox" style="width:auto;" id="setting-passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
+                            <p style="font-size:0.75rem; color:#888;">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
+                            <p id="settings-status" role="status" style="margin-top:1rem;"></p>
                         </div>
 
                         <!-- SFTP & Share -->
