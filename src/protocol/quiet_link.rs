@@ -71,7 +71,10 @@ pub(crate) fn ask_again(state: Arc<AppState>, device_id: DeviceId, address: IpAd
         for wait in ASK_AFTER {
             tokio::time::sleep(wait).await;
             let cm = &state.connection_manager;
-            if state.shutdown.is_cancelled() || cm.is_connected(&device_id).await {
+            if state.shutdown.is_cancelled()
+                || cm.is_connected(&device_id).await
+                || !state.pairing_handler.is_paired(&device_id).await
+            {
                 return;
             }
             let Some(identity) = cm.get_identity() else {

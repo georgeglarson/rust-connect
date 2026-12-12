@@ -1161,7 +1161,7 @@ impl ConnectionManager {
                     warn!(
                         device_id = %device_id,
                         event = "packet_oversize_skipped",
-                        "Skipped a packet line over 32 MiB (link kept alive)"
+                        "Skipped a packet larger than this device may send (link kept alive)"
                     );
                     continue;
                 }
