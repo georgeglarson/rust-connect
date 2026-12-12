@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use crate::app::AppState;
+use crate::utils::Error;
 
 /// Notify plugins that a device is connected-and-paired and send their
 /// connect-time advertisements (runcommand's command list, …) over the
@@ -74,6 +75,14 @@ pub async fn send_plugin_init_packets(
         let mut failed = 0usize;
         for pkt in &packets {
             if let Err(e) = state.connection_manager.send_packet(device_id, pkt).await {
+                // Refused, not lost: another pass gets the same answer, and
+                // would send the phone everything else again.
+                if matches!(
+                    e,
+                    Error::CapabilityNotSupported { .. } | Error::PluginDisabled { .. }
+                ) {
+                    continue;
+                }
                 failed += 1;
                 tracing::debug!(
                     device_id = %device_id,
