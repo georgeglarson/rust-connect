@@ -56,11 +56,12 @@ fn recorder(buffer: Arc<Mutex<Vec<u8>>>) -> impl tracing::Subscriber + Send + Sy
 
 /// Keep every log line of the crate switched on, in every test.
 ///
-/// `tracing` asks once per log line whether anybody wants it and caches
-/// the answer. While a single subscriber exists it asks the one on the
-/// thread that got there first, and a test that captures nothing has none:
-/// its "no" then held for the test that was capturing, which missed the
-/// line. With two subscribers alive all of them are asked.
+/// `tracing` asks once per callsite whether any subscriber wants it, and
+/// caches the answer. While only one `Dispatch` exists it takes a short cut
+/// and asks the default of the thread that reached the callsite first. A
+/// test that captures nothing has none: its "no" then held for the test
+/// that was capturing, which missed the line. With two alive there is no
+/// short cut, and all of them are asked.
 fn keep_lines_on() {
     static ALIVE: std::sync::OnceLock<[tracing::Dispatch; 2]> = std::sync::OnceLock::new();
     ALIVE.get_or_init(|| [(), ()].map(|()| tracing::Dispatch::new(tracing_subscriber::registry())));
