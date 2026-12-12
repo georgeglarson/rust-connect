@@ -63,6 +63,10 @@ Group membership only applies to new sessions: **log out and back in**, then
 `systemctl --user restart rust-connect`. Everything else works without this; only
 input injection fails.
 
+On many desktops your login grants the access, and the service can start
+before it. The daemon logs `mousepad_uinput_unavailable`, keeps trying every
+3 s, and logs `mousepad_uinput_ready` once it has the device.
+
 ## Clipboard sync does nothing on the desktop
 
 On Wayland the plugin needs `wl-copy`/`wl-paste` (the `wl-clipboard` package)
