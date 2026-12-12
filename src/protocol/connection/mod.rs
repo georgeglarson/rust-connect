@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -33,8 +33,10 @@ pub(crate) struct Connection {
     /// sender advertises it (2026-09-02 audit, D3): a route probe picked
     /// the default-route address, which is wrong under a VPN exit node.
     pub(crate) local_addr: Option<std::net::SocketAddr>,
-    /// `peer_cert` was seen to be the one its device was paired with.
-    pinned: AtomicBool,
+    /// The state of the pins ([`CertificateManager::pins_revision`]) in
+    /// which `peer_cert` was seen to be the one its device is paired with.
+    /// 0: not seen yet.
+    pinned: AtomicU64,
     /// Our encrypted identity has been sent, so other packets may follow.
     greeted: AtomicBool,
 }
@@ -404,15 +406,18 @@ impl ConnectionManager {
         let _ = self.paired.set(paired);
     }
 
-    /// Whether a link carries the certificate its device was paired with.
-    /// The handshake checks that too, but a link can finish its handshake
-    /// before the pairing pins a certificate and be used only after. With
-    /// nothing pinned there is nothing to compare, as in the handshake.
+    /// Whether a paired device's link carries the certificate it is paired
+    /// with. The handshake checks that too, but a link can finish its
+    /// handshake before the pairing pins a certificate and be used only
+    /// after. A pin that cannot be read matches nothing.
     fn has_pinned_cert(&self, device_id: &str, link: &Connection) -> bool {
-        if link.pinned.load(Ordering::Relaxed) {
+        if self.paired.get().is_none() && PAIRING_UNCHECKED {
             return true;
         }
-        if !self.cert_manager.has_peer_fingerprint(device_id) {
+        // Read ahead of the pin: one that changes meanwhile is looked at
+        // again.
+        let revision = self.cert_manager.pins_revision();
+        if link.pinned.load(Ordering::Relaxed) == revision {
             return true;
         }
         let matches = link.peer_cert.as_ref().is_some_and(|cert| {
@@ -420,7 +425,9 @@ impl ConnectionManager {
                 .verify_peer_fingerprint(device_id, cert)
                 .is_ok()
         });
-        link.pinned.store(matches, Ordering::Relaxed);
+        if matches {
+            link.pinned.store(revision, Ordering::Relaxed);
+        }
         matches
     }
 

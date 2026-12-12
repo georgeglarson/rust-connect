@@ -83,6 +83,18 @@ pub async fn run_packet_loop(
                             "Packet loop received packet"
                         );
 
+                        // Ahead of pair packets too: another device's link
+                        // must not end the pairing either.
+                        let paired = pairing.is_paired(device_id).await;
+                        if paired && !cm.link_has_pinned_cert(device_id, generation).await {
+                            warn!(
+                                device_id = %device_id,
+                                event = "link_certificate_not_pinned",
+                                "Dropping a link that does not carry the paired certificate"
+                            );
+                            tear_down(&state, device_id, generation).await;
+                            return LoopResult::Disconnected;
+                        }
                         if packet.is_pair() {
                             match handle_pair_packet(
                                 state.clone(),
@@ -97,19 +109,10 @@ pub async fn run_packet_loop(
                                 PairOutcome::Disconnect => return LoopResult::Disconnected,
                             }
                         }
-                        if !pairing.is_paired(device_id).await {
+                        if !paired {
                             notify_unpaired_once(cm, device_id, &packet, &mut unpair_notified)
                                 .await;
                             continue;
-                        }
-                        if !cm.link_has_pinned_cert(device_id, generation).await {
-                            warn!(
-                                device_id = %device_id,
-                                event = "link_certificate_not_pinned",
-                                "Dropping a link that does not carry the paired certificate"
-                            );
-                            tear_down(&state, device_id, generation).await;
-                            return LoopResult::Disconnected;
                         }
                         match router.route(device_id, packet).await {
                             Ok(Some(packets)) => {

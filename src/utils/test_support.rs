@@ -116,6 +116,15 @@ pub(crate) async fn live_link_pair(
     (near_end, far_end, temp)
 }
 
+/// Pin the certificate the device presents on its live link, as pairing it
+/// does.
+pub(crate) async fn pin_link(cm: &crate::protocol::ConnectionManager, device_id: &str) {
+    let cert = cm.get_peer_certificate(&device_id.to_string()).await;
+    cm.cert_manager
+        .store_peer_certificate(device_id, &cert.expect("a certificate"))
+        .expect("pin");
+}
+
 /// One more live link out of `cm`, the near end: a far end that answers
 /// as `peer_id` and shares `cm`'s certificates, the way
 /// [`live_link_pair`] does. The near end is the client, so `cm` needs no

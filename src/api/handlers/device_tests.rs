@@ -340,6 +340,7 @@ async fn test_a_type_the_phone_does_not_take_does_not_repeat_the_rest() {
     state.initialize().await.unwrap();
     let (peer_cm, _server_handle, _pt) = connect_peer(&state).await;
     let peer = PEER_ID.to_string();
+    crate::utils::test_support::pin_link(&state.connection_manager, &peer).await;
     state
         .pairing_handler
         .paired_handle()

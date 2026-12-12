@@ -1,4 +1,4 @@
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
 
 #[cfg(any(test, feature = "test-helpers"))]
@@ -218,7 +218,15 @@ impl ConnectionManager {
                     (&old.peer_cert, &peer_cert_der),
                     (Some(old_cert), Some(new_cert)) if old_cert == new_cert
                 );
-                if !same_cert {
+                // The link in place may be another device's, made under
+                // this id before the pairing. The paired one takes over.
+                let is_paired_cert = self.cert_manager.has_peer_fingerprint(&device_id)
+                    && peer_cert_der.as_ref().is_some_and(|cert| {
+                        self.cert_manager
+                            .verify_peer_fingerprint(&device_id, cert)
+                            .is_ok()
+                    });
+                if !same_cert && !is_paired_cert {
                     warn!(
                         device_id = %device_id,
                         event = "incoming_replacement_cert_changed",
@@ -232,7 +240,7 @@ impl ConnectionManager {
                 info!(
                     device_id = %device_id,
                     event = "incoming_connection_replacing",
-                    "Same-cert redial: adopting the new socket, evicting the existing link (Android LanLink.reset)"
+                    "Redial: adopting the new socket, evicting the existing link (Android LanLink.reset)"
                 );
             }
 
@@ -251,7 +259,7 @@ impl ConnectionManager {
                 peer_cert: peer_cert_der.clone(),
                 peer_addr: Some(peer_addr),
                 local_addr,
-                pinned: AtomicBool::new(false),
+                pinned: AtomicU64::new(0),
                 greeted: AtomicBool::new(false),
             };
 
@@ -320,7 +328,7 @@ impl ConnectionManager {
             peer_cert: peer_cert_der.clone(),
             peer_addr,
             local_addr,
-            pinned: AtomicBool::new(false),
+            pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
         };
 
@@ -367,7 +375,7 @@ impl ConnectionManager {
             peer_cert,
             peer_addr,
             local_addr,
-            pinned: AtomicBool::new(false),
+            pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
         };
 
@@ -484,7 +492,7 @@ impl ConnectionManager {
             peer_cert,
             peer_addr,
             local_addr,
-            pinned: AtomicBool::new(false),
+            pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
         };
 
@@ -611,7 +619,7 @@ impl ConnectionManager {
             peer_cert,
             peer_addr,
             local_addr,
-            pinned: AtomicBool::new(false),
+            pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
         };
 
