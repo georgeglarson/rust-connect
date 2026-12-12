@@ -92,7 +92,7 @@ fn not_writable(path: &Path, error: &std::io::Error) -> String {
     let refused = format!("cannot write to {path:?}: {error}");
     if error.kind() == std::io::ErrorKind::ReadOnlyFilesystem {
         format!(
-            "{refused}. The rust-connect service may only write to Downloads. To allow this \
+            "{refused}. The rust-connect service may only write in the home directory. To allow this \
              folder, create it, run `systemctl --user edit rust-connect`, add the lines \
              [Service] and ReadWritePaths=\"-{}\", and restart rust-connect",
             systemd_quoted(path)

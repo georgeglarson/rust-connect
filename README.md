@@ -297,7 +297,8 @@ Set on the web page's Settings tab, or with
 - `--receive-folder <path>`: where the device's files go, `""` for
   Downloads again. If the folder cannot be written to later (a drive that is
   not plugged in), files go to Downloads. The packaged service may only write
-  to Downloads and folders inside it. To allow another one, create it, run
+  in the home directory, and its `/tmp` is its own. To allow a folder
+  elsewhere, such as on a USB drive, create it, run
   `systemctl --user edit rust-connect`, add this and restart the service:
 
   ```ini
