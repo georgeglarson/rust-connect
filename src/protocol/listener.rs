@@ -270,13 +270,21 @@ impl TcpListenerService {
 
                 info!(
                     device_id = %device_id,
-                    loop_result = match &loop_result { LoopResult::Shutdown => "Shutdown", LoopResult::Disconnected => "Disconnected" },
+                    loop_result = match &loop_result { LoopResult::Shutdown => "Shutdown", LoopResult::Disconnected => "Disconnected", LoopResult::Quiet(_) => "Quiet" },
                     event = "packet_loop_ended",
                     "Packet loop exited"
                 );
 
                 if let Err(e) = cm.disconnect(&device_id, generation).await {
                     debug!(device_id = %device_id, error = %e, event = "disconnect_after_loop", "Disconnect after packet loop");
+                }
+
+                if let LoopResult::Quiet(address) = loop_result {
+                    crate::protocol::quiet_link::ask_again(
+                        state.clone(),
+                        device_id.clone(),
+                        address,
+                    );
                 }
 
                 if matches!(loop_result, LoopResult::Disconnected)
@@ -1005,8 +1013,140 @@ mod handle_connection_tests {
         cm.send_packet(&id, &Packet::ping()).await.expect("ready");
     }
 
-    /// The phone redials while we answer its first link. Our answer must not
-    /// go out on the second, nor open it to other packets.
+    /// A link from PEER_ID, past the identity exchange.
+    async fn link(state: &Arc<AppState>, certs: &Arc<CertificateManager>) -> tls::TlsStream {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = Arc::new(listener.expect("bind"));
+        let addr = listener.local_addr().expect("addr");
+        let _handler = spawn_handler(state, &listener);
+        let mut peer = peer_connect(addr, certs.clone()).await;
+        peer_complete_exchange(&mut peer).await;
+        assert!(wait_lifecycle(state, DeviceState::Connected).await);
+        peer
+    }
+
+    /// Move the clock past the time a phone may say nothing, and see
+    /// whether its link is still there.
+    async fn still_linked_after_a_silence(state: &AppState) -> bool {
+        // Let the loop start waiting, and read what was sent.
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        tokio::time::pause();
+        tokio::time::advance(crate::protocol::quiet_link::QUIET_AFTER).await;
+        tokio::time::resume();
+        for _ in 0..20 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            if !state
+                .connection_manager
+                .is_connected(&PEER_ID.to_string())
+                .await
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Android can lose a new link while it clears up the old one
+    /// (`protocol::quiet_link`): the socket is open and nobody is there.
+    /// S21, 2026-12-12: 45 s without a packet after a quick restart.
+    #[tokio::test]
+    async fn test_a_phone_that_says_nothing_is_asked_to_connect_again() {
+        let (state, _t) = test_state();
+        let (certs, _pt) = peer_cert_manager();
+        pair(&state, &certs).await;
+        let asked = tokio::net::UdpSocket::bind("127.0.0.1:0").await;
+        let asked = asked.expect("bind");
+        let port = asked.local_addr().expect("addr").port();
+        state.connection_manager.set_discovery_udp_port(port);
+
+        let _gone = link(&state, &certs).await;
+        assert!(!still_linked_after_a_silence(&state).await);
+        assert!(wait_lifecycle(&state, DeviceState::Disconnected).await);
+        let mut datagram = vec![0u8; 8192];
+        let quick = std::time::Duration::from_millis(400);
+        let early = tokio::time::timeout(quick, asked.recv(&mut datagram)).await;
+        assert!(early.is_err(), "the phone is still clearing up");
+        let wait = std::time::Duration::from_secs(5);
+        for _ in ["asked", "asked again: the first was lost"] {
+            let len = tokio::time::timeout(wait, asked.recv(&mut datagram)).await;
+            let len = len.expect("asked").expect("recv");
+            let packet = PacketSerializer::deserialize(&datagram[..len]).expect("packet");
+            let identity = Identity::from_packet(packet).expect("an identity");
+            assert_eq!(identity.device_id, OUR_ID);
+        }
+
+        // Still nothing to say: it is not dropped again and again.
+        let mut second = link(&state, &certs).await;
+        assert!(still_linked_after_a_silence(&state).await);
+
+        // It spoke, so the next silence is news.
+        peer_send(&mut second, &Packet::ping()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let _third = link(&state, &certs).await;
+        assert!(!still_linked_after_a_silence(&state).await);
+    }
+
+    /// A packet whose first part comes before an idle tick of the read and
+    /// the rest after it is one packet, not a broken one.
+    #[tokio::test]
+    async fn test_an_idle_tick_does_not_cut_a_packet_in_two() {
+        let (state, _t) = test_state();
+        let (certs, _pt) = peer_cert_manager();
+        let mut peer = link(&state, &certs).await;
+        let packet = PacketSerializer::serialize(&Packet::ping()).expect("packet");
+        let (first, rest) = packet.split_at(10);
+        for (wait, part) in [(20, first), (15, rest)] {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            tokio::time::pause();
+            tokio::time::advance(std::time::Duration::from_secs(wait)).await;
+            tokio::time::resume();
+            peer.write_all(part).await.expect("write");
+            peer.flush().await.expect("flush");
+        }
+        // Not paired, so the packet is answered with "not paired".
+        let mut lines = BufReader::new(&mut peer).lines();
+        let wait = std::time::Duration::from_secs(5);
+        let answer = tokio::time::timeout(wait, lines.next_line()).await;
+        let answer = answer.expect("answered").expect("read").expect("a packet");
+        assert!(answer.contains("kdeconnect.pair"), "{answer}");
+    }
+
+    #[tokio::test]
+    async fn test_other_links_may_be_silent() {
+        for who in ["spoke once", "is speaking", "not paired", "a laptop"] {
+            let (state, _t) = test_state();
+            let (certs, _pt) = peer_cert_manager();
+            if who != "not paired" {
+                pair(&state, &certs).await;
+            }
+            let mut peer = link(&state, &certs).await;
+            if who == "spoke once" {
+                peer_send(&mut peer, &Packet::ping()).await;
+            }
+            if who == "is speaking" {
+                peer.write_all(b"{\"id\":").await.expect("write");
+                peer.flush().await.expect("flush");
+            }
+            if who == "a laptop" {
+                let mut device = state
+                    .registry
+                    .get(&PEER_ID.to_string())
+                    .await
+                    .expect("known");
+                device.device_type = crate::device::DeviceType::Laptop;
+                state
+                    .registry
+                    .remove(&PEER_ID.to_string())
+                    .await
+                    .expect("removed");
+                state.registry.add(device).await.expect("added");
+            }
+            assert!(still_linked_after_a_silence(&state).await, "{who}");
+        }
+    }
+
+    /// An identity meant for a link that has been replaced must not go out
+    /// on the new one, nor open it to other packets.
     #[tokio::test]
     async fn test_an_identity_goes_out_on_its_own_link_only() {
         let (state, _t) = test_state();

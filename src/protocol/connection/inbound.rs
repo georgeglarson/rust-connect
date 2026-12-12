@@ -253,6 +253,7 @@ impl ConnectionManager {
 
             let connection = Connection {
                 read_stream: Mutex::new(BufReader::new(read_half)),
+                packets_begun: std::sync::atomic::AtomicU64::new(0),
                 write_stream: Mutex::new(write_half),
                 info: Mutex::new(ConnectionInfo::new(device_id.clone(), generation)),
                 generation,
@@ -322,6 +323,7 @@ impl ConnectionManager {
         let (read_half, write_half) = tokio::io::split(tls_stream);
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
+            packets_begun: std::sync::atomic::AtomicU64::new(0),
             write_stream: Mutex::new(write_half),
             info: Mutex::new(ConnectionInfo::new(device_id.clone(), generation)),
             generation,
@@ -369,6 +371,7 @@ impl ConnectionManager {
         let (read_half, write_half) = tokio::io::split(tls_stream);
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
+            packets_begun: std::sync::atomic::AtomicU64::new(0),
             write_stream: Mutex::new(write_half),
             info: Mutex::new(ConnectionInfo::new(device_id.clone(), generation)),
             generation,
@@ -486,6 +489,7 @@ impl ConnectionManager {
         let (read_half, write_half) = tokio::io::split(tls_reader.into_inner());
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
+            packets_begun: std::sync::atomic::AtomicU64::new(0),
             write_stream: Mutex::new(write_half),
             info: Mutex::new(ConnectionInfo::new(device_id.clone(), generation)),
             generation,
@@ -613,6 +617,7 @@ impl ConnectionManager {
         let (read_half, write_half) = tokio::io::split(tls_reader.into_inner());
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
+            packets_begun: std::sync::atomic::AtomicU64::new(0),
             write_stream: Mutex::new(write_half),
             info: Mutex::new(ConnectionInfo::new(device_id.clone(), generation)),
             generation,
