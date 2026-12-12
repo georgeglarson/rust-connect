@@ -295,8 +295,9 @@ impl CertificateManager {
 
         // Validity period matching Android (SslHelper.kt:110-111):
         // notBefore = now - 1 year, notAfter = now + 10 years.
+        let now = jiff::Timestamp::now();
         let day = |offset: i64| {
-            let at = jiff::Timestamp::now() + SignedDuration::from_hours(offset * 24);
+            let at = now + SignedDuration::from_hours(offset * 24);
             jiff::tz::Offset::UTC.to_datetime(at).date()
         };
         let nb = day(-365);

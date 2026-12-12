@@ -91,7 +91,7 @@ fn build_pairing_with_broadcaster() -> (
     let rx = broadcaster.subscribe();
     // `tokio::sync::broadcast::Receiver<T>` is `Send` for any `T: Clone`
     // (the broadcaster's `T` is `DeviceEvent`, which carries only owned
-    // data — `String`, primitive types, and `jiff::Timestamp`).
+    // data — `String` and primitive types).
     // Returning the receiver by value lets each test consume events
     // without re-subscribing inside an `async` block (a second
     // `subscribe()` call would race the broadcaster's first send under

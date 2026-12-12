@@ -256,7 +256,7 @@ impl AppSettings {
             ));
         }
         // The packet loop casts this to `i64`. Refuse a value that would
-        // wrap, with room to count the same time in milliseconds.
+        // wrap; the limit is the one earlier releases had.
         const MAX_IDLE_TIMEOUT_SECS: u64 = i64::MAX as u64 / 1000;
         if self.idle_timeout_secs > MAX_IDLE_TIMEOUT_SECS {
             return Err(Error::ConfigError(format!(

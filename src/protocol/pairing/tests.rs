@@ -1084,8 +1084,9 @@ async fn test_rate_limit_rejects_when_max_pending() {
 }
 
 /// Releases up to 0.3.2 wrote the time of pairing with no, three, six or
-/// nine digits after the second, whichever it took. All of them still load,
-/// and what is written now has the same shape.
+/// nine digits after the second, whichever it took. All of them still load.
+/// What is written now is the same UTC time without the zeros at the end of
+/// the fraction (`.12Z` for `.120Z`), which those releases read too.
 #[tokio::test]
 async fn a_pairing_saved_by_an_older_release_still_loads() {
     let temp_dir = tempfile::TempDir::new().expect("temp dir");
