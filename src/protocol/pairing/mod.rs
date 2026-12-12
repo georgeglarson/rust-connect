@@ -1258,13 +1258,27 @@ impl PairingHandler {
             )
         })?;
 
-        let loaded: HashMap<DeviceId, DateTime<Utc>> =
+        let mut loaded: HashMap<DeviceId, DateTime<Utc>> =
             serde_json::from_str(&json).map_err(|e| {
                 Error::io(
                     format!("Failed to parse paired devices: {}", e),
                     Some(path.display().to_string()),
                 )
             })?;
+
+        // Pairing pins the device's certificate. Without the pin any device
+        // that uses this id would be let in as the paired one.
+        loaded.retain(|device_id, _| {
+            let pinned = self.cert_manager.has_peer_fingerprint(device_id);
+            if !pinned {
+                warn!(
+                    device_id = %device_id,
+                    event = "pairing_without_pin_ignored",
+                    "Ignoring a pairing whose certificate fingerprint is missing; pair the device again"
+                );
+            }
+            pinned
+        });
 
         let mut paired = self.paired.write().await;
         paired.extend(loaded);
