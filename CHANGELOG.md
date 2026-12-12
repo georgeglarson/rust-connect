@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Typing from the phone's keyboard: spaces, digits, punctuation, capitals
   and whole strings all arrive. Input is paced so a long text is not lost,
   and text that would take more than 10 s to type is refused. US layout.
+- A phone's files that take longer than 10 s to mount are shown as mounted
+  once they are, and released if the phone has left by then. ssh gives up
+  on an unreachable phone after 8 s, with its own error.
+- Unpairing a phone or stopping the service also releases its files when a
+  program still has them open.
+- Every open web page sees an unmount, also one that finishes late.
+- Stopping the service no longer warns about an unmount that failed when
+  nothing was mounted.
 - Mouse, keyboard and presenter input from the phone works after a reboot.
   A service that started before the login could not open `/dev/uinput` and
   never tried again.
