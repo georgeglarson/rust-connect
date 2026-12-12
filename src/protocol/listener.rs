@@ -788,6 +788,79 @@ mod handle_connection_tests {
         false
     }
 
+    /// A desktop clipboard a test can change.
+    #[derive(Default)]
+    struct FakeClipboard(std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>);
+
+    impl crate::plugins::clipboard::ClipboardBackend for FakeClipboard {
+        fn name(&self) -> &str {
+            "fake"
+        }
+        fn set(&self, _content: &str) -> crate::utils::Result<()> {
+            Ok(())
+        }
+        fn spawn_watcher(
+            &self,
+            tx: tokio::sync::mpsc::UnboundedSender<String>,
+        ) -> crate::utils::Result<()> {
+            *self.0.lock().expect("lock") = Some(tx);
+            Ok(())
+        }
+    }
+
+    /// Any device on the network can open a link and say who it is. Until
+    /// the user pairs it, it must be sent nothing the desktop does.
+    #[tokio::test]
+    async fn test_an_unpaired_device_is_not_sent_the_clipboard() {
+        let (state, _t) = test_state();
+        let clipboard = Arc::new(FakeClipboard::default());
+        state.plugins.clipboard.set_backend(clipboard.clone());
+        let copy = |text: &str| {
+            let tx = clipboard.0.lock().expect("lock").clone().expect("watching");
+            tx.send(text.to_string()).expect("send");
+        };
+        let (peer_certs, _pt) = peer_cert_manager();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = Arc::new(listener.expect("bind"));
+        let addr = listener.local_addr().expect("addr");
+        let _handler = spawn_handler(&state, &listener);
+        let mut peer = peer_connect(addr, peer_certs).await;
+        peer_complete_exchange(&mut peer).await;
+        assert!(wait_lifecycle(&state, DeviceState::Connected).await);
+
+        copy("a secret");
+        let mut lines = BufReader::new(&mut peer).lines();
+        let second = std::time::Duration::from_secs(1);
+        if let Ok(line) = tokio::time::timeout(second, lines.next_line()).await {
+            panic!("sent to an unpaired device: {line:?}");
+        }
+
+        // The list plugins send over leaves it out, and a sender that does
+        // not use the list is refused.
+        let cm = &state.connection_manager;
+        let id = PEER_ID.to_string();
+        assert!(cm.is_connected(&id).await);
+        assert!(cm.connected_device_ids_with("clipboard").await.is_empty());
+        let ping = Packet::ping();
+        for sent in [
+            cm.send_packet(&id, &ping).await,
+            cm.send_packet_from("ping", &id, &ping).await,
+        ] {
+            assert!(matches!(sent, Err(Error::DeviceNotPaired(_))), "{sent:?}");
+        }
+
+        let paired = state.pairing_handler.paired_handle();
+        paired
+            .write()
+            .await
+            .insert(PEER_ID.to_string(), chrono::Utc::now());
+        copy("for a paired phone");
+        let wait = std::time::Duration::from_secs(5);
+        let line = tokio::time::timeout(wait, lines.next_line()).await;
+        let line = line.expect("in time").expect("read").expect("a packet");
+        assert!(line.contains("for a paired phone"), "{line}");
+    }
+
     /// The generation that OWNS the link must tear lifecycle down when its
     /// exchange fails — the pre-fix arms disconnected without teardown and
     /// left a zombie Connected behind (this test fails on that code).

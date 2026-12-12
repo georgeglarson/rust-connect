@@ -79,7 +79,9 @@ pub async fn send_plugin_init_packets(
                 // would send the phone everything else again.
                 if matches!(
                     e,
-                    Error::CapabilityNotSupported { .. } | Error::PluginDisabled { .. }
+                    Error::CapabilityNotSupported { .. }
+                        | Error::PluginDisabled { .. }
+                        | Error::DeviceNotPaired(_)
                 ) {
                     continue;
                 }

@@ -140,6 +140,13 @@ async fn connect_peer(
         .connect(&device_id.to_string(), addr)
         .await
         .unwrap();
+    // Nothing is sent to a device that is not paired.
+    state
+        .pairing_handler
+        .paired_handle()
+        .write()
+        .await
+        .insert(device_id.to_string(), chrono::Utc::now());
     (peer, handle)
 }
 

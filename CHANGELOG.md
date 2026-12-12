@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- A device that is not paired is sent nothing but the pairing exchange.
+  Before, any device on the network that opened a link also received
+  clipboard changes, media player state and volume levels. All earlier
+  versions are affected.
+
 ### Fixed
 
 - On connect the phone is asked for its texts, contacts and notifications

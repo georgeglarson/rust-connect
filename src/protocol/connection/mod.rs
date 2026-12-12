@@ -34,6 +34,10 @@ pub(crate) struct Connection {
     pub(crate) local_addr: Option<std::net::SocketAddr>,
 }
 
+/// The pairing handler's live map of paired devices
+/// (`PairingHandler::paired_handle`).
+pub type PairedDevices = Arc<RwLock<HashMap<DeviceId, chrono::DateTime<chrono::Utc>>>>;
+
 pub struct ConnectionManager {
     pub(crate) connections: Arc<RwLock<HashMap<DeviceId, Arc<Connection>>>>,
     pub(crate) cancel_tokens: Arc<RwLock<HashMap<DeviceId, CancellationToken>>>,
@@ -90,6 +94,9 @@ pub struct ConnectionManager {
     /// manager a test builds by hand) means every plugin is on — the
     /// behaviour before switches existed.
     plugin_switches: std::sync::OnceLock<Arc<crate::plugins::PluginSwitches>>,
+    /// The devices the user paired ([`Self::set_paired_source`]). Unset
+    /// (a manager built on its own, in tests): pairing is not checked.
+    paired: std::sync::OnceLock<PairedDevices>,
 
     /// Test-only shadow set: device IDs declared "connected" without
     /// a real TLS link. The capability gate's
@@ -265,6 +272,7 @@ impl ConnectionManager {
                 crate::protocol::SplitBrainPolicy::default_for_build(),
             )),
             plugin_switches: std::sync::OnceLock::new(),
+            paired: std::sync::OnceLock::new(),
             #[cfg(any(test, feature = "test-helpers"))]
             fake_connected: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
             #[cfg(any(test, feature = "test-helpers"))]
@@ -377,6 +385,14 @@ impl ConnectionManager {
     pub fn set_device_identity(&self, device_id: &str, device_name: &str) {
         *self.device_id.write().unwrap_or_else(|e| e.into_inner()) = device_id.to_string();
         *self.device_name.write().unwrap_or_else(|e| e.into_inner()) = device_name.to_string();
+    }
+
+    /// Hand over the pairing handler's paired devices. Any device on the
+    /// network can hold a link here, so from then on one that is not paired
+    /// is sent identity and pair packets only. Call once at startup; a
+    /// second call keeps the first source.
+    pub fn set_paired_source(&self, paired: PairedDevices) {
+        let _ = self.paired.set(paired);
     }
 
     /// Hand over the per-device plugin switches `send_packet` and
@@ -660,7 +676,24 @@ impl ConnectionManager {
             })?
         };
 
-        // Send-side plugin gating (src/plugins/switches.rs), first: a plugin
+        // Before anything else: a link alone earns a device nothing.
+        // Upstream loads no plugin for an unpaired device
+        // (`Device::reloadPlugins`), so none can send to it.
+        if !packet.is_identity() && !packet.is_pair() {
+            if let Some(paired) = self.paired.get() {
+                if !paired.read().await.contains_key(device_id) {
+                    debug!(
+                        device_id = %device_id,
+                        packet_type = %packet.packet_type,
+                        event = "send_refused_unpaired",
+                        "Refusing to send to a device that is not paired"
+                    );
+                    return Err(Error::DeviceNotPaired(device_id.clone()));
+                }
+            }
+        }
+
+        // Send-side plugin gating (src/plugins/switches.rs): a plugin
         // the user turned off is refused as off, whatever the peer takes.
         // Identity and pair packets are exempt, as below: a plugin switch
         // must never block pairing.
@@ -1237,17 +1270,18 @@ impl ConnectionManager {
         connections.keys().cloned().collect()
     }
 
-    /// The connected device IDs `plugin` is on for: the devices a plugin
-    /// may send to. A device the plugin is turned off for is left out, so
+    /// The connected, paired device IDs `plugin` is on for: the devices a
+    /// plugin may send to. Any other device is left out, so
     /// a fan-out over this list never attempts it
     /// ([`Self::send_packet_from`] would refuse it).
     pub async fn connected_device_ids_with(&self, plugin: &str) -> Vec<DeviceId> {
-        let connections = self.connections.read().await;
-        connections
-            .keys()
-            .filter(|device_id| self.plugin_enabled(plugin, device_id))
-            .cloned()
-            .collect()
+        let mut ids = self.connected_device_ids().await;
+        ids.retain(|device_id| self.plugin_enabled(plugin, device_id));
+        if let Some(paired) = self.paired.get() {
+            let paired = paired.read().await;
+            ids.retain(|device_id| paired.contains_key(device_id));
+        }
+        ids
     }
 
     pub async fn cleanup_stale_generations(&self) {
