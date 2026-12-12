@@ -20,11 +20,12 @@ pub async fn change_device_settings(
     mut change: DeviceSettingsChange,
 ) -> Result<DeviceSettings> {
     // Checked and expanded; an empty path, the default, has nothing to check.
-    if let Some(folder) = change.receive_folder.as_mut().filter(|f| !f.is_empty()) {
-        *folder = usable_folder(folder).await?;
-    }
     if let Some(sound) = change.ring_sound.as_mut().filter(|s| !s.is_empty()) {
         *sound = readable_file(sound).await?;
+    }
+    // Last: it creates the folder.
+    if let Some(folder) = change.receive_folder.as_mut().filter(|f| !f.is_empty()) {
+        *folder = usable_folder(folder).await?;
     }
     // In a task of its own, like a switch change: a client that hangs up
     // does not stop it halfway.

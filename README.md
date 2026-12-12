@@ -320,7 +320,7 @@ Set on the web page's Settings tab, or with
   device disconnects during the call, what was muted is unmuted under the same
   setting, and what was paused stays paused.
 - `--ring-sound <file>`: what this computer plays when the device looks for
-  it, `""` for the default. That is KDE Connect's own ring if the Oxygen
+  it, `""` for the default. A full path, or one that starts with `~/`. That is KDE Connect's own ring if the Oxygen
   sound theme is installed (`oxygen-sounds` on Fedora), and an alarm that
   comes with rust-connect if not. A file that will not play is followed by
   the default.

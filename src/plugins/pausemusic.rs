@@ -43,9 +43,9 @@
 //! the call.
 //!
 //! On disconnect, players stay paused and are forgotten, as upstream, whose
-//! per-device plugin instance is destroyed. Muted sinks are unmuted: the end
-//! of the call will not be heard of, and upstream leaves the computer silent
-//! with nothing to say why.
+//! per-device plugin instance is destroyed. Muted sinks are unmuted, where
+//! `call_resume` is on: the end of the call will not be heard of, and upstream
+//! leaves the computer silent with nothing to say why.
 //!
 //! KNOWN UPSTREAM LIMITATION (reviewed, deliberately kept): with TWO
 //! paired phones in simultaneous calls, the first cancel resumes media
@@ -344,7 +344,7 @@ impl Plugin for PausemusicPlugin {
                 );
                 return Ok(None);
             }
-            if !settings.call_resume {
+            if !self.device_settings.get(device_id).call_resume {
                 return Ok(None);
             }
             match self.backend() {

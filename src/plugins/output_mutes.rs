@@ -26,8 +26,10 @@ struct Held {
 }
 
 impl Held {
-    /// Mute or unmute every output that is not yet so, and note how it was.
-    async fn turn(&mut self, volume: &dyn VolumeBackend, muted: bool) {
+    /// Note how every output is, and mute or unmute them for what goes on:
+    /// the ring is heard, also over a call.
+    async fn begin(&mut self, volume: &dyn VolumeBackend) {
+        let muted = !self.ringing;
         let sinks = match volume.list_sinks().await {
             Ok(sinks) => sinks,
             Err(error) => {
@@ -41,7 +43,14 @@ impl Held {
         };
         for sink in sinks {
             let now = sink.muted == Some(true);
-            if now != muted && set(volume, &sink.name, muted).await {
+            let changed = if now == muted {
+                // One that is right already is left alone for good, unless
+                // a call waits for the ring to end and mutes it then.
+                self.ringing && !self.calls.is_empty()
+            } else {
+                set(volume, &sink.name, muted).await
+            };
+            if changed {
                 self.before.entry(sink.name).or_insert(now);
             }
         }
@@ -86,7 +95,7 @@ impl OutputMutes {
     pub(crate) async fn begin_call(&self, volume: &dyn VolumeBackend, device_id: &str) {
         let mut held = self.held.lock().await;
         held.calls.insert(device_id.to_string());
-        held.turn(volume, true).await;
+        held.begin(volume).await;
         info!(
             device_id = %device_id,
             event = "pausemusic_muted",
@@ -117,7 +126,7 @@ impl OutputMutes {
     pub(crate) async fn begin_ring(&self, volume: &dyn VolumeBackend) {
         let mut held = self.held.lock().await;
         held.ringing = true;
-        held.turn(volume, false).await;
+        held.begin(volume).await;
     }
 
     pub(crate) async fn end_ring(&self, volume: &dyn VolumeBackend) {
@@ -224,11 +233,25 @@ mod tests {
                     assert_eq!(now, ["tv"], "{order} at {step}");
                 } else if !ringing {
                     assert_eq!(now, ["tv", "desk"], "{order} at {step}: a call goes on");
-                } else if !"AB".contains(step) {
+                } else {
                     assert!(now.is_empty(), "{order} at {step}: it rings");
                 }
             }
         }
+    }
+
+    /// An output nothing had to change stays the user's to change.
+    #[tokio::test]
+    async fn an_output_that_was_right_already_is_left_alone() {
+        let (mutes, volume) = (OutputMutes::default(), outputs());
+        mutes.begin_call(volume.as_ref(), "phone").await;
+        volume.set_muted("tv", false).await.unwrap();
+        mutes.end_call(volume.as_ref(), "phone", true).await;
+        assert!(muted(&volume).await.is_empty());
+        mutes.begin_ring(volume.as_ref()).await;
+        volume.set_muted("desk", true).await.unwrap();
+        mutes.end_ring(volume.as_ref()).await;
+        assert_eq!(muted(&volume).await, ["desk"]);
     }
 
     /// A call that is not to be undone stays muted, also when it ended

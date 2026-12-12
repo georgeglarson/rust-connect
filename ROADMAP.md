@@ -62,7 +62,8 @@ From reading all of kdeconnect-kde `acca4bf` and GSConnect v74 (`61cc76b`)
 against this repository on 2026-12-12. Parts of their messages app, panel widget
 and Bluetooth code were only skimmed, so more may turn up there. KDE Connect and
 GSConnect sometimes do the same thing in two ways; where the list names one, a
-way that fits any desktop will do.
+way that fits any desktop will do. A tick means built; what still has to be seen
+working is the last group.
 
 **Being built now: settings**
 ([#110](https://github.com/georgeglarson/rust-connect/issues/110))
