@@ -5,8 +5,8 @@
 //! Uses Linux uinput via the evdev crate to inject real keyboard/mouse events.
 
 use std::str::FromStr;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use evdev::AttributeSet;
 use evdev::{AbsoluteAxisCode, EventType, InputEvent, KeyCode, RelativeAxisCode};
@@ -244,91 +244,7 @@ struct InputDevice {
 
 impl InputDevice {
     fn new() -> Option<Self> {
-        let keys: AttributeSet<KeyCode> = [
-            KeyCode::KEY_A,
-            KeyCode::KEY_B,
-            KeyCode::KEY_C,
-            KeyCode::KEY_D,
-            KeyCode::KEY_E,
-            KeyCode::KEY_F,
-            KeyCode::KEY_G,
-            KeyCode::KEY_H,
-            KeyCode::KEY_I,
-            KeyCode::KEY_J,
-            KeyCode::KEY_K,
-            KeyCode::KEY_L,
-            KeyCode::KEY_M,
-            KeyCode::KEY_N,
-            KeyCode::KEY_O,
-            KeyCode::KEY_P,
-            KeyCode::KEY_Q,
-            KeyCode::KEY_R,
-            KeyCode::KEY_S,
-            KeyCode::KEY_T,
-            KeyCode::KEY_U,
-            KeyCode::KEY_V,
-            KeyCode::KEY_W,
-            KeyCode::KEY_X,
-            KeyCode::KEY_Y,
-            KeyCode::KEY_Z,
-            KeyCode::KEY_0,
-            KeyCode::KEY_1,
-            KeyCode::KEY_2,
-            KeyCode::KEY_3,
-            KeyCode::KEY_4,
-            KeyCode::KEY_5,
-            KeyCode::KEY_6,
-            KeyCode::KEY_7,
-            KeyCode::KEY_8,
-            KeyCode::KEY_9,
-            KeyCode::KEY_ENTER,
-            KeyCode::KEY_ESC,
-            KeyCode::KEY_BACKSPACE,
-            KeyCode::KEY_TAB,
-            KeyCode::KEY_SPACE,
-            KeyCode::KEY_LEFT,
-            KeyCode::KEY_RIGHT,
-            KeyCode::KEY_UP,
-            KeyCode::KEY_DOWN,
-            KeyCode::KEY_LEFTSHIFT,
-            KeyCode::KEY_RIGHTSHIFT,
-            KeyCode::KEY_LEFTCTRL,
-            KeyCode::KEY_RIGHTCTRL,
-            KeyCode::KEY_LEFTALT,
-            KeyCode::KEY_RIGHTALT,
-            KeyCode::KEY_DELETE,
-            KeyCode::KEY_HOME,
-            KeyCode::KEY_END,
-            KeyCode::KEY_PAGEUP,
-            KeyCode::KEY_PAGEDOWN,
-            KeyCode::KEY_LINEFEED,
-            KeyCode::KEY_SYSRQ,
-            KeyCode::KEY_SCROLLLOCK,
-            KeyCode::KEY_F1,
-            KeyCode::KEY_F2,
-            KeyCode::KEY_F3,
-            KeyCode::KEY_F4,
-            KeyCode::KEY_F5,
-            KeyCode::KEY_F6,
-            KeyCode::KEY_F7,
-            KeyCode::KEY_F8,
-            KeyCode::KEY_F9,
-            KeyCode::KEY_F10,
-            KeyCode::KEY_F11,
-            KeyCode::KEY_F12,
-            KeyCode::KEY_VOLUMEUP,
-            KeyCode::KEY_VOLUMEDOWN,
-            KeyCode::KEY_MUTE,
-            KeyCode::KEY_PLAYPAUSE,
-            KeyCode::KEY_NEXTSONG,
-            KeyCode::KEY_PREVIOUSSONG,
-            KeyCode::KEY_LEFTMETA,
-            KeyCode::BTN_LEFT,
-            KeyCode::BTN_RIGHT,
-            KeyCode::BTN_MIDDLE,
-        ]
-        .into_iter()
-        .collect();
+        let keys: AttributeSet<KeyCode> = device_keys().into_iter().collect();
 
         let device = evdev::uinput::VirtualDevice::builder()
             .ok()?
@@ -410,6 +326,227 @@ impl InputDevice {
     }
 }
 
+/// Pause after each key press. The kernel keeps 128 unread events per
+/// reader of this device and throws the backlog away when they overflow; a
+/// shifted character is five events, so a sentence sent in one burst lost
+/// its start (#199 review). At this pace the desktop can stall for 125 ms
+/// before anything is lost.
+const KEY_GAP: std::time::Duration = std::time::Duration::from_millis(5);
+
+/// Pause after each pointer action, at most four events each. Moves that
+/// waited behind typed text would otherwise leave as one burst and
+/// overflow the same buffer. Short enough not to slow a live touchpad.
+const POINTER_GAP: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// Text is refused whole if it would make the queue longer than this.
+/// Pointer input waits its turn behind typed text (a click that overtook
+/// it would send the rest to another window), so this is also how long
+/// text can hold the pointer up.
+const MAX_WAIT_FOR_TEXT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Anything else is refused past this, so a flood cannot grow the queue
+/// without end. Well over the text limit: input made while a long text is
+/// being typed still gets through.
+const MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// How long the writer pauses after `action`.
+fn gap_after(action: &InputAction) -> std::time::Duration {
+    match action {
+        InputAction::KeyPress { .. } => KEY_GAP,
+        _ => POINTER_GAP,
+    }
+}
+
+/// What became of one packet's actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Queued {
+    Yes,
+    /// Refused: this much was already waiting.
+    Full(std::time::Duration),
+    /// The input thread has stopped.
+    Stopped,
+}
+
+/// Owns the input device on its own thread, so paced typing never holds up
+/// the async workers. One queue keeps keys, clicks and relative moves in
+/// the order the phone sent them. Absolute moves have a device of their
+/// own and do not wait here (`inject_absolute`).
+struct InputWriter {
+    queue: std::sync::mpsc::Sender<Vec<InputAction>>,
+    /// The pauses still ahead of the last queued action, in microseconds.
+    waiting_us: Arc<AtomicU64>,
+}
+
+impl InputWriter {
+    /// `None` if the thread cannot be started.
+    fn spawn(mut device: InputDevice) -> Option<Self> {
+        Self::start(move |action| device.apply(action), std::thread::sleep)
+    }
+
+    /// The queue and its thread over any sink, so tests need no device.
+    fn start(
+        mut apply: impl FnMut(InputAction) + Send + 'static,
+        mut pause: impl FnMut(std::time::Duration) + Send + 'static,
+    ) -> Option<Self> {
+        let (queue, jobs) = std::sync::mpsc::channel::<Vec<InputAction>>();
+        let waiting_us = Arc::new(AtomicU64::new(0));
+        let waiting = waiting_us.clone();
+        std::thread::Builder::new()
+            .name("mousepad-input".to_string())
+            .spawn(move || {
+                for action in jobs.into_iter().flatten() {
+                    let gap = gap_after(&action);
+                    apply(action);
+                    waiting.fetch_sub(gap.as_micros() as u64, Ordering::SeqCst);
+                    pause(gap);
+                }
+            })
+            .map_err(|e| {
+                warn!(error = %e, event = "mousepad_writer_failed", "Could not start the input thread");
+            })
+            .ok()?;
+        Some(Self { queue, waiting_us })
+    }
+
+    /// Queues one packet's actions, all or none. `limit` is the longest
+    /// the queue may be with them in it. A button release is always taken:
+    /// refusing one would leave the desktop dragging.
+    fn send(&self, actions: Vec<InputAction>, limit: std::time::Duration) -> Queued {
+        let cost = actions
+            .iter()
+            .map(gap_after)
+            .sum::<std::time::Duration>()
+            .as_micros() as u64;
+        let must_take = matches!(actions[..], [InputAction::ButtonUp(_)]);
+        // Checked and reserved in one step: two phones may type at once.
+        // `fetch_update` would do this, but it is renamed in newer Rust and
+        // the new name is missing from the oldest version we build with.
+        let mut waiting = self.waiting_us.load(Ordering::SeqCst);
+        loop {
+            let total = waiting + cost;
+            if !must_take && u128::from(total) > limit.as_micros() {
+                return Queued::Full(std::time::Duration::from_micros(waiting));
+            }
+            match self.waiting_us.compare_exchange_weak(
+                waiting,
+                total,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break,
+                Err(now) => waiting = now,
+            }
+        }
+        if self.queue.send(actions).is_err() {
+            self.waiting_us.fetch_sub(cost, Ordering::SeqCst);
+            return Queued::Stopped;
+        }
+        Queued::Yes
+    }
+}
+
+/// Every key the virtual keyboard registers. The kernel silently drops an
+/// event for a key code the uinput device did not register, so this must
+/// hold every key `plan_actions` can press (issue #199: punctuation keys
+/// were missing and `.` never arrived).
+fn device_keys() -> Vec<KeyCode> {
+    vec![
+        KeyCode::KEY_A,
+        KeyCode::KEY_B,
+        KeyCode::KEY_C,
+        KeyCode::KEY_D,
+        KeyCode::KEY_E,
+        KeyCode::KEY_F,
+        KeyCode::KEY_G,
+        KeyCode::KEY_H,
+        KeyCode::KEY_I,
+        KeyCode::KEY_J,
+        KeyCode::KEY_K,
+        KeyCode::KEY_L,
+        KeyCode::KEY_M,
+        KeyCode::KEY_N,
+        KeyCode::KEY_O,
+        KeyCode::KEY_P,
+        KeyCode::KEY_Q,
+        KeyCode::KEY_R,
+        KeyCode::KEY_S,
+        KeyCode::KEY_T,
+        KeyCode::KEY_U,
+        KeyCode::KEY_V,
+        KeyCode::KEY_W,
+        KeyCode::KEY_X,
+        KeyCode::KEY_Y,
+        KeyCode::KEY_Z,
+        KeyCode::KEY_0,
+        KeyCode::KEY_1,
+        KeyCode::KEY_2,
+        KeyCode::KEY_3,
+        KeyCode::KEY_4,
+        KeyCode::KEY_5,
+        KeyCode::KEY_6,
+        KeyCode::KEY_7,
+        KeyCode::KEY_8,
+        KeyCode::KEY_9,
+        KeyCode::KEY_ENTER,
+        KeyCode::KEY_ESC,
+        KeyCode::KEY_BACKSPACE,
+        KeyCode::KEY_TAB,
+        KeyCode::KEY_SPACE,
+        // The US layout's punctuation keys (us_key).
+        KeyCode::KEY_GRAVE,
+        KeyCode::KEY_MINUS,
+        KeyCode::KEY_EQUAL,
+        KeyCode::KEY_LEFTBRACE,
+        KeyCode::KEY_RIGHTBRACE,
+        KeyCode::KEY_BACKSLASH,
+        KeyCode::KEY_SEMICOLON,
+        KeyCode::KEY_APOSTROPHE,
+        KeyCode::KEY_COMMA,
+        KeyCode::KEY_DOT,
+        KeyCode::KEY_SLASH,
+        KeyCode::KEY_LEFT,
+        KeyCode::KEY_RIGHT,
+        KeyCode::KEY_UP,
+        KeyCode::KEY_DOWN,
+        KeyCode::KEY_LEFTSHIFT,
+        KeyCode::KEY_RIGHTSHIFT,
+        KeyCode::KEY_LEFTCTRL,
+        KeyCode::KEY_RIGHTCTRL,
+        KeyCode::KEY_LEFTALT,
+        KeyCode::KEY_RIGHTALT,
+        KeyCode::KEY_DELETE,
+        KeyCode::KEY_HOME,
+        KeyCode::KEY_END,
+        KeyCode::KEY_PAGEUP,
+        KeyCode::KEY_PAGEDOWN,
+        KeyCode::KEY_LINEFEED,
+        KeyCode::KEY_SYSRQ,
+        KeyCode::KEY_SCROLLLOCK,
+        KeyCode::KEY_F1,
+        KeyCode::KEY_F2,
+        KeyCode::KEY_F3,
+        KeyCode::KEY_F4,
+        KeyCode::KEY_F5,
+        KeyCode::KEY_F6,
+        KeyCode::KEY_F7,
+        KeyCode::KEY_F8,
+        KeyCode::KEY_F9,
+        KeyCode::KEY_F10,
+        KeyCode::KEY_F11,
+        KeyCode::KEY_F12,
+        KeyCode::KEY_VOLUMEUP,
+        KeyCode::KEY_VOLUMEDOWN,
+        KeyCode::KEY_MUTE,
+        KeyCode::KEY_PLAYPAUSE,
+        KeyCode::KEY_NEXTSONG,
+        KeyCode::KEY_PREVIOUSSONG,
+        KeyCode::KEY_LEFTMETA,
+        KeyCode::BTN_LEFT,
+        KeyCode::BTN_RIGHT,
+        KeyCode::BTN_MIDDLE,
+    ]
+}
+
 /// Maps an Android specialKey integer code to an evdev key.
 ///
 /// The code list is defined by kdeconnect-android's SpecialKeysMap
@@ -463,41 +600,67 @@ fn special_key_code(code: i32) -> Option<KeyCode> {
     }
 }
 
-fn parse_key_code(key: &str) -> Option<KeyCode> {
-    match key.to_lowercase().as_str() {
-        "enter" | "return" => Some(KeyCode::KEY_ENTER),
-        "esc" | "escape" => Some(KeyCode::KEY_ESC),
-        "backspace" => Some(KeyCode::KEY_BACKSPACE),
-        "tab" => Some(KeyCode::KEY_TAB),
-        "space" => Some(KeyCode::KEY_SPACE),
-        "delete" | "del" => Some(KeyCode::KEY_DELETE),
-        "home" => Some(KeyCode::KEY_HOME),
-        "end" => Some(KeyCode::KEY_END),
-        "pageup" | "page_up" => Some(KeyCode::KEY_PAGEUP),
-        "pagedown" | "page_down" => Some(KeyCode::KEY_PAGEDOWN),
-        "left" | "arrowleft" => Some(KeyCode::KEY_LEFT),
-        "right" | "arrowright" => Some(KeyCode::KEY_RIGHT),
-        "up" | "arrowup" => Some(KeyCode::KEY_UP),
-        "down" | "arrowdown" => Some(KeyCode::KEY_DOWN),
-        "volumemute" | "mute" => Some(KeyCode::KEY_MUTE),
-        "volumeup" => Some(KeyCode::KEY_VOLUMEUP),
-        "volumedown" => Some(KeyCode::KEY_VOLUMEDOWN),
-        "playpause" | "play" | "pause" => Some(KeyCode::KEY_PLAYPAUSE),
-        "nextsong" | "next" => Some(KeyCode::KEY_NEXTSONG),
-        "previoussong" | "previous" => Some(KeyCode::KEY_PREVIOUSSONG),
-        c if c.len() == 1 => {
-            #[allow(clippy::expect_used)]
-            let ch = c
-                .chars()
-                .next()
-                .expect("len == 1 guarantees at least one char");
-            if ch.is_ascii_lowercase() || ch.is_ascii_uppercase() {
-                let upper = ch.to_ascii_uppercase();
-                KeyCode::from_str(&format!("KEY_{}", upper)).ok()
-            } else {
-                None
-            }
+/// The key and shift state that type `ch` on a US keyboard layout.
+///
+/// A `key` from the phone is text, never a key name: kdeconnect-android
+/// sends the already-shifted character a key produced
+/// (KeyListenerView.kt:97-114) or a whole string the on-screen keyboard
+/// committed (KeyInputConnection.kt:13-16, MousePadPlugin.kt:182-186), and
+/// names keys only through `specialKey`. kdeconnect-kde types such text one
+/// character at a time through the host keymap and skips what the keymap
+/// lacks (waylandremoteinput.cpp:448-452). uinput sends key codes, which
+/// the compositor reads through its own layout; this table is the US
+/// layout, the layout of the keyboards this runs with. A character
+/// outside it is `None` and is skipped.
+fn us_key(ch: char) -> Option<(KeyCode, bool)> {
+    use KeyCode as K;
+    let plain = |k| Some((k, false));
+    let shifted = |k| Some((k, true));
+    match ch {
+        'a'..='z' | 'A'..='Z' => {
+            let upper = ch.to_ascii_uppercase();
+            KeyCode::from_str(&format!("KEY_{upper}"))
+                .ok()
+                .map(|k| (k, ch.is_ascii_uppercase()))
         }
+        '1'..='9' | '0' => KeyCode::from_str(&format!("KEY_{ch}"))
+            .ok()
+            .map(|k| (k, false)),
+        ' ' => plain(K::KEY_SPACE),
+        '\n' => plain(K::KEY_ENTER),
+        '\t' => plain(K::KEY_TAB),
+        '`' => plain(K::KEY_GRAVE),
+        '~' => shifted(K::KEY_GRAVE),
+        '!' => shifted(K::KEY_1),
+        '@' => shifted(K::KEY_2),
+        '#' => shifted(K::KEY_3),
+        '$' => shifted(K::KEY_4),
+        '%' => shifted(K::KEY_5),
+        '^' => shifted(K::KEY_6),
+        '&' => shifted(K::KEY_7),
+        '*' => shifted(K::KEY_8),
+        '(' => shifted(K::KEY_9),
+        ')' => shifted(K::KEY_0),
+        '-' => plain(K::KEY_MINUS),
+        '_' => shifted(K::KEY_MINUS),
+        '=' => plain(K::KEY_EQUAL),
+        '+' => shifted(K::KEY_EQUAL),
+        '[' => plain(K::KEY_LEFTBRACE),
+        '{' => shifted(K::KEY_LEFTBRACE),
+        ']' => plain(K::KEY_RIGHTBRACE),
+        '}' => shifted(K::KEY_RIGHTBRACE),
+        '\\' => plain(K::KEY_BACKSLASH),
+        '|' => shifted(K::KEY_BACKSLASH),
+        ';' => plain(K::KEY_SEMICOLON),
+        ':' => shifted(K::KEY_SEMICOLON),
+        '\'' => plain(K::KEY_APOSTROPHE),
+        '"' => shifted(K::KEY_APOSTROPHE),
+        ',' => plain(K::KEY_COMMA),
+        '<' => shifted(K::KEY_COMMA),
+        '.' => plain(K::KEY_DOT),
+        '>' => shifted(K::KEY_DOT),
+        '/' => plain(K::KEY_SLASH),
+        '?' => shifted(K::KEY_SLASH),
         _ => None,
     }
 }
@@ -746,13 +909,20 @@ fn key_actions(req: &MousepadRequest, has_key: bool, special: i32) -> Vec<InputA
     }
 
     if has_key {
-        if let Some(ref key) = req.key {
-            if let Some(key_code) = parse_key_code(key) {
-                return vec![InputAction::KeyPress {
-                    key: key_code,
-                    mods,
-                }];
-            }
+        if let Some(ref text) = req.key {
+            // Each character is one press; the packet's modifiers are held
+            // around every one, and shift also when the character needs it.
+            return text
+                .chars()
+                .filter_map(us_key)
+                .map(|(key, needs_shift)| InputAction::KeyPress {
+                    key,
+                    mods: Modifiers {
+                        shift: mods.shift || needs_shift,
+                        ..mods
+                    },
+                })
+                .collect();
         }
     }
 
@@ -761,7 +931,8 @@ fn key_actions(req: &MousepadRequest, has_key: bool, special: i32) -> Vec<InputA
 
 pub struct MousepadPlugin {
     events_received: AtomicUsize,
-    input_device: Mutex<Option<InputDevice>>,
+    /// `None` when no uinput device could be opened.
+    input_writer: Option<InputWriter>,
     /// Lazily created on the first absolute-positioning packet — see
     /// `AbsoluteInputDevice`'s doc.
     abs_input_device: Mutex<Option<AbsoluteInputDevice>>,
@@ -770,10 +941,10 @@ pub struct MousepadPlugin {
     /// "tried and failed", and without the distinction a host with no
     /// usable `/dev/uinput` re-opens the device and re-warns on EVERY
     /// absolute packet a peer streams (PR #11 review). One attempt per
-    /// plugin instance, matching `input_device`'s decided-once semantics.
+    /// plugin instance, matching `input_writer`'s decided-once semantics.
     abs_device_attempted: std::sync::atomic::AtomicBool,
     /// Whether this instance may open real uinput devices at all.
-    /// `new_without_input()` sets this false: unlike `input_device` (which
+    /// `new_without_input()` sets this false: unlike `input_writer` (which
     /// is decided once at construction and never retried), the absolute
     /// device is created lazily on first use, so without this flag a
     /// fixture packet routed through `new_without_input()` would still
@@ -790,8 +961,8 @@ impl Default for MousepadPlugin {
 
 impl MousepadPlugin {
     pub fn new() -> Self {
-        let input_device = InputDevice::new();
-        if input_device.is_none() {
+        let input_writer = InputDevice::new().and_then(InputWriter::spawn);
+        if input_writer.is_none() {
             warn!(
                 event = "mousepad_uinput_unavailable",
                 "Could not create uinput device. Mousepad input injection will be disabled. \
@@ -805,7 +976,7 @@ impl MousepadPlugin {
         }
         Self {
             events_received: AtomicUsize::new(0),
-            input_device: Mutex::new(input_device),
+            input_writer,
             abs_input_device: Mutex::new(None),
             abs_device_attempted: std::sync::atomic::AtomicBool::new(false),
             uinput_enabled: true,
@@ -818,7 +989,7 @@ impl MousepadPlugin {
     pub fn new_without_input() -> Self {
         Self {
             events_received: AtomicUsize::new(0),
-            input_device: Mutex::new(None),
+            input_writer: None,
             abs_input_device: Mutex::new(None),
             abs_device_attempted: std::sync::atomic::AtomicBool::new(false),
             uinput_enabled: false,
@@ -907,11 +1078,7 @@ impl Plugin for MousepadPlugin {
         // loaded and Android defaults it to true (MousePadPlugin.kt:27).
         // We report whether the uinput device actually opened, because a
         // daemon that cannot reach /dev/uinput cannot type.
-        let state = self
-            .input_device
-            .lock()
-            .map(|guard| guard.is_some())
-            .unwrap_or(false);
+        let state = self.input_writer.is_some();
 
         debug!(
             device_id = %device_id,
@@ -1000,17 +1167,40 @@ impl Plugin for MousepadPlugin {
             return Ok(None);
         }
 
-        if let Ok(mut guard) = self.input_device.lock() {
-            if let Some(ref mut dev) = *guard {
-                for action in actions {
-                    dev.apply(action);
-                }
-                info!(
-                    device_id = %device_id,
-                    event = "mousepad_injected",
-                    "Injected mousepad input"
-                );
+        let Some(ref writer) = self.input_writer else {
+            return Ok(None);
+        };
+        let keys = actions
+            .iter()
+            .filter(|a| matches!(a, InputAction::KeyPress { .. }))
+            .count();
+        let special = req.special_key.unwrap_or(0) != 0;
+        let (field, limit) = if keys > 0 && !special {
+            ("key", MAX_WAIT_FOR_TEXT)
+        } else {
+            ("input", MAX_WAIT)
+        };
+        match writer.send(actions, limit) {
+            Queued::Yes => info!(
+                device_id = %device_id,
+                event = "mousepad_queued",
+                "Queued mousepad input"
+            ),
+            // Lengths only: the text itself never reaches the log.
+            Queued::Full(waiting) => {
+                return Err(super::peer_value::refuse(
+                    device_id,
+                    field,
+                    &format!(
+                        "{keys} keys with {waiting:?} of input waiting, the limit is {limit:?}"
+                    ),
+                ));
             }
+            Queued::Stopped => warn!(
+                device_id = %device_id,
+                event = "mousepad_writer_gone",
+                "The input thread has stopped; input dropped"
+            ),
         }
 
         Ok(None)
@@ -1330,35 +1520,277 @@ mod tests {
         assert!(!req.is_ack);
     }
 
-    #[tokio::test]
-    async fn test_parse_key_code_lowercase() {
-        assert_eq!(parse_key_code("a"), Some(KeyCode::KEY_A));
-        assert_eq!(parse_key_code("z"), Some(KeyCode::KEY_Z));
-    }
-
-    #[tokio::test]
-    async fn test_parse_key_code_special() {
-        assert_eq!(parse_key_code("enter"), Some(KeyCode::KEY_ENTER));
-        assert_eq!(parse_key_code("esc"), Some(KeyCode::KEY_ESC));
-        assert_eq!(parse_key_code("backspace"), Some(KeyCode::KEY_BACKSPACE));
-        assert_eq!(parse_key_code("tab"), Some(KeyCode::KEY_TAB));
-        assert_eq!(parse_key_code("space"), Some(KeyCode::KEY_SPACE));
-        assert_eq!(parse_key_code("delete"), Some(KeyCode::KEY_DELETE));
-        assert_eq!(parse_key_code("left"), Some(KeyCode::KEY_LEFT));
-        assert_eq!(parse_key_code("right"), Some(KeyCode::KEY_RIGHT));
-        assert_eq!(parse_key_code("up"), Some(KeyCode::KEY_UP));
-        assert_eq!(parse_key_code("down"), Some(KeyCode::KEY_DOWN));
-    }
-
-    #[tokio::test]
-    async fn test_parse_key_code_unknown() {
-        assert!(parse_key_code("f1").is_none());
-        assert!(parse_key_code("unknown").is_none());
-        assert!(parse_key_code("123").is_none());
-    }
-
     fn request_from(body: serde_json::Value) -> MousepadRequest {
         serde_json::from_value(body).expect("fixture must deserialize")
+    }
+
+    /// Typing from the phone, every packet shape kdeconnect-android sends
+    /// for text (fixture mousepad/android_typing.json; issue #199). Each
+    /// character is one key press on the US layout, shift pressed when the
+    /// character needs it or the packet asks.
+    #[tokio::test]
+    async fn test_android_typing_fixture() {
+        let raw = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/upstream-wire/mousepad/android_typing.json"),
+        )
+        .expect("fixture");
+        let cases: Vec<serde_json::Value> = serde_json::from_str(&raw).expect("parses");
+        for case in cases {
+            let req = request_from(case["body"].clone());
+            let want: Vec<InputAction> = case["keys"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|k| {
+                    let mods = k[1].as_str().unwrap();
+                    InputAction::KeyPress {
+                        key: KeyCode::from_str(k[0].as_str().unwrap()).unwrap(),
+                        mods: Modifiers {
+                            ctrl: mods.contains("ctrl"),
+                            alt: mods.contains("alt"),
+                            shift: mods.contains("shift"),
+                            super_key: mods.contains("super"),
+                        },
+                    }
+                })
+                .collect();
+            assert_eq!(plan_actions(&req), want, "{}", case["why"]);
+        }
+    }
+
+    /// What a recording writer saw: an action applied, or a pause.
+    #[derive(Debug, PartialEq)]
+    enum Step {
+        Did(InputAction),
+        Paused(std::time::Duration),
+    }
+
+    /// A plugin whose writer reports each step. The writer waits at every
+    /// pause until `go` gets a message or is dropped.
+    fn recording_plugin() -> (
+        MousepadPlugin,
+        std::sync::mpsc::Receiver<Step>,
+        std::sync::mpsc::Sender<()>,
+    ) {
+        let (steps, seen) = std::sync::mpsc::channel();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let pauses = steps.clone();
+        let mut plugin = MousepadPlugin::new_without_input();
+        plugin.input_writer = InputWriter::start(
+            move |a| drop(steps.send(Step::Did(a))),
+            move |gap| {
+                let _ = pauses.send(Step::Paused(gap));
+                let _ = wait.recv();
+            },
+        );
+        (plugin, seen, go)
+    }
+
+    fn mousepad_packet(body: serde_json::Value) -> Packet {
+        Packet::new("kdeconnect.mousepad.request".to_string(), body)
+    }
+
+    /// Keys, moves and clicks are applied in the order they came, each
+    /// followed by its own pause.
+    #[tokio::test]
+    async fn test_input_keeps_its_order_and_every_action_is_paced() {
+        let (plugin, seen, go) = recording_plugin();
+        drop(go);
+        let bodies = [
+            serde_json::json!({"key": "aB"}),
+            serde_json::json!({"dx": 1.0, "dy": 0.0}),
+            serde_json::json!({"singleclick": true}),
+        ];
+        let mut want = Vec::new();
+        for body in bodies {
+            for action in plan_actions(&request_from(body.clone())) {
+                let is_key = matches!(action, InputAction::KeyPress { .. });
+                want.push(Step::Did(action));
+                want.push(Step::Paused(if is_key { KEY_GAP } else { POINTER_GAP }));
+            }
+            plugin
+                .handle_packet("phone", mousepad_packet(body))
+                .await
+                .unwrap();
+        }
+        assert_eq!(want.len(), 8);
+        drop(plugin);
+        assert_eq!(seen.iter().collect::<Vec<_>>(), want);
+    }
+
+    /// The text limit covers everything waiting, not each packet alone,
+    /// and room comes back as text is typed. Input other than text still
+    /// gets through behind a full load of it.
+    #[tokio::test]
+    async fn test_text_is_refused_while_too_much_is_waiting() {
+        let (plugin, seen, go) = recording_plugin();
+        let typed = |n: usize| mousepad_packet(serde_json::json!({ "key": "a".repeat(n) }));
+        let most = (MAX_WAIT_FOR_TEXT.as_micros() / KEY_GAP.as_micros()) as usize;
+        assert_eq!(most, 2000);
+        let err = plugin
+            .handle_packet("phone", typed(most + 1))
+            .await
+            .unwrap_err();
+        assert!(!err.to_string().contains("aaaa"), "{err}");
+        plugin.handle_packet("phone", typed(most)).await.unwrap();
+        // The first key is typed and the writer is held at its pause.
+        assert!(matches!(seen.recv().unwrap(), Step::Did(_)));
+        assert_eq!(seen.recv().unwrap(), Step::Paused(KEY_GAP));
+        assert!(plugin.handle_packet("phone", typed(2)).await.is_err());
+        assert!(plugin.handle_packet("phone", typed(1)).await.is_ok());
+        assert!(plugin.handle_packet("phone", typed(1)).await.is_err());
+        for body in [
+            serde_json::json!({"singleclick": true}),
+            serde_json::json!({"dx": 3.0, "dy": 0.0}),
+            serde_json::json!({"specialKey": 1}),
+        ] {
+            let sent = plugin.handle_packet("phone", mousepad_packet(body)).await;
+            assert!(sent.is_ok(), "{sent:?}");
+        }
+        // Typing three more keys makes room for one, past the 9 ms above.
+        for _ in 0..3 {
+            go.send(()).unwrap();
+            assert!(matches!(seen.recv().unwrap(), Step::Did(_)));
+            assert_eq!(seen.recv().unwrap(), Step::Paused(KEY_GAP));
+        }
+        assert!(plugin.handle_packet("phone", typed(1)).await.is_ok());
+    }
+
+    /// A stopped input thread is always reported as that; input it will
+    /// never play out does not add up to a full queue.
+    #[test]
+    fn test_a_stopped_thread_is_never_reported_as_a_full_queue() {
+        let (queue, jobs) = std::sync::mpsc::channel();
+        drop(jobs);
+        let writer = InputWriter {
+            queue,
+            waiting_us: Arc::new(AtomicU64::new(0)),
+        };
+        let step = InputAction::Move { dx: 1, dy: 0 };
+        for _ in 0..3 {
+            let half = vec![step; 6000];
+            assert_eq!(writer.send(half, MAX_WAIT), Queued::Stopped);
+        }
+    }
+
+    /// Pointer input has a limit too, so a flood cannot grow the queue
+    /// without end; a button release is taken even then.
+    #[test]
+    fn test_a_pointer_flood_is_refused_but_a_release_is_not() {
+        let (plugin, seen, _go) = recording_plugin();
+        let writer = plugin.input_writer.as_ref().unwrap();
+        let step = InputAction::Move { dx: 1, dy: 0 };
+        let most = (MAX_WAIT.as_micros() / POINTER_GAP.as_micros()) as usize;
+        assert_eq!(writer.send(vec![step; most], MAX_WAIT), Queued::Yes);
+        assert_eq!(seen.recv().unwrap(), Step::Did(step));
+        assert_eq!(seen.recv().unwrap(), Step::Paused(POINTER_GAP));
+        assert_eq!(writer.send(vec![step], MAX_WAIT), Queued::Yes);
+        assert_eq!(writer.send(vec![step], MAX_WAIT), Queued::Full(MAX_WAIT));
+        let release = InputAction::ButtonUp(KeyCode::BTN_LEFT);
+        assert_eq!(writer.send(vec![release], MAX_WAIT), Queued::Yes);
+    }
+
+    /// A sentence sent in one packet arrives whole on a real uinput device
+    /// whose reader stalls for 60 ms at a time, longer than a slow frame.
+    /// The device is grabbed before anything is typed, so no key reaches
+    /// the desktop.
+    #[test]
+    #[ignore = "Requires read access to /dev/uinput and /dev/input"]
+    fn test_a_long_sentence_survives_a_slow_reader() {
+        use std::os::unix::fs::OpenOptionsExt;
+        use std::time::{Duration, Instant};
+        let mut device = InputDevice::new().expect("uinput");
+        let node = device
+            .device
+            .enumerate_dev_nodes_blocking()
+            .unwrap()
+            .next()
+            .expect("a device node")
+            .unwrap();
+        // udev grants access to the new node a moment after it appears.
+        let start = Instant::now();
+        let mut reader = loop {
+            let opened = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&node)
+                .and_then(evdev::raw_stream::RawDevice::try_from);
+            match opened {
+                Ok(r) => break r,
+                Err(e) => assert!(start.elapsed() < Duration::from_secs(5), "{node:?}: {e}"),
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        reader.grab().expect("grab, or the keys reach the desktop");
+
+        let registered = reader.supported_keys().expect("keys");
+        for key in device_keys() {
+            assert!(registered.contains(key), "{key:?} is not on the device");
+        }
+
+        let text = "Can You Send Me The Link Before 5:00 PM? ".repeat(4);
+        let req = request_from(serde_json::json!({ "key": text }));
+        let want: Vec<KeyCode> = text.chars().map(|c| us_key(c).unwrap().0).collect();
+        // Held to the end: dropping it removes the device, unread keys and all.
+        let writer = InputWriter::spawn(device).unwrap();
+        assert_eq!(writer.send(plan_actions(&req), MAX_WAIT), Queued::Yes);
+
+        let mut got = Vec::new();
+        let mut dropped = 0;
+        let mut last = Instant::now();
+        while got.len() < want.len() && last.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(60));
+            // Everything waiting, as a desktop does; one read is 32 events.
+            while let Ok(events) = reader.fetch_events() {
+                for e in events {
+                    last = Instant::now();
+                    if e.event_type() == EventType::SYNCHRONIZATION && e.code() == 3 {
+                        dropped += 1;
+                    }
+                    if e.event_type() == EventType::KEY
+                        && e.value() == 1
+                        && e.code() != KeyCode::KEY_LEFTSHIFT.0
+                    {
+                        got.push(KeyCode(e.code()));
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            (got.len(), dropped),
+            (want.len(), 0),
+            "keys arrived, overflows"
+        );
+        assert_eq!(got, want);
+    }
+
+    /// The device registers every key a packet can press: every special
+    /// key, every character the US table types, and the modifiers.
+    #[test]
+    fn test_the_device_registers_every_key_it_can_press() {
+        let keys = device_keys();
+        for code in 1..=32 {
+            let k = special_key_code(code).unwrap();
+            assert!(
+                keys.contains(&k),
+                "specialKey {code} ({k:?}) not registered"
+            );
+        }
+        for ch in (0u8..=127).map(char::from) {
+            if let Some((k, _)) = us_key(ch) {
+                assert!(keys.contains(&k), "{ch:?} ({k:?}) not registered");
+            }
+        }
+        let all = Modifiers {
+            ctrl: true,
+            alt: true,
+            shift: true,
+            super_key: true,
+        };
+        for k in all.keys() {
+            assert!(keys.contains(&k), "{k:?} not registered");
+        }
     }
 
     #[tokio::test]
