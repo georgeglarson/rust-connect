@@ -57,7 +57,8 @@ struct SendState {
 }
 
 /// Marks the link broken when a packet is left half sent: by an error, or
-/// because the caller stopped waiting and its future was dropped.
+/// because the caller stopped waiting and its future was dropped. Until the
+/// flush is done, the end of it may still be in the TLS buffer.
 struct HalfSent<'a> {
     link: &'a SendState,
     armed: bool,
@@ -1053,7 +1054,7 @@ impl ConnectionManager {
                     )));
                 }
                 rest = &rest[written..];
-                half_sent.armed = !rest.is_empty();
+                half_sent.armed = true;
             }
             Self::write_step(write_stream.flush(), "flush", device_id, &link.closing).await
         }

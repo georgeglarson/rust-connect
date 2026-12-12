@@ -275,6 +275,22 @@ async fn nothing_follows_a_packet_that_was_cut_off() {
     assert!(more.is_empty(), "sent after the cut: {more:?}");
 }
 
+/// Written is not sent: the end of a packet can still be in the buffer when
+/// the caller stops waiting.
+#[tokio::test]
+async fn a_send_that_is_abandoned_in_the_flush_breaks_the_link() {
+    let (near, _far) = tokio::io::duplex(1024);
+    let mut near = tokio::io::BufWriter::with_capacity(64 * 1024, near);
+    let link = SendState::default();
+    let phone = "phone".to_string();
+    let packet = vec![b'x'; 32 * 1024];
+    let sending = ConnectionManager::write_framed(&mut near, &packet, &phone, &link);
+    tokio::time::timeout(Duration::from_millis(100), sending)
+        .await
+        .expect_err("the flush was not stuck");
+    assert!(link.broken.is_cancelled());
+}
+
 /// A caller that stops waiting halfway (an API client that hangs up) leaves
 /// half a packet on the link. The link ends at once, so that the phone can
 /// open a new one, and nothing is sent on it before that.
