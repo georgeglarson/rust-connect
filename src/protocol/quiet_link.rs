@@ -28,13 +28,14 @@ pub(crate) const QUIET_AFTER: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_secs(1);
 
 /// Completes when the link that began at `since` is one to drop: a paired
-/// phone has sent nothing on it. Never completes otherwise. Once dropped
+/// phone has sent nothing on it, nor begun a packet after the `begun`th. Never completes otherwise. Once dropped
 /// for this, a phone is left alone until it has been heard from, so one
 /// with nothing to say is not reconnected over and over.
 pub(crate) async fn gone_quiet(
     state: &AppState,
     device_id: &DeviceId,
     heard: bool,
+    begun: u64,
     since: Instant,
 ) {
     if !heard {
@@ -45,9 +46,11 @@ pub(crate) async fn gone_quiet(
                 DeviceType::Phone | DeviceType::Tablet | DeviceType::Tv
             )
         });
+        let cm = &state.connection_manager;
         if phone
             && state.pairing_handler.is_paired(device_id).await
-            && state.connection_manager.mark_quiet(device_id)
+            && cm.packets_begun(device_id).await == begun
+            && cm.mark_quiet(device_id)
         {
             return;
         }
@@ -56,6 +59,7 @@ pub(crate) async fn gone_quiet(
 }
 
 /// Tell the phone at `address` that we are here, which makes it connect.
+/// For links the phone made; one that we made, we make again.
 pub(crate) fn ask_again(state: Arc<AppState>, device_id: DeviceId, address: IpAddr) {
     tokio::spawn(async move {
         tokio::time::sleep(SETTLE).await;

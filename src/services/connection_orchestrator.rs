@@ -246,7 +246,7 @@ async fn reconnect_loop(
                 )
                 .await;
 
-                if matches!(result, LoopResult::Disconnected)
+                if !matches!(result, LoopResult::Shutdown)
                     && !state.shutdown.is_cancelled()
                     && attempt < max_retries
                 {
@@ -372,7 +372,7 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
                 )
                 .await;
 
-                if matches!(result, LoopResult::Disconnected)
+                if !matches!(result, LoopResult::Shutdown)
                     && state.pairing_handler.is_paired(&connected_id).await
                     && !state.shutdown.is_cancelled()
                 {
@@ -405,24 +405,42 @@ pub async fn connect_and_spawn_loop(
         .await
         .map_err(|e| crate::utils::errors::Error::ConnectionError(e.to_string()))?;
 
-    let idle_timeout_secs = state.settings.idle_timeout_secs;
-
     let conn_cancel =
         run_connection_setup(&state, &connected_id, &remote_identity, generation).await?;
 
-    let packet_loop_id = connected_id.clone();
-    tokio::spawn(async move {
-        let _ = connection_loop::run_packet_loop(
-            state,
-            conn_cancel,
-            &packet_loop_id,
-            generation,
-            idle_timeout_secs,
-        )
-        .await;
-    });
+    tokio::spawn(run_dialed_link(
+        state,
+        conn_cancel,
+        remote_identity,
+        addr,
+        generation,
+    ));
 
     Ok((connected_id, generation))
+}
+
+/// Run the packet loop of a link made for the API. If the phone never says
+/// anything on it, dial `addr` again: that may be the only way to it.
+async fn run_dialed_link(
+    state: Arc<AppState>,
+    conn_cancel: CancellationToken,
+    peer: Identity,
+    addr: SocketAddr,
+    generation: u64,
+) {
+    let idle_timeout_secs = state.settings.idle_timeout_secs;
+    let result = connection_loop::run_packet_loop(
+        state.clone(),
+        conn_cancel,
+        &peer.device_id,
+        generation,
+        idle_timeout_secs,
+    )
+    .await;
+    if matches!(result, LoopResult::Quiet(_)) {
+        let device_id = peer.device_id.clone();
+        reconnect_loop(state, peer, addr, device_id).await;
+    }
 }
 
 #[cfg(test)]
@@ -583,6 +601,47 @@ mod tests {
                 .is_ok_and(|s| s == DeviceState::Connected),
             "live setup must mark the device Connected"
         );
+    }
+
+    /// A link we dialed ourselves is dialed again when the phone never says
+    /// anything on it, and by nobody else: an identity over UDP as well
+    /// would have the phone connect at the same time.
+    #[tokio::test]
+    async fn test_a_silent_phone_we_dialed_is_dialed_again() {
+        let (state, _t) = test_state();
+        let id = PEER_ID.to_string();
+        let (_peer, _pt, generation) = connect_peer(&state).await;
+        let cancel = run_connection_setup(&state, &id, &peer_identity(), generation).await;
+        let cancel = cancel.expect("setup");
+        let paired = state.pairing_handler.paired_handle();
+        paired.write().await.insert(id, chrono::Utc::now());
+        let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await;
+        let udp = udp.expect("bind");
+        let port = udp.local_addr().expect("addr").port();
+        state.connection_manager.set_discovery_udp_port(port);
+        let phone = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let phone = phone.expect("bind");
+        let addr = phone.local_addr().expect("addr");
+
+        tokio::spawn(run_dialed_link(
+            state.clone(),
+            cancel,
+            peer_identity(),
+            addr,
+            generation,
+        ));
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        tokio::time::pause();
+        tokio::time::advance(crate::protocol::quiet_link::QUIET_AFTER).await;
+        tokio::time::resume();
+
+        let wait = std::time::Duration::from_secs(5);
+        let dialed = tokio::time::timeout(wait, phone.accept()).await;
+        assert!(dialed.is_ok(), "not dialed again");
+        let mut datagram = [0u8; 16];
+        let quick = std::time::Duration::from_millis(500);
+        let asked = tokio::time::timeout(quick, udp.recv(&mut datagram)).await;
+        assert!(asked.is_err(), "asked over UDP too");
     }
 
     /// Shutdown during the backoff sleep must end the reconnect loop

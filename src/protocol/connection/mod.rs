@@ -24,6 +24,8 @@ pub(crate) use tls::TlsStream;
 
 pub(crate) struct Connection {
     pub(crate) read_stream: Mutex<BufReader<tokio::io::ReadHalf<TlsStream>>>,
+    /// How many packets have begun to arrive.
+    pub(crate) packets_begun: std::sync::atomic::AtomicU64,
     pub(crate) write_stream: Mutex<tokio::io::WriteHalf<TlsStream>>,
     pub(crate) info: Mutex<ConnectionInfo>,
     pub(crate) generation: u64,
@@ -297,6 +299,15 @@ impl ConnectionManager {
         })
     }
 
+    /// How many packets have begun to arrive on the current link.
+    pub(crate) async fn packets_begun(&self, device_id: &DeviceId) -> u64 {
+        let connections = self.connections.read().await;
+        connections.get(device_id).map_or(0, |link| {
+            link.packets_begun
+                .load(std::sync::atomic::Ordering::Relaxed)
+        })
+    }
+
     /// Note that `device_id` said nothing on its link. False when that was
     /// already so the last time.
     pub(crate) fn mark_quiet(&self, device_id: &DeviceId) -> bool {
@@ -306,7 +317,7 @@ impl ConnectionManager {
             .insert(device_id.clone())
     }
 
-    /// `device_id` has been heard from.
+    /// `device_id` has been heard from, or its link was not dropped.
     pub(crate) fn clear_quiet(&self, device_id: &DeviceId) {
         self.quiet_links
             .lock()
@@ -1085,11 +1096,26 @@ impl ConnectionManager {
             let mut line = Vec::new();
             let read_result = {
                 let mut read_stream = conn_handle.read_stream.lock().await;
-                tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    read_steady_line(&mut *read_stream, &mut line, MAX_STEADY_PACKET_SIZE),
-                )
-                .await
+                let limit = std::time::Duration::from_secs(30);
+                // The idle tick applies to the wait for a packet only: in
+                // the middle of one it would throw the first part away and
+                // take the rest for a packet of its own.
+                match tokio::time::timeout(limit, read_stream.fill_buf()).await {
+                    Err(idle) => Err(idle),
+                    Ok(Err(e)) => Ok(Err(e.into())),
+                    Ok(Ok(_)) => {
+                        conn_handle
+                            .packets_begun
+                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let line =
+                            read_steady_line(&mut *read_stream, &mut line, MAX_STEADY_PACKET_SIZE);
+                        Ok(tokio::time::timeout(limit, line).await.unwrap_or_else(|_| {
+                            Err(Error::ConnectionError(format!(
+                                "{device_id} stopped in the middle of a packet"
+                            )))
+                        }))
+                    }
+                }
             };
 
             match read_result {

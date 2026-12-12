@@ -270,13 +270,21 @@ impl TcpListenerService {
 
                 info!(
                     device_id = %device_id,
-                    loop_result = match &loop_result { LoopResult::Shutdown => "Shutdown", LoopResult::Disconnected => "Disconnected" },
+                    loop_result = match &loop_result { LoopResult::Shutdown => "Shutdown", LoopResult::Disconnected => "Disconnected", LoopResult::Quiet(_) => "Quiet" },
                     event = "packet_loop_ended",
                     "Packet loop exited"
                 );
 
                 if let Err(e) = cm.disconnect(&device_id, generation).await {
                     debug!(device_id = %device_id, error = %e, event = "disconnect_after_loop", "Disconnect after packet loop");
+                }
+
+                if let LoopResult::Quiet(address) = loop_result {
+                    crate::protocol::quiet_link::ask_again(
+                        state.clone(),
+                        device_id.clone(),
+                        address,
+                    );
                 }
 
                 if matches!(loop_result, LoopResult::Disconnected)
@@ -1075,9 +1083,31 @@ mod handle_connection_tests {
         assert!(!still_linked_after_a_silence(&state).await);
     }
 
+    /// A packet whose first part comes before an idle tick of the read and
+    /// the rest after it is one packet, not a broken one.
+    #[tokio::test]
+    async fn test_an_idle_tick_does_not_cut_a_packet_in_two() {
+        let (state, _t) = test_state();
+        let (certs, _pt) = peer_cert_manager();
+        let mut peer = link(&state, &certs).await;
+        let packet = PacketSerializer::serialize(&Packet::ping()).expect("packet");
+        let (first, rest) = packet.split_at(10);
+        for (wait, part) in [(20, first), (15, rest)] {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            tokio::time::pause();
+            tokio::time::advance(std::time::Duration::from_secs(wait)).await;
+            tokio::time::resume();
+            peer.write_all(part).await.expect("write");
+            peer.flush().await.expect("flush");
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let cm = &state.connection_manager;
+        assert!(cm.is_connected(&PEER_ID.to_string()).await);
+    }
+
     #[tokio::test]
     async fn test_other_links_may_be_silent() {
-        for who in ["spoke once", "not paired", "a laptop"] {
+        for who in ["spoke once", "is speaking", "not paired", "a laptop"] {
             let (state, _t) = test_state();
             let (certs, _pt) = peer_cert_manager();
             if who != "not paired" {
@@ -1086,6 +1116,10 @@ mod handle_connection_tests {
             let mut peer = link(&state, &certs).await;
             if who == "spoke once" {
                 peer_send(&mut peer, &Packet::ping()).await;
+            }
+            if who == "is speaking" {
+                peer.write_all(b"{\"id\":").await.expect("write");
+                peer.flush().await.expect("flush");
             }
             if who == "a laptop" {
                 let mut device = state
