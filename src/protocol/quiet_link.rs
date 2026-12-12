@@ -23,9 +23,15 @@ use crate::device::types::{DeviceId, DeviceType};
 /// How long a phone may say nothing after it connects.
 pub(crate) const QUIET_AFTER: Duration = Duration::from_secs(10);
 
-/// How long to leave the phone to finish with the old link. A new one
-/// inside its 300 ms would go the same way.
-const SETTLE: Duration = Duration::from_secs(1);
+/// How long to wait before each request for another link. The first wait
+/// leaves the phone to finish with the old one: a new link inside its
+/// 300 ms would go the same way. The others are for a datagram that gets
+/// lost on the Wi-Fi.
+const ASK_AFTER: [Duration; 3] = [
+    Duration::from_secs(1),
+    Duration::from_secs(3),
+    Duration::from_secs(10),
+];
 
 /// Completes when the link that began at `since` is one to drop: a paired
 /// phone has sent nothing on it, nor begun a packet after the `begun`th. Never completes otherwise. Once dropped
@@ -62,31 +68,34 @@ pub(crate) async fn gone_quiet(
 /// For links the phone made; one that we made, we make again.
 pub(crate) fn ask_again(state: Arc<AppState>, device_id: DeviceId, address: IpAddr) {
     tokio::spawn(async move {
-        tokio::time::sleep(SETTLE).await;
-        let cm = &state.connection_manager;
-        if state.shutdown.is_cancelled() || cm.is_connected(&device_id).await {
-            return;
-        }
-        let Some(identity) = cm.get_identity() else {
-            debug!(device_id = %device_id, event = "quiet_link_no_identity", "No local identity; not asking for another link");
-            return;
-        };
-        for port in crate::protocol::types::peer_udp_ports(cm.discovery_udp_port()) {
-            match crate::protocol::udp_unicast::unicast_identity(&identity, address, port).await {
-                Ok(target) => info!(
-                    device_id = %device_id,
-                    target = %target,
-                    event = "quiet_link_asked_again",
-                    "Asked the phone to connect again"
-                ),
-                Err(e) => warn!(
-                    device_id = %device_id,
-                    address = %address,
-                    port,
-                    error = %e,
-                    event = "quiet_link_ask_failed",
-                    "Could not ask the phone to connect again"
-                ),
+        for wait in ASK_AFTER {
+            tokio::time::sleep(wait).await;
+            let cm = &state.connection_manager;
+            if state.shutdown.is_cancelled() || cm.is_connected(&device_id).await {
+                return;
+            }
+            let Some(identity) = cm.get_identity() else {
+                debug!(device_id = %device_id, event = "quiet_link_no_identity", "No local identity; not asking for another link");
+                return;
+            };
+            for port in crate::protocol::types::peer_udp_ports(cm.discovery_udp_port()) {
+                match crate::protocol::udp_unicast::unicast_identity(&identity, address, port).await
+                {
+                    Ok(target) => info!(
+                        device_id = %device_id,
+                        target = %target,
+                        event = "quiet_link_asked_again",
+                        "Asked the phone to connect again"
+                    ),
+                    Err(e) => warn!(
+                        device_id = %device_id,
+                        address = %address,
+                        port,
+                        error = %e,
+                        event = "quiet_link_ask_failed",
+                        "Could not ask the phone to connect again"
+                    ),
+                }
             }
         }
     });

@@ -1067,10 +1067,13 @@ mod handle_connection_tests {
         let early = tokio::time::timeout(quick, asked.recv(&mut datagram)).await;
         assert!(early.is_err(), "the phone is still clearing up");
         let wait = std::time::Duration::from_secs(5);
-        let len = tokio::time::timeout(wait, asked.recv(&mut datagram)).await;
-        let len = len.expect("asked").expect("recv");
-        let text = String::from_utf8_lossy(&datagram[..len]);
-        assert!(text.contains(OUR_ID), "{text}");
+        for _ in ["asked", "asked again: the first was lost"] {
+            let len = tokio::time::timeout(wait, asked.recv(&mut datagram)).await;
+            let len = len.expect("asked").expect("recv");
+            let packet = PacketSerializer::deserialize(&datagram[..len]).expect("packet");
+            let identity = Identity::from_packet(packet).expect("an identity");
+            assert_eq!(identity.device_id, OUR_ID);
+        }
 
         // Still nothing to say: it is not dropped again and again.
         let mut second = link(&state, &certs).await;
