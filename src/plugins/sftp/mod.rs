@@ -38,7 +38,7 @@ const MOUNT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub mod mounter;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SftpConnectionInfo {
     pub ip: String,
@@ -202,8 +202,7 @@ impl SftpPlugin {
     }
 
     pub fn get_connection(&self, device_id: &str) -> Option<SftpConnectionInfo> {
-        let connections = self.connections.read().unwrap_or_else(|e| e.into_inner());
-        connections.get(device_id).cloned()
+        read_login(&self.connections, device_id)
     }
 
     /// Read-only view of the mount table for a device.
@@ -335,16 +334,14 @@ impl SftpPlugin {
             event = "sftp_server_stopped",
             "The phone's file server is not running"
         );
-        self.broadcast_login_gone(device_id, old);
-        let leftover = self.record_late_unmount(device_id, leftover);
+        self.broadcast_login_gone(device_id, old.clone());
+        let leftover = self.record_late_unmount(device_id, old, leftover);
         Self::hand_lock_to_leftover_task(guard, leftover);
         released.then(|| vec![self.request_sftp(device_id)])
     }
 
     fn broadcast_login_gone(&self, device_id: &str, old: Option<SftpConnectionInfo>) {
-        if let Some(mut info) = old {
-            // An empty password is what "not available" means to listeners.
-            info.password.clear();
+        if let Some(info) = old.map(SftpConnectionInfo::without_password) {
             let state = self.get_mount_status(device_id).state;
             self.broadcast_update(device_id, &info, &state, None);
         }
@@ -455,22 +452,84 @@ impl SftpPlugin {
         }
     }
 
-    /// Has the mount state follow a timed-out unmount that does finish.
-    /// Pass the result on to `hand_lock_to_leftover_task`.
+    /// Takes a busy mount out of the file system. Whoever still has it open
+    /// keeps it until they let go. Does not wait for the phone or for them.
+    async fn detach(&self, mp: PathBuf) -> Result<UnmountOutcome> {
+        let mounter = self.mounter.clone();
+        tokio::task::spawn_blocking(move || mounter.detach(&mp))
+            .await
+            .map_err(|e| Error::Internal(format!("unmount task panicked: {e}")))?
+    }
+
+    /// Has the mount state, and every listener, follow a timed-out unmount
+    /// that does finish. `login` is the one to describe the device with if
+    /// it has none by then. Pass the result on to
+    /// `hand_lock_to_leftover_task`.
     fn record_late_unmount(
         &self,
         device_id: &str,
+        login: Option<SftpConnectionInfo>,
         leftover: Option<tokio::task::JoinHandle<Result<UnmountOutcome>>>,
     ) -> Option<tokio::task::JoinHandle<()>> {
         leftover.map(|task| {
             let mounts = Arc::clone(&self.mounts);
+            let connections = Arc::clone(&self.connections);
+            let plugin_events = Arc::clone(&self.plugin_events);
             let device = device_id.to_string();
             tokio::spawn(async move {
                 if let Ok(Ok(UnmountOutcome::Unmounted)) = task.await {
-                    let mut mounts = mounts.write().unwrap_or_else(|e| e.into_inner());
-                    if mounts.get(&device) == Some(&MountState::Mounted) {
-                        mounts.insert(device, MountState::Unmounted);
+                    write_mount_state(&mounts, &device, MountState::Unmounted);
+                    let current = read_login(&connections, &device);
+                    let gone = login.map(SftpConnectionInfo::without_password);
+                    if let Some(info) = current.or(gone) {
+                        plugin_events.broadcast(sftp_update(
+                            &device,
+                            &info,
+                            &MountState::Unmounted,
+                            None,
+                        ));
                     }
+                }
+            })
+        })
+    }
+
+    /// What becomes of a mount that finishes after its caller was told it
+    /// timed out. If the phone's login is still the one it was made with,
+    /// it is the mount that was asked for, and it is reported. Otherwise
+    /// nobody is left to use it, and it is released.
+    fn settle_late_mount(
+        &self,
+        device_id: &str,
+        login: &SftpConnectionInfo,
+        leftover: Option<tokio::task::JoinHandle<Result<MountOutcome>>>,
+    ) -> Option<tokio::task::JoinHandle<()>> {
+        leftover.map(|task| {
+            let mounts = Arc::clone(&self.mounts);
+            let connections = Arc::clone(&self.connections);
+            let plugin_events = Arc::clone(&self.plugin_events);
+            let mounter = Arc::clone(&self.mounter);
+            let mp = self.mount_point(device_id);
+            let device = device_id.to_string();
+            let login = login.clone();
+            tokio::spawn(async move {
+                if !matches!(task.await, Ok(Ok(MountOutcome::Mounted))) {
+                    return;
+                }
+                if read_login(&connections, &device).as_ref() == Some(&login) {
+                    let state = MountState::Mounted;
+                    write_mount_state(&mounts, &device, state.clone());
+                    plugin_events.broadcast(sftp_update(&device, &login, &state, Some(&mp)));
+                    return;
+                }
+                let released = tokio::task::spawn_blocking(move || mounter.unmount(&mp)).await;
+                if !matches!(released, Ok(Ok(UnmountOutcome::Unmounted))) {
+                    warn!(
+                        device_id = %device,
+                        outcome = ?released,
+                        event = "sftp_late_mount_not_released",
+                        "A mount finished too late to be used and could not be released"
+                    );
                 }
             })
         })
@@ -533,10 +592,7 @@ impl SftpPlugin {
         &self,
         device_id: &str,
         info: &SftpConnectionInfo,
-    ) -> (
-        Result<MountStatus>,
-        Option<tokio::task::JoinHandle<Result<MountOutcome>>>,
-    ) {
+    ) -> (Result<MountStatus>, Option<tokio::task::JoinHandle<()>>) {
         // Any mount is the one a restart was waiting for.
         self.set_restart_pending(device_id, false);
         let mp = self.mount_point(device_id);
@@ -562,7 +618,7 @@ impl SftpPlugin {
                 let state = MountState::Failed(format!("mount task failed: {e}"));
                 self.set_mount_state(device_id, state.clone());
                 self.broadcast_update(device_id, info, &state, Some(mp.as_path()));
-                return (Err(e), leftover);
+                return (Err(e), self.settle_late_mount(device_id, info, leftover));
             }
         };
         let final_state = match outcome {
@@ -576,7 +632,8 @@ impl SftpPlugin {
                 state: final_state,
                 mount_point: Some(mp),
             }),
-            leftover,
+            // Only now, so a late success comes after the timeout's report.
+            self.settle_late_mount(device_id, info, leftover),
         )
     }
 
@@ -601,14 +658,9 @@ impl SftpPlugin {
         };
         // Under the lock, so it also calls off a restart that held it.
         self.set_restart_pending(device_id, false);
+        let login = self.get_connection(device_id);
         let (outcome, leftover) = self.unmount_via_mounter_tracked(mp.clone()).await;
-        let outcome = match outcome {
-            Ok(outcome) => outcome,
-            Err(e) => {
-                Self::hand_lock_to_leftover_task(unmount_guard, leftover);
-                return Err(e);
-            }
-        };
+        let outcome = outcome?;
         let final_state = match outcome {
             UnmountOutcome::Unmounted => MountState::Unmounted,
             UnmountOutcome::Failed(msg) => MountState::Failed(msg),
@@ -621,10 +673,11 @@ impl SftpPlugin {
             if let Ok(mut connections) = self.connections.write() {
                 connections.remove(device_id);
             }
+            self.broadcast_login_gone(device_id, login.clone());
+        } else if let Some(info) = &login {
+            self.broadcast_update(device_id, info, &final_state, None);
         }
-        if let Some(info) = self.get_connection(device_id) {
-            self.broadcast_update(device_id, &info, &final_state, None);
-        }
+        let leftover = self.record_late_unmount(device_id, login, leftover);
         Self::hand_lock_to_leftover_task(unmount_guard, leftover);
         Ok(MountStatus {
             state: final_state,
@@ -658,8 +711,15 @@ impl SftpPlugin {
             Ok(guard) => {
                 self.set_restart_pending(device_id, false);
                 let mut unmount_failed = false;
-                let leftover = if mp.exists() {
-                    let (outcome, leftover) = self.unmount_via_mounter_tracked(mp.clone()).await;
+                // The directory outlives its mount, so it says nothing.
+                let leftover = if is_live(&mp) {
+                    let (mut outcome, leftover) =
+                        self.unmount_via_mounter_tracked(mp.clone()).await;
+                    if leftover.is_none() && !matches!(outcome, Ok(UnmountOutcome::Unmounted)) {
+                        // Busy: a file manager is in it, say. The device is
+                        // going away, so it must not stay behind.
+                        outcome = self.detach(mp.clone()).await;
+                    }
                     let failure = match outcome {
                         Ok(UnmountOutcome::Failed(detail)) => Some(detail),
                         Err(e) => Some(e.to_string()),
@@ -690,7 +750,8 @@ impl SftpPlugin {
                 );
                 // A timed-out unmount keeps running; when it does release
                 // the mount, the state follows.
-                let leftover = self.record_late_unmount(device_id, leftover);
+                let login = self.get_connection(device_id);
+                let leftover = self.record_late_unmount(device_id, login, leftover);
                 Self::hand_lock_to_leftover_task(guard, leftover);
             }
             Err(msg) => {
@@ -724,6 +785,10 @@ impl SftpPlugin {
     /// stored credential, clear the tables. Best-effort — failures are
     /// logged, not returned.
     pub async fn cleanup_all(&self) {
+        self.cleanup_all_with(mount_point_is_live).await;
+    }
+
+    async fn cleanup_all_with(&self, is_live: fn(&std::path::Path) -> bool) {
         // Devices with an active mount OR a stored credential must be
         // cleaned — the two sets are not identical (a device can have
         // creds from a kdeconnect.sftp packet but not be mounted yet).
@@ -742,7 +807,7 @@ impl SftpPlugin {
                 .cloned(),
         );
         for d in devices {
-            self.cleanup_device(&d).await;
+            self.cleanup_device_with(&d, is_live).await;
         }
     }
 
@@ -857,6 +922,7 @@ impl SftpPlugin {
             // failure must reach them like every other transition
             // (PR #40 review round 3, cubic-dev P3).
             self.broadcast_update(device_id, info, &state, None);
+            let leftover = self.record_late_unmount(device_id, Some(info.clone()), leftover);
             Self::hand_lock_to_leftover_task(remount_guard, leftover);
             return Ok(MountStatus {
                 state,
@@ -869,9 +935,7 @@ impl SftpPlugin {
     }
 
     fn set_mount_state(&self, device_id: &str, state: MountState) {
-        if let Ok(mut mounts) = self.mounts.write() {
-            mounts.insert(device_id.to_string(), state);
-        }
+        write_mount_state(&self.mounts, device_id, state);
     }
 
     fn mount_lock_for(&self, device_id: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -910,7 +974,11 @@ impl SftpPlugin {
         }
     }
 
-    async fn cleanup_mount_on_disconnect(&self, device_id: &str, live_mount: bool) {
+    async fn cleanup_mount_on_disconnect(
+        &self,
+        device_id: &str,
+        is_live: fn(&std::path::Path) -> bool,
+    ) {
         let mp = mount_point_for(&self.data_dir, device_id);
         let cleanup_guard = match self.acquire_mount_lock(device_id).await {
             Ok(guard) => guard,
@@ -945,7 +1013,8 @@ impl SftpPlugin {
             }
         }
         self.set_restart_pending(device_id, false);
-        if !live_mount {
+        // Asked under the lock: a mount may have finished while we waited.
+        if !is_live(&mp) {
             self.set_mount_state(device_id, MountState::Unmounted);
             debug!(
                 device_id = %device_id,
@@ -973,6 +1042,7 @@ impl SftpPlugin {
                 );
             }
         }
+        let leftover = self.record_late_unmount(device_id, None, leftover);
         Self::hand_lock_to_leftover_task(cleanup_guard, leftover);
     }
 
@@ -983,18 +1053,51 @@ impl SftpPlugin {
         state: &MountState,
         mount_point: Option<&std::path::Path>,
     ) {
-        let available = !info.password.is_empty() && state != &MountState::Failed("".into());
-        let mounted = matches!(state, MountState::Mounted);
-        self.plugin_events.broadcast(PluginEvent::SftpUpdate {
-            device_id: device_id.to_string(),
-            ip: info.ip.clone(),
-            port: info.port,
-            user: info.user.clone(),
-            path: info.path.clone(),
-            available,
-            mounted,
-            mount_point: mount_point.map(|p| p.display().to_string()),
-        });
+        self.plugin_events
+            .broadcast(sftp_update(device_id, info, state, mount_point));
+    }
+}
+
+impl SftpConnectionInfo {
+    /// An empty password is what "not available" means to listeners.
+    fn without_password(mut self) -> Self {
+        self.password.clear();
+        self
+    }
+}
+
+fn read_login(
+    connections: &RwLock<HashMap<String, SftpConnectionInfo>>,
+    device_id: &str,
+) -> Option<SftpConnectionInfo> {
+    let connections = connections.read().unwrap_or_else(|e| e.into_inner());
+    connections.get(device_id).cloned()
+}
+
+fn write_mount_state(
+    mounts: &RwLock<HashMap<String, MountState>>,
+    device_id: &str,
+    state: MountState,
+) {
+    let mut mounts = mounts.write().unwrap_or_else(|e| e.into_inner());
+    mounts.insert(device_id.to_string(), state);
+}
+
+fn sftp_update(
+    device_id: &str,
+    info: &SftpConnectionInfo,
+    state: &MountState,
+    mount_point: Option<&std::path::Path>,
+) -> PluginEvent {
+    PluginEvent::SftpUpdate {
+        device_id: device_id.to_string(),
+        ip: info.ip.clone(),
+        port: info.port,
+        user: info.user.clone(),
+        path: info.path.clone(),
+        available: !info.password.is_empty() && state != &MountState::Failed("".into()),
+        mounted: matches!(state, MountState::Mounted),
+        mount_point: mount_point.map(|p| p.display().to_string()),
     }
 }
 
@@ -1104,8 +1207,7 @@ impl Plugin for SftpPlugin {
         if let Ok(mut connections) = self.connections.write() {
             connections.remove(device_id);
         }
-        let mp = mount_point_for(&self.data_dir, device_id);
-        self.cleanup_mount_on_disconnect(device_id, mount_point_is_live(&mp))
+        self.cleanup_mount_on_disconnect(device_id, mount_point_is_live)
             .await;
     }
 
@@ -1689,7 +1791,7 @@ mod tests {
         std::fs::create_dir_all(plugin.mount_point("live")).expect("live mount directory");
 
         let started = std::time::Instant::now();
-        plugin.cleanup_mount_on_disconnect("live", true).await;
+        plugin.cleanup_mount_on_disconnect("live", |_| true).await;
         let took = started.elapsed();
         assert!(
             took < std::time::Duration::from_millis(750),
@@ -1995,7 +2097,7 @@ mod tests {
         assert!(plugin.get_connection("dev1").is_some());
         assert_eq!(plugin.get_mount_status("dev1").state, MountState::Mounted);
 
-        plugin.cleanup_device("dev1").await;
+        plugin.cleanup_device_with("dev1", |_| true).await;
         assert!(plugin.get_connection("dev1").is_none());
         assert_eq!(plugin.get_mount_status("dev1").state, MountState::Unmounted);
         // cleanup_device unmounts the tracked mount point.
@@ -2047,6 +2149,7 @@ mod tests {
             MountOutcome::Mounted,
             UnmountOutcome::Failed("fusermount3: entry not found".to_string()),
         );
+        let argv_log = runner.argv_log.clone();
         let (plugin, _d) = test_plugin_with_runner(runner);
         plugin
             .mount_device("dev1", &sample_info())
@@ -2056,6 +2159,176 @@ mod tests {
         plugin.cleanup_device_with("dev1", |_| false).await;
 
         assert_eq!(plugin.get_mount_status("dev1").state, MountState::Unmounted);
+        let log = argv_log.lock().unwrap();
+        assert_eq!(log.len(), 1, "only the mount: nothing to unmount, {log:?}");
+    }
+
+    /// Runs each command after its delay: the mount, then any unmount. A
+    /// plain unmount of a `busy` mount fails.
+    struct SlowRunner {
+        mount: std::time::Duration,
+        unmount: std::time::Duration,
+        busy: bool,
+        ran: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl CommandRunner for SlowRunner {
+        fn which(&self, name: &str) -> Option<PathBuf> {
+            Some(PathBuf::from(format!("/usr/bin/{name}")))
+        }
+        fn run_with_stdin(
+            &self,
+            program: &Path,
+            args: &[OsString],
+            _stdin_payload: Option<&str>,
+        ) -> Result<CommandOutput> {
+            let name = program.file_name().unwrap().to_string_lossy().into_owned();
+            let is_mount = name == "sshfs";
+            std::thread::sleep(if is_mount { self.mount } else { self.unmount });
+            let flag = args[0].to_string_lossy().into_owned();
+            let did = if is_mount { name } else { flag.clone() };
+            self.ran.lock().unwrap().push(did);
+            Ok(CommandOutput {
+                status: i32::from(self.busy && flag == "-u"),
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    type Ran = Arc<Mutex<Vec<String>>>;
+
+    /// A plugin that waits 300 ms for commands taking this many ms.
+    fn slow_plugin(mount: u64, unmount: u64, busy: bool) -> (SftpPlugin, Ran, tempfile::TempDir) {
+        let ran = Ran::default();
+        let dir = tempfile::TempDir::new().unwrap();
+        let plugin = SftpPlugin::with_mounter(
+            Arc::new(crate::plugins::events::PluginEventBroadcaster::new(
+                8, "test",
+            )),
+            dir.path().to_path_buf(),
+            Arc::new(SlowRunner {
+                mount: std::time::Duration::from_millis(mount),
+                unmount: std::time::Duration::from_millis(unmount),
+                busy,
+                ran: ran.clone(),
+            }),
+        )
+        .with_mount_timeout(std::time::Duration::from_millis(300));
+        (plugin, ran, dir)
+    }
+
+    /// The next event's `(available, mounted, has a mount point)`.
+    async fn next_update(
+        events: &mut tokio::sync::broadcast::Receiver<PluginEvent>,
+    ) -> (bool, bool, bool) {
+        let wait = std::time::Duration::from_secs(10);
+        match tokio::time::timeout(wait, events.recv()).await {
+            Ok(Ok(PluginEvent::SftpUpdate {
+                available,
+                mounted,
+                mount_point,
+                ..
+            })) => (available, mounted, mount_point.is_some()),
+            other => panic!("no update: {other:?}"),
+        }
+    }
+
+    /// A mount something still has open must not outlive its device.
+    #[tokio::test]
+    async fn test_cleanup_detaches_a_busy_mount() {
+        let (plugin, ran, _d) = slow_plugin(0, 0, true);
+        plugin.mount_device("dev1", &sample_info()).await.unwrap();
+        plugin.cleanup_device_with("dev1", |_| true).await;
+        assert_eq!(*ran.lock().unwrap(), ["sshfs", "-u", "-uz"]);
+        assert_eq!(plugin.get_mount_status("dev1").state, MountState::Unmounted);
+    }
+
+    /// sshfs can finish after the caller was told it timed out. The mount
+    /// is there, so the state and every open page have to say so.
+    #[tokio::test]
+    async fn test_a_mount_that_finishes_late_is_reported() {
+        let (plugin, ran, _d) = slow_plugin(1200, 0, false);
+        let mut events = plugin.plugin_events.subscribe();
+        plugin.set_connection("dev1", sample_info());
+        let status = plugin.mount_device("dev1", &sample_info()).await.unwrap();
+        assert!(matches!(status.state, MountState::Failed(_)));
+        assert_eq!(next_update(&mut events).await, (true, false, true));
+        assert_eq!(next_update(&mut events).await, (true, true, true));
+        assert_eq!(plugin.get_mount_status("dev1").state, MountState::Mounted);
+        assert_eq!(*ran.lock().unwrap(), ["sshfs"]);
+    }
+
+    /// The phone left, or logged in anew, while the mount was still going:
+    /// nothing uses it any more, so it is released again.
+    #[tokio::test]
+    async fn test_a_late_mount_with_an_old_login_is_released() {
+        let (plugin, ran, _d) = slow_plugin(1200, 0, false);
+        plugin.set_connection("dev1", sample_info());
+        plugin.mount_device("dev1", &sample_info()).await.unwrap();
+        let newer = SftpConnectionInfo {
+            password: "another".to_string(),
+            ..sample_info()
+        };
+        plugin.set_connection("dev1", newer);
+        // The lock is free once the late mount has been dealt with.
+        while plugin.acquire_mount_lock("dev1").await.is_err() {}
+        assert_eq!(*ran.lock().unwrap(), ["sshfs", "-u"]);
+        let state = plugin.get_mount_status("dev1").state;
+        assert!(matches!(state, MountState::Failed(_)), "{state:?}");
+    }
+
+    /// Open pages hear of an unmount, also one that finishes after the wait
+    /// for it was over.
+    #[tokio::test]
+    async fn test_listeners_hear_of_every_unmount() {
+        for late in [false, true] {
+            let (plugin, _ran, _d) = slow_plugin(0, if late { 1200 } else { 0 }, false);
+            plugin.set_connection("dev1", sample_info());
+            plugin.mount_device("dev1", &sample_info()).await.unwrap();
+            let mut events = plugin.plugin_events.subscribe();
+            plugin.unmount_device("dev1").await.unwrap();
+            if late {
+                let state = plugin.get_mount_status("dev1").state;
+                assert!(matches!(state, MountState::Failed(_)), "{state:?}");
+                assert_eq!(next_update(&mut events).await, (true, false, false));
+            }
+            // A finished unmount ends the login; a late one keeps it.
+            assert_eq!(next_update(&mut events).await, (late, false, false));
+            assert_eq!(plugin.get_mount_status("dev1").state, MountState::Unmounted);
+        }
+    }
+
+    /// A mount that finishes while the disconnect waits for its lock has to
+    /// be released too.
+    #[tokio::test]
+    async fn test_a_disconnect_looks_for_a_mount_once_it_has_the_lock() {
+        static LIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let (plugin, ran, _d) = slow_plugin(0, 0, false);
+        let plugin = plugin.with_mount_timeout(std::time::Duration::from_secs(10));
+        let plugin = Arc::new(plugin);
+        let busy = plugin.acquire_mount_lock("dev1").await.unwrap();
+        let cleanup = tokio::spawn({
+            let plugin = plugin.clone();
+            async move {
+                plugin
+                    .cleanup_mount_on_disconnect("dev1", |_| {
+                        LIVE.load(std::sync::atomic::Ordering::SeqCst)
+                    })
+                    .await;
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        LIVE.store(true, std::sync::atomic::Ordering::SeqCst);
+        drop(busy);
+        cleanup.await.unwrap();
+        assert_eq!(*ran.lock().unwrap(), ["-u"]);
+    }
+
+    /// ssh gives up on an unreachable phone before we stop waiting for it.
+    #[test]
+    fn test_ssh_gives_up_before_the_mount_wait_does() {
+        assert!(mounter::CONNECT_TIMEOUT_SECS < MOUNT_TIMEOUT.as_secs());
     }
 
     #[tokio::test]
@@ -2080,7 +2353,7 @@ mod tests {
             .mount_device("dev2", &sample_info())
             .await
             .expect("mount2");
-        plugin.cleanup_all().await;
+        plugin.cleanup_all_with(|_| true).await;
         assert_eq!(plugin.get_mount_status("dev1").state, MountState::Unmounted);
         assert_eq!(plugin.get_mount_status("dev2").state, MountState::Unmounted);
         // The last two spawns should be the unmounts (cleanup_unmounts).
@@ -2603,7 +2876,7 @@ mod tests {
         plugin.set_mount_state("live", MountState::Mounted);
         std::fs::create_dir_all(plugin.mount_point("live")).expect("live mount directory");
 
-        plugin.cleanup_mount_on_disconnect("live", true).await;
+        plugin.cleanup_mount_on_disconnect("live", |_| true).await;
 
         assert_eq!(argv_log.lock().unwrap().len(), 1);
         assert_eq!(plugin.get_mount_status("live").state, MountState::Mounted);
@@ -2666,7 +2939,9 @@ mod tests {
         plugin.set_mount_state(LINK_PEER_ID, MountState::Mounted);
         std::fs::create_dir_all(plugin.mount_point(LINK_PEER_ID)).expect("mount directory");
 
-        plugin.cleanup_mount_on_disconnect(LINK_PEER_ID, true).await;
+        plugin
+            .cleanup_mount_on_disconnect(LINK_PEER_ID, |_| true)
+            .await;
 
         assert_eq!(
             plugin.get_mount_status(LINK_PEER_ID).state,
@@ -2752,7 +3027,7 @@ mod tests {
         started_fut.as_mut().enable();
         let c = plugin.clone();
         let cleanup = tokio::spawn(async move {
-            c.cleanup_mount_on_disconnect("dev1", true).await;
+            c.cleanup_mount_on_disconnect("dev1", |_| true).await;
         });
         started_fut.await;
 

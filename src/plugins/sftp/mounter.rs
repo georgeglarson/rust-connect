@@ -274,6 +274,11 @@ impl CommandRunner for SystemCommandRunner {
     }
 }
 
+/// How long ssh tries to reach the phone. Shorter than the plugin's wait
+/// for the whole mount (`MOUNT_TIMEOUT`), so an unreachable phone gives
+/// ssh's own error and leaves nothing running.
+pub(super) const CONNECT_TIMEOUT_SECS: u64 = 8;
+
 /// Build the argv vector sshfs expects. The password is NOT in here —
 /// it travels separately on stdin (kdeconnect-kde mounter.cpp:105, 114).
 ///
@@ -313,6 +318,8 @@ pub fn build_sshfs_args(req: &MountRequest) -> Vec<OsString> {
         OsString::from("reconnect"),
         OsString::from("-o"),
         OsString::from("ServerAliveInterval=30"),
+        OsString::from("-o"),
+        OsString::from(format!("ConnectTimeout={CONNECT_TIMEOUT_SECS}")),
     ]
 }
 
@@ -419,6 +426,16 @@ impl Mounter {
     /// Try to unmount. Uses fusermount3 if available, else fusermount.
     /// 0 exit means unmounted. Non-zero becomes `Failed(stderr)`.
     pub fn unmount(&self, mount_point: &Path) -> Result<UnmountOutcome> {
+        self.release(mount_point, "-u")
+    }
+
+    /// Like [`Self::unmount`], for a mount something still has open: it
+    /// leaves the file system now, and sshfs ends with its last user.
+    pub fn detach(&self, mount_point: &Path) -> Result<UnmountOutcome> {
+        self.release(mount_point, "-uz")
+    }
+
+    fn release(&self, mount_point: &Path, flag: &str) -> Result<UnmountOutcome> {
         let program = self
             .fusermount3_path
             .as_deref()
@@ -429,7 +446,7 @@ impl Mounter {
             })?;
 
         let args = [
-            OsString::from("-u"),
+            OsString::from(flag),
             OsString::from(mount_point.as_os_str()),
         ];
         let output = self.runner.run_with_stdin(program, &args, None)?;
@@ -693,6 +710,9 @@ mod tests {
         assert!(argv_str
             .windows(2)
             .any(|w| w[0] == "-o" && w[1].starts_with("ServerAliveInterval=")));
+        assert!(argv_str
+            .windows(2)
+            .any(|w| w[0] == "-o" && w[1].starts_with("ConnectTimeout=")));
 
         // The password (or any marker thereof) is NOT in argv. The argv
         // is the surface `ps` reads.
