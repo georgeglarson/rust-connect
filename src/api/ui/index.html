@@ -235,6 +235,15 @@
                                 <button onclick="addCommand()">Add</button>
                                 <select id="ready-made-commands" aria-label="Common commands" style="width:auto;" onchange="fillInCommand(this)"></select>
                             </div>
+                            <h4 style="margin-top: 1.5rem;">Mouse and keyboard</h4>
+                            <p style="font-size:0.75rem; color:#888;">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once the plugin is on: <code>rust-connect plugin &lt;device&gt; shareinputdevices on</code></p>
+                            <p><label>This device is behind the
+                                <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value })" style="width:auto;">
+                                    <option value="left">left edge</option>
+                                    <option value="right">right edge</option>
+                                    <option value="top">top edge</option>
+                                    <option value="bottom">bottom edge</option>
+                                </select></label></p>
                             <h4 style="margin-top: 1.5rem;">During a call on this device</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_pause_media" onchange="saveSettings({ call_pause_media: this.checked })"> Pause music and video here</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_mute" onchange="saveSettings({ call_mute: this.checked })"> Mute this computer</label></p>

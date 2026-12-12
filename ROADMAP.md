@@ -73,7 +73,7 @@ working is the last group.
       ones.
 - [x] Music during a call: pause, mute, only once answered, resume afterwards.
 - [x] The "find this device" sound; KDE Connect's own by default.
-- [ ] The screen edge that hands over the mouse and keyboard.
+- [x] The screen edge that hands over the mouse and keyboard.
 - [x] Commands the phone can run: per device, changed without a restart.
 
 **Pairing and finding devices**

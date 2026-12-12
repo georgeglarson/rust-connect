@@ -327,6 +327,10 @@ Set on the web page's Settings tab, or with
   `--notify-min-urgency low|normal|critical` nothing less urgent (low), and
   `--notify-lasting-only on|off` none that go away after a time they set
   themselves (off). Most set none and leave it to the desktop: those are sent.
+- `--screen-edge left|right|top|bottom`: the edge of the screen the pointer
+  goes through to use the device with this computer's mouse and keyboard
+  (left), once its `shareinputdevices` plugin is on. Give each device an edge
+  of its own: two behind the same one both get what is typed.
 
 `rust-connect notify-apps <device-id>` lists the applications that have shown
 a notification here. With a name from that list, `--send off` keeps that

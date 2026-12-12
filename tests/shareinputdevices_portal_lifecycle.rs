@@ -30,6 +30,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use rust_connect::plugins::shareinputdevices::portal::{ActivatedEvent, PortalSession};
+use rust_connect::plugins::shareinputdevices::Edge;
 use zbus::wire::OwnedVariant;
 
 /// The strict barrier-`position` decoder the four portal fakes share.
@@ -102,6 +104,9 @@ enum Call {
         session_handle: String,
     },
     SetPointerBarriers {
+        /// How many barriers the call set; the id and position are the
+        /// first one's.
+        count: usize,
         barrier_id: Option<u32>,
         /// The barrier `position` decoded STRICTLY as the spec's
         /// `(i32, i32, i32, i32)` struct — `None` when the value
@@ -133,6 +138,7 @@ enum Call {
     Release {
         session_handle: String,
         cursor_position: Option<(f64, f64)>,
+        activation_id: Option<u32>,
     },
     SessionClose,
 }
@@ -164,6 +170,10 @@ struct FakePortalState {
     /// producer must read that as a refusal, not as "every barrier
     /// accepted".
     pub malformed_failed_barriers: bool,
+    /// The barrier ids this portal will not set.
+    pub refuses: Vec<u32>,
+    /// How many of the next SetPointerBarriers set none.
+    pub refuses_next: u32,
     /// Mutter's session state. The session sits in INIT until
     /// `Enable` puts it in ENABLED; both `Disable` and a monitor
     /// change take it back to INIT (mutter's `on_monitors_changed`
@@ -345,6 +355,9 @@ impl FakePortal {
         self.state.lock().unwrap().calls.push(Call::Release {
             session_handle: session_handle.as_str().to_string(),
             cursor_position,
+            activation_id: options
+                .get("activation_id")
+                .and_then(|v| u32::try_from(v.clone()).ok()),
         });
         Ok(())
     }
@@ -406,7 +419,8 @@ impl FakePortal {
             // Read `enabled` under the same lock that records the
             // call: the session state and the answer the fake gives
             // must agree.
-            let enabled = guard.enabled;
+            let enabled = guard.enabled || guard.refuses_next > 0;
+            guard.refuses_next = guard.refuses_next.saturating_sub(1);
             // The refused ids, in barrier order, without duplicates:
             // every barrier is refused on an ENABLED session, and the
             // barriers whose position has the wrong shape are refused
@@ -419,7 +433,7 @@ impl FakePortal {
                 else {
                     continue;
                 };
-                if !(enabled || shape_failures.contains(&id)) {
+                if !(enabled || shape_failures.contains(&id) || guard.refuses.contains(&id)) {
                     continue;
                 }
                 if !failed_barriers.contains(&id) {
@@ -427,6 +441,7 @@ impl FakePortal {
                 }
             }
             guard.calls.push(Call::SetPointerBarriers {
+                count: barriers.len(),
                 barrier_id,
                 position,
                 zone_set,
@@ -646,7 +661,7 @@ async fn start_session(
         Duration::from_secs(5),
         rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
             conn,
-            rust_connect::plugins::shareinputdevices::Edge::Left,
+            [Edge::Left].into(),
             activated_tx,
         ),
     )
@@ -828,7 +843,7 @@ async fn v1_session_records_call_sequence_in_spec_order() {
         Duration::from_secs(5),
         rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
             conn,
-            rust_connect::plugins::shareinputdevices::Edge::Left,
+            [Edge::Left].into(),
             activated_tx,
         ),
     )
@@ -886,7 +901,7 @@ async fn v1_session_records_call_sequence_in_spec_order() {
         ..
     } = &calls[3]
     {
-        assert_eq!(*barrier_id, Some(1), "barrier_id must be 1");
+        assert_eq!(*barrier_id, Some(2), "a barrier's id is its edge");
         assert_eq!(
             *position,
             Some((0, 0, 0, 1079)),
@@ -954,7 +969,7 @@ async fn v1_session_aborts_on_empty_zones() {
         Duration::from_secs(5),
         rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
             conn,
-            rust_connect::plugins::shareinputdevices::Edge::Left,
+            [Edge::Left].into(),
             activated_tx,
         ),
     )
@@ -1033,7 +1048,7 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
     );
 
     let conn = zbus::Connection::session().await.unwrap();
-    let (activated_tx, _activated_rx) = tokio::sync::mpsc::unbounded_channel::<
+    let (activated_tx, mut activated_rx) = tokio::sync::mpsc::unbounded_channel::<
         rust_connect::plugins::shareinputdevices::portal::ActivatedEvent,
     >();
 
@@ -1041,7 +1056,7 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
         Duration::from_secs(5),
         rust_connect::plugins::shareinputdevices::portal::PortalSession::start(
             conn,
-            rust_connect::plugins::shareinputdevices::Edge::Left,
+            [Edge::Left].into(),
             activated_tx,
         ),
     )
@@ -1049,8 +1064,13 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
     .expect("PortalSession::start must complete well under the timeout")
     .expect("PortalSession::start must succeed with one real zone");
 
+    let handle = state.lock().unwrap().session_handle.clone();
+    emit_activated(&fake_conn, &handle, (0.0, 0.0), Some(2)).await;
+    activated_rx.recv().await.expect("crossed");
+    session.hand_to(1, vec!["phone".to_string()]);
+    let crossing = session.held_by("phone").expect("it has the pointer");
     session
-        .release(50, 100)
+        .release(&crossing, 50, 100)
         .await
         .expect("release must succeed against the fake portal");
 
@@ -1061,6 +1081,7 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
             Call::Release {
                 session_handle,
                 cursor_position,
+                ..
             } => Some((session_handle.clone(), *cursor_position)),
             _ => None,
         })
@@ -1272,7 +1293,7 @@ async fn zones_changed_rearm_calls_enable_again() {
         "the rearm must carry the barrier the NEW geometry gives — the Left \
          edge of a 1280x1024 zone at (100, 50), inclusive bottom 1073"
     );
-    assert_eq!(*barrier_id, Some(1), "barrier_id must be 1");
+    assert_eq!(*barrier_id, Some(2), "a barrier's id is its edge");
 }
 
 /// The rearm decodes `failed_barriers` as strictly as `start()` does.
@@ -1508,4 +1529,399 @@ async fn zones_changed_burst_rearms_from_a_disabled_session() {
         state.lock().unwrap().enabled,
         "the session must be ENABLED again after the burst"
     );
+}
+
+/// A session of one 1920x1080 screen that watches these edges, and what
+/// it reports.
+async fn session_on(
+    state: &Arc<Mutex<FakePortalState>>,
+    edges: &[Edge],
+) -> (
+    PortalSession,
+    zbus::Connection,
+    tokio::sync::mpsc::UnboundedReceiver<ActivatedEvent>,
+) {
+    let fake_conn = state.lock().unwrap().conn.clone().expect("setup() ran");
+    let conn = zbus::Connection::session().await.unwrap();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let session = PortalSession::start(conn, edges.iter().copied().collect(), tx)
+        .await
+        .expect("start");
+    (session, fake_conn, rx)
+}
+
+async fn emit_activated(
+    conn: &zbus::Connection,
+    session_handle: &str,
+    cursor: (f64, f64),
+    barrier_id: Option<u32>,
+) {
+    emit_numbered(conn, session_handle, Some(1), cursor, barrier_id).await;
+}
+
+async fn emit_numbered(
+    conn: &zbus::Connection,
+    session_handle: &str,
+    number: Option<u32>,
+    cursor: (f64, f64),
+    barrier_id: Option<u32>,
+) {
+    let mut options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::new();
+    if let Some(number) = number {
+        options.insert("activation_id".into(), zbus::wire::Variant::U32(number));
+    }
+    options.insert("cursor_position".into(), cursor.into());
+    if let Some(id) = barrier_id {
+        options.insert("barrier_id".into(), zbus::wire::Variant::U32(id));
+    }
+    let session = zbus::wire::ObjectPath::from_string_unchecked(session_handle.to_string());
+    conn.emit_signal(
+        None::<&str>,
+        PORTAL_PATH_STR,
+        INPUT_CAPTURE_IFACE,
+        "Activated",
+        &(session, options),
+    )
+    .await
+    .expect("emit Activated");
+}
+
+/// With devices behind two edges, a crossing names its edge, is measured
+/// from that edge's barrier, and the pointer comes back relative to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crossing_is_told_apart_by_its_edge() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/edges1";
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: SESSION.to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (session, fake_conn, mut activated) = session_on(&state, &[Edge::Left, Edge::Right]).await;
+    assert!(state
+        .lock()
+        .unwrap()
+        .calls
+        .iter()
+        .any(|call| matches!(call, Call::SetPointerBarriers { count: 2, .. })));
+    assert_eq!(session.crossed(), None);
+
+    // The id says which, or where the pointer is if the portal could not.
+    for (cursor, id, edge, delta) in [
+        ((1920.0, 300.0), Some(4), Edge::Right, (0.0, 300.0)),
+        ((0.0, 200.0), Some(2), Edge::Left, (0.0, 200.0)),
+        ((1919.0, 100.0), Some(0), Edge::Right, (-1.0, 100.0)),
+        ((3.0, 100.0), Some(0), Edge::Left, (3.0, 100.0)),
+        ((1920.0, 50.0), Some(4), Edge::Right, (0.0, 50.0)),
+        // The id wins over the position.
+        ((0.0, 60.0), Some(4), Edge::Right, (-1920.0, 60.0)),
+    ] {
+        emit_activated(&fake_conn, SESSION, cursor, id).await;
+        let event = tokio::time::timeout(Duration::from_secs(5), activated.recv())
+            .await
+            .expect("the crossing is reported")
+            .expect("open");
+        assert_eq!(event.edge, Some(edge), "{cursor:?} {id:?}");
+        assert_eq!((event.deltax, event.deltay), delta, "{cursor:?} {id:?}");
+        assert_eq!(session.crossed(), Some(edge));
+    }
+
+    let phones = ["phone".to_string()];
+    assert_eq!(session.held_by("phone"), None, "not told yet");
+    assert!(session.hand_to(9, phones.to_vec()).is_empty());
+    assert_eq!(session.held_by("phone"), None, "of another capture");
+    let both = vec!["other".to_string(), phones[0].clone()];
+    assert_eq!(session.hand_to(1, both.clone()), both);
+    assert_eq!(
+        session.still_with(9, both.clone()),
+        both,
+        "that one is over"
+    );
+    assert!(session.held_by("other").is_some());
+    assert_eq!(session.still_with(1, phones.to_vec()), phones);
+    assert_eq!(session.held_by("other"), None, "it was not reached");
+    assert_eq!(
+        session.still_with(1, both),
+        phones,
+        "and does not get it back"
+    );
+    let crossing = session.held_by("phone").expect("it has the pointer");
+    session.release(&crossing, -10, 40).await.expect("release");
+    assert!(
+        wait_for_calls(&state, |calls| calls.iter().any(|call| matches!(
+            call,
+            Call::Release { cursor_position: Some(at), activation_id: Some(1), .. } if *at == (1910.0, 40.0)
+        )))
+        .await,
+        "relative to the right edge: {:?}",
+        state.lock().unwrap().calls
+    );
+    assert_eq!(session.held_by("phone"), None, "it gave it back");
+
+    emit_activated(&fake_conn, SESSION, (0.0, 60.0), Some(4)).await;
+    activated.recv().await.expect("open");
+    session.hand_to(1, phones.to_vec());
+    assert!(session.held_by("phone").is_some());
+    let options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::new();
+    let handle = zbus::wire::ObjectPath::from_static_str_unchecked(SESSION);
+    let body = (handle, options);
+    let path = PORTAL_PATH_STR;
+    fake_conn
+        .emit_signal(
+            None::<&str>,
+            path,
+            INPUT_CAPTURE_IFACE,
+            "Deactivated",
+            &body,
+        )
+        .await
+        .expect("emit");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while session.held_by("phone").is_some() {
+        assert!(Instant::now() < deadline, "the pointer is back");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// What was captured for no device is let go: no barrier began it, the
+/// portal cannot say which of two, or the barrier is gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_capture_that_leads_nowhere_is_released() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/nowhere1";
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: SESSION.to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (session, fake_conn, mut activated) = session_on(&state, &[Edge::Left, Edge::Right]).await;
+    let released = || {
+        let calls = &state.lock().unwrap().calls;
+        let released = calls.iter().filter_map(|call| match call {
+            Call::Release {
+                cursor_position: None,
+                activation_id,
+                ..
+            } => Some(*activation_id),
+            _ => None,
+        });
+        released.collect::<Vec<_>>()
+    };
+    // One through an edge first: the next is not taken for it.
+    emit_activated(&fake_conn, SESSION, (0.0, 100.0), Some(2)).await;
+    let event = tokio::time::timeout(Duration::from_secs(5), activated.recv()).await;
+    assert_eq!(event.expect("told").expect("open").edge, Some(Edge::Left));
+    for (round, (number, cursor, id)) in [
+        (Some(1), (3.0, 100.0), None),
+        (Some(1), (960.0, 100.0), Some(0)),
+        (Some(1), (3.0, 100.0), Some(8)),
+        // Its input could not be told from that of another.
+        (None, (0.0, 100.0), Some(2)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        emit_numbered(&fake_conn, SESSION, number, cursor, id).await;
+        let event = tokio::time::timeout(Duration::from_secs(5), activated.recv())
+            .await
+            .expect("it is reported, so that its input goes nowhere")
+            .expect("open");
+        assert_eq!(event.edge, None, "{cursor:?} {id:?}");
+        assert_eq!(session.crossed(), None);
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while released().get(round) != Some(&number) {
+            assert!(std::time::Instant::now() < deadline, "{cursor:?} {id:?}");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+    let handle = zbus::wire::ObjectPath::from_static_str_unchecked(SESSION);
+    let options: HashMap<&str, zbus::wire::Variant<'_>> = HashMap::from([
+        ("activation_id", 9u32.into()),
+        ("cursor_position", (0.0, 50.0).into()),
+        ("barrier_id", "2".into()),
+    ]);
+    let interface = INPUT_CAPTURE_IFACE;
+    let body = (handle, options);
+    fake_conn
+        .emit_signal(None::<&str>, PORTAL_PATH_STR, interface, "Activated", &body)
+        .await
+        .expect("emit");
+    let event = activated.recv().await.expect("open");
+    assert_eq!(event.edge, None, "no number, so no edge");
+    drop(session);
+    state.lock().unwrap().enabled = false;
+
+    // With one edge there is nothing to tell apart.
+    let (_session, fake_conn, mut activated) = session_on(&state, &[Edge::Left]).await;
+    emit_activated(&fake_conn, SESSION, (3.0, 100.0), Some(0)).await;
+    let event = tokio::time::timeout(Duration::from_secs(5), activated.recv()).await;
+    assert_eq!(event.expect("told").expect("open").edge, Some(Edge::Left));
+}
+
+/// A session whose new edges cannot be set watches nothing: it ends, so
+/// that another can begin.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_cannot_change_its_edges_ends() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/stuck1".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (session, _fake_conn, _activated) = session_on(&state, &[Edge::Left]).await;
+    let (ended_tx, mut ended) = tokio::sync::mpsc::unbounded_channel();
+    session.set_on_disabled(Arc::new(move || {
+        let _ = ended_tx.send(());
+    }));
+    session.set_edges([Edge::Left, Edge::Right].into());
+    assert!(
+        wait_for_calls(&state, |calls| calls
+            .iter()
+            .any(|c| matches!(c, Call::SetPointerBarriers { count: 2, .. })))
+        .await
+    );
+    assert!(ended.try_recv().is_err(), "that went well");
+    // Once may be the screens changing at that moment.
+    state.lock().unwrap().refuses_next = 1;
+    session.set_edges([Edge::Top, Edge::Left].into());
+    let tried = |calls: &[Call]| {
+        let set = |c: &&Call| matches!(c, Call::SetPointerBarriers { .. });
+        calls.iter().filter(set).count() == 4 && matches!(calls.last(), Some(Call::Enable { .. }))
+    };
+    assert!(wait_for_calls(&state, tried).await);
+    assert!(ended.try_recv().is_err(), "the second try went well");
+    state.lock().unwrap().zones.clear();
+    session.set_edges([Edge::Right].into());
+    tokio::time::timeout(Duration::from_secs(5), ended.recv())
+        .await
+        .expect("it ends")
+        .expect("open");
+}
+
+/// The edges change while the session runs; the same ones again do not
+/// interrupt a capture.
+#[tokio::test(flavor = "multi_thread")]
+async fn changed_edges_are_armed_and_the_same_ones_are_not() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/edges2".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (session, _conn, _activated) = session_on(&state, &[Edge::Left]).await;
+    session.set_edges([Edge::Left].into());
+    session.set_edges([Edge::Bottom].into());
+    assert!(
+        wait_for_calls(&state, |calls| call_kinds(calls)
+            .iter()
+            .filter(|kind| **kind == "Enable")
+            .count()
+            == 2)
+        .await
+    );
+    session.set_edges([Edge::Bottom].into());
+    // Time to be noticed by itself, before a change that would hide it.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    session.set_edges([Edge::Top].into());
+    assert!(
+        wait_for_calls(&state, |calls| call_kinds(calls)
+            .iter()
+            .filter(|kind| **kind == "Enable")
+            .count()
+            == 3)
+        .await
+    );
+    let armed: Vec<_> = state
+        .lock()
+        .unwrap()
+        .calls
+        .iter()
+        .filter_map(|call| match call {
+            Call::SetPointerBarriers {
+                count,
+                barrier_id,
+                position,
+                refused,
+                ..
+            } => Some((*count, *barrier_id, *position, refused.len())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        armed,
+        [
+            (1, Some(2), Some((0, 0, 0, 1079)), 0),
+            (1, Some(8), Some((0, 1080, 1919, 1080)), 0),
+            (1, Some(1), Some((0, 0, 1919, 0)), 0),
+        ]
+    );
+}
+
+/// An edge the portal refuses is left out; the others still work.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_edge_is_left_out() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/edges3";
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: SESSION.to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        refuses: vec![4],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (_session, fake_conn, mut activated) = session_on(&state, &[Edge::Left, Edge::Right]).await;
+    // Nearest to the refused one, which cannot be what was crossed.
+    emit_activated(&fake_conn, SESSION, (1919.0, 10.0), Some(0)).await;
+    let event = tokio::time::timeout(Duration::from_secs(5), activated.recv())
+        .await
+        .expect("the crossing is reported")
+        .expect("open");
+    assert_eq!(event.edge, Some(Edge::Left));
+}
+
+/// With every edge refused there is nothing to cross: no session.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_session_starts_with_every_edge_refused() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/edges4".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        refuses: vec![2, 4],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let conn = zbus::Connection::session().await.unwrap();
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let edges = [Edge::Left, Edge::Right].into();
+    let refused = PortalSession::start(conn, edges, tx).await;
+    let error = refused.expect_err("refused").to_string();
+    assert!(error.contains("failed_barriers=[2, 4]"), "{error}");
 }

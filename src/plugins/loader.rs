@@ -152,7 +152,8 @@ pub fn load_default_plugins(
             super::ShareInputDevicesPlugin::new()
                 .with_connection_manager(connection_manager.clone())
                 .with_pairing_handler(pairing_handler.clone())
-                .with_event_broadcaster(device_broadcaster.clone()),
+                .with_event_broadcaster(device_broadcaster.clone())
+                .with_device_settings(device_settings.clone()),
         ),
     }
 }

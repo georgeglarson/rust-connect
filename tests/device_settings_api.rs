@@ -38,6 +38,7 @@ fn settings_with(changed: Value) -> Value {
         "notify_lasting_only": false,
         "notify_apps": {},
         "commands": {},
+        "screen_edge": "left",
     });
     let changed = changed.as_object().unwrap().clone();
     settings.as_object_mut().unwrap().extend(changed);
@@ -118,6 +119,7 @@ async fn each_setting_changes_alone() {
         let (value, back) = match default {
             Value::Bool(on) => (json!(!on), default.clone()),
             _ if name == "notify_min_urgency" => (json!("critical"), default.clone()),
+            _ if name == "screen_edge" => (json!("top"), default.clone()),
             _ if name == "notify_apps" => (
                 json!({ "Signal": { "send": false, "except": null } }),
                 json!({ "Signal": { "send": true } }),

@@ -1003,7 +1003,7 @@ feature_ledger:
     environment: UNVERIFIED
     status: UNVERIFIED
     cite:
-    reason: "producer half. Implementation task (L): capture local input at a configured screen edge via the xdg-desktop-portal InputCapture portal, forward as mousepad.request + shareinputdevices.request, consume the release (shareinputdevicesplugin.cpp:71-138). Deps: InputCapture portal availability outside KWin UNVERIFIED, the M-sized remote role (kdeconnect-kde/shareinputdevicesremote), Task 3.2 kdeconnectd harness. Recommend remote-half first."
+    reason: "producer half, built (see the shareinputdevices row above): local input is captured at the screen edge set for each device via the xdg-desktop-portal InputCapture portal, forwarded as mousepad.request + shareinputdevices.request, and given back on the release (shareinputdevicesplugin.cpp:71-138). Not verified live with a screen edge per device. Deps: InputCapture portal availability outside KWin UNVERIFIED, the M-sized remote role (kdeconnect-kde/shareinputdevicesremote), Task 3.2 kdeconnectd harness. Recommend remote-half first."
     owner: "vk #1042"
 
   - feature: kdeconnect-kde/shareinputdevicesremote

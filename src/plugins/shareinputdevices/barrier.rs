@@ -91,13 +91,6 @@ pub struct Barrier {
 /// Pick the one zone that owns the configured edge and build the
 /// barrier rectangle on its outer boundary.
 ///
-/// `barrier_id` is the non-zero u32 the cpp hard-codes to 1
-/// (`inputcapturesession.cpp:230`). The portal re-emits it on the
-/// Activated signal's `barrier_id` option (InputCapture.xml:438-446),
-/// so a producer that wants to identify WHICH barrier fired has to
-/// pass a stable id — the cpp's hard-coded 1 is the established
-/// producer-side convention (one barrier per session).
-///
 /// **Edge-most sort order** matches the cpp exactly:
 /// - `Edge::Left`  → zones sorted ascending by `x`; front = leftmost
 /// - `Edge::Right` → zones sorted descending by `x + width`; front = rightmost
@@ -116,7 +109,7 @@ pub struct Barrier {
 /// inclusive of each pixel" — so the inclusive bottom/right matters
 /// when the barrier is on the inside of a zone (Top/Left), and the
 /// exclusive edge is right for the outside (Right/Bottom).
-pub fn plan_barrier(zones: &[Zone], edge: Edge, barrier_id: u32) -> Option<Barrier> {
+pub fn plan_barrier(zones: &[Zone], edge: Edge) -> Option<Barrier> {
     if zones.is_empty() {
         return None;
     }
@@ -150,10 +143,6 @@ pub fn plan_barrier(zones: &[Zone], edge: Edge, barrier_id: u32) -> Option<Barri
             y2: zone.exclusive_bottom(),
         },
     };
-    // The portal call always carries barrier_id; the planner
-    // does not read it but the type signature makes the wire
-    // shape explicit at every call site.
-    let _ = barrier_id;
     Some(barrier)
 }
 
@@ -205,7 +194,7 @@ mod tests {
         // barriers can be set" (InputCapture.xml:138-139). We mirror
         // that by returning None — the caller MUST NOT call
         // SetPointerBarriers in that case.
-        assert!(plan_barrier(&[], Edge::Left, 1).is_none());
+        assert!(plan_barrier(&[], Edge::Left).is_none());
     }
 
     #[test]
@@ -215,7 +204,7 @@ mod tests {
         // For a 1920x1080 zone at origin: barrier = (0,0,0,1079).
         // Pin the deliberate QRect::bottom inclusivity (y=1079, NOT 1080).
         let zones = [primary_1920x1080()];
-        let barrier = plan_barrier(&zones, Edge::Left, 1).expect("one zone");
+        let barrier = plan_barrier(&zones, Edge::Left).expect("one zone");
         assert_eq!(
             barrier,
             Barrier {
@@ -236,7 +225,7 @@ mod tests {
         // The x is EXCLUSIVE (1920, not 1919) — outside the zone — and
         // the bottom is inclusive (1079).
         let zones = [primary_1920x1080()];
-        let barrier = plan_barrier(&zones, Edge::Right, 1).expect("one zone");
+        let barrier = plan_barrier(&zones, Edge::Right).expect("one zone");
         assert_eq!(
             barrier,
             Barrier {
@@ -256,7 +245,7 @@ mod tests {
         // The right is INCLUSIVE (1919) — inside the zone — per the
         // deliberate inclusivity comment at :213.
         let zones = [primary_1920x1080()];
-        let barrier = plan_barrier(&zones, Edge::Top, 1).expect("one zone");
+        let barrier = plan_barrier(&zones, Edge::Top).expect("one zone");
         assert_eq!(
             barrier,
             Barrier {
@@ -275,7 +264,7 @@ mod tests {
         //                zone.right(), zone.y() + zone.height()};
         // For a 1920x1080 zone: barrier = (0, 1080, 1919, 1080).
         let zones = [primary_1920x1080()];
-        let barrier = plan_barrier(&zones, Edge::Bottom, 1).expect("one zone");
+        let barrier = plan_barrier(&zones, Edge::Bottom).expect("one zone");
         assert_eq!(
             barrier,
             Barrier {
@@ -294,7 +283,7 @@ mod tests {
         // leftmost zone (= primary at x=0). Same as single-monitor
         // left barrier.
         let zones = [secondary_right_1920x1080(), primary_1920x1080()];
-        let barrier = plan_barrier(&zones, Edge::Left, 1).expect("two zones");
+        let barrier = plan_barrier(&zones, Edge::Left).expect("two zones");
         assert_eq!(
             barrier,
             Barrier {
@@ -313,7 +302,7 @@ mod tests {
         // (1920.., 0..1080), right edge = 1920+1920=3840.
         // Barrier on the OUTSIDE of that zone: (3840, 0, 3840, 1079).
         let zones = [primary_1920x1080(), secondary_right_1920x1080()];
-        let barrier = plan_barrier(&zones, Edge::Right, 1).expect("two zones");
+        let barrier = plan_barrier(&zones, Edge::Right).expect("two zones");
         assert_eq!(
             barrier,
             Barrier {
@@ -332,7 +321,7 @@ mod tests {
         // Test uses a deliberate order so the assertion names which
         // zone was picked.
         let zones = [secondary_right_1920x1080(), primary_1920x1080()];
-        let barrier = plan_barrier(&zones, Edge::Top, 1).expect("two zones");
+        let barrier = plan_barrier(&zones, Edge::Top).expect("two zones");
         // secondary at (1920.., 0..1080), inclusive right = 1920+1920-1=3839
         assert_eq!(
             barrier,
@@ -357,7 +346,7 @@ mod tests {
             Zone::new(0, 0, 1920, 800),   // primary at origin, height 800
             Zone::new(0, 800, 1920, 200), // stacked under primary, height 200 (bottom 999)
         ];
-        let barrier = plan_barrier(&zones, Edge::Bottom, 1).expect("two zones");
+        let barrier = plan_barrier(&zones, Edge::Bottom).expect("two zones");
         // bottommost = the second zone (y=800, h=200, exclusive_bottom=1000)
         assert_eq!(
             barrier,

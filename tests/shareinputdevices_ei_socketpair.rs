@@ -98,7 +98,7 @@ type Pump = std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>;
 type Harness = (
     EisConnection,
     std::sync::Arc<EiReceiver>,
-    tokio::sync::mpsc::UnboundedReceiver<rust_connect::plugins::shareinputdevices::ei::WireBody>,
+    tokio::sync::mpsc::UnboundedReceiver<rust_connect::plugins::shareinputdevices::ei::Relayed>,
     tokio::sync::watch::Receiver<bool>,
     Pump,
     Option<tokio::sync::oneshot::Sender<()>>,
@@ -400,6 +400,7 @@ fn pointer_motion_round_trip() {
         // M1's plan_motion emits the upstream cpp wire shape:
         // `{dx, dy}` (no `scroll` field — the scroll flag is only set on
         // scrollDelta / scrollDiscrete packets, shareinputdevicesplugin.cpp:95).
+        assert_eq!(body.sequence, 1, "the capture it came in");
         assert_eq!(body.into_json(), serde_json::json!({"dx": 1.5, "dy": 2.5}));
 
         // Trigger the eis drive to drop its converter (closing the socket
@@ -526,6 +527,7 @@ fn activation_gate_queues_until_activated() {
             .await
             .expect("replay timed out")
             .expect("wire rx closed");
+        assert_eq!(body.sequence, 7, "the capture it came in");
         assert_eq!(body.into_json(), serde_json::json!({"dx": 9.0, "dy": 10.0}));
 
         let _ = eis_done_tx.unwrap().send(());
@@ -537,17 +539,14 @@ fn activation_gate_queues_until_activated() {
 }
 
 #[test]
-fn events_passthrough_when_not_armed() {
+fn events_of_no_sequence_pass_after_the_first_activation() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
     let local = tokio::task::LocalSet::new();
     local.block_on(&rt, async {
-        // The default state: no start_emulating has run. Events should
-        // flow straight through (matches the cpp's initial 0/0 gate
-        // condition).
-        let (connection, _receiver, mut wire_rx, _disconnect, drive, eis_done_tx, _bind_rx) =
+        let (connection, receiver, mut wire_rx, _disconnect, drive, eis_done_tx, _bind_rx) =
             setup().await;
         let pump = tokio::task::spawn_local(drive);
 
@@ -568,11 +567,11 @@ fn events_passthrough_when_not_armed() {
             |_device| {},
         );
         device.resumed();
-        // Note: no start_emulating — gate never arms.
-
-        tokio::time::sleep(Duration::from_millis(150)).await;
-
+        // Note: no start_emulating.
         pointer_motion(&connection, &device, 3.0, 4.0);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert!(wire_rx.try_recv().is_err(), "nothing was captured yet");
+        receiver.handle_activated(1).await;
         let body = timeout(Duration::from_secs(2), wire_rx.recv())
             .await
             .expect("motion timed out")
@@ -739,7 +738,7 @@ fn garbage_keymap_falls_back_to_default_and_key_delivery_survives() {
         // the body is a Key event (not a scroll, motion, button)
         // so a regression that drops the dispatch arm entirely
         // would still fail this assertion loudly.
-        match body {
+        match body.body {
             rust_connect::plugins::shareinputdevices::ei::WireBody::Key(json) => {
                 let obj = json.as_object().expect("key body is an object");
                 // Sanity: the key text field exists and is a
