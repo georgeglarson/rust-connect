@@ -94,7 +94,7 @@ pub(crate) async fn render_device_list(
     tag = "devices",
     params(Pagination),
     responses(
-        (status = 200, description = "List all known devices", body = DevicesResponse),
+        (status = 200, description = "List all known devices", body = ApiResponse<DeviceListResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
     ),
@@ -120,7 +120,7 @@ pub async fn list_devices(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Device details", body = DeviceResponse),
+        (status = 200, description = "Device details", body = ApiResponse<Device>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
@@ -165,7 +165,7 @@ pub async fn get_device(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Pairing initiated", body = PairResponseWrapper),
+        (status = 200, description = "Pairing initiated", body = ApiResponse<PairResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "Pairing refused: no peer certificate presented", body = ApiError),
@@ -312,7 +312,7 @@ pub async fn pair_device(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Device unpaired", body = PairResponseWrapper),
+        (status = 200, description = "Device unpaired", body = ApiResponse<PairResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "Device is not paired (DEVICE_NOT_PAIRED)", body = ApiError),
@@ -394,7 +394,7 @@ pub struct PingSentResponse {
     tag = "devices",
     request_body = SendPingRequest,
     responses(
-        (status = 200, description = "Ping sent to device", body = PingSentResponseWrapper),
+        (status = 200, description = "Ping sent to device", body = ApiResponse<PingSentResponse>),
         (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -440,7 +440,7 @@ pub struct DeviceRemovedResponse {
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Device removed", body = DeviceRemovedResponseWrapper),
+        (status = 200, description = "Device removed", body = ApiResponse<DeviceRemovedResponse>),
         (status = 400, description = "Invalid device ID", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -508,7 +508,7 @@ pub struct DeviceConnectedResponse {
     ),
     request_body = ConnectDeviceRequest,
     responses(
-        (status = 200, description = "Connection established", body = DeviceConnectedResponseWrapper),
+        (status = 200, description = "Connection established", body = ApiResponse<DeviceConnectedResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
     ),
@@ -584,7 +584,7 @@ pub struct DeviceDisconnectedResponse {
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Device disconnected", body = DeviceDisconnectedResponseWrapper),
+        (status = 200, description = "Device disconnected", body = ApiResponse<DeviceDisconnectedResponse>),
         (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -643,7 +643,7 @@ pub struct DeviceStateResponse {
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Device state", body = DeviceStateResponseWrapper),
+        (status = 200, description = "Device state", body = ApiResponse<DeviceStateResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
     ),
@@ -694,7 +694,7 @@ pub struct ConnectedDevicesResponse {
     path = "/api/v1/devices/connected",
     tag = "devices",
     responses(
-        (status = 200, description = "List of connected devices", body = ConnectedDevicesResponseWrapper),
+        (status = 200, description = "List of connected devices", body = ApiResponse<ConnectedDevicesResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
     security(("api_key" = []))

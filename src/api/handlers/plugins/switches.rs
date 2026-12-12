@@ -69,7 +69,7 @@ async fn require_known_device(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "one row per registered plugin, sorted by name", body = DevicePluginsResponseWrapper),
+        (status = 200, description = "one row per registered plugin, sorted by name", body = ApiResponse<DevicePluginsResponse>),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -106,7 +106,7 @@ pub async fn get_device_plugins(
     ),
     request_body = DevicePluginSwitchRequest,
     responses(
-        (status = 200, description = "the updated row", body = DevicePluginSwitchWrapper),
+        (status = 200, description = "the updated row", body = ApiResponse<DevicePluginSwitch>),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device or plugin not found", body = ApiError),

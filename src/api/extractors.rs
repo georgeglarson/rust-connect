@@ -21,7 +21,6 @@ use crate::utils::errors::Error;
 /// with the body.
 pub struct ApiJson<T>(pub T);
 
-#[axum::async_trait]
 impl<S, T> FromRequest<S> for ApiJson<T>
 where
     Json<T>: FromRequest<S, Rejection = JsonRejection>,

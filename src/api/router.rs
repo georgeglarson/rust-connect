@@ -68,23 +68,23 @@ pub fn build_router(state: Arc<AppState>) -> Router {
 
     let api_router = Router::new()
         .route("/api/v1/devices", get(handlers::list_devices))
-        .route("/api/v1/devices/:device_id", get(handlers::get_device))
+        .route("/api/v1/devices/{device_id}", get(handlers::get_device))
         .route(
-            "/api/v1/devices/:device_id/pair",
+            "/api/v1/devices/{device_id}/pair",
             post(handlers::pair_device),
         )
         .route(
-            "/api/v1/devices/:device_id/unpair",
+            "/api/v1/devices/{device_id}/unpair",
             delete(handlers::unpair_device),
         )
         .route("/api/v1/ping", post(handlers::send_ping))
         .route("/api/v1/plugins", get(handlers::list_plugins))
         .route(
-            "/api/v1/devices/:device_id/plugins",
+            "/api/v1/devices/{device_id}/plugins",
             get(handlers::get_device_plugins),
         )
         .route(
-            "/api/v1/devices/:device_id/plugins/:name",
+            "/api/v1/devices/{device_id}/plugins/{name}",
             put(handlers::set_device_plugin_switch),
         )
         .route(
@@ -96,35 +96,35 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/clipboard", get(handlers::get_clipboard))
         .route("/api/v1/clipboard", post(handlers::set_clipboard))
         .route(
-            "/api/v1/devices/:device_id/clipboard/request",
+            "/api/v1/devices/{device_id}/clipboard/request",
             post(handlers::request_clipboard),
         )
         .route(
-            "/api/v1/devices/:device_id/battery",
+            "/api/v1/devices/{device_id}/battery",
             get(handlers::get_device_battery),
         )
         .route(
-            "/api/v1/devices/:device_id/battery/request",
+            "/api/v1/devices/{device_id}/battery/request",
             post(handlers::request_device_battery),
         )
         .route(
-            "/api/v1/devices/:device_id/sms/threads",
+            "/api/v1/devices/{device_id}/sms/threads",
             get(handlers::get_sms_threads),
         )
         .route(
-            "/api/v1/devices/:device_id/sms/threads/:thread_id",
+            "/api/v1/devices/{device_id}/sms/threads/{thread_id}",
             get(handlers::get_sms_thread),
         )
         .route(
-            "/api/v1/devices/:device_id/sms/threads/:thread_id/request",
+            "/api/v1/devices/{device_id}/sms/threads/{thread_id}/request",
             post(handlers::request_sms_thread),
         )
         .route(
-            "/api/v1/devices/:device_id/sms/request",
+            "/api/v1/devices/{device_id}/sms/request",
             post(handlers::request_sms_threads),
         )
         .route(
-            "/api/v1/devices/:device_id/sms/send",
+            "/api/v1/devices/{device_id}/sms/send",
             post(handlers::send_sms),
         )
         .route(
@@ -132,96 +132,96 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(handlers::get_local_players),
         )
         .route(
-            "/api/v1/devices/:device_id/mpris",
+            "/api/v1/devices/{device_id}/mpris",
             get(handlers::get_device_mpris),
         )
         .route(
-            "/api/v1/devices/:device_id/mpris/request",
+            "/api/v1/devices/{device_id}/mpris/request",
             post(handlers::request_mpris),
         )
         .route(
-            "/api/v1/devices/:device_id/remotecommands",
+            "/api/v1/devices/{device_id}/remotecommands",
             get(handlers::get_remotecommands),
         )
         .route(
-            "/api/v1/devices/:device_id/remotecommands/:key/trigger",
+            "/api/v1/devices/{device_id}/remotecommands/{key}/trigger",
             post(handlers::trigger_remotecommand),
         )
         .route(
-            "/api/v1/devices/:device_id/remotekeyboard/keypress",
+            "/api/v1/devices/{device_id}/remotekeyboard/keypress",
             post(handlers::send_remotekeyboard_keypress),
         )
         .route(
-            "/api/v1/devices/:device_id/remotecontrol/pointer",
+            "/api/v1/devices/{device_id}/remotecontrol/pointer",
             post(handlers::send_remotecontrol_pointer),
         )
         .route(
-            "/api/v1/devices/:device_id/mpris/:player/action",
+            "/api/v1/devices/{device_id}/mpris/{player}/action",
             post(handlers::mpris_action),
         )
         .route(
-            "/api/v1/devices/:device_id/telephony",
+            "/api/v1/devices/{device_id}/telephony",
             get(handlers::get_device_telephony),
         )
         .route(
-            "/api/v1/devices/:device_id/telephony/mute",
+            "/api/v1/devices/{device_id}/telephony/mute",
             post(handlers::mute_device_call),
         )
         .route(
-            "/api/v1/devices/:device_id/lock",
+            "/api/v1/devices/{device_id}/lock",
             post(handlers::lock_device),
         )
         .route(
-            "/api/v1/devices/:device_id/findmyphone",
+            "/api/v1/devices/{device_id}/findmyphone",
             post(handlers::find_my_phone),
         )
         .route(
-            "/api/v1/devices/:device_id/contacts",
+            "/api/v1/devices/{device_id}/contacts",
             get(handlers::get_contacts),
         )
         .route(
-            "/api/v1/devices/:device_id/contacts/sync",
+            "/api/v1/devices/{device_id}/contacts/sync",
             post(handlers::sync_contacts),
         )
         .route(
-            "/api/v1/devices/:device_id/volume",
+            "/api/v1/devices/{device_id}/volume",
             post(handlers::set_volume),
         )
         .route("/api/v1/systemvolume/sinks", get(handlers::get_local_sinks))
         .route(
-            "/api/v1/systemvolume/sinks/:name/control",
+            "/api/v1/systemvolume/sinks/{name}/control",
             post(handlers::set_local_sink_control),
         )
         .route(
-            "/api/v1/devices/:device_id/sftp/request",
+            "/api/v1/devices/{device_id}/sftp/request",
             post(handlers::request_sftp),
         )
         .route(
-            "/api/v1/devices/:device_id/sftp/mount",
+            "/api/v1/devices/{device_id}/sftp/mount",
             post(handlers::mount_sftp).delete(handlers::unmount_sftp),
         )
         .route(
-            "/api/v1/devices/:device_id/sftp",
+            "/api/v1/devices/{device_id}/sftp",
             get(handlers::get_sftp_info),
         )
         .route(
-            "/api/v1/devices/:device_id/connectivity",
+            "/api/v1/devices/{device_id}/connectivity",
             get(handlers::get_device_connectivity),
         )
         .route(
-            "/api/v1/devices/:device_id",
+            "/api/v1/devices/{device_id}",
             delete(handlers::delete_device),
         )
         .route(
-            "/api/v1/devices/:device_id/connect",
+            "/api/v1/devices/{device_id}/connect",
             post(handlers::connect_device),
         )
         .route(
-            "/api/v1/devices/:device_id/disconnect",
+            "/api/v1/devices/{device_id}/disconnect",
             post(handlers::disconnect_device),
         )
         .route(
-            "/api/v1/devices/:device_id/state",
+            "/api/v1/devices/{device_id}/state",
             get(handlers::get_device_state),
         )
         .route(
@@ -229,7 +229,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(handlers::list_connected_devices),
         )
         .route(
-            "/api/v1/devices/:device_id/share/send",
+            "/api/v1/devices/{device_id}/share/send",
             // The handler's 100 MiB upload cap is dead code without this:
             // axum's default 2 MiB DefaultBodyLimit rejects larger bodies
             // (413) before parse_upload runs. +1 MiB slack: multipart
@@ -238,32 +238,32 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                 .route_layer(axum::extract::DefaultBodyLimit::max(101 * 1024 * 1024)),
         )
         .route(
-            "/api/v1/devices/:device_id/share/text",
+            "/api/v1/devices/{device_id}/share/text",
             post(handlers::send_text_to_device),
         )
         .route(
-            "/api/v1/devices/:device_id/share/url",
+            "/api/v1/devices/{device_id}/share/url",
             post(handlers::send_url_to_device),
         )
         .route(
-            "/api/v1/devices/:device_id/notification",
+            "/api/v1/devices/{device_id}/notification",
             post(handlers::send_notification),
         )
         .route(
-            "/api/v1/devices/:device_id/notification/:notification_id/reply",
+            "/api/v1/devices/{device_id}/notification/{notification_id}/reply",
             post(handlers::reply_notification),
         )
         .route(
-            "/api/v1/devices/:device_id/notification/:notification_id/action",
+            "/api/v1/devices/{device_id}/notification/{notification_id}/action",
             post(handlers::activate_notification_action),
         )
         .route(
-            "/api/v1/devices/:device_id/notification/:notification_id/dismiss",
+            "/api/v1/devices/{device_id}/notification/{notification_id}/dismiss",
             post(handlers::dismiss_notification),
         )
         .route("/api/v1/notifications", get(handlers::get_notifications))
         .route(
-            "/api/v1/devices/:device_id/notification-icons/:icon_hash",
+            "/api/v1/devices/{device_id}/notification-icons/{icon_hash}",
             get(handlers::get_notification_icon),
         )
         .route("/api/v1/events", get(crate::api::sse::sse_events))

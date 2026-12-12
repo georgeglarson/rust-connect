@@ -1,6 +1,5 @@
 // utoipa `body = …` resolves schema names, not paths; the import keeps the name in scope for readers.
 #[allow(unused_imports)]
-use crate::api::types::RemoteCommandsResponseWrapper;
 use axum::{
     extract::{Path, State},
     Json,
@@ -43,7 +42,7 @@ pub struct RemoteCommandTriggerResponse {
     path = "/api/v1/devices/{device_id}/remotecommands",
     tag = "remotecommands",
     responses(
-        (status = 200, description = "List of remote commands", body = RemoteCommandsResponseWrapper),
+        (status = 200, description = "List of remote commands", body = ApiResponse<RemoteCommandsResponse>),
         (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -78,7 +77,7 @@ pub async fn get_remotecommands(
     path = "/api/v1/devices/{device_id}/remotecommands/{key}/trigger",
     tag = "remotecommands",
     responses(
-        (status = 200, description = "Command triggered", body = RemoteCommandTriggerResponseWrapper),
+        (status = 200, description = "Command triggered", body = ApiResponse<RemoteCommandTriggerResponse>),
         (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

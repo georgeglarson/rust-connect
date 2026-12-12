@@ -61,7 +61,7 @@ pub struct LocalSinkControlResponse {
     path = "/api/v1/systemvolume/sinks",
     tag = "systemvolume",
     responses(
-        (status = 200, description = "Local audio sinks", body = LocalSinksResponseWrapper),
+        (status = 200, description = "Local audio sinks", body = ApiResponse<LocalSinksResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 503, description = "No audio backend available", body = ApiError),
     ),
@@ -98,7 +98,7 @@ pub async fn get_local_sinks(
     ),
     request_body = LocalSinkControlRequest,
     responses(
-        (status = 200, description = "Control command applied", body = LocalSinkControlResponseWrapper),
+        (status = 200, description = "Control command applied", body = ApiResponse<LocalSinkControlResponse>),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 503, description = "No audio backend available", body = ApiError),

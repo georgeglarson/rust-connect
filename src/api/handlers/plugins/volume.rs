@@ -33,7 +33,7 @@ pub struct VolumeControlSentResponse {
     ),
     request_body = VolumeControlRequest,
     responses(
-        (status = 200, description = "Volume control command sent to device", body = VolumeControlSentResponseWrapper),
+        (status = 200, description = "Volume control command sent to device", body = ApiResponse<VolumeControlSentResponse>),
         (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

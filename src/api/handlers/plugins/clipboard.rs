@@ -36,7 +36,7 @@ pub struct ClipboardSetResponse {
     path = "/api/v1/clipboard",
     tag = "clipboard",
     responses(
-        (status = 200, description = "Get current clipboard content", body = ClipboardContentResponseWrapper),
+        (status = 200, description = "Get current clipboard content", body = ApiResponse<ClipboardContentResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
     security(("api_key" = []))
@@ -54,7 +54,7 @@ pub async fn get_clipboard(
     tag = "clipboard",
     request_body = SetClipboardRequest,
     responses(
-        (status = 200, description = "Set clipboard content on connected devices", body = ClipboardSetResponseWrapper),
+        (status = 200, description = "Set clipboard content on connected devices", body = ApiResponse<ClipboardSetResponse>),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
@@ -130,7 +130,7 @@ pub async fn set_clipboard(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Clipboard sync request sent", body = SentResponseWrapper),
+        (status = 200, description = "Clipboard sync request sent", body = ApiResponse<SentResponse>),
         (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

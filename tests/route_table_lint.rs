@@ -34,23 +34,6 @@ use rust_connect::plugins::tool::Tool;
 use rust_connect::plugins::Plugin;
 use utoipa::OpenApi;
 
-/// Convert an axum path template (`/api/v1/devices/:device_id/...`) to its
-/// OpenAPI/URI-template form (`/api/v1/devices/{device_id}/...`). A single
-/// colon-prefixed segment is rewritten; consecutive colons are illegal in
-/// axum so we never have to worry about `::`.
-fn axum_to_openapi(path: &str) -> String {
-    path.split('/')
-        .map(|seg| {
-            if let Some(stripped) = seg.strip_prefix(':') {
-                format!("{{{stripped}}}")
-            } else {
-                seg.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
 /// Extract every `.route("...")` path string from a router source file.
 /// Handles both the one-line form `.route("/path", method(handler))` and the
 /// multi-line form where the path appears on the line following `.route(`.
@@ -107,15 +90,13 @@ fn is_excluded_path(path: &str) -> bool {
 
 /// Every route in `src/api/router.rs` must appear in the OpenAPI spec, and
 /// every OpenAPI path (the SSE channel included) must appear in the router.
-/// Path-template syntax is normalized (axum `:device_id` → OpenAPI
-/// `{device_id}`) before comparison.
+/// Both write a path parameter as `{device_id}`.
 #[test]
 fn test_router_paths_match_openapi_paths() {
     let router_source = fs::read_to_string(repo_path("src/api/router.rs"))
         .expect("src/api/router.rs must be readable");
     let router_paths: BTreeSet<String> = extract_router_paths(&router_source)
         .into_iter()
-        .map(|p| axum_to_openapi(&p))
         // UI routes are not part of the API surface and never appear in
         // OpenAPI by design; skip them. SSE used to be in this skip
         // list too (utoipa's earlier shapes couldn't model the event
@@ -183,7 +164,7 @@ fn test_ui_endpoints_are_wired() {
                 .find(|c: char| c == '"' || c == '\'' || c == ')' || c == '`' || c.is_whitespace())
             {
                 let raw = &ui_source[i..i + end_rel];
-                let template = raw.replace("${currentDeviceId}", ":device_id");
+                let template = raw.replace("${currentDeviceId}", "{device_id}");
                 // Don't include paths that are obviously dynamic
                 // fragments (e.g. `?key=val`) — those don't represent a
                 // route.
@@ -227,13 +208,13 @@ fn test_ui_endpoints_are_wired() {
 // drift in either direction.
 // =====================================================================
 
-/// First-segment after `/api/v1/devices/:device_id/` in the router is the
+/// First-segment after `/api/v1/devices/{device_id}/` in the router is the
 /// plugin-ish segment we care about. Used to drive the ratchet below.
 fn device_route_first_segment(path: &str) -> Option<String> {
     let parts: Vec<&str> = path.split('/').collect();
-    // /api/v1/devices/:device_id/<segment>[/...]
+    // /api/v1/devices/{device_id}/<segment>[/...]
     //   0    1    2    3         4          5        ...
-    if parts.len() >= 6 && parts[0..4] == ["", "api", "v1", "devices"] && parts[4].starts_with(':')
+    if parts.len() >= 6 && parts[0..4] == ["", "api", "v1", "devices"] && parts[4].starts_with('{')
     {
         Some(parts[5].to_string())
     } else {
@@ -281,7 +262,7 @@ async fn test_plugins_with_device_routes_advertise_tools_ratchet() {
     // contacts, connectivity. Each owns at least one device route but
     // contributes no `tools()` entry. Pin = 7 (computed 2026-09-06). A
     // device route is one whose first segment after
-    // `/api/v1/devices/:device_id/` names a registered plugin; segments
+    // `/api/v1/devices/{device_id}/` names a registered plugin; segments
     // like `connect`, `pair`, `state` name no plugin and are outside the
     // ratchet.
     const EXPECTED_PIN: usize = 7;

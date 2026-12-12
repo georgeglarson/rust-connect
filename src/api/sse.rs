@@ -16,6 +16,7 @@ use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
 use tokio_stream::wrappers::{BroadcastStream, IntervalStream};
 use tracing::warn;
 
+use crate::api::types::ApiError;
 use crate::app::AppState;
 use crate::device::types::DeviceEvent;
 use crate::plugins::PluginEvent;

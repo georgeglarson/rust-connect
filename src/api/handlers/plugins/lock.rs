@@ -26,7 +26,7 @@ pub struct LockCommandSentResponse {
     ),
     request_body = LockDeviceRequest,
     responses(
-        (status = 200, description = "Lock command sent to device", body = LockCommandSentResponseWrapper),
+        (status = 200, description = "Lock command sent to device", body = ApiResponse<LockCommandSentResponse>),
         (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

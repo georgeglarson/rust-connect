@@ -74,7 +74,7 @@ pub struct NotificationDismissedResponse {
         Pagination,
     ),
     responses(
-        (status = 200, description = "Notification history", body = NotificationsListResponseWrapper),
+        (status = 200, description = "Notification history", body = ApiResponse<NotificationsListResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
     security(("api_key" = []))
@@ -116,7 +116,7 @@ pub async fn get_notifications(
     ),
     request_body = SendNotificationRequest,
     responses(
-        (status = 200, description = "Notification sent to device", body = NotificationSentResponseWrapper),
+        (status = 200, description = "Notification sent to device", body = ApiResponse<NotificationSentResponse>),
         (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -201,7 +201,7 @@ pub(crate) fn build_notification_reply_packet(
     ),
     request_body = ReplyNotificationRequest,
     responses(
-        (status = 200, description = "Notification reply sent to device", body = NotificationReplyResponseWrapper),
+        (status = 200, description = "Notification reply sent to device", body = ApiResponse<NotificationReplyResponse>),
         (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -323,7 +323,7 @@ pub(crate) fn build_notification_action_packet(
     ),
     request_body = NotificationActionRequest,
     responses(
-        (status = 200, description = "Notification action sent to device", body = NotificationActionTriggeredResponseWrapper),
+        (status = 200, description = "Notification action sent to device", body = ApiResponse<NotificationActionTriggeredResponse>),
         (status = 400, description = "Unknown action, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -439,7 +439,7 @@ mod task_1_4_wire_tests {
         ("notification_id" = String, Path, description = "Notification ID to dismiss on the device")
     ),
     responses(
-        (status = 200, description = "Dismiss request sent to device", body = NotificationDismissedResponseWrapper),
+        (status = 200, description = "Dismiss request sent to device", body = ApiResponse<NotificationDismissedResponse>),
         (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
