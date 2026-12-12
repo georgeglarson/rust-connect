@@ -24,6 +24,8 @@ pub(crate) use tls::TlsStream;
 
 pub(crate) struct Connection {
     pub(crate) read_stream: Mutex<BufReader<tokio::io::ReadHalf<TlsStream>>>,
+    /// How many packets have begun to arrive.
+    pub(crate) packets_begun: std::sync::atomic::AtomicU64,
     pub(crate) write_stream: Mutex<tokio::io::WriteHalf<TlsStream>>,
     pub(crate) info: Mutex<ConnectionInfo>,
     pub(crate) generation: u64,
@@ -59,6 +61,9 @@ pub struct ConnectionManager {
     /// recovers the peer, which is the case vk #1101 exists to fix.
     pub(crate) last_mdns_unicast: Arc<RwLock<HashMap<String, Instant>>>,
     pub pending_connections: Arc<std::sync::Mutex<std::collections::HashSet<DeviceId>>>,
+    /// Phones whose last link was dropped for saying nothing, and that
+    /// have not been heard from since (`protocol::quiet_link`).
+    quiet_links: std::sync::Mutex<std::collections::HashSet<DeviceId>>,
     pub(crate) cert_manager: Arc<CertificateManager>,
     pub(crate) device_id: Arc<std::sync::RwLock<String>>,
     pub(crate) device_name: Arc<std::sync::RwLock<String>>,
@@ -196,6 +201,11 @@ pub(crate) enum SteadyLine {
     Eof,
 }
 
+/// How long a read waits for the peer to send anything. Between packets it
+/// ends in an idle tick; within one it means the peer is stuck. A packet
+/// that keeps arriving may take as long as it needs.
+const READ_WAIT: Duration = Duration::from_secs(30);
+
 /// Steady-state variant of `read_line_bounded`: same framing, but a line
 /// over `max_len` is skipped (consumed and discarded, reported as
 /// `OversizeSkipped`) instead of failing the read — the next call reads the
@@ -211,7 +221,11 @@ where
     let start = buf.len();
     let mut discarding = false;
     loop {
-        let available = reader.fill_buf().await?;
+        let available = tokio::time::timeout(READ_WAIT, reader.fill_buf())
+            .await
+            .map_err(|_| {
+                Error::ConnectionError("the peer stopped in the middle of a packet".to_string())
+            })??;
         if available.is_empty() {
             return Ok(if discarding {
                 // EOF mid-discard: the link is closing anyway; let the
@@ -272,6 +286,7 @@ impl ConnectionManager {
             last_connection_attempt: Arc::new(RwLock::new(HashMap::new())),
             last_mdns_unicast: Arc::new(RwLock::new(HashMap::new())),
             pending_connections: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
+            quiet_links: std::sync::Mutex::new(std::collections::HashSet::new()),
             cert_manager,
             device_id: Arc::new(std::sync::RwLock::new(String::new())),
             device_name: Arc::new(std::sync::RwLock::new("Rust Connect".to_string())),
@@ -291,6 +306,32 @@ impl ConnectionManager {
             #[cfg(any(test, feature = "test-helpers"))]
             test_generations: Arc::new(std::sync::RwLock::new(HashMap::new())),
         })
+    }
+
+    /// How many packets have begun to arrive on the current link.
+    pub(crate) async fn packets_begun(&self, device_id: &DeviceId) -> u64 {
+        let connections = self.connections.read().await;
+        connections.get(device_id).map_or(0, |link| {
+            link.packets_begun
+                .load(std::sync::atomic::Ordering::Relaxed)
+        })
+    }
+
+    /// Note that `device_id` said nothing on its link. False when that was
+    /// already so the last time.
+    pub(crate) fn mark_quiet(&self, device_id: &DeviceId) -> bool {
+        self.quiet_links
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(device_id.clone())
+    }
+
+    /// `device_id` has been heard from, or its link was not dropped.
+    pub(crate) fn clear_quiet(&self, device_id: &DeviceId) {
+        self.quiet_links
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(device_id);
     }
 
     pub async fn add_pending_connection(&self, device_id: &DeviceId) -> bool {
@@ -1064,11 +1105,27 @@ impl ConnectionManager {
             let mut line = Vec::new();
             let read_result = {
                 let mut read_stream = conn_handle.read_stream.lock().await;
-                tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    read_steady_line(&mut *read_stream, &mut line, MAX_STEADY_PACKET_SIZE),
-                )
-                .await
+                // The idle tick applies to the wait for a packet only: in
+                // the middle of one it would throw the first part away and
+                // take the rest for a packet of its own.
+                match tokio::time::timeout(READ_WAIT, read_stream.fill_buf()).await {
+                    Err(idle) => Err(idle),
+                    Ok(Err(e)) => Ok(Err(e.into())),
+                    Ok(Ok(_)) => {
+                        conn_handle
+                            .packets_begun
+                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        // Any device on the network can hold a link. One
+                        // that is not paired has only small packets to send,
+                        // and gets no more memory than those need.
+                        let max = if self.is_paired(device_id).await {
+                            MAX_STEADY_PACKET_SIZE
+                        } else {
+                            MAX_PACKET_SIZE
+                        };
+                        Ok(read_steady_line(&mut *read_stream, &mut line, max).await)
+                    }
+                }
             };
 
             match read_result {
@@ -1104,7 +1161,7 @@ impl ConnectionManager {
                     warn!(
                         device_id = %device_id,
                         event = "packet_oversize_skipped",
-                        "Skipped a packet line over 32 MiB (link kept alive)"
+                        "Skipped a packet larger than this device may send (link kept alive)"
                     );
                     continue;
                 }

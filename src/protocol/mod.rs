@@ -20,6 +20,7 @@ pub mod own_identity;
 pub mod packet;
 pub mod pairing;
 pub mod payload_transfer;
+pub(crate) mod quiet_link;
 #[cfg(any(test, feature = "test-helpers"))]
 pub mod replay;
 pub mod router;
