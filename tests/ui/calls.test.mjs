@@ -68,7 +68,7 @@ test('a live call event reloads the list instead of painting the event', () => {
   const { routePluginEvent } = load(['routePluginEvent', 'scheduleCallsRefresh'], {
     renderPluginData: (p) => seen.push(`render ${p}`),
     refreshData: (p) => seen.push(`refresh ${p}`),
-    scheduleSmsRefresh: () => {}, logEvent: () => {},
+    awayDevices: new Set(), scheduleSmsRefresh: () => {}, logEvent: () => {},
     callsRefreshTimer: null, clearTimeout() {}, setTimeout: (f) => timers.push(f),
     document: { getElementById: (id) => ({ classList: { contains: (c) => c === 'active' && id === 'pane-telephony' } }) },
   });
@@ -83,11 +83,11 @@ test('switching phones forgets the other phone\'s calls', () => {
   const els = { 'telephony-state': { ...el(), replaceChildren() { cleared++; } } };
   const ctx = {
     document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
-    TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
-    callsSeq: 3, callsShown: 1, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a',
+    paneResets: 0, awayDevices: new Set(), TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
+    callsSeq: 3, callsShown: 1, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0,
   };
   vm.createContext(ctx);
-  vm.runInContext(['selectDevice', 'resetCallsView'].map(cut).join('\n'), ctx);
+  vm.runInContext(['selectDevice', 'resetDevicePanes', 'resetCallsView'].map(cut).join('\n'), ctx);
   vm.runInContext("selectDevice('phone-b')", ctx);
   assert.equal(cleared, 1);
   assert.equal(vm.runInContext('callsShown', ctx), 3, 'loads in flight before the switch are retired');
@@ -98,8 +98,8 @@ test('switching phones forgets the other phone\'s calls', () => {
 function callsPage({ fetchAPI, device = 'a', open = 'pane-telephony' } = {}) {
   const painted = [];
   const timers = [];
-  const ctx = {
-    currentDeviceId: device, callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
+  const ctx = { awayDevices: new Set(),
+    currentDeviceId: device, awayDevices: new Set(), paneResets: 0, callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
     smsListSeq: 0, smsListShown: 0, openSmsThreadId: null,
     fetchAPI,
     renderPluginData: (p, d) => painted.push(JSON.parse(JSON.stringify(d))),

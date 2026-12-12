@@ -79,9 +79,9 @@ fn build(action: &PointerAction) -> Result<MousepadRequest, Error> {
     params(("device_id" = String, Path, description = "Device unique identifier")),
     responses(
         (status = 200, description = "Pointer action sent", body = PointerActionSentResponseWrapper),
-        (status = 400, description = "Invalid device ID or button", body = ApiError),
+        (status = 400, description = "Invalid device ID or button, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
-        (status = 404, description = "Device not found or not connected", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
@@ -94,9 +94,7 @@ pub async fn send_remotecontrol_pointer(
 {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::DeviceNotFound(device_id)));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let packet = build(&action)
         .map_err(api_err)?

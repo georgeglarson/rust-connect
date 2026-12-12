@@ -141,6 +141,7 @@ rust-connect pair <device-id>   # Outgoing: shows the SAS, waits for the phone.
                                 # asks before accepting (--yes to skip the prompt).
 rust-connect unpair <device-id>
 rust-connect ping <device-id>
+rust-connect ring <device-id>   # Make the phone ring so it can be found
 rust-connect plugins <device-id>  # NAME  ON/OFF  SOURCE rows
 rust-connect plugin <device-id> <name> on|off
                                 # prints the updated row

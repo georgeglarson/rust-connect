@@ -65,6 +65,7 @@ pub fn execute(
         Command::Pair { device_id, yes } => cmd_pair(client, device_id, *yes, json, out),
         Command::Unpair { device_id } => cmd_unpair(client, device_id, json, out),
         Command::Ping { device_id } => cmd_ping(client, device_id, json, out),
+        Command::Ring { device_id } => cmd_ring(client, device_id, json, out),
         Command::Plugins { device_id } => cmd_plugins(client, device_id, json, out),
         Command::Plugin {
             device_id,
@@ -463,6 +464,22 @@ fn cmd_ping(
         writeln!(out, "{body}")?;
     } else {
         writeln!(out, "Ping sent to {device_id}.")?;
+    }
+    Ok(())
+}
+
+fn cmd_ring(
+    client: &ApiClient,
+    device_id: &str,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let body = client.post_empty(&format!("{}/findmyphone", device_path(&device_id)))?;
+    if json {
+        writeln!(out, "{body}")?;
+    } else {
+        writeln!(out, "Asked {device_id} to ring.")?;
     }
     Ok(())
 }

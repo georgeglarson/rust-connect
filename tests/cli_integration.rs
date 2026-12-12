@@ -702,6 +702,48 @@ fn test_pair_incoming_json_without_yes_refuses_instead_of_prompting() {
 }
 
 #[test]
+fn test_ring_asks_the_phone_to_ring() {
+    let full_id = "0123456789abcdef0123456789abcdef";
+    let server = MockServer::start(move |request_line, _| {
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (
+                200,
+                envelope(serde_json::json!({
+                    "devices": [{ "id": full_id, "name": "Pixel 8" }],
+                    "total": 1
+                })),
+            )
+        } else {
+            (200, envelope(serde_json::json!({ "sent": true })))
+        }
+    });
+
+    let mut out = Vec::new();
+    execute(
+        &server.client(),
+        &Command::Ring {
+            device_id: "01234567".to_string(),
+        },
+        false,
+        &mut out,
+    )
+    .expect("ring succeeds");
+
+    let requests = server.recorded();
+    assert_eq!(requests.len(), 2, "{requests:?}");
+    assert!(
+        requests[1].starts_with(
+            "POST /api/v1/devices/0123456789abcdef0123456789abcdef/findmyphone HTTP/1.1"
+        ),
+        "{requests:?}"
+    );
+    assert_eq!(
+        String::from_utf8(out).expect("utf8"),
+        "Asked 0123456789abcdef0123456789abcdef to ring.\n"
+    );
+}
+
+#[test]
 fn test_share_resolves_prefix_and_streams_file_body() {
     let full_id = "0123456789abcdef0123456789abcdef";
     let temp = tempfile::TempDir::new().expect("tempdir");

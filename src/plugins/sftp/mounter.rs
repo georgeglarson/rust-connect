@@ -485,8 +485,6 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
 
     /// Record argv + stdin to sidecar files. Honors an optional
     /// `.fail` sidecar file containing an exit code so tests can
@@ -508,14 +506,7 @@ mod tests {
              if [ -f {fail_flag:?} ]; then exit \"$(cat {fail_flag:?})\"; fi\n\
              exit 0\n",
         );
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o755)
-            .open(&path)
-            .expect("create fake sshfs");
-        f.write_all(script.as_bytes()).expect("write fake sshfs");
+        crate::utils::test_support::write_program(&path, &script);
         path
     }
 
@@ -529,15 +520,7 @@ mod tests {
              if [ -f {fail_flag:?} ]; then exit \"$(cat {fail_flag:?})\"; fi\n\
              exit 0\n",
         );
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o755)
-            .open(&path)
-            .expect("create fake fusermount");
-        f.write_all(script.as_bytes())
-            .expect("write fake fusermount");
+        crate::utils::test_support::write_program(&path, &script);
         path
     }
 

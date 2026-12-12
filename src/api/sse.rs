@@ -106,6 +106,7 @@ fn kind(event: &ServerEvent) -> &'static str {
             PluginEvent::ShareProgress { .. } => "plugin.share_progress",
             PluginEvent::SystemVolumeUpdate { .. } => "plugin.system_volume_update",
             PluginEvent::SmsThreadsUpdate { .. } => "plugin.sms_threads_update",
+            PluginEvent::ContactsUpdate { .. } => "plugin.contacts_update",
         },
     }
 }
@@ -139,6 +140,7 @@ pub(crate) const ALL_KINDS: &[&str] = &[
     "plugin.share_progress",
     "plugin.system_volume_update",
     "plugin.sms_threads_update",
+    "plugin.contacts_update",
 ];
 
 /// Wrap a broadcast receiver as a `StreamItem` stream, mapping each
@@ -662,10 +664,10 @@ mod tests {
 
     /// Every name in `ALL_KINDS` is what `kind` returns for a sample of
     /// constructible events, and the two lists have the same size as the
-    /// arms in `kind` (23).
+    /// arms in `kind` (24).
     #[test]
     fn test_all_kinds_matches_kind_fn_samples() {
-        assert_eq!(ALL_KINDS.len(), 23);
+        assert_eq!(ALL_KINDS.len(), 24);
         let samples: Vec<(ServerEvent, &str)> = vec![
             (
                 ServerEvent::Device(state_changed("d")),
@@ -692,6 +694,12 @@ mod tests {
                     device_id: "d".to_string(),
                 })),
                 "plugin.sms_threads_update",
+            ),
+            (
+                ServerEvent::Plugin(Box::new(PluginEvent::ContactsUpdate {
+                    device_id: "d".to_string(),
+                })),
+                "plugin.contacts_update",
             ),
         ];
         for (event, expected) in samples {

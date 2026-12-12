@@ -103,6 +103,11 @@ pub enum PluginEvent {
     SystemVolumeUpdate {
         sinks: Vec<crate::plugins::systemvolume::SinkState>,
     },
+    /// The phone's stored contacts changed: names shown next to numbers
+    /// may be different now.
+    ContactsUpdate {
+        device_id: String,
+    },
     /// A batch of SMS messages was stored for this device; the web page
     /// re-reads the thread list (and an open thread) on it.
     SmsThreadsUpdate {

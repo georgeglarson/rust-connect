@@ -103,6 +103,7 @@
                                 <button onclick="action('connect')" class="secondary">Connect</button>
                                 <button onclick="action('disconnect')" class="secondary">Disconnect</button>
                                 <button onclick="action('ping')" class="secondary">Ping</button>
+                                <button onclick="action('findmyphone')" class="secondary">Find My Phone</button>
                                 <button onclick="action('lock')" class="secondary">Lock Screen</button>
                             </div>
                             <div id="sas-display" style="display:none; margin:1rem 0; padding:1rem; background:rgba(255,200,0,0.1); border-left:4px solid #ffc800; border-radius:4px;">
@@ -136,7 +137,9 @@
                                 <div class="col" style="font-size: 2.5rem; color: #00d4ff;" id="battery-level">--%</div>
                                 <div class="col" id="battery-charging" style="color: #888; font-size:1.2rem;">Unknown</div>
                             </div>
-                            <button onclick="requestData('battery')" class="secondary" style="margin-top:1rem;">Request Update from Device</button>
+                            <p style="font-size:0.75rem; color:#888; margin-top:1rem;">
+                                The phone sends its level when it connects and when it changes.
+                            </p>
                         </div>
                         
                         <!-- SMS -->
@@ -172,12 +175,10 @@
                                 <textarea id="clipboard-content" rows="4" placeholder="Clipboard content will appear here..."></textarea>
                             </div>
                             <div class="row">
-                                <button onclick="requestData('clipboard')" class="secondary">Request from Phone</button>
                                 <button onclick="setClipboard()">Push to Phone</button>
                             </div>
                             <p style="font-size: 0.75rem; color: #888; margin-top: 0.5rem;">
-                                Clipboard syncs automatically when your phone sends changes. 
-                                "Request from Phone" asks the phone to send its current clipboard.
+                                Text copied on the phone appears here when the phone sends it.
                             </p>
                         </div>
                         
@@ -440,8 +441,7 @@
             currentDeviceId = id;
             document.getElementById('no-device-selected').style.display = 'none';
             document.getElementById('device-details').style.display = 'block';
-            resetSmsView();
-            resetCallsView();
+            resetDevicePanes();
             loadDevices(); // update active state in sidebar
             
             const tabsEl = document.getElementById('plugin-tabs');
@@ -453,6 +453,49 @@
             document.getElementById('pane-core').classList.add('active');
             
             refreshDeviceState();
+        }
+
+        // Empties every pane that shows one phone's data, and abandons the
+        // loads still running for them.
+        let paneResets = 0;
+        let sftpSeq = 0;
+        let sftpShown = 0;
+        let lastNotifications = {};
+        function resetDevicePanes() {
+            paneResets++;
+            resetSmsView();
+            resetCallsView();
+            document.getElementById('battery-level').textContent = '--%';
+            document.getElementById('battery-charging').textContent = 'Unknown';
+            document.getElementById('mpris-players').replaceChildren();
+            document.getElementById('sftp-info').textContent = '';
+        }
+
+        // Phones that are away. Nothing of theirs is shown, also when an
+        // answer or event from before they left arrives late.
+        const awayDevices = new Set();
+
+        // A phone came or went. The daemon forgets a phone's data when it
+        // leaves, but announces the change first, so what is on screen is
+        // cleared here, not read again.
+        function phoneLinkChanged(id, connected) {
+            if (connected) awayDevices.delete(id);
+            else awayDevices.add(id);
+            const open = document.querySelector('.tab-pane.active')?.id;
+            if (id === currentDeviceId) {
+                // On its return too: the page may have missed it leaving.
+                resetDevicePanes();
+                const pane = {
+                    'pane-battery': 'battery', 'pane-sms': 'sms', 'pane-mpris': 'mpris',
+                    'pane-telephony': 'telephony', 'pane-files': 'sftp',
+                }[open];
+                if (connected && pane) refreshData(pane);
+            }
+            // This list is every phone's.
+            if (open === 'pane-notifications') {
+                if (connected) refreshData('notifications');
+                else renderPluginData('notifications', lastNotifications);
+            }
         }
 
         function switchTab(tabId, btnEl) {
@@ -488,8 +531,8 @@
             document.getElementById('selected-device-name').textContent = d.name || d.id;
 
             let badges = '';
-            if (d.state === 'Paired' || d.state === 'Connected') badges += '<span class="badge paired">Paired</span>';
-            if (d.state === 'Connected') badges += '<span class="badge connected">Connected</span>';
+            if (d.pair_state === 'paired') badges += '<span class="badge paired">Paired</span>';
+            if (d.state === 'connected') badges += '<span class="badge connected">Connected</span>';
             if (d.pair_state === 'requested_by_peer') badges += '<span class="badge pairreq">Pair request</span>';
             document.getElementById('selected-device-badges').innerHTML = badges;
 
@@ -549,6 +592,14 @@
 
         async function refreshData(plugin) {
             if (!currentDeviceId) return;
+            const everyPhone = plugin === 'notifications' || plugin === 'clipboard';
+            // The daemon may still be forgetting what a phone that has left
+            // had told it. Its mount can outlast it, and is ours to show.
+            if (awayDevices.has(currentDeviceId) && !everyPhone && plugin !== 'sftp') return;
+            const resets = paneResets;
+            const sftpTurn = plugin === 'sftp' ? ++sftpSeq : 0;
+            // The pane was emptied meanwhile, or shows something newer.
+            const tooLate = () => resets !== paneResets || (plugin === 'sftp' && sftpTurn <= sftpShown);
             try {
                 let path = `/devices/${currentDeviceId}/${plugin}`;
                 if (plugin === 'notifications') path = '/notifications';
@@ -578,8 +629,15 @@
                 }
 
                 const res = await fetchAPI('GET', path);
+                if (!everyPhone && tooLate()) return;
+                if (plugin === 'sftp') sftpShown = sftpTurn;
                 renderPluginData(plugin, res.data || res);
             } catch(e) {
+                // Neither a file server nor a mount is left to show.
+                if (plugin === 'sftp' && !tooLate()) {
+                    sftpShown = sftpTurn;
+                    document.getElementById('sftp-info').textContent = '';
+                }
                 console.warn(e);
             }
         }
@@ -703,9 +761,10 @@
                 // so the safe path is also the literal one and any
                 // future formatTime change can't quietly reintroduce
                 // XSS through this sink.
-                const notes = data.notifications || [];
-                const cancelled = new Set(notes.filter(n => n.is_cancel).map(n => n.id));
-                const visible = notes.filter(n => !n.is_cancel && !cancelled.has(n.id));
+                lastNotifications = data;
+                const notes = (data.notifications || []).filter(n => !awayDevices.has(n.deviceId));
+                const cancelled = new Set(notes.filter(n => n.isCancel).map(n => n.id));
+                const visible = notes.filter(n => !cancelled.has(n.id));
                 const container = document.getElementById('notifications-list');
                 container.replaceChildren();
                 if (!visible.length) {
@@ -720,11 +779,11 @@
 
                         const timeSpan = document.createElement('span');
                         timeSpan.className = 'log-time';
-                        timeSpan.textContent = `[${formatTime(n.timestamp || n.received_at)}]`;
+                        timeSpan.textContent = `[${formatTime(n.receivedAt)}]`;
                         entry.appendChild(timeSpan);
 
                         const app = document.createElement('strong');
-                        app.textContent = n.appName || n.app_name || 'Unknown';
+                        app.textContent = n.appName || 'Unknown';
                         entry.appendChild(app);
                         entry.appendChild(document.createElement('br'));
 
@@ -1175,6 +1234,8 @@
 
         // Sends a live event for the selected phone to its pane.
         function routePluginEvent(eventType, payload) {
+            // Sent before the phone left, or by the daemon clearing up.
+            if (awayDevices.has(payload.device_id) && eventType !== 'SftpUpdate') return;
             if (eventType === 'Battery') {
                 renderPluginData('battery', payload);
             }
@@ -1187,7 +1248,8 @@
             if (eventType === 'Notification') {
                 refreshData('notifications');
             }
-            if (eventType === 'SmsThreadsUpdate') {
+            // Conversations are named from the phone's contacts.
+            if (eventType === 'SmsThreadsUpdate' || eventType === 'ContactsUpdate') {
                 scheduleSmsRefresh();
             }
             if (eventType === 'TelephonyUpdate') {
@@ -1217,6 +1279,11 @@
                         loadDevices();
                     }
 
+                    if (eventType === 'state_changed') {
+                        if (payload.new_state === 'connected') phoneLinkChanged(payload.device_id, true);
+                        else if (payload.old_state === 'connected') phoneLinkChanged(payload.device_id, false);
+                    }
+
                     // Target updates to the active UI
                     if (currentDeviceId && (payload.device_id === currentDeviceId || !payload.device_id)) {
                         routePluginEvent(eventType, payload);
@@ -1237,6 +1304,8 @@
                     const snapshot = JSON.parse(e.data);
                     if (snapshot && Array.isArray(snapshot.devices)) {
                         renderDevices(snapshot.devices);
+                        // Whatever happened while this page was cut off.
+                        snapshot.devices.forEach(d => phoneLinkChanged(d.id, d.state === 'connected'));
                         logEvent('SSE', `Snapshot: ${snapshot.devices.length} device(s)`);
                     }
                 } catch (err) {}

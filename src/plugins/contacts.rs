@@ -89,6 +89,8 @@ struct DeviceContacts {
 pub struct ContactsPlugin {
     /// device_id -> per-device state
     devices: Arc<StdRwLock<HashMap<String, DeviceContacts>>>,
+    /// Where a change to the stored contacts is announced.
+    events: Option<Arc<super::events::PluginEventBroadcaster>>,
 }
 
 impl Default for ContactsPlugin {
@@ -110,6 +112,22 @@ impl ContactsPlugin {
     pub fn new() -> Self {
         Self {
             devices: Arc::new(StdRwLock::new(HashMap::new())),
+            events: None,
+        }
+    }
+
+    pub fn with_events(events: Arc<super::events::PluginEventBroadcaster>) -> Self {
+        Self {
+            events: Some(events),
+            ..Self::new()
+        }
+    }
+
+    fn announce_change(&self, device_id: &str) {
+        if let Some(events) = &self.events {
+            events.broadcast(super::events::PluginEvent::ContactsUpdate {
+                device_id: device_id.to_string(),
+            });
         }
     }
 
@@ -338,8 +356,15 @@ impl Plugin for ContactsPlugin {
     }
 
     async fn on_disconnected(&self, device_id: &str) {
-        if let Ok(mut devices) = self.devices.write() {
-            devices.remove(device_id);
+        let had_some = match self.devices.write() {
+            Ok(mut devices) => devices
+                .remove(device_id)
+                .is_some_and(|device| !device.contacts.is_empty()),
+            Err(_) => false,
+        };
+        // Also runs when the user turns the plugin off.
+        if had_some {
+            self.announce_change(device_id);
         }
     }
 
@@ -369,6 +394,7 @@ impl Plugin for ContactsPlugin {
                 // nor deadlock (single lock, no ordering to invert).
                 let reported_count = reported.len();
                 let reported_uids: HashSet<String> = reported.keys().cloned().collect();
+                let removed;
                 let to_fetch: Vec<String> = {
                     let mut devices = self.devices.write().unwrap_or_else(|e| e.into_inner());
                     let state = devices.entry(device_id.to_string()).or_default();
@@ -391,11 +417,17 @@ impl Plugin for ContactsPlugin {
                     // the byte cap tracks the prune exactly: a contacts::len()
                     // change must be a total_vcard_bytes change too.
                     state.timestamps = reported;
+                    let before = state.contacts.len();
                     state.contacts.retain(|uid, _| reported_uids.contains(uid));
+                    removed = before - state.contacts.len();
                     state.total_vcard_bytes = state.contacts.values().map(|c| c.vcard.len()).sum();
 
                     to_fetch
                 };
+
+                if removed > 0 {
+                    self.announce_change(device_id);
+                }
 
                 info!(
                     device_id = %device_id,
@@ -453,11 +485,15 @@ impl Plugin for ContactsPlugin {
                 // the latest uids/timestamps snapshot. Drops (both
                 // unreported-UID and cap-refused) are counted and logged
                 // separately so a misbehaving peer is loud, not silent.
-                let mut devices = self.devices.write().unwrap_or_else(|e| e.into_inner());
-                let state = devices.entry(device_id.to_string()).or_default();
-                let reported: HashSet<String> = state.timestamps.keys().cloned().collect();
-                let (stored, dropped_unreported, dropped_cap) =
-                    Self::store_vcards(state, &reported, parsed);
+                let (stored, dropped_unreported, dropped_cap) = {
+                    let mut devices = self.devices.write().unwrap_or_else(|e| e.into_inner());
+                    let state = devices.entry(device_id.to_string()).or_default();
+                    let reported: HashSet<String> = state.timestamps.keys().cloned().collect();
+                    Self::store_vcards(state, &reported, parsed)
+                };
+                if stored > 0 {
+                    self.announce_change(device_id);
+                }
 
                 if dropped_unreported > 0 {
                     warn!(
@@ -797,6 +833,59 @@ mod tests {
         );
         assert!(plugin.handle_packet("d", p).await.unwrap().is_none());
         assert!(plugin.get_contacts("d").is_empty());
+    }
+
+    /// The web page names conversations from the stored contacts, so it
+    /// has to hear when they change, and only then.
+    #[tokio::test]
+    async fn test_changed_contacts_are_announced() {
+        use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
+        use serde_json::json;
+        let events = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
+        let mut rx = events.subscribe();
+        let plugin = ContactsPlugin::with_events(events);
+        let packet =
+            |kind: &str, body| Packet::new(format!("kdeconnect.contacts.response_{kind}"), body);
+        let mut heard = |what: &str| match rx.try_recv() {
+            Ok(PluginEvent::ContactsUpdate { device_id }) => {
+                assert_eq!(device_id, "d", "{what}");
+                true
+            }
+            Ok(other) => panic!("{what}: wrong event {other:?}"),
+            Err(_) => false,
+        };
+
+        let uids = packet("uids_timestamps", json!({"uids": ["1"], "1": "10"}));
+        plugin.handle_packet("d", uids.clone()).await.unwrap();
+        assert!(!heard("the list of contacts"));
+
+        let card = "BEGIN:VCARD\nVERSION:2.1\nFN:Ann\nTEL:+15550000001\nEND:VCARD";
+        let vcards = packet("vcards", json!({"uids": ["1"], "1": card}));
+        plugin.handle_packet("d", vcards).await.unwrap();
+        assert!(heard("a contact was stored"));
+
+        plugin.handle_packet("d", uids).await.unwrap();
+        assert!(!heard("nothing changed"));
+
+        let unknown = packet("vcards", json!({"uids": ["9"], "9": card}));
+        plugin.handle_packet("d", unknown).await.unwrap();
+        assert!(!heard("a contact the phone never listed"));
+
+        let none = packet("uids_timestamps", json!({"uids": []}));
+        plugin.handle_packet("d", none).await.unwrap();
+        assert!(heard("a contact was removed"));
+
+        plugin.on_disconnected("d").await;
+        assert!(!heard("there were none to forget"));
+        for (kind, body) in [
+            ("uids_timestamps", json!({"uids": ["1"], "1": "10"})),
+            ("vcards", json!({"uids": ["1"], "1": card})),
+        ] {
+            plugin.handle_packet("d", packet(kind, body)).await.unwrap();
+        }
+        assert!(heard("stored again"));
+        plugin.on_disconnected("d").await;
+        assert!(heard("forgotten, as when the plugin is turned off"));
     }
 
     #[tokio::test]

@@ -81,12 +81,12 @@ test('switching phones closes the open thread and forgets its names', () => {
     createElement: () => el(),
   };
   const ctx = {
-    document, TABS: [], loadDevices() {}, refreshDeviceState() {},
+    document, paneResets: 0, awayDevices: new Set(), TABS: [], loadDevices() {}, refreshDeviceState() {},
     openSmsThreadId: 42, smsThreadNames: { 42: 'Brother' }, smsRefreshTimer: null,
-    smsListSeq: 0, smsThreadSeq: 0, clearTimeout() {}, currentDeviceId: 'phone-a',
+    smsListSeq: 0, smsThreadSeq: 0, clearTimeout() {}, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0,
     callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
   };
-  const names = ['selectDevice'];
+  const names = ['selectDevice', 'resetDevicePanes'];
   if (/function resetSmsView\(/.test(page)) names.push('resetSmsView', 'closeSmsThread', 'clearSmsThreadPane');
   if (/function resetCallsView\(/.test(page)) names.push('resetCallsView');
   vm.createContext(ctx);
@@ -112,7 +112,7 @@ function smsPage(fetchAPI) {
   };
   const ctx = {
     document: { getElementById: id => (els[id] ??= mk()), createElement: () => mk(), createTextNode: t => ({ textContent: t }) },
-    fetchAPI, currentDeviceId: 'phone-a', openSmsThreadId: null, smsThreadNames: {},
+    fetchAPI, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0, openSmsThreadId: null, smsThreadNames: {},
     smsRefreshTimer: null, smsListSeq: 0, smsThreadSeq: 0, smsListShown: 0, smsThreadShown: 0, smsThreadShownId: null, console: { warn() {} }, clearTimeout() {}, setTimeout() {},
     renderPluginData(plugin, data) { ctx.rendered = data; },
   };
@@ -203,13 +203,13 @@ test('switching phones empties the conversation list', () => {
   const els = {};
   const ctx = {
     document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
-    TABS: [], loadDevices() {}, refreshDeviceState() {}, clearTimeout() {},
-    openSmsThreadId: null, smsThreadNames: {}, smsRefreshTimer: null, currentDeviceId: 'phone-a',
+    paneResets: 0, awayDevices: new Set(), TABS: [], loadDevices() {}, refreshDeviceState() {}, clearTimeout() {},
+    openSmsThreadId: null, smsThreadNames: {}, smsRefreshTimer: null, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0,
     callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
     smsListSeq: 0, smsThreadSeq: 0,
   };
   vm.createContext(ctx);
-  vm.runInContext(['selectDevice', 'resetSmsView', 'closeSmsThread', 'clearSmsThreadPane', 'resetCallsView'].map(cut).join('\n'), ctx);
+  vm.runInContext(['selectDevice', 'resetDevicePanes', 'resetSmsView', 'closeSmsThread', 'clearSmsThreadPane', 'resetCallsView'].map(cut).join('\n'), ctx);
   vm.runInContext("selectDevice('phone-b')", ctx);
   assert.deepEqual(els['sms-threads'].children, [], 'phone A rows still listed');
 });

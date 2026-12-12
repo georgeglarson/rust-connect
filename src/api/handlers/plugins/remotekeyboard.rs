@@ -66,9 +66,9 @@ fn keypress_payload(req: &SendKeypressRequest) -> serde_json::Value {
     request_body = SendKeypressRequest,
     responses(
         (status = 200, description = "Keypress sent successfully", body = KeypressSentResponseWrapper),
-        (status = 400, description = "Invalid device ID", body = ApiError),
+        (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
-        (status = 404, description = "Device not found or not connected", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
     ),
@@ -81,11 +81,7 @@ pub async fn send_remotekeyboard_keypress(
 ) -> Result<Json<ApiResponse<KeypressSentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(crate::api::extractors::api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(crate::api::extractors::api_err(
-            crate::utils::errors::Error::DeviceNotFound(device_id),
-        ));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let payload = keypress_payload(&req);
     let packet = Packet::new("kdeconnect.mousepad.request".to_string(), payload);

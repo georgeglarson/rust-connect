@@ -5,11 +5,10 @@ use std::sync::Arc;
 use utoipa::ToSchema;
 
 use crate::api::extractors::ApiJson;
-use crate::api::extractors::{api_err, validate_device_id};
+use crate::api::extractors::{api_err, require_connected, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
 use crate::plugins::sms::{SmsMessage, SmsThread};
-use crate::utils::errors::Error;
 
 /// GET /devices/{id}/sms/threads — paginated thread list.
 #[derive(Debug, Serialize, ToSchema)]
@@ -106,6 +105,7 @@ pub async fn get_sms_threads(
     ),
     responses(
         (status = 200, description = "SMS threads request sent", body = SentResponseWrapper),
+        (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
@@ -117,6 +117,7 @@ pub async fn request_sms_threads(
     Path(device_id): Path<String>,
 ) -> Result<Json<ApiResponse<SentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
+    require_connected(&state, &device_id).await?;
 
     let packet = conversations_request_packet();
     state
@@ -173,6 +174,7 @@ mod conversations_request_tests {
     ),
     responses(
         (status = 200, description = "Asked the phone for this conversation's newest messages; they arrive as a plugin.sms_threads_update event", body = SentResponseWrapper),
+        (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
@@ -184,6 +186,7 @@ pub async fn request_sms_thread(
     axum::extract::Path((device_id, thread_id)): axum::extract::Path<(String, i64)>,
 ) -> Result<Json<ApiResponse<SentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
+    require_connected(&state, &device_id).await?;
 
     let packet = crate::plugins::sms::conversation_request_packet(thread_id);
     state
@@ -238,7 +241,7 @@ pub async fn get_sms_thread(
     request_body = SendSmsRequest,
     responses(
         (status = 200, description = "SMS sent to device", body = SmsSentResponseWrapper),
-        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
@@ -252,11 +255,7 @@ pub async fn send_sms(
 ) -> Result<Json<ApiResponse<SmsSentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let packet = crate::protocol::types::Packet::new(
         "kdeconnect.sms.request".to_string(),

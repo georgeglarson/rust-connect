@@ -85,6 +85,7 @@ pub struct SftpUnmountResponse {
     ),
     responses(
         (status = 200, description = "SFTP request sent to device", body = SftpRequestResponseWrapper),
+        (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
@@ -97,11 +98,7 @@ pub async fn request_sftp(
 ) -> Result<Json<ApiResponse<SftpRequestResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let packet = state.plugins.sftp.request_sftp(&device_id);
     state

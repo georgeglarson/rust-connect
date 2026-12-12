@@ -1009,6 +1009,40 @@ async fn each_send_route_is_refused_by_its_own_plugins_switch() {
     }
 }
 
+/// Every one of those routes refuses a phone that is away, and a device
+/// nobody has heard of, in the same words, and the spec says so.
+#[tokio::test]
+async fn every_send_route_refuses_a_phone_that_is_not_there() {
+    use rust_connect::plugins::DEFAULT_OFF;
+    use utoipa::OpenApi;
+    let spec = serde_json::to_value(rust_connect::api::openapi::ApiDoc::openapi()).unwrap();
+    let every_plugin_on = PluginsConfig {
+        enable: DEFAULT_OFF.iter().map(|s| s.to_string()).collect(),
+        disable: Vec::new(),
+    };
+    let (app, state, api_key, _temp) = create_test_app(every_plugin_on).await;
+    phone_notification_with_actions(&state).await;
+    for mut route in send_routes() {
+        let (status, json) = send_route(&app, &route, &api_key).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{}: {json}", route.label());
+        let message = json["error"]["message"].as_str().unwrap();
+        let refused = "Device is not connected";
+        assert!(message.contains(refused), "{}: {json}", route.label());
+
+        route.uri = route.uri.replace(DEVICE, UNKNOWN_DEVICE);
+        if route.path == "/api/v1/ping" {
+            route.body = format!(r#"{{"device_id": "{UNKNOWN_DEVICE}"}}"#).into();
+        }
+        let (status, json) = send_route(&app, &route, &api_key).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{}: {json}", route.label());
+
+        let answers = &spec["paths"][route.path][route.method]["responses"];
+        for status in ["400", "404"] {
+            assert!(answers[status].is_object(), "{}: {status}", route.label());
+        }
+    }
+}
+
 /// A share to a device the share plugin is off for is refused before the
 /// upload is taken in: no transfer slot, no temp file. The body is still
 /// read to its end (a client mid-upload would otherwise see a broken

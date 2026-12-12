@@ -87,7 +87,7 @@ pub fn load_default_plugins(
         findmyphone: Arc::new(super::FindMyPhonePlugin::new()),
         findthisdevice: Arc::new(super::FindThisDevicePlugin::new()),
         presenter: Arc::new(presenter),
-        contacts: Arc::new(super::ContactsPlugin::new()),
+        contacts: Arc::new(super::ContactsPlugin::with_events(plugin_events.clone())),
         runcommand: Arc::new(
             super::RuncommandPlugin::new().with_connection_manager(connection_manager.clone()),
         ),
