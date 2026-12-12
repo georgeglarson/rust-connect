@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use futures::StreamExt;
+use sha2::Digest;
 use tracing::{debug, error, info, warn};
 use zbus::wire::Variant;
 use zbus::Connection;
@@ -162,14 +163,15 @@ struct Notice {
 }
 
 impl Notice {
-    /// The `urgency` hint. One that names none is as good as any
-    /// (dbusnotificationslistener.cpp:280-293).
-    fn urgency(&self) -> Option<i64> {
-        match self.hints.get("urgency")? {
-            Variant::U8(n) => Some((*n).into()),
-            Variant::I32(n) => Some((*n).into()),
-            Variant::U32(n) => Some((*n).into()),
-            _ => None,
+    /// The `urgency` hint. Normal if it names none: kdeconnect-kde sends
+    /// those whatever is set (dbusnotificationslistener.cpp:295-306), which
+    /// for "critical only" is most of what should stay here.
+    fn urgency(&self) -> i64 {
+        match self.hints.get("urgency") {
+            Some(Variant::U8(n)) => (*n).into(),
+            Some(Variant::I32(n)) => (*n).into(),
+            Some(Variant::U32(n)) => (*n).into(),
+            _ => 1,
         }
     }
 
@@ -197,7 +199,7 @@ impl Notice {
             Urgency::Normal => 1,
             Urgency::Critical => 2,
         };
-        if self.urgency().is_some_and(|urgency| urgency < least) {
+        if self.urgency() < least {
             return None;
         }
         let text = if settings.notify_text {
@@ -208,9 +210,11 @@ impl Notice {
         let ticker = ticker(&self.summary, text);
         if let Some(app) = settings.notify_apps.get(&self.app) {
             // Checked when it was set. One that no longer parses holds
-            // everything back, not nothing.
+            // everything back, not nothing. It looks at the text even where
+            // only the title is sent.
+            let whole = crate::plugins::sendnotifications::ticker(&self.summary, &self.text);
             let excepted = |except: &String| {
-                regex::Regex::new(except).map_or(true, |except| except.is_match(&ticker))
+                regex::Regex::new(except).map_or(true, |except| except.is_match(&whole))
             };
             if !app.send || app.except.as_ref().is_some_and(excepted) {
                 return None;
@@ -385,8 +389,9 @@ impl Sender {
         &self,
         device_id: &String,
         packet: Packet,
-        picture: Option<&Arc<tempfile::NamedTempFile>>,
+        picture: Option<&Arc<Picture>>,
     ) -> Result<()> {
+        let mut packet = packet;
         let Some((picture, offer)) = self.offer(device_id, picture).await else {
             return self
                 .cm
@@ -394,6 +399,7 @@ impl Sender {
                 .await;
         };
         let (size, info, transfer) = offer;
+        packet.body["payloadHash"] = picture.hash.clone().into();
         let packet = packet
             .with_payload_size(size)
             .with_payload_transfer_info(info);
@@ -425,14 +431,14 @@ impl Sender {
     async fn offer(
         &self,
         device_id: &String,
-        picture: Option<&Arc<tempfile::NamedTempFile>>,
-    ) -> Option<(Arc<tempfile::NamedTempFile>, Offer)> {
+        picture: Option<&Arc<Picture>>,
+    ) -> Option<(Arc<Picture>, Offer)> {
         let picture = picture?.clone();
         let local_ip = self.cm.get_local_addr(device_id).await?.ip();
         let transfer = PayloadTransfer::new(self.cm.cert_manager.clone(), device_id.clone());
         let offer = async {
-            let size = tokio::fs::metadata(picture.path()).await?.len();
-            let (info, handle) = transfer.send_file(picture.path(), local_ip).await?;
+            let size = tokio::fs::metadata(picture.file.path()).await?.len();
+            let (info, handle) = transfer.send_file(picture.file.path(), local_ip).await?;
             Ok::<_, crate::utils::errors::Error>((size, serde_json::to_value(info)?, handle))
         };
         match offer.await {
@@ -450,11 +456,21 @@ impl Sender {
     }
 }
 
+/// A picture as a PNG file, which is gone when this is dropped.
+struct Picture {
+    file: tempfile::NamedTempFile,
+    /// The name the device keeps it under. Android sends an MD5; another
+    /// rust-connect or KDE Connect takes any 32 hex digits for the same
+    /// picture and fetches none without (kdeconnect-kde
+    /// plugins/notifications/notification.cpp:194-213).
+    hash: String,
+}
+
 /// The size of a picture, where to fetch it, and the task that hands it out.
 type Offer = (u64, serde_json::Value, tokio::task::JoinHandle<Result<()>>);
 
-/// The picture of `notice` as a PNG file that is gone when dropped.
-async fn picture_of(notice: &Notice) -> Option<Arc<tempfile::NamedTempFile>> {
+/// The picture of `notice`.
+async fn picture_of(notice: &Notice) -> Option<Arc<Picture>> {
     let icons = notification_icon::candidates(&notice.app_icon, &notice.hints);
     if icons.is_empty() {
         return None;
@@ -463,7 +479,9 @@ async fn picture_of(notice: &Notice) -> Option<Arc<tempfile::NamedTempFile>> {
         let png = notification_icon::png(icons, &super::findthisdevice::data_dirs())?;
         let written = tempfile::NamedTempFile::new().and_then(|mut file| {
             std::io::Write::write_all(&mut file, &png)?;
-            Ok(file)
+            let digest = sha2::Sha256::digest(&png);
+            let hash = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
+            Ok(Picture { file, hash })
         });
         written
             .map_err(|error| {
@@ -621,9 +639,10 @@ mod tests {
         assert_eq!(urgent(Variant::U8(0)), [true, false, false]);
         assert_eq!(urgent(Variant::U8(1)), [true, true, false]);
         assert_eq!(urgent(Variant::I32(2)), [true, true, true]);
-        // None, or one that cannot be read, is not held back.
-        assert_eq!(urgent(Variant::from("high")), [true, true, true]);
-        assert!(sent(&short, |s| s.notify_min_urgency = Urgency::Critical).is_some());
+        // None, or one that cannot be read, is a normal one.
+        assert_eq!(urgent(Variant::from("high")), [true, true, false]);
+        assert!(sent(&short, |s| s.notify_min_urgency = Urgency::Normal).is_some());
+        assert!(sent(&short, |s| s.notify_min_urgency = Urgency::Critical).is_none());
     }
 
     #[test]
@@ -657,7 +676,7 @@ mod tests {
         assert!(with("Signal", true, Some("code")));
         // Nothing says what this was to hold back.
         assert!(!with("Signal", true, Some("(")));
-        // What is not sent anyway is not looked at.
+        // The text counts also where only the title would be sent.
         let hidden = sent(&notice("Code", "is 1234", -1), |s| {
             s.notify_text = false;
             let app = NotifyApp {
@@ -666,7 +685,7 @@ mod tests {
             };
             s.notify_apps.insert("Signal".to_string(), app);
         });
-        assert!(hidden.is_some());
+        assert!(hidden.is_none());
     }
 
     /// `Notify` as `notify-send` calls it.
@@ -695,7 +714,7 @@ mod tests {
             (read.summary.as_str(), read.text.as_str()),
             ("Camille", "on my way")
         );
-        assert_eq!((read.urgency(), read.expire_timeout), (Some(2), 5000));
+        assert_eq!((read.urgency(), read.expire_timeout), (2, 5000));
         assert!(read_notify(&call("CloseNotification")).is_none());
     }
 
@@ -1116,6 +1135,9 @@ mod send_targets_tests {
         let file = file.to_str().unwrap();
         send_notice(&state, notice(file, 0)).await;
         let offered = phone.recv_packet(&PHONE.to_string()).await.unwrap();
+        // KDE Connect fetches a picture only by its hash.
+        let hash = offered.body["payloadHash"].as_str().expect("a hash");
+        assert!(hash.len() == 32 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
         let info = offered.payload_transfer_info.expect("a picture");
         let size = offered
             .payload_size

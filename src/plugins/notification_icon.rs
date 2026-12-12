@@ -65,21 +65,25 @@ impl Pixels {
         else {
             return None;
         };
-        Some(Self {
+        let mut pixels = Self {
             width: *width,
             height: *height,
             row_stride: *row_stride,
             bits: *bits,
             channels: *channels,
-            // `iter()` would unpack the whole picture into a value per byte.
-            data: (0..data.len())
-                .map(|i| data.get::<u8>(i).ok().flatten())
-                .collect::<Option<_>>()?,
-        })
+            data: Vec::new(),
+        };
+        // Nothing is copied for numbers that make no picture, and nothing
+        // beyond it. `iter()` would unpack the whole of it into a value per
+        // byte.
+        pixels.data = (0..pixels.layout()?.bytes())
+            .map(|i| data.get::<u8>(i).ok().flatten())
+            .collect::<Option<_>>()?;
+        Some(pixels)
     }
 
-    /// The picture, if the numbers fit together (notification.cpp:140-211).
-    fn image(self) -> Option<DynamicImage> {
+    /// The measures, if they fit together (notification.cpp:140-211).
+    fn layout(&self) -> Option<Layout> {
         let side = |n: i32| u32::try_from(n).ok().filter(|n| (1..2048).contains(n));
         let (width, height) = (side(self.width)?, side(self.height)?);
         let channels = usize::try_from(self.channels).ok()?;
@@ -89,18 +93,44 @@ impl Pixels {
         let row = width as usize * channels;
         let stride = usize::try_from(self.row_stride)
             .ok()
-            .filter(|stride| *stride >= row)?;
-        // The last row may come without its padding.
-        let mut tight = Vec::with_capacity(row * height as usize);
+            // Padding to a power of two, at the most.
+            .filter(|stride| (row..=row.next_power_of_two().max(64)).contains(stride))?;
+        Some(Layout {
+            width,
+            height,
+            row,
+            stride,
+        })
+    }
+
+    fn image(self) -> Option<DynamicImage> {
+        let layout = self.layout()?;
+        let Layout { width, height, .. } = layout;
+        let mut tight = Vec::with_capacity(layout.row * height as usize);
         for y in 0..height as usize {
-            let start = y.checked_mul(stride)?;
-            tight.extend_from_slice(self.data.get(start..start.checked_add(row)?)?);
+            let start = y * layout.stride;
+            tight.extend_from_slice(self.data.get(start..start + layout.row)?);
         }
-        if channels == 4 {
+        if self.channels == 4 {
             RgbaImage::from_raw(width, height, tight).map(Into::into)
         } else {
             RgbImage::from_raw(width, height, tight).map(Into::into)
         }
+    }
+}
+
+struct Layout {
+    width: u32,
+    height: u32,
+    /// Bytes in a row, without and with its padding.
+    row: usize,
+    stride: usize,
+}
+
+impl Layout {
+    /// How many bytes that is. The last row may come without its padding.
+    fn bytes(&self) -> usize {
+        (self.height as usize - 1) * self.stride + self.row
     }
 }
 
@@ -265,12 +295,13 @@ mod tests {
 
     #[test]
     fn numbers_that_do_not_fit_are_no_picture() {
-        let broken: [fn(&mut Pixels); 8] = [
+        let broken: [fn(&mut Pixels); 9] = [
             |p| p.width = 0,
             |p| p.width = -2,
             |p| p.height = 2048,
             |p| p.row_stride = 5,
             |p| p.row_stride = -6,
+            |p| p.row_stride = 65,
             |p| p.bits = 16,
             |p| p.channels = 2,
             |p| p.data.truncate(11),

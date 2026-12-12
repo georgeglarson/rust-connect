@@ -141,7 +141,7 @@ test('applications are listed as text, and changed one by one', async () => {
   });
   const made = () => ({ append(...c) { this.children = c; } });
   ctx.document.createElement = made;
-  els['notify-apps'] = { replaceChildren(...rows) { this.rows = rows; } };
+  els['notify-apps'] = { replaceChildren(...rows) { this.rows = this.children = rows; } };
   await ctx.loadNotifyApps();
   const [label, pattern, button] = els['notify-apps'].rows[0].children;
   const [box, name] = label.children;
@@ -153,6 +153,14 @@ test('applications are listed as text, and changed one by one', async () => {
   const put = (change) => ['PUT', '/devices/a/settings', { notify_apps: { '<b>x': change } }];
   assert.equal(JSON.stringify(calls[0]), JSON.stringify(put({ send: false })));
   assert.equal(calls.at(-1)[1], '/devices/a/settings/notify-apps');
+  // What is typed survives the box beside it, and a save shows what is kept.
+  const shown = els['notify-apps'].rows[0].children;
+  shown[1].value = 'half';
+  await shown[0].children[0].onchange();
+  const [, again, saveAgain] = els['notify-apps'].rows[0].children;
+  assert.equal(again.value, 'half');
+  await saveAgain.onclick();
+  assert.equal(els['notify-apps'].rows[0].children[1].value, '');
   calls.length = 0;
   refuse = true;
   pattern.value = '(';

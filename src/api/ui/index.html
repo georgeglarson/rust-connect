@@ -218,7 +218,7 @@
                             <p style="font-size:0.75rem; color:#888;">They are sent once the plugin is on: <code>rust-connect plugin &lt;device&gt; sendnotifications on</code></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked })"> With their picture</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked })"> With their text, not only the title</label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked })"> Only those that stay until I dismiss them</label></p>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked })"> None that go away after a time of their own</label></p>
                             <p><label>Least urgent one to send
                                 <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value })" style="width:auto;">
                                     <option value="low">Low: all of them</option>
@@ -626,6 +626,9 @@
         // they are set as text, never as markup.
         function showNotifyApps(apps) {
             const list = document.getElementById('notify-apps');
+            // What was typed and not saved yet outlives a change elsewhere.
+            const typed = new Map([...list.children ?? []].filter((row) => row.pattern?.value !== row.pattern?.shown)
+                .map((row) => [row.app, row.pattern.value]));
             list.replaceChildren(...apps.map(({ name, send, except }) => {
                 const row = document.createElement('div');
                 row.className = 'row';
@@ -640,24 +643,27 @@
                 const pattern = document.createElement('input');
                 pattern.type = 'text';
                 pattern.style = 'flex:1;';
-                pattern.value = except ?? '';
+                pattern.shown = except ?? '';
+                pattern.value = typed.get(name) ?? pattern.shown;
+                Object.assign(row, { app: name, pattern });
                 pattern.placeholder = 'no exception';
                 pattern.ariaLabel = `Do not send from ${name} what matches`;
                 const save = document.createElement('button');
                 save.textContent = 'Save';
-                save.onclick = () => saveNotifyApp(name, { except: pattern.value });
+                save.onclick = () => saveNotifyApp(name, { except: pattern.value }, pattern);
                 row.append(label, pattern, save);
                 return row;
             }));
             if (!apps.length) list.textContent = 'None has shown a notification yet.';
         }
 
-        async function saveNotifyApp(name, change) {
+        async function saveNotifyApp(name, change, pattern) {
             const device = currentDeviceId;
             await saveSettings({ notify_apps: { [name]: change } });
             // A pattern that was refused stays, to be corrected; a box goes back.
             const saved = document.getElementById('settings-status').textContent === 'Saved';
-            if (currentDeviceId === device && (saved || !('except' in change))) await loadNotifyApps();
+            if (saved && pattern) pattern.shown = pattern.value;
+            if (currentDeviceId === device && (saved || !pattern)) await loadNotifyApps();
         }
 
         async function loadNotifyApps() {

@@ -328,8 +328,8 @@ Set on the web page's Settings tab, or with
   `sendnotifications` plugin is on: `--notify-icon on|off` sends their picture
   (on), `--notify-text on|off` their text and not only the title (on),
   `--notify-min-urgency low|normal|critical` nothing less urgent (low), and
-  `--notify-lasting-only on|off` only those that stay until they are dismissed
-  (off).
+  `--notify-lasting-only on|off` none that go away after a time they set
+  themselves (off). Most set none and leave it to the desktop: those are sent.
 
 `rust-connect notify-apps <device-id>` lists the applications that have shown
 a notification here. With a name from that list, `--send off` keeps that

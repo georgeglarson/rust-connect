@@ -47,7 +47,7 @@ pub struct DeviceSettings {
     pub notify_text: bool,
     // None less urgent than this.
     pub notify_min_urgency: Urgency,
-    // Only those that stay until they are dismissed.
+    // None that go away after a time they set themselves.
     pub notify_lasting_only: bool,
     // Applications that are treated differently, by name.
     pub notify_apps: BTreeMap<String, NotifyApp>,
@@ -163,7 +163,7 @@ pub struct DeviceSettingsChange {
     #[arg(long, value_enum, help = "Send no notification less urgent than this")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notify_min_urgency: Option<Urgency>,
-    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send only notifications that stay until dismissed")]
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send no notification that goes away after a time of its own")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notify_lasting_only: Option<bool>,
     // `rust-connect notify-apps` on the command line.
