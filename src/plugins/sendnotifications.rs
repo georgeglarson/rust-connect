@@ -212,9 +212,13 @@ impl Notice {
             // Checked when it was set. One that no longer parses holds
             // everything back, not nothing. It looks at the text even where
             // only the title is sent.
+            // The three as a phone may show them: `^` and `$` fit each.
             let whole = crate::plugins::sendnotifications::ticker(&self.summary, &self.text);
+            let shown = [&self.summary, &self.text, &whole];
             let excepted = |except: &String| {
-                regex::Regex::new(except).map_or(true, |except| except.is_match(&whole))
+                regex::Regex::new(except).map_or(true, |except| {
+                    shown.iter().any(|shown| except.is_match(shown))
+                })
             };
             if !app.send || app.except.as_ref().is_some_and(excepted) {
                 return None;
@@ -673,6 +677,8 @@ mod tests {
         assert!(!with("Signal", false, None));
         assert!(with("Signal", true, None));
         assert!(!with("Signal", true, Some(r"^Code: is \d{4}$")));
+        assert!(!with("Signal", true, Some("^Code$")));
+        assert!(!with("Signal", true, Some("^is")));
         assert!(with("Signal", true, Some("code")));
         // Nothing says what this was to hold back.
         assert!(!with("Signal", true, Some("(")));

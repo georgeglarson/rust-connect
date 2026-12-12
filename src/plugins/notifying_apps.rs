@@ -12,6 +12,8 @@ use tracing::warn;
 
 /// A program can make up a new name every time; the list is for people.
 const MOST: usize = 500;
+/// No program is called more than this, in bytes.
+const LONGEST: usize = 200;
 
 #[derive(Default)]
 pub struct NotifyingApps {
@@ -51,7 +53,8 @@ impl NotifyingApps {
     pub(crate) async fn add(&self, name: &str) {
         let names = {
             let mut names = self.names.write().unwrap_or_else(|e| e.into_inner());
-            if name.is_empty() || names.len() >= MOST || !names.insert(name.to_string()) {
+            let usable = (1..=LONGEST).contains(&name.len()) && names.len() < MOST;
+            if !usable || !names.insert(name.to_string()) {
                 return;
             }
             names.clone()
@@ -93,6 +96,9 @@ mod tests {
     #[tokio::test]
     async fn the_list_does_not_grow_without_end() {
         let apps = NotifyingApps::default();
+        let before = apps.names();
+        apps.add(&"x".repeat(LONGEST + 1)).await;
+        assert_eq!(apps.names(), before);
         for n in 0..MOST + 10 {
             apps.add(&format!("app {n}")).await;
         }
