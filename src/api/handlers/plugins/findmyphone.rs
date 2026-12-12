@@ -23,7 +23,7 @@ pub struct FindMyPhoneResponse {
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Ring request sent to device", body = FindMyPhoneResponseWrapper),
+        (status = 200, description = "Ring request sent to device", body = ApiResponse<FindMyPhoneResponse>),
         (status = 400, description = "Invalid request or device not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

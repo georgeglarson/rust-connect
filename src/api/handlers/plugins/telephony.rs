@@ -23,7 +23,7 @@ pub struct TelephonyCallsResponse {
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Get telephony events from device", body = TelephonyCallsResponseWrapper),
+        (status = 200, description = "Get telephony events from device", body = ApiResponse<TelephonyCallsResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
     ),
@@ -50,7 +50,7 @@ pub async fn get_device_telephony(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Mute request sent", body = SentResponseWrapper),
+        (status = 200, description = "Mute request sent", body = ApiResponse<SentResponse>),
         (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

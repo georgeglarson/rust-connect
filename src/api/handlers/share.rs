@@ -63,7 +63,7 @@ pub struct ShareUrlSentResponse {
     path = "/api/v1/share/files",
     tag = "share",
     responses(
-        (status = 200, description = "List shared files received from devices", body = ShareFilesResponseWrapper),
+        (status = 200, description = "List shared files received from devices", body = ApiResponse<ShareFilesResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
     security(("api_key" = []))
@@ -85,6 +85,12 @@ pub async fn list_share_files(
     Ok(Json(ApiResponse::ok(ShareFilesResponse { files })))
 }
 
+/// The body of an upload, for the API description: a file, not the list of
+/// numbers `Vec<u8>` is described as.
+#[derive(utoipa::ToSchema)]
+#[schema(value_type = String, format = Binary)]
+pub struct FileBytes(#[allow(dead_code)] Vec<u8>);
+
 #[utoipa::path(
     post,
     path = "/api/v1/devices/{device_id}/share/send",
@@ -93,9 +99,9 @@ pub async fn list_share_files(
         ("device_id" = String, Path, description = "Device unique identifier"),
         ("filename" = Option<String>, Query, description = "Filename to send (overrides the multipart part name)")
     ),
-    request_body(description = "Raw file bytes, or multipart/form-data with a single file part", content = Vec<u8>),
+    request_body(description = "Raw file bytes, or multipart/form-data with a single file part", content = inline(FileBytes), content_type = "application/octet-stream"),
     responses(
-        (status = 200, description = "File sent to device", body = ShareFileSentResponseWrapper),
+        (status = 200, description = "File sent to device", body = ApiResponse<ShareFileSentResponse>),
         (status = 400, description = "Invalid request, the device is not connected, or it does not take this packet type", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -432,7 +438,7 @@ fn build_share_url_packet(url: &str) -> Packet {
     params(("device_id" = String, Path, description = "Device unique identifier")),
     request_body = ShareTextRequest,
     responses(
-        (status = 200, description = "Text sent to device", body = ShareTextSentResponseWrapper),
+        (status = 200, description = "Text sent to device", body = ApiResponse<ShareTextSentResponse>),
         (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -481,7 +487,7 @@ pub async fn send_text_to_device(
     params(("device_id" = String, Path, description = "Device unique identifier")),
     request_body = ShareUrlRequest,
     responses(
-        (status = 200, description = "URL sent to device", body = ShareUrlSentResponseWrapper),
+        (status = 200, description = "URL sent to device", body = ApiResponse<ShareUrlSentResponse>),
         (status = 400, description = "Invalid or disallowed URL, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

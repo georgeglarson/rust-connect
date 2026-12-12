@@ -78,7 +78,7 @@ fn build(action: &PointerAction) -> Result<MousepadRequest, Error> {
     request_body = PointerAction,
     params(("device_id" = String, Path, description = "Device unique identifier")),
     responses(
-        (status = 200, description = "Pointer action sent", body = PointerActionSentResponseWrapper),
+        (status = 200, description = "Pointer action sent", body = ApiResponse<PointerActionSentResponse>),
         (status = 400, description = "Invalid device ID or button, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -162,7 +162,7 @@ mod tests {
         assert_eq!(err.code().http_status(), 400, "got {err}");
     }
 
-    /// PointerActionSentResponse reuses the `SentResponseWrapper` shape
+    /// PointerActionSentResponse reuses the `SentResponse` shape
     /// (status: "sent") but carries a different schema name so the spec
     /// names the surface.
     #[test]

@@ -40,7 +40,7 @@ impl From<&crate::plugins::battery::BatteryInfo> for BatteryResponse {
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Get battery info from device", body = BatteryResponseWrapper),
+        (status = 200, description = "Get battery info from device", body = ApiResponse<BatteryResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found or no battery data", body = ApiError),
     ),
@@ -66,7 +66,7 @@ pub async fn get_device_battery(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Battery request sent", body = SentResponseWrapper),
+        (status = 200, description = "Battery request sent", body = ApiResponse<SentResponse>),
         (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

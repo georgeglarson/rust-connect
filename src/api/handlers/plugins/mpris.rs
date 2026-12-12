@@ -44,7 +44,7 @@ pub struct MprisActionResponse {
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Get MPRIS players from device", body = MprisPlayersResponseWrapper),
+        (status = 200, description = "Get MPRIS players from device", body = ApiResponse<MprisPlayersResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
     ),
@@ -68,7 +68,7 @@ pub async fn get_device_mpris(
     path = "/api/v1/mpris/local-players",
     tag = "mpris",
     responses(
-        (status = 200, description = "Get local (control-role) MPRIS players on this machine", body = MprisLocalPlayersResponseWrapper),
+        (status = 200, description = "Get local (control-role) MPRIS players on this machine", body = ApiResponse<MprisLocalPlayersResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
     security(("api_key" = []))
@@ -91,7 +91,7 @@ pub async fn get_local_players(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "MPRIS request sent", body = SentResponseWrapper),
+        (status = 200, description = "MPRIS request sent", body = ApiResponse<SentResponse>),
         (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -132,7 +132,7 @@ pub async fn request_mpris(
     ),
     request_body = serde_json::Value,
     responses(
-        (status = 200, description = "MPRIS action sent", body = MprisActionResponseWrapper),
+        (status = 200, description = "MPRIS action sent", body = ApiResponse<MprisActionResponse>),
         (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

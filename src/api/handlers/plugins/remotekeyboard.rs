@@ -65,7 +65,7 @@ fn keypress_payload(req: &SendKeypressRequest) -> serde_json::Value {
     tag = "remotekeyboard",
     request_body = SendKeypressRequest,
     responses(
-        (status = 200, description = "Keypress sent successfully", body = KeypressSentResponseWrapper),
+        (status = 200, description = "Keypress sent successfully", body = ApiResponse<KeypressSentResponse>),
         (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

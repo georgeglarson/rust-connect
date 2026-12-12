@@ -23,7 +23,7 @@ tokio = { version = "1.19.1", features = ["net", "fs", "process", "sync", "time"
 tokio-util = "0.7"
 
 # Web framework
-axum = { version = "0.7", features = ["multipart"] }
+axum = { version = "0.8", features = ["multipart"] }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
 
 # Serialization
@@ -61,8 +61,8 @@ tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 tracing-journald = "0.3"
 
 # OpenAPI generation (AI-friendly documentation)
-utoipa = { version = "4", features = ["axum_extras", "chrono"] }
-utoipa-swagger-ui = { version = "6", features = ["axum"] }
+utoipa = { version = "6", features = ["axum_extras", "chrono"] }
+utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 
 # Configuration (TOML only; the `config` crate was a 54-crate subtree with
 # zero uses — 2026-09-06 audit D1)

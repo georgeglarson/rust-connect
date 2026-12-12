@@ -36,7 +36,7 @@ pub struct ContactsListResponse {
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Contacts sync requested from device", body = ContactsSyncResponseWrapper),
+        (status = 200, description = "Contacts sync requested from device", body = ApiResponse<ContactsSyncResponse>),
         (status = 400, description = "Invalid request or device not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -79,7 +79,7 @@ pub async fn sync_contacts(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Stored contacts for the device", body = ContactsListResponseWrapper),
+        (status = 200, description = "Stored contacts for the device", body = ApiResponse<ContactsListResponse>),
         (status = 400, description = "Invalid device id", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),

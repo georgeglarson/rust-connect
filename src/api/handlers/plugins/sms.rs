@@ -53,7 +53,7 @@ pub struct SmsSentResponse {
         ("limit" = Option<usize>, Query, description = "Maximum number of threads to return (default 50)")
     ),
     responses(
-        (status = 200, description = "Get SMS threads from device", body = SmsThreadsResponseWrapper),
+        (status = 200, description = "Get SMS threads from device", body = ApiResponse<SmsThreadsResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
     ),
@@ -104,7 +104,7 @@ pub async fn get_sms_threads(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "SMS threads request sent", body = SentResponseWrapper),
+        (status = 200, description = "SMS threads request sent", body = ApiResponse<SentResponse>),
         (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -173,7 +173,7 @@ mod conversations_request_tests {
         ("thread_id" = i64, Path, description = "SMS thread ID")
     ),
     responses(
-        (status = 200, description = "Asked the phone for this conversation's newest messages; they arrive as a plugin.sms_threads_update event", body = SentResponseWrapper),
+        (status = 200, description = "Asked the phone for this conversation's newest messages; they arrive as a plugin.sms_threads_update event", body = ApiResponse<SentResponse>),
         (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -210,7 +210,7 @@ pub async fn request_sms_thread(
         ("thread_id" = i64, Path, description = "SMS thread ID")
     ),
     responses(
-        (status = 200, description = "Get SMS thread messages", body = SmsThreadResponseWrapper),
+        (status = 200, description = "Get SMS thread messages", body = ApiResponse<SmsThreadResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
     ),
@@ -240,7 +240,7 @@ pub async fn get_sms_thread(
     ),
     request_body = SendSmsRequest,
     responses(
-        (status = 200, description = "SMS sent to device", body = SmsSentResponseWrapper),
+        (status = 200, description = "SMS sent to device", body = ApiResponse<SmsSentResponse>),
         (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),

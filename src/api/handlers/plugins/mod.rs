@@ -53,7 +53,7 @@ pub struct ToolsResponse {
     path = "/api/v1/plugins",
     tag = "plugins",
     responses(
-        (status = 200, description = "List registered plugins", body = PluginsResponse),
+        (status = 200, description = "List registered plugins", body = ApiResponse<PluginListResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
     ),
@@ -71,7 +71,7 @@ pub async fn list_plugins(
     path = "/api/v1/plugins/capabilities",
     tag = "plugins",
     responses(
-        (status = 200, description = "List registered capabilities", body = CapabilitiesResponseWrapper),
+        (status = 200, description = "List registered capabilities", body = ApiResponse<CapabilitiesResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
     security(("api_key" = []))
@@ -88,7 +88,7 @@ pub async fn get_capabilities(
     path = "/api/v1/tools",
     tag = "tools",
     responses(
-        (status = 200, description = "List available agent tools", body = ToolsResponseWrapper),
+        (status = 200, description = "List available agent tools", body = ApiResponse<ToolsResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
     security(("api_key" = []))
