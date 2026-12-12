@@ -75,8 +75,8 @@ jobs:
           apt-get install -y ./packaging/*.deb
           rust-connect --version
           needs=$(dpkg-deb -f packaging/*.deb Depends | sed -n 's/.*libc6 (>= \([0-9.]*\)).*/\1/p')
-          # An empty version counts as older than any other.
-          [ -n "$needs" ] || { echo "the package names no glibc version"; exit 1; }
+          floor=$(./packaging/glibc-floor.sh /usr/bin/rust-connect)
+          [ "$needs" = "$floor" ] || { echo "package asks for glibc '$needs', binary needs $floor"; exit 1; }
           dpkg --compare-versions "$needs" le 2.35
 
       - name: Release notes from the changelog

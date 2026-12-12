@@ -69,8 +69,7 @@ sed -i "s/^Architecture: .*/Architecture: $ARCH/" "${DEB_DIR}/DEBIAN/control"
 # The oldest glibc this binary starts on is decided by the system it was built
 # on, so read it from the binary. With a fixed number here the package
 # installed on systems where the program could not start.
-GLIBC=$(objdump -T "$BINARY" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -Vu | tail -1)
-[ -n "$GLIBC" ] || { echo "ERROR: Could not read the glibc version from $BINARY"; exit 1; }
+GLIBC=$("${SCRIPT_DIR}/glibc-floor.sh" "$BINARY") || { echo "ERROR: Could not read the glibc version from $BINARY"; exit 1; }
 sed -i "s/libc6 (>= [0-9.]*)/libc6 (>= $GLIBC)/" "${DEB_DIR}/DEBIAN/control"
 grep -q "^Depends: .*libc6 (>= $GLIBC)" "${DEB_DIR}/DEBIAN/control" \
     || { echo "ERROR: libc6 dependency rewrite failed"; exit 1; }
