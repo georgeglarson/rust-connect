@@ -1727,6 +1727,6 @@ async fn no_session_starts_with_every_edge_refused() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let edges = [Edge::Left, Edge::Right].into();
     let refused = PortalSession::start(conn, edges, tx).await;
-    let error = refused.err().expect("refused").to_string();
+    let error = refused.expect_err("refused").to_string();
     assert!(error.contains("failed_barriers=[2, 4]"), "{error}");
 }
