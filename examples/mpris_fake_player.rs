@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use zbus::connection::Builder as ConnectionBuilder;
 use zbus::interface;
-use zbus::zvariant::{ObjectPath, OwnedValue, Str};
+use zbus::wire::{ObjectPath, OwnedVariant, Str};
 
 const IDENTITY_DEFAULT: &str = "RustConnectFakePlayer";
 
@@ -57,9 +57,9 @@ impl FakePlayer {
         std::env::var("MPRIS_FAKE_PLAYBACK_STATUS").unwrap_or_else(|_| "Playing".to_string())
     }
     #[zbus(property)]
-    async fn metadata(&self) -> HashMap<String, OwnedValue> {
+    async fn metadata(&self) -> HashMap<String, OwnedVariant> {
         // Static metadata so the rust zbus backend has something to read.
-        let mut m: HashMap<String, OwnedValue> = HashMap::new();
+        let mut m: HashMap<String, OwnedVariant> = HashMap::new();
         let title = std::env::var("MPRIS_FAKE_TITLE")
             .unwrap_or_else(|_| "RustConnectFakeTitle".to_string());
         let artist = std::env::var("MPRIS_FAKE_ARTIST")
@@ -68,23 +68,23 @@ impl FakePlayer {
             .unwrap_or_else(|_| "RustConnectFakeAlbum".to_string());
         m.insert(
             "xesam:title".to_string(),
-            OwnedValue::from(Str::from(title)),
+            OwnedVariant::from(Str::from(title)),
         );
         m.insert(
             "xesam:artist".to_string(),
-            OwnedValue::from(Str::from(artist)),
+            OwnedVariant::from(Str::from(artist)),
         );
         m.insert(
             "xesam:album".to_string(),
-            OwnedValue::from(Str::from(album)),
+            OwnedVariant::from(Str::from(album)),
         );
         m.insert(
             "mpris:length".to_string(),
-            OwnedValue::from(180_000_000_i64),
+            OwnedVariant::from(180_000_000_i64),
         ); // 3 min in us
         m.insert(
             "mpris:trackid".to_string(),
-            OwnedValue::from(ObjectPath::try_from("/org/mpris/MediaPlayer2/FakeTrack").unwrap()),
+            OwnedVariant::from(ObjectPath::try_from("/org/mpris/MediaPlayer2/FakeTrack").unwrap()),
         );
         m
     }
@@ -140,13 +140,9 @@ async fn main() {
     );
 
     let conn = ConnectionBuilder::session()
-        .expect("session bus connect builder")
         .name(service_name.as_str())
-        .expect("name() takes a well-formed bus name")
         .serve_at("/org/mpris/MediaPlayer2", FakeRoot)
-        .expect("serve_at FakeRoot")
         .serve_at("/org/mpris/MediaPlayer2", FakePlayer::default())
-        .expect("serve_at FakePlayer")
         .build()
         .await
         .expect("connection build");

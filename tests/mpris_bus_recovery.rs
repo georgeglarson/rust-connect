@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use rust_connect::plugins::mpris::zbus_backend::ZbusMprisBackend;
 use rust_connect::plugins::mpris::{MprisBackend, MprisBackendEvent};
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 const FAKE_NAME: &str = "org.mpris.MediaPlayer2.rustconnectrecoveryprobe";
 const FAKE_PATH: &str = "/org/mpris/MediaPlayer2";
@@ -47,7 +47,7 @@ impl FakePlayer {
     }
 
     #[zbus(property)]
-    async fn metadata(&self) -> HashMap<String, OwnedValue> {
+    async fn metadata(&self) -> HashMap<String, OwnedVariant> {
         HashMap::new()
     }
 
@@ -159,9 +159,7 @@ async fn read_fake_volume() -> f64 {
         .expect("client connect failed");
     let props = zbus::fdo::PropertiesProxy::builder(&client)
         .destination(FAKE_NAME)
-        .expect("destination")
         .path(FAKE_PATH)
-        .expect("path")
         .build()
         .await
         .expect("properties proxy");

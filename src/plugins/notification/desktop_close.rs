@@ -313,17 +313,17 @@ async fn watch_once(
         zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .sender(SERVER_NAME)
-            .and_then(|builder| builder.interface(SERVER_NAME))
-            .and_then(|builder| builder.path("/org/freedesktop/Notifications"))
-            .and_then(|builder| builder.member("NotificationClosed"))
-            .map(|builder| builder.build()),
+            .interface(SERVER_NAME)
+            .path("/org/freedesktop/Notifications")
+            .member("NotificationClosed")
+            .build(),
         zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .sender(BUS_NAME)
-            .and_then(|builder| builder.interface(BUS_NAME))
-            .and_then(|builder| builder.member("NameOwnerChanged"))
-            .and_then(|builder| builder.arg(0, SERVER_NAME))
-            .map(|builder| builder.build()),
+            .interface(BUS_NAME)
+            .member("NameOwnerChanged")
+            .arg(0, SERVER_NAME)
+            .build(),
     ];
     let bus = match zbus::fdo::DBusProxy::new(connection).await {
         Ok(bus) => bus,
@@ -715,8 +715,8 @@ mod tests {
 
     fn name_owner_changed(sender: &str, old: &str, new: &str) -> zbus::Message {
         zbus::Message::signal("/org/freedesktop/DBus", BUS_NAME, "NameOwnerChanged")
-            .and_then(|builder| builder.sender(sender))
-            .and_then(|builder| builder.build(&(SERVER_NAME, old, new)))
+            .sender(sender)
+            .build(&(SERVER_NAME, old, new))
             .expect("a NameOwnerChanged message")
     }
 
@@ -726,8 +726,8 @@ mod tests {
             SERVER_NAME,
             "NotificationClosed",
         )
-        .and_then(|builder| builder.sender(sender))
-        .and_then(|builder| builder.build(&(popup_id, reason)))
+        .sender(sender)
+        .build(&(popup_id, reason))
         .expect("a NotificationClosed message")
     }
 
@@ -1055,8 +1055,8 @@ mod tests {
         let other_name =
             [
                 zbus::Message::signal("/org/freedesktop/DBus", BUS_NAME, "NameOwnerChanged")
-                    .and_then(|builder| builder.sender(BUS_NAME))
-                    .and_then(|builder| builder.build(&("org.example.Other", "", ":1.7")))
+                    .sender(BUS_NAME)
+                    .build(&("org.example.Other", "", ":1.7"))
                     .expect("a NameOwnerChanged message"),
             ];
         assert_eq!(

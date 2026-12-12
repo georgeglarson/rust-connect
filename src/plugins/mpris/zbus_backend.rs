@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use futures::StreamExt;
 use tokio::sync::{mpsc::UnboundedSender, RwLock};
 use tracing::{debug, info, warn};
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue};
+use zbus::wire::{ObjectPath, OwnedObjectPath, OwnedVariant};
 
 use crate::utils::errors::{Error, Result};
 
@@ -60,7 +60,7 @@ pub(crate) trait MediaPlayer2Player {
     #[zbus(property)]
     fn playback_status(&self) -> zbus::Result<String>;
     #[zbus(property)]
-    fn metadata(&self) -> zbus::Result<HashMap<String, OwnedValue>>;
+    fn metadata(&self) -> zbus::Result<HashMap<String, OwnedVariant>>;
     /// Position in MICROSECONDS.
     #[zbus(property)]
     fn position(&self) -> zbus::Result<i64>;
@@ -181,13 +181,13 @@ fn ms_to_us(position_ms: i64) -> i64 {
 /// both read as nothing here; the second one says so, at debug level —
 /// local players emit odd metadata routinely, so this is not a warning.
 fn meta_value<T, F, E>(
-    metadata: &HashMap<String, OwnedValue>,
+    metadata: &HashMap<String, OwnedVariant>,
     key: &str,
     player: &str,
     convert: F,
 ) -> Option<T>
 where
-    F: FnOnce(OwnedValue) -> std::result::Result<T, E>,
+    F: FnOnce(OwnedVariant) -> std::result::Result<T, E>,
     E: std::fmt::Display,
 {
     let value = metadata.get(key)?;
@@ -230,14 +230,14 @@ where
     }
 }
 
-fn meta_string(metadata: &HashMap<String, OwnedValue>, key: &str, player: &str) -> String {
+fn meta_string(metadata: &HashMap<String, OwnedVariant>, key: &str, player: &str) -> String {
     meta_value(metadata, key, player, String::try_from).unwrap_or_default()
 }
 
 /// mpris:trackid is an OBJECT PATH (`o`) per the MPRIS spec — parse it as
 /// such; a String conversion fails on spec-conformant players. String-typed
 /// trackids from non-conforming players are tolerated.
-fn meta_track_id(metadata: &HashMap<String, OwnedValue>) -> Option<OwnedObjectPath> {
+fn meta_track_id(metadata: &HashMap<String, OwnedVariant>) -> Option<OwnedObjectPath> {
     let value = metadata.get("mpris:trackid")?;
     if let Ok(path) = OwnedObjectPath::try_from(value.clone()) {
         return Some(path);
@@ -418,15 +418,11 @@ async fn player_listener(
     };
     let props = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(service.as_str())
-        .and_then(|b| b.path(MPRIS_OBJECT_PATH));
+        .path(MPRIS_OBJECT_PATH)
+        .build()
+        .await;
     let props = match props {
-        Ok(builder) => match builder.build().await {
-            Ok(p) => p,
-            Err(e) => {
-                debug!(service = %service, error = %e, "MPRIS properties proxy failed");
-                return;
-            }
-        },
+        Ok(p) => p,
         Err(e) => {
             debug!(service = %service, error = %e, "MPRIS properties proxy failed");
             return;
@@ -864,14 +860,14 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
     use crate::utils::log_capture::{capture_logs, capture_logs_async, has_event};
-    use zbus::zvariant::ObjectPath;
+    use zbus::wire::ObjectPath;
 
     /// A metadata field the player sent that does not convert used to
     /// read as the default without a word. Local players emit odd
     /// metadata routinely, so this is a debug line, not a warning.
     #[test]
     fn test_metadata_field_that_does_not_convert_is_reported() {
-        let md = HashMap::from([("xesam:title".to_string(), OwnedValue::from(42i32))]);
+        let md = HashMap::from([("xesam:title".to_string(), OwnedVariant::from(42i32))]);
         let lines = capture_logs(|| {
             let title = meta_string(&md, "xesam:title", "vlc");
             assert!(title.is_empty(), "an unreadable field reads as empty");
@@ -890,7 +886,7 @@ mod tests {
     /// a list belongs must not cost us the title.
     #[test]
     fn test_artist_list_that_does_not_convert_is_reported() {
-        let md = HashMap::from([("xesam:artist".to_string(), OwnedValue::from(42i32))]);
+        let md = HashMap::from([("xesam:artist".to_string(), OwnedVariant::from(42i32))]);
         let lines = capture_logs(|| {
             let artist = meta_value(&md, "xesam:artist", "vlc", Vec::<String>::try_from)
                 .map(|artists| artists.join(", "))
@@ -907,7 +903,7 @@ mod tests {
     /// (-1), as it always did.
     #[test]
     fn test_length_that_does_not_convert_is_reported() {
-        let md = HashMap::from([("mpris:length".to_string(), OwnedValue::from(42i32))]);
+        let md = HashMap::from([("mpris:length".to_string(), OwnedVariant::from(42i32))]);
         let lines = capture_logs(|| {
             let length_ms =
                 meta_value(&md, "mpris:length", "vlc", i64::try_from).map_or(-1, |us| us / 1000);
@@ -968,7 +964,7 @@ mod tests {
         // SetPosition was silently dead).
         let md = HashMap::from([(
             "mpris:trackid".to_string(),
-            OwnedValue::from(ObjectPath::try_from("/org/mpris/MediaPlayer2/Track/42").unwrap()),
+            OwnedVariant::from(ObjectPath::try_from("/org/mpris/MediaPlayer2/Track/42").unwrap()),
         )]);
         let track = meta_track_id(&md).expect("object-path trackid must parse");
         assert_eq!(track.as_str(), "/org/mpris/MediaPlayer2/Track/42");
@@ -979,7 +975,7 @@ mod tests {
         // Non-conforming players send a string; tolerate it.
         let md = HashMap::from([(
             "mpris:trackid".to_string(),
-            OwnedValue::from(zbus::zvariant::Str::from("/track/7")),
+            OwnedVariant::from(zbus::wire::Str::from("/track/7")),
         )]);
         let track = meta_track_id(&md).expect("string trackid must be tolerated");
         assert_eq!(track.as_str(), "/track/7");

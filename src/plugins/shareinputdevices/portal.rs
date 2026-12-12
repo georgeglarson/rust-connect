@@ -103,7 +103,7 @@ use futures::StreamExt;
 use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, info, warn};
 use zbus::names::InterfaceName;
-use zbus::zvariant::{Fd, OwnedObjectPath, OwnedValue, Value};
+use zbus::wire::{Fd, OwnedObjectPath, OwnedVariant, Variant};
 use zbus::{Connection, MessageStream};
 
 use crate::plugins::shareinputdevices::barrier::{self, Zone};
@@ -123,6 +123,9 @@ pub(crate) const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 pub(crate) const INPUT_CAPTURE_IFACE: &str = "org.freedesktop.portal.InputCapture";
 pub(crate) const SESSION_IFACE: &str = "org.freedesktop.portal.Session";
 pub(crate) const REQUEST_IFACE: &str = "org.freedesktop.portal.Request";
+
+/// How many portal signals may wait to be read.
+const SIGNAL_QUEUE: std::num::NonZeroUsize = std::num::NonZeroUsize::new(16).unwrap();
 
 /// Probe the portal at startup: interface present +
 /// `SupportedCapabilities` has keyboard|pointer (bitmask 1|2) +
@@ -229,7 +232,7 @@ async fn read_property_u32(
         .map_err(|e| internal(format!("Properties.Get({interface}.{property}): {e}")))?;
     // Spec: reply is a D-Bus variant. Unwrap it, then try to coerce
     // to u32 (covers u and possibly i).
-    let v: zbus::zvariant::OwnedValue = msg.body().deserialize().map_err(|e| {
+    let v: zbus::wire::OwnedVariant = msg.body().deserialize().map_err(|e| {
         internal(format!(
             "Properties.Get({interface}.{property}) reply not a variant: {e}"
         ))
@@ -243,7 +246,7 @@ async fn read_property_u32(
 
 /// A vardict option for InputCapture method calls. Outgoing only;
 /// we build `a{sv}` directly. Keyed by owned `String` and carrying
-/// `Value<'static>` (so the body type is `HashMap<String, Value<'static>>`
+/// `Variant<'static>` (so the body type is `HashMap<String, Variant<'static>>`
 /// — no lifetime headaches at the call site).
 ///
 /// The portal's vardicts carry a small fixed key set per call:
@@ -253,7 +256,7 @@ async fn read_property_u32(
 /// signature fails the test, not just the runtime.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Options {
-    pairs: Vec<(String, Value<'static>)>,
+    pairs: Vec<(String, Variant<'static>)>,
 }
 
 impl Options {
@@ -262,11 +265,11 @@ impl Options {
     }
     pub fn insert_str(mut self, key: &str, value: &str) -> Self {
         self.pairs
-            .push((key.to_string(), Value::from(value.to_string())));
+            .push((key.to_string(), Variant::from(value.to_string())));
         self
     }
     pub fn insert_u32(mut self, key: &str, value: u32) -> Self {
-        self.pairs.push((key.to_string(), Value::U32(value)));
+        self.pairs.push((key.to_string(), Variant::U32(value)));
         self
     }
     /// `(dd)` shape — a tuple of two f64s. The portal's
@@ -280,10 +283,10 @@ impl Options {
     /// of trap with the wrong aggregate shape — it now goes out as
     /// the spec's `(iiii)` struct; see `barrier_position`.
     pub fn insert_doubles(mut self, key: &str, x: f64, y: f64) -> Self {
-        self.pairs.push((key.to_string(), Value::from((x, y))));
+        self.pairs.push((key.to_string(), Variant::from((x, y))));
         self
     }
-    pub(crate) fn into_body(self) -> HashMap<String, Value<'static>> {
+    pub(crate) fn into_body(self) -> HashMap<String, Variant<'static>> {
         let mut m = HashMap::with_capacity(self.pairs.len());
         for (k, v) in self.pairs {
             m.insert(k, v);
@@ -308,14 +311,14 @@ async fn await_request_response(
     stream: &mut MessageStream,
     request_path: &str,
     timeout: Duration,
-) -> Result<(u32, HashMap<String, OwnedValue>)> {
+) -> Result<(u32, HashMap<String, OwnedVariant>)> {
     let iface: InterfaceName<'static> = REQUEST_IFACE
         .try_into()
         .map_err(|e| internal(format!("InterfaceName parse: {e}")))?;
     let member: zbus::names::MemberName<'static> = "Response"
         .try_into()
         .map_err(|e| internal(format!("MemberName parse: {e}")))?;
-    let request_path = zbus::zvariant::ObjectPath::from_string_unchecked(request_path.to_string());
+    let request_path = zbus::wire::ObjectPath::from_string_unchecked(request_path.to_string());
     let deadline = tokio::time::Instant::now() + timeout;
     loop {
         let now = tokio::time::Instant::now();
@@ -346,11 +349,11 @@ async fn await_request_response(
         if header.member().map(|m| m != &member).unwrap_or(true) {
             continue;
         }
-        // Body: (u response, a{sv} results). Use OwnedValue so the
+        // Body: (u response, a{sv} results). Use OwnedVariant so the
         // results outlive the body — we drop the body at the end of
         // the loop iteration and the caller still needs the map.
         let body = msg.body();
-        let (code, results): (u32, HashMap<String, OwnedValue>) = body
+        let (code, results): (u32, HashMap<String, OwnedVariant>) = body
             .deserialize()
             .map_err(|e| internal(format!("Request.Response body deserialize: {e}")))?;
         return Ok((code, results));
@@ -362,7 +365,7 @@ async fn await_request_response(
 /// The D-Bus signature is `(uuii)` per zone, which zvariant decodes
 /// as a 4-element tuple `(width, height, x_offset, y_offset)`. We
 /// re-pack it into the planner's `(x, y, width, height)` order.
-fn decode_zones(results: &HashMap<String, OwnedValue>) -> Result<Zones> {
+fn decode_zones(results: &HashMap<String, OwnedVariant>) -> Result<Zones> {
     let zone_set = results
         .get("zone_set")
         .ok_or_else(|| internal("GetZones Response: missing zone_set"))?;
@@ -400,8 +403,8 @@ fn decode_zones(results: &HashMap<String, OwnedValue>) -> Result<Zones> {
 ///
 /// Audit: `docs/audits/shareinputdevices-producer-audit-2026-09-20.md`,
 /// FINDING 1.
-fn barrier_position(rect: &barrier::Barrier) -> Value<'static> {
-    Value::from((rect.x1, rect.y1, rect.x2, rect.y2))
+fn barrier_position(rect: &barrier::Barrier) -> Variant<'static> {
+    Variant::from((rect.x1, rect.y1, rect.x2, rect.y2))
 }
 
 /// The portal's failure code for a non-zero Response is a u32:
@@ -432,7 +435,7 @@ fn require_success(code: u32, where_: &str) -> Result<()> {
 ///
 /// `where_` names the call the answer belongs to ("SetPointerBarriers"
 /// or "SetPointerBarriers(rearm)") and goes into every message.
-fn check_failed_barriers(results: &HashMap<String, OwnedValue>, where_: &str) -> Result<()> {
+fn check_failed_barriers(results: &HashMap<String, OwnedVariant>, where_: &str) -> Result<()> {
     let failed_v = results
         .get("failed_barriers")
         .map(|v| v.try_clone())
@@ -632,13 +635,11 @@ impl PortalSession {
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .sender(PORTAL_DESTINATION)
-            .map_err(|e| internal(format!("MatchRule sender: {e}")))?
             .interface(REQUEST_IFACE)
-            .map_err(|e| internal(format!("MatchRule interface: {e}")))?
             .member("Response")
-            .map_err(|e| internal(format!("MatchRule member: {e}")))?
-            .build();
-        let mut stream = MessageStream::for_match_rule(rule, &conn, Some(16))
+            .build()
+            .map_err(|e| internal(format!("MatchRule build: {e}")))?;
+        let mut stream = MessageStream::for_match_rule(rule, &conn, Some(SIGNAL_QUEUE))
             .await
             .map_err(|e| internal(format!("MessageStream::for_match_rule: {e}")))?;
 
@@ -740,9 +741,9 @@ impl PortalSession {
         let barrier_rect = barrier::plan_barrier(&zones.zones, edge, barrier_id)
             .ok_or_else(|| internal("barrier::plan_barrier returned None"))?;
         let mut barrier_entry = HashMap::new();
-        barrier_entry.insert("barrier_id".to_string(), Value::U32(barrier_id));
+        barrier_entry.insert("barrier_id".to_string(), Variant::U32(barrier_id));
         barrier_entry.insert("position".to_string(), barrier_position(&barrier_rect));
-        let barriers_arg: Vec<HashMap<String, Value<'static>>> = vec![barrier_entry];
+        let barriers_arg: Vec<HashMap<String, Variant<'static>>> = vec![barrier_entry];
 
         // 5. SetPointerBarriers.
         let barriers_token = unique_token();
@@ -1156,11 +1157,11 @@ async fn session_signal_stream(conn: &Connection) -> Result<MessageStream> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(PORTAL_DESTINATION)
-        .and_then(|b| b.interface(INPUT_CAPTURE_IFACE))
-        .and_then(|b| b.path(PORTAL_PATH))
-        .map(|b| b.build())
+        .interface(INPUT_CAPTURE_IFACE)
+        .path(PORTAL_PATH)
+        .build()
         .map_err(|e| internal(format!("signal MatchRule build: {e}")))?;
-    MessageStream::for_match_rule(rule, conn, Some(16))
+    MessageStream::for_match_rule(rule, conn, Some(SIGNAL_QUEUE))
         .await
         .map_err(|e| internal(format!("signal stream subscribe: {e}")))
 }
@@ -1256,7 +1257,7 @@ fn spawn_signal_handler(
                     // share the desktop path, so the session handle is
                     // the first body element `(o, a{sv})` — act only on
                     // OUR session.
-                    let (sig_session, _): (OwnedObjectPath, HashMap<String, OwnedValue>) =
+                    let (sig_session, _): (OwnedObjectPath, HashMap<String, OwnedVariant>) =
                         match msg.body().deserialize() {
                             Ok(v) => v,
                             Err(_) => continue,
@@ -1411,7 +1412,7 @@ fn spawn_signal_handler(
                         }
                         "ZonesChanged" => {
                             let body = msg.body();
-                            let (_, opts): (OwnedObjectPath, HashMap<String, OwnedValue>) =
+                            let (_, opts): (OwnedObjectPath, HashMap<String, OwnedVariant>) =
                                 match body.deserialize() {
                                     Ok(v) => v,
                                     Err(e) => {
@@ -1466,7 +1467,7 @@ fn spawn_signal_handler(
 /// The portal's contract is a u32; a missing or mistyped value is
 /// answered as 0.
 fn activated_u32(
-    opts: &HashMap<String, OwnedValue>,
+    opts: &HashMap<String, OwnedVariant>,
     key: &str,
     event: &'static str,
     handle: &OwnedObjectPath,
@@ -1490,7 +1491,7 @@ fn handle_activated(
     barrier_origin: &Arc<Mutex<(i32, i32)>>,
     handle: &OwnedObjectPath,
 ) -> Option<u32> {
-    let (_, opts): (OwnedObjectPath, HashMap<String, OwnedValue>) = match body.deserialize() {
+    let (_, opts): (OwnedObjectPath, HashMap<String, OwnedVariant>) = match body.deserialize() {
         Ok(v) => v,
         Err(e) => {
             warn!(error = %e, event = "shareinputdevices_activated_decode",
@@ -1553,11 +1554,11 @@ async fn rearm_barriers(
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(PORTAL_DESTINATION)
-        .and_then(|b| b.interface(REQUEST_IFACE))
-        .and_then(|b| b.member("Response"))
-        .map(|b| b.build())
+        .interface(REQUEST_IFACE)
+        .member("Response")
+        .build()
         .map_err(|e| internal(format!("rearm MatchRule build: {e}")))?;
-    let mut response_stream = MessageStream::for_match_rule(rule, conn, Some(16))
+    let mut response_stream = MessageStream::for_match_rule(rule, conn, Some(SIGNAL_QUEUE))
         .await
         .map_err(|e| internal(format!("rearm response stream: {e}")))?;
     // Disable the session before re-arming it. Two monitor changes can
@@ -1608,7 +1609,7 @@ async fn rearm_barriers(
     let barrier_rect = barrier::plan_barrier(&zones.zones, edge, barrier_id)
         .ok_or_else(|| internal("barrier::plan_barrier returned None on rearm"))?;
     let mut barrier_entry = HashMap::new();
-    barrier_entry.insert("barrier_id".to_string(), Value::U32(barrier_id));
+    barrier_entry.insert("barrier_id".to_string(), Variant::U32(barrier_id));
     barrier_entry.insert("position".to_string(), barrier_position(&barrier_rect));
     let barriers_token = unique_token();
     let set_opts = Options::new().insert_str("handle_token", &barriers_token);
@@ -1658,8 +1659,8 @@ async fn call_input_capture<B, R>(
     body: &B,
 ) -> zbus::Result<R>
 where
-    B: serde::ser::Serialize + zbus::zvariant::DynamicType,
-    R: serde::de::DeserializeOwned + zbus::zvariant::DynamicType + zbus::zvariant::Type,
+    B: serde::ser::Serialize + zbus::wire::DynamicType,
+    R: serde::de::DeserializeOwned + zbus::wire::DynamicType + zbus::wire::Type,
 {
     let msg = conn
         .call_method(
@@ -1715,7 +1716,7 @@ mod activated_id_tests {
     fn test_mistyped_activation_id_is_reported() {
         let opts = HashMap::from([(
             "activation_id".to_string(),
-            OwnedValue::from(zbus::zvariant::Str::from("not a number")),
+            OwnedVariant::from(zbus::wire::Str::from("not a number")),
         )]);
         let lines = capture_logs(|| {
             let id = activated_u32(
@@ -1749,7 +1750,7 @@ mod activated_id_tests {
     /// A value the portal sent the way it promises is not reported.
     #[test]
     fn test_a_usable_activation_id_is_not_reported() {
-        let opts = HashMap::from([("activation_id".to_string(), OwnedValue::from(7u32))]);
+        let opts = HashMap::from([("activation_id".to_string(), OwnedVariant::from(7u32))]);
         let lines = capture_logs(|| {
             // A marker, so the "no event" assertion below cannot pass
             // vacuously on an empty capture.
