@@ -2862,6 +2862,8 @@ mod tests {
                 assert_eq!(next().await, crossing(9.0));
                 assert_eq!(next().await, motion(4.0));
             }
+            // Handled before the next crossing.
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         activated_tx
             .send(crossed(7, Some(Edge::Right)))
