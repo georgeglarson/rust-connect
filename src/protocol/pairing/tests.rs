@@ -1782,6 +1782,26 @@ async fn test_pending_devices_includes_both_maps() {
     assert_eq!(pending, vec!["incoming-dev", "outgoing-dev"]);
 }
 
+/// The certificate fingerprint is what makes a device the paired one. A
+/// saved pairing without it must not let in whoever uses the id next.
+#[tokio::test]
+async fn test_a_saved_pairing_without_its_fingerprint_is_ignored() {
+    const KEPT: &str = "pinned-aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const LOST: &str = "unpinned-aaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let temp = tempfile::TempDir::new().unwrap();
+    let certs = Arc::new(CertificateManager::new(temp.path().join("certs")));
+    certs.init().unwrap();
+    certs.store_peer_fingerprint(KEPT, "aa:bb").unwrap();
+    let path = temp.path().join("paired.json");
+    let saved = HashMap::from([(KEPT, chrono::Utc::now()), (LOST, chrono::Utc::now())]);
+    std::fs::write(&path, serde_json::to_string(&saved).unwrap()).unwrap();
+
+    let handler = PairingHandler::new(certs).with_persistence(path);
+    handler.load_from_disk().await.unwrap();
+    assert!(handler.is_paired(&KEPT.to_string()).await);
+    assert!(!handler.is_paired(&LOST.to_string()).await);
+}
+
 #[tokio::test]
 async fn test_load_from_disk_corrupt_json() {
     let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");

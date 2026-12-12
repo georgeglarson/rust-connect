@@ -13,10 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- A device that is not paired is sent nothing but the pairing exchange.
+- A device that is not paired is sent only identity and pairing packets.
   Before, any device on the network that opened a link also received
   clipboard changes, media player state and volume levels. All earlier
   versions are affected.
+- A saved pairing whose certificate fingerprint is missing is ignored at
+  startup, and the device has to be paired again. Before, the next device
+  to use its id was let in as the paired one.
 
 ### Fixed
 

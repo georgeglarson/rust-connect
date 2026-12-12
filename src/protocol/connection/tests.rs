@@ -3037,6 +3037,42 @@ async fn test_send_packet_from_exempts_identity_and_pair() {
     assert!(first.is_identity() && second.is_pair());
 }
 
+/// A packet can wait behind another one on a slow link. If the device is
+/// unpaired in the meantime, the packet must not go out when its turn
+/// comes.
+#[tokio::test]
+async fn test_a_queued_packet_is_not_sent_once_the_device_is_unpaired() {
+    use crate::utils::test_support::live_link_pair;
+    let peer = "queued-peer-aaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let (cm, _far_end, _certs) = live_link_pair("queued-self-aaaaaaaaaaaaaaaaaaaaaaa", &peer).await;
+    let cm = Arc::new(cm);
+    let paired = super::PairedDevices::default();
+    paired
+        .write()
+        .await
+        .insert(peer.clone(), chrono::Utc::now());
+    cm.set_paired_source(paired.clone());
+    cm.send_packet(&peer, &Packet::ping())
+        .await
+        .expect("paired");
+
+    let link = cm.connections.read().await.get(&peer).cloned();
+    let link = link.expect("a link");
+    let busy = link.write_stream.lock().await;
+    let queued = tokio::spawn({
+        let (cm, peer) = (cm.clone(), peer.clone());
+        async move { cm.send_packet(&peer, &Packet::ping()).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(!queued.is_finished(), "it waits for the writer");
+    paired.write().await.remove(&peer);
+    drop(busy);
+
+    let sent = queued.await.expect("no panic");
+    assert!(matches!(sent, Err(Error::DeviceNotPaired(_))), "{sent:?}");
+    assert!(cm.is_connected(&peer).await, "a refusal is not a dead link");
+}
+
 /// `connected_device_ids_with` lists a connected device only when the
 /// plugin is on for it: not one the plugin is turned off for, and none at
 /// all for a plugin that is off by default.

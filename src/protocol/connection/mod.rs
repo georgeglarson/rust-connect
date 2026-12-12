@@ -34,6 +34,10 @@ pub(crate) struct Connection {
     pub(crate) local_addr: Option<std::net::SocketAddr>,
 }
 
+/// What a manager with no paired source assumes. Test builds link two bare
+/// managers without pairing them; everything else sends nothing.
+const PAIRING_UNCHECKED: bool = cfg!(any(test, feature = "test-helpers"));
+
 /// The pairing handler's live map of paired devices
 /// (`PairingHandler::paired_handle`).
 pub type PairedDevices = Arc<RwLock<HashMap<DeviceId, chrono::DateTime<chrono::Utc>>>>;
@@ -95,7 +99,7 @@ pub struct ConnectionManager {
     /// behaviour before switches existed.
     plugin_switches: std::sync::OnceLock<Arc<crate::plugins::PluginSwitches>>,
     /// The devices the user paired ([`Self::set_paired_source`]). Unset
-    /// (a manager built on its own, in tests): pairing is not checked.
+    /// means no device is paired; see [`PAIRING_UNCHECKED`] for tests.
     paired: std::sync::OnceLock<PairedDevices>,
 
     /// Test-only shadow set: device IDs declared "connected" without
@@ -395,6 +399,13 @@ impl ConnectionManager {
         let _ = self.paired.set(paired);
     }
 
+    async fn is_paired(&self, device_id: &str) -> bool {
+        match self.paired.get() {
+            Some(paired) => paired.read().await.contains_key(device_id),
+            None => PAIRING_UNCHECKED,
+        }
+    }
+
     /// Hand over the per-device plugin switches `send_packet` and
     /// `send_packet_from` read before they send, [`Self::plugin_enabled`]
     /// answers from and [`Self::connected_device_ids_with`] filters by.
@@ -630,8 +641,9 @@ impl ConnectionManager {
     /// the caller reaches for a packet type (the REST API, the protocol
     /// itself). The packet type decides — it is refused with
     /// [`Error::PluginDisabled`] when every plugin that sends it is turned
-    /// off for the device. A plugin sending outside its hooks names itself
-    /// instead: [`Self::send_packet_from`].
+    /// off for the device, and with [`Error::DeviceNotPaired`] when the
+    /// device is not paired. A plugin sending outside its hooks names
+    /// itself instead: [`Self::send_packet_from`].
     pub async fn send_packet(&self, device_id: &DeviceId, packet: &Packet) -> Result<()> {
         self.send_gated(SendGate::ByType, device_id, packet).await
     }
@@ -644,6 +656,7 @@ impl ConnectionManager {
     /// fan-out) sends this way, so the switch set for it is the one that
     /// counts — upstream does not load a disabled plugin for the device at
     /// all (`Device::reloadPlugins`), so nothing it does reaches it.
+    /// [`Error::DeviceNotPaired`] when the device is not paired.
     pub async fn send_packet_from(
         &self,
         plugin: &str,
@@ -654,8 +667,9 @@ impl ConnectionManager {
             .await
     }
 
-    /// The one send path: find the link, check the peer advertises the
-    /// type, check the plugin switch, serialize, write.
+    /// The one send path: find the link, check the plugin switch, check
+    /// the peer advertises the type, serialize, check the device is still
+    /// paired, write. Identity and pair packets skip the three checks.
     async fn send_gated(
         &self,
         gate: SendGate<'_>,
@@ -675,23 +689,6 @@ impl ConnectionManager {
                 Error::ConnectionError(format!("No connection for device: {}", device_id))
             })?
         };
-
-        // Before anything else: a link alone earns a device nothing.
-        // Upstream loads no plugin for an unpaired device
-        // (`Device::reloadPlugins`), so none can send to it.
-        if !packet.is_identity() && !packet.is_pair() {
-            if let Some(paired) = self.paired.get() {
-                if !paired.read().await.contains_key(device_id) {
-                    debug!(
-                        device_id = %device_id,
-                        packet_type = %packet.packet_type,
-                        event = "send_refused_unpaired",
-                        "Refusing to send to a device that is not paired"
-                    );
-                    return Err(Error::DeviceNotPaired(device_id.clone()));
-                }
-            }
-        }
 
         // Send-side plugin gating (src/plugins/switches.rs): a plugin
         // the user turned off is refused as off, whatever the peer takes.
@@ -742,6 +739,19 @@ impl ConnectionManager {
 
         let outcome = {
             let mut write_stream = conn_handle.write_stream.lock().await;
+            // Checked with the writer in hand: a packet can wait here
+            // behind another while the user unpairs the device. Upstream
+            // loads no plugin for an unpaired device
+            // (`Device::reloadPlugins`), so none can send to it.
+            if !packet.is_identity() && !packet.is_pair() && !self.is_paired(device_id).await {
+                debug!(
+                    device_id = %device_id,
+                    packet_type = %packet.packet_type,
+                    event = "send_refused_unpaired",
+                    "Refusing to send to a device that is not paired"
+                );
+                return Err(Error::DeviceNotPaired(device_id.clone()));
+            }
             Self::write_framed(&mut *write_stream, &bytes, device_id).await
         };
 
@@ -1277,9 +1287,13 @@ impl ConnectionManager {
     pub async fn connected_device_ids_with(&self, plugin: &str) -> Vec<DeviceId> {
         let mut ids = self.connected_device_ids().await;
         ids.retain(|device_id| self.plugin_enabled(plugin, device_id));
-        if let Some(paired) = self.paired.get() {
-            let paired = paired.read().await;
-            ids.retain(|device_id| paired.contains_key(device_id));
+        match self.paired.get() {
+            Some(paired) => {
+                let paired = paired.read().await;
+                ids.retain(|device_id| paired.contains_key(device_id));
+            }
+            None if PAIRING_UNCHECKED => {}
+            None => ids.clear(),
         }
         ids
     }
