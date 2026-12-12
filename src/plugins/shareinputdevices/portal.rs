@@ -78,9 +78,8 @@
 //! **Release path** (inputcapturesession.cpp:275-279): the M1
 //! release callback invokes `PortalSession::release(deltax, deltay)`
 //! which calls `Release(session_handle, {activation_id, cursor_position:
-//! barrier.p1() + (deltax, deltay)})`. The M2 release is
-//! position-only — the cpp does not read its own activation_id at
-//! release either (:275-279).
+//! barrier.p1() + (deltax, deltay)})`. The cpp sends the position
+//! only; the number keeps a later capture from being released.
 //!
 //! **Teardown** (inputcapturesession.cpp:116-124): Session.Close +
 //! ei_unref. M2 does Close only; ei_unref is M3. M4 owns the receiver
