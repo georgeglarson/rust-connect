@@ -2947,6 +2947,7 @@ mod tests {
                 (7, vec![]),
                 (8, vec![CONSUMER.to_string()]),
                 (9, vec![CONSUMER.to_string()]),
+                (9, vec![]),
                 (10, vec![CONSUMER.to_string()]),
                 (10, vec![])
             ]
