@@ -18,7 +18,8 @@ use crate::protocol::types::Identity;
 use crate::utils::errors::{Error, Result};
 
 use super::{
-    read_line_bounded, tls, Connection, ConnectionInfo, ConnectionManager, MAX_PACKET_SIZE,
+    read_line_bounded, tls, Connection, ConnectionInfo, ConnectionManager, SendState,
+    MAX_PACKET_SIZE,
 };
 
 impl ConnectionManager {
@@ -262,6 +263,7 @@ impl ConnectionManager {
                 local_addr,
                 pinned: AtomicU64::new(0),
                 greeted: AtomicBool::new(false),
+                sending: SendState::default(),
             };
 
             let evicted = connections.insert(device_id.clone(), Arc::new(connection));
@@ -274,10 +276,7 @@ impl ConnectionManager {
             // new stream (same ordering as the outbound replace path).
             self.cancel_loop(&device_id).await;
             self.remove_cancel_token(&device_id).await;
-            {
-                let mut write_stream = old.write_stream.lock().await;
-                let _ = write_stream.shutdown().await;
-            }
+            old.close().await;
         }
 
         trace!(device_id = %device_id, event = "accept_incoming_complete", "accept_incoming completed successfully");
@@ -332,6 +331,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
+            sending: SendState::default(),
         };
 
         let mut connections = self.connections.write().await;
@@ -380,6 +380,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
+            sending: SendState::default(),
         };
 
         let mut connections = self.connections.write().await;
@@ -498,6 +499,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
+            sending: SendState::default(),
         };
 
         let mut connections = self.connections.write().await;
@@ -626,6 +628,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
+            sending: SendState::default(),
         };
 
         let mut connections = self.connections.write().await;

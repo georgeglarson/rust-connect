@@ -41,6 +41,47 @@ pub(crate) struct Connection {
     pinned: AtomicU64,
     /// Our encrypted identity has been sent, so other packets may follow.
     greeted: AtomicBool,
+    sending: SendState,
+}
+
+/// What every sender on one link has to know about it.
+#[derive(Default)]
+struct SendState {
+    /// The link is being closed: a write stuck on it lets go of
+    /// `write_stream` at once.
+    closing: CancellationToken,
+    /// A packet was cut off partway, so whatever is sent next would be read
+    /// as the rest of it. Nothing more is sent, and the read side ends the
+    /// link.
+    broken: CancellationToken,
+}
+
+/// Marks the link broken when a packet is left half sent: by an error, or
+/// because the caller stopped waiting and its future was dropped. Until the
+/// flush is done, the end of it may still be in the TLS buffer.
+struct HalfSent<'a> {
+    link: &'a SendState,
+    armed: bool,
+}
+
+impl Drop for HalfSent<'_> {
+    fn drop(&mut self) {
+        // A link being closed is already on its way out.
+        if self.armed && !self.link.closing.is_cancelled() {
+            self.link.broken.cancel();
+        }
+    }
+}
+
+impl Connection {
+    /// Close the sending side. A packet still on its way is cut short.
+    async fn close(&self) {
+        self.sending.closing.cancel();
+        let _ = tokio::time::timeout(CLOSE_WAIT, async {
+            self.write_stream.lock().await.shutdown().await
+        })
+        .await;
+    }
 }
 
 /// What a manager with no paired source assumes. Test builds link two bare
@@ -205,6 +246,14 @@ pub(crate) enum SteadyLine {
 /// ends in an idle tick; within one it means the peer is stuck. A packet
 /// that keeps arriving may take as long as it needs.
 const READ_WAIT: Duration = Duration::from_secs(30);
+
+/// How long a write waits for the peer to take any more of a packet. A
+/// packet that keeps moving may take as long as it needs; one that stops
+/// means the peer is stuck or gone, and other packets wait behind it.
+const WRITE_WAIT: Duration = Duration::from_secs(10);
+
+/// How long closing a link waits for the goodbye to be sent.
+const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
 /// Steady-state variant of `read_line_bounded`: same framing, but a line
 /// over `max_len` is skipped (consumed and discarded, reported as
@@ -868,7 +917,9 @@ impl ConnectionManager {
                     "The link to {device_id} does not carry the certificate it was paired with"
                 )));
             }
-            let outcome = Self::write_framed(&mut *write_stream, &bytes, device_id).await;
+            let outcome =
+                Self::write_framed(&mut *write_stream, &bytes, device_id, &conn_handle.sending)
+                    .await;
             if outcome.is_ok() && packet.is_identity() {
                 conn_handle.greeted.store(true, Ordering::Relaxed);
             }
@@ -974,80 +1025,83 @@ impl ConnectionManager {
             .blocked_outgoing(device_id, &packet.packet_type)
     }
 
-    /// Write one serialized packet and flush it, each half bounded by a
-    /// short timeout so a stalled peer cannot wedge every plugin behind
-    /// the write lock. Any error means the bytes on the wire are not a
-    /// complete line — the caller tears the link down.
+    /// Write one serialized packet and flush it. It may take as long as it
+    /// needs while the peer keeps taking it; after [`WRITE_WAIT`] without
+    /// any progress, or when the link is being closed, it gives up so the
+    /// packets waiting behind the write lock are not stuck with it. Any
+    /// error means the bytes on the wire are not a complete line — the
+    /// caller tears the link down.
     async fn write_framed<W: tokio::io::AsyncWrite + Unpin>(
         write_stream: &mut W,
         bytes: &[u8],
         device_id: &DeviceId,
+        link: &SendState,
     ) -> Result<()> {
-        match tokio::time::timeout(
-            std::time::Duration::from_millis(100),
-            write_stream.write_all(bytes),
-        )
-        .await
-        {
-            Ok(Ok(())) => {}
+        if link.broken.is_cancelled() {
+            return Err(Error::ConnectionError(format!(
+                "An earlier packet to {device_id} was cut off"
+            )));
+        }
+        let mut half_sent = HalfSent { link, armed: false };
+        let outcome = async {
+            let mut rest = bytes;
+            while !rest.is_empty() {
+                let step = write_stream.write(rest);
+                let written = Self::write_step(step, "send", device_id, &link.closing).await?;
+                if written == 0 {
+                    return Err(Error::ConnectionError(format!(
+                        "Failed to send packet to {device_id}: the link takes no more data"
+                    )));
+                }
+                rest = &rest[written..];
+                half_sent.armed = true;
+            }
+            Self::write_step(write_stream.flush(), "flush", device_id, &link.closing).await
+        }
+        .await;
+        half_sent.armed = outcome.is_err();
+        outcome
+    }
+
+    /// One step of [`Self::write_framed`], under its time limit.
+    async fn write_step<T>(
+        step: impl std::future::Future<Output = std::io::Result<T>>,
+        what: &str,
+        device_id: &DeviceId,
+        closing: &CancellationToken,
+    ) -> Result<T> {
+        let outcome = tokio::select! {
+            biased;
+            () = closing.cancelled() => {
+                return Err(Error::ConnectionError(format!(
+                    "The link to {device_id} was closed"
+                )));
+            }
+            outcome = tokio::time::timeout(WRITE_WAIT, step) => outcome,
+        };
+        match outcome {
+            Ok(Ok(done)) => Ok(done),
             Ok(Err(e)) => {
                 error!(
                     device_id = %device_id,
                     error = %e,
+                    step = what,
                     event = "packet_send_failed",
                     "Failed to send packet"
                 );
-                return Err(Error::ConnectionError(format!(
-                    "Failed to send packet to {}: {}",
-                    device_id, e
-                )));
-            }
-            Err(_) => {
-                error!(
-                    device_id = %device_id,
-                    event = "packet_send_timeout",
-                    "Timed out sending packet"
-                );
-                return Err(Error::ConnectionTimeout(format!(
-                    "Timed out sending packet to {}",
-                    device_id
-                )));
-            }
-        }
-
-        trace!(
-            device_id = %device_id,
-            event = "write_all_complete",
-            "write_all completed successfully, flushing..."
-        );
-        match tokio::time::timeout(std::time::Duration::from_millis(100), write_stream.flush())
-            .await
-        {
-            Ok(Ok(())) => {
-                trace!(device_id = %device_id, event = "flush_complete", "Flush completed");
-                Ok(())
-            }
-            Ok(Err(e)) => {
-                error!(
-                    device_id = %device_id,
-                    error = %e,
-                    event = "packet_flush_failed",
-                    "Failed to flush packet"
-                );
                 Err(Error::ConnectionError(format!(
-                    "Failed to flush packet to {}: {}",
-                    device_id, e
+                    "Failed to {what} packet to {device_id}: {e}"
                 )))
             }
             Err(_) => {
                 error!(
                     device_id = %device_id,
-                    event = "packet_flush_timeout",
-                    "Timed out flushing packet"
+                    step = what,
+                    event = "packet_send_timeout",
+                    "The device stopped taking data in the middle of a packet"
                 );
                 Err(Error::ConnectionTimeout(format!(
-                    "Timed out flushing packet to {}",
-                    device_id
+                    "Timed out sending packet to {device_id}"
                 )))
             }
         }
@@ -1103,7 +1157,7 @@ impl ConnectionManager {
         // packet line still fails the link (Android LanLink.java:92-103).
         let packet = loop {
             let mut line = Vec::new();
-            let read_result = {
+            let read = async {
                 let mut read_stream = conn_handle.read_stream.lock().await;
                 // The idle tick applies to the wait for a packet only: in
                 // the middle of one it would throw the first part away and
@@ -1126,6 +1180,16 @@ impl ConnectionManager {
                         Ok(read_steady_line(&mut *read_stream, &mut line, max).await)
                     }
                 }
+            };
+            let read_result = tokio::select! {
+                biased;
+                // Also in the middle of a packet: the link is over either way.
+                () = conn_handle.sending.broken.cancelled() => {
+                    return Err(Error::ConnectionError(format!(
+                        "A packet to {device_id} was cut off"
+                    )));
+                }
+                result = read => result,
             };
 
             match read_result {
@@ -1249,10 +1313,7 @@ impl ConnectionManager {
         drop(connections);
 
         if let Some(handle) = conn_handle {
-            let mut write_stream = handle.write_stream.lock().await;
-            let _ =
-                tokio::time::timeout(std::time::Duration::from_secs(2), write_stream.shutdown())
-                    .await;
+            handle.close().await;
             info!(
                 device_id = %device_id,
                 event = "connection_disconnected",

@@ -15,8 +15,8 @@ use crate::protocol::types::Identity;
 use crate::utils::errors::{Error, Result};
 
 use super::{
-    read_line_bounded, tls, Connection, ConnectionInfo, ConnectionManager, CONNECTION_RATE_LIMIT,
-    MAX_PACKET_SIZE,
+    read_line_bounded, tls, Connection, ConnectionInfo, ConnectionManager, SendState,
+    CONNECTION_RATE_LIMIT, MAX_PACKET_SIZE,
 };
 
 impl ConnectionManager {
@@ -72,6 +72,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
+            sending: SendState::default(),
         };
 
         let mut connections = self.connections.write().await;
@@ -356,6 +357,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
+            sending: SendState::default(),
         };
 
         let old_handle = {
@@ -374,10 +376,7 @@ impl ConnectionManager {
             // dead stream until it errors out on its own.
             self.cancel_loop(&device_id).await;
             self.remove_cancel_token(&device_id).await;
-            {
-                let mut write_stream = old.write_stream.lock().await;
-                let _ = write_stream.shutdown().await;
-            }
+            old.close().await;
         }
 
         {
