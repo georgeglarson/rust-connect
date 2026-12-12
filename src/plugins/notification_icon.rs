@@ -116,9 +116,8 @@ impl Pixels {
         if self.channels == 4 {
             if !self.alpha {
                 // The fourth byte says nothing.
-                tight
-                    .chunks_exact_mut(4)
-                    .for_each(|pixel| pixel[3] = u8::MAX);
+                let (pixels, _) = tight.as_chunks_mut::<4>();
+                pixels.iter_mut().for_each(|pixel| pixel[3] = u8::MAX);
             }
             RgbaImage::from_raw(width, height, tight).map(Into::into)
         } else {
