@@ -59,6 +59,9 @@ pub struct ConnectionManager {
     /// recovers the peer, which is the case vk #1101 exists to fix.
     pub(crate) last_mdns_unicast: Arc<RwLock<HashMap<String, Instant>>>,
     pub pending_connections: Arc<std::sync::Mutex<std::collections::HashSet<DeviceId>>>,
+    /// Phones whose last link was dropped for saying nothing, and that
+    /// have not been heard from since (`protocol::quiet_link`).
+    quiet_links: std::sync::Mutex<std::collections::HashSet<DeviceId>>,
     pub(crate) cert_manager: Arc<CertificateManager>,
     pub(crate) device_id: Arc<std::sync::RwLock<String>>,
     pub(crate) device_name: Arc<std::sync::RwLock<String>>,
@@ -272,6 +275,7 @@ impl ConnectionManager {
             last_connection_attempt: Arc::new(RwLock::new(HashMap::new())),
             last_mdns_unicast: Arc::new(RwLock::new(HashMap::new())),
             pending_connections: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
+            quiet_links: std::sync::Mutex::new(std::collections::HashSet::new()),
             cert_manager,
             device_id: Arc::new(std::sync::RwLock::new(String::new())),
             device_name: Arc::new(std::sync::RwLock::new("Rust Connect".to_string())),
@@ -291,6 +295,23 @@ impl ConnectionManager {
             #[cfg(any(test, feature = "test-helpers"))]
             test_generations: Arc::new(std::sync::RwLock::new(HashMap::new())),
         })
+    }
+
+    /// Note that `device_id` said nothing on its link. False when that was
+    /// already so the last time.
+    pub(crate) fn mark_quiet(&self, device_id: &DeviceId) -> bool {
+        self.quiet_links
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(device_id.clone())
+    }
+
+    /// `device_id` has been heard from.
+    pub(crate) fn clear_quiet(&self, device_id: &DeviceId) {
+        self.quiet_links
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(device_id);
     }
 
     pub async fn add_pending_connection(&self, device_id: &DeviceId) -> bool {

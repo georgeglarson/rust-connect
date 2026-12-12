@@ -14,6 +14,7 @@ use crate::device::types::{DeviceId, DeviceState};
 use crate::protocol::pairing::link_packets::{
     handle_pair_packet, notify_unpaired_once, PairOutcome,
 };
+use crate::protocol::quiet_link;
 use tokio_util::sync::CancellationToken;
 
 pub enum LoopResult {
@@ -83,11 +84,18 @@ pub async fn run_packet_loop(
     // not once per packet.
     let mut unpair_notified = false;
 
+    let started = tokio::time::Instant::now();
+    let mut heard = false;
+
     loop {
         tokio::select! {
             result = cm.recv_packet_current(device_id, generation) => {
                 match result {
                     Ok(packet) => {
+                        if !heard {
+                            heard = true;
+                            cm.clear_quiet(device_id);
+                        }
                         trace!(
                             device_id = %device_id,
                             packet_type = %packet.packet_type,
@@ -177,6 +185,19 @@ pub async fn run_packet_loop(
                         return LoopResult::Disconnected;
                     }
                 }
+            }
+            _ = quiet_link::gone_quiet(&state, device_id, heard, started) => {
+                warn!(
+                    device_id = %device_id,
+                    event = "quiet_link",
+                    "The phone has said nothing since it connected; starting over"
+                );
+                let address = cm.get_peer_addr(device_id).await;
+                tear_down(&state, device_id, generation).await;
+                if let Some(address) = address {
+                    quiet_link::ask_again(state.clone(), device_id.clone(), address.ip());
+                }
+                return LoopResult::Disconnected;
             }
             _ = conn_cancel.cancelled() => {
                 info!(

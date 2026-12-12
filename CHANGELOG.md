@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - On connect the phone is asked for its texts, contacts and notifications
   once, not three times, so it answers the next request much sooner.
+- A phone that connects and then says nothing is asked to connect again
+  after 10 s. After a quick restart of the service, Android could show the
+  desktop as away while the desktop showed the phone as connected.
 - Typing from the phone's keyboard: spaces, digits, punctuation, capitals
   and whole strings all arrive. Input is paced so a long text is not lost,
   and text that would take more than 10 s to type is refused. US layout.
