@@ -21,7 +21,7 @@ pub struct ApiResponse<T: Serialize> {
 /// `kdeconnect.*.request` packets have no reply path on the phone (the
 /// phone is too busy to answer), so every request/trigger/send endpoint
 /// has historically replied `{"device_id": "...", "sent": true}`. This
-/// is that shape, documented as `ApiResponse<SentResponse>`.
+/// is that shape; the spec calls it `SentResponseWrapper`.
 ///
 /// Handlers whose acknowledgement carries more than `device_id`+`sent`
 /// (e.g. `mpris_action` adds `player` and `action`, `set_volume` adds

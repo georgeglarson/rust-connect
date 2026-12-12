@@ -337,6 +337,16 @@ mod tests {
                 "PairResponseWrapper",
             ),
             ("post", "/api/v1/ping", "PingSentResponseWrapper"),
+            (
+                "get",
+                "/api/v1/devices/{device_id}/plugins",
+                "DevicePluginsResponseWrapper",
+            ),
+            (
+                "put",
+                "/api/v1/devices/{device_id}/plugins/{name}",
+                "DevicePluginSwitchWrapper",
+            ),
         ] {
             let body = &spec["paths"][path][method]["responses"]["200"]["content"];
             assert_eq!(
@@ -355,9 +365,12 @@ mod tests {
     fn an_upload_is_described_as_a_file() {
         let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
         let body = &spec["paths"]["/api/v1/devices/{device_id}/share/send"]["post"]["requestBody"];
-        let schema = &body["content"]["application/octet-stream"]["schema"];
-        assert_eq!(schema["type"], "string", "{body}");
-        assert_eq!(schema["format"], "binary", "{body}");
+        let raw = &body["content"]["application/octet-stream"]["schema"];
+        let form = &body["content"]["multipart/form-data"]["schema"];
+        for schema in [raw, &form["properties"]["file"]] {
+            assert_eq!(schema["type"], "string", "{body}");
+            assert_eq!(schema["format"], "binary", "{body}");
+        }
     }
 
     #[test]

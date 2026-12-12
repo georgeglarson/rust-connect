@@ -162,9 +162,7 @@ mod tests {
         assert_eq!(err.code().http_status(), 400, "got {err}");
     }
 
-    /// PointerActionSentResponse reuses the `SentResponse` shape
-    /// (status: "sent") but carries a different schema name so the spec
-    /// names the surface.
+    /// The body is `status: "sent"` and nothing else.
     #[test]
     fn test_pointer_action_sent_response_carries_status_sent() {
         let resp = PointerActionSentResponse { status: "sent" };

@@ -91,6 +91,15 @@ pub async fn list_share_files(
 #[schema(value_type = String, format = Binary)]
 pub struct FileBytes(#[allow(dead_code)] Vec<u8>);
 
+/// The same file as a form. The part may have any name; the first one that
+/// carries a file name is sent.
+#[derive(utoipa::ToSchema)]
+pub struct FileForm {
+    #[schema(value_type = String, format = Binary)]
+    #[allow(dead_code)]
+    file: Vec<u8>,
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/devices/{device_id}/share/send",
@@ -99,7 +108,10 @@ pub struct FileBytes(#[allow(dead_code)] Vec<u8>);
         ("device_id" = String, Path, description = "Device unique identifier"),
         ("filename" = Option<String>, Query, description = "Filename to send (overrides the multipart part name)")
     ),
-    request_body(description = "Raw file bytes, or multipart/form-data with a single file part", content = inline(FileBytes), content_type = "application/octet-stream"),
+    request_body(description = "Raw file bytes, or multipart/form-data with a single file part", content(
+        (inline(FileBytes) = "application/octet-stream"),
+        (inline(FileForm) = "multipart/form-data"),
+    )),
     responses(
         (status = 200, description = "File sent to device", body = ApiResponse<ShareFileSentResponse>),
         (status = 400, description = "Invalid request, the device is not connected, or it does not take this packet type", body = ApiError),
