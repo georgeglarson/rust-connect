@@ -157,12 +157,25 @@ impl Drop for PendingGuard {
     }
 }
 
-/// Reconnect loop with exponential backoff.
+/// Whether to make a link again that ended with `result`. With `keep`, any
+/// that the phone or the network ended; otherwise only a silent one.
+fn make_again(result: &LoopResult, keep: bool) -> bool {
+    match result {
+        LoopResult::Quiet(_) => true,
+        LoopResult::Disconnected => keep,
+        LoopResult::Shutdown => false,
+    }
+}
+
+/// Reconnect loop with exponential backoff. With `keep`, a link made here
+/// is made again when it ends; otherwise only when the phone never said
+/// anything on it.
 async fn reconnect_loop(
     state: Arc<AppState>,
     identity: Identity,
     addr: SocketAddr,
     device_id: String,
+    keep: bool,
 ) {
     let max_retries: u32 = 5;
 
@@ -246,7 +259,7 @@ async fn reconnect_loop(
                 )
                 .await;
 
-                if matches!(result, LoopResult::Disconnected)
+                if make_again(&result, keep)
                     && !state.shutdown.is_cancelled()
                     && attempt < max_retries
                 {
@@ -372,11 +385,11 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
                 )
                 .await;
 
-                if matches!(result, LoopResult::Disconnected)
+                if !matches!(result, LoopResult::Shutdown)
                     && state.pairing_handler.is_paired(&connected_id).await
                     && !state.shutdown.is_cancelled()
                 {
-                    reconnect_loop(state, identity, connect_addr, connected_id).await;
+                    reconnect_loop(state, identity, connect_addr, connected_id, true).await;
                 }
             }
             Err(e) => {
@@ -405,24 +418,43 @@ pub async fn connect_and_spawn_loop(
         .await
         .map_err(|e| crate::utils::errors::Error::ConnectionError(e.to_string()))?;
 
-    let idle_timeout_secs = state.settings.idle_timeout_secs;
-
     let conn_cancel =
         run_connection_setup(&state, &connected_id, &remote_identity, generation).await?;
 
-    let packet_loop_id = connected_id.clone();
-    tokio::spawn(async move {
-        let _ = connection_loop::run_packet_loop(
-            state,
-            conn_cancel,
-            &packet_loop_id,
-            generation,
-            idle_timeout_secs,
-        )
-        .await;
-    });
+    tokio::spawn(run_dialed_link(
+        state,
+        conn_cancel,
+        remote_identity,
+        addr,
+        generation,
+    ));
 
     Ok((connected_id, generation))
+}
+
+/// Run the packet loop of a link made for the API. If the phone never says
+/// anything on it, dial `addr` again: that may be the only way to it. A link
+/// that ends otherwise stays down, as the API's caller may have ended it.
+async fn run_dialed_link(
+    state: Arc<AppState>,
+    conn_cancel: CancellationToken,
+    peer: Identity,
+    addr: SocketAddr,
+    generation: u64,
+) {
+    let idle_timeout_secs = state.settings.idle_timeout_secs;
+    let result = connection_loop::run_packet_loop(
+        state.clone(),
+        conn_cancel,
+        &peer.device_id,
+        generation,
+        idle_timeout_secs,
+    )
+    .await;
+    if matches!(result, LoopResult::Quiet(_)) {
+        let device_id = peer.device_id.clone();
+        reconnect_loop(state, peer, addr, device_id, false).await;
+    }
 }
 
 #[cfg(test)]
@@ -585,6 +617,61 @@ mod tests {
         );
     }
 
+    #[test]
+    fn test_only_a_kept_link_is_made_again_after_it_worked() {
+        let quiet = LoopResult::Quiet(std::net::Ipv4Addr::LOCALHOST.into());
+        for (result, keep, again) in [
+            (&quiet, true, true),
+            (&quiet, false, true),
+            (&LoopResult::Disconnected, true, true),
+            (&LoopResult::Disconnected, false, false),
+            (&LoopResult::Shutdown, true, false),
+        ] {
+            assert_eq!(make_again(result, keep), again);
+        }
+    }
+
+    /// A link we dialed ourselves is dialed again when the phone never says
+    /// anything on it, and by nobody else: an identity over UDP as well
+    /// would have the phone connect at the same time.
+    #[tokio::test]
+    async fn test_a_silent_phone_we_dialed_is_dialed_again() {
+        let (state, _t) = test_state();
+        let id = PEER_ID.to_string();
+        let (_peer, _pt, generation) = connect_peer(&state).await;
+        let cancel = run_connection_setup(&state, &id, &peer_identity(), generation).await;
+        let cancel = cancel.expect("setup");
+        let paired = state.pairing_handler.paired_handle();
+        paired.write().await.insert(id, chrono::Utc::now());
+        let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await;
+        let udp = udp.expect("bind");
+        let port = udp.local_addr().expect("addr").port();
+        state.connection_manager.set_discovery_udp_port(port);
+        let phone = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let phone = phone.expect("bind");
+        let addr = phone.local_addr().expect("addr");
+
+        tokio::spawn(run_dialed_link(
+            state.clone(),
+            cancel,
+            peer_identity(),
+            addr,
+            generation,
+        ));
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        tokio::time::pause();
+        tokio::time::advance(crate::protocol::quiet_link::QUIET_AFTER).await;
+        tokio::time::resume();
+
+        let wait = std::time::Duration::from_secs(5);
+        let dialed = tokio::time::timeout(wait, phone.accept()).await;
+        assert!(dialed.is_ok(), "not dialed again");
+        let mut datagram = [0u8; 16];
+        let quick = std::time::Duration::from_millis(500);
+        let asked = tokio::time::timeout(quick, udp.recv(&mut datagram)).await;
+        assert!(asked.is_err(), "asked over UDP too");
+    }
+
     /// Shutdown during the backoff sleep must end the reconnect loop
     /// promptly instead of waiting out the full delay.
     #[tokio::test]
@@ -594,7 +681,14 @@ mod tests {
         let addr: SocketAddr = "127.0.0.1:1".parse().expect("Value expected to be present");
         let state_clone = state.clone();
         let handle = tokio::spawn(async move {
-            reconnect_loop(state_clone, peer_identity(), addr, PEER_ID.to_string()).await;
+            reconnect_loop(
+                state_clone,
+                peer_identity(),
+                addr,
+                PEER_ID.to_string(),
+                true,
+            )
+            .await;
         });
 
         // Let the loop enter its first backoff sleep, then shut down.
@@ -650,7 +744,7 @@ mod tests {
         let state_clone = state.clone();
         let peer_id = PEER_ID.to_string();
         tokio::spawn(async move {
-            reconnect_loop(state_clone, peer_identity(), addr, peer_id).await;
+            reconnect_loop(state_clone, peer_identity(), addr, peer_id, true).await;
         });
 
         // reconnect_loop's first attempt fires after the attempt=1 backoff

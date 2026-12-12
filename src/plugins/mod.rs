@@ -11,6 +11,7 @@ pub mod battery;
 pub mod clipboard;
 pub mod connectivity;
 pub mod contacts;
+pub(crate) mod desktop_popup;
 pub mod digitizer;
 pub mod events;
 pub mod findmyphone;

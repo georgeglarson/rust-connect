@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::sync::Arc;
 use utoipa::ToSchema;
 
-use crate::api::extractors::{api_err, validate_device_id};
+use crate::api::extractors::{api_err, require_connected, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
 use crate::utils::errors::Error;
@@ -67,6 +67,7 @@ pub async fn get_device_battery(
     ),
     responses(
         (status = 200, description = "Battery request sent", body = SentResponseWrapper),
+        (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
@@ -78,6 +79,7 @@ pub async fn request_device_battery(
     Path(device_id): Path<String>,
 ) -> Result<Json<ApiResponse<SentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
+    require_connected(&state, &device_id).await?;
 
     let packet = crate::protocol::types::Packet::new(
         "kdeconnect.battery.request".to_string(),

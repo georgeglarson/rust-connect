@@ -7,7 +7,6 @@ use utoipa::ToSchema;
 use crate::api::extractors::{api_err, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
-use crate::utils::errors::Error;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FindMyPhoneResponse {
@@ -27,6 +26,7 @@ pub struct FindMyPhoneResponse {
         (status = 200, description = "Ring request sent to device", body = FindMyPhoneResponseWrapper),
         (status = 400, description = "Invalid request or device not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
@@ -37,11 +37,7 @@ pub async fn find_my_phone(
 ) -> Result<Json<ApiResponse<FindMyPhoneResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     // Empty body per upstream: kdeconnect-kde
     // plugins/findmyphone/findmyphoneplugin.cpp:17-21, GSConnect

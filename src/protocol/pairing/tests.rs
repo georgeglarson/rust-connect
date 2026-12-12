@@ -1496,6 +1496,24 @@ async fn test_auto_accept_when_both_initiate() {
     );
 }
 
+/// The device was paired a moment after another one, using its id, asked.
+#[tokio::test]
+async fn test_another_certificate_cannot_restart_a_pairing() {
+    let (handler, _temp) = setup();
+    let id = "device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    handler.initiate_pairing(&id).await.expect("initiated");
+    stage_test_cert(&handler, &id).await;
+    handler.accept_pairing(&id).await.expect("paired");
+
+    let theirs = Some(b"another certificate".to_vec());
+    let asked = handler
+        .receive_pair_request_with_cert(&id, Some(1_700_000_000), theirs)
+        .await;
+    assert!(matches!(asked, Err(Error::CertificateError(_))));
+    assert!(handler.is_paired(&id).await);
+    assert!(!handler.has_incoming_request(&id).await);
+}
+
 #[tokio::test]
 async fn test_receive_pair_request_while_paired() {
     // Android semantics (PairingHandler.kt:60-68): a pair request from an
@@ -1780,6 +1798,26 @@ async fn test_pending_devices_includes_both_maps() {
     let mut pending = handler.pending_devices().await;
     pending.sort();
     assert_eq!(pending, vec!["incoming-dev", "outgoing-dev"]);
+}
+
+/// The certificate fingerprint is what makes a device the paired one. A
+/// saved pairing without it must not let in whoever uses the id next.
+#[tokio::test]
+async fn test_a_saved_pairing_without_its_fingerprint_is_ignored() {
+    const KEPT: &str = "pinned-aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const LOST: &str = "unpinned-aaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let temp = tempfile::TempDir::new().expect("setup");
+    let certs = Arc::new(CertificateManager::new(temp.path().join("certs")));
+    certs.init().expect("setup");
+    certs.store_peer_fingerprint(KEPT, "aa:bb").expect("setup");
+    let path = temp.path().join("paired.json");
+    let saved = HashMap::from([(KEPT, chrono::Utc::now()), (LOST, chrono::Utc::now())]);
+    std::fs::write(&path, serde_json::to_string(&saved).expect("setup")).expect("setup");
+
+    let handler = PairingHandler::new(certs).with_persistence(path);
+    handler.load_from_disk().await.expect("setup");
+    assert!(handler.is_paired(&KEPT.to_string()).await);
+    assert!(!handler.is_paired(&LOST.to_string()).await);
 }
 
 #[tokio::test]

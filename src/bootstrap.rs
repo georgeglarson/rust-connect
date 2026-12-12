@@ -217,6 +217,11 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // while no session bus is reachable.
     state.plugins.notification.enable_session_backend();
 
+    // Same gate for the popups of a ping and of shared text.
+    let devices = &state.registry;
+    state.plugins.ping.enable_session_backend(devices.clone());
+    state.plugins.share.enable_session_backend(devices.clone());
+
     // Same gate for screensaver-inhibit's session D-Bus backend.
     state
         .plugins
@@ -268,6 +273,13 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
 
     state.initialize().await?;
     load_persisted_data(&state).await;
+
+    // At boot the service can be up before the login that grants access to
+    // /dev/uinput.
+    tokio::spawn(crate::services::input_devices::wait_for_input_devices(
+        state.clone(),
+        crate::services::input_devices::RETRY,
+    ));
 
     // Startup sweep: any SFTP mounts left mounted by a previous crash
     // must be released here, before the daemon accepts new connections.

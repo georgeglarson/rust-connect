@@ -11,12 +11,96 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- A device that is not paired is sent only identity and pairing packets.
+  Before, any device on the network that opened a link also received
+  clipboard changes, media player state and volume levels. All earlier
+  versions are affected.
+- A saved pairing whose certificate fingerprint is missing is ignored at
+  startup, and the device has to be paired again. Before, the next device
+  to use its id was let in as the paired one.
+- A pairing covers only the link that carries the paired certificate. Before,
+  a device that used the phone's id and connected while the user was pairing
+  could have been treated as the phone.
+
+### Added
+
+- A Find My Phone button on the web page, and `rust-connect ring <device>`.
+
+### Changed
+
+- API requests that need a phone answer 400 "Device is not connected" while
+  it is away, and 404 for a device rust-connect does not know. Some answered
+  503 with an internal message, the remote input and remote command requests
+  404, and the others 400 for an unknown device too.
+
+### Removed
+
+- The web page's "Request from Phone" (clipboard) and "Request Update from
+  Device" (battery) buttons. Android answers neither request; both arrive on their
+  own.
+
 ### Fixed
 
 - Contact names that are not plain ASCII now display correctly. An
   Android phone sends them in its vCards as quoted-printable (`=C3=A9`
   for `é`), split over several lines once longer than 23 bytes; the
   daemon showed the `=XX` codes, and only the first line of a longer name.
+- The web page empties a phone's tabs when it disconnects or when another
+  phone is selected, and fills the open one again when it is back.
+- The web page shows the Paired and Connected badges for the selected phone.
+- The web page shows when each notification came.
+- Conversations on the web page get their names when the phone's contacts
+  arrive or change after the messages do.
+- On connect the phone is asked for its texts, contacts and notifications
+  once, not three times, so it answers the next request much sooner.
+- A paired phone that connects and then says nothing for 10 s is
+  disconnected and asked to connect again, up to three times. After a quick restart of
+  the service, Android could show the desktop as away while the desktop
+  showed the phone as connected.
+- A packet that arrived while the connection's 30 s idle check ran could
+  end the connection.
+- A packet the phone sent right behind its greeting, on a connection that
+  rust-connect had opened, was lost.
+- A packet that needs longer than 30 s to arrive no longer ends the
+  connection, as long as it keeps arriving.
+- Typing from the phone's keyboard: spaces, digits, punctuation, capitals
+  and whole strings all arrive. Input is paced so a long text is not lost,
+  and text that would take more than 10 s to type is refused. US layout.
+- A clipboard, media or volume change in the moment a phone connects no
+  longer breaks that connection.
+- A phone's files that take longer than 10 s to mount are shown as mounted
+  once they are, and released if the phone has left by then. ssh gives up
+  on an unreachable phone after 8 s, with its own error.
+- Unpairing a phone or stopping the service also releases its files when a
+  program still has them open.
+- Every open web page sees an unmount, also one that finishes late.
+- Stopping the service no longer warns about an unmount that failed when
+  nothing was mounted.
+- Mouse, keyboard and presenter input from the phone works after a reboot.
+  A service that started before the login could not open `/dev/uinput` and
+  never tried again.
+- A ping from the phone pops up on the desktop, with its message.
+- Text shared from the phone goes on the desktop's clipboard, and a popup
+  shows it. It is still kept as a file in the download folder.
+- The phone's Run Command screen shows a command's output and whether it
+  worked, and its stop button works. Commands are no longer killed after
+  30 s.
+- A config file without `device_name` no longer renames the desktop to "Rust
+  Connect Device"; it keeps the name made from the host name.
+- The web UI's call list shows who called and when.
+- "Find my device" from the phone makes a sound under the systemd unit.
+  The sandbox killed the audio player for asking for realtime priority;
+  that request is now refused with an error. If a player fails, the next
+  installed one is tried.
+- Browsing the phone's files works under the systemd unit. The mount runs
+  outside the unit's sandbox through `systemd-run --user`, and the unit's
+  exceptions for it are gone. Both this and the alarm need the new unit
+  file installed with the new binary. If you added the `sftp-fuse.conf`
+  drop-in, remove it.
+- The phone's "file server is not running" message is no longer stored as
+  a login. It restarts a mount that is in use.
 
 ## [0.3.1] - 2026-12-11
 

@@ -17,6 +17,25 @@ pub(crate) fn set_dir_mode(path: &Path, mode: u32) {
     std::fs::set_permissions(path, perms).expect("set directory mode");
 }
 
+/// Write a program a test is going to run. Another process does the
+/// writing: a test on another thread can start a program at any moment,
+/// its child holds a copy of every file this process has open until it
+/// execs, and Linux refuses to run a file that is open for writing
+/// ("Text file busy").
+pub(crate) fn write_program(path: &Path, text: &str) {
+    use std::io::Write;
+    let mut writer = std::process::Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("start the writer");
+    let mut stdin = writer.stdin.take().expect("its input");
+    stdin.write_all(text.as_bytes()).expect("write the program");
+    drop(stdin);
+    assert!(writer.wait().expect("the writer").success());
+}
+
 /// True when this process can still write into a directory whose mode
 /// forbids it — root ignores the mode, so a test that relies on the
 /// mode being enforced has to stand down.
@@ -114,6 +133,15 @@ pub(crate) async fn live_link_pair(
     };
     tokio::join!(accept, connect);
     (near_end, far_end, temp)
+}
+
+/// Pin the certificate the device presents on its live link, as pairing it
+/// does.
+pub(crate) async fn pin_link(cm: &crate::protocol::ConnectionManager, device_id: &str) {
+    let cert = cm.get_peer_certificate(&device_id.to_string()).await;
+    cm.cert_manager
+        .store_peer_certificate(device_id, &cert.expect("a certificate"))
+        .expect("pin");
 }
 
 /// One more live link out of `cm`, the near end: a far end that answers

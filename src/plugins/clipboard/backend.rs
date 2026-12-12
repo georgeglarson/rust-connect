@@ -542,15 +542,12 @@ mod tests {
     /// request (the stand-in refuses any other arguments).
     #[tokio::test]
     async fn text_on_the_clipboard_is_read() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().expect("tempdir");
         let fake = dir.path().join("wl-paste");
-        std::fs::write(
+        crate::utils::test_support::write_program(
             &fake,
             "#!/bin/sh\n[ \"$*\" = '--no-newline --type text' ] || exit 2\nprintf 'copied words'\n",
-        )
-        .expect("write fake wl-paste");
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        );
 
         let read = read_clipboard_via(fake.to_str().expect("utf-8 path"))
             .await
@@ -566,19 +563,16 @@ mod tests {
     /// exit 1 when text is asked for.
     #[tokio::test]
     async fn an_image_on_the_clipboard_is_not_sent_as_text() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().expect("tempdir");
         let fake = dir.path().join("wl-paste");
-        std::fs::write(
+        crate::utils::test_support::write_program(
             &fake,
             "#!/bin/sh\n\
              if [ \"$*\" = '--no-newline --type text' ]; then\n\
                echo 'Clipboard content is not available as requested type' >&2; exit 1\n\
              fi\n\
              printf '\\211PNG\\r\\n\\032\\n\\377\\376'\n",
-        )
-        .expect("write fake wl-paste");
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        );
 
         let read = read_clipboard_via(fake.to_str().expect("utf-8 path"))
             .await
@@ -716,8 +710,10 @@ mod tests {
     }
 
     /// Spawn `sh -c script` with piped stdin and stdout, and wait for the
-    /// script's "closed" line: by then its stdin is closed, so a write to
-    /// it fails at once whatever the pipe's size.
+    /// script's "closed" line: by then its stdin is closed. A program that
+    /// another test is starting can hold a copy of the pipe's far end for a
+    /// moment, so write [`more_than_a_pipe_holds`]: that waits for the copy
+    /// to go and then fails, where a short write would succeed.
     #[cfg(target_os = "linux")]
     fn tool_with_stdin_closed(script: &str) -> (std::process::Child, u32) {
         use std::io::BufRead;
@@ -741,13 +737,18 @@ mod tests {
         (child, pid)
     }
 
+    #[cfg(target_os = "linux")]
+    fn more_than_a_pipe_holds() -> String {
+        "x".repeat(1024 * 1024)
+    }
+
     /// A tool that exits without reading its stdin fails the write; the
     /// child is still reaped (no zombie) and the write error is returned.
     #[cfg(target_os = "linux")]
     #[test]
     fn test_a_failed_write_leaves_no_zombie() {
         let (child, pid) = tool_with_stdin_closed("exec 0<&-; echo closed");
-        let err = feed_and_wait(child, "sh", "content").expect_err("write fails");
+        let err = feed_and_wait(child, "sh", &more_than_a_pipe_holds()).expect_err("write fails");
         assert!(err.to_string().contains("failed to write to sh"), "{err}");
         assert!(
             !std::path::Path::new(&format!("/proc/{pid}")).exists(),
@@ -762,7 +763,7 @@ mod tests {
     fn test_a_failed_write_kills_a_tool_that_keeps_running() {
         let (child, pid) = tool_with_stdin_closed("exec 0<&-; echo closed; exec sleep 60");
         let started = std::time::Instant::now();
-        let err = feed_and_wait(child, "sh", "content").expect_err("write fails");
+        let err = feed_and_wait(child, "sh", &more_than_a_pipe_holds()).expect_err("write fails");
         assert!(err.to_string().contains("failed to write to sh"), "{err}");
         assert!(
             started.elapsed() < std::time::Duration::from_secs(30),

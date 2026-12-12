@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -23,6 +24,8 @@ pub(crate) use tls::TlsStream;
 
 pub(crate) struct Connection {
     pub(crate) read_stream: Mutex<BufReader<tokio::io::ReadHalf<TlsStream>>>,
+    /// How many packets have begun to arrive.
+    pub(crate) packets_begun: std::sync::atomic::AtomicU64,
     pub(crate) write_stream: Mutex<tokio::io::WriteHalf<TlsStream>>,
     pub(crate) info: Mutex<ConnectionInfo>,
     pub(crate) generation: u64,
@@ -32,7 +35,21 @@ pub(crate) struct Connection {
     /// sender advertises it (2026-09-02 audit, D3): a route probe picked
     /// the default-route address, which is wrong under a VPN exit node.
     pub(crate) local_addr: Option<std::net::SocketAddr>,
+    /// The state of the pins ([`CertificateManager::pins_revision`]) in
+    /// which `peer_cert` was seen to be the one its device is paired with.
+    /// 0: not seen yet.
+    pinned: AtomicU64,
+    /// Our encrypted identity has been sent, so other packets may follow.
+    greeted: AtomicBool,
 }
+
+/// What a manager with no paired source assumes. Test builds link two bare
+/// managers without pairing them; everything else sends nothing.
+const PAIRING_UNCHECKED: bool = cfg!(any(test, feature = "test-helpers"));
+
+/// The pairing handler's live map of paired devices
+/// (`PairingHandler::paired_handle`).
+pub type PairedDevices = Arc<RwLock<HashMap<DeviceId, chrono::DateTime<chrono::Utc>>>>;
 
 pub struct ConnectionManager {
     pub(crate) connections: Arc<RwLock<HashMap<DeviceId, Arc<Connection>>>>,
@@ -44,6 +61,9 @@ pub struct ConnectionManager {
     /// recovers the peer, which is the case vk #1101 exists to fix.
     pub(crate) last_mdns_unicast: Arc<RwLock<HashMap<String, Instant>>>,
     pub pending_connections: Arc<std::sync::Mutex<std::collections::HashSet<DeviceId>>>,
+    /// Phones whose last link was dropped for saying nothing, and that
+    /// have not been heard from since (`protocol::quiet_link`).
+    quiet_links: std::sync::Mutex<std::collections::HashSet<DeviceId>>,
     pub(crate) cert_manager: Arc<CertificateManager>,
     pub(crate) device_id: Arc<std::sync::RwLock<String>>,
     pub(crate) device_name: Arc<std::sync::RwLock<String>>,
@@ -90,6 +110,9 @@ pub struct ConnectionManager {
     /// manager a test builds by hand) means every plugin is on — the
     /// behaviour before switches existed.
     plugin_switches: std::sync::OnceLock<Arc<crate::plugins::PluginSwitches>>,
+    /// The devices the user paired ([`Self::set_paired_source`]). Unset
+    /// means no device is paired; see [`PAIRING_UNCHECKED`] for tests.
+    paired: std::sync::OnceLock<PairedDevices>,
 
     /// Test-only shadow set: device IDs declared "connected" without
     /// a real TLS link. The capability gate's
@@ -178,6 +201,11 @@ pub(crate) enum SteadyLine {
     Eof,
 }
 
+/// How long a read waits for the peer to send anything. Between packets it
+/// ends in an idle tick; within one it means the peer is stuck. A packet
+/// that keeps arriving may take as long as it needs.
+const READ_WAIT: Duration = Duration::from_secs(30);
+
 /// Steady-state variant of `read_line_bounded`: same framing, but a line
 /// over `max_len` is skipped (consumed and discarded, reported as
 /// `OversizeSkipped`) instead of failing the read — the next call reads the
@@ -193,7 +221,11 @@ where
     let start = buf.len();
     let mut discarding = false;
     loop {
-        let available = reader.fill_buf().await?;
+        let available = tokio::time::timeout(READ_WAIT, reader.fill_buf())
+            .await
+            .map_err(|_| {
+                Error::ConnectionError("the peer stopped in the middle of a packet".to_string())
+            })??;
         if available.is_empty() {
             return Ok(if discarding {
                 // EOF mid-discard: the link is closing anyway; let the
@@ -242,6 +274,8 @@ enum SendGate<'a> {
     /// The caller is the plugin it names. That plugin's switch alone
     /// decides, whatever other plugins send the same type.
     ByPlugin(&'a str),
+    /// Our identity, which belongs to the one link it was asked for on.
+    OnLink(u64),
 }
 
 impl ConnectionManager {
@@ -252,6 +286,7 @@ impl ConnectionManager {
             last_connection_attempt: Arc::new(RwLock::new(HashMap::new())),
             last_mdns_unicast: Arc::new(RwLock::new(HashMap::new())),
             pending_connections: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
+            quiet_links: std::sync::Mutex::new(std::collections::HashSet::new()),
             cert_manager,
             device_id: Arc::new(std::sync::RwLock::new(String::new())),
             device_name: Arc::new(std::sync::RwLock::new("Rust Connect".to_string())),
@@ -265,11 +300,38 @@ impl ConnectionManager {
                 crate::protocol::SplitBrainPolicy::default_for_build(),
             )),
             plugin_switches: std::sync::OnceLock::new(),
+            paired: std::sync::OnceLock::new(),
             #[cfg(any(test, feature = "test-helpers"))]
             fake_connected: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
             #[cfg(any(test, feature = "test-helpers"))]
             test_generations: Arc::new(std::sync::RwLock::new(HashMap::new())),
         })
+    }
+
+    /// How many packets have begun to arrive on the current link.
+    pub(crate) async fn packets_begun(&self, device_id: &DeviceId) -> u64 {
+        let connections = self.connections.read().await;
+        connections.get(device_id).map_or(0, |link| {
+            link.packets_begun
+                .load(std::sync::atomic::Ordering::Relaxed)
+        })
+    }
+
+    /// Note that `device_id` said nothing on its link. False when that was
+    /// already so the last time.
+    pub(crate) fn mark_quiet(&self, device_id: &DeviceId) -> bool {
+        self.quiet_links
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(device_id.clone())
+    }
+
+    /// `device_id` has been heard from, or its link was not dropped.
+    pub(crate) fn clear_quiet(&self, device_id: &DeviceId) {
+        self.quiet_links
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(device_id);
     }
 
     pub async fn add_pending_connection(&self, device_id: &DeviceId) -> bool {
@@ -377,6 +439,55 @@ impl ConnectionManager {
     pub fn set_device_identity(&self, device_id: &str, device_name: &str) {
         *self.device_id.write().unwrap_or_else(|e| e.into_inner()) = device_id.to_string();
         *self.device_name.write().unwrap_or_else(|e| e.into_inner()) = device_name.to_string();
+    }
+
+    /// Hand over the pairing handler's paired devices. Any device on the
+    /// network can hold a link here, so from then on one that is not paired
+    /// is sent identity and pair packets only. Call once at startup; a
+    /// second call keeps the first source.
+    pub fn set_paired_source(&self, paired: PairedDevices) {
+        let _ = self.paired.set(paired);
+    }
+
+    /// Whether a paired device's link carries the certificate it is paired
+    /// with. The handshake checks that too, but a link can finish its
+    /// handshake before the pairing pins a certificate and be used only
+    /// after. A pin that cannot be read matches nothing.
+    fn has_pinned_cert(&self, device_id: &str, link: &Connection) -> bool {
+        if self.paired.get().is_none() && PAIRING_UNCHECKED {
+            return true;
+        }
+        // Read ahead of the pin: one that changes meanwhile is looked at
+        // again.
+        let revision = self.cert_manager.pins_revision();
+        if link.pinned.load(Ordering::Relaxed) == revision {
+            return true;
+        }
+        let matches = link.peer_cert.as_ref().is_some_and(|cert| {
+            self.cert_manager
+                .verify_peer_fingerprint(device_id, cert)
+                .is_ok()
+        });
+        if matches {
+            link.pinned.store(revision, Ordering::Relaxed);
+        }
+        matches
+    }
+
+    /// [`Self::has_pinned_cert`] for the link a packet loop reads from. A
+    /// link that has been replaced meanwhile is not that link.
+    pub(crate) async fn link_has_pinned_cert(&self, device_id: &str, generation: u64) -> bool {
+        let link = self.connections.read().await.get(device_id).cloned();
+        link.is_some_and(|link| {
+            link.generation == generation && self.has_pinned_cert(device_id, &link)
+        })
+    }
+
+    async fn is_paired(&self, device_id: &str) -> bool {
+        match self.paired.get() {
+            Some(paired) => paired.read().await.contains_key(device_id),
+            None => PAIRING_UNCHECKED,
+        }
     }
 
     /// Hand over the per-device plugin switches `send_packet` and
@@ -614,8 +725,9 @@ impl ConnectionManager {
     /// the caller reaches for a packet type (the REST API, the protocol
     /// itself). The packet type decides — it is refused with
     /// [`Error::PluginDisabled`] when every plugin that sends it is turned
-    /// off for the device. A plugin sending outside its hooks names itself
-    /// instead: [`Self::send_packet_from`].
+    /// off for the device, and with [`Error::DeviceNotPaired`] when the
+    /// device is not paired. A plugin sending outside its hooks names
+    /// itself instead: [`Self::send_packet_from`].
     pub async fn send_packet(&self, device_id: &DeviceId, packet: &Packet) -> Result<()> {
         self.send_gated(SendGate::ByType, device_id, packet).await
     }
@@ -628,6 +740,7 @@ impl ConnectionManager {
     /// fan-out) sends this way, so the switch set for it is the one that
     /// counts — upstream does not load a disabled plugin for the device at
     /// all (`Device::reloadPlugins`), so nothing it does reaches it.
+    /// [`Error::DeviceNotPaired`] when the device is not paired.
     pub async fn send_packet_from(
         &self,
         plugin: &str,
@@ -638,8 +751,21 @@ impl ConnectionManager {
             .await
     }
 
-    /// The one send path: find the link, check the peer advertises the
-    /// type, check the plugin switch, serialize, write.
+    /// Send our identity on the link of `generation`, and on no other that
+    /// has replaced it.
+    pub(crate) async fn send_identity(
+        &self,
+        device_id: &DeviceId,
+        generation: u64,
+        packet: &Packet,
+    ) -> Result<()> {
+        self.send_gated(SendGate::OnLink(generation), device_id, packet)
+            .await
+    }
+
+    /// The one send path: find the link, check the plugin switch, check
+    /// the peer advertises the type, serialize, check the device is still
+    /// paired, write. Identity and pair packets skip the three checks.
     async fn send_gated(
         &self,
         gate: SendGate<'_>,
@@ -659,8 +785,13 @@ impl ConnectionManager {
                 Error::ConnectionError(format!("No connection for device: {}", device_id))
             })?
         };
+        if matches!(gate, SendGate::OnLink(wanted) if wanted != conn_handle.generation) {
+            return Err(Error::ConnectionError(format!(
+                "The link to {device_id} has been replaced"
+            )));
+        }
 
-        // Send-side plugin gating (src/plugins/switches.rs), first: a plugin
+        // Send-side plugin gating (src/plugins/switches.rs): a plugin
         // the user turned off is refused as off, whatever the peer takes.
         // Identity and pair packets are exempt, as below: a plugin switch
         // must never block pairing.
@@ -705,11 +836,43 @@ impl ConnectionManager {
             event = "packet_serialized",
             "Packet serialized to {} bytes", bytes.len()
         );
-        conn_handle.info.lock().await.last_activity = chrono::Utc::now();
-
         let outcome = {
             let mut write_stream = conn_handle.write_stream.lock().await;
-            Self::write_framed(&mut *write_stream, &bytes, device_id).await
+            // The other side expects our identity first and drops the link
+            // over anything else. Other tasks can see the link before that.
+            if !packet.is_identity() && !conn_handle.greeted.load(Ordering::Relaxed) {
+                return Err(Error::ConnectionError(format!(
+                    "Device {device_id} is still connecting"
+                )));
+            }
+            // Checked with the writer in hand: a packet can wait here
+            // behind another while the user unpairs the device. Upstream
+            // loads no plugin for an unpaired device
+            // (`Device::reloadPlugins`), so none can send to it.
+            if !packet.is_identity() && !packet.is_pair() && !self.is_paired(device_id).await {
+                debug!(
+                    device_id = %device_id,
+                    packet_type = %packet.packet_type,
+                    event = "send_refused_unpaired",
+                    "Refusing to send to a device that is not paired"
+                );
+                return Err(Error::DeviceNotPaired(device_id.clone()));
+            }
+            if !packet.is_identity()
+                && !packet.is_pair()
+                && !self.has_pinned_cert(device_id, &conn_handle)
+            {
+                drop(write_stream);
+                let _ = self.disconnect(device_id, conn_handle.generation).await;
+                return Err(Error::CertificateError(format!(
+                    "The link to {device_id} does not carry the certificate it was paired with"
+                )));
+            }
+            let outcome = Self::write_framed(&mut *write_stream, &bytes, device_id).await;
+            if outcome.is_ok() && packet.is_identity() {
+                conn_handle.greeted.store(true, Ordering::Relaxed);
+            }
+            outcome
         };
 
         match outcome {
@@ -759,6 +922,7 @@ impl ConnectionManager {
             return Ok(());
         }
         match gate {
+            SendGate::OnLink(_) => Ok(()),
             SendGate::ByType => {
                 let Some(plugin) = self.plugin_blocking(device_id, packet) else {
                     return Ok(());
@@ -941,11 +1105,27 @@ impl ConnectionManager {
             let mut line = Vec::new();
             let read_result = {
                 let mut read_stream = conn_handle.read_stream.lock().await;
-                tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    read_steady_line(&mut *read_stream, &mut line, MAX_STEADY_PACKET_SIZE),
-                )
-                .await
+                // The idle tick applies to the wait for a packet only: in
+                // the middle of one it would throw the first part away and
+                // take the rest for a packet of its own.
+                match tokio::time::timeout(READ_WAIT, read_stream.fill_buf()).await {
+                    Err(idle) => Err(idle),
+                    Ok(Err(e)) => Ok(Err(e.into())),
+                    Ok(Ok(_)) => {
+                        conn_handle
+                            .packets_begun
+                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        // Any device on the network can hold a link. One
+                        // that is not paired has only small packets to send,
+                        // and gets no more memory than those need.
+                        let max = if self.is_paired(device_id).await {
+                            MAX_STEADY_PACKET_SIZE
+                        } else {
+                            MAX_PACKET_SIZE
+                        };
+                        Ok(read_steady_line(&mut *read_stream, &mut line, max).await)
+                    }
+                }
             };
 
             match read_result {
@@ -981,7 +1161,7 @@ impl ConnectionManager {
                     warn!(
                         device_id = %device_id,
                         event = "packet_oversize_skipped",
-                        "Skipped a packet line over 32 MiB (link kept alive)"
+                        "Skipped a packet larger than this device may send (link kept alive)"
                     );
                     continue;
                 }
@@ -1237,17 +1417,22 @@ impl ConnectionManager {
         connections.keys().cloned().collect()
     }
 
-    /// The connected device IDs `plugin` is on for: the devices a plugin
-    /// may send to. A device the plugin is turned off for is left out, so
+    /// The connected, paired device IDs `plugin` is on for: the devices a
+    /// plugin may send to. Any other device is left out, so
     /// a fan-out over this list never attempts it
     /// ([`Self::send_packet_from`] would refuse it).
     pub async fn connected_device_ids_with(&self, plugin: &str) -> Vec<DeviceId> {
-        let connections = self.connections.read().await;
-        connections
-            .keys()
-            .filter(|device_id| self.plugin_enabled(plugin, device_id))
-            .cloned()
-            .collect()
+        let mut ids = self.connected_device_ids().await;
+        ids.retain(|device_id| self.plugin_enabled(plugin, device_id));
+        match self.paired.get() {
+            Some(paired) => {
+                let paired = paired.read().await;
+                ids.retain(|device_id| paired.contains_key(device_id));
+            }
+            None if PAIRING_UNCHECKED => {}
+            None => ids.clear(),
+        }
+        ids
     }
 
     pub async fn cleanup_stale_generations(&self) {

@@ -8,7 +8,6 @@ use crate::api::extractors::ApiJson;
 use crate::api::extractors::{api_err, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
-use crate::utils::errors::Error;
 
 /// `volume` and `muted` mirror the request body's optional fields: the
 /// desktop asked for the volume to be at integer `volume` (`null` means
@@ -35,7 +34,7 @@ pub struct VolumeControlSentResponse {
     request_body = VolumeControlRequest,
     responses(
         (status = 200, description = "Volume control command sent to device", body = VolumeControlSentResponseWrapper),
-        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
@@ -50,11 +49,7 @@ pub async fn set_volume(
 {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let mut packet_body = serde_json::json!({
         "name": body.name

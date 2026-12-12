@@ -331,6 +331,51 @@ async fn test_pair_accept_sends_response_then_marks_paired() {
     server_handle.abort();
 }
 
+/// A phone never takes every type the plugins offer it. A type it does not
+/// take is skipped: counting it as a lost packet sent the whole set three
+/// times, and the phone answered each request three times over.
+#[tokio::test]
+async fn test_a_type_the_phone_does_not_take_does_not_repeat_the_rest() {
+    let (state, _t) = test_state();
+    state.initialize().await.unwrap();
+    let (peer_cm, _server_handle, _pt) = connect_peer(&state).await;
+    let peer = PEER_ID.to_string();
+    crate::utils::test_support::pin_link(&state.connection_manager, &peer).await;
+    state
+        .pairing_handler
+        .paired_handle()
+        .write()
+        .await
+        .insert(peer.clone(), chrono::Utc::now());
+    let taken = [
+        "kdeconnect.sms.request_conversations",
+        "kdeconnect.contacts.request_all_uids_timestamps",
+    ];
+    state
+        .connection_manager
+        .record_peer_capabilities(&peer, &taken.map(String::from), &["kdeconnect.ping".into()])
+        .await;
+
+    crate::services::plugin_init::send_plugin_init_packets(&state, &peer).await;
+    // Everything above is on the link by now; this marks the end of it.
+    let last = crate::protocol::types::Packet::pair_response(true);
+    let sent = state.connection_manager.send_packet(&peer, &last).await;
+    sent.unwrap();
+
+    let mut got = Vec::new();
+    loop {
+        let packet = peer_cm.recv_packet(&OUR_ID.to_string()).await.unwrap();
+        if packet.is_pair() {
+            break;
+        }
+        got.push(packet.packet_type);
+    }
+    got.sort();
+    let mut once = taken.to_vec();
+    once.sort();
+    assert_eq!(got, once);
+}
+
 /// late-pairing plugin init: when pairing COMPLETES on an established connection, plugins
 /// must get their connect-time advertisement out (runcommand's command
 /// list, …) — the orchestrator/listener notify fires only for devices

@@ -245,7 +245,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
                        # Server-Sent Events\n\n\
                        `GET /api/v1/events` is a `text/event-stream` of four frame shapes:\n\n\
                        - **`event: snapshot`** (named) — first frame on every (re)connect. Data is the same JSON `GET /api/v1/devices` returns in its `data` envelope (full `pair_state` + `verification_key` overlay). Use it to render the device pane on connect and after a `lagged` frame, without a follow-up REST call.\n\n\
-                       - **unnamed data frame** — `data: <json>\\n\\n` carrying one device or plugin event. The JSON object includes a `kind` discriminator (snake-cased `<enum>.<variant>`), the existing legacy `event_type`/`type` field for backward compatibility, and the original payload keys. Possible `kind` values: `device.discovered`, `device.state_changed`, `device.paired`, `device.unpaired`, `device.plugin_settings_changed`, `device.pair_requested`, `device.connected`, `device.disconnected`, `device.removed`, `plugin.notification`, `plugin.battery`, `plugin.mpris_update`, `plugin.telephony_update`, `plugin.clipboard_update`, `plugin.sftp_update`, `plugin.remote_keyboard_echo`, `plugin.remote_keyboard_state`, `plugin.remote_commands_update`, `plugin.share_text`, `plugin.share_url`, `plugin.share_progress`, `plugin.system_volume_update`, `plugin.sms_threads_update`.\n\n\
+                       - **unnamed data frame** — `data: <json>\\n\\n` carrying one device or plugin event. The JSON object includes a `kind` discriminator (snake-cased `<enum>.<variant>`), the existing legacy `event_type`/`type` field for backward compatibility, and the original payload keys. Possible `kind` values: `device.discovered`, `device.state_changed`, `device.paired`, `device.unpaired`, `device.plugin_settings_changed`, `device.pair_requested`, `device.connected`, `device.disconnected`, `device.removed`, `plugin.notification`, `plugin.battery`, `plugin.mpris_update`, `plugin.telephony_update`, `plugin.clipboard_update`, `plugin.sftp_update`, `plugin.remote_keyboard_echo`, `plugin.remote_keyboard_state`, `plugin.remote_commands_update`, `plugin.share_text`, `plugin.share_url`, `plugin.share_progress`, `plugin.system_volume_update`, `plugin.sms_threads_update`, `plugin.contacts_update`.\n\n\
                        - **`event: lagged`** (named) — broadcast channel dropped `N` events before delivery. Data is `{\"dropped\": N}`, and the frame is followed in the same chunk by a fresh `snapshot`, so the client re-renders without a REST call.\n\n\
                        - **keepalive comment** — `: keepalive\\n\\n` every 15s. SSE consumers ignore comment lines; the wire sees traffic so a dead upstream surfaces as a closed connection within ~15s rather than a half-open socket.\n\n\
                        Snapshot, event, and lagged frames carry an `id: <n>` line: a per-connection counter that starts at 1 and has no gaps (keepalives carry none and consume none), for correlating frames in a client log. The drop signal is the `lagged` frame, not an id gap. `Last-Event-ID` resume is not implemented.",
@@ -348,6 +348,17 @@ mod tests {
             spec.paths.paths.contains_key("/api/v1/events"),
             "/api/v1/events must be in the OpenAPI spec's paths"
         );
+    }
+
+    /// The call times the API returns are in the published schema
+    /// (review finding on #200: skip_deserializing hid them).
+    #[test]
+    fn test_openapi_call_schema_lists_the_times() {
+        let json = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let props = &json["components"]["schemas"]["TelephonyInfo"]["properties"];
+        for key in ["receivedAt", "endedAt", "phoneNumber", "event"] {
+            assert!(props.get(key).is_some(), "{key} missing from {props}");
+        }
     }
 
     #[test]

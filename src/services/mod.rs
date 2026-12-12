@@ -7,6 +7,7 @@ pub mod connection_orchestrator;
 pub mod device_removal;
 pub mod discovery_coordinator;
 mod discovery_handlers;
+pub mod input_devices;
 pub mod network_watcher;
 pub mod plugin_init;
 pub mod plugin_switch;

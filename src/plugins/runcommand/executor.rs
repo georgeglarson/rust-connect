@@ -1,47 +1,160 @@
 //! Command execution for the runcommand plugin
 //!
-//! Single Responsibility: run an allowlisted command in a bounded way and
-//! record what it did.
+//! Single Responsibility: run an allowlisted command, say what it does while
+//! it does it, and record the outcome.
 //!
-//! The execution is deliberately hard to abuse: a timeout, a process-group
-//! kill when the deadline passes, a cap on the captured output, and a cap on
-//! how many outcomes are kept.
+//! A command runs for as long as it needs, as upstream: it was defined on
+//! this desktop, and the phone has a stop button. What is bounded is what
+//! we keep and send of its output, how many outcomes are kept, and how many
+//! commands run at once.
 
-use std::sync::{Arc, RwLock as StdRwLock};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, RwLock as StdRwLock};
 use std::time::Duration;
 
-use tokio::time::timeout;
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::sync::{mpsc, Notify};
 use tracing::{debug, info, warn};
 
 use super::ExecutedCommand;
 
+/// How much of each of a command's two outputs is kept and sent.
 pub(super) const MAX_OUTPUT_SIZE: usize = 64 * 1024;
-pub(super) const EXECUTION_TIMEOUT: Duration = Duration::from_secs(30);
+/// Output without a line break is passed on in pieces of this size.
+const MAX_LINE: usize = 4 * 1024;
 /// Bound on the in-memory execution history: only the most recent
 /// `MAX_EXECUTED_RECORDS` outcomes are kept (oldest dropped first).
 pub(super) const MAX_EXECUTED_RECORDS: usize = 100;
+/// How many commands may be running at once, from all devices together.
+pub(super) const MAX_RUNNING: usize = 32;
+/// How long to wait for the rest of the output once the command is done. A
+/// program it left in the background can hold the output open for good.
+const LAST_OUTPUT: Duration = Duration::from_millis(500);
 
-/// Runs allowlisted commands and keeps the outcomes.
-#[derive(Clone)]
-pub(super) struct CommandExecutor {
-    executed: Arc<StdRwLock<Vec<ExecutedCommand>>>,
-    timeout: Duration,
+/// How often to look whether a stopped command's group is gone.
+const LEFT_IN_GROUP: Duration = Duration::from_millis(50);
+
+/// What a running command reports, with the id of its run.
+#[derive(Debug, PartialEq)]
+pub(super) enum Progress {
+    Started { command: String },
+    Output { lines: Vec<String>, is_error: bool },
+    Finished { success: bool, exit_code: i32 },
 }
 
-impl CommandExecutor {
-    pub(super) fn new(timeout: Duration) -> Self {
-        Self {
-            executed: Arc::new(StdRwLock::new(Vec::new())),
-            timeout,
+pub(super) type Report = mpsc::UnboundedSender<(u32, Progress)>;
+
+/// The way to the phone for one run, closed once the run is over: a
+/// program left in the background has nothing more to tell it.
+#[derive(Clone)]
+struct Say {
+    id: u32,
+    report: Arc<Mutex<Option<Report>>>,
+}
+
+impl Say {
+    fn say(&self, progress: Progress) {
+        let report = self.report.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(report) = &*report {
+            // Nobody listening is fine: the phone may be gone by the end.
+            let _ = report.send((self.id, progress));
         }
     }
 
-    /// Give every later execution another deadline.
-    pub(super) fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
-        self
+    /// Say one last thing. In one step with closing, so that output still
+    /// being read cannot come after it.
+    fn finish(&self, progress: Progress) {
+        let mut report = self.report.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(report) = report.take() {
+            let _ = report.send((self.id, progress));
+        }
+    }
+}
+
+struct Running {
+    device_id: String,
+    stop: Arc<Stop>,
+}
+
+/// The stop requests for one run.
+#[derive(Default)]
+struct Stop {
+    asked: AtomicU32,
+    wake: Notify,
+}
+
+impl Stop {
+    fn ask(&self) {
+        self.asked.fetch_add(1, Ordering::Relaxed);
+        self.wake.notify_one();
     }
 
+    fn asked(&self) -> u32 {
+        self.asked.load(Ordering::Relaxed)
+    }
+}
+
+/// Send `signal` to a process group. False when nothing is left of it.
+fn signal_group(group: libc::pid_t, signal: libc::c_int) -> bool {
+    // SAFETY: sends a signal; no memory is involved.
+    #[allow(unsafe_code)]
+    unsafe {
+        libc::killpg(group, signal) == 0
+    }
+}
+
+/// The process group of a run that is not over. Dropped before its end, as
+/// when the daemon goes away, it takes everything in it along: nobody could
+/// stop that any more.
+struct Group(Option<libc::pid_t>);
+
+impl Group {
+    /// False when nothing is left of it.
+    fn signal(&self, signal: libc::c_int) -> bool {
+        self.0.is_some_and(|group| signal_group(group, signal))
+    }
+
+    /// The run is over. What it left in the background may stay.
+    fn let_go(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        self.signal(libc::SIGKILL);
+    }
+}
+
+/// One run that has been let in. A stop request reaches it from here on,
+/// before the command itself has started. Its place is free again when
+/// this is dropped.
+pub(super) struct Run {
+    id: u32,
+    device_id: String,
+    stop: Arc<Stop>,
+    running: Arc<Mutex<HashMap<u32, Running>>>,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.id);
+    }
+}
+
+/// Runs allowlisted commands and keeps the outcomes.
+#[derive(Clone, Default)]
+pub(super) struct CommandExecutor {
+    executed: Arc<StdRwLock<Vec<ExecutedCommand>>>,
+    running: Arc<Mutex<HashMap<u32, Running>>>,
+    next_id: Arc<AtomicU32>,
+}
+
+impl CommandExecutor {
     pub(super) fn executed_commands(&self) -> Vec<ExecutedCommand> {
         self.executed
             .read()
@@ -60,58 +173,116 @@ impl CommandExecutor {
         }
     }
 
+    /// Ask every command this device started to end (SIGTERM, as upstream's
+    /// `QProcess::terminate`). One that was asked before and is still here
+    /// is ended for it (SIGKILL).
+    pub(super) fn stop_all(&self, device_id: &str) {
+        let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        for command in running.values().filter(|r| r.device_id == device_id) {
+            command.stop.ask();
+        }
+    }
+
+    /// Let in one more run for this device. `None` when too many are
+    /// running already.
+    pub(super) fn admit(&self, device_id: &str) -> Option<Run> {
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        if running.len() >= MAX_RUNNING {
+            return None;
+        }
+        // Android reads the id as a signed 32-bit number.
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) & (i32::MAX as u32);
+        let stop = Arc::new(Stop::default());
+        running.insert(
+            id,
+            Running {
+                device_id: device_id.to_string(),
+                stop: stop.clone(),
+            },
+        );
+        Some(Run {
+            id,
+            device_id: device_id.to_string(),
+            stop,
+            running: self.running.clone(),
+        })
+    }
+
     /// Execute an allowlisted command via `/bin/sh -c`, exactly like upstream
-    /// (kdeconnect-kde runcommandplugin.cpp:34-37, 102), with a timeout and a
-    /// 64KB cap on captured output.
-    ///
-    /// Two hardening properties beyond the naive `.output()` version:
-    ///
-    /// - **Process-group kill on timeout.** The shell is spawned in its own
-    ///   process group (`process_group(0)`, pgid == child pid) and a timeout
-    ///   SIGKILLs the whole group. `kill_on_drop` alone only kills the direct
-    ///   child, so a command that backgrounds work (`( … ) &`, pipelines,
-    ///   subshells) would orphan survivors that keep running after the
-    ///   "timed out" verdict (process-group kill finding). `kill_on_drop`
-    ///   stays on as a backstop for the direct child.
-    /// - **Streamed, capped output capture.** Both pipes are drained to EOF
-    ///   (so the child never blocks on a full pipe) but only the first
-    ///   MAX_OUTPUT_SIZE bytes are kept. `.output()` buffers everything the
-    ///   command writes for its entire lifetime — `yes` would grow memory
-    ///   unbounded until the timeout (output cap finding).
+    /// (kdeconnect-kde runcommandplugin.cpp:34-37, 102), reporting to
+    /// `report` on the way. Returns when the command has ended.
     pub(super) async fn execute(
         &self,
-        device_id: &str,
+        run: &Run,
         key: &str,
         command: &str,
+        report: Report,
     ) -> ExecutedCommand {
-        let result = self.run(device_id, key, command).await;
+        let say = Say {
+            id: run.id,
+            report: Arc::new(Mutex::new(Some(report))),
+        };
+        say.say(Progress::Started {
+            command: command.to_string(),
+        });
+        let result = self
+            .run(&run.device_id, key, command, &run.stop, &say)
+            .await;
+        say.finish(Progress::Finished {
+            success: result.success,
+            exit_code: result.exit_code.unwrap_or(-1),
+        });
+
         // Keep every outcome, a command that never started included: the
         // history holds the most recent `MAX_EXECUTED_RECORDS` executions,
         // the oldest dropped first.
-        if let Ok(mut executed) = self.executed.write() {
-            if executed.len() >= MAX_EXECUTED_RECORDS {
-                executed.remove(0);
-            }
-            executed.push(result.clone());
+        let mut executed = self.executed.write().unwrap_or_else(|e| e.into_inner());
+        if executed.len() >= MAX_EXECUTED_RECORDS {
+            executed.remove(0);
         }
+        executed.push(result.clone());
         result
     }
 
     /// Run one command and report how it went.
-    async fn run(&self, device_id: &str, key: &str, command: &str) -> ExecutedCommand {
-        let device_id = device_id.to_string();
-        let key = key.to_string();
-        let command = command.to_string();
-
+    async fn run(
+        &self,
+        device_id: &str,
+        key: &str,
+        command: &str,
+        stop: &Stop,
+        say: &Say,
+    ) -> ExecutedCommand {
+        let mut result = ExecutedCommand {
+            device_id: device_id.to_string(),
+            key: key.to_string(),
+            command: command.to_string(),
+            success: false,
+            exit_code: None,
+            stdout: String::new(),
+            stderr: String::new(),
+        };
+        if stop.asked() > 0 {
+            info!(
+                device_id = %device_id,
+                key = %key,
+                event = "runcommand_stopped_before_start",
+                "Command was stopped before it started"
+            );
+            return result;
+        }
+        // In a process group of its own, so that stopping it reaches what it
+        // started too: the shell alone would leave `( … ) &` running.
         let spawn = tokio::process::Command::new("/bin/sh")
             .arg("-c")
-            .arg(&command)
+            .arg(command)
+            .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .process_group(0)
+            // Reaps the shell when [`Group`] has ended it.
             .kill_on_drop(true)
             .spawn();
-
         let mut child = match spawn {
             Ok(child) => child,
             Err(e) => {
@@ -122,52 +293,75 @@ impl CommandExecutor {
                     event = "runcommand_failed",
                     "Command spawn failed"
                 );
-                return ExecutedCommand {
-                    device_id,
-                    key,
-                    command,
-                    success: false,
-                    exit_code: None,
-                    stdout: String::new(),
-                    stderr: e.to_string(),
-                };
+                result.stderr = e.to_string();
+                say.say(Progress::Output {
+                    lines: vec![e.to_string()],
+                    is_error: true,
+                });
+                return result;
             }
         };
 
-        let stdout_pipe = child.stdout.take();
-        let stderr_pipe = child.stderr.take();
-        let collect = async {
-            let stdout_fut = read_capped(stdout_pipe);
-            let stderr_fut = read_capped(stderr_pipe);
-            let (stdout, stderr, status) = tokio::join!(stdout_fut, stderr_fut, child.wait());
-            (stdout, stderr, status)
+        let (stdout, stderr) = (Captured::default(), Captured::default());
+        let mut readers = tokio::task::JoinSet::new();
+        if let Some(pipe) = child.stdout.take() {
+            readers.spawn(pass_on(pipe, stdout.clone(), false, say.clone()));
+        }
+        if let Some(pipe) = child.stderr.take() {
+            readers.spawn(pass_on(pipe, stderr.clone(), true, say.clone()));
+        }
+
+        // Its own id is the id of its group as well.
+        let group = Group(child.id().and_then(|id| libc::pid_t::try_from(id).ok()));
+        let pass_on_stop = || {
+            group.signal(libc::SIGTERM);
+            if stop.asked() > 1 {
+                group.signal(libc::SIGKILL);
+            }
         };
+        let status = loop {
+            tokio::select! {
+                status = child.wait() => break status,
+                () = stop.wake.notified() => pass_on_stop(),
+            }
+        };
+        // Told to stop, the shell may go before what it started. The phone
+        // can force that only while the run is not reported as finished.
+        // The group keeps its id for as long as anything is left in it.
+        while stop.asked() > 0 && group.signal(0) {
+            tokio::select! {
+                () = tokio::time::sleep(LEFT_IN_GROUP) => {}
+                () = stop.wake.notified() => pass_on_stop(),
+            }
+        }
+        group.let_go();
+        let all_read = async { while readers.join_next().await.is_some() {} };
+        if tokio::time::timeout(LAST_OUTPUT, all_read).await.is_err() {
+            // Read on, so that a program still writing is not ended by a
+            // closed pipe.
+            readers.detach_all();
+        }
 
-        let result = match timeout(self.timeout, collect).await {
-            Ok((stdout, stderr, Ok(status))) => {
-                let success = status.success();
-                let exit_code = status.code();
-
+        let text = |from: &Captured| {
+            let bytes = from.lock().unwrap_or_else(|e| e.into_inner());
+            String::from_utf8_lossy(&bytes).into_owned()
+        };
+        result.stdout = text(&stdout);
+        result.stderr = text(&stderr);
+        match status {
+            Ok(status) => {
+                result.success = status.success();
+                result.exit_code = status.code();
                 info!(
                     device_id = %device_id,
                     key = %key,
-                    exit_code = ?exit_code,
-                    success = success,
+                    exit_code = ?result.exit_code,
+                    success = result.success,
                     event = "runcommand_completed",
                     "Command execution completed"
                 );
-
-                ExecutedCommand {
-                    device_id,
-                    key,
-                    command,
-                    success,
-                    exit_code,
-                    stdout: String::from_utf8_lossy(&stdout).to_string(),
-                    stderr: String::from_utf8_lossy(&stderr).to_string(),
-                }
             }
-            Ok((_, _, Err(e))) => {
+            Err(e) => {
                 warn!(
                     device_id = %device_id,
                     key = %key,
@@ -175,78 +369,32 @@ impl CommandExecutor {
                     event = "runcommand_failed",
                     "Command execution failed"
                 );
-
-                ExecutedCommand {
-                    device_id,
-                    key,
-                    command,
-                    success: false,
-                    exit_code: None,
-                    stdout: String::new(),
-                    stderr: e.to_string(),
-                }
+                result.stderr = e.to_string();
             }
-            Err(_) => {
-                warn!(
-                    device_id = %device_id,
-                    key = %key,
-                    timeout_secs = self.timeout.as_secs(),
-                    event = "runcommand_timeout",
-                    "Command execution timed out"
-                );
-
-                // Kill the whole process group, not just the shell. The
-                // child is the group leader (process_group(0) above), so
-                // pgid == pid. Processes that called setsid() themselves
-                // escape this — same as upstream, which does no group kill
-                // at all.
-                if let Some(pid) = child.id() {
-                    // SAFETY: killpg on a process group we own (spawned by
-                    // us as group leader); no memory safety involved. The
-                    // return value is intentionally ignored — the group may
-                    // already be gone if the command exited right at the
-                    // deadline, and the kill_on_drop backstop covers the
-                    // direct child regardless.
-                    #[allow(unsafe_code)]
-                    unsafe {
-                        libc::killpg(pid as libc::pid_t, libc::SIGKILL);
-                    }
-                }
-                // Backstop for the direct child + reap so no zombie is left.
-                let _ = child.kill().await;
-                let _ = child.wait().await;
-
-                ExecutedCommand {
-                    device_id,
-                    key,
-                    command,
-                    success: false,
-                    exit_code: None,
-                    stdout: String::new(),
-                    stderr: format!("Command timed out after {} seconds", self.timeout.as_secs()),
-                }
-            }
-        };
-
+        }
         result
     }
 }
 
-/// Drain a child-output pipe to EOF, keeping only the first
-/// MAX_OUTPUT_SIZE bytes. Draining (rather than `take(MAX)` and stop) keeps
-/// the child from blocking on a full pipe once the cap is hit, so a chatty
-/// command still finishes inside its timeout instead of wedging.
-async fn read_capped<R: tokio::io::AsyncRead + Unpin>(pipe: Option<R>) -> Vec<u8> {
-    use tokio::io::AsyncReadExt;
+type Captured = Arc<Mutex<Vec<u8>>>;
 
-    let mut buf = Vec::with_capacity(MAX_OUTPUT_SIZE);
-    let Some(mut reader) = pipe else {
-        return buf;
+/// Read one of a command's outputs to its end, keeping and passing on only
+/// the first MAX_OUTPUT_SIZE bytes. Reading on past that keeps the command
+/// from blocking on a full pipe.
+async fn pass_on(mut pipe: impl AsyncRead + Unpin, captured: Captured, is_error: bool, say: Say) {
+    let say_lines = |lines: Vec<String>| {
+        if !lines.is_empty() {
+            say.say(Progress::Output { lines, is_error });
+        }
     };
+    let mut unfinished = Vec::new();
+    let mut room = MAX_OUTPUT_SIZE;
+    let mut cut = false;
     let mut chunk = [0u8; 8192];
     loop {
-        match reader.read(&mut chunk).await {
+        let n = match pipe.read(&mut chunk).await {
             Ok(0) => break,
+            Ok(n) => n,
             Err(e) => {
                 debug!(
                     error = %e,
@@ -255,32 +403,359 @@ async fn read_capped<R: tokio::io::AsyncRead + Unpin>(pipe: Option<R>) -> Vec<u8
                 );
                 break;
             }
-            Ok(n) => {
-                let room = MAX_OUTPUT_SIZE.saturating_sub(buf.len());
-                if room > 0 {
-                    buf.extend_from_slice(&chunk[..n.min(room)]);
-                }
-            }
+        };
+        if cut {
+            continue;
         }
+        let kept = &chunk[..n.min(room)];
+        captured
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend_from_slice(kept);
+        unfinished.extend_from_slice(kept);
+        let mut lines = take_lines(&mut unfinished);
+        room -= kept.len();
+        cut = n > kept.len();
+        if cut {
+            lines.extend(last_line(&mut unfinished));
+            lines.push("[more output is not shown]".to_string());
+        }
+        say_lines(lines);
     }
-    buf
+    say_lines(last_line(&mut unfinished).into_iter().collect());
+}
+
+/// Take the finished lines off the front of `bytes`.
+fn take_lines(bytes: &mut Vec<u8>) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    loop {
+        let rest = &bytes[start..];
+        let (end, skip) = match rest.iter().take(MAX_LINE + 1).position(|&b| b == b'\n') {
+            Some(at) => (at, 1),
+            None if rest.len() > MAX_LINE => (whole_characters(&rest[..MAX_LINE]), 0),
+            None => break,
+        };
+        lines.push(to_line(&rest[..end]));
+        start += end + skip;
+    }
+    bytes.drain(..start);
+    lines
+}
+
+/// How much of `bytes` to take so that a character cut off at the end is
+/// left whole for the next piece.
+fn whole_characters(bytes: &[u8]) -> usize {
+    match std::str::from_utf8(bytes) {
+        Err(e) if e.error_len().is_none() => e.valid_up_to(),
+        _ => bytes.len(),
+    }
+}
+
+fn last_line(bytes: &mut Vec<u8>) -> Option<String> {
+    let rest = std::mem::take(bytes);
+    (!rest.is_empty()).then(|| to_line(&rest))
+}
+
+fn to_line(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes.strip_suffix(b"\r").unwrap_or(bytes)).into_owned()
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used)]
     use super::*;
 
+    /// Run a command to its end and return the outcome with what it said.
+    async fn run(command: &str) -> (ExecutedCommand, Vec<Progress>) {
+        let (report, mut said) = mpsc::unbounded_channel();
+        let executor = CommandExecutor::default();
+        let run = executor.admit("dev").unwrap();
+        let result = executor.execute(&run, "k", command, report).await;
+        let mut all = Vec::new();
+        while let Ok((_, progress)) = said.try_recv() {
+            all.push(progress);
+        }
+        (result, all)
+    }
+
+    fn output(lines: &[&str], is_error: bool) -> Progress {
+        let lines = lines.iter().map(|l| l.to_string()).collect();
+        Progress::Output { lines, is_error }
+    }
+
     /// A command that never starts is still kept in the history, like
-    /// every other outcome.
+    /// every other outcome, and the phone is told.
     #[tokio::test]
     async fn test_a_command_that_fails_to_start_is_kept_in_the_history() {
-        let executor = CommandExecutor::new(Duration::from_secs(5));
+        let executor = CommandExecutor::default();
+        let (report, mut said) = mpsc::unbounded_channel();
         // A NUL byte in an argument makes the spawn itself fail.
-        let result = executor.execute("dev", "k", "echo a\0b").await;
+        let run = executor.admit("dev").unwrap();
+        let result = executor.execute(&run, "k", "echo a\0b", report).await;
         assert!(!result.success);
         let history = executor.executed_commands();
         assert_eq!(history.len(), 1);
         assert_eq!(history[0].key, "k");
         assert!(!history[0].success);
+        assert!(matches!(
+            said.recv().await,
+            Some((_, Progress::Started { .. }))
+        ));
+        let why = said.recv().await.unwrap().1;
+        assert!(matches!(why, Progress::Output { is_error: true, .. }));
+        let end = said.recv().await.unwrap().1;
+        assert!(matches!(end, Progress::Finished { success: false, .. }));
+    }
+
+    #[tokio::test]
+    async fn test_a_command_is_reported_from_start_to_finish() {
+        let (_, said) = run("echo one; sleep 0.2; printf 'two\\r\\nthree'; exit 3").await;
+        let command = "echo one; sleep 0.2; printf 'two\\r\\nthree'; exit 3".to_string();
+        assert_eq!(
+            said,
+            [
+                Progress::Started { command },
+                output(&["one"], false),
+                output(&["two"], false),
+                output(&["three"], false),
+                Progress::Finished {
+                    success: false,
+                    exit_code: 3
+                },
+            ]
+        );
+        let (_, said) = run("echo oops >&2").await;
+        assert_eq!(said[1], output(&["oops"], true));
+    }
+
+    #[tokio::test]
+    async fn test_output_past_the_limit_is_cut_and_marked() {
+        let (_, said) = run("echo; head -c 100000 /dev/zero | tr '\\0' a").await;
+        let mut lines = Vec::new();
+        for progress in said {
+            if let Progress::Output { lines: some, .. } = progress {
+                lines.extend(some);
+            }
+        }
+        let mark = lines.pop().unwrap();
+        assert_eq!(mark, "[more output is not shown]");
+        let shown: usize = lines.iter().map(String::len).sum();
+        assert_eq!(shown, MAX_OUTPUT_SIZE - 1, "all but the line break");
+    }
+
+    /// The program keeps running and can keep writing; the command itself
+    /// is over.
+    #[tokio::test]
+    async fn test_a_program_left_in_the_background_does_not_hold_up_the_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let mark = dir.path().join("mark");
+        let command = format!(
+            "(sleep 1.5; echo late; touch '{}') & echo now",
+            mark.display()
+        );
+        let start = std::time::Instant::now();
+        let executor = CommandExecutor::default();
+        let (report, mut reports) = mpsc::unbounded_channel();
+        let run = executor.admit("dev").unwrap();
+        let result = executor.execute(&run, "k", &command, report).await;
+        assert!(result.success);
+        // The channel ends here, not when the program lets go of the output.
+        let mut said = Vec::new();
+        while let Some((_, progress)) = reports.recv().await {
+            said.push(progress);
+        }
+        assert!(start.elapsed() < Duration::from_millis(1400));
+        assert_eq!(said[1], output(&["now"], false));
+        assert!(matches!(said.last(), Some(Progress::Finished { .. })));
+        for _ in 0..500 {
+            if mark.exists() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("the background program did not survive writing");
+    }
+
+    #[tokio::test]
+    async fn test_output_of_the_whole_limit_is_not_marked_as_cut() {
+        let command = format!("head -c {MAX_OUTPUT_SIZE} /dev/zero | tr '\\0' a");
+        let (result, said) = run(&command).await;
+        assert_eq!(result.stdout.len(), MAX_OUTPUT_SIZE);
+        let marked = said.iter().any(
+            |p| matches!(p, Progress::Output { lines, .. } if lines.iter().any(|l| l.contains("not shown"))),
+        );
+        assert!(!marked);
+    }
+
+    /// The shell ends at the first stop, what it started does not. That is
+    /// still the same run, and the second stop reaches it. Two stops in a
+    /// row count as two.
+    #[tokio::test]
+    async fn test_a_stop_is_not_done_until_all_the_command_started_is_gone() {
+        for at_once in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let pid = dir.path().join("pid");
+            let command = format!(
+                "(trap '' TERM; touch {0}.deaf; while :; do sleep 0.05; done) & echo $! > {0}; \
+                 while [ ! -e {0}.deaf ]; do sleep 0.01; done; touch {0}.ready; wait",
+                pid.display()
+            );
+            let executor = CommandExecutor::default();
+            let run = executor.admit("dev").unwrap();
+            let (report, _said) = mpsc::unbounded_channel();
+            let execute = executor.execute(&run, "k", &command, report);
+            let press = async {
+                while !pid.with_extension("ready").exists() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                executor.stop_all("dev");
+                if !at_once {
+                    tokio::time::sleep(Duration::from_millis(900)).await;
+                    assert_eq!(executor.executed_commands().len(), 0, "not done yet");
+                }
+                executor.stop_all("dev");
+            };
+            let both = async { tokio::join!(execute, press) };
+            let ended = tokio::time::timeout(Duration::from_secs(20), both).await;
+            assert!(ended.is_ok(), "still running after two stops");
+            let pid = std::fs::read_to_string(&pid).unwrap();
+            let left = std::path::Path::new("/proc").join(pid.trim());
+            assert!(!left.exists(), "{} is still there", left.display());
+        }
+    }
+
+    #[tokio::test]
+    async fn test_a_second_stop_ends_a_command_that_ignores_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let mark = dir.path().join("asked");
+        let command = format!(
+            "trap 'touch {0}' TERM; echo ready; while :; do sleep 0.05; done",
+            mark.display()
+        );
+        let executor = CommandExecutor::default();
+        let run = executor.admit("dev").unwrap();
+        let (report, mut said) = mpsc::unbounded_channel();
+        let execute = executor.execute(&run, "k", &command, report);
+        let press = async {
+            while !matches!(said.recv().await, Some((_, Progress::Output { .. }))) {}
+            executor.stop_all("dev");
+            while !mark.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(executor.executed_commands().len(), 0, "still running");
+            executor.stop_all("dev");
+        };
+        // The command never ends by itself: if the second stop does nothing,
+        // fail instead of waiting for it.
+        let both = async { tokio::join!(execute, press) };
+        let ended = tokio::time::timeout(Duration::from_secs(20), both).await;
+        let (result, ()) = ended.expect("still running after a second stop");
+        assert_eq!(result.exit_code, None, "ended by a signal");
+    }
+
+    /// The phone can press Run and Stop before the command has started.
+    #[tokio::test]
+    async fn test_a_stop_before_the_start_is_not_lost() {
+        let executor = CommandExecutor::default();
+        let run = executor.admit("dev").unwrap();
+        executor.stop_all("dev");
+        let (report, mut said) = mpsc::unbounded_channel();
+        // No program can be given a NUL, so trying to start this would put
+        // an error between the start and the end.
+        let result = executor.execute(&run, "k", "\0", report).await;
+        assert!(!result.success);
+        said.recv().await.unwrap();
+        let (_, end) = said.recv().await.unwrap();
+        assert!(matches!(end, Progress::Finished { success: false, .. }));
+    }
+
+    #[test]
+    fn test_only_so_many_run_at_once() {
+        let executor = CommandExecutor::default();
+        let mut runs: Vec<_> = (0..MAX_RUNNING).map(|_| executor.admit("a")).collect();
+        assert!(runs.iter().all(Option::is_some));
+        assert!(executor.admit("b").is_none());
+        runs.pop();
+        assert!(executor.admit("b").is_some(), "an ended run makes room");
+    }
+
+    /// The daemon going away takes the command with it and what that
+    /// started, also when a stop has ended the shell already.
+    #[tokio::test]
+    async fn test_a_command_ends_with_the_daemon() {
+        for stopped in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let pids = dir.path().join("pids");
+            let command = format!(
+                "(trap '' TERM; touch {0}.deaf; while :; do sleep 0.05; done) & \
+                 while [ ! -e {0}.deaf ]; do sleep 0.01; done; \
+                 echo $$ $! > {0}.part; mv {0}.part {0}; wait",
+                pids.display()
+            );
+            let executor = CommandExecutor::default();
+            let run = executor.admit("dev").unwrap();
+            let (report, _said) = mpsc::unbounded_channel();
+            let task = {
+                let executor = executor.clone();
+                tokio::spawn(async move { executor.execute(&run, "k", &command, report).await })
+            };
+            while !pids.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let pids = std::fs::read_to_string(&pids).unwrap();
+            let mut pids = pids.split_whitespace();
+            let (shell, child) = (pids.next().unwrap(), pids.next().unwrap());
+            assert!(!is_gone(child));
+            if stopped {
+                executor.stop_all("dev");
+                wait_until_gone(shell).await;
+                assert!(!is_gone(child));
+            }
+            task.abort();
+            wait_until_gone(shell).await;
+            wait_until_gone(child).await;
+        }
+    }
+
+    fn is_gone(pid: &str) -> bool {
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+        status.is_empty() || status.contains("State:\tZ")
+    }
+
+    async fn wait_until_gone(pid: &str) {
+        for _ in 0..500 {
+            if is_gone(pid) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{pid} is still running");
+    }
+
+    #[test]
+    fn test_a_character_is_not_split_between_pieces() {
+        let text = format!("{}é{}", "a".repeat(MAX_LINE - 1), "b".repeat(10));
+        let mut bytes = text.clone().into_bytes();
+        let mut pieces = take_lines(&mut bytes);
+        pieces.extend(last_line(&mut bytes));
+        assert_eq!(pieces.concat(), text);
+        // What is not UTF-8 at all still moves on.
+        let mut junk = vec![0xff; MAX_LINE + 1];
+        assert_eq!(take_lines(&mut junk).len(), 1);
+        assert_eq!(junk.len(), 1);
+    }
+
+    #[test]
+    fn test_lines_are_cut_at_breaks_and_at_the_limit() {
+        let mut bytes = [b"a\n\nb".to_vec(), vec![b'c'; MAX_LINE]].concat();
+        let lines = take_lines(&mut bytes);
+        assert_eq!(lines[..2], ["a", ""]);
+        assert_eq!(lines[2].len(), MAX_LINE);
+        assert_eq!(bytes, b"c");
+        assert_eq!(last_line(&mut bytes).as_deref(), Some("c"));
+        assert_eq!(last_line(&mut bytes), None);
+        let mut bytes = [vec![b'c'; MAX_LINE], b"\nd\n".to_vec()].concat();
+        assert_eq!(take_lines(&mut bytes)[1..], ["d"], "no blank line between");
     }
 }

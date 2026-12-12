@@ -96,3 +96,56 @@ fn test_the_lint_catches_a_unit_that_creates_the_directory_inside_the_sandbox() 
         "the lint must catch a unit that creates the memory directory inside the sandbox"
     );
 }
+
+/// The unit's value for every setting that is not a comment.
+fn settings(unit: &str) -> Vec<&str> {
+    unit.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect()
+}
+
+/// Audio players ask for realtime priority as they start. The sandbox must
+/// refuse that with an error: a kill silenced the find-my-device alarm
+/// (2026-12-11). A later line that denies the same calls would bring the
+/// kill back.
+#[test]
+fn test_the_unit_refuses_realtime_requests_without_killing() {
+    let unit = read("packaging/rust-connect.service");
+    let naming: Vec<&str> = settings(&unit)
+        .into_iter()
+        .filter(|l| l.starts_with("SystemCallFilter=") && l.contains("@resources"))
+        .collect();
+    assert_eq!(naming, ["SystemCallFilter=~@resources:EPERM"]);
+}
+
+/// Mounting happens outside the sandbox (src/plugins/sftp/mounter.rs), so
+/// the unit must not carry exceptions for it: inside a user unit they never
+/// worked, and they only weaken it.
+#[test]
+fn test_the_unit_has_no_exceptions_for_mounting() {
+    let unit = read("packaging/rust-connect.service");
+    let settings = settings(&unit);
+    for wanted in [
+        "Environment=RUST_CONNECT_MOUNT_OUTSIDE_SANDBOX=1",
+        "NoNewPrivileges=yes",
+        "RestrictSUIDSGID=yes",
+        "SystemCallFilter=@system-service",
+        "SystemCallFilter=~@privileged",
+    ] {
+        assert!(settings.contains(&wanted), "missing {wanted}");
+    }
+    assert!(!settings.iter().any(|l| l.contains("/dev/fuse")));
+}
+
+/// build-deb.sh makes the packaged copy from the main unit. The copy in the
+/// repository must be what it would make.
+#[test]
+fn test_the_deb_unit_matches_the_main_unit() {
+    let expected = read("packaging/rust-connect.service").replace(
+        "ExecStart=%h/.local/bin/rust-connect",
+        "ExecStart=/usr/bin/rust-connect",
+    );
+    let deb = read("packaging/deb/usr/lib/systemd/user/rust-connect.service");
+    assert!(deb == expected, "copy packaging/rust-connect.service over");
+}

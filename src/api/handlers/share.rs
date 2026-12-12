@@ -98,6 +98,7 @@ pub async fn list_share_files(
         (status = 200, description = "File sent to device", body = ShareFileSentResponseWrapper),
         (status = 400, description = "Invalid request, the device is not connected, or it does not take this packet type", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
         (status = 500, description = "The file transfer could not be set up, or failed once the phone was told of it", body = ApiError),
         (status = 503, description = "Too many transfers are running, the upload timed out, or there is no live link to send over", body = ApiError),
@@ -112,11 +113,7 @@ pub async fn send_file_to_device(
 ) -> Result<Json<ApiResponse<ShareFileSentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     // A share the switch already refuses takes no transfer slot and no
     // temp file. The body is read to its end and dropped first: a client
@@ -436,8 +433,9 @@ fn build_share_url_packet(url: &str) -> Packet {
     request_body = ShareTextRequest,
     responses(
         (status = 200, description = "Text sent to device", body = ShareTextSentResponseWrapper),
-        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
@@ -460,11 +458,7 @@ pub async fn send_text_to_device(
             crate::plugins::share::MAX_SHARE_TEXT_BYTES
         ))));
     }
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let packet = build_share_text_packet(&body.text);
     state
@@ -488,8 +482,9 @@ pub async fn send_text_to_device(
     request_body = ShareUrlRequest,
     responses(
         (status = 200, description = "URL sent to device", body = ShareUrlSentResponseWrapper),
-        (status = 400, description = "Invalid or disallowed URL", body = ApiError),
+        (status = 400, description = "Invalid or disallowed URL, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
@@ -506,11 +501,7 @@ pub async fn send_url_to_device(
             "url must carry an http, https, ftp, ftps, mailto or tel scheme".to_string(),
         )));
     };
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let packet = build_share_url_packet(&body.url);
     state

@@ -15,6 +15,14 @@
 //! - The password is NEVER an argv element, env var, or file write.
 //! - The runner only knows about paths and binary names; the caller passes
 //!   the password separately and the runner pipes it on stdin.
+//!
+//! Mounting needs the setuid `fusermount3` to gain root, and the packaged
+//! unit's sandbox prevents that: in a user unit every hardening option
+//! brings either a private user namespace or no-new-privileges, and each
+//! alone ends in "mount failed: Operation not permitted" (2026-12-11). So
+//! the unit sets [`OUTSIDE_ENV`], and both commands are then run by the
+//! user's systemd, outside the unit's sandbox ([`outside_args`]). Nothing
+//! leaves a sandbox that did not ask for it.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -60,6 +68,11 @@ pub trait CommandRunner: Send + Sync {
     /// Locate a binary on `PATH`. Returns the absolute path if found.
     fn which(&self, name: &str) -> Option<PathBuf>;
 
+    /// False when this runner cannot run anything.
+    fn can_run(&self) -> bool {
+        true
+    }
+
     /// Spawn `program args...`, write `stdin_payload` to the child's
     /// stdin (with a trailing newline), wait for it to exit, and return
     /// the exit status + combined stdout/stderr.
@@ -81,13 +94,88 @@ pub struct CommandOutput {
 /// Production runner: uses `which` and `std::process::Command`.
 pub struct SystemCommandRunner {
     path: OsString,
+    launch: Launch,
+}
+
+/// Set to `1` by the packaged unit: run the mount commands outside this
+/// process's sandbox.
+const OUTSIDE_ENV: &str = "RUST_CONNECT_MOUNT_OUTSIDE_SANDBOX";
+
+/// How the mount commands are started.
+#[derive(Debug, PartialEq)]
+enum Launch {
+    Direct,
+    /// By the user's systemd, through this `systemd-run`.
+    Outside(PathBuf),
+    /// The unit asked for `Outside`, but there is no `systemd-run`.
+    LauncherMissing,
+}
+
+/// Arguments that make `systemd-run` run `program args...` outside this
+/// process's sandbox, with our stdin and output, and return its exit
+/// status. `KillMode=process` leaves the sshfs that stays in the background
+/// running after the command that started it has exited.
+///
+/// The description is fixed because the default one is the command line,
+/// which holds a path from the phone, and older systemd writes it into a
+/// unit file unescaped.
+fn outside_args(program: &Path, args: &[OsString]) -> Vec<OsString> {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let mut out: Vec<OsString> = [
+        "--user",
+        "--wait",
+        "--pipe",
+        "--collect",
+        "--quiet",
+        "--description=rust-connect phone files",
+        "--property=KillMode=process",
+        "--",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    // systemd replaces ${NAME} in a command line; a doubled dollar is a
+    // plain one.
+    let command = std::iter::once(program.as_os_str()).chain(args.iter().map(|a| a.as_os_str()));
+    out.extend(command.map(|arg| {
+        let mut escaped = Vec::with_capacity(arg.len());
+        for &b in arg.as_bytes() {
+            if b == b'$' {
+                escaped.push(b'$');
+            }
+            escaped.push(b);
+        }
+        OsString::from_vec(escaped)
+    }));
+    out
 }
 
 impl SystemCommandRunner {
     pub fn new() -> Self {
-        Self {
-            path: std::env::var_os("PATH").unwrap_or_default(),
+        Self::build(
+            std::env::var_os("PATH").unwrap_or_default(),
+            std::env::var_os(OUTSIDE_ENV).is_some_and(|v| v == "1"),
+        )
+    }
+
+    fn build(path: OsString, outside: bool) -> Self {
+        let mut runner = Self {
+            path,
+            launch: Launch::Direct,
+        };
+        if outside {
+            runner.launch = match runner.which("systemd-run") {
+                Some(launcher) => Launch::Outside(launcher),
+                None => {
+                    tracing::warn!(
+                        event = "sftp_launcher_missing",
+                        "systemd-run was not found; browsing a phone's files is unavailable"
+                    );
+                    Launch::LauncherMissing
+                }
+            };
         }
+        runner
     }
 
     /// Build a Command whose argv and env are pre-validated. The caller
@@ -116,6 +204,10 @@ impl Default for SystemCommandRunner {
 }
 
 impl CommandRunner for SystemCommandRunner {
+    fn can_run(&self) -> bool {
+        self.launch != Launch::LauncherMissing
+    }
+
     fn which(&self, name: &str) -> Option<PathBuf> {
         // Mirror `which` semantics: walk PATH and check executable bit.
         // Avoids pulling in the `which` crate.
@@ -146,23 +238,29 @@ impl CommandRunner for SystemCommandRunner {
         args: &[OsString],
         stdin_payload: Option<&str>,
     ) -> Result<CommandOutput> {
-        let mut cmd = self.make_command(program, args);
+        let mut cmd = match &self.launch {
+            Launch::Direct => self.make_command(program, args),
+            Launch::Outside(launcher) => self.make_command(launcher, &outside_args(program, args)),
+            Launch::LauncherMissing => {
+                return Err(Error::Internal("systemd-run not found on PATH".to_string()))
+            }
+        };
         let mut child = cmd.spawn().map_err(|e| {
-            Error::Internal(format!("Failed to spawn {}: {}", program.display(), e))
+            let started = Path::new(cmd.get_program()).display();
+            Error::Internal(format!("Failed to spawn {started}: {e}"))
         })?;
 
-        if let Some(payload) = stdin_payload {
+        // Dropping stdin closes it, so the child sees EOF.
+        if let (Some(mut stdin), Some(payload)) = (child.stdin.take(), stdin_payload) {
             use std::io::Write;
-            if let Some(mut stdin) = child.stdin.take() {
-                stdin
-                    .write_all(payload.as_bytes())
-                    .and_then(|_| stdin.write_all(b"\n"))
-                    .map_err(|e| Error::Internal(format!("Failed to write stdin: {}", e)))?;
-                // Close stdin so the child sees EOF.
-                drop(stdin);
+            let sent = stdin
+                .write_all(payload.as_bytes())
+                .and_then(|_| stdin.write_all(b"\n"));
+            // Not returned: a child that exited without reading says why
+            // on stderr, and it still has to be waited for.
+            if let Err(e) = sent {
+                tracing::debug!(error = %e, event = "sftp_stdin_write_failed", "The command did not read its input");
             }
-        } else if child.stdin.take().is_some() {
-            // Close stdin even if no payload.
         }
 
         let output = child
@@ -175,6 +273,11 @@ impl CommandRunner for SystemCommandRunner {
         })
     }
 }
+
+/// How long ssh tries to reach the phone. Shorter than the plugin's wait
+/// for the whole mount (`MOUNT_TIMEOUT`), so an unreachable phone gives
+/// ssh's own error and leaves nothing running.
+pub(super) const CONNECT_TIMEOUT_SECS: u64 = 8;
 
 /// Build the argv vector sshfs expects. The password is NOT in here —
 /// it travels separately on stdin (kdeconnect-kde mounter.cpp:105, 114).
@@ -215,6 +318,8 @@ pub fn build_sshfs_args(req: &MountRequest) -> Vec<OsString> {
         OsString::from("reconnect"),
         OsString::from("-o"),
         OsString::from("ServerAliveInterval=30"),
+        OsString::from("-o"),
+        OsString::from(format!("ConnectTimeout={CONNECT_TIMEOUT_SECS}")),
     ]
 }
 
@@ -250,7 +355,8 @@ impl Mounter {
     /// Backend-availability gate. Both sshfs and at least one fusermount
     /// must be present. `is_backend_available()` on the plugin asks this.
     pub fn is_available(&self) -> bool {
-        self.sshfs_path.is_some()
+        self.runner.can_run()
+            && self.sshfs_path.is_some()
             && (self.fusermount3_path.is_some() || self.fusermount_path.is_some())
     }
 
@@ -320,6 +426,24 @@ impl Mounter {
     /// Try to unmount. Uses fusermount3 if available, else fusermount.
     /// 0 exit means unmounted. Non-zero becomes `Failed(stderr)`.
     pub fn unmount(&self, mount_point: &Path) -> Result<UnmountOutcome> {
+        self.release(mount_point, "-u")
+    }
+
+    /// Like [`Self::unmount`], for a mount something still has open: it
+    /// leaves the file system now, and sshfs ends with its last user.
+    pub fn detach(&self, mount_point: &Path) -> Result<UnmountOutcome> {
+        self.release(mount_point, "-uz")
+    }
+
+    /// [`Self::unmount`], and [`Self::detach`] if that fails.
+    pub fn unmount_or_detach(&self, mount_point: &Path) -> Result<UnmountOutcome> {
+        match self.unmount(mount_point)? {
+            UnmountOutcome::Unmounted => Ok(UnmountOutcome::Unmounted),
+            UnmountOutcome::Failed(_) => self.detach(mount_point),
+        }
+    }
+
+    fn release(&self, mount_point: &Path, flag: &str) -> Result<UnmountOutcome> {
         let program = self
             .fusermount3_path
             .as_deref()
@@ -330,7 +454,7 @@ impl Mounter {
             })?;
 
         let args = [
-            OsString::from("-u"),
+            OsString::from(flag),
             OsString::from(mount_point.as_os_str()),
         ];
         let output = self.runner.run_with_stdin(program, &args, None)?;
@@ -361,8 +485,6 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
 
     /// Record argv + stdin to sidecar files. Honors an optional
     /// `.fail` sidecar file containing an exit code so tests can
@@ -384,14 +506,7 @@ mod tests {
              if [ -f {fail_flag:?} ]; then exit \"$(cat {fail_flag:?})\"; fi\n\
              exit 0\n",
         );
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o755)
-            .open(&path)
-            .expect("create fake sshfs");
-        f.write_all(script.as_bytes()).expect("write fake sshfs");
+        crate::utils::test_support::write_program(&path, &script);
         path
     }
 
@@ -405,15 +520,7 @@ mod tests {
              if [ -f {fail_flag:?} ]; then exit \"$(cat {fail_flag:?})\"; fi\n\
              exit 0\n",
         );
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o755)
-            .open(&path)
-            .expect("create fake fusermount");
-        f.write_all(script.as_bytes())
-            .expect("write fake fusermount");
+        crate::utils::test_support::write_program(&path, &script);
         path
     }
 
@@ -476,6 +583,89 @@ mod tests {
         }
     }
 
+    /// Commands leave the sandbox only when the unit asked for it, and
+    /// without `systemd-run` the feature is unavailable, not attempted.
+    #[test]
+    fn test_the_launcher_is_used_only_when_asked_for() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::TempDir::new().unwrap();
+        let tool = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, "").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        tool("sshfs");
+        tool("fusermount3");
+        let build = |outside| SystemCommandRunner::build(dir.path().into(), outside);
+        let available =
+            |runner| Mounter::new(std::sync::Arc::new(runner) as std::sync::Arc<_>).is_available();
+
+        assert_eq!(build(false).launch, Launch::Direct);
+        assert!(available(build(false)));
+        assert_eq!(build(true).launch, Launch::LauncherMissing);
+        assert!(!available(build(true)));
+        assert!(build(true)
+            .run_with_stdin(Path::new("/bin/true"), &[], None)
+            .is_err());
+
+        let launcher = tool("systemd-run");
+        assert_eq!(build(false).launch, Launch::Direct);
+        assert_eq!(build(true).launch, Launch::Outside(launcher));
+        assert!(available(build(true)));
+    }
+
+    /// A command that exits without reading its input still reports its
+    /// own status and message. The payload is larger than a pipe holds, so
+    /// the write is sure to fail.
+    #[test]
+    fn test_a_command_that_ignores_its_input_still_reports_why() {
+        let runner = SystemCommandRunner::build("".into(), false);
+        let args = ["-c", "exec <&-; echo no bus >&2; exit 4"].map(OsString::from);
+        let payload = "x".repeat(1 << 20);
+        let out = runner
+            .run_with_stdin(Path::new("/bin/sh"), &args, Some(&payload))
+            .unwrap();
+        assert_eq!((out.status, out.stderr.trim()), (4, "no bus"));
+    }
+
+    /// The command and its arguments come after `--`, with every `$`
+    /// doubled so systemd does not expand it.
+    #[test]
+    fn test_outside_args_keep_the_command_and_escape_dollars() {
+        let args = [OsString::from("u@h:/a/${HOME}/$x"), OsString::from("-p")];
+        let out = outside_args(Path::new("/usr/bin/sshfs"), &args);
+        let split = out.iter().position(|a| a == "--").expect("--");
+        assert_eq!(
+            out[split + 1..],
+            ["/usr/bin/sshfs", "u@h:/a/$${HOME}/$$x", "-p"].map(OsString::from)
+        );
+        let options = &out[..split];
+        assert!(options.contains(&"--property=KillMode=process".into()));
+        assert!(options.contains(&"--description=rust-connect phone files".into()));
+    }
+
+    /// Against the real user systemd: arguments arrive unchanged, stdin
+    /// and output are ours, and the exit status comes back.
+    #[test]
+    #[ignore = "Requires a systemd user session"]
+    fn test_a_command_run_outside_behaves_like_a_direct_one() {
+        let runner = SystemCommandRunner::build(std::env::var_os("PATH").unwrap(), true);
+        assert!(runner.can_run(), "systemd-run not found");
+        let script = "printf '%s|' \"$@\"; cat; echo oops >&2; exit 7";
+        let odd = ["${HOME}", "$HOME", "%h", "two words", "-u", "$$", "é"];
+        let args: Vec<OsString> = ["-c", script, "sh"]
+            .iter()
+            .chain(&odd)
+            .map(OsString::from)
+            .collect();
+        let out = runner
+            .run_with_stdin(Path::new("/bin/sh"), &args, Some("secret"))
+            .unwrap();
+        assert_eq!(out.stdout, format!("{}|secret\n", odd.join("|")));
+        assert_eq!((out.status, out.stderr.trim()), (7, "oops"));
+    }
+
     fn make_request() -> MountRequest {
         MountRequest {
             ip: "192.168.1.10".to_string(),
@@ -511,6 +701,9 @@ mod tests {
         assert!(argv_str
             .windows(2)
             .any(|w| w[0] == "-o" && w[1].starts_with("ServerAliveInterval=")));
+        assert!(argv_str
+            .windows(2)
+            .any(|w| w[0] == "-o" && w[1].starts_with("ConnectTimeout=")));
 
         // The password (or any marker thereof) is NOT in argv. The argv
         // is the surface `ps` reads.

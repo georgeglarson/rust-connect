@@ -117,7 +117,7 @@ pub async fn get_notifications(
     request_body = SendNotificationRequest,
     responses(
         (status = 200, description = "Notification sent to device", body = NotificationSentResponseWrapper),
-        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device: sendnotifications, which is off by default and, once on, also forwards this desktop's notifications to the device", body = ApiError),
@@ -137,11 +137,7 @@ pub async fn send_notification(
 ) -> Result<Json<ApiResponse<NotificationSentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let notification_id = format!("agent-{}", uuid::Uuid::new_v4());
 
@@ -206,7 +202,7 @@ pub(crate) fn build_notification_reply_packet(
     request_body = ReplyNotificationRequest,
     responses(
         (status = 200, description = "Notification reply sent to device", body = NotificationReplyResponseWrapper),
-        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
@@ -221,11 +217,7 @@ pub async fn reply_notification(
 {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
     refuse_if_notification_off(&state, &device_id)?;
 
     // The phone keys its pendingIntents map by the handle it minted for this
@@ -332,8 +324,9 @@ pub(crate) fn build_notification_action_packet(
     request_body = NotificationActionRequest,
     responses(
         (status = 200, description = "Notification action sent to device", body = NotificationActionTriggeredResponseWrapper),
-        (status = 400, description = "Unknown action or disconnected device", body = ApiError),
+        (status = 400, description = "Unknown action, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
     ),
     security(("api_key" = []))
@@ -348,11 +341,7 @@ pub async fn activate_notification_action(
 > {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
     refuse_if_notification_off(&state, &device_id)?;
 
     if !state
@@ -451,7 +440,7 @@ mod task_1_4_wire_tests {
     ),
     responses(
         (status = 200, description = "Dismiss request sent to device", body = NotificationDismissedResponseWrapper),
-        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
@@ -473,11 +462,7 @@ pub async fn dismiss_notification(
         )));
     }
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     // The same packet the desktop dismissal watch sends: a `cancel`
     // string and nothing else (see dismiss_request_packet). Sent in the
