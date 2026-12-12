@@ -5,7 +5,8 @@
 //!
 //! A command runs for as long as it needs, as upstream: it was defined on
 //! this desktop, and the phone has a stop button. What is bounded is what
-//! we keep and send of its output, and how many outcomes are kept.
+//! we keep and send of its output, how many outcomes are kept, and how many
+//! commands run at once.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -25,6 +26,8 @@ const MAX_LINE: usize = 4 * 1024;
 /// Bound on the in-memory execution history: only the most recent
 /// `MAX_EXECUTED_RECORDS` outcomes are kept (oldest dropped first).
 pub(super) const MAX_EXECUTED_RECORDS: usize = 100;
+/// How many commands may be running at once, from all devices together.
+pub(super) const MAX_RUNNING: usize = 32;
 /// How long to wait for the rest of the output once the command is done. A
 /// program it left in the background can hold the output open for good.
 const LAST_OUTPUT: Duration = Duration::from_millis(500);
@@ -39,9 +42,50 @@ pub(super) enum Progress {
 
 pub(super) type Report = mpsc::UnboundedSender<(u32, Progress)>;
 
+/// The way to the phone for one run, closed once the run is over: a
+/// program left in the background has nothing more to tell it.
+#[derive(Clone)]
+struct Say {
+    id: u32,
+    report: Arc<Mutex<Option<Report>>>,
+}
+
+impl Say {
+    fn say(&self, progress: Progress) {
+        let report = self.report.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(report) = &*report {
+            // Nobody listening is fine: the phone may be gone by the end.
+            let _ = report.send((self.id, progress));
+        }
+    }
+
+    fn close(&self) {
+        *self.report.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
 struct Running {
     device_id: String,
     stop: Arc<Notify>,
+}
+
+/// One run that has been let in. A stop request reaches it from here on,
+/// before the command itself has started. Its place is free again when
+/// this is dropped.
+pub(super) struct Run {
+    id: u32,
+    device_id: String,
+    stop: Arc<Notify>,
+    running: Arc<Mutex<HashMap<u32, Running>>>,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.id);
+    }
 }
 
 /// Runs allowlisted commands and keeps the outcomes.
@@ -72,7 +116,8 @@ impl CommandExecutor {
     }
 
     /// Ask every command this device started to end (SIGTERM, as upstream's
-    /// `QProcess::terminate`).
+    /// `QProcess::terminate`). One that was asked before and is still here
+    /// is ended for it (SIGKILL).
     pub(super) fn stop_all(&self, device_id: &str) {
         let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
         for command in running.values().filter(|r| r.device_id == device_id) {
@@ -80,43 +125,58 @@ impl CommandExecutor {
         }
     }
 
+    /// Let in one more run for this device. `None` when too many are
+    /// running already.
+    pub(super) fn admit(&self, device_id: &str) -> Option<Run> {
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        if running.len() >= MAX_RUNNING {
+            return None;
+        }
+        // Android reads the id as a signed 32-bit number.
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) & (i32::MAX as u32);
+        let stop = Arc::new(Notify::new());
+        running.insert(
+            id,
+            Running {
+                device_id: device_id.to_string(),
+                stop: stop.clone(),
+            },
+        );
+        Some(Run {
+            id,
+            device_id: device_id.to_string(),
+            stop,
+            running: self.running.clone(),
+        })
+    }
+
     /// Execute an allowlisted command via `/bin/sh -c`, exactly like upstream
     /// (kdeconnect-kde runcommandplugin.cpp:34-37, 102), reporting to
     /// `report` on the way. Returns when the command has ended.
     pub(super) async fn execute(
         &self,
-        device_id: &str,
+        run: Run,
         key: &str,
         command: &str,
         report: Report,
     ) -> ExecutedCommand {
-        // Android reads the id as a signed 32-bit number.
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed) & (i32::MAX as u32);
-        let stop = Arc::new(Notify::new());
-        let running = Running {
-            device_id: device_id.to_string(),
-            stop: stop.clone(),
+        let say = Say {
+            id: run.id,
+            report: Arc::new(Mutex::new(Some(report))),
         };
-        self.running
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(id, running);
-        // Nobody listening is fine: the phone may be gone by the end.
-        let say = move |progress| drop(report.send((id, progress)));
-
-        say(Progress::Started {
+        say.say(Progress::Started {
             command: command.to_string(),
         });
-        let result = self.run(device_id, key, command, &stop, &say).await;
-        say(Progress::Finished {
+        let result = self
+            .run(&run.device_id, key, command, &run.stop, &say)
+            .await;
+        say.say(Progress::Finished {
             success: result.success,
             exit_code: result.exit_code.unwrap_or(-1),
         });
+        say.close();
+        drop(run);
 
-        self.running
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&id);
         // Keep every outcome, a command that never started included: the
         // history holds the most recent `MAX_EXECUTED_RECORDS` executions,
         // the oldest dropped first.
@@ -135,7 +195,7 @@ impl CommandExecutor {
         key: &str,
         command: &str,
         stop: &Notify,
-        say: &(impl Fn(Progress) + Clone + Send + Sync + 'static),
+        say: &Say,
     ) -> ExecutedCommand {
         let mut result = ExecutedCommand {
             device_id: device_id.to_string(),
@@ -155,6 +215,8 @@ impl CommandExecutor {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .process_group(0)
+            // Nobody could stop it once the daemon is gone.
+            .kill_on_drop(true)
             .spawn();
         let mut child = match spawn {
             Ok(child) => child,
@@ -167,7 +229,7 @@ impl CommandExecutor {
                     "Command spawn failed"
                 );
                 result.stderr = e.to_string();
-                say(Progress::Output {
+                say.say(Progress::Output {
                     lines: vec![e.to_string()],
                     is_error: true,
                 });
@@ -184,6 +246,7 @@ impl CommandExecutor {
             readers.spawn(pass_on(pipe, stderr.clone(), true, say.clone()));
         }
 
+        let mut signal = libc::SIGTERM;
         let status = loop {
             tokio::select! {
                 status = child.wait() => break status,
@@ -194,8 +257,9 @@ impl CommandExecutor {
                         // SAFETY: sends a signal; no memory is involved.
                         #[allow(unsafe_code)]
                         unsafe {
-                            libc::killpg(pid as libc::pid_t, libc::SIGTERM);
+                            libc::killpg(pid as libc::pid_t, signal);
                         }
+                        signal = libc::SIGKILL;
                     }
                 }
             }
@@ -246,19 +310,15 @@ type Captured = Arc<Mutex<Vec<u8>>>;
 /// Read one of a command's outputs to its end, keeping and passing on only
 /// the first MAX_OUTPUT_SIZE bytes. Reading on past that keeps the command
 /// from blocking on a full pipe.
-async fn pass_on(
-    mut pipe: impl AsyncRead + Unpin,
-    captured: Captured,
-    is_error: bool,
-    say: impl Fn(Progress),
-) {
+async fn pass_on(mut pipe: impl AsyncRead + Unpin, captured: Captured, is_error: bool, say: Say) {
     let say_lines = |lines: Vec<String>| {
         if !lines.is_empty() {
-            say(Progress::Output { lines, is_error });
+            say.say(Progress::Output { lines, is_error });
         }
     };
     let mut unfinished = Vec::new();
     let mut room = MAX_OUTPUT_SIZE;
+    let mut cut = false;
     let mut chunk = [0u8; 8192];
     loop {
         let n = match pipe.read(&mut chunk).await {
@@ -273,7 +333,7 @@ async fn pass_on(
                 break;
             }
         };
-        if room == 0 {
+        if cut {
             continue;
         }
         let kept = &chunk[..n.min(room)];
@@ -284,7 +344,8 @@ async fn pass_on(
         unfinished.extend_from_slice(kept);
         let mut lines = take_lines(&mut unfinished);
         room -= kept.len();
-        if room == 0 {
+        cut = n > kept.len();
+        if cut {
             lines.extend(last_line(&mut unfinished));
             lines.push("[more output is not shown]".to_string());
         }
@@ -299,9 +360,9 @@ fn take_lines(bytes: &mut Vec<u8>) -> Vec<String> {
     let mut start = 0;
     loop {
         let rest = &bytes[start..];
-        let (end, skip) = match rest.iter().take(MAX_LINE).position(|&b| b == b'\n') {
+        let (end, skip) = match rest.iter().take(MAX_LINE + 1).position(|&b| b == b'\n') {
             Some(at) => (at, 1),
-            None if rest.len() >= MAX_LINE => (MAX_LINE, 0),
+            None if rest.len() > MAX_LINE => (whole_characters(&rest[..MAX_LINE]), 0),
             None => break,
         };
         lines.push(to_line(&rest[..end]));
@@ -309,6 +370,15 @@ fn take_lines(bytes: &mut Vec<u8>) -> Vec<String> {
     }
     bytes.drain(..start);
     lines
+}
+
+/// How much of `bytes` to take so that a character cut off at the end is
+/// left whole for the next piece.
+fn whole_characters(bytes: &[u8]) -> usize {
+    match std::str::from_utf8(bytes) {
+        Err(e) if e.error_len().is_none() => e.valid_up_to(),
+        _ => bytes.len(),
+    }
 }
 
 fn last_line(bytes: &mut Vec<u8>) -> Option<String> {
@@ -329,7 +399,8 @@ mod tests {
     async fn run(command: &str) -> (ExecutedCommand, Vec<Progress>) {
         let (report, mut said) = mpsc::unbounded_channel();
         let executor = CommandExecutor::default();
-        let result = executor.execute("dev", "k", command, report).await;
+        let run = executor.admit("dev").unwrap();
+        let result = executor.execute(run, "k", command, report).await;
         let mut all = Vec::new();
         while let Ok((_, progress)) = said.try_recv() {
             all.push(progress);
@@ -349,7 +420,8 @@ mod tests {
         let executor = CommandExecutor::default();
         let (report, mut said) = mpsc::unbounded_channel();
         // A NUL byte in an argument makes the spawn itself fail.
-        let result = executor.execute("dev", "k", "echo a\0b", report).await;
+        let run = executor.admit("dev").unwrap();
+        let result = executor.execute(run, "k", "echo a\0b", report).await;
         assert!(!result.success);
         let history = executor.executed_commands();
         assert_eq!(history.len(), 1);
@@ -412,10 +484,19 @@ mod tests {
             mark.display()
         );
         let start = std::time::Instant::now();
-        let (result, said) = run(&command).await;
+        let executor = CommandExecutor::default();
+        let (report, mut reports) = mpsc::unbounded_channel();
+        let run = executor.admit("dev").unwrap();
+        let result = executor.execute(run, "k", &command, report).await;
         assert!(result.success);
+        // The channel ends here, not when the program lets go of the output.
+        let mut said = Vec::new();
+        while let Some((_, progress)) = reports.recv().await {
+            said.push(progress);
+        }
         assert!(start.elapsed() < Duration::from_millis(1400));
         assert_eq!(said[1], output(&["now"], false));
+        assert!(matches!(said.last(), Some(Progress::Finished { .. })));
         for _ in 0..500 {
             if mark.exists() {
                 return;
@@ -423,6 +504,109 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         panic!("the background program did not survive writing");
+    }
+
+    #[tokio::test]
+    async fn test_output_of_the_whole_limit_is_not_marked_as_cut() {
+        let command = format!("head -c {MAX_OUTPUT_SIZE} /dev/zero | tr '\\0' a");
+        let (result, said) = run(&command).await;
+        assert_eq!(result.stdout.len(), MAX_OUTPUT_SIZE);
+        let marked = said.iter().any(
+            |p| matches!(p, Progress::Output { lines, .. } if lines.iter().any(|l| l.contains("not shown"))),
+        );
+        assert!(!marked);
+    }
+
+    #[tokio::test]
+    async fn test_a_second_stop_ends_a_command_that_ignores_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let mark = dir.path().join("asked");
+        let command = format!(
+            "trap 'touch {0}' TERM; echo ready; while :; do sleep 0.05; done",
+            mark.display()
+        );
+        let executor = CommandExecutor::default();
+        let run = executor.admit("dev").unwrap();
+        let (report, mut said) = mpsc::unbounded_channel();
+        let execute = executor.execute(run, "k", &command, report);
+        let press = async {
+            while !matches!(said.recv().await, Some((_, Progress::Output { .. }))) {}
+            executor.stop_all("dev");
+            while !mark.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(executor.executed_commands().len(), 0, "still running");
+            executor.stop_all("dev");
+        };
+        let (result, ()) = tokio::join!(execute, press);
+        assert_eq!(result.exit_code, None, "ended by a signal");
+    }
+
+    /// The phone can press Run and Stop before the command has started.
+    #[tokio::test]
+    async fn test_a_stop_before_the_start_is_not_lost() {
+        let executor = CommandExecutor::default();
+        let run = executor.admit("dev").unwrap();
+        executor.stop_all("dev");
+        let (report, _said) = mpsc::unbounded_channel();
+        let start = std::time::Instant::now();
+        let result = executor.execute(run, "k", "sleep 5", report).await;
+        assert!(!result.success);
+        assert!(start.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn test_only_so_many_run_at_once() {
+        let executor = CommandExecutor::default();
+        let mut runs: Vec<_> = (0..MAX_RUNNING).map(|_| executor.admit("a")).collect();
+        assert!(runs.iter().all(Option::is_some));
+        assert!(executor.admit("b").is_none());
+        runs.pop();
+        assert!(executor.admit("b").is_some(), "an ended run makes room");
+    }
+
+    /// The daemon going away takes the command with it, as before.
+    #[tokio::test]
+    async fn test_a_command_ends_with_the_daemon() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("pid");
+        let command = format!("echo $$ > '{}'; exec sleep 30", pid_file.display());
+        let executor = CommandExecutor::default();
+        let run = executor.admit("dev").unwrap();
+        let (report, _said) = mpsc::unbounded_channel();
+        let task = {
+            let executor = executor.clone();
+            tokio::spawn(async move { executor.execute(run, "k", &command, report).await })
+        };
+        let pid = loop {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let text = std::fs::read_to_string(&pid_file).unwrap_or_default();
+            if let Ok(pid) = text.trim().parse::<u32>() {
+                break pid;
+            }
+        };
+        task.abort();
+        for _ in 0..300 {
+            let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+            if status.is_empty() || status.contains("State:\tZ") {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("still running");
+    }
+
+    #[test]
+    fn test_a_character_is_not_split_between_pieces() {
+        let text = format!("{}é{}", "a".repeat(MAX_LINE - 1), "b".repeat(10));
+        let mut bytes = text.clone().into_bytes();
+        let mut pieces = take_lines(&mut bytes);
+        pieces.extend(last_line(&mut bytes));
+        assert_eq!(pieces.concat(), text);
+        // What is not UTF-8 at all still moves on.
+        let mut junk = vec![0xff; MAX_LINE + 1];
+        assert_eq!(take_lines(&mut junk).len(), 1);
+        assert_eq!(junk.len(), 1);
     }
 
     #[test]
@@ -434,5 +618,7 @@ mod tests {
         assert_eq!(bytes, b"c");
         assert_eq!(last_line(&mut bytes).as_deref(), Some("c"));
         assert_eq!(last_line(&mut bytes), None);
+        let mut bytes = [vec![b'c'; MAX_LINE], b"\nd\n".to_vec()].concat();
+        assert_eq!(take_lines(&mut bytes)[1..], ["d"], "no blank line between");
     }
 }

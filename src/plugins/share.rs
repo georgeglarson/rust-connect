@@ -575,6 +575,10 @@ impl SharePlugin {
             return;
         }
 
+        // The file first: nothing the desktop does with its clipboard can
+        // then lose the text.
+        self.keep_text(device_id, text).await;
+
         let copied = match &self.clipboard {
             Some(clipboard) => clipboard.receive_shared_text(device_id, text).await,
             None => false,
@@ -584,7 +588,10 @@ impl SharePlugin {
             format!("Text from {name}{on_clipboard}")
         };
         self.popups.show(device_id, summary, text).await;
+    }
 
+    /// Keep a shared text as a file in the download dir and announce it.
+    async fn keep_text(&self, device_id: &str, text: &str) {
         if let Err(e) = tokio::fs::create_dir_all(&self.download_dir).await {
             error!(
                 error = %e,

@@ -59,7 +59,7 @@ use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
 
-use executor::{CommandExecutor, Progress};
+use executor::{CommandExecutor, Progress, Run};
 
 /// One allowlisted command. `key` is what the phone sends back in
 /// `{"key": ...}`; `name`/`command` are the advertised fields
@@ -123,7 +123,7 @@ impl RuncommandPlugin {
     }
 
     /// Run a command and tell the phone how it goes.
-    async fn run(self, device_id: String, key: String, command: String) {
+    async fn run(self, run: Run, device_id: String, key: String, command: String) {
         let (report, mut progress) = tokio::sync::mpsc::unbounded_channel();
         let send = async {
             while let Some((id, progress)) = progress.recv().await {
@@ -141,7 +141,7 @@ impl RuncommandPlugin {
                 }
             }
         };
-        let execute = self.executor.execute(&device_id, &key, &command, report);
+        let execute = self.executor.execute(run, &key, &command, report);
         tokio::join!(execute, send);
     }
 
@@ -385,10 +385,21 @@ impl Plugin for RuncommandPlugin {
                 }
             };
 
-            tokio::spawn(
-                self.clone()
-                    .run(device_id.to_string(), key.to_string(), entry.command),
-            );
+            let Some(run) = self.executor.admit(device_id) else {
+                warn!(
+                    device_id = %device_id,
+                    key = %key,
+                    event = "runcommand_too_many",
+                    "Too many commands are running already; not starting another"
+                );
+                return Ok(None);
+            };
+            tokio::spawn(self.clone().run(
+                run,
+                device_id.to_string(),
+                key.to_string(),
+                entry.command,
+            ));
             return Ok(None);
         }
 
@@ -645,25 +656,15 @@ mod tests {
         // More executions than MAX_EXECUTED_RECORDS must not grow the
         // history without bound; the oldest records are dropped.
         let plugin = RuncommandPlugin::new();
-        let total = MAX_EXECUTED_RECORDS + 5;
-        for i in 0..total {
+        for i in 0..MAX_EXECUTED_RECORDS + 5 {
+            let run = plugin.executor.admit("device1").expect("room");
+            let (report, _said) = tokio::sync::mpsc::unbounded_channel();
             let key = format!("k{i}");
-            plugin.allow_command("device1", &key, &key, "true");
-            plugin
-                .handle_packet("device1", request_packet(serde_json::json!({ "key": key })))
-                .await
-                .unwrap();
+            plugin.executor.execute(run, &key, "true", report).await;
         }
-        plugin.wait_for_commands(MAX_EXECUTED_RECORDS, 2000).await;
-        // Let the last few spawned executions land.
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         let executed = plugin.executed_commands();
         assert_eq!(executed.len(), MAX_EXECUTED_RECORDS);
-        // Distinct keys, all from the issued set.
-        let keys: std::collections::HashSet<&str> =
-            executed.iter().map(|c| c.key.as_str()).collect();
-        assert_eq!(keys.len(), MAX_EXECUTED_RECORDS);
-        assert!(keys.iter().all(|k| k.starts_with('k')));
+        assert_eq!(executed[0].key, "k5");
     }
 
     #[tokio::test]
