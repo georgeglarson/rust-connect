@@ -113,8 +113,20 @@ impl Finding {
 
     /// What is at this address was asked to connect.
     pub fn expect_from(&self, address: IpAddr) {
+        self.expect_if(address, || true);
+    }
+
+    /// The same for what a set address stands for, if it still is one.
+    fn expect_at(&self, set: &String, address: IpAddr) {
+        self.expect_if(address, || self.settings.get().addresses.contains(set));
+    }
+
+    fn expect_if(&self, address: IpAddr, wanted: impl FnOnce() -> bool) {
+        // Looked at under the lock: a change clears this after it is set.
         let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
-        asked.insert(address.to_canonical());
+        if wanted() {
+            asked.insert(address.to_canonical());
+        }
     }
 
     pub fn announce_with(
@@ -298,7 +310,7 @@ async fn reach(state: &AppState, connected: bool) {
             Ok(found) => {
                 let ports = port.map_or_else(|| usual_ports.clone(), |port| vec![port]);
                 for ip in found.map(|a| a.ip()).filter(IpAddr::is_ipv4) {
-                    state.finding.expect_from(ip);
+                    state.finding.expect_at(&address, ip);
                     targets.push((ip, ports.clone()));
                 }
             }
@@ -684,17 +696,13 @@ mod tests {
         assert!(admits(&state, &id, mapped).await);
 
         // Taken off the list, an address is a stranger's again.
-        let there = [["192.0.2.11".to_string()].as_slice(), &[]];
-        change(&state, set(None, Some(there[0])))
-            .await
-            .expect("set");
-        let listed = "192.0.2.11".parse().expect("address");
-        state.finding.expect_from(listed);
-        assert!(admits(&state, &id, listed).await);
-        change(&state, set(None, Some(there[1])))
-            .await
-            .expect("set");
-        assert!(!admits(&state, &id, listed).await);
+        let listed = ["192.0.2.11".to_string()];
+        let there = "192.0.2.11".parse().expect("address");
+        change(&state, set(None, Some(&listed))).await.expect("set");
+        state.finding.expect_from(there);
+        assert!(admits(&state, &id, there).await);
+        change(&state, set(None, Some(&[]))).await.expect("set");
+        assert!(!admits(&state, &id, there).await);
 
         let elsewhere = "192.0.2.10".parse().expect("address");
         assert!(!admits(&state, &id, elsewhere).await);
