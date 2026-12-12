@@ -23,8 +23,8 @@ the existing KDE Connect Android app.
 - REST API (`/api/v1/`) as the single control surface, with an SSE event
   stream at `/api/v1/events`; the primary consumers are automated agents.
 - Verified-against-a-real-peer coverage, per the ledger in
-  `docs/functional-coverage.md` (2026-09-06): 7 rows PASS, 52 UNVERIFIED,
-  63 NOT-APPLICABLE, 4 INTENTIONAL-DIVERGENCE. UNVERIFIED is the honest
+  `docs/functional-coverage.md` (2026-12-12): 6 rows PASS, 50 UNVERIFIED,
+  63 NOT-APPLICABLE, 4 FAIL (not built), 2 INTENTIONAL-DIVERGENCE. UNVERIFIED is the honest
   state of a plugin that works on this desk and has not been proven
   against the reference implementations yet.
 - Plugins can be switched on or off per device through the API or the
@@ -45,27 +45,57 @@ the existing KDE Connect Android app.
 Interop focus is Android; kdeconnect-kde and GSConnect peers work but get
 less validation.
 
-## How it differs from KDE Connect today
+## What finished means
 
-rust-connect aims to do everything KDE Connect's desktop app does. Where it
-doesn't yet, the gap is listed here, so nobody finds it the hard way.
+rust-connect is a reimplementation of all of KDE Connect, for any Linux
+desktop. It is finished when everything KDE Connect's desktop app or GSConnect
+does, rust-connect does too, and has been seen doing it.
 
-- **Plugin settings** ([#110](https://github.com/georgeglarson/rust-connect/issues/110)).
-  KDE Connect has 17 settings across its plugins: where received files are
-  saved, whether the clipboard syncs on its own, which screen edge hands
-  over the mouse and keyboard, notification filters, and others.
-  rust-connect does what KDE does by default for most of them but doesn't
-  let you change them per device yet (one, the run-command list, is set
-  for every device in `config.toml`). Two behave differently: forwarded
-  desktop notifications carry no icon, and "find this device" plays a
-  different sound. The full list, with sources, is in
-  [`docs/audits/2026-12-09-plugin-settings-parity.md`](docs/audits/2026-12-09-plugin-settings-parity.md).
-- **Clipboard files and images.** Only text syncs.
-- **Presenter.** The phone moves the real cursor; there is no on-screen
-  laser pointer.
-- **SMS history** ([#109](https://github.com/georgeglarson/rust-connect/issues/109)).
-  Messages from the phone aren't kept in separate conversations, and the
-  newest ones can be dropped.
+- A feature that is missing stays on the list below until it is built. "Nice to
+  have", "deferred", "Android does not use it" and "nobody asked yet" are not
+  reasons to take it off. Only the maintainer takes something off.
+- Passing tests, a clean audit or an empty issue list do not make it finished.
+
+## What is missing today
+
+Compared with kdeconnect-kde `acca4bf` (2026-12-11). GSConnect's plugins are in
+the ledger; its settings and menus have not been compared yet.
+
+- [ ] Compare GSConnect's settings and menus, and add what is missing here.
+
+**Settings** ([#110](https://github.com/georgeglarson/rust-connect/issues/110),
+sources in
+[`docs/audits/2026-12-09-plugin-settings-parity.md`](docs/audits/2026-12-09-plugin-settings-parity.md))
+
+- [ ] Desktop notifications sent to the phone: their icon, which apps, the
+      least urgency, with or without the text, skipping short-lived ones.
+- [ ] Music during a call: pause, mute, only once answered, resume afterwards.
+- [ ] The "find this device" sound; KDE Connect's own by default.
+- [ ] The screen edge that hands over the mouse and keyboard.
+- [ ] Commands the phone can run: per device, changed without a restart.
+
+**Features**
+
+- [ ] Copied files and images in the clipboard, with a size limit. Desktops
+      only; the Android app takes text.
+- [ ] The presenter's on-screen pointer.
+- [ ] Being controlled by another device's mouse and keyboard across a screen
+      edge (`shareinputdevicesremote`).
+- [ ] Using a device as an extra monitor (`virtualmonitor`).
+- [ ] Calls on the computer's own mobile modem (`mmtelephony`).
+
+**Ways to reach it**
+
+- [ ] Commands for what so far only the API or the web page does, at least all
+      that `kdeconnect-cli` has: send an SMS, list and run the phone's commands,
+      list notifications, mount, lock and unlock, send keys, share a text, ping
+      with a message.
+- [ ] A tray icon, with pairing from the desktop.
+- [ ] "Send to device" in file managers, and opening `tel:` links on the phone.
+
+**Seen working**
+
+- [ ] The rows still UNVERIFIED in `docs/functional-coverage.md`.
 
 ## Functional completeness
 
@@ -93,8 +123,7 @@ peer, upstream-derived fixture, or applicable environment proves the behavior.
 
 ## Next
 
-- Sprint 3 of the functional-completeness plan is the last upstream
-  feature union row: virtualmonitor is the remaining piece. The
+- The list above, settings first. The
   kdeconnectd independent-peer interop harness (`tests/interop/`) exists
   and is source-pinned.
 - Then Sprint 4 (device/desktop/soak matrices) and Sprint 5 (evidence
@@ -104,7 +133,6 @@ peer, upstream-derived fixture, or applicable environment proves the behavior.
 
 ## Later
 
-- Desktop shell integration: tray/indicator and native pairing UI.
 - Packaging beyond the deb script: rpm, then Flatpak.
 - Broader distro matrix (non-systemd, musl, immutable distros).
 - macOS exploration. The protocol is portable; the desktop integration

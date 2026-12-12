@@ -10,7 +10,9 @@ against. Revised 2026-08-09 (Task 2.3, vk #998): the four remaining
 Cosmetic / interop edge gaps (5-8) all fixed — reverse-connection
 fallback, oversized-identity empty-caps retry, `payloadSize = -1`
 endless-stream sentinel, send-side capability gating. Rows updated
-below; no open gaps remain. Sources:
+below. No gap is open in the behaviors this page compares; it does not compare
+whole features, or settings beyond the on/off switches, and what is missing
+there is in `ROADMAP.md`. Sources:
 
 - **kde** = kdeconnect-kde, local clone `~/repos/kdeconnect-kde` (paths relative to it).
 - **android** = kdeconnect-android. `docs/reference/LanLinkProvider.java` and
@@ -139,7 +141,8 @@ The Gaps section at the end lists only DIVERGENT / UNIMPLEMENTED rows, ranked.
 > gaps 5-8 (reverse-connection fallback, oversized-identity empty-caps
 > retry, `payloadSize = -1`, send-side capability gating) — see the
 > Discovery, Payload transfers, and Lifecycle tables above, all now
-> CONFORMANT or CONFORMANT\*. No open gaps remain.
+> CONFORMANT or CONFORMANT\*. That closes this page, not the project: see
+> `ROADMAP.md` for what is missing.
 >
 > Also revised 2026-12-10 (issue #102): two Lifecycle rows added —
 > per-device plugin enable/disable and the plugin `EnabledByDefault`
@@ -150,7 +153,7 @@ The Gaps section at the end lists only DIVERGENT / UNIMPLEMENTED rows, ranked.
 
 ### User-visible breakage
 
-(No open User-visible gaps remain — the former gap 1 closed 2026-08-09.)
+(None open among the behaviors compared here; the former gap 1 closed 2026-08-09.)
 
 ### Robustness
 

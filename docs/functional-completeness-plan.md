@@ -39,8 +39,8 @@ functionally complete.
 - Validate now: Samsung A15 and S21. Add a Pixel or other Android implementation
   through a volunteer when available; lack of a device records `UNVERIFIED`, not
   `PASS` or a blocker by itself.
-- Nice to have: the union of kdeconnect-kde and GSConnect behavior, including
-  desktop-to-desktop features that the Android client cannot exercise.
+- Also required (this said "nice to have" until 2026-12-12, which was wrong):
+  the union of kdeconnect-kde and GSConnect behavior, including desktop-to-desktop features that the Android client cannot exercise.
 - Release reach, not core completeness: additional package formats, polished tray
   UI, non-systemd support, immutable distributions, and macOS.
 - Environment correctness is still required: supported functionality must be
@@ -443,8 +443,8 @@ connections without stale state or resource growth.
 
 ## Sprint 3: Account for the full upstream feature union
 
-**Goal:** Make every feature in current kdeconnect-kde and GSConnect either
-implemented or explicitly classified as optional parity debt with a tested reason.
+**Goal:** Build every feature in current kdeconnect-kde and GSConnect. One that is
+not built is FAIL in the ledger and on the list in `ROADMAP.md`, whatever the reason.
 
 **Demo/validation:** The upstream inventory has no unclassified rows. Rust Connect
 pairs with kdeconnectd/GSConnect in addition to Android.
@@ -457,8 +457,9 @@ pairs with kdeconnectd/GSConnect in addition to Android.
   Task 0.1. Distinguish missing behavior from differently named/combined Rust
   modules.
 - **Dependencies:** Sprint 0.
-- **Acceptance criteria:** Each upstream role maps to Rust code, an implementation
-  task, or a documented nice-to-have decision with no dishonest capability claim.
+- **Acceptance criteria:** Each upstream role maps to Rust code, or is FAIL in
+  the ledger and on the list in `ROADMAP.md` until it does. No decision to leave
+  one out closes this task, except the maintainer's.
 - **Validation:** Inventory completeness test.
 
 ### Task 3.2: Build the kdeconnectd independent-peer harness
