@@ -317,8 +317,8 @@ Set on the web page's Settings tab, or with
   here (on), `--call-mute on|off` mutes every output (off),
   `--call-only-when-answered on|off` waits until the call is answered (off),
   and `--call-resume on|off` plays and unmutes again afterwards (on). If the
-  device disconnects during the call, the sound comes back, and what was
-  paused stays paused.
+  device disconnects during the call, what was muted is unmuted under the same
+  setting, and what was paused stays paused.
 - `--ring-sound <file>`: what this computer plays when the device looks for
   it, `""` for the default. That is KDE Connect's own ring if the Oxygen
   sound theme is installed (`oxygen-sounds` on Fedora), and an alarm that

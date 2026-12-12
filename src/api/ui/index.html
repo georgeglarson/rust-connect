@@ -548,9 +548,12 @@
         // Another phone was selected: the last one's settings must not be
         // saved to it.
         let settingsSeq = 0;
-        // Each field of the form is named after the setting it shows.
-        function showSettings(settings) {
+        // Each field of the form is named after the setting it shows. After
+        // a change, a path that was not part of it may be half typed: it
+        // stays.
+        function showSettings(settings, change) {
             for (const field of document.querySelectorAll('[data-setting]')) {
+                if (change && field.type !== 'checkbox' && !(field.dataset.setting in change)) continue;
                 const value = settings[field.dataset.setting];
                 if (field.type === 'checkbox') field.checked = value ?? false;
                 else field.value = value ?? '';
@@ -580,7 +583,7 @@
             const status = document.getElementById('settings-status');
             const path = `/devices/${device}/settings`;
             const show = (res) => {
-                showSettings(res.data);
+                showSettings(res.data, change);
                 form.disabled = false;
             };
             try {

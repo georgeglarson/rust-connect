@@ -22,6 +22,7 @@ pub mod lock;
 pub mod mousepad;
 pub mod mpris;
 pub mod notification;
+mod output_mutes;
 pub mod pausemusic;
 pub(crate) mod peer_value;
 #[cfg(test)]
@@ -61,6 +62,7 @@ pub use loader::{load_all, load_default_plugins};
 pub use lock::LockPlugin;
 pub use mpris::MprisPlugin;
 pub use notification::NotificationPlugin;
+pub use output_mutes::OutputMutes;
 pub use pausemusic::PausemusicPlugin;
 pub use ping::PingPlugin;
 pub use plugin::Plugin;

@@ -39,6 +39,8 @@ pub fn load_default_plugins(
             .with_connection_manager(connection_manager.clone()),
     );
 
+    let output_mutes: Arc<super::OutputMutes> = Arc::default();
+
     PluginAccess {
         share: Arc::new(
             super::SharePlugin::new()
@@ -74,7 +76,9 @@ pub fn load_default_plugins(
         // Session D-Bus pause backend is enabled only at the production
         // entry point (bootstrap.rs create_state), same as clipboard/mpris.
         pausemusic: Arc::new(
-            super::PausemusicPlugin::new().with_device_settings(device_settings.clone()),
+            super::PausemusicPlugin::new()
+                .with_device_settings(device_settings.clone())
+                .with_output_mutes(output_mutes.clone()),
         ),
         connectivity: Arc::new(super::ConnectivityPlugin::new()),
         sftp: Arc::new(
@@ -93,7 +97,9 @@ pub fn load_default_plugins(
         ping: Arc::new(super::PingPlugin::new()),
         findmyphone: Arc::new(super::FindMyPhonePlugin::new()),
         findthisdevice: Arc::new(
-            super::FindThisDevicePlugin::new().with_device_settings(device_settings),
+            super::FindThisDevicePlugin::new()
+                .with_device_settings(device_settings)
+                .with_output_mutes(output_mutes),
         ),
         presenter: Arc::new(presenter),
         contacts: Arc::new(super::ContactsPlugin::with_events(plugin_events.clone())),

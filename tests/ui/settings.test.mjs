@@ -112,3 +112,17 @@ test('the sound can be tried', async () => {
   await ctx.tryRingSound();
   assert.equal(els['settings-status'].textContent, 'Playing the saved sound');
 });
+
+test('saving one path keeps what is typed in the other', async () => {
+  const { set, save } = open(async (method) => {
+    if (method === 'PUT') return settings({ receive_folder: '/data/new', ring_sound: '/old.ogg', call_mute: true });
+    return settings();
+  });
+  set.ring_sound.value = '/half/typ';
+  await save({ receive_folder: '/data/new' });
+  assert.equal(set.receive_folder.value, '/data/new');
+  assert.equal(set.ring_sound.value, '/half/typ');
+  assert.equal(set.call_mute.checked, true);
+  await save(null);
+  assert.equal(set.ring_sound.value, '');
+});

@@ -41,7 +41,7 @@ use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
-use super::systemvolume::backend::{self, VolumeBackend};
+use super::systemvolume::backend;
 
 /// The generated two-tone alarm, embedded so the daemon never depends on an
 /// asset install path. Written to a temp file at play time because every
@@ -74,7 +74,7 @@ impl Default for FindThisDevicePlugin {
 impl FindThisDevicePlugin {
     pub fn new() -> Self {
         Self {
-            backend: StdRwLock::new(Some(Arc::new(ProcessRingBackend::new()))),
+            backend: StdRwLock::new(Some(Arc::new(ProcessRingBackend::new(Arc::default())))),
             ringing: Arc::new(AtomicBool::new(false)),
             device_settings: Arc::default(),
         }
@@ -82,6 +82,12 @@ impl FindThisDevicePlugin {
 
     pub fn with_device_settings(mut self, settings: Arc<super::DeviceSettingsStore>) -> Self {
         self.device_settings = settings;
+        self
+    }
+
+    pub fn with_output_mutes(self, mutes: Arc<super::OutputMutes>) -> Self {
+        *self.backend.write().unwrap_or_else(|e| e.into_inner()) =
+            Some(Arc::new(ProcessRingBackend::new(mutes)));
         self
     }
 
@@ -195,12 +201,15 @@ struct ProcessRingBackend {
     // temp-file creation + write is blocking I/O and must not run
     // directly on the async task (see `alarm_path_blocking`'s doc).
     alarm_file: Arc<std::sync::Mutex<Option<Arc<tempfile::NamedTempFile>>>>,
+    /// Shared with pausemusic, which mutes for a call.
+    mutes: Arc<super::OutputMutes>,
 }
 
 impl ProcessRingBackend {
-    fn new() -> Self {
+    fn new(mutes: Arc<super::OutputMutes>) -> Self {
         Self {
             alarm_file: Arc::new(std::sync::Mutex::new(None)),
+            mutes,
         }
     }
 
@@ -246,7 +255,10 @@ impl ProcessRingBackend {
     const PLAYER_CANDIDATES: [Player; 4] = [
         ("pw-play", &[]),
         ("paplay", &[]),
-        ("ffplay", &["-nodisp", "-autoexit", "-loglevel", "quiet"]),
+        (
+            "ffplay",
+            &["-nodisp", "-autoexit", "-nostats", "-loglevel", "error"],
+        ),
         ("aplay", &["-q"]),
     ];
 
@@ -296,48 +308,6 @@ fn data_dirs() -> Vec<PathBuf> {
         .collect()
 }
 
-/// Unmute every muted sink, as findthisdeviceplugin.cpp:46-60, and answer
-/// which.
-async fn unmute_all(volume: &dyn VolumeBackend) -> Vec<String> {
-    let sinks = match volume.list_sinks().await {
-        Ok(sinks) => sinks,
-        Err(error) => {
-            warn!(
-                error = %error,
-                event = "findthisdevice_get_mute_failed",
-                "Could not read which outputs are muted; ringing without unmuting"
-            );
-            return Vec::new();
-        }
-    };
-    let mut unmuted = Vec::new();
-    for sink in sinks.into_iter().filter(|s| s.muted == Some(true)) {
-        match volume.set_muted(&sink.name, false).await {
-            Ok(()) => unmuted.push(sink.name),
-            Err(error) => warn!(
-                sink = %sink.name,
-                error = %error,
-                event = "findthisdevice_unmute_failed",
-                "Could not unmute an output; the ring may be silent"
-            ),
-        }
-    }
-    unmuted
-}
-
-async fn mute_again(volume: &dyn VolumeBackend, sinks: &[String]) {
-    for sink in sinks {
-        if let Err(error) = volume.set_muted(sink, true).await {
-            warn!(
-                sink = %sink,
-                error = %error,
-                event = "findthisdevice_remute_failed",
-                "Could not mute an output again after ringing"
-            );
-        }
-    }
-}
-
 /// The players for `sound`. aplay knows WAV only, and plays anything else
 /// as noise.
 fn players_for(sound: &Path, players: &[Player]) -> Vec<Player> {
@@ -366,22 +336,22 @@ async fn play_first(sounds: &[PathBuf], players: &[Player]) -> bool {
     false
 }
 
-/// Play `file` with each player in turn until one exits cleanly. A player
-/// can be installed and still fail: pw-play was killed by the service
-/// sandbox while paplay worked (2026-12-11).
+/// Play `file` with each player in turn until one is heard. A player can be
+/// installed and still fail: pw-play was killed by the service sandbox
+/// while paplay worked (2026-12-11).
 async fn play_with_first_working(players: &[Player], file: &std::path::Path) -> bool {
     for (player, args) in players {
-        let status = tokio::process::Command::new(player)
+        let output = tokio::process::Command::new(player)
             .args(*args)
             .arg(file)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
+            .stdin(std::process::Stdio::null())
+            .output()
             .await;
-        match status {
-            Ok(s) if s.success() => return true,
-            Ok(s) => {
-                warn!(player = player, status = %s, event = "findthisdevice_player_failed", "Audio player failed");
+        match output {
+            Ok(o) if heard(player, o.status.success(), &o.stderr) => return true,
+            Ok(o) => {
+                let said = String::from_utf8_lossy(&o.stderr);
+                warn!(player = player, status = %o.status, said = ?said.trim(), event = "findthisdevice_player_failed", "Audio player failed");
             }
             Err(e) => {
                 warn!(player = player, error = %e, event = "findthisdevice_player_spawn_failed", "Cannot spawn audio player");
@@ -389,6 +359,12 @@ async fn play_with_first_working(players: &[Player], file: &std::path::Path) -> 
         }
     }
     false
+}
+
+/// Whether `player` played its file. ffplay exits with 0 also when it could
+/// not open the file or an output, and then says so.
+fn heard(player: &str, success: bool, stderr: &[u8]) -> bool {
+    success && (player != "ffplay" || stderr.is_empty())
 }
 
 fn which_exists(bin: &str) -> bool {
@@ -428,13 +404,12 @@ impl RingBackend for ProcessRingBackend {
         .await
         .unwrap_or_default();
 
-        let unmuted = match &volume {
-            Some(volume) => unmute_all(volume).await,
-            None => Vec::new(),
-        };
+        if let Some(volume) = &volume {
+            self.mutes.begin_ring(volume).await;
+        }
         let played = play_first(&sounds, &players).await;
         if let Some(volume) = &volume {
-            mute_again(volume, &unmuted).await;
+            self.mutes.end_ring(volume).await;
         }
         played
     }
@@ -611,7 +586,7 @@ mod tests {
             [
                 (
                     "ffplay",
-                    &["-nodisp", "-autoexit", "-loglevel", "quiet"][..]
+                    &["-nodisp", "-autoexit", "-nostats", "-loglevel", "error"][..]
                 ),
                 ("aplay", &["-q"][..])
             ]
@@ -628,6 +603,19 @@ mod tests {
         let players = [broken[0], broken[1], ("true", &[]), ("rm", &[])];
         assert!(play_with_first_working(&players, file.path()).await);
         assert!(file.path().exists(), "a player ran after one that worked");
+    }
+
+    /// ffplay exits with 0 whatever happened, and complains on stderr.
+    #[test]
+    fn test_a_complaint_of_ffplay_is_a_failure() {
+        assert!(!heard("ffplay", false, b""));
+        assert!(!heard(
+            "ffplay",
+            true,
+            b"gone.ogg: No such file or directory"
+        ));
+        assert!(heard("ffplay", true, b""));
+        assert!(heard("pw-play", true, b"a warning"));
     }
 
     /// What was set, then the Oxygen ring of the first directory that has
@@ -679,36 +667,6 @@ mod tests {
         assert_eq!(players_for(&ring, &players), players[..1]);
         assert_eq!(players_for(&alarm, &players), players);
         assert!(!play_first(&[], &[("true", &[])]).await);
-    }
-
-    /// Every muted output is unmuted for the ring, and only those are
-    /// muted again.
-    #[tokio::test]
-    async fn test_muted_outputs_are_unmuted_for_the_ring() {
-        use backend::{LocalSinkState, MockBackend};
-        let sink = |name: &str, muted| LocalSinkState {
-            name: name.to_string(),
-            muted: Some(muted),
-            ..Default::default()
-        };
-        let volume = MockBackend::new();
-        volume.with_sinks(vec![
-            sink("tv", true),
-            sink("desk", false),
-            sink("usb", true),
-        ]);
-        let muted = || async {
-            let sinks = volume.list_sinks().await.unwrap();
-            sinks
-                .iter()
-                .map(|s| s.muted == Some(true))
-                .collect::<Vec<_>>()
-        };
-        let unmuted = unmute_all(volume.as_ref()).await;
-        assert_eq!(unmuted, ["tv", "usb"]);
-        assert_eq!(muted().await, [false; 3]);
-        mute_again(volume.as_ref(), &unmuted).await;
-        assert_eq!(muted().await, [true, false, true]);
     }
 
     /// The device that asks decides the sound.
