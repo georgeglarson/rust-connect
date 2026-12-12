@@ -434,7 +434,8 @@ fn wait_until_paired(
         if is_paired(&envelope_data(&detail_body)?) {
             return Ok(detail_body);
         }
-        std::thread::sleep(PAIR_POLL_INTERVAL);
+        let left = deadline.saturating_duration_since(Instant::now());
+        std::thread::sleep(PAIR_POLL_INTERVAL.min(left));
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(timed_out());
@@ -693,13 +694,20 @@ mod tests {
         let unpaired = r#"{"data":{"pair_state":"requested"}}"#.to_string();
         let limit = PAIR_POLL_INTERVAL + Duration::from_secs(1);
         let started = Instant::now();
-        let err = wait_until_paired(&client, "phone", unpaired, limit).expect_err("no answer");
+        let err =
+            wait_until_paired(&client, "phone", unpaired.clone(), limit).expect_err("no answer");
         assert!(
             started.elapsed() < limit + Duration::from_secs(5),
             "{:?}",
             started.elapsed()
         );
         assert!(err.to_string().contains("pairing timed out"), "{err}");
+
+        // Less time left than one pause between polls.
+        let started = Instant::now();
+        wait_until_paired(&client, "phone", unpaired, Duration::from_millis(50))
+            .expect_err("no time");
+        assert!(started.elapsed() < PAIR_POLL_INTERVAL);
     }
 
     #[test]

@@ -745,6 +745,17 @@ disable = ["battery", "mousepad"]
         assert_eq!(loaded.trim(), custom_key);
     }
 
+    /// The key must not be written into a pipe, whose reader would get it.
+    #[cfg(unix)]
+    #[test]
+    fn test_api_key_is_written_only_to_a_regular_file() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("api_key");
+        std::fs::create_dir(&path).unwrap();
+        let err = crate::config::api_key::persist(&path, "secret").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+    }
+
     #[test]
     fn test_api_key_file_permissions() {
         let temp = tempfile::TempDir::new().expect("Value expected to be present");

@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   battery level, messages and calls. Before, they stayed until a restart.
 - `rust-connect pair` stops waiting after the 35 seconds it announces, also
   when the daemon does not answer. Before, it could take twice as long.
-- A battery level outside 0 to 100 is no longer shown.
+- A battery level outside 0 to 100 is no longer shown, and a device that
+  reports having no battery no longer keeps its last level.
 - One contact without an id no longer stops all contacts from syncing.
 - Typing from the phone logs how many characters had no key on a US keyboard
   and were left out. Before, they disappeared without a trace.

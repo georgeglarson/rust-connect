@@ -157,6 +157,17 @@ pub async fn get_device(
     Ok(Json(ApiResponse::ok(device)))
 }
 
+/// Accepting failed after the phone was sent our yes, so it shows the
+/// pairing as done: tell it no. Not when the request was gone because
+/// another accept of it has just completed this same pairing.
+pub(super) async fn take_back_the_yes(state: &Arc<AppState>, device_id: &String, failure: &Error) {
+    let done_by_another = matches!(failure, Error::NoPendingPairRequest(_))
+        && state.pairing_handler.is_paired(device_id).await;
+    if !done_by_another {
+        crate::services::device_removal::notify_peer_unpair(state, device_id).await;
+    }
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/devices/{device_id}/pair",
@@ -231,8 +242,7 @@ pub async fn pair_device(
         }
 
         if let Err(e) = state.pairing_handler.accept_pairing(&device_id).await {
-            // The phone has our yes and shows the pairing as done.
-            crate::services::device_removal::notify_peer_unpair(&state, &device_id).await;
+            take_back_the_yes(&state, &device_id, &e).await;
             return Err(api_err(e));
         }
 

@@ -952,6 +952,44 @@ async fn test_pair_accept_that_fails_after_the_yes_takes_it_back() {
     server_handle.abort();
 }
 
+/// Two accepts of one request: the one that comes second fails, and must
+/// not undo the pairing the first one made.
+#[tokio::test]
+async fn test_a_second_accept_does_not_undo_the_first() {
+    let (state, _t) = test_state();
+    let (peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    let peer = PEER_ID.to_string();
+    state
+        .pairing_handler
+        .receive_pair_request(&peer, Some(1_700_000_000))
+        .await
+        .expect("request");
+    let first = pair_device(State(state.clone()), Path(peer.clone())).await;
+    assert!(first.is_ok(), "{:?}", first.err().map(|e| e.0));
+
+    let late = crate::Error::NoPendingPairRequest(peer.clone());
+    super::device::take_back_the_yes(&state, &peer, &late).await;
+    state
+        .connection_manager
+        .send_packet(&peer, &crate::protocol::types::Packet::ping())
+        .await
+        .expect("ping");
+    loop {
+        let packet = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            peer_cm.recv_packet(&OUR_ID.to_string()),
+        )
+        .await
+        .expect("the ping must arrive")
+        .expect("packet");
+        if packet.packet_type == "kdeconnect.ping" {
+            break;
+        }
+        assert_ne!(packet.body["pair"], false, "the pairing was taken back");
+    }
+    server_handle.abort();
+}
+
 /// What `DELETE /api/v1/devices/{device_id}` can answer is in the spec,
 /// the API's contract: 400 for an id that is not one, 500 for a removal
 /// that stopped partway.

@@ -293,7 +293,7 @@ impl PayloadTransfer {
 
         info!(
             bytes = bytes_written,
-            path = %dest_path.display(),
+            path = ?dest_path,
             event = "payload_received",
             "Received payload file over TLS"
         );
@@ -404,7 +404,7 @@ impl PayloadTransfer {
 
         info!(
             bytes = bytes_written,
-            path = %dest_path.display(),
+            path = ?dest_path,
             event = "payload_received_stream",
             "Received endless-stream payload over TLS (clean EOF)"
         );

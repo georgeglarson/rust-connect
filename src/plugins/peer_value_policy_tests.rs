@@ -167,7 +167,7 @@ async fn telephony_refuses_an_unusable_cancel() {
 #[tokio::test]
 async fn battery_refuses_a_charge_that_is_not_a_percentage() {
     let plugin = super::battery::BatteryPlugin::new(events());
-    for charge in [-1, 101, 250] {
+    for charge in [-2, 101, 250] {
         assert_refused(
             &plugin,
             "kdeconnect.battery",
@@ -185,19 +185,25 @@ async fn battery_refuses_a_charge_that_is_not_a_percentage() {
             charge
         );
     }
+    // "No battery" takes the last charge away.
+    let body = json!({"currentCharge": -1, "isCharging": false, "thresholdEvent": 0});
+    let (refused, lines) = drive(&plugin, "kdeconnect.battery", body).await;
+    assert!(!refused, "{lines:?}");
+    assert!(plugin.get_battery(DEVICE).is_none());
 }
 
 /// One contact without an id does not cost the phone its other contacts.
 #[tokio::test]
 async fn contacts_skips_a_null_id() {
     let plugin = super::contacts::ContactsPlugin::new();
-    let (refused, lines) = drive(
-        &plugin,
-        "kdeconnect.contacts.response_uids_timestamps",
+    let packet = Packet::new(
+        "kdeconnect.contacts.response_uids_timestamps".to_string(),
         json!({"uids": ["1", null], "1": "1700000000000"}),
-    )
-    .await;
-    assert!(!refused, "{lines:?}");
+    );
+    let asked = plugin.handle_packet(DEVICE, packet).await.expect("handled");
+    let asked = asked.expect("the contact is asked for");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].body["uids"], json!(["1"]));
 }
 
 /// A name the phone chose is written with its line breaks escaped: it must

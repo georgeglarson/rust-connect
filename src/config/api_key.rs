@@ -21,6 +21,12 @@ pub(crate) fn persist(path: &Path, key: &str) -> std::io::Result<()> {
         // BEFORE truncating and writing the new secret.
         if path.is_file() {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        } else if path.exists() {
+            // A directory, or a pipe that would hand the key to its reader.
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "the API key path is not a regular file",
+            ));
         }
         let mut file = std::fs::OpenOptions::new()
             .write(true)
