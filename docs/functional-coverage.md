@@ -1017,9 +1017,9 @@ feature_ledger:
     fixture_provenance: UNVERIFIED
     live_device: NOT-APPLICABLE
     environment: UNVERIFIED
-    status: UNVERIFIED
+    status: FAIL
     cite:
-    reason: "target-side barrier tracking — the SAME role as kdeconnect-android/inputdevicesreceiver on the other upstream. Implementation task (M): consume kdeconnect.shareinputdevices.request (enter: exitEdge/deltax/y), feed absolute mousepad.request into the existing local mousepad receiver, track cursor position, emit kdeconnect.shareinputdevices (releaseDeltax/y) on cursor exit — mirror shareinputdevicesremoteplugin.cpp:31-101 and InputDevicesReceiver.kt:70-118. Depends on the Task 3.2 kdeconnectd harness for end-to-end validation (only kde desktops produce shareinputdevices.request; the 2026 Android inputdevicesreceiver plugin is also a consumer). Without this, a kde peer sharing input into rust-connect gets its cursor trapped."
+    reason: "Not built. target-side barrier tracking — the SAME role as kdeconnect-android/inputdevicesreceiver on the other upstream. Implementation task (M): consume kdeconnect.shareinputdevices.request (enter: exitEdge/deltax/y), feed absolute mousepad.request into the existing local mousepad receiver, track cursor position, emit kdeconnect.shareinputdevices (releaseDeltax/y) on cursor exit — mirror shareinputdevicesremoteplugin.cpp:31-101 and InputDevicesReceiver.kt:70-118. Depends on the Task 3.2 kdeconnectd harness for end-to-end validation (only kde desktops produce shareinputdevices.request; the 2026 Android inputdevicesreceiver plugin is also a consumer). Without this, a kde peer sharing input into rust-connect gets its cursor trapped."
     owner: "vk #1041"
 
   - feature: kdeconnect-kde/sms
@@ -1098,9 +1098,9 @@ feature_ledger:
     fixture_provenance: UNVERIFIED
     live_device: UNVERIFIED
     environment: UNVERIFIED
-    status: UNVERIFIED
+    status: FAIL
     cite:
-    reason: "target-side barrier tracking — the SAME role as kdeconnect-kde/shareinputdevicesremote on the other upstream. Implementation task (M): consume kdeconnect.shareinputdevices.request (enter: exitEdge/deltax/y), feed absolute mousepad.request into the existing local mousepad receiver, track cursor position, emit kdeconnect.shareinputdevices (releaseDeltax/y) on cursor exit — mirror InputDevicesReceiver.kt:70-118 and shareinputdevicesremoteplugin.cpp:31-101. Depends on the Task 3.2 kdeconnectd harness for end-to-end validation (only kde desktops produce shareinputdevices.request; this 2026 Android plugin is also a consumer). Without this, a kde peer sharing input into rust-connect gets its cursor trapped. (The prior 'no packet types declared' note was an extraction artifact — InputDevicesReceiver.kt:120-121 declares in [mousepad.request, shareinputdevices.request] / out [shareinputdevices] as private companion-object consts; fixture corrected 2026-08-14.)"
+    reason: "Not built. target-side barrier tracking — the SAME role as kdeconnect-kde/shareinputdevicesremote on the other upstream. Implementation task (M): consume kdeconnect.shareinputdevices.request (enter: exitEdge/deltax/y), feed absolute mousepad.request into the existing local mousepad receiver, track cursor position, emit kdeconnect.shareinputdevices (releaseDeltax/y) on cursor exit — mirror InputDevicesReceiver.kt:70-118 and shareinputdevicesremoteplugin.cpp:31-101. Depends on the Task 3.2 kdeconnectd harness for end-to-end validation (only kde desktops produce shareinputdevices.request; this 2026 Android plugin is also a consumer). Without this, a kde peer sharing input into rust-connect gets its cursor trapped. (The prior 'no packet types declared' note was an extraction artifact — InputDevicesReceiver.kt:120-121 declares in [mousepad.request, shareinputdevices.request] / out [shareinputdevices] as private companion-object consts; fixture corrected 2026-08-14.)"
     owner: "vk #1041"
 
   - feature: kdeconnect-android/mousereceiver

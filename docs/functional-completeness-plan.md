@@ -443,8 +443,8 @@ connections without stale state or resource growth.
 
 ## Sprint 3: Account for the full upstream feature union
 
-**Goal:** Make every feature in current kdeconnect-kde and GSConnect either
-implemented or explicitly classified as optional parity debt with a tested reason.
+**Goal:** Build every feature in current kdeconnect-kde and GSConnect. One that is
+not built is FAIL in the ledger and on the list in `ROADMAP.md`, whatever the reason.
 
 **Demo/validation:** The upstream inventory has no unclassified rows. Rust Connect
 pairs with kdeconnectd/GSConnect in addition to Android.
@@ -457,8 +457,9 @@ pairs with kdeconnectd/GSConnect in addition to Android.
   Task 0.1. Distinguish missing behavior from differently named/combined Rust
   modules.
 - **Dependencies:** Sprint 0.
-- **Acceptance criteria:** Each upstream role maps to Rust code, an implementation
-  task, or a documented nice-to-have decision with no dishonest capability claim.
+- **Acceptance criteria:** Each upstream role maps to Rust code, or is FAIL in
+  the ledger and on the list in `ROADMAP.md` until it does. No decision to leave
+  one out closes this task, except the maintainer's.
 - **Validation:** Inventory completeness test.
 
 ### Task 3.2: Build the kdeconnectd independent-peer harness

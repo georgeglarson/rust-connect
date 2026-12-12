@@ -11,7 +11,8 @@ Cosmetic / interop edge gaps (5-8) all fixed — reverse-connection
 fallback, oversized-identity empty-caps retry, `payloadSize = -1`
 endless-stream sentinel, send-side capability gating. Rows updated
 below. No gap is open in the behaviors this page compares; it does not compare
-features or settings, and what is missing there is in `ROADMAP.md`. Sources:
+whole features, or settings beyond the on/off switches, and what is missing
+there is in `ROADMAP.md`. Sources:
 
 - **kde** = kdeconnect-kde, local clone `~/repos/kdeconnect-kde` (paths relative to it).
 - **android** = kdeconnect-android. `docs/reference/LanLinkProvider.java` and

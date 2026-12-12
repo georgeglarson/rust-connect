@@ -23,8 +23,8 @@ the existing KDE Connect Android app.
 - REST API (`/api/v1/`) as the single control surface, with an SSE event
   stream at `/api/v1/events`; the primary consumers are automated agents.
 - Verified-against-a-real-peer coverage, per the ledger in
-  `docs/functional-coverage.md` (2026-09-06): 7 rows PASS, 52 UNVERIFIED,
-  63 NOT-APPLICABLE, 4 INTENTIONAL-DIVERGENCE. UNVERIFIED is the honest
+  `docs/functional-coverage.md` (2026-12-12): 6 rows PASS, 50 UNVERIFIED,
+  63 NOT-APPLICABLE, 4 FAIL (not built), 2 INTENTIONAL-DIVERGENCE. UNVERIFIED is the honest
   state of a plugin that works on this desk and has not been proven
   against the reference implementations yet.
 - Plugins can be switched on or off per device through the API or the
@@ -58,7 +58,10 @@ does, rust-connect does too, and has been seen doing it.
 
 ## What is missing today
 
-Compared with kdeconnect-kde `acca4bf`.
+Compared with kdeconnect-kde `acca4bf` (2026-12-11). GSConnect's plugins are in
+the ledger; its settings and menus have not been compared yet.
+
+- [ ] Compare GSConnect's settings and menus, and add what is missing here.
 
 **Settings** ([#110](https://github.com/georgeglarson/rust-connect/issues/110),
 sources in
@@ -83,9 +86,10 @@ sources in
 
 **Ways to reach it**
 
-- [ ] Commands for what so far only the API or the web page does: send an SMS,
-      list and run the phone's commands, list notifications, mount, lock and
-      unlock, send keys, share a text, ping with a message.
+- [ ] Commands for what so far only the API or the web page does, at least all
+      that `kdeconnect-cli` has: send an SMS, list and run the phone's commands,
+      list notifications, mount, lock and unlock, send keys, share a text, ping
+      with a message.
 - [ ] A tray icon, with pairing from the desktop.
 - [ ] "Send to device" in file managers, and opening `tel:` links on the phone.
 
