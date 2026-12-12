@@ -1906,7 +1906,7 @@ fn spawn_wire_consumer(
                     };
                     let current = capture
                         .as_mut()
-                        .filter(|c| c.activation_id == input.sequence && !c.devices.is_empty());
+                        .filter(|c| c.activation_id == input.sequence);
                     let Some(capture) = current else {
                         debug!(
                             sequence = input.sequence,
@@ -2926,6 +2926,8 @@ mod tests {
         for sequence in [8, 9] {
             wire_tx.send(moved(sequence)).expect("open");
         }
+        // Handled before the next crossing.
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         activated_tx
             .send(crossed(10, Some(Edge::Right)))
             .expect("open");

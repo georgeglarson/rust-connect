@@ -589,7 +589,7 @@ pub struct PortalSession {
     conn: Connection,
     session_handle: OwnedObjectPath,
     /// Held while a capture that is nobody's is ended, so that it is done
-    /// once.
+    /// once. If that fails, the next input tries again.
     letting_go: tokio::sync::Mutex<()>,
     /// Set by `close()` so Drop's best-effort Close doesn't fire a
     /// second time (the explicit path already Disabled + Closed).
@@ -1063,7 +1063,9 @@ impl PortalSession {
     /// End the capture if no device has it: nobody could give the pointer
     /// back.
     pub async fn let_go_if_nobody_has_it(&self) {
-        let _one_at_a_time = self.letting_go.lock().await;
+        let Ok(_one_at_a_time) = self.letting_go.try_lock() else {
+            return;
+        };
         let nobodys = {
             let barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
             let crossing = barriers.crossed.as_ref();
