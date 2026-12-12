@@ -929,7 +929,8 @@ mod tests {
 
         let mut unpaired_recent = test_device("unpaired-recent");
         unpaired_recent.state = DeviceState::Disconnected;
-        unpaired_recent.last_seen = Timestamp::now() - jiff::SignedDuration::from_hours(24);
+        unpaired_recent.last_seen =
+            Timestamp::now() - jiff::SignedDuration::from_hours((STALE_DEVICE_TTL_DAYS - 1) * 24);
 
         for device in [paired_old, unpaired_old, unpaired_recent] {
             registry.add(device).await.expect("add device");
