@@ -67,7 +67,7 @@ fences is human context only and is not parsed.
 
 One row per feature/role. Rows come from three pools:
 
-- All 24 production plugins (seeded from
+- All 25 production plugins (seeded from
   `tests/fixtures/rust-capabilities.yaml`).
 - The behavioral rows of `docs/parity-checklist.md` (Discovery, Link layer,
   Pairing, Packet handling, Payload transfers, Lifecycle).
