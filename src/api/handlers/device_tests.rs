@@ -1079,7 +1079,7 @@ async fn test_unpair_ends_a_waiting_request() {
     assert!(unpaired.is_ok());
     assert!(!state.pairing_handler.has_incoming_request(&peer).await);
     let again = cancel_pairing(State(state.clone()), Path(peer)).await;
-    assert_eq!(again.err().expect("none left").0, 409);
+    assert_eq!(again.expect_err("none left").0, 409);
 }
 
 /// The key is the one shown while pairing, kept until the device is
@@ -1101,7 +1101,7 @@ async fn test_the_encryption_of_a_paired_device() {
     );
     state.registry.upsert_device(device).await.expect("device");
     let ask = || get_device_encryption(State(state.clone()), Path(peer.clone()));
-    assert_eq!(ask().await.err().expect("not paired").0, 409);
+    assert_eq!(ask().await.expect_err("not paired").0, 409);
 
     let theirs = state.connection_manager.get_peer_certificate(&peer).await;
     let theirs = theirs.expect("linked");
