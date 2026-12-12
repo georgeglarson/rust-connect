@@ -200,7 +200,7 @@ impl RuncommandPlugin {
                 settings.commands.insert(key.to_string(), entry);
             })
             .await
-            .unwrap();
+            .expect("saved");
     }
 
     /// Populate the desktop-global allowlist from `RuncommandConfig`
