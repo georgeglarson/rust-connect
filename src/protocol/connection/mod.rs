@@ -41,6 +41,18 @@ pub(crate) struct Connection {
     pinned: AtomicU64,
     /// Our encrypted identity has been sent, so other packets may follow.
     greeted: AtomicBool,
+    /// Set when the link is being closed, so that a write stuck on it lets
+    /// go of `write_stream` at once.
+    closing: CancellationToken,
+}
+
+impl Connection {
+    /// Close the sending side. A packet still on its way is cut short.
+    async fn close(&self) {
+        self.closing.cancel();
+        let mut write_stream = self.write_stream.lock().await;
+        let _ = tokio::time::timeout(CLOSE_WAIT, write_stream.shutdown()).await;
+    }
 }
 
 /// What a manager with no paired source assumes. Test builds link two bare
@@ -205,6 +217,14 @@ pub(crate) enum SteadyLine {
 /// ends in an idle tick; within one it means the peer is stuck. A packet
 /// that keeps arriving may take as long as it needs.
 const READ_WAIT: Duration = Duration::from_secs(30);
+
+/// How long a write waits for the peer to take any more of a packet. A
+/// packet that keeps moving may take as long as it needs; one that stops
+/// means the peer is stuck or gone, and other packets wait behind it.
+const WRITE_WAIT: Duration = Duration::from_secs(10);
+
+/// How long closing a link waits for the goodbye to be sent.
+const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
 /// Steady-state variant of `read_line_bounded`: same framing, but a line
 /// over `max_len` is skipped (consumed and discarded, reported as
@@ -868,7 +888,9 @@ impl ConnectionManager {
                     "The link to {device_id} does not carry the certificate it was paired with"
                 )));
             }
-            let outcome = Self::write_framed(&mut *write_stream, &bytes, device_id).await;
+            let outcome =
+                Self::write_framed(&mut *write_stream, &bytes, device_id, &conn_handle.closing)
+                    .await;
             if outcome.is_ok() && packet.is_identity() {
                 conn_handle.greeted.store(true, Ordering::Relaxed);
             }
@@ -974,80 +996,71 @@ impl ConnectionManager {
             .blocked_outgoing(device_id, &packet.packet_type)
     }
 
-    /// Write one serialized packet and flush it, each half bounded by a
-    /// short timeout so a stalled peer cannot wedge every plugin behind
-    /// the write lock. Any error means the bytes on the wire are not a
-    /// complete line — the caller tears the link down.
+    /// Write one serialized packet and flush it. It may take as long as it
+    /// needs while the peer keeps taking it; after [`WRITE_WAIT`] without
+    /// any progress, or when the link is being closed, it gives up so the
+    /// packets waiting behind the write lock are not stuck with it. Any
+    /// error means the bytes on the wire are not a complete line — the
+    /// caller tears the link down.
     async fn write_framed<W: tokio::io::AsyncWrite + Unpin>(
         write_stream: &mut W,
         bytes: &[u8],
         device_id: &DeviceId,
+        closing: &CancellationToken,
     ) -> Result<()> {
-        match tokio::time::timeout(
-            std::time::Duration::from_millis(100),
-            write_stream.write_all(bytes),
-        )
-        .await
-        {
-            Ok(Ok(())) => {}
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            let step = write_stream.write(rest);
+            let written = Self::write_step(step, "send", device_id, closing).await?;
+            if written == 0 {
+                return Err(Error::ConnectionError(format!(
+                    "Failed to send packet to {device_id}: the link takes no more data"
+                )));
+            }
+            rest = &rest[written..];
+        }
+        Self::write_step(write_stream.flush(), "flush", device_id, closing).await
+    }
+
+    /// One step of [`Self::write_framed`], under its time limit.
+    async fn write_step<T>(
+        step: impl std::future::Future<Output = std::io::Result<T>>,
+        what: &str,
+        device_id: &DeviceId,
+        closing: &CancellationToken,
+    ) -> Result<T> {
+        let outcome = tokio::select! {
+            biased;
+            () = closing.cancelled() => {
+                return Err(Error::ConnectionError(format!(
+                    "The link to {device_id} was closed"
+                )));
+            }
+            outcome = tokio::time::timeout(WRITE_WAIT, step) => outcome,
+        };
+        match outcome {
+            Ok(Ok(done)) => Ok(done),
             Ok(Err(e)) => {
                 error!(
                     device_id = %device_id,
                     error = %e,
+                    step = what,
                     event = "packet_send_failed",
                     "Failed to send packet"
                 );
-                return Err(Error::ConnectionError(format!(
-                    "Failed to send packet to {}: {}",
-                    device_id, e
-                )));
-            }
-            Err(_) => {
-                error!(
-                    device_id = %device_id,
-                    event = "packet_send_timeout",
-                    "Timed out sending packet"
-                );
-                return Err(Error::ConnectionTimeout(format!(
-                    "Timed out sending packet to {}",
-                    device_id
-                )));
-            }
-        }
-
-        trace!(
-            device_id = %device_id,
-            event = "write_all_complete",
-            "write_all completed successfully, flushing..."
-        );
-        match tokio::time::timeout(std::time::Duration::from_millis(100), write_stream.flush())
-            .await
-        {
-            Ok(Ok(())) => {
-                trace!(device_id = %device_id, event = "flush_complete", "Flush completed");
-                Ok(())
-            }
-            Ok(Err(e)) => {
-                error!(
-                    device_id = %device_id,
-                    error = %e,
-                    event = "packet_flush_failed",
-                    "Failed to flush packet"
-                );
                 Err(Error::ConnectionError(format!(
-                    "Failed to flush packet to {}: {}",
-                    device_id, e
+                    "Failed to {what} packet to {device_id}: {e}"
                 )))
             }
             Err(_) => {
                 error!(
                     device_id = %device_id,
-                    event = "packet_flush_timeout",
-                    "Timed out flushing packet"
+                    step = what,
+                    event = "packet_send_timeout",
+                    "The device stopped taking data in the middle of a packet"
                 );
                 Err(Error::ConnectionTimeout(format!(
-                    "Timed out flushing packet to {}",
-                    device_id
+                    "Timed out sending packet to {device_id}"
                 )))
             }
         }
@@ -1249,10 +1262,7 @@ impl ConnectionManager {
         drop(connections);
 
         if let Some(handle) = conn_handle {
-            let mut write_stream = handle.write_stream.lock().await;
-            let _ =
-                tokio::time::timeout(std::time::Duration::from_secs(2), write_stream.shutdown())
-                    .await;
+            handle.close().await;
             info!(
                 device_id = %device_id,
                 event = "connection_disconnected",

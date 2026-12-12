@@ -1,4 +1,5 @@
 use super::*;
+use tokio::io::AsyncReadExt;
 use std::sync::Arc;
 
 use crate::protocol::crypto::CertificateManager;
@@ -127,7 +128,7 @@ async fn test_connect_and_communicate() {
     let _ = server_handle.await;
 }
 
-/// A3 (2026-09-02 audit): `send_packet` bounds `write_all` with a short
+/// A3 (2026-09-02 audit): `send_packet` bounds each write with a
 /// timeout. tokio-rustls hands back partial counts under backpressure, so a
 /// timed-out write leaves part of the packet queued and the rest never
 /// written; the next packet on the same stream lands after the truncated
@@ -193,6 +194,124 @@ async fn test_send_timeout_tears_down_the_link() {
     );
 
     server_handle.abort();
+}
+
+/// A packet bigger than the link can take at once goes through, however long
+/// it needs, as long as the peer keeps taking it.
+#[tokio::test(start_paused = true)]
+async fn a_large_packet_on_a_slow_link_is_sent_whole() {
+    let (mut near, mut far) = tokio::io::duplex(64 * 1024);
+    let sent = vec![b'x'; 2 * 1024 * 1024];
+    let expected = sent.len();
+    let reader = tokio::spawn(async move {
+        let mut got = 0;
+        let mut chunk = vec![0; 64 * 1024];
+        while got < expected {
+            tokio::time::sleep(WRITE_WAIT / 2).await;
+            got += far.read(&mut chunk).await.expect("the writer hung up");
+        }
+        got
+    });
+    let started = tokio::time::Instant::now();
+    ConnectionManager::write_framed(
+        &mut near,
+        &sent,
+        &"phone".to_string(),
+        &CancellationToken::new(),
+    )
+    .await
+    .expect("a slow link is not a stuck one");
+    assert!(started.elapsed() > WRITE_WAIT * 2, "the link was not slow");
+    assert_eq!(reader.await.expect("reader"), expected);
+}
+
+/// A peer that takes part of a packet and then nothing more is given up on.
+#[tokio::test(start_paused = true)]
+async fn a_packet_that_stops_moving_times_out() {
+    let (mut near, mut far) = tokio::io::duplex(64 * 1024);
+    let reader = tokio::spawn(async move {
+        let mut some = vec![0; 128 * 1024];
+        far.read_exact(&mut some).await.expect("the first part");
+        std::future::pending::<()>().await;
+    });
+    let started = tokio::time::Instant::now();
+    let err = ConnectionManager::write_framed(
+        &mut near,
+        &vec![b'x'; 2 * 1024 * 1024],
+        &"phone".to_string(),
+        &CancellationToken::new(),
+    )
+    .await
+    .expect_err("nobody took the rest");
+    assert!(matches!(err, Error::ConnectionTimeout(_)), "got {err}");
+    assert_eq!(started.elapsed().as_secs(), WRITE_WAIT.as_secs());
+    reader.abort();
+}
+
+/// Closing a link does not wait for a write that is stuck on it. A phone
+/// that dropped off the network and came back opens a new link while the
+/// old one still holds an unsent packet.
+#[tokio::test]
+async fn closing_a_link_cuts_a_stuck_write_short() {
+    init_crypto();
+    let temp_dir = tempfile::TempDir::new().expect("temp dir");
+    let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+    cert_manager.init().expect("certificate");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let addr = listener.local_addr().expect("address");
+    let client_cm = Arc::new(ConnectionManager::new(cert_manager.clone()).expect("client"));
+    let server_cm = ConnectionManager::new(cert_manager.clone()).expect("server");
+    server_cm.set_device_identity("server-self-aaaaaaaaaaaaaaaaaaaa", "Test Server");
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("accept");
+        server_cm
+            .accept_test("client-deviceaaaaaaaaaaaaaaaaaaa".to_string(), stream)
+            .await
+            .expect("handshake");
+        std::future::pending::<()>().await;
+    });
+    let id = "server-deviceaaaaaaaaaaaaaaaaaaa".to_string();
+    client_cm.connect(&id, addr).await.expect("connect");
+    let link = client_cm
+        .connections
+        .read()
+        .await
+        .get(&id)
+        .cloned()
+        .expect("link");
+
+    let (cm, to) = (client_cm.clone(), id.clone());
+    let sending = tokio::spawn(async move {
+        let big = Packet::new(
+            "kdeconnect.test".to_string(),
+            serde_json::json!({ "blob": "x".repeat(32 * 1024 * 1024) }),
+        );
+        cm.send_packet(&to, &big).await
+    });
+    while link.write_stream.try_lock().is_ok() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // Long enough to fill every buffer on the way.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        link.write_stream.try_lock().is_err(),
+        "the write was not stuck"
+    );
+
+    let started = std::time::Instant::now();
+    link.close().await;
+    assert!(
+        started.elapsed() < CLOSE_WAIT + Duration::from_secs(2),
+        "closing waited {:?} for a stuck write",
+        started.elapsed()
+    );
+    sending
+        .await
+        .expect("send task")
+        .expect_err("the packet was cut short");
+    server.abort();
 }
 
 /// B3 (2026-09-02 audit): `disconnect` held the connections write lock

@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
 use crate::device::types::DeviceId;
@@ -72,6 +73,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
+            closing: CancellationToken::new(),
         };
 
         let mut connections = self.connections.write().await;
@@ -356,6 +358,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
+            closing: CancellationToken::new(),
         };
 
         let old_handle = {
@@ -374,10 +377,7 @@ impl ConnectionManager {
             // dead stream until it errors out on its own.
             self.cancel_loop(&device_id).await;
             self.remove_cancel_token(&device_id).await;
-            {
-                let mut write_stream = old.write_stream.lock().await;
-                let _ = write_stream.shutdown().await;
-            }
+            old.close().await;
         }
 
         {
