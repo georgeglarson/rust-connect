@@ -82,20 +82,21 @@ working is the last group.
 - [x] Rejecting a request, and cancelling one sent from here.
 - [x] Saying why pairing failed: timed out, refused, clocks that differ.
 - [x] The key and both certificate fingerprints of a paired device.
-- [ ] Devices added by IP address, and remembered (VPNs, networks that block
+- [x] Devices added by IP address, and remembered (VPNs, networks that block
       broadcast).
-- [ ] "Search again now".
-- [ ] Renaming this computer while it runs, with the characters the protocol
+- [x] "Search again now".
+- [x] Renaming this computer while it runs, with the characters the protocol
       forbids refused.
-- [ ] The plain host name by default, and laptop or tablet as its type where it
+- [x] The plain host name by default, and laptop or tablet as its type where it
       is one.
-- [ ] Not being discoverable; turning discovery off on a network full of
+- [x] Not being discoverable; turning discovery off on a network full of
       strangers.
-- [ ] Working when port 1716 is taken.
-- [ ] Announcing on every network interface.
-- [ ] Trying a paired device again for as long as it is away.
-- [ ] Unpaired devices leave the list once they are out of reach.
+- [x] Working when port 1716 is taken.
+- [x] Announcing on every network interface.
+- [x] Trying a paired device again for as long as it is away.
+- [x] Unpaired devices leave the list once they are out of reach.
 - [ ] Bluetooth.
+- [ ] Addresses of the newer kind (IPv6).
 - [ ] Turning each way to connect on and off.
 
 **Calls**

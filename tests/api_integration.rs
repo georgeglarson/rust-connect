@@ -1458,3 +1458,53 @@ async fn test_get_device_state_for_an_unknown_device_is_404() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["error"]["code"], "DEVICE_NOT_FOUND");
 }
+
+#[tokio::test]
+async fn this_computer_is_renamed_hidden_and_searched_from() {
+    let (state, _temp, api_key) = create_test_app().await;
+    let id = "ouridaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    state.connection_manager.set_device_identity(id, "before");
+    let ask = |method: &'static str, path: &'static str, body: &'static str| {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("X-API-Key", &api_key)
+            .header("Content-Type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let app = build_router(state.clone());
+        async move {
+            let response = app.oneshot(request).await.unwrap();
+            let status = response.status();
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX).await;
+            let body: serde_json::Value = serde_json::from_slice(&body.unwrap()).unwrap();
+            (status, body["data"].clone())
+        }
+    };
+    let change = r#"{"name":"Desk","visible":false,"addresses":["192.0.2.7"]}"#;
+    let (status, changed) = ask("PUT", "/api/v1/computer", change).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(changed["name"], "Desk");
+    assert_eq!(changed["id"], id);
+    for (method, path) in [("GET", "/api/v1/computer"), ("POST", "/api/v1/search")] {
+        assert_eq!(
+            ask(method, path, "").await,
+            (StatusCode::OK, changed.clone())
+        );
+    }
+    let identity = state.connection_manager.get_identity().unwrap();
+    assert_eq!(identity.device_name, "Desk");
+
+    for bad in [
+        r#"{"name":"a;b"}"#,
+        r#"{"addresses":["::1"]}"#,
+        r#"{"nmae":"x"}"#,
+    ] {
+        assert_eq!(
+            ask("PUT", "/api/v1/computer", bad).await.0,
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
+    assert_eq!(ask("GET", "/api/v1/computer", "").await.1, changed);
+}

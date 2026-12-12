@@ -215,9 +215,22 @@ impl DiscoveryService {
             .set_nonblocking(true)
             .map_err(|e| Error::DiscoveryError(format!("Failed to set nonblocking: {}", e)))?;
 
-        socket
-            .bind(&addr.into())
-            .map_err(|e| Error::DiscoveryError(format!("Failed to bind UDP socket: {}", e)))?;
+        let mut bound = socket.bind(&addr.into());
+        if bound
+            .as_ref()
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::AddrInUse)
+        {
+            // Broadcasts of others are missed, but ours still reach them
+            // from any port, and they connect back.
+            warn!(
+                port = udp_port,
+                event = "discovery_port_taken",
+                "Another program has the discovery port to itself: devices are \
+                 found when they answer our announcements, not by their own"
+            );
+            bound = socket.bind(&SocketAddr::new(IpAddr::V4(bind_ip), 0).into());
+        }
+        bound.map_err(|e| Error::DiscoveryError(format!("Failed to bind UDP socket: {}", e)))?;
 
         let std_socket: std::net::UdpSocket = socket.into();
         let socket = UdpSocket::from_std(std_socket)
@@ -595,6 +608,28 @@ mod tests {
         let found = addresses_of(&interfaces).into_iter().map(IpAddr::V4);
         let found: Vec<_> = found.collect();
         assert_eq!(found, [ip("192.168.1.5"), ip("100.64.0.5")]);
+    }
+
+    /// A program that does not share the port does not keep the daemon from
+    /// starting, or its announcements from going to that port.
+    #[tokio::test]
+    async fn a_discovery_port_that_is_taken_is_still_announced_to() {
+        let other = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind");
+        let port = other.local_addr().expect("address").port();
+        let identity = Identity::new(
+            "us".to_string(),
+            "Us".to_string(),
+            DeviceType::Desktop,
+            vec![],
+            vec![],
+        );
+        let service = DiscoveryService::new(identity, port).await;
+        let service = service.expect("starts");
+        assert_ne!(service.socket.local_addr().expect("address").port(), port);
+        service.broadcast(service.identity()).await.expect("sent");
+        let wait = std::time::Duration::from_secs(5);
+        other.set_read_timeout(Some(wait)).expect("set");
+        assert!(other.recv(&mut [0; 4096]).expect("heard") > 0);
     }
 
     #[tokio::test]
