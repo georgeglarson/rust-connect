@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - 'v*'
+  # A run by hand builds and checks everything and publishes nothing.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -33,16 +35,30 @@ jobs:
   build-and-release:
     needs: gate
     runs-on: ubuntu-latest
+    # The binary needs at least the glibc of the system that builds it, so
+    # build on an old one, whatever ubuntu-latest is by now.
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
+      # Before the checkout: without git it downloads an archive, and build.rs
+      # cannot put the commit in `--version`.
       - name: Install system dependencies
         # libssl-dev is only needed for dev-dependencies (openssl in test fixtures);
         # the production binary no longer uses openssl.
         # libdbus-1-dev is needed for zbus (MPRIS, notifications).
         # libxkbcommon-dev is linked at build time by the xkbcommon crate
         # (shareinputdevices M3 keysym/modifier lookup, raw FFI, no pkg-config).
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl git \
+            libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
@@ -52,6 +68,31 @@ jobs:
       - name: Build and Package .deb
         run: |
           ./packaging/build-deb.sh amd64
+
+      - name: Install the package and run it
+        # The README promises glibc 2.35.
+        run: |
+          apt-get install -y ./packaging/*.deb
+          rust-connect --version
+          needs=$(dpkg-deb -f packaging/*.deb Depends | sed -n 's/.*libc6 (>= \([0-9.]*\)).*/\1/p')
+          dpkg --compare-versions "$needs" le 2.35
+
+      - name: Release notes from the changelog
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1
+          fi
+          # A release page breaks the line at every newline, so join wrapped ones.
+          awk -v head="## [$version]" '
+            index($0, head) == 1 {on=1; next}
+            /^## \[/ {on=0}
+            !on {next}
+            /^  / {sub(/^ +/, " "); printf "%s", $0; next}
+            {printf "%s%s", sep, $0; sep="\n"}
+            END {print ""}' CHANGELOG.md > notes.md
+          grep -q '^- ' notes.md
+          cat notes.md
 
       - name: Generate SHA256 checksums
         # Record basenames only: release downloads are flattened, so
@@ -63,8 +104,10 @@ jobs:
           cat SHA256SUMS
 
       - name: Upload Release Assets
+        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
+          body_path: notes.md
           files: |
             packaging/*.deb
             target/x86_64-unknown-linux-gnu/release/rust-connect

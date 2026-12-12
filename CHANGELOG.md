@@ -101,6 +101,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exceptions for it are gone. Both this and the alarm need the new unit
   file installed with the new binary. If you added the `sftp-fuse.conf`
   drop-in, remove it.
+- The release binary and the `.deb` run on Debian 12 and Ubuntu 22.04.
+  They needed a newer glibc than those have while the package asked for
+  2.17, so it installed there and then could not start.
 - The phone's "file server is not running" message is no longer stored as
   a login. It restarts a mount that is in use.
 
