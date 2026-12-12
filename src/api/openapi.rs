@@ -1,4 +1,5 @@
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
+use utoipa::openapi::RefOr;
 use utoipa::{Modify, OpenApi};
 
 use crate::api::handlers;
@@ -161,7 +162,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::ConnectedDeviceEntry,
         handlers::ConnectedDevicesResponse,
     )),
-    modifiers(&SecurityAddon),
+    modifiers(&SecurityAddon, &ResponseNames),
     tags(
         (name = "health", description = "Service health check"),
         (name = "devices", description = "Device discovery and management"),
@@ -202,6 +203,63 @@ use crate::device::types::{Device, DeviceState, DeviceType};
     )
 )]
 pub struct ApiDoc;
+
+/// Keeps the names the v1 description has always given its responses.
+/// The generator names `ApiResponse<PairResponse>` after its parts; clients
+/// made from the description know it as `PairResponseWrapper`.
+struct ResponseNames;
+
+impl ResponseNames {
+    fn for_data(data: &str) -> String {
+        match data {
+            "DeviceListResponse" => "DevicesResponse".to_string(),
+            "Device" => "DeviceResponse".to_string(),
+            "PluginListResponse" => "PluginsResponse".to_string(),
+            _ => format!("{data}Wrapper"),
+        }
+    }
+}
+
+impl Modify for ResponseNames {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        if let Some(components) = openapi.components.as_mut() {
+            components.schemas = std::mem::take(&mut components.schemas)
+                .into_iter()
+                .map(|(name, schema)| match name.strip_prefix("ApiResponse_") {
+                    Some(data) => (Self::for_data(data), schema),
+                    None => (name, schema),
+                })
+                .collect();
+        }
+        let operations = openapi.paths.paths.values_mut().flat_map(|path| {
+            [
+                &mut path.get,
+                &mut path.put,
+                &mut path.post,
+                &mut path.delete,
+                &mut path.patch,
+            ]
+        });
+        for response in operations
+            .flatten()
+            .flat_map(|operation| operation.responses.responses.values_mut())
+        {
+            let RefOr::T(response) = response else {
+                continue;
+            };
+            for content in response.content.values_mut() {
+                let RefOr::T(content) = content else {
+                    continue;
+                };
+                if let Some(RefOr::Ref(to)) = &mut content.schema {
+                    if let Some((at, data)) = to.ref_location.split_once("ApiResponse_") {
+                        to.ref_location = format!("{at}{}", Self::for_data(data));
+                    }
+                }
+            }
+        }
+    }
+}
 
 struct SecurityAddon;
 
@@ -262,6 +320,34 @@ mod tests {
             paths.iter().any(|p| p == "/api/v1/plugins"),
             "missing /api/v1/plugins"
         );
+    }
+
+    /// Renaming a response breaks the clients made from the description.
+    #[test]
+    fn responses_keep_the_names_they_have_had_since_v1() {
+        let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let schemas = spec["components"]["schemas"].as_object().unwrap();
+        for (method, path, name) in [
+            ("get", "/api/v1/devices", "DevicesResponse"),
+            ("get", "/api/v1/devices/{device_id}", "DeviceResponse"),
+            ("get", "/api/v1/plugins", "PluginsResponse"),
+            (
+                "post",
+                "/api/v1/devices/{device_id}/pair",
+                "PairResponseWrapper",
+            ),
+            ("post", "/api/v1/ping", "PingSentResponseWrapper"),
+        ] {
+            let body = &spec["paths"][path][method]["responses"]["200"]["content"];
+            assert_eq!(
+                body["application/json"]["schema"]["$ref"],
+                format!("#/components/schemas/{name}"),
+                "{method} {path}"
+            );
+            assert!(schemas.contains_key(name), "{name}");
+        }
+        let generated = spec.to_string().matches("ApiResponse_").count();
+        assert_eq!(generated, 0, "a name made by the generator is left");
     }
 
     /// A client made from the description has to send the file's bytes.
