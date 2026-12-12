@@ -318,6 +318,8 @@ pub(crate) mod fake {
         server: zbus::Connection,
         address: String,
         daemon: std::process::Child,
+        /// Where the popups come from.
+        shows: std::sync::OnceLock<zbus::names::OwnedUniqueName>,
         _dir: tempfile::TempDir,
     }
 
@@ -353,15 +355,16 @@ pub(crate) mod fake {
                 server,
                 address,
                 daemon,
+                shows: std::sync::OnceLock::new(),
                 _dir: dir,
             }
         }
 
         /// Have these popups shown here.
         pub(crate) async fn show(&self, popups: &DesktopPopups, devices: Arc<DeviceRegistry>) {
-            popups
-                .enable_on(devices, connect(&self.address).await)
-                .await;
+            let bus = connect(&self.address).await;
+            let _ = self.shows.set(bus.unique_name().expect("a name").clone());
+            popups.enable_on(devices, bus).await;
         }
 
         /// The popup with this number, once it is there.
@@ -379,18 +382,20 @@ pub(crate) mod fake {
         }
 
         pub(crate) async fn press(&self, id: u32, button: &str) {
-            signal(&self.server, "ActionInvoked", &(id, button)).await;
+            signal(&self.server, None, "ActionInvoked", &(id, button)).await;
         }
 
         /// The user closes the popup.
         pub(crate) async fn dismiss(&self, id: u32) {
-            signal(&self.server, "NotificationClosed", &(id, 2u32)).await;
+            signal(&self.server, None, "NotificationClosed", &(id, 2u32)).await;
         }
 
-        /// Another program claims that a button was pressed.
+        /// Another program claims that a button was pressed. It says so to
+        /// us alone: the bus passes that on whatever we listen for.
         pub(crate) async fn forge(&self, id: u32, button: &str) {
             let other = connect(&self.address).await;
-            signal(&other, "ActionInvoked", &(id, button)).await;
+            let to = self.shows.get().map(|name| name.as_str());
+            signal(&other, to, "ActionInvoked", &(id, button)).await;
             // The bus answers in order: the claim has gone out by now.
             let bus = "org.freedesktop.DBus";
             other
@@ -405,11 +410,11 @@ pub(crate) mod fake {
         builder.build().await.expect("connect")
     }
 
-    async fn signal<B>(bus: &zbus::Connection, name: &str, body: &B)
+    async fn signal<B>(bus: &zbus::Connection, to: Option<&str>, name: &str, body: &B)
     where
         B: serde::Serialize + zbus::wire::Type,
     {
-        bus.emit_signal(None::<&str>, PATH, SERVER, name, body)
+        bus.emit_signal(to, PATH, SERVER, name, body)
             .await
             .expect("signal");
     }
@@ -478,9 +483,11 @@ mod tests {
 
         let mut second = popups.post("phone", question()).await.expect("shown");
         desktop.forge(1, "yes").await;
+        desktop.press(2, "yes").await;
         desktop.dismiss(2).await;
         desktop.press(1, "no").await;
         assert_eq!(first.answer().await.as_deref(), Some("no"));
+        assert_eq!(second.answer().await.as_deref(), Some("yes"));
         assert_eq!(second.answer().await, None);
         first.close().await;
         assert_eq!(desktop.closed(), [1]);

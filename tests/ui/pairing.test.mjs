@@ -51,8 +51,10 @@ test('a failed pairing says why, until it is tried again', () => {
   assert.match(p.el('pairing-failure').textContent, /clock/);
   assert.ok(p.shown('pairing-failure') && p.shown('pair-button'));
   assert.ok(!p.shown('sas-display') && !p.shown('pair-cancel') && !p.shown('encryption'));
-  p.render({ pair_state: 'not_paired' });
-  assert.ok(!p.shown('pairing-failure'));
+  for (const now of [{ pair_state: 'not_paired' }, { pair_state: 'paired', pairing_failure: 'timed_out' }]) {
+    p.render(now);
+    assert.ok(!p.shown('pairing-failure'));
+  }
 });
 
 test('cancelling asks the daemon and reads the devices again', async () => {
