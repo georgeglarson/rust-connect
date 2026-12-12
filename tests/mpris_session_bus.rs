@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use rust_connect::plugins::mpris::zbus_backend::ZbusMprisBackend;
 use rust_connect::plugins::mpris::{MprisBackend, MprisBackendEvent};
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 const FAKE_NAME: &str = "org.mpris.MediaPlayer2.rustconnectprobe";
 const FAKE_PATH: &str = "/org/mpris/MediaPlayer2";
@@ -48,13 +48,16 @@ impl FakePlayer {
     }
 
     #[zbus(property)]
-    async fn metadata(&self) -> HashMap<String, OwnedValue> {
+    async fn metadata(&self) -> HashMap<String, OwnedVariant> {
         HashMap::from([
             (
                 "xesam:title".to_string(),
-                OwnedValue::from(zbus::zvariant::Str::from("Probe Song")),
+                OwnedVariant::from(zbus::wire::Str::from("Probe Song")),
             ),
-            ("mpris:length".to_string(), OwnedValue::from(123_000_000i64)),
+            (
+                "mpris:length".to_string(),
+                OwnedVariant::from(123_000_000i64),
+            ),
         ])
     }
 
@@ -200,9 +203,7 @@ async fn fake_player_on_real_bus_is_discovered_and_tracked() {
         .expect("client connect failed");
     let props = zbus::fdo::PropertiesProxy::builder(&client)
         .destination(FAKE_NAME)
-        .expect("destination")
         .path(FAKE_PATH)
-        .expect("path")
         .build()
         .await
         .expect("properties proxy");
@@ -210,7 +211,7 @@ async fn fake_player_on_real_bus_is_discovered_and_tracked() {
         .set(
             "org.mpris.MediaPlayer2.Player".try_into().expect("iface"),
             "Volume",
-            zbus::zvariant::Value::from(0.42f64),
+            &zbus::wire::Variant::from(0.42f64),
         )
         .await
         .expect("set volume failed");
@@ -233,7 +234,7 @@ async fn fake_player_on_real_bus_is_discovered_and_tracked() {
         .set(
             "org.mpris.MediaPlayer2.Player".try_into().expect("iface"),
             "CanSeek",
-            zbus::zvariant::Value::from(false),
+            &zbus::wire::Variant::from(false),
         )
         .await
         .expect("set can_seek failed");

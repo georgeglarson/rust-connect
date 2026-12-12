@@ -145,8 +145,8 @@ impl FakePortal {
     async fn create_session(
         &self,
         _parent_window: String,
-        options: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
-    ) -> zbus::fdo::Result<zbus::zvariant::OwnedObjectPath> {
+        options: std::collections::HashMap<String, zbus::wire::OwnedVariant>,
+    ) -> zbus::fdo::Result<zbus::wire::OwnedObjectPath> {
         use std::collections::HashMap;
         let _capabilities = options
             .get("capabilities")
@@ -159,26 +159,26 @@ impl FakePortal {
             let conn_for_signal = guard.conn.as_ref().expect("conn").clone();
             (session_handle, request_path, conn_for_signal)
         };
-        let mut results: HashMap<String, zbus::zvariant::OwnedValue> = HashMap::new();
+        let mut results: HashMap<String, zbus::wire::OwnedVariant> = HashMap::new();
         results.insert(
             "session_handle".to_string(),
-            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::ObjectPath(
-                zbus::zvariant::ObjectPath::from_string_unchecked(session_handle),
+            zbus::wire::OwnedVariant::try_from(zbus::wire::Variant::ObjectPath(
+                zbus::wire::ObjectPath::from_string_unchecked(session_handle),
             ))
-            .expect("session_handle OwnedValue"),
+            .expect("session_handle OwnedVariant"),
         );
         emit_response_signal(&conn_for_signal, &request_path, 0, results).await;
-        Ok(zbus::zvariant::OwnedObjectPath::from(
-            zbus::zvariant::ObjectPath::from_string_unchecked(request_path),
+        Ok(zbus::wire::OwnedObjectPath::from(
+            zbus::wire::ObjectPath::from_string_unchecked(request_path),
         ))
     }
 
     #[zbus(name = "ConnectToEIS")]
     async fn connect_to_eis(
         &self,
-        _session_handle: zbus::zvariant::OwnedObjectPath,
-        _options: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
-    ) -> zbus::fdo::Result<zbus::zvariant::Fd<'static>> {
+        _session_handle: zbus::wire::OwnedObjectPath,
+        _options: std::collections::HashMap<String, zbus::wire::OwnedVariant>,
+    ) -> zbus::fdo::Result<zbus::wire::Fd<'static>> {
         // Take the socketpair fd the test installed and hand it
         // back. Production's PortalSession::take_ei_fd will move
         // ownership into the EiReceiver; the OTHER end of the pair
@@ -190,15 +190,15 @@ impl FakePortal {
             .connect_to_eis_socketpair
             .take()
             .expect("ConnectToEIS called twice or no socketpair installed");
-        Ok(zbus::zvariant::Fd::from(owned))
+        Ok(zbus::wire::Fd::from(owned))
     }
 
     #[zbus(name = "GetZones")]
     async fn get_zones(
         &self,
-        _session_handle: zbus::zvariant::OwnedObjectPath,
-        _options: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
-    ) -> zbus::fdo::Result<zbus::zvariant::OwnedObjectPath> {
+        _session_handle: zbus::wire::OwnedObjectPath,
+        _options: std::collections::HashMap<String, zbus::wire::OwnedVariant>,
+    ) -> zbus::fdo::Result<zbus::wire::OwnedObjectPath> {
         use std::collections::HashMap;
         let (request_path, zones, conn_for_signal) = {
             let guard = self.state.lock().unwrap();
@@ -208,22 +208,22 @@ impl FakePortal {
             let conn_for_signal = guard.conn.as_ref().expect("conn").clone();
             (request_path, zones, conn_for_signal)
         };
-        let mut results: HashMap<String, zbus::zvariant::OwnedValue> = HashMap::new();
+        let mut results: HashMap<String, zbus::wire::OwnedVariant> = HashMap::new();
         results.insert(
             "zones".to_string(),
-            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::Array(
-                zbus::zvariant::Array::from(zones),
+            zbus::wire::OwnedVariant::try_from(zbus::wire::Variant::Array(
+                zbus::wire::Array::from(zones),
             ))
-            .expect("zones OwnedValue"),
+            .expect("zones OwnedVariant"),
         );
         results.insert(
             "zone_set".to_string(),
-            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::U32(0))
-                .expect("zone_set OwnedValue"),
+            zbus::wire::OwnedVariant::try_from(zbus::wire::Variant::U32(0))
+                .expect("zone_set OwnedVariant"),
         );
         emit_response_signal(&conn_for_signal, &request_path, 0, results).await;
-        Ok(zbus::zvariant::OwnedObjectPath::from(
-            zbus::zvariant::ObjectPath::from_string_unchecked(request_path),
+        Ok(zbus::wire::OwnedObjectPath::from(
+            zbus::wire::ObjectPath::from_string_unchecked(request_path),
         ))
     }
 
@@ -238,11 +238,11 @@ impl FakePortal {
     #[zbus(name = "SetPointerBarriers")]
     async fn set_pointer_barriers(
         &self,
-        _session_handle: zbus::zvariant::OwnedObjectPath,
-        _options: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
-        barriers: Vec<std::collections::HashMap<String, zbus::zvariant::OwnedValue>>,
+        _session_handle: zbus::wire::OwnedObjectPath,
+        _options: std::collections::HashMap<String, zbus::wire::OwnedVariant>,
+        barriers: Vec<std::collections::HashMap<String, zbus::wire::OwnedVariant>>,
         _zone_set: u32,
-    ) -> zbus::fdo::Result<zbus::zvariant::OwnedObjectPath> {
+    ) -> zbus::fdo::Result<zbus::wire::OwnedObjectPath> {
         use std::collections::HashMap;
         let failed_barriers = barriers_failed_by_position_shape(&barriers);
         let (request_path, conn_for_signal) = {
@@ -252,24 +252,24 @@ impl FakePortal {
             let conn_for_signal = guard.conn.as_ref().expect("conn").clone();
             (request_path, conn_for_signal)
         };
-        let mut results: HashMap<String, zbus::zvariant::OwnedValue> = HashMap::new();
+        let mut results: HashMap<String, zbus::wire::OwnedVariant> = HashMap::new();
         results.insert(
             "failed_barriers".to_string(),
-            zbus::zvariant::OwnedValue::try_from(zbus::zvariant::Value::Array(
-                zbus::zvariant::Array::from(failed_barriers),
+            zbus::wire::OwnedVariant::try_from(zbus::wire::Variant::Array(
+                zbus::wire::Array::from(failed_barriers),
             ))
-            .expect("failed_barriers OwnedValue"),
+            .expect("failed_barriers OwnedVariant"),
         );
         emit_response_signal(&conn_for_signal, &request_path, 0, results).await;
-        Ok(zbus::zvariant::OwnedObjectPath::from(
-            zbus::zvariant::ObjectPath::from_string_unchecked(request_path),
+        Ok(zbus::wire::OwnedObjectPath::from(
+            zbus::wire::ObjectPath::from_string_unchecked(request_path),
         ))
     }
 
     async fn enable(
         &self,
-        session_handle: zbus::zvariant::OwnedObjectPath,
-        _options: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+        session_handle: zbus::wire::OwnedObjectPath,
+        _options: std::collections::HashMap<String, zbus::wire::OwnedVariant>,
     ) -> zbus::fdo::Result<()> {
         // Test seam: when the harness arms `emit_activated_in_enable`,
         // emit Activated on this conn BEFORE returning. The signal
@@ -295,10 +295,10 @@ async fn emit_response_signal(
     conn: &zbus::Connection,
     request_path: &str,
     code: u32,
-    results: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+    results: std::collections::HashMap<String, zbus::wire::OwnedVariant>,
 ) {
     use std::collections::HashMap;
-    let body: (u32, HashMap<String, zbus::zvariant::OwnedValue>) = (code, results);
+    let body: (u32, HashMap<String, zbus::wire::OwnedVariant>) = (code, results);
     conn.emit_signal(None::<&str>, request_path, REQUEST_IFACE, "Response", &body)
         .await
         .expect("emit Response signal");
@@ -738,14 +738,14 @@ async fn emit_activated_signal(
     barrier_id: u32,
 ) {
     use std::collections::HashMap;
-    let mut opts: HashMap<String, zbus::zvariant::Value<'_>> = HashMap::new();
+    let mut opts: HashMap<String, zbus::wire::Variant<'_>> = HashMap::new();
     opts.insert(
         "activation_id".to_string(),
-        zbus::zvariant::Value::U32(activation_id),
+        zbus::wire::Variant::U32(activation_id),
     );
     opts.insert(
         "barrier_id".to_string(),
-        zbus::zvariant::Value::U32(barrier_id),
+        zbus::wire::Variant::U32(barrier_id),
     );
     // cursor_position is a D-Bus `(dd)` per InputCapture.xml:337-345
     // and inputcapturesession.cpp:278. zvariant's `Value::Structure`
@@ -758,7 +758,7 @@ async fn emit_activated_signal(
     // tuple as the spec's `(dd)` STRUCT.
     opts.insert("cursor_position".to_string(), (cursor_x, cursor_y).into());
     let body = (
-        zbus::zvariant::ObjectPath::from_string_unchecked(session_handle.to_string()),
+        zbus::wire::ObjectPath::from_string_unchecked(session_handle.to_string()),
         opts,
     );
     conn.emit_signal(

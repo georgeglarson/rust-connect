@@ -220,7 +220,7 @@ async fn monitor_notifications(
                 String,
                 String,
                 Vec<String>,
-                std::collections::HashMap<String, zbus::zvariant::Value>,
+                std::collections::HashMap<String, zbus::wire::Variant>,
                 i32,
             )>() {
                 // Drop notifications that rust-connect created from a remote device, to avoid echoing them back

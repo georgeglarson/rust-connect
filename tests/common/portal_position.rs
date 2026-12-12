@@ -12,7 +12,7 @@
 //! One copy of the rule, so the four fakes cannot drift apart.
 
 use std::collections::HashMap;
-use zbus::zvariant::OwnedValue;
+use zbus::wire::OwnedVariant;
 
 /// The barrier `position` decoded as the spec's `(iiii)` struct —
 /// `None` when the value arrived as anything else.
@@ -24,7 +24,7 @@ use zbus::zvariant::OwnedValue;
 /// passes it. The signature is the fact the portal checks —
 /// `g_variant_get(position, "(iiii)", ...)`
 /// (meta-input-capture-session.c:890) refuses anything else.
-pub(crate) fn decode_spec_position(v: &OwnedValue) -> Option<(i32, i32, i32, i32)> {
+pub(crate) fn decode_spec_position(v: &OwnedVariant) -> Option<(i32, i32, i32, i32)> {
     if v.value_signature() != "(iiii)" {
         return None;
     }
@@ -38,7 +38,7 @@ pub(crate) fn decode_spec_position(v: &OwnedValue) -> Option<(i32, i32, i32, i32
 /// fake does the same, so the harness is a faithful oracle for
 /// portal acceptance instead of an always-agreeing stub.
 pub(crate) fn barriers_failed_by_position_shape(
-    barriers: &[HashMap<String, OwnedValue>],
+    barriers: &[HashMap<String, OwnedVariant>],
 ) -> Vec<u32> {
     let mut failed = Vec::new();
     for entry in barriers {
