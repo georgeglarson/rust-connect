@@ -61,13 +61,9 @@ pub const SERVICE_TYPE: &str = "_kdeconnect-test._udp.local.";
 /// mDNS announcer + browser for this device.
 pub struct MdnsDiscoveryService {
     daemon: Arc<ServiceDaemon>,
-    /// Our registered service's fullname, needed to unregister cleanly.
-    /// `RwLock`, not a plain field: `reannounce` (Task 2.2) is called from
-    /// a network-change-handling task concurrently with `run`'s own browse
-    /// loop, both holding only a shared reference to the SAME instance —
-    /// same interior-mutability shape every other backend-bearing plugin
-    /// in this codebase uses for state shared across tasks.
-    fullname: std::sync::RwLock<String>,
+    /// The name of our announcement, while there is one; it takes the name
+    /// to end it.
+    fullname: std::sync::Mutex<Option<String>>,
 }
 
 /// Builds the `ServiceInfo` for `identity`, exactly as the references
@@ -84,7 +80,7 @@ pub struct MdnsDiscoveryService {
 /// doesn't give us is IMMEDIACY (there's no public "check now" API, only
 /// "change the future polling interval") or the UDP broadcast leg, which
 /// has no auto-refresh mechanism of its own at all — see
-/// `MdnsDiscoveryService::reannounce` and `discovery_coordinator.rs`.
+/// `MdnsDiscoveryService::announce` and `discovery_coordinator.rs`.
 fn build_service_info(identity: &Identity) -> Result<ServiceInfo> {
     let port = identity.tcp_port.unwrap_or(DEFAULT_TCP_PORT);
     let host_name = format!(
@@ -177,10 +173,9 @@ fn production_interface_policy() -> &'static [IfKind] {
 }
 
 impl MdnsDiscoveryService {
-    /// Create the daemon and announce `identity`. The instance name is our
-    /// device id and the port our TCP listener port — what the references
-    /// announce (module docs).
-    pub fn new(identity: &Identity) -> Result<Self> {
+    /// Create the daemon. It announces nothing until `announce`, so that a
+    /// hidden computer stays so.
+    pub fn new() -> Result<Self> {
         let daemon = ServiceDaemon::new()
             .map_err(|e| Error::DiscoveryError(format!("Failed to start mDNS daemon: {}", e)))?;
 
@@ -241,66 +236,35 @@ impl MdnsDiscoveryService {
             })?;
         }
 
-        let service_info = build_service_info(identity)?;
-        let port = identity.tcp_port.unwrap_or(DEFAULT_TCP_PORT);
-        let fullname = service_info.get_fullname().to_string();
-        daemon.register(service_info).map_err(|e| {
-            Error::DiscoveryError(format!("Failed to register mDNS service: {}", e))
-        })?;
-
-        info!(
-            fullname = %fullname,
-            port = port,
-            event = "mdns_announcing",
-            "Announcing identity via mDNS"
-        );
-
         Ok(Self {
             daemon: Arc::new(daemon),
-            fullname: std::sync::RwLock::new(fullname),
+            fullname: std::sync::Mutex::default(),
         })
     }
 
-    /// Re-announce `identity` on network change (Task 2.2, vk #994; the
-    /// TODO this closes — both references restart announcing on network
-    /// change, `mdnshdiscovery.cpp:149,192` /
-    /// `LanLinkProvider.java:567,572-584`). Unregisters the current
-    /// announcement (sends mDNS goodbye packets) then registers fresh
-    /// `ServiceInfo` on the SAME daemon — the daemon and its browse loop
-    /// keep running throughout, only the announcement itself restarts.
-    /// This is a latency improvement over `mdns-sd`'s own 5-second
-    /// auto-poll (`build_service_info`'s doc comment), not a fix for a
-    /// total absence of self-healing — that already exists.
-    pub fn reannounce(&self, identity: &Identity) -> Result<()> {
-        let current_fullname = self
-            .fullname
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        if let Err(e) = self.daemon.unregister(&current_fullname) {
-            warn!(
-                error = %e,
-                event = "mdns_reannounce_unregister_failed",
-                "Failed to unregister mDNS service before re-announcing; \
-                 continuing to register the fresh announcement anyway"
-            );
-        }
-
+    /// Announce `identity`, in place of what was announced before: on start,
+    /// when it changes, and on network change, where both references restart
+    /// announcing (`mdnshdiscovery.cpp:149,192` /
+    /// `LanLinkProvider.java:567,572-584`). The daemon and its browse loop
+    /// keep running throughout.
+    ///
+    /// The instance name is our device id and the port our TCP listener
+    /// port, what the references announce (module docs).
+    pub fn announce(&self, identity: &Identity) -> Result<()> {
+        self.stop_announcing();
         let service_info = build_service_info(identity)?;
         let fullname = service_info.get_fullname().to_string();
+        let mut announced = self.fullname.lock().unwrap_or_else(|e| e.into_inner());
         self.daemon.register(service_info).map_err(|e| {
-            Error::DiscoveryError(format!(
-                "Failed to re-register mDNS service on network change: {}",
-                e
-            ))
+            Error::DiscoveryError(format!("Failed to register mDNS service: {}", e))
         })?;
-        *self.fullname.write().unwrap_or_else(|e| e.into_inner()) = fullname.clone();
-
         info!(
             fullname = %fullname,
-            event = "mdns_reannounced",
-            "Re-announced identity via mDNS after a network change"
+            port = identity.tcp_port,
+            event = "mdns_announcing",
+            "Announcing identity via mDNS"
         );
+        *announced = Some(fullname);
         Ok(())
     }
 
@@ -309,8 +273,7 @@ impl MdnsDiscoveryService {
     /// converted to an [`MdnsPeer`] — who and where, no port to dial —
     /// and handed to `on_resolved`. Takes `&self`, not `self`, so a
     /// caller can hold the SAME `Arc<MdnsDiscoveryService>` and call
-    /// `reannounce` concurrently (Task 2.2) — previously this consumed
-    /// `self`, which made that impossible.
+    /// `announce` concurrently.
     pub async fn run<F>(&self, on_resolved: F, shutdown: CancellationToken)
     where
         F: Fn(MdnsPeer),
@@ -393,13 +356,15 @@ impl MdnsDiscoveryService {
         info!(event = "mdns_stopped", "mDNS discovery stopped");
     }
 
-    /// Unregister our announcement (sends mDNS goodbye packets).
+    /// Unregister our announcement, if there is one (sends mDNS goodbye
+    /// packets).
     pub fn stop_announcing(&self) {
-        let fullname = self
+        let announced = self
             .fullname
-            .read()
+            .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .clone();
+            .take();
+        let Some(fullname) = announced else { return };
         if let Err(e) = self.daemon.unregister(&fullname) {
             warn!(error = %e, event = "mdns_unregister_failed", "Failed to unregister mDNS service");
         }
@@ -538,6 +503,12 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+
+    fn announcing(identity: &Identity) -> MdnsDiscoveryService {
+        let service = MdnsDiscoveryService::new().expect("mDNS daemon");
+        service.announce(identity).expect("announce");
+        service
+    }
     use crate::device::types::DeviceType;
     use tokio::sync::mpsc;
 
@@ -1337,7 +1308,7 @@ mod tests {
     #[tokio::test]
     async fn test_announcer_in_test_builds_is_invisible_to_production_browsers() {
         let identity = our_identity();
-        let _service = MdnsDiscoveryService::new(&identity).expect("announce");
+        let _service = announcing(&identity);
 
         let browser = ServiceDaemon::new().expect("browser daemon");
         let receiver = browser
@@ -1378,7 +1349,7 @@ mod tests {
     async fn test_run_sampler_arm_does_not_kill_loop() {
         let mut identity = our_identity();
         identity.device_id = format!("sampler-arm-test-{}", uuid::Uuid::new_v4());
-        let service = Arc::new(MdnsDiscoveryService::new(&identity).expect("announce"));
+        let service = Arc::new(announcing(&identity));
 
         let (tx, _rx) = mpsc::unbounded_channel::<MdnsPeer>();
         let shutdown = CancellationToken::new();
@@ -1413,17 +1384,17 @@ mod tests {
             .expect("join");
     }
 
-    /// Task 2.2 (vk #994): `reannounce` must cause a REAL, observable
+    /// Task 2.2 (vk #994): a second `announce` must cause a REAL, observable
     /// re-announcement — not just update internal bookkeeping. Proven by
     /// changing the identity's device name and confirming a browser
-    /// resolves the NEW name after `reannounce`, attributable specifically
+    /// resolves the NEW name after a second `announce`, attributable specifically
     /// to the explicit call (mdns-sd's own internal 5s auto-poll only
     /// refreshes addresses on the already-registered ServiceInfo; it has
     /// no way to pick up a changed device name on its own).
     #[tokio::test]
-    async fn test_reannounce_publishes_a_real_update() {
+    async fn test_announcing_again_publishes_a_real_update() {
         let identity = our_identity();
-        let service = Arc::new(MdnsDiscoveryService::new(&identity).expect("announce"));
+        let service = Arc::new(announcing(&identity));
 
         let (tx, mut rx) = mpsc::unbounded_channel();
         let shutdown = CancellationToken::new();
@@ -1457,8 +1428,8 @@ mod tests {
         let mut renamed = identity.clone();
         renamed.device_name = "mDNS Test Device (renamed)".to_string();
         service
-            .reannounce(&renamed)
-            .expect("reannounce must succeed");
+            .announce(&renamed)
+            .expect("announcing again must succeed");
 
         let discovered = tokio::time::timeout(std::time::Duration::from_secs(15), async {
             loop {

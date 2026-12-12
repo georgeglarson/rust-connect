@@ -9,7 +9,7 @@ use tracing::{debug, error, info, trace, warn};
 
 use tokio_util::sync::CancellationToken;
 
-use crate::device::types::DeviceId;
+use crate::device::types::{DeviceId, DeviceType};
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::packet::PacketSerializer;
 use crate::protocol::transcript::{self, Direction};
@@ -108,6 +108,7 @@ pub struct ConnectionManager {
     pub(crate) cert_manager: Arc<CertificateManager>,
     pub(crate) device_id: Arc<std::sync::RwLock<String>>,
     pub(crate) device_name: Arc<std::sync::RwLock<String>>,
+    device_type: std::sync::OnceLock<DeviceType>,
     pub incoming_caps: Arc<std::sync::RwLock<Vec<String>>>,
     pub outgoing_caps: Arc<std::sync::RwLock<Vec<String>>>,
     pub(crate) generations: Arc<RwLock<HashMap<DeviceId, u64>>>,
@@ -339,6 +340,7 @@ impl ConnectionManager {
             cert_manager,
             device_id: Arc::new(std::sync::RwLock::new(String::new())),
             device_name: Arc::new(std::sync::RwLock::new("Rust Connect".to_string())),
+            device_type: std::sync::OnceLock::new(),
             incoming_caps: Arc::new(std::sync::RwLock::new(vec![])),
             outgoing_caps: Arc::new(std::sync::RwLock::new(vec![])),
             generations: Arc::new(RwLock::new(HashMap::new())),
@@ -490,6 +492,16 @@ impl ConnectionManager {
         *self.device_name.write().unwrap_or_else(|e| e.into_inner()) = device_name.to_string();
     }
 
+    pub fn set_device_name(&self, device_name: &str) {
+        *self.device_name.write().unwrap_or_else(|e| e.into_inner()) = device_name.to_string();
+    }
+
+    /// What kind of computer this is. Call once at startup; until then it
+    /// is a desktop.
+    pub fn set_device_type(&self, device_type: DeviceType) {
+        let _ = self.device_type.set(device_type);
+    }
+
     /// Hand over the pairing handler's paired devices. Any device on the
     /// network can hold a link here, so from then on one that is not paired
     /// is sent identity and pair packets only. Call once at startup; a
@@ -609,7 +621,10 @@ impl ConnectionManager {
         let mut identity = Identity::new(
             device_id,
             device_name,
-            crate::device::types::DeviceType::Desktop,
+            self.device_type
+                .get()
+                .copied()
+                .unwrap_or(DeviceType::Desktop),
             self.incoming_caps
                 .read()
                 .unwrap_or_else(|e| e.into_inner())

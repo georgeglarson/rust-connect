@@ -10,8 +10,7 @@ use tracing::info;
 
 use crate::app::AppState;
 use crate::bootstrap;
-use crate::device::DeviceType;
-use crate::protocol::Identity;
+use crate::services::computer_type::computer_type;
 use crate::services::service_manager;
 use crate::utils::Result;
 
@@ -48,15 +47,17 @@ impl Daemon {
 
         let state = bootstrap::create_state(settings, deferred).await?;
 
+        if device_name.is_some() {
+            state.finding.keep_default_name();
+        }
         Ok(Self { state })
     }
 
     pub async fn run(self) -> Result<()> {
-        let identity = self.load_identity().await?;
+        self.load_identity().await?;
         let shutdown = self.state.shutdown.clone();
 
-        let handles =
-            service_manager::start_services(self.state.clone(), identity, shutdown.clone()).await?;
+        let handles = service_manager::start_services(self.state.clone(), shutdown.clone()).await?;
 
         wait_for_shutdown_signal(&shutdown).await;
 
@@ -87,17 +88,21 @@ impl Daemon {
         Ok(())
     }
 
-    async fn load_identity(&self) -> Result<Identity> {
+    async fn load_identity(&self) -> Result<()> {
+        let name = self.state.finding.name();
         let own = crate::protocol::own_identity::OwnIdentity::load_or_create(
             &self.state.cert_manager,
             &self.state.settings.data_dir,
-            &self.state.settings.device_name,
+            &name,
         )?;
         let device_id = own.device_id.clone();
 
         self.state
             .connection_manager
-            .set_device_identity(&device_id, &self.state.settings.device_name);
+            .set_device_identity(&device_id, &name);
+        self.state
+            .connection_manager
+            .set_device_type(computer_type().await);
         self.state
             .pairing_handler
             .set_own_device_id(device_id.clone())
@@ -116,24 +121,17 @@ impl Daemon {
         outgoing_caps.sort();
         outgoing_caps.dedup();
 
-        self.state
-            .connection_manager
-            .set_capabilities(incoming_caps.clone(), outgoing_caps.clone());
-
         info!(
             incoming_count = incoming_caps.len(),
             outgoing_count = outgoing_caps.len(),
             event = "capabilities_collected",
             "Collected plugin capabilities for identity advertisement"
         );
+        self.state
+            .connection_manager
+            .set_capabilities(incoming_caps, outgoing_caps);
 
-        Ok(Identity::new(
-            device_id,
-            self.state.settings.device_name.clone(),
-            DeviceType::Desktop,
-            incoming_caps,
-            outgoing_caps,
-        ))
+        Ok(())
     }
 }
 

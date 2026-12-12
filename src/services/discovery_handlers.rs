@@ -100,7 +100,9 @@ fn on_mdns_device_resolved_with_udp_ports(
 
         // Already linked: nothing to tell them (Android MdnsDiscovery.kt
         // onServiceFound: visibleDevices guard).
-        if state.connection_manager.is_connected(&device_id).await {
+        if state.connection_manager.is_connected(&device_id).await
+            || !super::finding::admits(&state, &device_id, peer.address).await
+        {
             return;
         }
 
@@ -201,6 +203,9 @@ pub(super) fn on_device_discovered(
     );
 
     tokio::spawn(async move {
+        if !super::finding::admits(&state, &device_id, addr.ip()).await {
+            return;
+        }
         if let Err(e) = state.registry.add_announced(device).await {
             warn!(error = %e, device_id = %device_id, event = "device_upsert_failed", "Failed to upsert discovered device");
         }

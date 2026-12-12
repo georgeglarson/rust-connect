@@ -33,9 +33,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
-use tracing::warn;
 
-use crate::protocol::{ConnectionManager, DiscoveryService};
+use crate::app::AppState;
 
 /// First fallback broadcast interval once eligibility begins (brief:
 /// "5s → doubling → capped at 5 min").
@@ -128,31 +127,26 @@ pub async fn run_fallback_schedule<EFut, E, BFut, B>(
 /// exercised by anything reachable today — worth knowing, not a defect
 /// in this piece.
 pub async fn run_broadcast_fallback(
-    discovery: Arc<DiscoveryService>,
+    state: Arc<AppState>,
     mdns_healthy: Arc<AtomicBool>,
-    connection_manager: Arc<ConnectionManager>,
     shutdown: CancellationToken,
 ) {
     run_fallback_schedule(
         || {
             let mdns_healthy = mdns_healthy.clone();
-            let connection_manager = connection_manager.clone();
+            let state = state.clone();
             async move {
                 !mdns_healthy.load(Ordering::Relaxed)
-                    && connection_manager.connected_device_ids().await.is_empty()
+                    && state
+                        .connection_manager
+                        .connected_device_ids()
+                        .await
+                        .is_empty()
             }
         },
         || {
-            let discovery = discovery.clone();
-            async move {
-                if let Err(e) = discovery.broadcast().await {
-                    warn!(
-                        error = %e,
-                        event = "fallback_broadcast_failed",
-                        "Failed to send fallback UDP broadcast"
-                    );
-                }
-            }
+            let state = state.clone();
+            async move { super::finding::broadcast(&state).await }
         },
         shutdown,
         FALLBACK_INITIAL_INTERVAL,

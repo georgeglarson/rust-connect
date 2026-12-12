@@ -9,7 +9,7 @@ use crate::config::api_key;
 use crate::protocol::{DEFAULT_TCP_PORT, DEFAULT_UDP_PORT};
 use crate::utils::errors::{Error, Result};
 
-const DEFAULT_DEVICE_NAME: &str = "Rust Connect Device";
+pub(crate) const DEFAULT_DEVICE_NAME: &str = "Rust Connect Device";
 const DEFAULT_LOG_LEVEL: &str = "info";
 const DEFAULT_LOG_MAX_FILES: usize = 24;
 const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 0;
@@ -121,10 +121,8 @@ impl Default for AppSettings {
 
 /// The name phones show for this desktop when the config does not set one.
 fn host_device_name() -> String {
-    match hostname::get().map(|h| h.into_string()) {
-        Ok(Ok(name)) => format!("{name}-RustConnect"),
-        _ => DEFAULT_DEVICE_NAME.to_string(),
-    }
+    let host = hostname::get().ok().and_then(|h| h.into_string().ok());
+    host.unwrap_or_else(|| DEFAULT_DEVICE_NAME.to_string())
 }
 
 fn default_api_bind() -> String {
@@ -590,7 +588,7 @@ command = "loginctl lock-session"
         let loaded = AppSettings::load_from_file(&path).expect("load");
         let host = hostname::get().expect("host name").into_string();
         let host = host.expect("utf-8");
-        assert_eq!(loaded.device_name, format!("{host}-RustConnect"));
+        assert_eq!(loaded.device_name, host);
     }
 
     /// Absent `[runcommand]` section deserializes to an empty command list

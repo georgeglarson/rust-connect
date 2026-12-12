@@ -81,6 +81,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             "/api/v1/devices/{device_id}/unpair",
             delete(handlers::unpair_device),
         )
+        .route(
+            "/api/v1/computer",
+            get(handlers::get_computer).put(handlers::change_computer),
+        )
+        .route("/api/v1/search", post(handlers::search))
         .route("/api/v1/ping", post(handlers::send_ping))
         .route("/api/v1/plugins", get(handlers::list_plugins))
         .route(

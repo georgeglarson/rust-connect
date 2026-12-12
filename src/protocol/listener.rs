@@ -13,7 +13,7 @@ use tracing::{debug, info, trace, warn};
 use crate::app::AppState;
 use crate::device::types::{DeviceId, DeviceState};
 use crate::protocol::connection_loop::{run_packet_loop, LoopResult};
-use crate::protocol::types::Identity;
+use crate::protocol::types::{Identity, MAX_PORT, MIN_PORT};
 use crate::utils::errors::Error;
 
 /// Cap on concurrent inbound connection handlers. Each accepted socket
@@ -47,12 +47,11 @@ fn port_holder(port: u16) -> Option<String> {
 
 pub struct TcpListenerService {
     state: Arc<AppState>,
-    identity: Identity,
 }
 
 impl TcpListenerService {
-    pub fn new(state: Arc<AppState>, identity: Identity) -> Self {
-        Self { state, identity }
+    pub fn new(state: Arc<AppState>) -> Self {
+        Self { state }
     }
 
     pub async fn run(&self, shutdown: CancellationToken) -> Result<(), std::io::Error> {
@@ -67,22 +66,49 @@ impl TcpListenerService {
         self.run_from_bound(listener, shutdown).await
     }
 
+    /// Listen on `preferred`, or if that is taken on the next free port of
+    /// those KDE Connect uses: devices are told which one it is. A port
+    /// outside them was chosen by hand and has no next one.
     pub async fn bind_port(preferred: u16) -> Result<(TcpListener, u16), std::io::Error> {
-        TcpListener::bind(format!("0.0.0.0:{preferred}"))
-            .await
-            .map(|listener| (listener, preferred))
-            .map_err(|error| {
-                // Name the holder instead of guessing (2026-09-02: the
-                // guess "another rust-connect instance" was true, but the
-                // instance belonged to the GDM greeter's user and the
-                // fixed string cost an hour of journal archaeology).
-                let holder = port_holder(preferred)
-                    .unwrap_or_else(|| "holder not visible (not our uid?)".to_string());
-                std::io::Error::new(
-                    error.kind(),
-                    format!("failed to bind protocol port {preferred}: {error}; held by {holder}"),
-                )
-            })
+        let others: Vec<u16> = match preferred {
+            MIN_PORT..=MAX_PORT => (MIN_PORT..=MAX_PORT).filter(|p| *p != preferred).collect(),
+            _ => Vec::new(),
+        };
+        Self::bind_first(preferred, &others).await
+    }
+
+    async fn bind_first(
+        preferred: u16,
+        others: &[u16],
+    ) -> Result<(TcpListener, u16), std::io::Error> {
+        let error = match TcpListener::bind(("0.0.0.0", preferred)).await {
+            Ok(listener) => return Ok((listener, preferred)),
+            Err(error) => error,
+        };
+        // Name the holder instead of guessing (2026-09-02: the guess
+        // "another rust-connect instance" was true, but the instance
+        // belonged to the GDM greeter's user and the fixed string cost an
+        // hour of journal archaeology).
+        let holder = port_holder(preferred)
+            .unwrap_or_else(|| "holder not visible (not our uid?)".to_string());
+        if error.kind() == std::io::ErrorKind::AddrInUse {
+            for port in others {
+                if let Ok(listener) = TcpListener::bind(("0.0.0.0", *port)).await {
+                    warn!(
+                        preferred,
+                        port,
+                        holder,
+                        event = "protocol_port_taken",
+                        "The usual port is taken; devices are told to use another"
+                    );
+                    return Ok((listener, *port));
+                }
+            }
+        }
+        Err(std::io::Error::new(
+            error.kind(),
+            format!("failed to bind protocol port {preferred}: {error}; held by {holder}"),
+        ))
     }
 
     pub async fn run_from_bound(
@@ -114,10 +140,9 @@ impl TcpListenerService {
                         continue;
                     };
                     let state = self.state.clone();
-                    let identity = self.identity.clone();
                     tokio::spawn(async move {
                         let _permit = permit;
-                        Self::handle_connection(state, stream, addr, identity).await;
+                        Self::handle_connection(state, stream, addr).await;
                     });
                 }
                 Err(e) => {
@@ -131,7 +156,6 @@ impl TcpListenerService {
         state: Arc<AppState>,
         stream: tokio::net::TcpStream,
         addr: std::net::SocketAddr,
-        our_identity: Identity,
     ) {
         let cm = &state.connection_manager;
         let pairing = &state.pairing_handler;
@@ -152,6 +176,17 @@ impl TcpListenerService {
                     event = "incoming_connection_established",
                     "Incoming connection established"
                 );
+
+                // As it is now: the name can change while the daemon runs.
+                let Some(our_identity) = cm.get_identity() else {
+                    return;
+                };
+                if !crate::services::finding::admits(&state, &device_id, addr.ip()).await {
+                    if let Err(e) = cm.disconnect(&device_id, generation).await {
+                        debug!(device_id = %device_id, error = %e, event = "disconnect_failed", "Could not close a stranger's connection");
+                    }
+                    return;
+                }
 
                 trace!(device_id = %device_id, event = "starting_identity_exchange", "Starting encrypted identity exchange");
 
@@ -468,6 +503,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_taken_port_gives_the_next_free_one() {
+        let _guard = PORT_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let taken = |_| async {
+            let held = TcpListener::bind("0.0.0.0:0").await.expect("bind");
+            let port = held.local_addr().expect("address").port();
+            (held, port)
+        };
+        let ((_one, first), (_two, second), (free, third)) =
+            (taken(1).await, taken(2).await, taken(3).await);
+        drop(free);
+        let (listener, port) = TcpListenerService::bind_first(first, &[second, third])
+            .await
+            .expect("the third is free");
+        assert_eq!(port, third);
+        assert_eq!(listener.local_addr().expect("address").port(), third);
+    }
+
+    #[tokio::test]
     async fn test_bind_port_prefers_requested_when_free() {
         let _guard = PORT_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let test_port = 17500u16;
@@ -736,8 +789,7 @@ mod handle_connection_tests {
         let listener = listener.clone();
         tokio::spawn(async move {
             let (stream, peer_addr) = listener.accept().await.expect("accept");
-            let identity = state.connection_manager.get_identity().expect("identity");
-            TcpListenerService::handle_connection(state, stream, peer_addr, identity).await;
+            TcpListenerService::handle_connection(state, stream, peer_addr).await;
         })
     }
 
@@ -883,6 +935,39 @@ mod handle_connection_tests {
         let line = tokio::time::timeout(wait, lines.next_line()).await;
         let line = line.expect("in time").expect("read").expect("a packet");
         assert!(line.contains("for a paired phone"), "{line}");
+    }
+
+    /// A hidden computer closes a stranger's link before it says who it is;
+    /// a paired device gets in.
+    #[tokio::test]
+    async fn a_hidden_computer_turns_a_stranger_away() {
+        let (state, _t) = test_state();
+        let hide = crate::services::finding::ComputerChange {
+            visible: Some(false),
+            ..Default::default()
+        };
+        let hidden = crate::services::finding::change(&state, hide).await;
+        assert!(!hidden.expect("hidden").visible);
+        let (peer_certs, _pt) = peer_cert_manager();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = Arc::new(listener.expect("bind"));
+        let addr = listener.local_addr().expect("addr");
+
+        let handler = spawn_handler(&state, &listener);
+        let mut peer = peer_connect(addr, peer_certs.clone()).await;
+        handler.await.expect("turned away");
+        let mut line = String::new();
+        let _ = BufReader::new(&mut peer).read_line(&mut line).await;
+        assert_eq!(line, "");
+        let id = PEER_ID.to_string();
+        assert!(!state.connection_manager.is_connected(&id).await);
+        assert!(!state.registry.contains(&id).await);
+
+        pair(&state, &peer_certs).await;
+        let _handler = spawn_handler(&state, &listener);
+        let mut peer = peer_connect(addr, peer_certs).await;
+        peer_complete_exchange(&mut peer).await;
+        assert!(wait_lifecycle(&state, DeviceState::Connected).await);
     }
 
     /// Pair the phone whose certificate `certs` holds.

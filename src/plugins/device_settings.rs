@@ -432,7 +432,7 @@ impl DeviceSettingsStore {
             return Ok(());
         }
         if let Some(path) = &self.persist_path {
-            super::switches::save(path, &next).await?;
+            crate::utils::json_file::save(path, &next).await?;
         }
         *self.devices.write().unwrap_or_else(|e| e.into_inner()) = next;
         Ok(())

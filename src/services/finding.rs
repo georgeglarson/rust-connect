@@ -1,0 +1,776 @@
+//! Finding other devices, and being found
+//!
+//! Single Responsibility: decide whom this computer announces itself to,
+//! who may find it, and which devices are still there to be listed.
+
+use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::broadcast::error::RecvError;
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, info, warn};
+
+use crate::app::AppState;
+use crate::config::computer::{shown_name, usable_name, ComputerStore};
+use crate::config::settings::{AppSettings, DEFAULT_DEVICE_NAME};
+use crate::device::types::{DeviceEvent, DeviceId};
+use crate::device::DeviceState;
+use crate::plugins::desktop_popup::Popup;
+use crate::protocol::mdns_discovery::MdnsDiscoveryService;
+use crate::protocol::types::{peer_udp_ports, Identity};
+use crate::protocol::udp_unicast::unicast_identity;
+use crate::protocol::{DiscoveryService, PairState};
+use crate::utils::errors::{Error, Result};
+
+/// How often a paired device that is away is told we are here.
+const LOOK_AGAIN: Duration = Duration::from_secs(30);
+/// How long a device that announced itself has to connect.
+const TIME_TO_CONNECT: i64 = 10;
+/// Strangers connected at once that make a network one to hide on, as in
+/// GSConnect (manager.js, `_ensureDevice`).
+const TOO_MANY_STRANGERS: usize = 4;
+
+pub struct Finding {
+    settings: ComputerStore,
+    /// The name without one set while running.
+    default_name: String,
+    /// The default name is from the command line and goes first, for this
+    /// run.
+    name_given: AtomicBool,
+    /// Where this computer asked for a connection: what answers from there
+    /// may connect while nobody else can.
+    asked: Mutex<HashSet<IpAddr>>,
+    announcers: OnceLock<Announcers>,
+}
+
+struct Announcers {
+    discovery: Arc<DiscoveryService>,
+    mdns: Option<Arc<MdnsDiscoveryService>>,
+}
+
+/// This computer, as the API shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Computer {
+    pub id: String,
+    pub name: String,
+    pub device_type: String,
+    /// Whether devices that are not paired can find it.
+    pub visible: bool,
+    /// Where it announces itself besides its own networks.
+    pub addresses: Vec<String>,
+    /// The port devices connect to.
+    pub port: Option<u16>,
+}
+
+/// What is `None` stays as it is.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ComputerChange {
+    /// `""` is the name it had before it was given one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visible: Option<bool>,
+    /// All of them: IP addresses or host names, with a port if it is not
+    /// the usual one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub addresses: Option<Vec<String>>,
+}
+
+impl Finding {
+    pub fn new(settings: &AppSettings) -> Self {
+        let default_name = match shown_name(&settings.device_name) {
+            name if name.is_empty() => DEFAULT_DEVICE_NAME.to_string(),
+            name => name,
+        };
+        Self {
+            settings: ComputerStore::new(settings.data_dir.join("computer.json")),
+            default_name,
+            name_given: AtomicBool::new(false),
+            asked: Mutex::default(),
+            announcers: OnceLock::new(),
+        }
+    }
+
+    pub fn keep_default_name(&self) {
+        self.name_given.store(true, Ordering::Relaxed);
+    }
+
+    /// The name to start with.
+    pub fn name(&self) -> String {
+        let name = self.settings.get().name;
+        name.filter(|_| !self.name_given.load(Ordering::Relaxed))
+            .unwrap_or_else(|| self.default_name.clone())
+    }
+
+    pub fn visible(&self) -> bool {
+        self.settings.get().visible
+    }
+
+    /// What is at this address was asked to connect.
+    pub fn expect_from(&self, address: IpAddr) {
+        let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
+        asked.insert(address.to_canonical());
+    }
+
+    pub fn announce_with(
+        &self,
+        discovery: Arc<DiscoveryService>,
+        mdns: Option<Arc<MdnsDiscoveryService>>,
+    ) {
+        let _ = self.announcers.set(Announcers { discovery, mdns });
+    }
+}
+
+pub fn computer(state: &AppState) -> Result<Computer> {
+    let identity = own_identity(state)?;
+    let settings = state.finding.settings.get();
+    Ok(Computer {
+        id: identity.device_id,
+        name: identity.device_name,
+        device_type: identity.device_type,
+        visible: settings.visible,
+        addresses: settings.addresses,
+        port: identity.tcp_port,
+    })
+}
+
+fn own_identity(state: &AppState) -> Result<Identity> {
+    state
+        .connection_manager
+        .get_identity()
+        .ok_or_else(|| Error::Internal("this computer has no identity yet".into()))
+}
+
+/// Apply `change`, tell the other devices, and answer what it left.
+pub async fn change(state: &Arc<AppState>, change: ComputerChange) -> Result<Computer> {
+    let name = match change.name.as_deref() {
+        Some("") => Some(None),
+        Some(name) => Some(Some(usable_name(name)?)),
+        None => None,
+    };
+    let addresses = change.addresses.map(checked_addresses).transpose()?;
+    let state = Arc::clone(state);
+    // In a task of its own: a client that hangs up does not stop it halfway.
+    tokio::spawn(async move {
+        let renamed = name.clone();
+        let [before, now] = state
+            .finding
+            .settings
+            .change(|settings| {
+                if let Some(name) = name {
+                    settings.name = name;
+                }
+                if let Some(visible) = change.visible {
+                    settings.visible = visible;
+                }
+                if let Some(addresses) = addresses {
+                    settings.addresses = addresses;
+                }
+            })
+            .await?;
+        if let Some(name) = renamed {
+            let name = name.unwrap_or_else(|| state.finding.default_name.clone());
+            state.connection_manager.set_device_name(&name);
+        }
+        let changed = before != now;
+        info!(
+            changed,
+            visible = now.visible,
+            event = "computer_settings_changed",
+            "What is set for this computer was changed"
+        );
+        let computer = computer(&state)?;
+        if changed {
+            tokio::spawn(async move { announce(&state).await });
+        }
+        Ok(computer)
+    })
+    .await
+    .map_err(|e| Error::Internal(format!("the change was cut off: {e}")))?
+}
+
+/// The addresses without repeats, if each can be one.
+fn checked_addresses(addresses: Vec<String>) -> Result<Vec<String>> {
+    let mut checked: Vec<String> = Vec::new();
+    for address in addresses {
+        let address = address.trim().to_string();
+        host_and_port(&address)?;
+        if !checked.contains(&address) {
+            checked.push(address);
+        }
+    }
+    Ok(checked)
+}
+
+/// `192.168.1.7`, `laptop.example` or either with `:port`.
+fn host_and_port(address: &str) -> Result<(&str, Option<u16>)> {
+    let refused = |why: &str| Err(Error::InvalidRequest(format!("{address:?} {why}")));
+    if address.parse::<std::net::Ipv6Addr>().is_ok() || address.starts_with('[') {
+        return refused("is an IPv6 address; devices connect over IPv4");
+    }
+    let (host, port) = match address.split_once(':') {
+        None => (address, None),
+        Some((host, port)) => match port.parse::<u16>() {
+            Ok(port) if port > 0 => (host, Some(port)),
+            _ => return refused("has no usable port after the colon"),
+        },
+    };
+    let host_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
+    if host.is_empty() || host.len() > 253 || !host.chars().all(host_name) {
+        return refused("is not an IP address or a host name");
+    }
+    Ok((host, port))
+}
+
+/// Tell every device that may find this computer that it is here: on start,
+/// when the network or what is set here changes, and when someone searches.
+pub async fn announce(state: &AppState) {
+    if let (Ok(identity), Some(announcers)) = (own_identity(state), state.finding.announcers.get())
+    {
+        if let Some(mdns) = &announcers.mdns {
+            if !state.finding.visible() {
+                mdns.stop_announcing();
+            } else if let Err(e) = mdns.announce(&identity) {
+                warn!(error = %e, event = "mdns_announce_failed", "Could not announce this computer over mDNS");
+            }
+        }
+        broadcast(state).await;
+    }
+    reach(state, true).await;
+}
+
+/// Announce this computer to everyone on its networks, unless it is hidden.
+pub async fn broadcast(state: &AppState) {
+    if !state.finding.visible() {
+        return;
+    }
+    let (Ok(identity), Some(announcers)) = (own_identity(state), state.finding.announcers.get())
+    else {
+        return;
+    };
+    if let Err(e) = announcers.discovery.broadcast(&identity).await {
+        warn!(error = %e, event = "broadcast_failed", "Could not broadcast this computer's identity");
+    }
+}
+
+/// Tell the devices whose address is known that this computer is here, so
+/// that they connect: those set by address, and paired ones. The ones that
+/// are connected hear it too if `connected`.
+async fn reach(state: &AppState, connected: bool) {
+    let Ok(identity) = own_identity(state) else {
+        return;
+    };
+    let cm = &state.connection_manager;
+    let usual_ports = peer_udp_ports(cm.discovery_udp_port());
+    let mut linked: HashMap<DeviceId, IpAddr> = HashMap::new();
+    for id in cm.connected_device_ids().await {
+        if let Some(address) = cm.get_peer_addr(&id).await {
+            linked.insert(id, address.ip().to_canonical());
+        }
+    }
+
+    let mut targets: Vec<(IpAddr, Vec<u16>)> = Vec::new();
+    for address in state.finding.settings.get().addresses {
+        // Checked when it was set; the file may have been edited since.
+        let Ok((host, port)) = host_and_port(&address) else {
+            warn!(
+                address,
+                event = "address_unusable",
+                "Not an address a device can be at"
+            );
+            continue;
+        };
+        match tokio::net::lookup_host((host, 0)).await {
+            Ok(found) => {
+                let ports = port.map_or_else(|| usual_ports.clone(), |port| vec![port]);
+                for ip in found.map(|a| a.ip()).filter(IpAddr::is_ipv4) {
+                    state.finding.expect_from(ip);
+                    targets.push((ip, ports.clone()));
+                }
+            }
+            Err(e) => debug!(address, error = %e, event = "address_not_found", "No such host now"),
+        }
+    }
+    for id in state.pairing_handler.paired_devices().await {
+        let last = match linked.get(&id) {
+            Some(address) => Some(*address),
+            None => match state.registry.get(&id).await {
+                Ok(device) => device.address.map(|a| a.ip()),
+                Err(_) => None,
+            },
+        };
+        targets.extend(last.map(|ip| (ip, usual_ports.clone())));
+    }
+
+    let mut told = HashSet::new();
+    for (ip, ports) in targets {
+        if !connected && linked.values().any(|linked| *linked == ip) {
+            continue;
+        }
+        for port in ports {
+            if !told.insert((ip, port)) {
+                continue;
+            }
+            // A network that is not there answers with an error every time.
+            if let Err(e) = unicast_identity(&identity, ip, port).await {
+                debug!(address = %ip, port, error = %e, event = "reach_failed", "Could not tell an address that this computer is here");
+            }
+        }
+    }
+}
+
+/// Whether this device may connect. Hidden, this computer talks to paired
+/// devices, to one it is pairing with, and to what it asked itself.
+pub(crate) async fn admits(state: &AppState, device_id: &DeviceId, address: IpAddr) -> bool {
+    if state.finding.visible() || state.pairing_handler.is_paired(device_id).await {
+        return true;
+    }
+    let asked = {
+        let asked = state
+            .finding
+            .asked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        asked.contains(&address.to_canonical())
+    };
+    let admitted =
+        asked || state.pairing_handler.pair_state(device_id).await != PairState::NotPaired;
+    if !admitted {
+        debug!(device_id = %device_id, address = %address, event = "stranger_ignored", "This computer is hidden; not talking to a device that is not paired");
+    }
+    admitted
+}
+
+/// Until shutdown: look for paired devices that are away, and drop the ones
+/// that are neither paired nor here.
+pub(crate) async fn keep_looking(state: Arc<AppState>, shutdown: CancellationToken) {
+    let mut events = state.broadcaster.subscribe();
+    let mut look = tokio::time::interval(LOOK_AGAIN);
+    look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // The first tick is now, and starting announces this computer already.
+    look.tick().await;
+    loop {
+        tokio::select! {
+            () = shutdown.cancelled() => return,
+            _ = look.tick() => {
+                reach(&state, false).await;
+                forget_the_gone(&state).await;
+            }
+            event = events.recv() => match event {
+                Ok(DeviceEvent::StateChanged { device_id, new_state: DeviceState::Connected, .. }) => {
+                    remember_address(&state, &device_id).await;
+                    hide_among_strangers(&state, strangers(&state).await).await;
+                }
+                Ok(DeviceEvent::StateChanged { device_id, new_state: DeviceState::Disconnected, .. }
+                    | DeviceEvent::Unpaired { device_id }) => forget_if_gone(&state, &device_id).await,
+                Ok(_) | Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            },
+        }
+    }
+}
+
+/// Keep where a device is, to find it there again.
+async fn remember_address(state: &AppState, device_id: &DeviceId) {
+    let Some(address) = state.connection_manager.get_peer_addr(device_id).await else {
+        return;
+    };
+    let moved = state
+        .registry
+        .modify(device_id, |device| {
+            let moved = device.address.map(|a| a.ip()) != Some(address.ip());
+            device.address = Some(address);
+            Ok(moved)
+        })
+        .await;
+    if matches!(moved, Ok(true)) {
+        if let Err(e) = state.registry.save_to_disk().await {
+            warn!(device_id = %device_id, error = %e, event = "address_not_saved", "Could not keep where a device is");
+        }
+    }
+}
+
+/// How many connected devices are not paired.
+async fn strangers(state: &AppState) -> usize {
+    let mut strangers = 0;
+    for id in state.connection_manager.connected_device_ids().await {
+        strangers += usize::from(!state.pairing_handler.is_paired(&id).await);
+    }
+    strangers
+}
+
+/// On a network full of strangers, stop being found by more of them.
+async fn hide_among_strangers(state: &Arc<AppState>, strangers: usize) {
+    const SHOW: &str = "show";
+    // Not `>=`: once someone shows this computer again, more strangers do
+    // not hide it again.
+    if strangers != TOO_MANY_STRANGERS || !state.finding.visible() {
+        return;
+    }
+    let visible = |visible| ComputerChange {
+        visible: Some(visible),
+        ..ComputerChange::default()
+    };
+    if let Err(e) = change(state, visible(false)).await {
+        warn!(error = %e, event = "hiding_failed", "Could not hide this computer from a network of strangers");
+        return;
+    }
+    warn!(
+        strangers,
+        event = "hidden_among_strangers",
+        "Many devices here are not paired; new ones can no longer find this computer"
+    );
+    let popup = Popup {
+        summary: "New devices can no longer find this computer".to_string(),
+        body: "There are many devices on this network that it is not paired with. Paired devices still connect.".to_string(),
+        buttons: vec![(SHOW, "Let them find it")],
+    };
+    let state = state.clone();
+    tokio::spawn(async move {
+        let Some(mut popup) = state.popups.post("", popup).await else {
+            return;
+        };
+        let button = tokio::select! {
+            () = state.shutdown.cancelled() => return popup.close().await,
+            button = popup.answer() => button,
+        };
+        if button.as_deref() == Some(SHOW) {
+            if let Err(e) = change(&state, visible(true)).await {
+                warn!(error = %e, event = "showing_failed", "Could not show this computer again");
+            }
+        }
+    });
+}
+
+/// Drop every device that is neither paired nor here. One that announced
+/// itself gets a moment to connect.
+async fn forget_the_gone(state: &AppState) {
+    let heard_since = jiff::Timestamp::now() - jiff::SignedDuration::from_secs(TIME_TO_CONNECT);
+    for device in state.registry.list().await {
+        if device.last_seen < heard_since {
+            forget_if_gone(state, &device.id).await;
+        }
+    }
+}
+
+/// Drop the device if it is neither paired, nor pairing, nor connected, as
+/// KDE Connect does (daemon.cpp, `onDeviceStatusChanged`).
+async fn forget_if_gone(state: &AppState, device_id: &DeviceId) {
+    let cm = &state.connection_manager;
+    if cm.is_connected(device_id).await
+        || state.pairing_handler.pair_state(device_id).await != PairState::NotPaired
+    {
+        return;
+    }
+    let Ok(mut device) = state.registry.remove(device_id).await else {
+        return;
+    };
+    // It came back just now, and found its record there.
+    if cm.is_connected(device_id).await {
+        device.state = DeviceState::Connected;
+        let _ = state.registry.add(device).await;
+        return;
+    }
+    info!(device_id = %device_id, event = "device_gone", "Dropped a device that is not paired and no longer here");
+    state.broadcaster.broadcast(DeviceEvent::Removed {
+        device_id: device_id.clone(),
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+    use super::*;
+    use crate::api::handlers::device_tests::{connect_peer, test_state, OUR_ID, PEER_ID};
+    use crate::device::{Device, DeviceType};
+    use crate::plugins::desktop_popup::fake::{until, Desktop};
+    use crate::protocol::packet::PacketSerializer;
+
+    const AWAY: &str = "awayaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    /// Hears what is announced to one port of this computer.
+    struct Ear {
+        socket: tokio::net::UdpSocket,
+        port: u16,
+    }
+
+    impl Ear {
+        async fn new() -> Self {
+            let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await;
+            let socket = socket.expect("bind");
+            let port = socket.local_addr().expect("address").port();
+            Self { socket, port }
+        }
+
+        /// The names announced since the last call, sent before it.
+        fn heard(&self) -> Vec<String> {
+            let mut names = Vec::new();
+            let mut buffer = vec![0; 65536];
+            // Loopback datagrams are there once they are sent.
+            while let Ok(length) = self.socket.try_recv(&mut buffer) {
+                let packet = PacketSerializer::deserialize(&buffer[..length]).expect("packet");
+                names.push(Identity::from_packet(packet).expect("identity").device_name);
+            }
+            names
+        }
+    }
+
+    /// As try_recv answers "would block" until the runtime saw the socket.
+    async fn heard(ear: &Ear) -> Vec<String> {
+        let moment = Duration::from_millis(200);
+        let _ = tokio::time::timeout(moment, ear.socket.readable()).await;
+        ear.heard()
+    }
+
+    fn with_identity() -> (Arc<AppState>, tempfile::TempDir) {
+        let (state, dir) = test_state();
+        let name = state.finding.name();
+        state.connection_manager.set_device_identity(OUR_ID, &name);
+        (state, dir)
+    }
+
+    fn set(visible: Option<bool>, addresses: Option<&[String]>) -> ComputerChange {
+        ComputerChange {
+            visible,
+            addresses: addresses.map(<[String]>::to_vec),
+            ..ComputerChange::default()
+        }
+    }
+
+    fn named(name: &str) -> ComputerChange {
+        ComputerChange {
+            name: Some(name.to_string()),
+            ..ComputerChange::default()
+        }
+    }
+
+    async fn pair(state: &AppState, id: &str) {
+        let paired = state.pairing_handler.paired_handle();
+        let now = jiff::Timestamp::now();
+        paired.write().await.insert(id.to_string(), now);
+    }
+
+    async fn known(state: &AppState, id: &str, address: Option<&str>, seen_secs_ago: i64) {
+        let mut device = Device::new(id.to_string(), "Phone".into(), DeviceType::Phone, 8);
+        device.address = address.map(|a| a.parse().expect("address"));
+        device.last_seen = jiff::Timestamp::now() - jiff::SignedDuration::from_secs(seen_secs_ago);
+        state.registry.add(device).await.expect("new");
+    }
+
+    #[tokio::test]
+    async fn a_new_name_is_announced_at_once_and_kept() {
+        let (state, dir) = with_identity();
+        let ear = Ear::new().await;
+        let there = [format!("127.0.0.1:{}", ear.port)];
+        change(&state, set(None, Some(&there))).await.expect("set");
+        let first = state.finding.name();
+        assert_eq!(heard(&ear).await, [first.clone()]);
+
+        let computer = change(&state, named(" Desk 2 ")).await.expect("renamed");
+        assert_eq!(computer.name, "Desk 2");
+        assert_eq!(heard(&ear).await, ["Desk 2"]);
+        change(&state, named("it's")).await.expect_err("refused");
+        assert_eq!(super::computer(&state).expect("computer").name, "Desk 2");
+
+        // As read on the next start; a name from the command line goes first.
+        let mut settings = AppSettings::new_with_data_dir(dir.path().to_path_buf());
+        assert_eq!(Finding::new(&settings).name(), "Desk 2");
+        settings.device_name = "given.today".into();
+        let given = Finding::new(&settings);
+        given.keep_default_name();
+        assert_eq!(given.name(), "giventoday");
+
+        change(&state, named("")).await.expect("reset");
+        assert_eq!(heard(&ear).await, [first]);
+    }
+
+    #[tokio::test]
+    async fn addresses_that_cannot_be_one_are_refused() {
+        let (state, _dir) = with_identity();
+        for bad in [
+            "",
+            "a b",
+            "::1",
+            "[::1]:1716",
+            "box:0",
+            "box:port",
+            "box:99999",
+            "a/b",
+        ] {
+            let bad = [bad.to_string()];
+            change(&state, set(None, Some(&bad)))
+                .await
+                .expect_err(&bad[0]);
+        }
+        let good = ["192.0.2.7", " box.example:1717 ", "192.0.2.7"].map(String::from);
+        let computer = change(&state, set(None, Some(&good))).await.expect("set");
+        assert_eq!(computer.addresses, ["192.0.2.7", "box.example:1717"]);
+    }
+
+    /// Hidden, nothing is broadcast; paired devices are told where they were
+    /// last.
+    #[tokio::test]
+    async fn a_hidden_computer_tells_paired_devices_only() {
+        let (state, _dir) = with_identity();
+        let everyone = Ear::new().await;
+        let paired = Ear::new().await;
+        state.connection_manager.set_discovery_udp_port(paired.port);
+        let identity = own_identity(&state).expect("identity");
+        let mut discovery = DiscoveryService::new(identity, 0).await.expect("bind");
+        discovery.broadcast_addr = ([127, 0, 0, 1], everyone.port).into();
+        state.finding.announce_with(Arc::new(discovery), None);
+        pair(&state, AWAY).await;
+        known(&state, AWAY, Some("127.0.0.1:40000"), 0).await;
+
+        announce(&state).await;
+        assert_eq!(heard(&everyone).await.len(), 1);
+        assert_eq!(heard(&paired).await.len(), 1);
+
+        change(&state, set(Some(false), None))
+            .await
+            .expect("hidden");
+        assert_eq!(heard(&paired).await.len(), 1);
+        broadcast(&state).await;
+        assert!(heard(&everyone).await.is_empty());
+    }
+
+    /// The regular look is for devices that are away.
+    #[tokio::test]
+    async fn looking_again_leaves_connected_devices_alone() {
+        let (state, _dir) = with_identity();
+        let ear = Ear::new().await;
+        state.connection_manager.set_discovery_udp_port(ear.port);
+        pair(&state, AWAY).await;
+        known(&state, AWAY, Some("127.0.0.1:40000"), 0).await;
+        reach(&state, false).await;
+        assert_eq!(heard(&ear).await.len(), 1);
+
+        // Its address is now that of a device that is connected.
+        let (_peer, server, _peer_dir) = connect_peer(&state).await;
+        reach(&state, false).await;
+        assert!(heard(&ear).await.is_empty());
+        reach(&state, true).await;
+        assert_eq!(heard(&ear).await.len(), 1);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_hidden_computer_lets_in_whom_it_knows_or_asked() {
+        let (state, _dir) = with_identity();
+        let (id, here) = (AWAY.to_string(), "192.0.2.9".parse().expect("address"));
+        assert!(admits(&state, &id, here).await);
+        change(&state, set(Some(false), None))
+            .await
+            .expect("hidden");
+        assert!(!admits(&state, &id, here).await);
+
+        state.finding.expect_from(here);
+        // The same address, as a socket that takes both kinds shows it.
+        let mapped = "::ffff:192.0.2.9".parse().expect("address");
+        assert!(admits(&state, &id, mapped).await);
+
+        let elsewhere = "192.0.2.10".parse().expect("address");
+        assert!(!admits(&state, &id, elsewhere).await);
+        pair(&state, AWAY).await;
+        assert!(admits(&state, &id, elsewhere).await);
+    }
+
+    #[tokio::test]
+    async fn many_strangers_hide_this_computer_until_someone_shows_it() {
+        let (state, _dir) = with_identity();
+        let (_peer, server, _peer_dir) = connect_peer(&state).await;
+        assert_eq!(strangers(&state).await, 1);
+        pair(&state, PEER_ID).await;
+        assert_eq!(strangers(&state).await, 0);
+        server.abort();
+
+        let desktop = Desktop::start().await;
+        desktop.show(&state.popups, state.registry.clone()).await;
+        hide_among_strangers(&state, 3).await;
+        assert!(state.finding.visible());
+        hide_among_strangers(&state, 4).await;
+        assert!(!state.finding.visible());
+        let popup = desktop.popup(1).await;
+        assert!(
+            popup.summary.contains("no longer find"),
+            "{}",
+            popup.summary
+        );
+        desktop.press(1, "show").await;
+        until(|| state.finding.visible()).await;
+        hide_among_strangers(&state, 5).await;
+        assert!(state.finding.visible());
+        assert_eq!(desktop.count(), 1);
+    }
+
+    /// As KDE Connect: a device that is neither paired nor here is not
+    /// listed.
+    #[tokio::test]
+    async fn a_device_that_is_not_paired_leaves_the_list_when_it_goes() {
+        let (state, _dir) = with_identity();
+        let mut events = state.broadcaster.subscribe();
+        let before = state.broadcaster.subscriber_count();
+        let looking = tokio::spawn(keep_looking(state.clone(), state.shutdown.clone()));
+        until(|| state.broadcaster.subscriber_count() > before).await;
+
+        let (_peer, server, _peer_dir) = connect_peer(&state).await;
+        known(&state, PEER_ID, None, 0).await;
+        let peer = PEER_ID.to_string();
+        let to = |to| state.lifecycle.transition(&peer, to);
+        to(DeviceState::Connected).await.expect("connected");
+        let mut address = None;
+        while address.is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            address = state.registry.get(&peer).await.expect("listed").address;
+        }
+        // Still linked, it stays whatever its state says.
+        forget_if_gone(&state, &peer).await;
+        assert!(state.registry.contains(&peer).await);
+
+        let cm = &state.connection_manager;
+        let generation = cm.get_generation(&peer).await.expect("linked");
+        cm.disconnect(&peer, generation).await.expect("closed");
+        to(DeviceState::Disconnected).await.expect("disconnected");
+        loop {
+            match events.recv().await.expect("event") {
+                DeviceEvent::Removed { device_id } => break assert_eq!(device_id, peer),
+                _ => continue,
+            }
+        }
+        assert!(!state.registry.contains(&peer).await);
+        looking.abort();
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn the_ones_that_stay_are_paired_or_pairing_or_just_seen() {
+        let (state, _dir) = with_identity();
+        let ids = ["pairedaaaa", "askedaaaaa", "recentaaaa", "goneaaaaaa"]
+            .map(|start| format!("{start:a<32}"));
+        let [paired, asked, recent, gone] = &ids;
+        for (id, ago) in [(paired, 60), (asked, 60), (recent, 2), (gone, 60)] {
+            known(&state, id, None, ago).await;
+        }
+        pair(&state, paired).await;
+        let handler = &state.pairing_handler;
+        handler.initiate_pairing(asked).await.expect("asked");
+        forget_the_gone(&state).await;
+        let mut left: Vec<_> = state
+            .registry
+            .list()
+            .await
+            .into_iter()
+            .map(|d| d.id)
+            .collect();
+        left.sort();
+        let mut stay = [paired, asked, recent].map(String::clone);
+        stay.sort();
+        assert_eq!(left, stay);
+        assert!(!state.registry.contains(gone).await);
+    }
+}

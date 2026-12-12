@@ -21,6 +21,9 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::pair_device,
         handlers::cancel_pairing,
         handlers::get_device_encryption,
+        handlers::get_computer,
+        handlers::change_computer,
+        handlers::search,
         handlers::unpair_device,
         handlers::send_ping,
         sse::sse_events,
@@ -185,6 +188,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
     tags(
         (name = "health", description = "Service health check"),
         (name = "devices", description = "Device discovery and management"),
+        (name = "computer", description = "This computer, as other devices see it, and looking for them"),
         (name = "pairing", description = "Device pairing operations"),
         (name = "events", description = "Server-Sent Events stream"),
         (name = "plugins", description = "Plugin information"),

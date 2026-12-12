@@ -2328,6 +2328,7 @@ dependencies = [
  "futures",
  "hex",
  "hostname",
+ "if-addrs",
  "if-watch",
  "image",
  "jiff",

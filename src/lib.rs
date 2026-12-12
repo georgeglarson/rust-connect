@@ -37,7 +37,7 @@
 //! );
 //!
 //! let service = DiscoveryService::new(identity, DEFAULT_UDP_PORT).await?;
-//! service.broadcast().await?;
+//! service.broadcast(service.identity()).await?;
 //! # Ok(())
 //! # }
 //! ```

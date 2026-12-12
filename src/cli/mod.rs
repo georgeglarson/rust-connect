@@ -87,6 +87,30 @@ pub enum Command {
     Status,
     /// List known devices
     Devices,
+    /// Announce this computer again, for devices that did not show up
+    Search,
+    /// Show or change this computer's name, who can find it, and where else
+    /// it announces itself
+    Computer {
+        /// The name other devices show; "" for the one it had before
+        #[arg(long)]
+        name: Option<String>,
+        /// Let devices that are not paired find this computer
+        #[arg(
+            long,
+            value_name = "on|off",
+            action = clap::ArgAction::Set,
+            value_parser = on_off()
+        )]
+        visible: Option<bool>,
+        /// Announce it to this IP address or host name too, for a device
+        /// on a VPN or a network that blocks broadcasts
+        #[arg(long, value_name = "ADDRESS")]
+        add_address: Vec<String>,
+        /// Stop announcing it to this address
+        #[arg(long, value_name = "ADDRESS")]
+        remove_address: Vec<String>,
+    },
     /// Pair with a device (shows the verification code and waits)
     Pair {
         /// Device ID or unique prefix (see `rust-connect devices`)
