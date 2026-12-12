@@ -4,7 +4,7 @@
 //! lifecycle over D-Bus and surface activation/deactivation/zones-
 //! changed signals back to the M1 wire-shape planners.
 //!
-//! **D-Bus binding: raw zbus 5.14** (mirrors the mpris plugin's
+//! **D-Bus binding: raw zbus 6** (mirrors the mpris plugin's
 //! `zbus_backend.rs`), **NOT ashpd**. Decision recorded in the M2
 //! final message. Two reasons drove the call:
 //!
@@ -22,7 +22,7 @@
 //!    transitive crates (screen-cast, secret-portal, etc.) for the
 //!    ONE feature we need; the project explicitly minimises deps
 //!    (`docs/functional-coverage.md` records this discipline).
-//!    zbus 5.14 is already in the tree for the mpris plugin.
+//!    zbus is already in the tree for the mpris plugin.
 //!
 //! Upstream producer implementation cited throughout:
 //! kdeconnect-kde `plugins/shareinputdevices/inputcapturesession.cpp`,
