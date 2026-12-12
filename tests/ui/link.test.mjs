@@ -24,7 +24,7 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
   const el = (id) => (els[id] ??= { textContent: 'old', cleared: 0, style: {}, replaceChildren() { this.cleared++; } });
   const seen = { asked: [], painted: [], resets: [], timers: [] };
   const ctx = vm.createContext({
-    paneResets: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
+    paneResets: 0, sftpSeq: 0, sftpShown: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
     fetchAPI: (m, p) => { seen.asked.push(p); return fetchAPI(m, p); },
     renderPluginData: (p, d) => { seen.painted.push(p); seen.data = d; },
     renderDevices() {}, logEvent() {},
@@ -166,6 +166,24 @@ test('a mount that is gone leaves the page', async () => {
   assert.equal(els['sftp-info'], undefined);
   await f.refreshData('sftp');
   assert.equal(els['sftp-info'].textContent, '');
+});
+
+test('of two overlapping file server loads the newer one stays', async () => {
+  const settle = { paints: (w) => w.ok({ data: {} }), clears: (w) => w.fail(new Error('not found')) };
+  for (const older of ['paints', 'clears']) {
+    for (const newer of ['paints', 'clears']) {
+      const waiting = [];
+      const { f, el, seen } = open('files', { fetchAPI: () => new Promise((ok, fail) => waiting.push({ ok, fail })) });
+      const loads = [f.refreshData('sftp'), f.refreshData('sftp')];
+      settle[newer](waiting[1]);
+      await loads[1];
+      const pane = [seen.painted.length, el('sftp-info').textContent];
+      assert.deepEqual(pane, newer === 'paints' ? [1, 'old'] : [0, '']);
+      settle[older](waiting[0]);
+      await loads[0];
+      assert.deepEqual([seen.painted.length, el('sftp-info').textContent], pane, `${older} after ${newer}`);
+    }
+  }
 });
 
 test('new contacts give the conversations their names', () => {

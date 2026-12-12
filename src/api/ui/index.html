@@ -458,6 +458,8 @@
         // Empties every pane that shows one phone's data, and abandons the
         // loads still running for them.
         let paneResets = 0;
+        let sftpSeq = 0;
+        let sftpShown = 0;
         let lastNotifications = {};
         function resetDevicePanes() {
             paneResets++;
@@ -595,6 +597,9 @@
             // had told it. Its mount can outlast it, and is ours to show.
             if (awayDevices.has(currentDeviceId) && !everyPhone && plugin !== 'sftp') return;
             const resets = paneResets;
+            const sftpTurn = plugin === 'sftp' ? ++sftpSeq : 0;
+            // The pane was emptied meanwhile, or shows something newer.
+            const tooLate = () => resets !== paneResets || (plugin === 'sftp' && sftpTurn <= sftpShown);
             try {
                 let path = `/devices/${currentDeviceId}/${plugin}`;
                 if (plugin === 'notifications') path = '/notifications';
@@ -624,12 +629,13 @@
                 }
 
                 const res = await fetchAPI('GET', path);
-                // One phone's data, and its pane was emptied meanwhile.
-                if (!everyPhone && resets !== paneResets) return;
+                if (!everyPhone && tooLate()) return;
+                if (plugin === 'sftp') sftpShown = sftpTurn;
                 renderPluginData(plugin, res.data || res);
             } catch(e) {
                 // Neither a file server nor a mount is left to show.
-                if (plugin === 'sftp' && resets === paneResets) {
+                if (plugin === 'sftp' && !tooLate()) {
+                    sftpShown = sftpTurn;
                     document.getElementById('sftp-info').textContent = '';
                 }
                 console.warn(e);
