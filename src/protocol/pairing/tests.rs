@@ -1788,16 +1788,16 @@ async fn test_pending_devices_includes_both_maps() {
 async fn test_a_saved_pairing_without_its_fingerprint_is_ignored() {
     const KEPT: &str = "pinned-aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const LOST: &str = "unpinned-aaaaaaaaaaaaaaaaaaaaaaaaaa";
-    let temp = tempfile::TempDir::new().unwrap();
+    let temp = tempfile::TempDir::new().expect("setup");
     let certs = Arc::new(CertificateManager::new(temp.path().join("certs")));
-    certs.init().unwrap();
-    certs.store_peer_fingerprint(KEPT, "aa:bb").unwrap();
+    certs.init().expect("setup");
+    certs.store_peer_fingerprint(KEPT, "aa:bb").expect("setup");
     let path = temp.path().join("paired.json");
     let saved = HashMap::from([(KEPT, chrono::Utc::now()), (LOST, chrono::Utc::now())]);
-    std::fs::write(&path, serde_json::to_string(&saved).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string(&saved).expect("setup")).expect("setup");
 
     let handler = PairingHandler::new(certs).with_persistence(path);
-    handler.load_from_disk().await.unwrap();
+    handler.load_from_disk().await.expect("setup");
     assert!(handler.is_paired(&KEPT.to_string()).await);
     assert!(!handler.is_paired(&LOST.to_string()).await);
 }
