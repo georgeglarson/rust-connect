@@ -549,14 +549,17 @@
         // saved to it.
         let settingsSeq = 0;
         // Each field of the form is named after the setting it shows. After
-        // a change, a path that was not part of it may be half typed: it
-        // stays.
+        // a change, a path that was not part of it and is half typed stays.
         function showSettings(settings, change) {
             for (const field of document.querySelectorAll('[data-setting]')) {
-                if (change && field.type !== 'checkbox' && !(field.dataset.setting in change)) continue;
                 const value = settings[field.dataset.setting];
-                if (field.type === 'checkbox') field.checked = value ?? false;
-                else field.value = value ?? '';
+                if (field.type === 'checkbox') {
+                    field.checked = value ?? false;
+                    continue;
+                }
+                const typed = field.value !== field.shown;
+                if (change && typed && !(field.dataset.setting in change)) continue;
+                field.value = field.shown = value ?? '';
             }
             const field = (name) => document.querySelector(`[data-setting="${name}"]`);
             field('clipboard_send_passwords').disabled = !settings.clipboard_send;

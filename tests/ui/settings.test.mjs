@@ -113,16 +113,18 @@ test('the sound can be tried', async () => {
   assert.equal(els['settings-status'].textContent, 'Playing the saved sound');
 });
 
-test('saving one path keeps what is typed in the other', async () => {
-  const { set, save } = open(async (method) => {
-    if (method === 'PUT') return settings({ receive_folder: '/data/new', ring_sound: '/old.ogg', call_mute: true });
-    return settings();
-  });
+test('saving one setting keeps what is typed in another, and shows what changed elsewhere', async () => {
+  let ring = '/old.ogg';
+  const { set, save } = open(async (method, path, change) => settings({ receive_folder: '/data', ring_sound: ring, ...change }));
+  await save(null);
   set.ring_sound.value = '/half/typ';
   await save({ receive_folder: '/data/new' });
   assert.equal(set.receive_folder.value, '/data/new');
   assert.equal(set.ring_sound.value, '/half/typ');
-  assert.equal(set.call_mute.checked, true);
   await save(null);
-  assert.equal(set.ring_sound.value, '');
+  assert.equal(set.ring_sound.value, '/old.ogg');
+  ring = '/by/cli.ogg';
+  await save({ call_mute: true });
+  assert.equal(set.ring_sound.value, '/by/cli.ogg');
+  assert.equal(set.call_mute.checked, true);
 });

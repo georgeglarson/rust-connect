@@ -255,10 +255,7 @@ impl ProcessRingBackend {
     const PLAYER_CANDIDATES: [Player; 4] = [
         ("pw-play", &[]),
         ("paplay", &[]),
-        (
-            "ffplay",
-            &["-nodisp", "-autoexit", "-nostats", "-loglevel", "error"],
-        ),
+        ("ffplay", &["-nodisp", "-autoexit", "-loglevel", "quiet"]),
         ("aplay", &["-q"]),
     ];
 
@@ -341,17 +338,26 @@ async fn play_first(sounds: &[PathBuf], players: &[Player]) -> bool {
 /// while paplay worked (2026-12-11).
 async fn play_with_first_working(players: &[Player], file: &std::path::Path) -> bool {
     for (player, args) in players {
-        let output = tokio::process::Command::new(player)
+        // ffplay exits with 0 also when it could not open the file.
+        if *player == "ffplay" && !ffprobe_reads(file).await {
+            warn!(
+                player = player,
+                event = "findthisdevice_player_failed",
+                "Audio player cannot read the sound"
+            );
+            continue;
+        }
+        let status = tokio::process::Command::new(player)
             .args(*args)
             .arg(file)
-            .stdin(std::process::Stdio::null())
-            .output()
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
             .await;
-        match output {
-            Ok(o) if heard(player, o.status.success(), &o.stderr) => return true,
-            Ok(o) => {
-                let said = String::from_utf8_lossy(&o.stderr);
-                warn!(player = player, status = %o.status, said = ?said.trim(), event = "findthisdevice_player_failed", "Audio player failed");
+        match status {
+            Ok(s) if s.success() => return true,
+            Ok(s) => {
+                warn!(player = player, status = %s, event = "findthisdevice_player_failed", "Audio player failed");
             }
             Err(e) => {
                 warn!(player = player, error = %e, event = "findthisdevice_player_spawn_failed", "Cannot spawn audio player");
@@ -361,10 +367,18 @@ async fn play_with_first_working(players: &[Player], file: &std::path::Path) -> 
     false
 }
 
-/// Whether `player` played its file. ffplay exits with 0 also when it could
-/// not open the file or an output, and then says so.
-fn heard(player: &str, success: bool, stderr: &[u8]) -> bool {
-    success && (player != "ffplay" || stderr.is_empty())
+/// Whether `file` has sound ffplay can read, as its sibling ffprobe finds.
+async fn ffprobe_reads(file: &Path) -> bool {
+    let streams = tokio::process::Command::new("ffprobe")
+        .args(["-v", "quiet", "-select_streams", "a:0"])
+        .args(["-show_entries", "stream=codec_type", "-of", "csv=p=0"])
+        .arg(file)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .await;
+    // Without ffprobe there is no telling.
+    streams.map_or(true, |o| o.status.success() && !o.stdout.is_empty())
 }
 
 fn which_exists(bin: &str) -> bool {
@@ -586,7 +600,7 @@ mod tests {
             [
                 (
                     "ffplay",
-                    &["-nodisp", "-autoexit", "-nostats", "-loglevel", "error"][..]
+                    &["-nodisp", "-autoexit", "-loglevel", "quiet"][..]
                 ),
                 ("aplay", &["-q"][..])
             ]
@@ -605,17 +619,19 @@ mod tests {
         assert!(file.path().exists(), "a player ran after one that worked");
     }
 
-    /// ffplay exits with 0 whatever happened, and complains on stderr.
-    #[test]
-    fn test_a_complaint_of_ffplay_is_a_failure() {
-        assert!(!heard("ffplay", false, b""));
-        assert!(!heard(
-            "ffplay",
-            true,
-            b"gone.ogg: No such file or directory"
-        ));
-        assert!(heard("ffplay", true, b""));
-        assert!(heard("pw-play", true, b"a warning"));
+    /// ffplay says it played a file that is not there, or is no sound.
+    #[tokio::test]
+    async fn test_ffplay_is_not_given_what_it_cannot_read() {
+        if !which_exists("ffprobe") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("ring.wav");
+        assert!(!ffprobe_reads(&file).await);
+        std::fs::write(&file, "not a sound").unwrap();
+        assert!(!ffprobe_reads(&file).await);
+        std::fs::write(&file, ALARM_WAV).unwrap();
+        assert!(ffprobe_reads(&file).await);
     }
 
     /// What was set, then the Oxygen ring of the first directory that has

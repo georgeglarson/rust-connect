@@ -248,10 +248,10 @@ impl PausemusicPlugin {
     /// The call is over, or will not be heard of again: unmute what was
     /// muted for it, unless the device is set to leave things as they are.
     async fn end_mute(&self, device_id: &str) {
-        let volume = self
-            .volume_backend()
-            .filter(|_| self.device_settings.get(device_id).call_resume);
-        self.mutes.end_call(volume.as_deref(), device_id).await;
+        if let Some(volume) = self.volume_backend() {
+            let undo = self.device_settings.get(device_id).call_resume;
+            self.mutes.end_call(volume.as_ref(), device_id, undo).await;
+        }
     }
 }
 

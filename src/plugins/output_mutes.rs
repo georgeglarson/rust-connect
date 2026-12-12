@@ -4,7 +4,7 @@
 //! find-this-computer ring unmute them, also at the same time, and leave
 //! each output as it was when both are over.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use tracing::{info, warn};
 
@@ -18,144 +18,123 @@ pub struct OutputMutes {
 
 #[derive(Default)]
 struct Held {
-    /// device → the outputs muted for its call.
-    calls: HashMap<String, Vec<String>>,
-    /// The outputs the ring unmuted, to be muted again after it.
-    ring: Vec<String>,
+    /// Whether an output was muted before a call or the ring changed it.
+    before: BTreeMap<String, bool>,
+    /// The devices with a call that mutes.
+    calls: BTreeSet<String>,
+    ringing: bool,
+}
+
+impl Held {
+    /// Mute or unmute every output that is not yet so, and note how it was.
+    async fn turn(&mut self, volume: &dyn VolumeBackend, muted: bool) {
+        let sinks = match volume.list_sinks().await {
+            Ok(sinks) => sinks,
+            Err(error) => {
+                warn!(
+                    error = %error,
+                    event = "output_mutes_list_failed",
+                    "Could not read which outputs are muted; leaving them as they are"
+                );
+                return;
+            }
+        };
+        for sink in sinks {
+            let now = sink.muted == Some(true);
+            if now != muted && set(volume, &sink.name, muted).await {
+                self.before.entry(sink.name).or_insert(now);
+            }
+        }
+    }
+
+    /// A call or the ring is over: the outputs are as what still goes on
+    /// needs them, and as they were when nothing does.
+    async fn settle(&mut self, volume: &dyn VolumeBackend) {
+        let kept = match (self.ringing, self.calls.is_empty()) {
+            (true, _) => Some(false),
+            (false, false) => Some(true),
+            (false, true) => None,
+        };
+        for (sink, before) in &self.before {
+            set(volume, sink, kept.unwrap_or(*before)).await;
+        }
+        if kept.is_none() {
+            self.before.clear();
+        }
+    }
+}
+
+async fn set(volume: &dyn VolumeBackend, sink: &str, muted: bool) -> bool {
+    match volume.set_muted(sink, muted).await {
+        Ok(()) => true,
+        Err(error) => {
+            warn!(
+                sink = %sink,
+                muted,
+                error = %error,
+                event = "output_mutes_set_failed",
+                "Could not mute or unmute an output"
+            );
+            false
+        }
+    }
 }
 
 impl OutputMutes {
-    /// A call of `device_id` began: mute what is not muted
-    /// (pausemusicplugin.cpp:48-57). What cannot be muted is logged; a call
-    /// goes on without.
+    /// A call of `device_id` began: mute every output
+    /// (pausemusicplugin.cpp:48-57). A failure is logged; the call goes on.
     pub(crate) async fn begin_call(&self, volume: &dyn VolumeBackend, device_id: &str) {
         let mut held = self.held.lock().await;
-        let sinks = match volume.list_sinks().await {
-            Ok(sinks) => sinks,
-            Err(error) => {
-                warn!(
-                    device_id = %device_id,
-                    error = %error,
-                    event = "pausemusic_list_sinks_failed",
-                    "Cannot list sinks for mute"
-                );
-                return;
-            }
-        };
-        let mut muted = Vec::new();
-        for sink in sinks {
-            if sink.muted == Some(true) {
-                continue;
-            }
-            if let Err(error) = volume.set_muted(&sink.name, true).await {
-                warn!(
-                    device_id = %device_id,
-                    sink = %sink.name,
-                    error = %error,
-                    event = "pausemusic_mute_failed",
-                    "Could not mute an output for a call"
-                );
-            } else if !held.ring.contains(&sink.name) {
-                // One the ring unmuted was muted before the call, or is
-                // in `calls` already.
-                muted.push(sink.name);
-            }
-        }
-        if muted.is_empty() {
-            return;
-        }
+        held.calls.insert(device_id.to_string());
+        held.turn(volume, true).await;
         info!(
             device_id = %device_id,
-            sinks = ?muted,
             event = "pausemusic_muted",
-            "Call started, muted system audio sinks"
+            "Call started, muted this computer"
         );
-        let recorded = held.calls.entry(device_id.to_string()).or_default();
-        for name in muted {
-            if !recorded.contains(&name) {
-                recorded.push(name);
-            }
-        }
     }
 
-    /// The call of `device_id` is over: unmute what was muted for it, or
-    /// with no `volume` only forget it. Forgotten whether or not it could be
-    /// unmuted (pausemusicplugin.cpp:117-126).
-    pub(crate) async fn end_call(&self, volume: Option<&dyn VolumeBackend>, device_id: &str) {
+    /// The call of `device_id` is over: put back what was muted for it
+    /// (pausemusicplugin.cpp:117-126), or leave it muted for good.
+    pub(crate) async fn end_call(&self, volume: &dyn VolumeBackend, device_id: &str, undo: bool) {
         let mut held = self.held.lock().await;
-        let sinks = held.calls.remove(device_id).unwrap_or_default();
-        let Some(volume) = volume.filter(|_| !sinks.is_empty()) else {
+        if !held.calls.remove(device_id) {
             return;
-        };
+        }
+        if !undo {
+            held.before.values_mut().for_each(|muted| *muted = true);
+        }
+        held.settle(volume).await;
         info!(
             device_id = %device_id,
-            sinks = ?sinks,
+            undo,
             event = "pausemusic_unmuted",
-            "Call ended, unmuting sinks we muted"
+            "Call ended"
         );
-        // Only the call had these muted, so a ring does not mute them again.
-        held.ring.retain(|sink| !sinks.contains(sink));
-        for sink in &sinks {
-            if let Err(error) = volume.set_muted(sink, false).await {
-                warn!(
-                    device_id = %device_id,
-                    sink = %sink,
-                    error = %error,
-                    event = "pausemusic_unmute_failed",
-                    "The call ended, but an output stayed muted"
-                );
-            }
-        }
     }
 
-    /// Unmute every muted output for the ring, as
-    /// findthisdeviceplugin.cpp:46-60.
+    /// Unmute every output for the ring (findthisdeviceplugin.cpp:46-60).
     pub(crate) async fn begin_ring(&self, volume: &dyn VolumeBackend) {
         let mut held = self.held.lock().await;
-        let sinks = match volume.list_sinks().await {
-            Ok(sinks) => sinks,
-            Err(error) => {
-                warn!(
-                    error = %error,
-                    event = "findthisdevice_get_mute_failed",
-                    "Could not read which outputs are muted; ringing without unmuting"
-                );
-                return;
-            }
-        };
-        for sink in sinks.into_iter().filter(|s| s.muted == Some(true)) {
-            match volume.set_muted(&sink.name, false).await {
-                Ok(()) => held.ring.push(sink.name),
-                Err(error) => warn!(
-                    sink = %sink.name,
-                    error = %error,
-                    event = "findthisdevice_unmute_failed",
-                    "Could not unmute an output; the ring may be silent"
-                ),
-            }
-        }
+        held.ringing = true;
+        held.turn(volume, false).await;
     }
 
-    /// The ring is over: mute again what it unmuted.
     pub(crate) async fn end_ring(&self, volume: &dyn VolumeBackend) {
         let mut held = self.held.lock().await;
-        for sink in std::mem::take(&mut held.ring) {
-            if let Err(error) = volume.set_muted(&sink, true).await {
-                warn!(
-                    sink = %sink,
-                    error = %error,
-                    event = "findthisdevice_remute_failed",
-                    "Could not mute an output again after ringing"
-                );
-            }
-        }
+        held.ringing = false;
+        held.settle(volume).await;
     }
 
     /// The outputs muted for the call of `device_id`.
     #[cfg(test)]
     pub(crate) fn of_call(&self, device_id: &str) -> Vec<String> {
         let held = self.held.try_lock().expect("no mute is under way");
-        held.calls.get(device_id).cloned().unwrap_or_default()
+        let before = held.before.iter().filter(|(_, muted)| !**muted);
+        before
+            .filter(|_| held.calls.contains(device_id))
+            .map(|(sink, _)| sink.clone())
+            .collect()
     }
 }
 
@@ -201,46 +180,70 @@ mod tests {
         assert!(muted(&volume).await.is_empty());
     }
 
-    /// Every order in which a call and a ring can overlap.
+    /// Every way calls of two phones (A, B) and a ring (R) can overlap;
+    /// the small letter ends it.
     #[tokio::test]
-    async fn a_call_and_a_ring_together_leave_the_outputs_as_they_were() {
-        for order in ["CRcr", "CRrc", "RCrc", "RCcr", "CRCcr", "RCCrc"] {
+    async fn calls_and_a_ring_together_leave_the_outputs_as_they_were() {
+        fn orders(open: &str, left: &str, so_far: String, all: &mut Vec<String>) {
+            if open.is_empty() && left.is_empty() {
+                all.push(so_far);
+                return;
+            }
+            for c in left.chars() {
+                let began = format!("{open}{}", c.to_ascii_lowercase());
+                orders(&began, &left.replace(c, ""), format!("{so_far}{c}"), all);
+            }
+            for c in open.chars() {
+                orders(&open.replace(c, ""), left, format!("{so_far}{c}"), all);
+            }
+        }
+        let mut all = Vec::new();
+        orders("", "ABR", String::new(), &mut all);
+        assert_eq!(all.len(), 90);
+        for order in all {
             let (mutes, volume) = (OutputMutes::default(), outputs());
             let v: &dyn VolumeBackend = volume.as_ref();
+            let (mut calls, mut ringing) = (0, false);
             for step in order.chars() {
                 match step {
-                    'C' => mutes.begin_call(v, "phone").await,
-                    'c' => mutes.end_call(Some(v), "phone").await,
+                    'A' | 'B' => mutes.begin_call(v, &step.to_string()).await,
+                    'a' | 'b' => {
+                        let phone = step.to_ascii_uppercase().to_string();
+                        mutes.end_call(v, &phone, true).await;
+                    }
                     'R' => mutes.begin_ring(v).await,
                     _ => mutes.end_ring(v).await,
                 }
+                match step {
+                    'A' | 'B' => calls += 1,
+                    'a' | 'b' => calls -= 1,
+                    _ => ringing = step == 'R',
+                }
+                let now = muted(&volume).await;
+                if calls == 0 && !ringing {
+                    assert_eq!(now, ["tv"], "{order} at {step}");
+                } else if !ringing {
+                    assert_eq!(now, ["tv", "desk"], "{order} at {step}: a call goes on");
+                } else if !"AB".contains(step) {
+                    assert!(now.is_empty(), "{order} at {step}: it rings");
+                }
             }
-            assert_eq!(muted(&volume).await, ["tv"], "{order}");
         }
     }
 
-    /// During a call that goes on, what it muted is muted again.
-    #[tokio::test]
-    async fn the_call_is_quiet_again_after_a_ring() {
-        let (mutes, volume) = (OutputMutes::default(), outputs());
-        mutes.begin_call(volume.as_ref(), "phone").await;
-        mutes.begin_ring(volume.as_ref()).await;
-        assert!(muted(&volume).await.is_empty());
-        mutes.end_ring(volume.as_ref()).await;
-        assert_eq!(muted(&volume).await, ["tv", "desk"]);
-    }
-
     /// A call that is not to be undone stays muted, also when it ended
-    /// during a ring.
+    /// during a ring. A device without a call ends nothing.
     #[tokio::test]
-    async fn a_forgotten_call_stays_muted() {
+    async fn a_call_that_is_not_undone_stays_muted() {
         let (mutes, volume) = (OutputMutes::default(), outputs());
         mutes.begin_call(volume.as_ref(), "phone").await;
         mutes.begin_ring(volume.as_ref()).await;
-        mutes.end_call(None, "phone").await;
+        mutes.end_call(volume.as_ref(), "other", false).await;
+        assert!(muted(&volume).await.is_empty());
+        mutes.end_call(volume.as_ref(), "phone", false).await;
         mutes.end_ring(volume.as_ref()).await;
         assert_eq!(muted(&volume).await, ["tv", "desk"]);
-        mutes.end_call(Some(volume.as_ref()), "phone").await;
+        mutes.end_call(volume.as_ref(), "phone", true).await;
         assert_eq!(muted(&volume).await, ["tv", "desk"]);
     }
 }
