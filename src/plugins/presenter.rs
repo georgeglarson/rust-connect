@@ -80,7 +80,7 @@ fn scaled_pixels(delta: f64, remainder: &mut f64) -> i32 {
     whole
 }
 
-struct InputDevice {
+pub(crate) struct InputDevice {
     device: evdev::uinput::VirtualDevice,
     x_remainder: f64,
     y_remainder: f64,
@@ -159,7 +159,7 @@ impl PresenterPlugin {
         Self::with_opener(InputDevice::new)
     }
 
-    fn with_opener(open: fn() -> Option<InputDevice>) -> Self {
+    pub(crate) fn with_opener(open: fn() -> Option<InputDevice>) -> Self {
         let plugin = Self {
             open: Some(open),
             ..Self::new_without_input()

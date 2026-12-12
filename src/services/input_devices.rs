@@ -28,6 +28,9 @@ pub async fn wait_for_input_devices(state: Arc<AppState>, retry: Duration) {
         }
         presenter.open_device();
         if mousepad.open_device() {
+            // A phone that is connecting right now may still be sent the
+            // "no keyboard" that was true a moment ago. Let that go first.
+            tokio::time::sleep(retry).await;
             announce_keyboard(&state).await;
         }
     }
@@ -59,8 +62,9 @@ mod tests {
 
     use super::*;
     use crate::config::settings::AppSettings;
-    use crate::plugins::mousepad::MousepadPlugin;
+    use crate::plugins::{mousepad::MousepadPlugin, PresenterPlugin};
     use crate::utils::test_support::live_link_pair;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     const US: &str = "input-self-aaaaaaaaaaaaaaaaaaaaaaaa";
     const PHONE: &str = "input-phone-aaaaaaaaaaaaaaaaaaaaaaa";
@@ -85,16 +89,44 @@ mod tests {
         let (near, far, _certs) = live_link_pair(US, PHONE).await;
         state.connection_manager = near;
         let mousepad = state.plugins.mousepad.clone();
-        let told = mousepad.on_connected(PHONE);
-        assert_eq!(told[0].body["state"], false);
+        // Captured while connecting, and sent only after the device opened.
+        let stale = mousepad.on_connected(PHONE).remove(0);
+        let cm = state.connection_manager.clone();
+        let retry = Duration::from_millis(200);
+        let waiting = tokio::spawn(wait_for_input_devices(Arc::new(state), retry));
+        while mousepad.needs_device() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        cm.send_packet(&PHONE.to_string(), &stale).await.unwrap();
+        waiting.await.unwrap();
 
-        wait_for_input_devices(Arc::new(state), Duration::from_millis(1)).await;
+        for available in [false, true] {
+            let heard = far.recv_packet(&PHONE.to_string()).await.unwrap();
+            assert_eq!(heard.packet_type, "kdeconnect.mousepad.keyboardstate");
+            assert_eq!(heard.body["state"], available);
+        }
+    }
 
-        assert!(!mousepad.needs_device());
-        let heard = far.recv_packet(&PHONE.to_string()).await;
-        let heard = heard.unwrap();
-        assert_eq!(heard.packet_type, "kdeconnect.mousepad.keyboardstate");
-        assert_eq!(heard.body["state"], true);
+    /// The two devices open on their own: the presenter is still tried
+    /// once the mousepad has its device.
+    #[tokio::test]
+    async fn test_the_presenter_is_tried_after_the_mousepad_is_ready() {
+        static TRIES: AtomicUsize = AtomicUsize::new(0);
+        let (mut state, _temp) = state_with(MousepadPlugin::opening_on_try(1)).await;
+        state.plugins.presenter = Arc::new(PresenterPlugin::with_opener(|| {
+            TRIES.fetch_add(1, Ordering::SeqCst);
+            None
+        }));
+        assert!(!state.plugins.mousepad.needs_device());
+        let waiting = tokio::spawn(wait_for_input_devices(
+            Arc::new(state),
+            Duration::from_millis(1),
+        ));
+        while TRIES.load(Ordering::SeqCst) < 4 {
+            assert!(!waiting.is_finished());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        waiting.abort();
     }
 
     /// It keeps trying for as long as the service runs, and no longer.
