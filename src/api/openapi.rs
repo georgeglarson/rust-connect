@@ -19,6 +19,8 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::connect_device,
         handlers::disconnect_device,
         handlers::pair_device,
+        handlers::cancel_pairing,
+        handlers::get_device_encryption,
         handlers::unpair_device,
         handlers::send_ping,
         sse::sse_events,

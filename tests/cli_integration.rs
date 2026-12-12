@@ -295,6 +295,7 @@ fn test_pair_shows_sas_and_polls_until_paired() {
     execute(
         &server.client(),
         &Command::Pair {
+            cancel: false,
             device_id: "dev-a".to_string(),
             yes: false,
         },
@@ -373,6 +374,7 @@ fn test_pair_incoming_request_prints_sas_and_accepts_with_yes() {
     execute(
         &server.client(),
         &Command::Pair {
+            cancel: false,
             device_id: "dev-in".to_string(),
             yes: true,
         },
@@ -432,6 +434,7 @@ fn test_pair_incoming_request_without_yes_refuses_when_not_a_tty() {
     let err = execute(
         &server.client(),
         &Command::Pair {
+            cancel: false,
             device_id: "dev-in".to_string(),
             yes: false,
         },
@@ -494,6 +497,7 @@ fn test_pair_incoming_refuses_when_request_vanishes_before_accept() {
     let err = execute(
         &server.client(),
         &Command::Pair {
+            cancel: false,
             device_id: "dev-gone".to_string(),
             yes: true,
         },
@@ -555,6 +559,7 @@ fn test_pair_incoming_refuses_when_verification_key_changed() {
     let err = execute(
         &server.client(),
         &Command::Pair {
+            cancel: false,
             device_id: "dev-swap".to_string(),
             yes: true,
         },
@@ -618,6 +623,7 @@ fn test_pair_incoming_reports_failure_when_daemon_did_not_pair() {
     let err = execute(
         &server.client(),
         &Command::Pair {
+            cancel: false,
             device_id: "dev-race".to_string(),
             yes: true,
         },
@@ -670,6 +676,7 @@ fn test_pair_incoming_json_without_yes_refuses_instead_of_prompting() {
     let err = execute(
         &server.client(),
         &Command::Pair {
+            cancel: false,
             device_id: "dev-json".to_string(),
             yes: false,
         },
@@ -1525,4 +1532,86 @@ fn test_commands_are_listed_and_changed() {
     assert_ne!(only(0).0, only(1).0, "a new key each time");
     assert_eq!(only(2), (&"k1".to_string(), &hi));
     assert_eq!(only(3), (&"k1".to_string(), &serde_json::Value::Null));
+}
+
+/// The daemon answering one request about the one device it knows.
+fn run_on_one_device(
+    command: &Command,
+    answer: impl Fn(&str) -> Option<serde_json::Value> + Send + Sync + 'static,
+) -> (Result<(), rust_connect::cli::CliError>, String) {
+    let server = MockServer::start(move |request_line, _| {
+        let devices = serde_json::json!({
+            "devices": [{ "id": "dev-a", "name": "Pixel 8" }], "total": 1
+        });
+        let data = match request_line {
+            line if line.starts_with("GET /api/v1/devices?") => Some(devices),
+            line => answer(line.trim_end_matches(" HTTP/1.1")),
+        };
+        match data {
+            Some(data) => (200, envelope(data)),
+            None => (
+                404,
+                r#"{"status":"error","error":{"code":"NOT_FOUND","message":"nope"}}"#.into(),
+            ),
+        }
+    });
+    let mut out = Vec::new();
+    let result = execute(&server.client(), command, false, &mut out);
+    (result, String::from_utf8(out).expect("utf8"))
+}
+
+/// The wait ends with the reason, not with its own time limit.
+#[test]
+fn test_pair_says_why_it_failed() {
+    let command = Command::Pair {
+        device_id: "dev-a".to_string(),
+        yes: false,
+        cancel: false,
+    };
+    let (result, _) = run_on_one_device(&command, |line| match line {
+        "POST /api/v1/devices/dev-a/pair" => {
+            Some(serde_json::json!({ "device_id": "dev-a", "status": "pairing_initiated" }))
+        }
+        "GET /api/v1/devices/dev-a" => Some(serde_json::json!({
+            "id": "dev-a", "pair_state": "not_paired", "pairing_failure": "cancelled_there"
+        })),
+        _ => None,
+    });
+    let error = result.expect_err("refused").to_string();
+    assert!(error.contains("the device refused"), "{error}");
+}
+
+#[test]
+fn test_pair_cancel_ends_the_request() {
+    let command = Command::Pair {
+        device_id: "dev-a".to_string(),
+        yes: false,
+        cancel: true,
+    };
+    let (result, out) = run_on_one_device(&command, |line| {
+        let done = serde_json::json!({ "device_id": "dev-a", "status": "cancelled" });
+        (line == "DELETE /api/v1/devices/dev-a/pair").then_some(done)
+    });
+    result.expect("cancelled");
+    assert_eq!(out, "No longer pairing with dev-a.\n");
+}
+
+#[test]
+fn test_encryption_shows_the_key_and_both_fingerprints() {
+    let command = Command::Encryption {
+        device_id: "dev-a".to_string(),
+    };
+    let (result, out) = run_on_one_device(&command, |line| {
+        let info = serde_json::json!({
+            "verification_key": "00F8F3CE",
+            "own_fingerprint": "0a0b0c",
+            "device_fingerprint": "ff0102",
+            "protocol_version": 8
+        });
+        (line == "GET /api/v1/devices/dev-a/encryption").then_some(info)
+    });
+    result.expect("shown");
+    for expected in ["00F8F3CE", "0a:0b:0c", "ff:01:02", "8"] {
+        assert!(out.contains(expected), "{out}");
+    }
 }

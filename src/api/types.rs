@@ -116,6 +116,9 @@ pub struct DeviceSummary {
     /// SAS verification key, present only while a pairing is pending.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verification_key: Option<String>,
+    /// Why the last pairing came to nothing, for a few minutes after it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pairing_failure: Option<crate::device::types::PairingFailure>,
 }
 
 impl From<&Device> for DeviceSummary {
@@ -129,6 +132,7 @@ impl From<&Device> for DeviceSummary {
             paired_at: d.paired_at,
             pair_state: d.pair_state.clone(),
             verification_key: d.verification_key.clone(),
+            pairing_failure: d.pairing_failure,
         }
     }
 }

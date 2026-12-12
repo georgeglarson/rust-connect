@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use tracing::info;
 
-use crate::device::DeviceRegistry;
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
@@ -17,7 +16,7 @@ use super::tool::{Tool, ToolParameter};
 
 #[derive(Default)]
 pub struct PingPlugin {
-    popups: DesktopPopups,
+    popups: Arc<DesktopPopups>,
 }
 
 impl PingPlugin {
@@ -25,9 +24,9 @@ impl PingPlugin {
         Self::default()
     }
 
-    /// Show pings on the desktop (bootstrap.rs create_state only).
-    pub fn enable_session_backend(&self, devices: Arc<DeviceRegistry>) {
-        self.popups.enable(devices);
+    pub fn with_popups(mut self, popups: Arc<DesktopPopups>) -> Self {
+        self.popups = popups;
+        self
     }
 }
 
@@ -100,7 +99,9 @@ mod tests {
         plugin.handle_packet("phone", Packet::ping()).await.unwrap();
         assert!(plugin.popups.shown.lock().unwrap().is_empty(), "not asked");
 
-        plugin.enable_session_backend(registry_with("phone", "My phone").await);
+        plugin
+            .popups
+            .enable(registry_with("phone", "My phone").await);
         let long = "é".repeat(400);
         for body in [
             serde_json::json!({}),

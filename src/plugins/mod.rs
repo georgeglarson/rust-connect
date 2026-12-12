@@ -12,6 +12,7 @@ pub mod clipboard;
 pub mod connectivity;
 pub mod contacts;
 pub(crate) mod desktop_popup;
+pub use desktop_popup::DesktopPopups;
 pub mod device_settings;
 pub mod digitizer;
 pub mod events;

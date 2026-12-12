@@ -218,6 +218,7 @@ test('a page that was cut off catches up from the snapshot', () => {
 test('the badges follow the device as the API describes it', () => {
   const badges = (d) => {
     const { ctx, el } = open('core');
+    ctx.renderPairing = () => {};
     vm.runInContext(cut('renderDeviceDetails'), ctx);
     ctx.d = d;
     vm.runInContext('renderDeviceDetails(d)', ctx);

@@ -63,7 +63,13 @@ pub fn execute(
     match command {
         Command::Status => cmd_status(client, json, out),
         Command::Devices => cmd_devices(client, json, out),
-        Command::Pair { device_id, yes } => cmd_pair(client, device_id, *yes, json, out),
+        Command::Pair {
+            device_id,
+            cancel: true,
+            ..
+        } => cmd_cancel_pairing(client, device_id, json, out),
+        Command::Pair { device_id, yes, .. } => cmd_pair(client, device_id, *yes, json, out),
+        Command::Encryption { device_id } => cmd_encryption(client, device_id, json, out),
         Command::Unpair { device_id } => cmd_unpair(client, device_id, json, out),
         Command::Ping { device_id } => cmd_ping(client, device_id, json, out),
         Command::Ring { device_id } => cmd_ring(client, device_id, json, out),
@@ -323,11 +329,7 @@ fn cmd_pair(
                 .map_err(|e| CliError::Api(format!("failed to read confirmation: {e}")))?;
             let answer = answer.trim().to_ascii_lowercase();
             if answer != "y" && answer != "yes" {
-                writeln!(
-                    out,
-                    "Not accepted. The request expires on its own within ~25s."
-                )?;
-                return Ok(());
+                return cmd_cancel_pairing(client, &device_id, json, out);
             }
         }
 
@@ -426,8 +428,70 @@ fn cmd_pair(
     Ok(())
 }
 
-/// Poll the device until it is paired, for at most `limit`, a poll that
-/// gets no answer included. Returns the device as last read.
+fn cmd_cancel_pairing(
+    client: &ApiClient,
+    device_id: &str,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let body = client.delete(&format!("{}/pair", device_path(&device_id)))?;
+    if json {
+        writeln!(out, "{body}")?;
+    } else {
+        writeln!(out, "No longer pairing with {device_id}.")?;
+    }
+    Ok(())
+}
+
+fn cmd_encryption(
+    client: &ApiClient,
+    device_id: &str,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let body = client.get(&format!("{}/encryption", device_path(&device_id)))?;
+    if json {
+        writeln!(out, "{body}")?;
+        return Ok(());
+    }
+    let data = envelope_data(&body)?;
+    let text = |name: &str| data.get(name).and_then(|v| v.as_str());
+    let key = text("verification_key").unwrap_or("not kept; pair again to see it");
+    writeln!(out, "Verification key:   {key}")?;
+    for (label, name) in [
+        ("This computer:      ", "own_fingerprint"),
+        ("The device:         ", "device_fingerprint"),
+    ] {
+        let fingerprint = output::fingerprint(text(name).unwrap_or_default());
+        writeln!(out, "{label}{fingerprint}")?;
+    }
+    if let Some(version) = data.get("protocol_version") {
+        writeln!(out, "Protocol version:   {version}")?;
+    }
+    Ok(())
+}
+
+/// Why the device's last pairing came to nothing, in words.
+fn pairing_failure(device: &serde_json::Value) -> Option<String> {
+    let reason = device.get("pairing_failure")?.as_str()?;
+    let reason = match reason {
+        "timed_out" => "nobody answered in time",
+        "cancelled_there" => "the device refused, or took its request back",
+        "cancelled_here" => "it was cancelled on this computer",
+        "clocks_differ" => {
+            "the device's clock and this computer's are more than half an hour apart"
+        }
+        "not_reachable" => "the device could not be reached",
+        other => other,
+    };
+    Some(format!("not paired: {reason}"))
+}
+
+/// Poll the device until it is paired or the pairing failed, for at most
+/// `limit`, a poll that gets no answer included. Returns the device as last
+/// read.
 fn wait_until_paired(
     client: &ApiClient,
     device_id: &str,
@@ -443,8 +507,12 @@ fn wait_until_paired(
         ))
     };
     loop {
-        if is_paired(&envelope_data(&detail_body)?) {
+        let detail = envelope_data(&detail_body)?;
+        if is_paired(&detail) {
             return Ok(detail_body);
+        }
+        if let Some(failure) = pairing_failure(&detail) {
+            return Err(CliError::Api(failure));
         }
         let left = deadline.saturating_duration_since(Instant::now());
         std::thread::sleep(PAIR_POLL_INTERVAL.min(left));

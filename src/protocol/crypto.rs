@@ -994,6 +994,38 @@ impl CertificateManager {
         Ok(())
     }
 
+    fn pairing_key_path(&self, device_id: &str) -> Result<PathBuf> {
+        validate_device_id(device_id).map_err(|e| {
+            Error::InvalidRequest(format!("Invalid device_id in pairing_key_path: {e}"))
+        })?;
+        Ok(self.cert_dir.join(format!("{device_id}_pairing_key.txt")))
+    }
+
+    /// Keep the key both sides showed when they paired, or drop the one of
+    /// an earlier pairing. It is no secret, and nothing is decided by it.
+    pub fn store_pairing_key(&self, device_id: &str, key: Option<&str>) -> Result<()> {
+        let path = self.pairing_key_path(device_id)?;
+        let Some(key) = key else {
+            return remove_if_present(&path, "Failed to delete the pairing key");
+        };
+        fs::write(&path, key).map_err(|e| {
+            Error::io(
+                format!("Failed to write the pairing key: {e}"),
+                Some(path.display().to_string()),
+            )
+        })
+    }
+
+    /// The key shown when the device was paired, if it was kept.
+    pub fn pairing_key(&self, device_id: &str) -> Option<String> {
+        fs::read_to_string(self.pairing_key_path(device_id).ok()?).ok()
+    }
+
+    pub fn own_fingerprint(&self) -> Result<String> {
+        let (pem, _) = self.load_own_certificate()?;
+        Self::compute_fingerprint(&pem_to_der(&pem)?)
+    }
+
     pub fn list_known_peers(&self) -> Result<Vec<String>> {
         let mut peers = Vec::new();
 

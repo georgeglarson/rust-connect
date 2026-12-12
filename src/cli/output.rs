@@ -72,6 +72,16 @@ pub fn format_uptime(secs: u64) -> String {
 /// Maximum width of the NAME column before truncation.
 const MAX_NAME_WIDTH: usize = 30;
 
+/// A fingerprint in pairs, as KDE Connect shows it.
+pub fn fingerprint(hex: &str) -> String {
+    let pairs: Vec<String> = hex
+        .as_bytes()
+        .chunks(2)
+        .map(|pair| String::from_utf8_lossy(pair).into_owned())
+        .collect();
+    pairs.join(":")
+}
+
 /// Aligned table: ID (short), NAME, TYPE, STATE, PAIRED AT.
 pub fn render_devices_table(rows: &[DeviceRow]) -> String {
     if rows.is_empty() {

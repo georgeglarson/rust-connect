@@ -12,7 +12,8 @@ use crate::config::settings::AppSettings;
 use crate::device::types::DeviceEvent;
 use crate::device::{DeviceRegistry, EventBroadcaster, LifecycleManager};
 use crate::plugins::{
-    DeviceSettingsStore, PluginAccess, PluginEventBroadcaster, PluginRegistry, PluginSwitches,
+    DesktopPopups, DeviceSettingsStore, PluginAccess, PluginEventBroadcaster, PluginRegistry,
+    PluginSwitches,
 };
 use crate::protocol::{CertificateManager, ConnectionManager, PacketRouter, PairingHandler};
 
@@ -29,6 +30,7 @@ pub struct AppState {
     pub plugin_events: Arc<PluginEventBroadcaster>,
     pub plugin_switches: Arc<PluginSwitches>,
     pub device_settings: Arc<DeviceSettingsStore>,
+    pub popups: Arc<DesktopPopups>,
     pub shutdown: CancellationToken,
     pub started_at: Instant,
     pub plugins: PluginAccess,
@@ -124,6 +126,7 @@ impl AppState {
         let shutdown = CancellationToken::new();
         let started_at = Instant::now();
 
+        let popups: Arc<DesktopPopups> = Arc::default();
         let plugins = crate::plugins::load_default_plugins(
             plugin_events.clone(),
             cert_manager.clone(),
@@ -134,6 +137,7 @@ impl AppState {
             &settings,
             enable_input,
             broadcaster.clone(),
+            popups.clone(),
         );
 
         // The commands every device may run, from the config file. Those of
@@ -156,19 +160,21 @@ impl AppState {
             plugin_events,
             plugin_switches,
             device_settings,
+            popups,
             shutdown,
             started_at,
             plugins,
         })
     }
 
-    pub async fn init_plugins(&self) {
+    pub async fn init_plugins(self: &Arc<Self>) {
         crate::plugins::load_all(&self.plugin_registry, &self.plugins).await;
         let registered: HashSet<String> = self.plugin_registry.list().await.into_iter().collect();
         warn_about_unknown_config_names(&self.plugin_switches, &registered);
         self.index_outgoing_packet_types().await;
         self.wire_packet_router().await;
         self.end_commands_of_unpaired_devices();
+        crate::services::pairing::watch(self);
     }
 
     fn end_commands_of_unpaired_devices(&self) {
@@ -249,7 +255,7 @@ impl AppState {
         }
     }
 
-    pub async fn initialize(&self) -> crate::utils::Result<()> {
+    pub async fn initialize(self: &Arc<Self>) -> crate::utils::Result<()> {
         self.init_plugins().await;
 
         let plugins = self.plugin_registry.list().await;
@@ -344,11 +350,11 @@ mod tests {
     /// A state with its plugins loaded and wired, built from `plugins`.
     async fn initialized_state(
         plugins: crate::config::settings::PluginsConfig,
-    ) -> (AppState, tempfile::TempDir) {
+    ) -> (Arc<AppState>, tempfile::TempDir) {
         let temp = tempfile::TempDir::new().unwrap();
         let mut settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
         settings.plugins = plugins;
-        let state = AppState::new_without_input(settings).unwrap();
+        let state = Arc::new(AppState::new_without_input(settings).unwrap());
         state.initialize().await.unwrap();
         (state, temp)
     }

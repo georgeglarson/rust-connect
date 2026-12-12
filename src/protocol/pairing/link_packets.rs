@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tracing::{debug, info, warn};
 
 use crate::app::AppState;
-use crate::device::types::{DeviceEvent, DeviceId, DeviceState};
+use crate::device::types::{DeviceEvent, DeviceId, DeviceState, PairingFailure};
 use crate::protocol::types::Packet;
 use crate::protocol::ConnectionManager;
 
@@ -177,6 +177,7 @@ pub(crate) async fn handle_pair_packet(
                         event = "pair_timestamp_rejected",
                         "Pair packet timestamp outside 30-minute window, rejecting"
                     );
+                    pairing.failed(device_id, PairingFailure::ClocksDiffer);
                     return PairOutcome::Handled;
                 }
             }
@@ -284,7 +285,10 @@ pub(crate) async fn handle_pair_packet(
             // live link to a device that just cut the
             // pairing relationship.
             PairState::Requested | PairState::RequestedByPeer => {
-                if let Err(e) = pairing.reject_pairing(device_id).await {
+                if let Err(e) = pairing
+                    .end_request(device_id, PairingFailure::CancelledThere)
+                    .await
+                {
                     debug!(device_id = %device_id, error = %e, "Failed to clear pending pair request after rejection");
                 }
                 info!(

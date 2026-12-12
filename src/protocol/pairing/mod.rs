@@ -11,7 +11,7 @@ use jiff::{SignedDuration, Timestamp};
 use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
 
-use crate::device::types::DeviceId;
+use crate::device::types::{DeviceEvent, DeviceId, PairingFailure};
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::types::PairingRequest;
 use crate::utils::errors::{Error, Result};
@@ -135,6 +135,9 @@ pub struct PairingHandler {
     /// `with_broadcaster`; `app.rs` constructs the handler AFTER
     /// the broadcaster exists and threads it in.
     broadcaster: Option<Arc<PairingBroadcaster>>,
+    /// Why each device's last pairing came to nothing, kept a while for
+    /// whoever asked for it.
+    failures: moka::sync::Cache<DeviceId, PairingFailure>,
 }
 
 impl PairingHandler {
@@ -154,6 +157,10 @@ impl PairingHandler {
             persist_path: None,
             own_device_id: Arc::new(RwLock::new(None)),
             broadcaster: None,
+            failures: moka::sync::Cache::builder()
+                .max_capacity(100)
+                .time_to_live(std::time::Duration::from_secs(300))
+                .build(),
         }
     }
 
@@ -388,6 +395,28 @@ impl PairingHandler {
         }
     }
 
+    /// A pairing with the device came to nothing.
+    pub fn failed(&self, device_id: &DeviceId, reason: PairingFailure) {
+        info!(device_id = %device_id, ?reason, event = "pairing_failed", "Pairing came to nothing");
+        self.failures.insert(device_id.clone(), reason);
+        if let Some(broadcaster) = &self.broadcaster {
+            broadcaster.broadcast(DeviceEvent::PairingFailed {
+                device_id: device_id.clone(),
+                reason,
+            });
+        }
+    }
+
+    /// Why the device's last pairing came to nothing, if that was lately.
+    pub fn failure(&self, device_id: &DeviceId) -> Option<PairingFailure> {
+        self.failures.get(device_id)
+    }
+
+    /// How long a request from here, and one from a device, waits.
+    pub fn timeouts(&self) -> [SignedDuration; 2] {
+        [self.timeout, self.accept_timeout]
+    }
+
     /// Initiate an outgoing pairing request. Returns the v8 timestamp that
     /// MUST be transmitted in the pair packet — the SAS on both sides is
     /// computed over this exact value.
@@ -424,6 +453,7 @@ impl PairingHandler {
 
         // Numbered and timed under the lock, so that of two requests made at
         // once the later one is the one kept.
+        self.failures.invalidate(device_id);
         let mut outgoing = self.outgoing.write().await;
         let now = Timestamp::now();
         let pair_timestamp = now.as_second();
@@ -576,6 +606,7 @@ impl PairingHandler {
             // It arrived since the check above. The first one stands.
             return Ok(());
         }
+        self.failures.invalidate(device_id);
         let generation = self.new_generation();
         incoming.insert(
             device_id.clone(),
@@ -616,7 +647,7 @@ impl PairingHandler {
         Ok(())
     }
 
-    async fn remove_pending_request(&self, device_id: &DeviceId) -> Result<Option<u64>> {
+    async fn remove_pending_request(&self, device_id: &DeviceId) -> Result<Option<PairingRequest>> {
         // The map guards are taken and dropped BEFORE any pending_certs
         // await: an `if let` scrutinee temporary lives for the whole body,
         // so `if let Some(req) = self.outgoing.write().await.remove(..)`
@@ -644,9 +675,10 @@ impl PairingHandler {
                 // immediately before accept_pairing).
                 self.drop_staged_cert_for(device_id, request.generation)
                     .await;
+                self.failed(device_id, PairingFailure::TimedOut);
                 return Err(Error::PairingTimeout(device_id.clone()));
             }
-            return Ok(Some(request.generation));
+            return Ok(Some(request));
         }
 
         let incoming_removed = {
@@ -662,9 +694,10 @@ impl PairingHandler {
                 );
                 self.drop_staged_cert_for(device_id, request.generation)
                     .await;
+                self.failed(device_id, PairingFailure::TimedOut);
                 return Err(Error::PairingTimeout(device_id.clone()));
             }
-            return Ok(Some(request.generation));
+            return Ok(Some(request));
         }
 
         Ok(None)
@@ -690,9 +723,10 @@ impl PairingHandler {
 
     pub async fn accept_pairing(&self, device_id: &DeviceId) -> Result<()> {
         let _pair_op = self.pair_ops.lock().await;
-        let Some(generation) = self.remove_pending_request(device_id).await? else {
+        let Some(request) = self.remove_pending_request(device_id).await? else {
             return Err(Error::NoPendingPairRequest(device_id.clone()));
         };
+        let generation = request.generation;
 
         // Verify-before-write: the peer's certificate is persisted HERE, at
         // confirmation time, as the only write path — never at request time.
@@ -733,6 +767,18 @@ impl PairingHandler {
         if let Some(cert_der) = pending_cert {
             self.cert_manager
                 .store_peer_certificate(device_id, &cert_der)?;
+        }
+
+        // The certificate is stored by now. Protocol 7 has no key.
+        let key = match request.pair_timestamp {
+            0 => None,
+            timestamp => self.key_for(device_id, None, timestamp).ok(),
+        };
+        if let Err(e) = self
+            .cert_manager
+            .store_pairing_key(device_id, key.as_deref())
+        {
+            warn!(error = %e, device_id = %device_id, event = "pairing_key_not_kept", "Could not keep the key of this pairing");
         }
 
         let mut paired = self.paired.write().await;
@@ -783,7 +829,8 @@ impl PairingHandler {
         }
 
         let _pair_op = self.pair_ops.lock().await;
-        let generation = self.remove_pending_request(device_id).await.ok().flatten();
+        let request = self.remove_pending_request(device_id).await.ok().flatten();
+        let generation = request.map(|request| request.generation);
 
         // Same identity anchor gate as accept_pairing (vk #1056),
         // same remove-first atomicity (panel ae22e5d6): force_accept
@@ -840,6 +887,12 @@ impl PairingHandler {
     }
 
     pub async fn reject_pairing(&self, device_id: &DeviceId) -> Result<()> {
+        self.end_request(device_id, PairingFailure::CancelledHere)
+            .await
+    }
+
+    /// Drop the request between us and the device, whoever made it.
+    pub async fn end_request(&self, device_id: &DeviceId, reason: PairingFailure) -> Result<()> {
         let _pair_op = self.pair_ops.lock().await;
         // Requests first, then their certs: a cert staged between the two
         // steps is then either seen here, or finds its request gone when
@@ -874,6 +927,7 @@ impl PairingHandler {
                 event = "pairing_rejected",
                 "Pairing rejected"
             );
+            self.failed(device_id, reason);
             Ok(())
         } else {
             Err(Error::NoPendingPairRequest(device_id.clone()))
@@ -959,6 +1013,7 @@ impl PairingHandler {
         let results = [
             self.cert_manager.delete_certificate(device_id),
             self.cert_manager.delete_peer_certificate(device_id),
+            self.cert_manager.store_pairing_key(device_id, None),
         ];
         for result in results {
             if let Err(e) = result {
@@ -1060,6 +1115,18 @@ impl PairingHandler {
                 .filter(|staged| staged.belongs_to(generation))
                 .map(|staged| staged.der.clone())
         };
+        self.key_for(device_id, peer_cert_der, pair_timestamp)
+            .map(Some)
+    }
+
+    /// The key for a request with this timestamp, from the device's
+    /// certificate or else the stored one.
+    fn key_for(
+        &self,
+        device_id: &DeviceId,
+        peer_cert_der: Option<Vec<u8>>,
+        pair_timestamp: i64,
+    ) -> Result<String> {
         let peer_cert_der = match peer_cert_der {
             Some(der) => der,
             None => {
@@ -1076,7 +1143,7 @@ impl PairingHandler {
 
         let key =
             CertificateManager::compute_verification_key(&our_pubkey, &peer_pubkey, pair_timestamp);
-        Ok(Some(key))
+        Ok(key)
     }
 
     pub async fn has_pending_request(&self, device_id: &DeviceId) -> bool {
@@ -1182,6 +1249,8 @@ impl PairingHandler {
             }
         });
 
+        drop(incoming);
+
         if removed > 0 {
             // Only the cert staged for the request that expired. The sweep
             // releases `outgoing` before it takes `incoming`, so a fresh
@@ -1201,6 +1270,10 @@ impl PairingHandler {
                 event = "expired_requests_cleaned",
                 "Cleaned up expired pairing requests"
             );
+        }
+
+        for (id, _) in &expired_ids {
+            self.failed(id, PairingFailure::TimedOut);
         }
 
         Ok(removed)

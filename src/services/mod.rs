@@ -10,6 +10,7 @@ pub mod discovery_coordinator;
 mod discovery_handlers;
 pub mod input_devices;
 pub mod network_watcher;
+pub(crate) mod pairing;
 pub mod plugin_init;
 pub mod plugin_switch;
 pub mod service_manager;

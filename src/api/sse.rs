@@ -88,6 +88,7 @@ fn kind(event: &ServerEvent) -> &'static str {
         ServerEvent::Device(DeviceEvent::PluginSettingsChanged { .. }) => {
             "device.plugin_settings_changed"
         }
+        ServerEvent::Device(DeviceEvent::PairingFailed { .. }) => "device.pairing_failed",
         ServerEvent::Device(DeviceEvent::PairRequested { .. }) => "device.pair_requested",
         ServerEvent::Device(DeviceEvent::Connected { .. }) => "device.connected",
         ServerEvent::Device(DeviceEvent::Disconnected { .. }) => "device.disconnected",

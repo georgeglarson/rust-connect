@@ -19,6 +19,7 @@ pub fn load_default_plugins(
     settings: &crate::config::settings::AppSettings,
     enable_input: bool,
     device_broadcaster: Arc<EventBroadcaster>,
+    popups: Arc<super::DesktopPopups>,
 ) -> PluginAccess {
     let mousepad = if enable_input {
         super::mousepad::MousepadPlugin::new()
@@ -48,6 +49,7 @@ pub fn load_default_plugins(
     PluginAccess {
         share: Arc::new(
             super::SharePlugin::new()
+                .with_popups(popups.clone())
                 .with_cert_manager(cert_manager.clone())
                 .with_connection_manager(connection_manager.clone())
                 .with_events(plugin_events.clone())
@@ -101,7 +103,7 @@ pub fn load_default_plugins(
             super::SystemVolumePlugin::new()
                 .with_connection_manager(connection_manager.clone(), plugin_events.clone()),
         ),
-        ping: Arc::new(super::PingPlugin::new()),
+        ping: Arc::new(super::PingPlugin::new().with_popups(popups)),
         findmyphone: Arc::new(super::FindMyPhonePlugin::new()),
         findthisdevice: Arc::new(
             super::FindThisDevicePlugin::new()

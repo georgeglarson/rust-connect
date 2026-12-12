@@ -299,7 +299,7 @@ impl ErrorCode {
             // error CODE already said client-error while the status said
             // server-error. Same class as DeviceAlreadyExists: a conflict
             // with current state.
-            Self::DeviceNotPaired => 409,
+            Self::DeviceNotPaired | Self::NoPendingPairRequest => 409,
             // Deliberate policy refusal (e.g. the #1056 cert-anchor gate):
             // a conflict with the current state, not an internal fault.
             Self::PairingRejected => 409,

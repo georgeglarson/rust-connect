@@ -499,7 +499,7 @@ async fn test_cannot_bind_same_port_twice() {
 }
 
 #[tokio::test]
-async fn test_pair_device() {
+async fn a_device_out_of_reach_is_not_asked_to_pair() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state.clone());
 
@@ -515,25 +515,10 @@ async fn test_pair_device() {
         .await
         .unwrap();
 
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["status"], "ok");
-    assert_eq!(
-        json["data"]["device_id"],
-        "test-deviceaaaaaaaaaaaaaaaaaaaaa"
-    );
-    assert_eq!(json["data"]["status"], "pairing_initiated");
-
-    assert!(
-        state
-            .pairing_handler
-            .has_pending_request(&"test-deviceaaaaaaaaaaaaaaaaaaaaa".to_string())
-            .await
-    );
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let pairing = &state.pairing_handler;
+    let device = "test-deviceaaaaaaaaaaaaaaaaaaaaa".to_string();
+    assert!(!pairing.has_pending_request(&device).await);
 }
 
 #[tokio::test]

@@ -1,0 +1,529 @@
+//! Pairing with a device
+//!
+//! Single Responsibility: ask a device to pair, answer its request, end
+//! one that is waiting, and show a request on the desktop.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use jiff::SignedDuration;
+use tokio::sync::broadcast::error::RecvError;
+use tracing::{info, warn};
+
+use crate::app::AppState;
+use crate::device::types::{DeviceEvent, DeviceId, PairingFailure};
+use crate::plugins::desktop_popup::Popup;
+use crate::protocol::pairing::PairState;
+use crate::protocol::types::Packet;
+use crate::utils::errors::{Error, Result};
+
+/// What [`accept_or_ask`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Paired {
+    Now,
+    Asked,
+}
+
+/// Accept the device's pending request, or ask it to pair when it has none.
+/// Run it in a task its caller cannot drop: cut off after the yes is sent,
+/// the phone would be paired and we would not.
+pub(crate) async fn accept_or_ask(state: &Arc<AppState>, device_id: &DeviceId) -> Result<Paired> {
+    let answering = state.pairing_handler.one_answer_at_a_time().await;
+    if state.pairing_handler.has_incoming_request(device_id).await {
+        accept(state, device_id).await?;
+        return Ok(Paired::Now);
+    }
+    // Asking one device does not hold up an answer to another.
+    drop(answering);
+    ask(state, device_id).await?;
+    Ok(Paired::Asked)
+}
+
+/// Accept the request that showed this key, and no other that has taken
+/// its place.
+async fn accept_shown(
+    state: &Arc<AppState>,
+    device_id: &DeviceId,
+    key: &Option<String>,
+) -> Result<()> {
+    let _answering = state.pairing_handler.one_answer_at_a_time().await;
+    if state
+        .pairing_handler
+        .get_verification_key(device_id)
+        .await?
+        != *key
+    {
+        return Err(Error::NoPendingPairRequest(device_id.clone()));
+    }
+    accept(state, device_id).await
+}
+
+/// The caller holds `one_answer_at_a_time`.
+async fn accept(state: &Arc<AppState>, device_id: &DeviceId) -> Result<()> {
+    let pairing = &state.pairing_handler;
+    stage_certificate(state, device_id).await;
+
+    // Identity anchor pre-check (vk #1056, panel f07ea4a3): the
+    // cert-anchor gate inside accept_pairing can REFUSE, and the
+    // send below runs first — a post-send refusal would leave the
+    // peer believing it is paired while we persist nothing (no
+    // unwind exists on that path). Refuse here, before pair:true
+    // goes on the wire.
+    if !pairing.has_identity_anchor(device_id).await {
+        let _ = pairing
+            .end_request(device_id, PairingFailure::NotReachable)
+            .await;
+        return Err(Error::PairingRejected(format!(
+            "Refusing pairing with {device_id}: no peer certificate (pending or pinned) was \
+             presented; cert-less pairings are not accepted"
+        )));
+    }
+
+    // Android acceptPairing (PairingHandler.kt:174-190): the pairing
+    // completes onSend success; a failed send (or an unreachable peer)
+    // fails the pairing instead — send FIRST, mark paired after, or a
+    // send failure leaves us paired while the peer isn't.
+    if let Err(e) = send(state, device_id, &Packet::pair_response(true)).await {
+        let _ = pairing
+            .end_request(device_id, PairingFailure::NotReachable)
+            .await;
+        return Err(e);
+    }
+
+    if let Err(e) = pairing.accept_pairing(device_id).await {
+        take_back_the_yes(state, device_id, &e).await;
+        return Err(e);
+    }
+
+    // late-pairing plugin init: pairing just completed on a connection that was UNPAIRED
+    // at connect time, so no connect-time plugin notify ever fired —
+    // send the init advertisements (runcommand list, …) now or the
+    // phone sees nothing until reconnect.
+    //
+    // Spawned, like every other caller: the advertisement path waits
+    // briefly for a live link, and holding the answer back for that wait
+    // would be reporting a pairing that is already complete.
+    let state = state.clone();
+    let device_id = device_id.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        super::plugin_init::send_plugin_init_packets(&state, &device_id).await;
+    });
+    Ok(())
+}
+
+/// Accepting failed after the phone was sent our yes, so it shows the
+/// pairing as done: tell it no. Not when the request was gone because
+/// another accept of it has just completed this same pairing.
+pub(crate) async fn take_back_the_yes(
+    state: &Arc<AppState>,
+    device_id: &DeviceId,
+    failure: &Error,
+) {
+    let done_by_another = matches!(failure, Error::NoPendingPairRequest(_))
+        && state.pairing_handler.is_paired(device_id).await;
+    if !done_by_another {
+        super::device_removal::notify_peer_unpair(state, device_id).await;
+    }
+}
+
+async fn ask(state: &Arc<AppState>, device_id: &DeviceId) -> Result<()> {
+    let pairing = &state.pairing_handler;
+    let timestamp = pairing.initiate_pairing(device_id).await?;
+    // Without the certificate there is no key to show.
+    stage_certificate(state, device_id).await;
+    // Carrying the SAME timestamp the handler recorded, or the two sides
+    // compute different keys.
+    let request = Packet::pair_request_with_timestamp(timestamp);
+    if let Err(e) = send(state, device_id, &request).await {
+        let _ = pairing
+            .end_request(device_id, PairingFailure::NotReachable)
+            .await;
+        return Err(e);
+    }
+    let [timeout, _] = pairing.timeouts();
+    expire_after(state, timeout);
+    Ok(())
+}
+
+/// Say no to the device's request, or take ours back.
+pub(crate) async fn end(state: &AppState, device_id: &DeviceId) -> Result<()> {
+    state
+        .pairing_handler
+        .end_request(device_id, PairingFailure::CancelledHere)
+        .await?;
+    super::device_removal::notify_peer_unpair(state, device_id).await;
+    Ok(())
+}
+
+/// So that accept_pairing can persist it (verify-before-write: this is the
+/// only write path).
+async fn stage_certificate(state: &AppState, device_id: &DeviceId) {
+    let certificate = state
+        .connection_manager
+        .get_peer_certificate(device_id)
+        .await;
+    if let Some(certificate) = certificate {
+        state
+            .pairing_handler
+            .set_pending_peer_cert(device_id, certificate)
+            .await;
+    }
+}
+
+async fn send(state: &AppState, device_id: &DeviceId, packet: &Packet) -> Result<()> {
+    if !state.connection_manager.is_connected(device_id).await {
+        return Err(Error::ConnectionError(format!(
+            "Device {device_id} is not connected"
+        )));
+    }
+    state
+        .connection_manager
+        .send_packet(device_id, packet)
+        .await
+}
+
+/// End the requests nobody answered, once this one's time is up.
+fn expire_after(state: &Arc<AppState>, timeout: SignedDuration) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        // A moment past it: until then the request still stands.
+        let timeout = timeout.unsigned_abs() + Duration::from_millis(100);
+        tokio::time::sleep(timeout).await;
+        let _ = state.pairing_handler.cleanup_expired().await;
+    });
+}
+
+/// Show each request on the desktop, and end what nobody answers.
+pub(crate) fn watch(state: &Arc<AppState>) {
+    let mut events = state.broadcaster.subscribe();
+    let state = state.clone();
+    tokio::spawn(async move {
+        // The requests on screen, each with its key. A request the device
+        // repeats is the same one.
+        let mut shown: HashMap<DeviceId, (Option<String>, tokio::task::JoinHandle<()>)> =
+            HashMap::new();
+        loop {
+            let event = tokio::select! {
+                () = state.shutdown.cancelled() => return,
+                event = events.recv() => event,
+            };
+            match event {
+                Ok(DeviceEvent::PairRequested { device_id, .. }) => {
+                    let [_, timeout] = state.pairing_handler.timeouts();
+                    expire_after(&state, timeout);
+                    let key = state.pairing_handler.get_verification_key(&device_id).await;
+                    let key = key.unwrap_or_default();
+                    shown.retain(|_, (_, popup)| !popup.is_finished());
+                    if shown.get(&device_id).is_some_and(|(k, _)| *k == key) {
+                        continue;
+                    }
+                    let popup = tokio::spawn(show_request(
+                        state.clone(),
+                        device_id.clone(),
+                        key.clone(),
+                        state.broadcaster.subscribe(),
+                    ));
+                    shown.insert(device_id, (key, popup));
+                }
+                // As upstream (pairinghandler.cpp, pairingTimeout).
+                Ok(DeviceEvent::PairingFailed {
+                    device_id,
+                    reason: PairingFailure::TimedOut,
+                }) => super::device_removal::notify_peer_unpair(&state, &device_id).await,
+                // Nobody else is told: the request never became one.
+                Ok(DeviceEvent::PairingFailed {
+                    device_id,
+                    reason: PairingFailure::ClocksDiffer,
+                }) => {
+                    let summary = |name: &str| format!("{name} could not pair");
+                    let body = "Its clock and this computer's are more than half an hour apart.";
+                    state.popups.show(&device_id, summary, body).await;
+                }
+                Ok(_) | Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            }
+        }
+    });
+}
+
+/// A popup for the device's request, until it is answered here or there.
+async fn show_request(
+    state: Arc<AppState>,
+    device_id: DeviceId,
+    key: Option<String>,
+    mut events: tokio::sync::broadcast::Receiver<DeviceEvent>,
+) {
+    const ACCEPT: &str = "accept";
+    const REJECT: &str = "reject";
+    let Some(name) = state.popups.device_name(&device_id).await else {
+        return;
+    };
+    let body = match &key {
+        Some(key) => format!("Accept only if the device shows the same key: {key}"),
+        None => "The device gave no key to compare.".to_string(),
+    };
+    let popup = Popup {
+        summary: format!("{name} wants to pair"),
+        body,
+        buttons: vec![(ACCEPT, "Accept"), (REJECT, "Reject")],
+    };
+    let Some(mut popup) = state.popups.post(&device_id, popup).await else {
+        return;
+    };
+    let still_this_one = || async {
+        state.pairing_handler.pair_state(&device_id).await == PairState::RequestedByPeer
+            && state
+                .pairing_handler
+                .get_verification_key(&device_id)
+                .await
+                .ok()
+                .flatten()
+                == key
+    };
+    loop {
+        // Asked after the subscription, so an end in between is not missed.
+        if !still_this_one().await {
+            return popup.close().await;
+        }
+        tokio::select! {
+            () = state.shutdown.cancelled() => return popup.close().await,
+            button = popup.answer() => {
+                let answered = match button.as_deref() {
+                    Some(ACCEPT) => accept_shown(&state, &device_id, &key).await,
+                    // Not a later request that took its place.
+                    Some(REJECT) if still_this_one().await => end(&state, &device_id).await,
+                    // Closed without an answer: it can still be answered
+                    // elsewhere, until its time is up.
+                    _ => return,
+                };
+                match answered {
+                    Ok(()) => info!(device_id = %device_id, ?button, event = "pair_request_answered", "Answered on the desktop"),
+                    Err(e) => warn!(device_id = %device_id, ?button, error = %e, event = "pair_answer_failed", "The answer given on the desktop came to nothing"),
+                }
+                return popup.close().await;
+            }
+            // Any of them may have ended the request.
+            event = events.recv() => if matches!(event, Err(RecvError::Closed)) {
+                return popup.close().await;
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+    use super::*;
+    use crate::api::handlers::device_tests::{connect_peer, test_state, OUR_ID, PEER_ID};
+    use crate::device::{Device, DeviceType};
+    use crate::plugins::desktop_popup::fake::{until, Desktop};
+    use crate::protocol::ConnectionManager;
+
+    /// The daemon linked to a device it is not paired with, and a desktop.
+    struct Rig {
+        state: Arc<AppState>,
+        peer: Arc<ConnectionManager>,
+        desktop: Desktop,
+        server: tokio::task::JoinHandle<()>,
+        _dirs: [tempfile::TempDir; 2],
+    }
+
+    impl Drop for Rig {
+        fn drop(&mut self) {
+            self.server.abort();
+        }
+    }
+
+    fn peer_id() -> DeviceId {
+        PEER_ID.to_string()
+    }
+
+    async fn rig() -> Rig {
+        let (state, dir) = test_state();
+        state
+            .cert_manager
+            .ensure_own_certificate(OUR_ID, "Us")
+            .expect("certificate");
+        let (peer, server, peer_dir) = connect_peer(&state).await;
+        let device = Device::new(peer_id(), "My phone".to_string(), DeviceType::Phone, 8);
+        state.registry.upsert_device(device).await.expect("device");
+        let desktop = Desktop::start().await;
+        desktop.show(&state.popups, state.registry.clone()).await;
+        watch(&state);
+        Rig {
+            state,
+            peer,
+            desktop,
+            server,
+            _dirs: [dir, peer_dir],
+        }
+    }
+
+    impl Rig {
+        /// The device asks to pair, its clock this many seconds off.
+        async fn device_asks(&self, off: i64) {
+            let generation = self
+                .state
+                .connection_manager
+                .get_generation(&peer_id())
+                .await;
+            let now = jiff::Timestamp::now().as_second();
+            let request = Packet::pair_request_with_timestamp(now + off);
+            crate::protocol::pairing::link_packets::handle_pair_packet(
+                self.state.clone(),
+                &peer_id(),
+                generation.expect("linked"),
+                &request,
+                &mut false,
+            )
+            .await;
+        }
+
+        /// What the device is told next: yes or no.
+        async fn device_is_told(&self) -> bool {
+            let us = OUR_ID.to_string();
+            // The wait for a packet ends after 30 s, about when ours does.
+            for _ in 0..2 {
+                if let Ok(packet) = self.peer.recv_packet(&us).await {
+                    return packet.body["pair"].as_bool().expect("yes or no");
+                }
+            }
+            panic!("the device was told nothing");
+        }
+
+        async fn pair_state(&self) -> PairState {
+            self.state.pairing_handler.pair_state(&peer_id()).await
+        }
+
+        fn failure(&self) -> Option<PairingFailure> {
+            self.state.pairing_handler.failure(&peer_id())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_request_is_accepted_from_its_popup() {
+        let rig = rig().await;
+        rig.device_asks(0).await;
+        let popup = rig.desktop.popup(1).await;
+        let pairing = &rig.state.pairing_handler;
+        let key = pairing.get_verification_key(&peer_id()).await;
+        let key = key.expect("readable").expect("a key");
+        assert_eq!(popup.summary, "My phone wants to pair");
+        assert!(popup.body.contains(&key), "{}", popup.body);
+        // Asked again, it is still the one request.
+        rig.device_asks(0).await;
+
+        rig.desktop.press(1, "accept").await;
+        assert!(rig.device_is_told().await);
+        until(|| rig.desktop.closed() == [1]).await;
+        assert_eq!(rig.pair_state().await, PairState::Paired);
+        assert_eq!(rig.desktop.count(), 1);
+        assert_eq!(rig.state.cert_manager.pairing_key(PEER_ID), Some(key));
+    }
+
+    #[tokio::test]
+    async fn a_request_is_rejected_from_its_popup() {
+        let rig = rig().await;
+        rig.device_asks(0).await;
+        rig.desktop.popup(1).await;
+        rig.desktop.press(1, "reject").await;
+        assert!(!rig.device_is_told().await);
+        until(|| rig.desktop.closed() == [1]).await;
+        assert_eq!(rig.pair_state().await, PairState::NotPaired);
+        assert_eq!(rig.failure(), Some(PairingFailure::CancelledHere));
+    }
+
+    #[tokio::test]
+    async fn a_request_answered_elsewhere_takes_its_popup_along() {
+        let rig = rig().await;
+        rig.device_asks(0).await;
+        rig.desktop.popup(1).await;
+        end(&rig.state, &peer_id()).await.expect("ended");
+        until(|| rig.desktop.closed() == [1]).await;
+    }
+
+    /// A popup the user closes leaves the request to the page.
+    #[tokio::test]
+    async fn a_dismissed_popup_answers_nothing() {
+        let rig = rig().await;
+        rig.device_asks(0).await;
+        rig.desktop.popup(1).await;
+        rig.desktop.dismiss(1).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(rig.pair_state().await, PairState::RequestedByPeer);
+        let paired = accept_or_ask(&rig.state, &peer_id()).await;
+        assert_eq!(paired.expect("accepted"), Paired::Now);
+        assert_eq!(rig.failure(), None);
+    }
+
+    /// The key on the popup is the one the user compared.
+    #[tokio::test]
+    async fn the_yes_is_for_the_key_shown() {
+        let rig = rig().await;
+        rig.device_asks(0).await;
+        let other = Some("00000000".to_string());
+        let accepted = accept_shown(&rig.state, &peer_id(), &other).await;
+        assert!(matches!(accepted, Err(Error::NoPendingPairRequest(_))));
+        assert_eq!(rig.pair_state().await, PairState::RequestedByPeer);
+    }
+
+    #[tokio::test]
+    async fn a_request_nobody_answers_ends() {
+        let rig = rig().await;
+        rig.device_asks(0).await;
+        rig.desktop.popup(1).await;
+        assert!(!rig.device_is_told().await);
+        until(|| rig.desktop.closed() == [1]).await;
+        assert_eq!(rig.pair_state().await, PairState::NotPaired);
+        assert_eq!(rig.failure(), Some(PairingFailure::TimedOut));
+    }
+
+    #[tokio::test]
+    async fn a_request_from_here_that_nobody_answers_ends() {
+        let rig = rig().await;
+        let asked = accept_or_ask(&rig.state, &peer_id()).await;
+        assert_eq!(asked.expect("asked"), Paired::Asked);
+        assert!(rig.device_is_told().await);
+        assert_eq!(rig.failure(), None);
+        assert!(!rig.device_is_told().await);
+        assert_eq!(rig.failure(), Some(PairingFailure::TimedOut));
+        assert_eq!(rig.desktop.count(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_request_from_here_is_taken_back() {
+        let rig = rig().await;
+        assert!(end(&rig.state, &peer_id()).await.is_err(), "none to end");
+        accept_or_ask(&rig.state, &peer_id()).await.expect("asked");
+        assert!(rig.device_is_told().await);
+        end(&rig.state, &peer_id()).await.expect("ended");
+        assert!(!rig.device_is_told().await);
+        assert_eq!(rig.pair_state().await, PairState::NotPaired);
+        // A new one starts afresh.
+        accept_or_ask(&rig.state, &peer_id()).await.expect("asked");
+        assert_eq!(rig.failure(), None);
+    }
+
+    #[tokio::test]
+    async fn a_device_whose_clock_differs_is_reported() {
+        let rig = rig().await;
+        rig.device_asks(3600).await;
+        let popup = rig.desktop.popup(1).await;
+        assert_eq!(popup.summary, "My phone could not pair");
+        assert_eq!(rig.pair_state().await, PairState::NotPaired);
+        assert_eq!(rig.failure(), Some(PairingFailure::ClocksDiffer));
+    }
+
+    #[tokio::test]
+    async fn a_device_out_of_reach_is_not_asked() {
+        let (state, _dir) = test_state();
+        let asked = accept_or_ask(&state, &peer_id()).await;
+        assert!(asked.is_err());
+        let pairing = &state.pairing_handler;
+        assert_eq!(pairing.pair_state(&peer_id()).await, PairState::NotPaired);
+        let failure = pairing.failure(&peer_id());
+        assert_eq!(failure, Some(PairingFailure::NotReachable));
+    }
+}

@@ -71,7 +71,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/devices/{device_id}", get(handlers::get_device))
         .route(
             "/api/v1/devices/{device_id}/pair",
-            post(handlers::pair_device),
+            post(handlers::pair_device).delete(handlers::cancel_pairing),
+        )
+        .route(
+            "/api/v1/devices/{device_id}/encryption",
+            get(handlers::get_device_encryption),
         )
         .route(
             "/api/v1/devices/{device_id}/unpair",
