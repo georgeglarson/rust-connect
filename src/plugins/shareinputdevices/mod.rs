@@ -2141,6 +2141,28 @@ mod tests {
     }
 
     #[test]
+    fn each_setting_is_its_own_edge() {
+        let edges = [
+            ScreenEdge::Top,
+            ScreenEdge::Left,
+            ScreenEdge::Right,
+            ScreenEdge::Bottom,
+        ];
+        let expected = [Edge::Top, Edge::Left, Edge::Right, Edge::Bottom];
+        assert_eq!(edges.map(Edge::from), expected);
+    }
+
+    #[tokio::test]
+    async fn the_daemon_hands_it_the_device_settings() {
+        use crate::config::settings::AppSettings;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let settings = AppSettings::default().with_data_dir(dir.path().to_path_buf());
+        let state = crate::app::AppState::new_without_input(settings).expect("state");
+        let its = &state.plugins.shareinputdevices.device_settings;
+        assert!(Arc::ptr_eq(its, &state.device_settings));
+    }
+
+    #[test]
     fn plan_shareinputdevices_request_builder_returns_exact_shape() {
         // The builder surface is what the M2 portal half calls on
         // activation. Mirrors the cpp lambda at :71-75.

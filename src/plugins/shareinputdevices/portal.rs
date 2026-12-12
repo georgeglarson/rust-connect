@@ -977,8 +977,6 @@ impl PortalSession {
         Ok(())
     }
 
-    /// Read-only access to the session handle path, for diagnostics
-    /// and for tests asserting the session object is exposed.
     /// Watch these edges from now on. The same ones again change nothing;
     /// a change ends a capture that is going on.
     pub fn set_edges(&self, edges: BTreeSet<Edge>) {
@@ -997,6 +995,8 @@ impl PortalSession {
             .crossed
     }
 
+    /// Read-only access to the session handle path, for diagnostics
+    /// and for tests asserting the session object is exposed.
     pub fn session_handle(&self) -> &OwnedObjectPath {
         &self.session_handle
     }

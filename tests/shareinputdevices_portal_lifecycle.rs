@@ -169,6 +169,8 @@ struct FakePortalState {
     /// producer must read that as a refusal, not as "every barrier
     /// accepted".
     pub malformed_failed_barriers: bool,
+    /// The barrier ids this portal will not set.
+    pub refuses: Vec<u32>,
     /// Mutter's session state. The session sits in INIT until
     /// `Enable` puts it in ENABLED; both `Disable` and a monitor
     /// change take it back to INIT (mutter's `on_monitors_changed`
@@ -424,7 +426,7 @@ impl FakePortal {
                 else {
                     continue;
                 };
-                if !(enabled || shape_failures.contains(&id)) {
+                if !(enabled || shape_failures.contains(&id) || guard.refuses.contains(&id)) {
                     continue;
                 }
                 if !failed_barriers.contains(&id) {
@@ -1591,6 +1593,8 @@ async fn a_crossing_is_told_apart_by_its_edge() {
         ((1919.0, 100.0), None, Edge::Right, (-1.0, 100.0)),
         ((3.0, 100.0), None, Edge::Left, (3.0, 100.0)),
         ((1920.0, 50.0), Some(4), Edge::Right, (0.0, 50.0)),
+        // The id wins over the position.
+        ((0.0, 60.0), Some(4), Edge::Right, (-1920.0, 60.0)),
     ] {
         emit_activated(&fake_conn, SESSION, cursor, id).await;
         let event = tokio::time::timeout(Duration::from_secs(5), activated.recv())
@@ -1641,7 +1645,8 @@ async fn changed_edges_are_armed_and_the_same_ones_are_not() {
         .await
     );
     session.set_edges([Edge::Bottom].into());
-    // A further change shows that nothing came of the one before it.
+    // Time to be noticed by itself, before a change that would hide it.
+    tokio::time::sleep(Duration::from_millis(300)).await;
     session.set_edges([Edge::Top].into());
     assert!(
         wait_for_calls(&state, |calls| call_kinds(calls)
@@ -1675,4 +1680,53 @@ async fn changed_edges_are_armed_and_the_same_ones_are_not() {
             (1, Some(1), Some((0, 0, 1919, 0)), 0),
         ]
     );
+}
+
+/// An edge the portal refuses is left out; the others still work.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_edge_is_left_out() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/edges3";
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: SESSION.to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        refuses: vec![4],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (_session, fake_conn, mut activated) = session_on(&state, &[Edge::Left, Edge::Right]).await;
+    // Nearest to the refused one, which cannot be what was crossed.
+    emit_activated(&fake_conn, SESSION, (1919.0, 10.0), None).await;
+    let event = tokio::time::timeout(Duration::from_secs(5), activated.recv())
+        .await
+        .expect("the crossing is reported")
+        .expect("open");
+    assert_eq!(event.edge, Edge::Left);
+}
+
+/// With every edge refused there is nothing to cross: no session.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_session_starts_with_every_edge_refused() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/edges4".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        refuses: vec![2, 4],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let conn = zbus::Connection::session().await.unwrap();
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let edges = [Edge::Left, Edge::Right].into();
+    let refused = PortalSession::start(conn, edges, tx).await;
+    let error = refused.err().expect("refused").to_string();
+    assert!(error.contains("failed_barriers=[2, 4]"), "{error}");
 }
