@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::device::types::DeviceId;
-use crate::plugins::{DeviceSettings, DeviceSettingsChange};
+use crate::plugins::{CommandEntry, DeviceSettings, DeviceSettingsChange};
 use crate::utils::errors::{Error, Result};
 
 /// Apply `change` and answer the settings it left. A folder that cannot be
@@ -31,6 +31,20 @@ pub async fn change_device_settings(
             )));
         }
     }
+    for (key, command) in &change.commands {
+        // A command cannot hold a NUL, and the phone shows nothing for an
+        // empty name.
+        let unusable = |text: &str| text.trim().is_empty() || text.contains('\0');
+        let Some(CommandEntry { name, command }) = command else {
+            continue;
+        };
+        if [key, name, command].iter().any(|text| unusable(text)) {
+            return Err(Error::InvalidRequest(format!(
+                "a command needs a key, a name and what to run: {name:?}"
+            )));
+        }
+    }
+    let commands_changed = !change.commands.is_empty();
     // Last: it creates the folder.
     if let Some(folder) = change.receive_folder.as_mut().filter(|f| !f.is_empty()) {
         *folder = usable_folder(folder).await?;
@@ -44,10 +58,14 @@ pub async fn change_device_settings(
         // no settings, which would be back if it were seen again.
         let _transition = state.plugin_switches.begin_transition(&device_id).await;
         state.registry.get(&device_id).await?;
-        state
+        let settings = state
             .device_settings
             .change(&device_id, |settings| change.apply(settings))
-            .await
+            .await?;
+        if commands_changed && state.pairing_handler.is_paired(&device_id).await {
+            state.plugins.runcommand.send_command_list(&device_id).await;
+        }
+        Ok(settings)
     })
     .await
     .map_err(|e| Error::Internal(format!("the settings change stopped: {e}")))?
@@ -164,6 +182,77 @@ mod tests {
                 "{folder}: {refused:?}"
             );
         }
+    }
+
+    /// The new list goes out at once, to a paired device only. Here the
+    /// device has no link, and the attempt is what shows.
+    #[tokio::test]
+    async fn a_changed_command_is_sent_to_a_paired_device() {
+        use crate::utils::log_capture::{capture_logs_async, has_event};
+        const PHONE: &str = "phone-aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let dir = tempfile::tempdir().expect("tempdir");
+        let settings =
+            crate::config::settings::AppSettings::new_with_data_dir(dir.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).expect("state"));
+        let phone = crate::device::Device::new(
+            PHONE.into(),
+            "Phone".into(),
+            crate::device::DeviceType::Phone,
+            8,
+        );
+        state.registry.add(phone).await.expect("added");
+        let sends = |change: &'static str| {
+            let state = state.clone();
+            async move {
+                let change = serde_json::from_str(change).expect("change");
+                let lines = capture_logs_async(|| async {
+                    change_device_settings(&state, &PHONE.to_string(), change)
+                        .await
+                        .expect("changed");
+                })
+                .await;
+                has_event(&lines, "runcommand_list_not_sent")
+            }
+        };
+        let command = r#"{ "commands": { "k": { "name": "Hi", "command": "echo hi" } } }"#;
+        assert!(!sends(command).await, "not paired");
+        let paired = state.pairing_handler.paired_handle();
+        paired
+            .write()
+            .await
+            .insert(PHONE.to_string(), jiff::Timestamp::now());
+        assert!(sends(command).await, "a command");
+        assert!(sends(r#"{ "commands": { "k": null } }"#).await, "a removal");
+        assert!(!sends(r#"{ "call_mute": true }"#).await, "something else");
+    }
+
+    #[tokio::test]
+    async fn the_device_is_sent_the_list_after_the_change() {
+        use crate::api::handlers::device_tests::{connect_peer, test_state, OUR_ID, PEER_ID};
+        let (state, _dir) = test_state();
+        let (peer, server, _peer_dir) = connect_peer(&state).await;
+        crate::utils::test_support::pin_link(&state.connection_manager, PEER_ID).await;
+        let paired = state.pairing_handler.paired_handle();
+        let now = jiff::Timestamp::now();
+        paired.write().await.insert(PEER_ID.to_string(), now);
+        let kind = crate::device::DeviceType::Phone;
+        let phone = crate::device::Device::new(PEER_ID.into(), "Phone".into(), kind, 8);
+        state.registry.upsert_device(phone).await.expect("added");
+        for (change, expected) in [
+            (
+                r#"{ "commands": { "k": { "name": "Hi", "command": "echo hi" } } }"#,
+                r#"{"k":{"name":"Hi","command":"echo hi"}}"#,
+            ),
+            (r#"{ "commands": { "k": null } }"#, "{}"),
+        ] {
+            let change = serde_json::from_str(change).expect("change");
+            change_device_settings(&state, &PEER_ID.to_string(), change)
+                .await
+                .expect("changed");
+            let packet = peer.recv_packet(&OUR_ID.to_string()).await.expect("sent");
+            assert_eq!(packet.body["commandList"], expected);
+        }
+        server.abort();
     }
 
     #[tokio::test]

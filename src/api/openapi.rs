@@ -31,6 +31,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::get_device_settings,
         handlers::set_device_settings,
         handlers::get_notifying_apps,
+        handlers::get_offered_commands,
         handlers::ring_this_computer,
         handlers::get_capabilities,
         handlers::list_tools,
@@ -94,11 +95,14 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         crate::plugins::SwitchSource,
         crate::plugins::DeviceSettings,
         crate::plugins::DeviceSettingsChange,
+        crate::plugins::CommandEntry,
         crate::plugins::NotifyApp,
         crate::plugins::NotifyAppChange,
         crate::plugins::Urgency,
         handlers::plugins::settings::NotifyingApp,
         handlers::plugins::settings::NotifyingAppsResponse,
+        handlers::plugins::settings::OfferedCommand,
+        handlers::plugins::settings::OfferedCommandsResponse,
         handlers::plugins::settings::RingingResponse,
         handlers::HealthResponse,
         handlers::BuildInfo,
@@ -440,6 +444,21 @@ mod tests {
         for key in ["receivedAt", "endedAt", "phoneNumber", "event"] {
             assert!(props.get(key).is_some(), "{key} missing from {props}");
         }
+    }
+
+    /// Null is how a command is removed.
+    #[test]
+    fn test_openapi_lets_a_command_be_null() {
+        let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let schemas = &spec["components"]["schemas"];
+        let request = schemas["DeviceSettingsRequest"]["properties"]["commands"].clone();
+        assert_eq!(
+            request["additionalProperties"]["oneOf"],
+            serde_json::json!([
+                { "type": "null" },
+                { "$ref": "#/components/schemas/CommandEntry" },
+            ])
+        );
     }
 
     #[test]

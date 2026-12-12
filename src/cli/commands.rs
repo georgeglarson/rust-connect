@@ -13,7 +13,7 @@ use serde_json::json;
 
 use super::client::{self, ApiClient, ClientConfig};
 use super::output::{self, format_uptime, DeviceRow};
-use super::{Cli, CliError, ClipboardAction, Command};
+use super::{Cli, CliError, ClipboardAction, Command, CommandsChange};
 use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
 
 /// Android closes its pairing window after ~30s; poll a little past it.
@@ -81,6 +81,9 @@ pub fn execute(
             app,
             change,
         } => cmd_notify_apps(client, device_id, app.as_deref(), change, json, out),
+        Command::Commands { device_id, change } => {
+            cmd_commands(client, device_id, change.as_ref(), json, out)
+        }
         Command::Share { device_id, file } => cmd_share(client, device_id, file, json, out),
         Command::Clipboard { action } => cmd_clipboard(client, action.as_ref(), json, out),
     }
@@ -625,6 +628,9 @@ fn cmd_settings(
             (serde_json::Value::Object(apps), "notify_apps") => {
                 format!("{} set apart (see `rust-connect notify-apps`)", apps.len())
             }
+            (serde_json::Value::Object(commands), "commands") => {
+                format!("{} (see `rust-connect commands`)", commands.len())
+            }
             (other, _) => other.to_string(),
         };
         writeln!(out, "{}  {value}", name.replace('_', "-"))?;
@@ -668,6 +674,97 @@ fn cmd_notify_apps(
             Some(except) => writeln!(out, "{on:<3}  {name}  except {except:?}")?,
             None => writeln!(out, "{on:<3}  {name}")?,
         }
+    }
+    Ok(())
+}
+
+/// `commands <device> [add|remove]`: make the change, if there is one, and
+/// print what the device can run here.
+fn cmd_commands(
+    client: &ApiClient,
+    device_id: &str,
+    change: Option<&CommandsChange>,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let path = format!("{}/settings", device_path(&device_id));
+    let list = || client.get(&format!("{path}/commands"));
+    let listed = |body: &str, field: &str| -> Result<Vec<serde_json::Value>, CliError> {
+        envelope_data(body)?[field]
+            .as_array()
+            .cloned()
+            .ok_or_else(|| CliError::Api(format!("daemon reply has no {field}")))
+    };
+    if let Some(change) = change {
+        let before = list()?;
+        // One from the config file can be covered, not removed, and one that
+        // is not there is a slip of the key.
+        let has = |key: &str| -> Result<(), CliError> {
+            let commands = listed(&before, "commands")?;
+            match commands.iter().find(|c| c["key"] == key) {
+                Some(c) if c["shared"] == true => Err(CliError::Usage(format!(
+                    "{key} is in the config file, for every device: change it there"
+                ))),
+                Some(_) => Ok(()),
+                None => Err(CliError::Usage(format!("there is no command {key}"))),
+            }
+        };
+        let (key, entry) = match change {
+            CommandsChange::Remove { key } => {
+                has(key)?;
+                (key.clone(), serde_json::Value::Null)
+            }
+            CommandsChange::Add { name, command, key } => {
+                let ready_made = listed(&before, "ready_made")?;
+                let (name, command) = match command {
+                    Some(command) => (json!(name), json!(command)),
+                    None => ready_made
+                        .iter()
+                        .find(|r| {
+                            let ready = r["name"].as_str().unwrap_or_default();
+                            ready.eq_ignore_ascii_case(name)
+                        })
+                        .map(|r| (r["name"].clone(), r["command"].clone()))
+                        .ok_or_else(|| {
+                            CliError::Usage(format!("{name:?} needs a command to run"))
+                        })?,
+                };
+                let key = match key {
+                    Some(key) => {
+                        has(key)?;
+                        key.clone()
+                    }
+                    None => uuid::Uuid::new_v4().to_string(),
+                };
+                (key, json!({ "name": name, "command": command }))
+            }
+        };
+        client.put_json(&path, &json!({ "commands": { key: entry } }))?;
+    }
+    let body = list()?;
+    if json {
+        writeln!(out, "{body}")?;
+        return Ok(());
+    }
+    let commands = listed(&body, "commands")?;
+    if commands.is_empty() {
+        writeln!(out, "None yet")?;
+    }
+    for command in commands {
+        let text = |field: &str| command[field].as_str().unwrap_or_default();
+        let shared = if command["shared"] == true {
+            "  (from the config file)"
+        } else {
+            ""
+        };
+        writeln!(
+            out,
+            "{}  {}: {}{shared}",
+            text("key"),
+            text("name"),
+            text("command")
+        )?;
     }
     Ok(())
 }

@@ -241,7 +241,7 @@ fixtures:
     source_file: plugins/runcommand/runcommandplugin.cpp
     source_lines: "188-195"
     extraction_date: "2026-08-06"
-    note: "Upstream sends canAddCommand=true; rust plugin intentionally sends false (one-way allowlist). Recorded as INTENTIONAL-DIVERGENCE in runcommand ledger row."
+    note: "Upstream sends canAddCommand=true; so does the rust plugin, unless the web page is turned off."
     used_by: "src/plugins/runcommand/mod.rs::test_advertisement_wire_shape_empty_allowlist"
 
   - file: runcommand/command_list_populated.json

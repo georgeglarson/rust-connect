@@ -13,7 +13,7 @@ pub use share::*;
 pub use ui::*;
 
 #[cfg(test)]
-mod device_tests;
+pub(crate) mod device_tests;
 
 use axum::extract::State;
 use axum::Json;

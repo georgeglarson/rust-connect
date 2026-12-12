@@ -184,6 +184,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(handlers::get_notifying_apps),
         )
         .route(
+            "/api/v1/devices/{device_id}/settings/commands",
+            get(handlers::get_offered_commands),
+        )
+        .route(
             "/api/v1/devices/{device_id}/settings/ring-sound/play",
             post(handlers::ring_this_computer),
         )

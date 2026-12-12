@@ -227,6 +227,14 @@
                                 </select></label></p>
                             <p>From these applications, except where the title or text matches (a regular expression):</p>
                             <div id="notify-apps"></div>
+                            <h4 id="commands-heading" style="margin-top: 1.5rem;">Commands this device can run here</h4>
+                            <div id="offered-commands"></div>
+                            <div class="row">
+                                <input type="text" id="new-command-name" aria-label="Name of a new command" placeholder="Name" style="flex:1;">
+                                <textarea id="new-command" rows="1" aria-label="What a new command runs" placeholder="What it runs, as in a terminal" style="flex:2;"></textarea>
+                                <button onclick="addCommand()">Add</button>
+                                <select id="ready-made-commands" aria-label="Common commands" style="width:auto;" onchange="fillInCommand(this)"></select>
+                            </div>
                             <h4 style="margin-top: 1.5rem;">During a call on this device</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_pause_media" onchange="saveSettings({ call_pause_media: this.checked })"> Pause music and video here</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_mute" onchange="saveSettings({ call_mute: this.checked })"> Mute this computer</label></p>
@@ -384,6 +392,7 @@
                 const res = await fetchAPI('GET', '/devices');
                 const devices = res.data?.devices || [];
                 renderDevices(devices);
+                openLinkedCommands(devices);
             } catch(e) { logEvent('SYSTEM', 'Device list refresh failed: ' + e.message); }
         }
 
@@ -555,7 +564,7 @@
             if (tabId === 'mpris') refreshData('mpris');
             if (tabId === 'telephony') refreshData('telephony');
             if (tabId === 'files') refreshData('sftp');
-            if (tabId === 'settings') { saveSettings(null); loadNotifyApps(); }
+            if (tabId === 'settings') { saveSettings(null); loadNotifyApps(); loadCommands(); }
         }
 
         // Another phone was selected: the last one's settings must not be
@@ -583,13 +592,17 @@
             document.getElementById('settings-form').disabled = true;
             showSettings({});
             document.getElementById('notify-apps').textContent = '';
+            document.getElementById('offered-commands').textContent = '';
+            document.getElementById('new-command-name').value = '';
+            document.getElementById('new-command').value = '';
             document.getElementById('settings-status').textContent = '';
         }
 
         // Reads the selected phone's settings, or changes them, and shows
         // what the daemon holds. Nothing can be edited until they are read,
         // nor while a change is on its way. An answer that comes after
-        // another phone was selected is not shown.
+        // another phone was selected is not shown. True if it was saved, false
+        // if not, and nothing when something newer is on screen.
         async function saveSettings(change) {
             const device = currentDeviceId;
             if (!device) return;
@@ -608,6 +621,7 @@
                 if (!current()) return;
                 show(res);
                 status.textContent = change ? 'Saved' : '';
+                return true;
             } catch (e) {
                 if (!current()) return;
                 status.textContent = e.message;
@@ -617,8 +631,10 @@
                 if (change && Object.keys(change).some(typed)) form.disabled = false;
                 else if (change) {
                     const res = await fetchAPI('GET', path).catch(() => null);
-                    if (res && current()) show(res);
+                    if (!current()) return;
+                    if (res) show(res);
                 }
+                return false;
             }
         }
 
@@ -659,12 +675,10 @@
         }
 
         async function saveNotifyApp(name, change, pattern) {
-            const device = currentDeviceId;
-            await saveSettings({ notify_apps: { [name]: change } });
+            const saved = await saveSettings({ notify_apps: { [name]: change } });
             // A pattern that was refused stays, to be corrected; a box goes back.
-            const saved = document.getElementById('settings-status').textContent === 'Saved';
             if (saved && pattern) pattern.shown = pattern.value;
-            if (currentDeviceId === device && (saved || !pattern)) await loadNotifyApps();
+            if (saved || (saved === false && !pattern)) await loadNotifyApps();
         }
 
         let notifyAppsSeq = 0;
@@ -675,6 +689,111 @@
             const res = await fetchAPI('GET', `/devices/${device}/settings/notify-apps`).catch(() => null);
             // An answer from before a later change is not shown over it.
             if (res && turn === notifyAppsSeq && currentDeviceId === device) showNotifyApps(res.data.apps);
+        }
+
+        // What the selected phone can run here. Those from the config file
+        // are shown and not edited: they are there for every device.
+        let readyMade = [];
+        function showCommands({ commands, ready_made }) {
+            // A command can have more than one line.
+            const input = (kind, value, label, flex) => {
+                const field = document.createElement(kind);
+                if (kind === 'input') field.type = 'text';
+                else field.rows = value.split('\n').length;
+                // Read back: a text area gives every line break as \n.
+                field.value = value;
+                field.shown = field.value;
+                field.ariaLabel = label;
+                field.style = `flex:${flex};`;
+                return field;
+            };
+            const button = (text, onclick) => {
+                const button = document.createElement('button');
+                button.textContent = text;
+                button.onclick = onclick;
+                return button;
+            };
+            const list = document.getElementById('offered-commands');
+            // What was typed and not saved yet outlives a change elsewhere.
+            const typed = new Map([...list.children ?? []].filter((row) => row.fields)
+                .map((row) => [row.key, row.fields.map((f) => (f.value !== f.shown ? f.value : undefined))]));
+            list.replaceChildren(...commands.map(({ key, name, command, shared }) => {
+                const row = document.createElement('div');
+                row.className = 'row';
+                if (shared) {
+                    row.textContent = `${name}: ${command} (for every device, from the config file)`;
+                    return row;
+                }
+                const nameField = input('input', name, `Name of ${name}`, 1);
+                const commandField = input('textarea', command, `What ${name} runs`, 2);
+                Object.assign(row, { key, fields: [nameField, commandField] });
+                row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
+                const save = () => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields);
+                row.append(nameField, commandField, button('Save', save), button('Remove', () => saveCommand(key, null, [])));
+                return row;
+            }));
+            if (!commands.length) list.textContent = 'None yet.';
+            readyMade = ready_made;
+            const choose = document.getElementById('ready-made-commands');
+            choose.replaceChildren(...['Common ones', ...ready_made.map((c) => c.name)].map((name) => {
+                const option = document.createElement('option');
+                option.textContent = name;
+                return option;
+            }));
+        }
+
+        // One of the common ones goes into the fields, to be added or changed first.
+        function fillInCommand(choose) {
+            const chosen = readyMade[choose.selectedIndex - 1];
+            choose.selectedIndex = 0;
+            if (!chosen) return;
+            document.getElementById('new-command-name').value = chosen.name;
+            document.getElementById('new-command').value = chosen.command;
+        }
+
+        // False if it was refused; what was typed stays then, to be corrected.
+        async function saveCommand(key, entry, fields) {
+            const saved = await saveSettings({ commands: { [key]: entry } });
+            if (saved === undefined) return false;
+            document.getElementById('settings-form').disabled = false;
+            if (!saved) return false;
+            for (const field of fields) field.shown = field.value;
+            await loadCommands();
+            return true;
+        }
+
+        async function addCommand() {
+            const name = document.getElementById('new-command-name');
+            const command = document.getElementById('new-command');
+            const entry = { name: name.value.trim(), command: command.value };
+            // crypto.randomUUID is there only over https and on localhost.
+            const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            const typed = [name.value, command.value];
+            if (!await saveCommand(key, entry, [])) return;
+            // The next one may be half typed already.
+            if (name.value === typed[0] && command.value === typed[1]) name.value = command.value = '';
+        }
+
+        let commandsSeq = 0;
+        async function loadCommands() {
+            const device = currentDeviceId;
+            if (!device) return;
+            const turn = ++commandsSeq;
+            const res = await fetchAPI('GET', `/devices/${device}/settings/commands`).catch(() => null);
+            // An answer from before a later change is not shown over it.
+            if (res && turn === commandsSeq && currentDeviceId === device) showCommands(res.data);
+        }
+
+        // "Add a command" on a phone opens this page at `#commands=<device>`.
+        // Once: after that the page is like any other.
+        function openLinkedCommands(devices) {
+            const id = location.hash.match(/^#commands=([\w-]+)$/)?.[1];
+            if (!id || !devices.some((d) => d.id === id)) return;
+            history.replaceState(null, '', location.pathname);
+            selectDevice(id);
+            const tab = TABS.findIndex((t) => t.id === 'settings');
+            switchTab('settings', document.querySelectorAll('#plugin-tabs .tab')[tab]);
+            document.getElementById('commands-heading').scrollIntoView();
         }
 
         async function tryRingSound() {

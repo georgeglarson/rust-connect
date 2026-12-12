@@ -33,8 +33,8 @@ const settings = (o) => ({ data: { receive_folder: null, clipboard_send: true, c
 test('the form has every setting, and each field saves the one it shows', () => {
   const rust = readFileSync(new URL('../../src/plugins/device_settings.rs', import.meta.url), 'utf8');
   const struct = rust.match(/pub struct DeviceSettings \{([^}]*)\}/)[1];
-  // The applications have a list of their own.
-  const known = [...struct.matchAll(/pub (\w+):/g)].map((m) => m[1]).filter((name) => name !== 'notify_apps');
+  // The applications and the commands have lists of their own.
+  const known = [...struct.matchAll(/pub (\w+):/g)].map((m) => m[1]).filter((name) => !['notify_apps', 'commands'].includes(name));
   assert.deepEqual(fields.map((f) => f[2]).sort(), known.sort());
   const saved = [...page.matchAll(/data-setting="(\w+)"[^]*?saveSettings\(\{ (\w+):/g)];
   assert.equal(saved.length, known.length);
@@ -190,4 +190,164 @@ test('applications are listed as text, and changed one by one', async () => {
   await button.onclick();
   assert.equal(JSON.stringify(calls[0]), JSON.stringify(put({ except: '(' })));
   assert.ok(!calls.some(([, path]) => path.endsWith('notify-apps')), 'what was typed stays');
+});
+
+test('commands are listed, added, changed and removed', async () => {
+  const puts = [];
+  let refuse = false;
+  const { ctx, els } = open(async (method, path, change) => {
+    if (method === 'PUT') puts.push(change.commands);
+    if (method === 'PUT' && refuse) throw new Error('a command needs a name');
+    if (!path.endsWith('/commands')) return settings();
+    return { data: {
+      commands: [
+        { key: 'k1', name: '<b>Backup', command: 'backup', shared: false },
+        { key: 'lock', name: 'Lock', command: 'lockit', shared: true },
+      ],
+      ready_made: [{ name: 'Suspend', command: 'systemctl suspend' }],
+    } };
+  });
+  ctx.document.createElement = () => ({ append(...c) { this.children = c; } });
+  ctx.crypto = globalThis.crypto;
+  for (const id of ['offered-commands', 'ready-made-commands']) {
+    els[id] = { replaceChildren(...rows) { this.children = rows; } };
+  }
+  await ctx.loadCommands();
+  const [own, shared] = els['offered-commands'].children;
+  assert.match(shared.textContent, /^Lock: lockit/);
+  assert.equal(shared.children, undefined, 'nothing to edit');
+  const [name, command, save, remove] = own.children;
+  assert.deepEqual([name.value, command.value], ['<b>Backup', 'backup']);
+  command.value = 'backup --all';
+  await save.onclick();
+  await remove.onclick();
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  assert.deepEqual(plain(puts), [{ k1: { name: '<b>Backup', command: 'backup --all' } }, { k1: null }]);
+
+  // A common one is filled in, not added.
+  ctx.fillInCommand({ selectedIndex: 1 });
+  assert.equal(els['new-command-name'].value, 'Suspend');
+  assert.equal(puts.length, 2);
+  refuse = true;
+  await ctx.addCommand();
+  assert.equal(els['new-command'].value, 'systemctl suspend', 'what was refused stays');
+  assert.equal(els['settings-form'].disabled, false);
+  refuse = false;
+  await ctx.addCommand();
+  assert.equal(els['new-command'].value, '');
+  const [key, entry] = Object.entries(plain(puts.at(-1)))[0];
+  assert.match(key, /^[0-9a-f]{32}$/);
+  assert.deepEqual(entry, { name: 'Suspend', command: 'systemctl suspend' });
+});
+
+// A page of commands, with the daemon's part played here.
+function commands(list, fetchAPI) {
+  const page = open(async (method, path, change) => {
+    const answer = await fetchAPI?.(method, path, change);
+    if (answer) return answer;
+    for (const [key, entry] of Object.entries(change?.commands ?? {})) list.set(key, entry);
+    if (!path.endsWith('/commands')) return settings();
+    return { data: { commands: [...list].map(([key, c]) => ({ key, ...c, shared: false })), ready_made: [] } };
+  });
+  // A text area has its lines end in \n, whatever it was given.
+  page.ctx.document.createElement = (kind) => ({
+    kind,
+    append(...c) { this.children = c; },
+    get value() { return this.text; },
+    set value(text) { this.text = kind === 'textarea' ? text.replaceAll('\r\n', '\n') : text; },
+  });
+  page.ctx.crypto = globalThis.crypto;
+  for (const id of ['offered-commands', 'ready-made-commands']) {
+    page.els[id] = { replaceChildren(...rows) { this.children = rows; } };
+  }
+  return { ...page, rows: () => page.els['offered-commands'].children.map((row) => row.children) };
+}
+
+test('a command of several lines keeps them when only its name changes', async () => {
+  const script = 'cd /srv\n\n  make # all\n';
+  const list = new Map([['k', { name: 'Build', command: script }]]);
+  const { ctx, rows } = commands(list);
+  await ctx.loadCommands();
+  const [name, command, save] = rows()[0];
+  assert.equal(command.kind, 'textarea');
+  name.value = 'Build it';
+  await save.onclick();
+  assert.deepEqual({ ...list.get('k') }, { name: 'Build it', command: script });
+  assert.match(page, /<textarea id="new-command"/);
+});
+
+test('saving one command keeps what is typed in another', async () => {
+  const list = new Map([['a', { name: 'A', command: 'a' }], ['b', { name: 'B', command: 'b' }]]);
+  const { ctx, rows } = commands(list);
+  await ctx.loadCommands();
+  rows()[0][1].value = 'a --half';
+  rows()[1][0].value = 'B ';
+  rows()[1][1].value = 'b --all';
+  await rows()[1][2].onclick();
+  assert.deepEqual(rows().map((row) => row[1].value), ['a --half', 'b --all']);
+  // One that was not touched is not taken for edited.
+  list.set('b', { name: 'B', command: 'one\r\ntwo' });
+  await ctx.loadCommands();
+  // The one that was saved shows what is kept from now on.
+  assert.equal(rows()[1][0].value, 'B');
+  list.set('b', { name: 'B', command: 'by the cli' });
+  await ctx.loadCommands();
+  assert.deepEqual(rows().map((row) => row[1].value), ['a --half', 'by the cli']);
+});
+
+test('an older list is not shown over a newer one', async () => {
+  const answers = [];
+  const { ctx, rows } = commands(new Map(), () => new Promise((answer) => answers.push(answer)));
+  const list = (name) => ({ data: { commands: [{ key: 'k', name, command: 'x', shared: false }], ready_made: [] } });
+  const loads = [ctx.loadCommands(), ctx.loadCommands()];
+  answers[1](list('new'));
+  answers[0](list('old'));
+  await Promise.all(loads);
+  assert.equal(rows()[0][0].value, 'new');
+});
+
+test('a command typed while the last one is added stays', async () => {
+  const { ctx, els } = commands(new Map(), (method) => {
+    if (method === 'GET') els['new-command'].value = 'next';
+  });
+  for (const id of ['new-command-name', 'new-command']) els[id] = { value: 'x' };
+  await ctx.addCommand();
+  assert.equal(els['new-command'].value, 'next');
+});
+
+test('a save that another selection overtook leaves the form to it', async () => {
+  let saved;
+  const { ctx, els, save, reset } = commands(new Map(), (method) => new Promise((answer) => {
+    if (method === 'PUT') saved = () => answer(settings());
+  }));
+  for (const id of ['new-command-name', 'new-command']) els[id] = { value: 'x' };
+  const adding = ctx.addCommand();
+  // To another phone and back: the settings are read again.
+  reset();
+  save(null);
+  els['settings-status'].textContent = 'Saved';
+  els['new-command'].value = 'half';
+  saved();
+  await adding;
+  assert.equal(els['settings-form'].disabled, true);
+  assert.equal(els['new-command'].value, 'half');
+});
+
+test('a link to the commands of a device opens them once', () => {
+  const opened = [];
+  const { ctx } = open(async () => settings());
+  Object.assign(ctx, {
+    TABS: [{ id: 'core' }, { id: 'settings' }],
+    location: { hash: '#commands=b', pathname: '/ui/' },
+    history: { replaceState: (a, b, to) => { opened.push(to); ctx.location.hash = ''; } },
+    selectDevice: (id) => opened.push(id),
+    switchTab: (tab, button) => opened.push(tab, button),
+  });
+  ctx.document.querySelectorAll = () => ['first', 'second'];
+  ctx.document.getElementById = () => ({ scrollIntoView: () => opened.push('seen') });
+  ctx.openLinkedCommands([{ id: 'a' }]);
+  assert.deepEqual(opened, [], 'not a device here');
+  ctx.openLinkedCommands([{ id: 'a' }, { id: 'b' }]);
+  ctx.openLinkedCommands([{ id: 'a' }, { id: 'b' }]);
+  assert.deepEqual(opened, ['/ui/', 'b', 'settings', 'second', 'seen']);
 });

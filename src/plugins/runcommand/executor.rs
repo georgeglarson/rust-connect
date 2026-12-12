@@ -8,7 +8,7 @@
 //! we keep and send of its output, how many outcomes are kept, and how many
 //! commands run at once.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock as StdRwLock};
 use std::time::Duration;
@@ -72,6 +72,27 @@ impl Say {
     }
 }
 
+/// The device a command is run for, as the command sees it.
+#[derive(Debug, Default)]
+pub(super) struct StartedBy {
+    pub id: String,
+    pub name: Option<String>,
+    pub device_type: Option<String>,
+}
+
+impl StartedBy {
+    fn environment(&self) -> impl Iterator<Item = (&'static str, String)> + '_ {
+        [
+            ("RUST_CONNECT_DEVICE_ID", Some(&self.id)),
+            ("RUST_CONNECT_DEVICE_NAME", self.name.as_ref()),
+            ("RUST_CONNECT_DEVICE_TYPE", self.device_type.as_ref()),
+        ]
+        .into_iter()
+        // A variable cannot hold a NUL; the command would not start.
+        .filter_map(|(name, value)| Some((name, value?.replace('\0', ""))))
+    }
+}
+
 struct Running {
     device_id: String,
     stop: Arc<Stop>,
@@ -84,14 +105,16 @@ struct Stop {
     wake: Notify,
 }
 
+// Two requests in a row can wake the run once: the order makes sure it then
+// counts both.
 impl Stop {
     fn ask(&self) {
-        self.asked.fetch_add(1, Ordering::Relaxed);
+        self.asked.fetch_add(1, Ordering::SeqCst);
         self.wake.notify_one();
     }
 
     fn asked(&self) -> u32 {
-        self.asked.load(Ordering::Relaxed)
+        self.asked.load(Ordering::SeqCst)
     }
 }
 
@@ -132,7 +155,6 @@ impl Drop for Group {
 /// this is dropped.
 pub(super) struct Run {
     id: u32,
-    device_id: String,
     stop: Arc<Stop>,
     running: Arc<Mutex<HashMap<u32, Running>>>,
 }
@@ -183,6 +205,18 @@ impl CommandExecutor {
         }
     }
 
+    /// The devices that have a command running.
+    pub(super) fn devices(&self) -> BTreeSet<String> {
+        let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        running.values().map(|r| r.device_id.clone()).collect()
+    }
+
+    /// End every command this device started, at once (SIGKILL).
+    pub(super) fn end_all(&self, device_id: &str) {
+        self.stop_all(device_id);
+        self.stop_all(device_id);
+    }
+
     /// Let in one more run for this device. `None` when too many are
     /// running already.
     pub(super) fn admit(&self, device_id: &str) -> Option<Run> {
@@ -202,7 +236,6 @@ impl CommandExecutor {
         );
         Some(Run {
             id,
-            device_id: device_id.to_string(),
             stop,
             running: self.running.clone(),
         })
@@ -214,6 +247,7 @@ impl CommandExecutor {
     pub(super) async fn execute(
         &self,
         run: &Run,
+        device: &StartedBy,
         key: &str,
         command: &str,
         report: Report,
@@ -225,9 +259,7 @@ impl CommandExecutor {
         say.say(Progress::Started {
             command: command.to_string(),
         });
-        let result = self
-            .run(&run.device_id, key, command, &run.stop, &say)
-            .await;
+        let result = self.run(device, key, command, &run.stop, &say).await;
         say.finish(Progress::Finished {
             success: result.success,
             exit_code: result.exit_code.unwrap_or(-1),
@@ -247,12 +279,13 @@ impl CommandExecutor {
     /// Run one command and report how it went.
     async fn run(
         &self,
-        device_id: &str,
+        device: &StartedBy,
         key: &str,
         command: &str,
         stop: &Stop,
         say: &Say,
     ) -> ExecutedCommand {
+        let device_id = &device.id;
         let mut result = ExecutedCommand {
             device_id: device_id.to_string(),
             key: key.to_string(),
@@ -276,6 +309,7 @@ impl CommandExecutor {
         let spawn = tokio::process::Command::new("/bin/sh")
             .arg("-c")
             .arg(command)
+            .envs(device.environment())
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -471,7 +505,9 @@ mod tests {
         let (report, mut said) = mpsc::unbounded_channel();
         let executor = CommandExecutor::default();
         let run = executor.admit("dev").unwrap();
-        let result = executor.execute(&run, "k", command, report).await;
+        let result = executor
+            .execute(&run, &StartedBy::default(), "k", command, report)
+            .await;
         let mut all = Vec::new();
         while let Ok((_, progress)) = said.try_recv() {
             all.push(progress);
@@ -492,7 +528,9 @@ mod tests {
         let (report, mut said) = mpsc::unbounded_channel();
         // A NUL byte in an argument makes the spawn itself fail.
         let run = executor.admit("dev").unwrap();
-        let result = executor.execute(&run, "k", "echo a\0b", report).await;
+        let result = executor
+            .execute(&run, &StartedBy::default(), "k", "echo a\0b", report)
+            .await;
         assert!(!result.success);
         let history = executor.executed_commands();
         assert_eq!(history.len(), 1);
@@ -558,7 +596,9 @@ mod tests {
         let executor = CommandExecutor::default();
         let (report, mut reports) = mpsc::unbounded_channel();
         let run = executor.admit("dev").unwrap();
-        let result = executor.execute(&run, "k", &command, report).await;
+        let result = executor
+            .execute(&run, &StartedBy::default(), "k", &command, report)
+            .await;
         assert!(result.success);
         // The channel ends here, not when the program lets go of the output.
         let mut said = Vec::new();
@@ -604,7 +644,8 @@ mod tests {
             let executor = CommandExecutor::default();
             let run = executor.admit("dev").unwrap();
             let (report, _said) = mpsc::unbounded_channel();
-            let execute = executor.execute(&run, "k", &command, report);
+            let device = StartedBy::default();
+            let execute = executor.execute(&run, &device, "k", &command, report);
             let press = async {
                 while !pid.with_extension("ready").exists() {
                     tokio::time::sleep(Duration::from_millis(10)).await;
@@ -636,7 +677,8 @@ mod tests {
         let executor = CommandExecutor::default();
         let run = executor.admit("dev").unwrap();
         let (report, mut said) = mpsc::unbounded_channel();
-        let execute = executor.execute(&run, "k", &command, report);
+        let device = StartedBy::default();
+        let execute = executor.execute(&run, &device, "k", &command, report);
         let press = async {
             while !matches!(said.recv().await, Some((_, Progress::Output { .. }))) {}
             executor.stop_all("dev");
@@ -663,7 +705,9 @@ mod tests {
         let (report, mut said) = mpsc::unbounded_channel();
         // No program can be given a NUL, so trying to start this would put
         // an error between the start and the end.
-        let result = executor.execute(&run, "k", "\0", report).await;
+        let result = executor
+            .execute(&run, &StartedBy::default(), "k", "\0", report)
+            .await;
         assert!(!result.success);
         said.recv().await.unwrap();
         let (_, end) = said.recv().await.unwrap();
@@ -698,7 +742,11 @@ mod tests {
             let (report, _said) = mpsc::unbounded_channel();
             let task = {
                 let executor = executor.clone();
-                tokio::spawn(async move { executor.execute(&run, "k", &command, report).await })
+                tokio::spawn(async move {
+                    executor
+                        .execute(&run, &StartedBy::default(), "k", &command, report)
+                        .await
+                })
             };
             while !pids.exists() {
                 tokio::time::sleep(Duration::from_millis(10)).await;

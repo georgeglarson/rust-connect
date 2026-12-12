@@ -23,8 +23,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   away after a time of their own, and per application whether they are sent and which texts
   are not. The pictures are new: until now none was sent.
 
+- Commands per device, on the web page's Settings tab, with
+  `rust-connect commands` and in the API. The device gets a change at once,
+  without a restart. Lock, restart, log out, power off and suspend are there
+  to choose from. "Add a command" on the phone opens the web page at that
+  device's commands. The config file's commands are for every device, as
+  before.
+- A command finds the device that started it in `RUST_CONNECT_DEVICE_ID`,
+  `RUST_CONNECT_DEVICE_NAME` and `RUST_CONNECT_DEVICE_TYPE`.
+
 ### Changed
 
+- Unpairing a device ends the commands it started.
 - When a device looks for this computer, it plays KDE Connect's own ring if
   the Oxygen sound theme is installed, and unmutes every output for it, not
   only the default one. Without the theme it is the same alarm as before.

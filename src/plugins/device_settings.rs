@@ -51,6 +51,8 @@ pub struct DeviceSettings {
     pub notify_lasting_only: bool,
     // Applications that are treated differently, by name.
     pub notify_apps: BTreeMap<String, NotifyApp>,
+    // What the device may run here, by the key it sends back.
+    pub commands: BTreeMap<String, CommandEntry>,
 }
 
 #[derive(
@@ -73,6 +75,14 @@ pub enum Urgency {
     Low,
     Normal,
     Critical,
+}
+
+// A command as the device lists it and as the shell gets it, the two fields
+// KDE Connect sends (kdeconnect-kde runcommandplugin.cpp:78-87).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CommandEntry {
+    pub name: String,
+    pub command: String,
 }
 
 // What an application's notifications do: go to the device, except those
@@ -110,6 +120,7 @@ impl Default for DeviceSettings {
             notify_min_urgency: Urgency::Low,
             notify_lasting_only: false,
             notify_apps: BTreeMap::new(),
+            commands: BTreeMap::new(),
         }
     }
 }
@@ -170,6 +181,11 @@ pub struct DeviceSettingsChange {
     #[arg(skip)]
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub notify_apps: BTreeMap<String, NotifyAppChange>,
+    // `rust-connect commands` on the command line.
+    #[arg(skip)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(schema_with = commands_schema)]
+    pub commands: BTreeMap<String, Option<CommandEntry>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema, clap::Args)]
@@ -187,6 +203,25 @@ pub struct NotifyAppChange {
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub except: Option<String>,
+}
+
+/// The derive cannot say that an entry may be null.
+fn commands_schema() -> utoipa::openapi::schema::Object {
+    use utoipa::openapi::schema::{
+        AdditionalProperties, ObjectBuilder, OneOfBuilder, Schema, Type,
+    };
+    let entry = OneOfBuilder::new()
+        .item(ObjectBuilder::new().schema_type(Type::Null))
+        .item(utoipa::openapi::Ref::from_schema_name("CommandEntry"))
+        .build();
+    ObjectBuilder::new()
+        .description(Some(
+            "By key: the command it is from now on, or null to remove it.",
+        ))
+        .additional_properties(Some(AdditionalProperties::RefOr(
+            Schema::OneOf(entry).into(),
+        )))
+        .build()
 }
 
 /// `on` or `off` on the command line, as a bool.
@@ -229,6 +264,12 @@ impl DeviceSettingsChange {
             let app = settings.notify_apps.entry(name).or_default();
             set(&mut app.send, change.send);
             set(&mut app.except, text(change.except));
+        }
+        for (key, command) in self.commands {
+            match command {
+                Some(command) => settings.commands.insert(key, command),
+                None => settings.commands.remove(&key),
+            };
         }
         // One treated like any other needs no entry.
         settings

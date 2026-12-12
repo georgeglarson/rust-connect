@@ -28,10 +28,10 @@ use crate::config::settings::AppSettings;
 use crate::device::types::DeviceState;
 use crate::protocol::{CertificateManager, ConnectionManager};
 
-const OUR_ID: &str = "clientaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const PEER_ID: &str = "peeraaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+pub(crate) const OUR_ID: &str = "clientaaaaaaaaaaaaaaaaaaaaaaaaaa";
+pub(crate) const PEER_ID: &str = "peeraaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-fn test_state() -> (Arc<AppState>, tempfile::TempDir) {
+pub(crate) fn test_state() -> (Arc<AppState>, tempfile::TempDir) {
     let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
     let settings = AppSettings::new_with_data_dir(temp_dir.path().to_path_buf());
     let state =
@@ -41,7 +41,7 @@ fn test_state() -> (Arc<AppState>, tempfile::TempDir) {
 
 /// In-process TLS link: `state` connected (as OUR_ID) to a peer
 /// connection manager holding the server side (as PEER_ID).
-async fn connect_peer(
+pub(crate) async fn connect_peer(
     state: &Arc<AppState>,
 ) -> (
     Arc<ConnectionManager>,

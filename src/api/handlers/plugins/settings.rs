@@ -8,7 +8,7 @@ use super::switches::require_known_device;
 use crate::api::extractors::{api_err, validate_device_id, ApiJson};
 use crate::api::types::*;
 use crate::app::AppState;
-use crate::plugins::{DeviceSettings, DeviceSettingsChange, NotifyApp};
+use crate::plugins::{CommandEntry, DeviceSettings, DeviceSettingsChange, NotifyApp};
 use crate::services::device_settings::change_device_settings;
 
 #[utoipa::path(
@@ -45,7 +45,7 @@ pub async fn get_device_settings(
     request_body = DeviceSettingsChange,
     responses(
         (status = 200, description = "the device's settings after the change", body = ApiResponse<DeviceSettings>),
-        (status = 400, description = "Invalid request, a folder that cannot be written to, a sound that cannot be read, or an exception that is not a regular expression", body = ApiError),
+        (status = 400, description = "Invalid request, a folder that cannot be written to, a sound that cannot be read, an exception that is not a regular expression, or a command without a name or anything to run", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 500, description = "The settings could not be saved", body = ApiError),
@@ -110,6 +110,61 @@ pub async fn get_notifying_apps(
     Ok(Json(ApiResponse::ok(NotifyingAppsResponse {
         device_id,
         apps,
+    })))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OfferedCommand {
+    pub key: String,
+    #[serde(flatten)]
+    pub entry: CommandEntry,
+    /// From the config file: for every device, and changed there.
+    pub shared: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OfferedCommandsResponse {
+    pub device_id: String,
+    pub commands: Vec<OfferedCommand>,
+    /// Common ones, to add as they are.
+    pub ready_made: Vec<CommandEntry>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/devices/{device_id}/settings/commands",
+    tag = "plugins",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier")
+    ),
+    responses(
+        (status = 200, description = "The commands the device may run on this computer, by name; change them with commands in the device's settings", body = ApiResponse<OfferedCommandsResponse>),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn get_offered_commands(
+    State(state): State<Arc<AppState>>,
+    Path(device_id): Path<String>,
+) -> Result<Json<ApiResponse<OfferedCommandsResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+    require_known_device(&state, &device_id).await?;
+    let offered = state.plugins.runcommand.commands_for(&device_id);
+    let mut commands: Vec<_> = offered
+        .into_iter()
+        .map(|(key, offered)| OfferedCommand {
+            key,
+            entry: offered.entry,
+            shared: offered.shared,
+        })
+        .collect();
+    commands.sort_by_key(|c| c.entry.name.to_lowercase());
+    Ok(Json(ApiResponse::ok(OfferedCommandsResponse {
+        device_id,
+        commands,
+        ready_made: crate::plugins::runcommand::ready_made(),
     })))
 }
 
