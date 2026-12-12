@@ -217,6 +217,11 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // while no session bus is reachable.
     state.plugins.notification.enable_session_backend();
 
+    // Same gate for the popups of a ping and of shared text.
+    let devices = &state.registry;
+    state.plugins.ping.enable_session_backend(devices.clone());
+    state.plugins.share.enable_session_backend(devices.clone());
+
     // Same gate for screensaver-inhibit's session D-Bus backend.
     state
         .plugins

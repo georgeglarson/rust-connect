@@ -99,8 +99,10 @@ under `[[runcommand.commands]]` and are loaded once at boot — there is
 intentionally no runtime write path, so the allowlist can only change by
 editing the config and restarting the daemon. Without any entries, the
 allowlist stays empty and every request is refused (safe-by-default).
-Commands run via `/bin/sh -c` with a 30s timeout and a 64KB output cap,
-matching upstream.
+Commands run via `/bin/sh -c` for as long as they need, at most 32 at
+once. The phone's Run Command screen shows the output while it comes (the
+first 64 KB of each stream), and its stop button ends the commands that
+phone started; pressing it again forces them to.
 
 Something not working? See [docs/troubleshooting.md](docs/troubleshooting.md)
 for firewall, pairing, clipboard, remote input, and certificate fixes.
