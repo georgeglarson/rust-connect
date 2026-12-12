@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mouse, keyboard and presenter input from the phone works after a reboot.
   A service that started before the login could not open `/dev/uinput` and
   never tried again.
+- The phone's Run Command screen shows a command's output and whether it
+  worked, and its stop button works. Commands are no longer killed after
+  30 s.
+- A config file without `device_name` no longer renames the desktop to "Rust
+  Connect Device"; it keeps the name made from the host name.
 - The web UI's call list shows who called and when.
 - "Find my device" from the phone makes a sound under the systemd unit.
   The sandbox killed the audio player for asking for realtime priority;

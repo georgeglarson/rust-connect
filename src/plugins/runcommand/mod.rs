@@ -16,16 +16,17 @@
 //!   `{"requestCommandList": true}` (RunCommandPlugin.java:250-254; answered
 //!   with the advertisement, runcommandplugin.cpp:52-55) OR `{"key": "<key>"}`
 //!   (RunCommandPlugin.java:242-248; executed if configured,
-//!   runcommandplugin.cpp:57-58, 70-103). Upstream also defines `setup`/`stop`
-//!   (RunCommandPlugin.java:260-270) which we parse-and-ignore: we have no
-//!   config UI to open and no long-running process table to stop.
+//!   runcommandplugin.cpp:57-58, 70-103), OR `{"stop": true}`, which ends
+//!   the commands this device started (upstream ends everyone's). `setup`
+//!   (RunCommandPlugin.java:260-270) is parsed and ignored: we have no
+//!   config UI to open.
+//! - Outgoing `kdeconnect.runcommand.output` — how a run goes, each packet
+//!   with the run's `id`: `commandStarted` + `command`, then
+//!   `commandOutput` + `stdout`/`stderr` (lists of lines), then
+//!   `commandFinished` + `success`/`exitCode` (runcommandplugin.cpp:105-154;
+//!   RunCommandPlugin.kt `onPacketReceived` shows them under the commands).
 //! - Execution runs the configured command via `/bin/sh -c <command>` exactly
 //!   like upstream (runcommandplugin.cpp:34-37, 102).
-//!
-//! NOT implemented (and therefore NOT advertised): `kdeconnect.runcommand.output`
-//! streaming (runcommandplugin.cpp:149-154). Our plugin API returns reply
-//! packets synchronously while execution is async, so we cannot stream output
-//! honestly; per project law we don't advertise what we can't honor.
 //!
 //! SECURITY / production posture (per project decision, 2026-08-20): the
 //! allowlist is populated from the desktop config file (`AppSettings` ->
@@ -49,7 +50,6 @@ mod executor;
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock as StdRwLock};
-use std::time::Duration;
 
 use tracing::{debug, warn};
 
@@ -59,7 +59,7 @@ use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
 
-use executor::{CommandExecutor, EXECUTION_TIMEOUT};
+use executor::{CommandExecutor, Progress};
 
 /// One allowlisted command. `key` is what the phone sends back in
 /// `{"key": ...}`; `name`/`command` are the advertised fields
@@ -83,6 +83,8 @@ pub struct RuncommandPlugin {
     global_commands: Arc<StdRwLock<HashMap<String, CommandEntry>>>,
     /// Runs the allowlisted commands and keeps their outcomes.
     executor: CommandExecutor,
+    /// Where a run's output goes back to the phone.
+    connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -107,13 +109,40 @@ impl RuncommandPlugin {
         Self {
             allowed_commands: Arc::new(StdRwLock::new(HashMap::new())),
             global_commands: Arc::new(StdRwLock::new(HashMap::new())),
-            executor: CommandExecutor::new(EXECUTION_TIMEOUT),
+            executor: CommandExecutor::default(),
+            connection_manager: None,
         }
     }
 
-    pub fn with_execution_timeout(mut self, timeout: Duration) -> Self {
-        self.executor = self.executor.with_timeout(timeout);
+    pub fn with_connection_manager(
+        mut self,
+        connection_manager: Arc<crate::protocol::ConnectionManager>,
+    ) -> Self {
+        self.connection_manager = Some(connection_manager);
         self
+    }
+
+    /// Run a command and tell the phone how it goes.
+    async fn run(self, device_id: String, key: String, command: String) {
+        let (report, mut progress) = tokio::sync::mpsc::unbounded_channel();
+        let send = async {
+            while let Some((id, progress)) = progress.recv().await {
+                let Some(cm) = &self.connection_manager else {
+                    continue;
+                };
+                let packet = output_packet(id, progress);
+                if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &device_id, &packet).await {
+                    debug!(
+                        device_id = %device_id,
+                        error = %e,
+                        event = "runcommand_output_not_sent",
+                        "Could not tell the phone how its command goes"
+                    );
+                }
+            }
+        };
+        let execute = self.executor.execute(&device_id, &key, &command, report);
+        tokio::join!(execute, send);
     }
 
     /// Code-level API to allowlist a command for a device. NOT called from
@@ -265,10 +294,33 @@ impl RuncommandPlugin {
     }
 }
 
+const PLUGIN_NAME: &str = "runcommand";
+
+fn output_packet(id: u32, progress: Progress) -> Packet {
+    let mut body = match progress {
+        Progress::Started { command } => {
+            serde_json::json!({ "commandStarted": true, "command": command })
+        }
+        Progress::Output { lines, is_error } => {
+            let (stdout, stderr) = if is_error {
+                (vec![], lines)
+            } else {
+                (lines, vec![])
+            };
+            serde_json::json!({ "commandOutput": true, "stdout": stdout, "stderr": stderr })
+        }
+        Progress::Finished { success, exit_code } => {
+            serde_json::json!({ "commandFinished": true, "success": success, "exitCode": exit_code })
+        }
+    };
+    body["id"] = id.into();
+    Packet::new("kdeconnect.runcommand.output".to_string(), body)
+}
+
 #[async_trait::async_trait]
 impl Plugin for RuncommandPlugin {
     fn name(&self) -> &str {
-        "runcommand"
+        PLUGIN_NAME
     }
 
     fn incoming_capabilities(&self) -> Vec<String> {
@@ -277,10 +329,11 @@ impl Plugin for RuncommandPlugin {
     }
 
     fn outgoing_capabilities(&self) -> Vec<String> {
-        // kdeconnect-kde also declares kdeconnect.runcommand.output, but we do
-        // not stream output (see module docs), so we advertise only what we
-        // honor: the command-list advertisement.
-        vec!["kdeconnect.runcommand".to_string()]
+        // kdeconnect-kde kdeconnect_runcommand.json X-KdeConnect-OutgoingPacketType
+        vec![
+            "kdeconnect.runcommand".to_string(),
+            "kdeconnect.runcommand.output".to_string(),
+        ]
     }
 
     fn on_connected(&self, device_id: &str) -> Vec<Packet> {
@@ -332,26 +385,23 @@ impl Plugin for RuncommandPlugin {
                 }
             };
 
-            let plugin = self.clone();
-            let device_id = device_id.to_string();
-            let key = key.to_string();
-
-            tokio::spawn(async move {
-                plugin
-                    .executor
-                    .execute(&device_id, &key, &entry.command)
-                    .await;
-            });
-
+            tokio::spawn(
+                self.clone()
+                    .run(device_id.to_string(), key.to_string(), entry.command),
+            );
             return Ok(None);
         }
 
-        // `setup` / `stop` (RunCommandPlugin.java:260-270): parsed and ignored
-        // — no config UI to open, no process table to stop.
+        if read(device_id, body, "stop", serde_json::Value::as_bool)?.unwrap_or(false) {
+            self.executor.stop_all(device_id);
+            return Ok(None);
+        }
+
+        // `setup` (RunCommandPlugin.java:260-270): no config UI to open.
         debug!(
             device_id = %device_id,
             event = "runcommand_request_ignored",
-            "runcommand.request without key/requestCommandList ignored"
+            "runcommand.request without a key, a list request or a stop ignored"
         );
         Ok(None)
     }
@@ -377,9 +427,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_runcommand_capabilities() {
-        // Matches kdeconnect-kde kdeconnect_runcommand.json minus
-        // kdeconnect.runcommand.output, which we deliberately do NOT advertise
-        // because we don't stream output.
+        // Matches kdeconnect-kde kdeconnect_runcommand.json.
         let plugin = RuncommandPlugin::new();
         assert_eq!(
             plugin.incoming_capabilities(),
@@ -387,7 +435,7 @@ mod tests {
         );
         assert_eq!(
             plugin.outgoing_capabilities(),
-            vec!["kdeconnect.runcommand".to_string()]
+            ["kdeconnect.runcommand", "kdeconnect.runcommand.output"]
         );
     }
 
@@ -593,54 +641,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_command_timeout() {
-        let plugin = RuncommandPlugin::new().with_execution_timeout(Duration::from_millis(100));
-        plugin.allow_command("device1", "nap", "Nap", "sleep 60");
-        plugin
-            .handle_packet(
-                "device1",
-                request_packet(serde_json::json!({ "key": "nap" })),
-            )
-            .await
-            .unwrap();
-        plugin.wait_for_commands(1, 2000).await;
-        let executed = plugin.executed_commands();
-        assert_eq!(executed.len(), 1);
-        assert!(!executed[0].success);
-        assert!(executed[0].stderr.contains("timed out"));
-    }
-
-    #[tokio::test]
-    async fn test_timed_out_command_is_killed_not_orphaned() {
-        // The command writes a marker file 300ms in; the timeout is 100ms.
-        // If the timeout merely drops the future (spawn_blocking + output()),
-        // the orphaned /bin/sh finishes and the marker APPEARS. A correct
-        // implementation kills the child, so the marker must never exist.
-        let dir = tempfile::tempdir().unwrap();
-        let marker = dir.path().join("orphan-marker");
-        let cmd = format!("sleep 0.3 && touch {}", marker.display());
-        let plugin = RuncommandPlugin::new().with_execution_timeout(Duration::from_millis(100));
-        plugin.allow_command("device1", "slow", "Slow", &cmd);
-        plugin
-            .handle_packet(
-                "device1",
-                request_packet(serde_json::json!({ "key": "slow" })),
-            )
-            .await
-            .unwrap();
-        plugin.wait_for_commands(1, 2000).await;
-        let executed = plugin.executed_commands();
-        assert_eq!(executed.len(), 1);
-        assert!(executed[0].stderr.contains("timed out"));
-        // Give any orphaned child ample time to finish and write the marker.
-        tokio::time::sleep(Duration::from_millis(600)).await;
-        assert!(
-            !marker.exists(),
-            "timed-out command kept running past the timeout (orphaned child)"
-        );
-    }
-
-    #[tokio::test]
     async fn test_executed_history_is_capped() {
         // More executions than MAX_EXECUTED_RECORDS must not grow the
         // history without bound; the oldest records are dropped.
@@ -656,7 +656,7 @@ mod tests {
         }
         plugin.wait_for_commands(MAX_EXECUTED_RECORDS, 2000).await;
         // Let the last few spawned executions land.
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         let executed = plugin.executed_commands();
         assert_eq!(executed.len(), MAX_EXECUTED_RECORDS);
         // Distinct keys, all from the issued set.
@@ -664,36 +664,6 @@ mod tests {
             executed.iter().map(|c| c.key.as_str()).collect();
         assert_eq!(keys.len(), MAX_EXECUTED_RECORDS);
         assert!(keys.iter().all(|k| k.starts_with('k')));
-    }
-
-    #[tokio::test]
-    async fn test_timeout_kills_whole_process_group() {
-        // A backgrounded subshell writes the marker 300ms in; the timeout is
-        // 100ms. Killing only the direct child (the shell) orphans the
-        // subshell and the marker APPEARS. A process-group kill takes the
-        // subshell with it, so the marker must never exist.
-        let dir = tempfile::tempdir().unwrap();
-        let marker = dir.path().join("group-marker");
-        let cmd = format!("(sleep 0.3; touch {}) & wait", marker.display());
-        let plugin = RuncommandPlugin::new().with_execution_timeout(Duration::from_millis(100));
-        plugin.allow_command("device1", "grp", "Grp", &cmd);
-        plugin
-            .handle_packet(
-                "device1",
-                request_packet(serde_json::json!({ "key": "grp" })),
-            )
-            .await
-            .unwrap();
-        plugin.wait_for_commands(1, 2000).await;
-        let executed = plugin.executed_commands();
-        assert_eq!(executed.len(), 1);
-        assert!(executed[0].stderr.contains("timed out"));
-        // Give any orphaned subshell ample time to finish and write the marker.
-        tokio::time::sleep(Duration::from_millis(600)).await;
-        assert!(
-            !marker.exists(),
-            "timeout killed only the shell; a background child survived to write the marker"
-        );
     }
 
     #[tokio::test]
@@ -723,27 +693,6 @@ mod tests {
         assert!(executed[0].success);
         assert_eq!(executed[0].stdout.len(), MAX_OUTPUT_SIZE);
         assert!(executed[0].stdout.chars().all(|c| c == 'a'));
-    }
-
-    #[tokio::test]
-    async fn test_infinite_output_is_capped_and_killed() {
-        // `yes` writes forever. The execution must time out (not hang, not
-        // grow memory without bound) and the recorded output must stay
-        // within the cap.
-        let plugin = RuncommandPlugin::new().with_execution_timeout(Duration::from_millis(200));
-        plugin.allow_command("device1", "yes", "Yes", "yes");
-        plugin
-            .handle_packet(
-                "device1",
-                request_packet(serde_json::json!({ "key": "yes" })),
-            )
-            .await
-            .unwrap();
-        plugin.wait_for_commands(1, 5000).await;
-        let executed = plugin.executed_commands();
-        assert_eq!(executed.len(), 1);
-        assert!(executed[0].stderr.contains("timed out"));
-        assert!(executed[0].stdout.len() <= MAX_OUTPUT_SIZE);
     }
 
     #[tokio::test]
@@ -933,10 +882,76 @@ mod tests {
         assert!(plugin.executed_commands().is_empty());
     }
 
+    /// A command that writes forever, with a program of its own in the
+    /// background: the phone's stop button ends both, and only what this
+    /// phone started. Until then it runs, and what is kept stays small.
     #[tokio::test]
-    async fn test_setup_and_stop_ignored() {
+    async fn test_stop_ends_everything_the_command_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let mark = dir.path().join("mark");
+        let plugin = RuncommandPlugin::new();
+        let command = format!("(sleep 1.5; touch '{}') & yes", mark.display());
+        for device in ["device1", "device2"] {
+            plugin.allow_command(device, "yes", "Yes", &command);
+            let run = request_packet(serde_json::json!({ "key": "yes" }));
+            plugin.handle_packet(device, run).await.unwrap();
+        }
+        plugin.wait_for_commands(1, 300).await;
+        assert!(plugin.executed_commands().is_empty(), "still running");
+
+        let stop = || request_packet(serde_json::json!({ "stop": true }));
+        plugin.handle_packet("device1", stop()).await.unwrap();
+        plugin.wait_for_commands(1, 5000).await;
+        let executed = plugin.executed_commands();
+        assert_eq!(executed.len(), 1, "the other phone's goes on");
+        assert_eq!(executed[0].device_id, "device1");
+        assert!(!executed[0].success);
+        assert_eq!(executed[0].stdout.len(), MAX_OUTPUT_SIZE);
+        plugin.handle_packet("device2", stop()).await.unwrap();
+        plugin.wait_for_commands(2, 5000).await;
+        assert_eq!(plugin.executed_commands().len(), 2);
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        assert!(!mark.exists(), "the background program was left running");
+    }
+
+    /// The packets the Android app reads (RunCommandPlugin.kt
+    /// `onPacketReceived`), over a real link.
+    #[tokio::test]
+    async fn test_the_phone_sees_how_its_command_goes() {
+        use crate::utils::test_support::live_link_pair;
+        const US: &str = "runcommand-self-aaaaaaaaaaaaaaaaaaa";
+        const PHONE: &str = "runcommand-phone-aaaaaaaaaaaaaaaaaa";
+        let (near, far, _certs) = live_link_pair(US, PHONE).await;
+        let plugin = RuncommandPlugin::new().with_connection_manager(near);
+        plugin.allow_command(PHONE, "k", "Name", "echo hello; echo oops >&2; exit 2");
+        let run = request_packet(serde_json::json!({ "key": "k" }));
+        plugin.handle_packet(PHONE, run).await.unwrap();
+
+        let mut bodies = Vec::new();
+        for _ in 0..4 {
+            let packet = far.recv_packet(&PHONE.to_string()).await.unwrap();
+            assert_eq!(packet.packet_type, "kdeconnect.runcommand.output");
+            assert_eq!(packet.body["id"], 0);
+            bodies.push(packet.body);
+        }
+        assert_eq!(bodies[0]["commandStarted"], true);
+        assert_eq!(bodies[0]["command"], "echo hello; echo oops >&2; exit 2");
+        let of = |field: &str| {
+            let mut lines = bodies[1..3].iter().filter_map(|b| b[field].get(0));
+            lines.next().cloned()
+        };
+        assert!(bodies[1..3].iter().all(|b| b["commandOutput"] == true));
+        assert_eq!(of("stdout"), Some("hello".into()));
+        assert_eq!(of("stderr"), Some("oops".into()));
+        assert_eq!(bodies[3]["commandFinished"], true);
+        assert_eq!(bodies[3]["success"], false);
+        assert_eq!(bodies[3]["exitCode"], 2);
+    }
+
+    #[tokio::test]
+    async fn test_setup_and_an_idle_stop_do_nothing() {
         // Upstream defines these (RunCommandPlugin.java:260-270); we have no
-        // config UI and no process table, so they must be harmless no-ops.
+        // config UI, and nothing is running.
         let plugin = RuncommandPlugin::new();
         for body in [
             serde_json::json!({ "setup": true }),

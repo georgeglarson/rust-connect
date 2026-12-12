@@ -85,7 +85,9 @@ pub fn load_default_plugins(
         findthisdevice: Arc::new(super::FindThisDevicePlugin::new()),
         presenter: Arc::new(presenter),
         contacts: Arc::new(super::ContactsPlugin::new()),
-        runcommand: Arc::new(super::RuncommandPlugin::new()),
+        runcommand: Arc::new(
+            super::RuncommandPlugin::new().with_connection_manager(connection_manager.clone()),
+        ),
         sendnotifications: Arc::new(
             super::SendNotificationsPlugin::new(plugin_events.clone(), pairing_handler.clone())
                 .with_connection_manager(connection_manager.clone()),
