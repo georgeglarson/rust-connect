@@ -32,6 +32,9 @@ pub(super) const MAX_RUNNING: usize = 32;
 /// program it left in the background can hold the output open for good.
 const LAST_OUTPUT: Duration = Duration::from_millis(500);
 
+/// How often to look whether a stopped command's group is gone.
+const LEFT_IN_GROUP: Duration = Duration::from_millis(50);
+
 /// What a running command reports, with the id of its run.
 #[derive(Debug, PartialEq)]
 pub(super) enum Progress {
@@ -66,7 +69,34 @@ impl Say {
 
 struct Running {
     device_id: String,
-    stop: Arc<Notify>,
+    stop: Arc<Stop>,
+}
+
+/// The stop requests for one run.
+#[derive(Default)]
+struct Stop {
+    asked: AtomicU32,
+    wake: Notify,
+}
+
+impl Stop {
+    fn ask(&self) {
+        self.asked.fetch_add(1, Ordering::Relaxed);
+        self.wake.notify_one();
+    }
+
+    fn asked(&self) -> u32 {
+        self.asked.load(Ordering::Relaxed)
+    }
+}
+
+/// Send `signal` to a process group. False when nothing is left of it.
+fn signal_group(group: libc::pid_t, signal: libc::c_int) -> bool {
+    // SAFETY: sends a signal; no memory is involved.
+    #[allow(unsafe_code)]
+    unsafe {
+        libc::killpg(group, signal) == 0
+    }
 }
 
 /// One run that has been let in. A stop request reaches it from here on,
@@ -75,7 +105,7 @@ struct Running {
 pub(super) struct Run {
     id: u32,
     device_id: String,
-    stop: Arc<Notify>,
+    stop: Arc<Stop>,
     running: Arc<Mutex<HashMap<u32, Running>>>,
 }
 
@@ -121,7 +151,7 @@ impl CommandExecutor {
     pub(super) fn stop_all(&self, device_id: &str) {
         let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
         for command in running.values().filter(|r| r.device_id == device_id) {
-            command.stop.notify_one();
+            command.stop.ask();
         }
     }
 
@@ -134,7 +164,7 @@ impl CommandExecutor {
         }
         // Android reads the id as a signed 32-bit number.
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) & (i32::MAX as u32);
-        let stop = Arc::new(Notify::new());
+        let stop = Arc::new(Stop::default());
         running.insert(
             id,
             Running {
@@ -155,7 +185,7 @@ impl CommandExecutor {
     /// `report` on the way. Returns when the command has ended.
     pub(super) async fn execute(
         &self,
-        run: Run,
+        run: &Run,
         key: &str,
         command: &str,
         report: Report,
@@ -175,7 +205,6 @@ impl CommandExecutor {
             exit_code: result.exit_code.unwrap_or(-1),
         });
         say.close();
-        drop(run);
 
         // Keep every outcome, a command that never started included: the
         // history holds the most recent `MAX_EXECUTED_RECORDS` executions,
@@ -194,7 +223,7 @@ impl CommandExecutor {
         device_id: &str,
         key: &str,
         command: &str,
-        stop: &Notify,
+        stop: &Stop,
         say: &Say,
     ) -> ExecutedCommand {
         let mut result = ExecutedCommand {
@@ -246,24 +275,31 @@ impl CommandExecutor {
             readers.spawn(pass_on(pipe, stderr.clone(), true, say.clone()));
         }
 
-        let mut signal = libc::SIGTERM;
-        let status = loop {
-            tokio::select! {
-                status = child.wait() => break status,
-                () = stop.notified() => {
-                    // Not reaped yet, so the id is still this child's, and
-                    // it is the id of its group as well.
-                    if let Some(pid) = child.id() {
-                        // SAFETY: sends a signal; no memory is involved.
-                        #[allow(unsafe_code)]
-                        unsafe {
-                            libc::killpg(pid as libc::pid_t, signal);
-                        }
-                        signal = libc::SIGKILL;
-                    }
+        // Its own id is the id of its group as well.
+        let group = child.id().and_then(|id| libc::pid_t::try_from(id).ok());
+        let pass_on_stop = || {
+            if let Some(group) = group {
+                signal_group(group, libc::SIGTERM);
+                if stop.asked() > 1 {
+                    signal_group(group, libc::SIGKILL);
                 }
             }
         };
+        let status = loop {
+            tokio::select! {
+                status = child.wait() => break status,
+                () = stop.wake.notified() => pass_on_stop(),
+            }
+        };
+        // Told to stop, the shell may go before what it started. The phone
+        // can force that only while the run is not reported as finished.
+        // The group keeps its id for as long as anything is left in it.
+        while stop.asked() > 0 && group.is_some_and(|group| signal_group(group, 0)) {
+            tokio::select! {
+                () = tokio::time::sleep(LEFT_IN_GROUP) => {}
+                () = stop.wake.notified() => pass_on_stop(),
+            }
+        }
         let all_read = async { while readers.join_next().await.is_some() {} };
         if tokio::time::timeout(LAST_OUTPUT, all_read).await.is_err() {
             // Read on, so that a program still writing is not ended by a
@@ -400,7 +436,7 @@ mod tests {
         let (report, mut said) = mpsc::unbounded_channel();
         let executor = CommandExecutor::default();
         let run = executor.admit("dev").unwrap();
-        let result = executor.execute(run, "k", command, report).await;
+        let result = executor.execute(&run, "k", command, report).await;
         let mut all = Vec::new();
         while let Ok((_, progress)) = said.try_recv() {
             all.push(progress);
@@ -421,7 +457,7 @@ mod tests {
         let (report, mut said) = mpsc::unbounded_channel();
         // A NUL byte in an argument makes the spawn itself fail.
         let run = executor.admit("dev").unwrap();
-        let result = executor.execute(run, "k", "echo a\0b", report).await;
+        let result = executor.execute(&run, "k", "echo a\0b", report).await;
         assert!(!result.success);
         let history = executor.executed_commands();
         assert_eq!(history.len(), 1);
@@ -487,7 +523,7 @@ mod tests {
         let executor = CommandExecutor::default();
         let (report, mut reports) = mpsc::unbounded_channel();
         let run = executor.admit("dev").unwrap();
-        let result = executor.execute(run, "k", &command, report).await;
+        let result = executor.execute(&run, "k", &command, report).await;
         assert!(result.success);
         // The channel ends here, not when the program lets go of the output.
         let mut said = Vec::new();
@@ -517,6 +553,42 @@ mod tests {
         assert!(!marked);
     }
 
+    /// The shell ends at the first stop, what it started does not. That is
+    /// still the same run, and the second stop reaches it. Two stops in a
+    /// row count as two.
+    #[tokio::test]
+    async fn test_a_stop_is_not_done_until_all_the_command_started_is_gone() {
+        for at_once in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let pid = dir.path().join("pid");
+            let command = format!(
+                "(trap '' TERM; while :; do sleep 0.05; done) & echo $! > {0}.part; mv {0}.part {0}; wait",
+                pid.display()
+            );
+            let executor = CommandExecutor::default();
+            let run = executor.admit("dev").unwrap();
+            let (report, _said) = mpsc::unbounded_channel();
+            let execute = executor.execute(&run, "k", &command, report);
+            let press = async {
+                while !pid.exists() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                executor.stop_all("dev");
+                if !at_once {
+                    tokio::time::sleep(Duration::from_millis(900)).await;
+                    assert_eq!(executor.executed_commands().len(), 0, "not done yet");
+                }
+                executor.stop_all("dev");
+            };
+            let both = async { tokio::join!(execute, press) };
+            let ended = tokio::time::timeout(Duration::from_secs(20), both).await;
+            assert!(ended.is_ok(), "still running after two stops");
+            let pid = std::fs::read_to_string(&pid).unwrap();
+            let left = std::path::Path::new("/proc").join(pid.trim());
+            assert!(!left.exists(), "{} is still there", left.display());
+        }
+    }
+
     #[tokio::test]
     async fn test_a_second_stop_ends_a_command_that_ignores_the_first() {
         let dir = tempfile::tempdir().unwrap();
@@ -528,7 +600,7 @@ mod tests {
         let executor = CommandExecutor::default();
         let run = executor.admit("dev").unwrap();
         let (report, mut said) = mpsc::unbounded_channel();
-        let execute = executor.execute(run, "k", &command, report);
+        let execute = executor.execute(&run, "k", &command, report);
         let press = async {
             while !matches!(said.recv().await, Some((_, Progress::Output { .. }))) {}
             executor.stop_all("dev");
@@ -554,7 +626,7 @@ mod tests {
         executor.stop_all("dev");
         let (report, _said) = mpsc::unbounded_channel();
         let start = std::time::Instant::now();
-        let result = executor.execute(run, "k", "sleep 5", report).await;
+        let result = executor.execute(&run, "k", "sleep 5", report).await;
         assert!(!result.success);
         assert!(start.elapsed() < Duration::from_secs(4));
     }
@@ -580,7 +652,7 @@ mod tests {
         let (report, _said) = mpsc::unbounded_channel();
         let task = {
             let executor = executor.clone();
-            tokio::spawn(async move { executor.execute(run, "k", &command, report).await })
+            tokio::spawn(async move { executor.execute(&run, "k", &command, report).await })
         };
         let pid = loop {
             tokio::time::sleep(Duration::from_millis(10)).await;

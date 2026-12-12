@@ -141,7 +141,9 @@ impl RuncommandPlugin {
                 }
             }
         };
-        let execute = self.executor.execute(run, &key, &command, report);
+        // The run keeps its place until the phone has been told everything,
+        // so a slow phone cannot pile up reports either.
+        let execute = self.executor.execute(&run, &key, &command, report);
         tokio::join!(execute, send);
     }
 
@@ -660,7 +662,7 @@ mod tests {
             let run = plugin.executor.admit("device1").expect("room");
             let (report, _said) = tokio::sync::mpsc::unbounded_channel();
             let key = format!("k{i}");
-            plugin.executor.execute(run, &key, "true", report).await;
+            plugin.executor.execute(&run, &key, "true", report).await;
         }
         let executed = plugin.executed_commands();
         assert_eq!(executed.len(), MAX_EXECUTED_RECORDS);
