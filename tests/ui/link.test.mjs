@@ -113,16 +113,19 @@ test('the notification list drops a phone that leaves, also from a late answer',
   };
   const list = made();
   Object.assign(o.ctx, {
-    console: { log() {}, warn() {} }, formatTime: () => '',
+    console: { log() {}, warn() {} }, formatTime: (t) => `at ${t}`,
     document: {
       getElementById: (id) => id === 'notifications-list' ? list : o.el(id), createElement: made,
       createTextNode: (t) => ({ textContent: t }), querySelector: () => ({ id: 'pane-notifications' }),
     },
   });
   vm.runInContext(cut('renderPluginData'), o.ctx);
-  const both = { notifications: ['a', 'b'].map(device_id => ({ device_id, id: device_id, title: `from ${device_id}` })) };
+  // The names GET /notifications gives these fields.
+  const note = (deviceId, more) => ({ deviceId, id: deviceId, appName: 'App', title: `from ${deviceId}`, isCancel: false, receivedAt: '2026-12-12T07:09:56Z', ...more });
+  const both = { notifications: [note('a'), note('b'), note('a', { id: 'x', title: 'dismissed', isCancel: true })] };
   o.ctx.renderPluginData('notifications', both);
-  assert.match(list.textContent, /from a.*from b/);
+  assert.match(list.textContent, /at 2026-12-12T07:09:56Z.*from a.*from b/);
+  assert.doesNotMatch(list.textContent, /dismissed/);
   o.linked('b', false); // not the selected phone
   assert.match(list.textContent, /from a/);
   assert.doesNotMatch(list.textContent, /from b/);
@@ -145,6 +148,24 @@ test('a load still running when the phone leaves or returns is not painted', asy
       assert.deepEqual(seen.painted, painted, `${plugin} ${connected}`);
     }
   }
+});
+
+test('a tab opened while the daemon still forgets the phone shows nothing old', async () => {
+  const { f, linked, seen } = open('core');
+  linked('a', false);
+  for (const tab of ['battery', 'sms', 'mpris', 'telephony']) await f.refreshData(tab);
+  assert.deepEqual(seen.asked, []);
+  await f.refreshData('notifications');
+  await f.refreshData('sftp');
+  assert.deepEqual(seen.asked, ['/notifications', '/devices/a/sftp'], "every phone's, and a mount left over");
+});
+
+test('a mount that is gone leaves the page', async () => {
+  const { f, els } = open('files', { fetchAPI: async () => { throw new Error('not found'); } });
+  await f.refreshData('battery');
+  assert.equal(els['sftp-info'], undefined);
+  await f.refreshData('sftp');
+  assert.equal(els['sftp-info'].textContent, '');
 });
 
 test('new contacts give the conversations their names', () => {

@@ -1,26 +1,33 @@
 //! Ping plugin
 //!
-//! Single Responsibility: Handle kdeconnect.ping packets.
+//! Single Responsibility: Show the pings a device sends.
+
+use std::sync::Arc;
 
 use tracing::info;
 
+use crate::device::DeviceRegistry;
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+use super::desktop_popup::DesktopPopups;
+use super::peer_value;
 use super::plugin::Plugin;
 use super::tool::{Tool, ToolParameter};
 
-pub struct PingPlugin;
-
-impl Default for PingPlugin {
-    fn default() -> Self {
-        Self::new()
-    }
+#[derive(Default)]
+pub struct PingPlugin {
+    popups: DesktopPopups,
 }
 
 impl PingPlugin {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// Show pings on the desktop (bootstrap.rs create_state only).
+    pub fn enable_session_backend(&self, devices: Arc<DeviceRegistry>) {
+        self.popups.enable(devices);
     }
 }
 
@@ -38,12 +45,18 @@ impl Plugin for PingPlugin {
         vec!["kdeconnect.ping".to_string()]
     }
 
-    async fn handle_packet(&self, _device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
+    async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         info!(
             packet_id = packet.id,
             event = "ping_received",
             "Received ping"
         );
+        // As upstream (pingplugin.cpp:22-28).
+        let read = serde_json::Value::as_str;
+        let message = peer_value::display(device_id, &packet.body, "message", read);
+        let message = message.unwrap_or("Ping!");
+        let summary = |name: &str| name.to_string();
+        self.popups.show(device_id, summary, message).await;
         Ok(None)
     }
 
@@ -81,10 +94,30 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_handle_ping() {
+    async fn test_a_ping_pops_up_under_the_phones_name() {
+        use crate::plugins::desktop_popup::registry_with;
         let plugin = PingPlugin::new();
-        let packet = Packet::ping();
-        let result = plugin.handle_packet("test", packet).await;
-        assert!(result.is_ok());
+        plugin.handle_packet("phone", Packet::ping()).await.unwrap();
+        assert!(plugin.popups.shown.lock().unwrap().is_empty(), "not asked");
+
+        plugin.enable_session_backend(registry_with("phone", "My phone").await);
+        let long = "é".repeat(400);
+        for body in [
+            serde_json::json!({}),
+            serde_json::json!({ "message": "look <here>" }),
+            serde_json::json!({ "message": 7 }),
+            serde_json::json!({ "message": long }),
+        ] {
+            let ping = Packet::new("kdeconnect.ping".to_string(), body);
+            let reply = plugin.handle_packet("phone", ping).await.unwrap();
+            assert!(reply.is_none());
+        }
+        let cut = format!("{}…", "é".repeat(300));
+        let shown = plugin.popups.shown.lock().unwrap().clone();
+        let expected = ["Ping!", "look &lt;here&gt;", "Ping!", &cut];
+        assert_eq!(
+            shown,
+            expected.map(|body| ("My phone".to_string(), body.to_string()))
+        );
     }
 }

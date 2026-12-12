@@ -328,7 +328,7 @@ async fn test_contacts_get_empty_for_unknown_device() {
     let response = app
         .oneshot(
             Request::builder()
-                .uri("/api/v1/devices/test-phoneaaaaaaaaaaaaaaaaaaaaaa/contacts")
+                .uri("/api/v1/devices/some-other-phoneaaaaaaaaaaaaaaaa/contacts")
                 .header("X-API-Key", &api_key)
                 .body(Body::empty())
                 .unwrap(),

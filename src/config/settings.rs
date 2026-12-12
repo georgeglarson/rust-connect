@@ -99,7 +99,7 @@ impl Default for AppSettings {
             .map(PathBuf::from)
             .unwrap_or_else(|| dirs_data_dir().join("rust-connect"));
         Self {
-            device_name: DEFAULT_DEVICE_NAME.to_string(),
+            device_name: host_device_name(),
             tcp_port: DEFAULT_TCP_PORT,
             udp_port: DEFAULT_UDP_PORT,
             cert_dir: data_dir.join("certs"),
@@ -116,6 +116,14 @@ impl Default for AppSettings {
             runcommand: RuncommandConfig::default(),
             plugins: PluginsConfig::default(),
         }
+    }
+}
+
+/// The name phones show for this desktop when the config does not set one.
+fn host_device_name() -> String {
+    match hostname::get().map(|h| h.into_string()) {
+        Ok(Ok(name)) => format!("{name}-RustConnect"),
+        _ => DEFAULT_DEVICE_NAME.to_string(),
     }
 }
 
@@ -136,10 +144,6 @@ impl AppSettings {
     }
 
     fn initialize(mut settings: Self) -> Self {
-        if let Some(name) = hostname::get().ok().and_then(|h| h.into_string().ok()) {
-            settings.device_name = format!("{}-RustConnect", name);
-        }
-
         settings.ensure_api_key();
         settings
     }
@@ -567,6 +571,19 @@ command = "loginctl lock-session"
         assert_eq!(reloaded.runcommand.commands.len(), 2);
         assert_eq!(reloaded.runcommand.commands[0].key, "suspend");
         assert_eq!(reloaded.runcommand.commands[1].key, "lock");
+    }
+
+    /// A config that only adds a command must not change the name the
+    /// phones know this desktop by.
+    #[test]
+    fn test_a_config_without_a_name_keeps_the_host_name() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let path = temp.path().join("config.toml");
+        std::fs::write(&path, "api_port = 9091\n").expect("write");
+        let loaded = AppSettings::load_from_file(&path).expect("load");
+        let host = hostname::get().expect("host name").into_string();
+        let host = host.expect("utf-8");
+        assert_eq!(loaded.device_name, format!("{host}-RustConnect"));
     }
 
     /// Absent `[runcommand]` section deserializes to an empty command list

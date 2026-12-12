@@ -590,6 +590,11 @@
 
         async function refreshData(plugin) {
             if (!currentDeviceId) return;
+            const everyPhone = plugin === 'notifications' || plugin === 'clipboard';
+            // The daemon may still be forgetting what a phone that has left
+            // had told it. Its mount can outlast it, and is ours to show.
+            if (awayDevices.has(currentDeviceId) && !everyPhone && plugin !== 'sftp') return;
+            const resets = paneResets;
             try {
                 let path = `/devices/${currentDeviceId}/${plugin}`;
                 if (plugin === 'notifications') path = '/notifications';
@@ -618,13 +623,15 @@
                     return;
                 }
 
-                const resets = paneResets;
                 const res = await fetchAPI('GET', path);
                 // One phone's data, and its pane was emptied meanwhile.
-                const everyPhone = plugin === 'notifications' || plugin === 'clipboard';
                 if (!everyPhone && resets !== paneResets) return;
                 renderPluginData(plugin, res.data || res);
             } catch(e) {
+                // Neither a file server nor a mount is left to show.
+                if (plugin === 'sftp' && resets === paneResets) {
+                    document.getElementById('sftp-info').textContent = '';
+                }
                 console.warn(e);
             }
         }
@@ -749,9 +756,9 @@
                 // future formatTime change can't quietly reintroduce
                 // XSS through this sink.
                 lastNotifications = data;
-                const notes = (data.notifications || []).filter(n => !awayDevices.has(n.device_id));
-                const cancelled = new Set(notes.filter(n => n.is_cancel).map(n => n.id));
-                const visible = notes.filter(n => !n.is_cancel && !cancelled.has(n.id));
+                const notes = (data.notifications || []).filter(n => !awayDevices.has(n.deviceId));
+                const cancelled = new Set(notes.filter(n => n.isCancel).map(n => n.id));
+                const visible = notes.filter(n => !cancelled.has(n.id));
                 const container = document.getElementById('notifications-list');
                 container.replaceChildren();
                 if (!visible.length) {
@@ -766,11 +773,11 @@
 
                         const timeSpan = document.createElement('span');
                         timeSpan.className = 'log-time';
-                        timeSpan.textContent = `[${formatTime(n.timestamp || n.received_at)}]`;
+                        timeSpan.textContent = `[${formatTime(n.receivedAt)}]`;
                         entry.appendChild(timeSpan);
 
                         const app = document.createElement('strong');
-                        app.textContent = n.appName || n.app_name || 'Unknown';
+                        app.textContent = n.appName || 'Unknown';
                         entry.appendChild(app);
                         entry.appendChild(document.createElement('br'));
 

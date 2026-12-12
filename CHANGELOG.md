@@ -46,12 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The web page empties a phone's tabs when it disconnects or when another
   phone is selected, and fills the open one again when it is back.
 - The web page shows the Paired and Connected badges for the selected phone.
+- The web page shows when each notification came.
 - Conversations on the web page get their names when the phone's contacts
   arrive or change after the messages do.
 - On connect the phone is asked for its texts, contacts and notifications
   once, not three times, so it answers the next request much sooner.
 - A paired phone that connects and then says nothing for 10 s is
-  disconnected and asked to connect again, once. After a quick restart of
+  disconnected and asked to connect again, up to three times. After a quick restart of
   the service, Android could show the desktop as away while the desktop
   showed the phone as connected.
 - A packet that arrived while the connection's 30 s idle check ran could
@@ -76,6 +77,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mouse, keyboard and presenter input from the phone works after a reboot.
   A service that started before the login could not open `/dev/uinput` and
   never tried again.
+- A ping from the phone pops up on the desktop, with its message.
+- Text shared from the phone goes on the desktop's clipboard, and a popup
+  shows it. It is still kept as a file in the download folder.
+- The phone's Run Command screen shows a command's output and whether it
+  worked, and its stop button works. Commands are no longer killed after
+  30 s.
+- A config file without `device_name` no longer renames the desktop to "Rust
+  Connect Device"; it keeps the name made from the host name.
 - The web UI's call list shows who called and when.
 - "Find my device" from the phone makes a sound under the systemd unit.
   The sandbox killed the audio player for asking for realtime priority;

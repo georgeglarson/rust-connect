@@ -84,7 +84,7 @@ test('switching phones forgets the other phone\'s calls', () => {
   const ctx = {
     document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
     paneResets: 0, awayDevices: new Set(), TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
-    callsSeq: 3, callsShown: 1, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a',
+    callsSeq: 3, callsShown: 1, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0,
   };
   vm.createContext(ctx);
   vm.runInContext(['selectDevice', 'resetDevicePanes', 'resetCallsView'].map(cut).join('\n'), ctx);
@@ -99,7 +99,7 @@ function callsPage({ fetchAPI, device = 'a', open = 'pane-telephony' } = {}) {
   const painted = [];
   const timers = [];
   const ctx = { awayDevices: new Set(),
-    currentDeviceId: device, callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
+    currentDeviceId: device, awayDevices: new Set(), paneResets: 0, callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
     smsListSeq: 0, smsListShown: 0, openSmsThreadId: null,
     fetchAPI,
     renderPluginData: (p, d) => painted.push(JSON.parse(JSON.stringify(d))),
