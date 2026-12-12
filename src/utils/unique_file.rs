@@ -56,14 +56,14 @@ pub(crate) async fn create_unique_destination(
             Err(error) => {
                 return Err(Error::io(
                     format!("Failed to create destination file: {error}"),
-                    Some(candidate.display().to_string()),
+                    Some(format!("{candidate:?}")),
                 ));
             }
         }
     }
     Err(Error::io(
         "Failed to choose a unique destination filename".to_string(),
-        Some(desired_path.display().to_string()),
+        Some(format!("{desired_path:?}")),
     ))
 }
 
@@ -118,6 +118,18 @@ mod tests {
     // -- T5 (OpenProject #172): a create failure that is NOT a name
     // collision must not be retried as one.
 
+    /// The name is the phone's: in the error, which is logged, it must not
+    /// start a new line.
+    #[tokio::test]
+    async fn test_a_line_break_in_the_name_is_escaped_in_the_error() {
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let desired = dir.path().join("a\0\nERROR forged");
+        let error = create_unique_destination(&desired)
+            .await
+            .expect_err("a name with a NUL cannot be created");
+        assert!(!error.to_string().contains('\n'), "{error}");
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn test_unique_destination_permission_failure_is_not_treated_as_collision() {
@@ -165,7 +177,7 @@ mod tests {
             "the underlying create failure must be reported: {rendered}"
         );
         assert!(
-            rendered.ends_with(&desired.display().to_string()),
+            rendered.ends_with(&format!("{desired:?}")),
             "the error must name the first candidate: {rendered}"
         );
         let first_collision = directory.join("report (1).pdf");

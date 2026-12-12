@@ -207,8 +207,7 @@ impl PactlBackend {
             let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
             return Err(crate::utils::errors::Error::io(
                 format!(
-                    "pactl {} exited with status {:?}: {}",
-                    args.join(" "),
+                    "pactl {args:?} exited with status {:?}: {:?}",
                     out.status.code(),
                     stderr.trim()
                 ),

@@ -93,6 +93,8 @@ pub struct PairingHandler {
     /// device paired with no pin. Taken first, before any map lock, and
     /// never while one is held.
     pair_ops: tokio::sync::Mutex<()>,
+    /// See [`Self::one_answer_at_a_time`].
+    answering: tokio::sync::Mutex<()>,
     /// Requester-side timeout (outgoing requests).
     timeout: SignedDuration,
     /// Accepter-side timeout (incoming requests).
@@ -145,6 +147,7 @@ impl PairingHandler {
             pending_certs: Arc::new(RwLock::new(HashMap::new())),
             next_generation: std::sync::atomic::AtomicU64::new(1),
             pair_ops: tokio::sync::Mutex::new(()),
+            answering: tokio::sync::Mutex::new(()),
             timeout: SignedDuration::from_secs(PAIR_REQUEST_TIMEOUT_SECS),
             accept_timeout: SignedDuration::from_secs(PAIR_ACCEPT_TIMEOUT_SECS),
             max_pending: 10,
@@ -354,6 +357,19 @@ impl PairingHandler {
         }
     }
 
+    /// Hold this from looking for a request until it is accepted here. Two
+    /// accepts of one request would each send the phone a yes, and Android
+    /// takes the second for a new request and drops the pairing.
+    pub async fn one_answer_at_a_time(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.answering.lock().await
+    }
+
+    /// Keeps [`Self::accept_pairing`] waiting for as long as it is held.
+    #[cfg(test)]
+    pub(crate) async fn hold_accepts(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.pair_ops.lock().await
+    }
+
     fn new_generation(&self) -> u64 {
         self.next_generation
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -554,20 +570,20 @@ impl PairingHandler {
         // v7 peers send no timestamp; 0 marks "absent" (see doc comment).
         let pair_timestamp = timestamp.unwrap_or(0);
 
-        let request = PairingRequest {
-            device_id: device_id.clone(),
-            created_at: Timestamp::now(),
-            timeout: self.accept_timeout,
-            pair_timestamp,
-            generation: self.new_generation(),
-        };
-        let generation = request.generation;
-
-        let displaced = self
-            .incoming
-            .write()
-            .await
-            .insert(device_id.clone(), request);
+        // Numbered under the lock, as in `initiate_pairing`.
+        let mut incoming = self.incoming.write().await;
+        let generation = self.new_generation();
+        let displaced = incoming.insert(
+            device_id.clone(),
+            PairingRequest {
+                device_id: device_id.clone(),
+                created_at: Timestamp::now(),
+                timeout: self.accept_timeout,
+                pair_timestamp,
+                generation,
+            },
+        );
+        drop(incoming);
         // A concurrent request can land between the duplicate check above
         // and this insert; the one replaced takes its cert with it.
         if let Some(displaced) = displaced {

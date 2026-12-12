@@ -191,6 +191,7 @@ pub async fn pair_device(
 ) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
+    let _answering = state.pairing_handler.one_answer_at_a_time().await;
     if state.pairing_handler.has_incoming_request(&device_id).await {
         // Stage the peer cert so accept_pairing can persist it
         // (verify-before-write: this is the only write path).

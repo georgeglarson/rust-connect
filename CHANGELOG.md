@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or a slow network, could drop the link.
 - When accepting a pairing fails after the phone was told yes, the phone is
   told no again. Before, it went on showing this computer as paired.
+- Accepting a pairing twice, for example with a double click, sends the phone
+  one yes. Android takes a second one for a new request and drops the pairing.
 - Deleting a connected device also drops what it had sent: its notifications,
   battery level, messages and calls. Before, they stayed until a restart.
 - `rust-connect pair` stops waiting after the 35 seconds it announces, also

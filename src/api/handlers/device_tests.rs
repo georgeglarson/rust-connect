@@ -990,6 +990,54 @@ async fn test_a_second_accept_does_not_undo_the_first() {
     server_handle.abort();
 }
 
+/// Two clicks on Accept: the phone gets one yes. Android takes a second for
+/// a new request and drops the pairing it has.
+#[tokio::test]
+async fn test_two_accepts_at_once_send_one_yes() {
+    let (state, _t) = test_state();
+    let (peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    let peer = PEER_ID.to_string();
+    state
+        .pairing_handler
+        .receive_pair_request(&peer, Some(1_700_000_000))
+        .await
+        .expect("request");
+
+    // Neither accept can finish until both have gone as far as they can.
+    let held = state.pairing_handler.hold_accepts().await;
+    let accept = || tokio::spawn(pair_device(State(state.clone()), Path(peer.clone())));
+    let (first, second) = (accept(), accept());
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    drop(held);
+    let (first, second) = (first.await.expect("task"), second.await.expect("task"));
+    assert!(first.is_ok() != second.is_ok(), "one accept, one refusal");
+    assert!(state.pairing_handler.is_paired(&peer).await);
+
+    state
+        .connection_manager
+        .send_packet(&peer, &crate::protocol::types::Packet::ping())
+        .await
+        .expect("ping");
+    let mut answers = Vec::new();
+    loop {
+        let packet = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            peer_cm.recv_packet(&OUR_ID.to_string()),
+        )
+        .await
+        .expect("the ping must arrive")
+        .expect("packet");
+        if packet.packet_type == "kdeconnect.ping" {
+            break;
+        }
+        if packet.is_pair() {
+            answers.push(packet.body["pair"].clone());
+        }
+    }
+    assert_eq!(answers, [true]);
+    server_handle.abort();
+}
+
 /// What `DELETE /api/v1/devices/{device_id}` can answer is in the spec,
 /// the API's contract: 400 for an id that is not one, 500 for a removal
 /// that stopped partway.

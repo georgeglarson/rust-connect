@@ -151,6 +151,22 @@ fn extract_ui_paths(source: &str) -> BTreeSet<String> {
         let is_path = rest
             .strip_prefix('/')
             .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_lowercase()));
+        // The helpers that put the name they are given into a path.
+        for (call, after) in [
+            ("action(", ""),
+            ("refreshData(", ""),
+            ("requestData(", "/request"),
+        ] {
+            if let (true, Some(end)) = (source[..i].ends_with(call), rest.find(quote)) {
+                let path = match &rest[..end] {
+                    // These three have paths of their own.
+                    "ping" | "notifications" | "clipboard" => continue,
+                    "sms" if call == "refreshData(" => continue,
+                    name => format!("/devices/${{id}}/{name}{after}"),
+                };
+                paths.insert(path);
+            }
+        }
         if let (true, Some(end)) = (is_path, rest.find(quote)) {
             let path = rest[..end].split('?').next().unwrap_or_default();
             // The value of API_BASE itself.
@@ -172,7 +188,7 @@ fn is_wired(ui_path: &str, route: &str) -> bool {
         && ui
             .iter()
             .zip(&route)
-            .all(|(u, r)| u.starts_with("${") || u == r)
+            .all(|(u, r)| (u.starts_with("${") && u.ends_with('}')) || u == r)
 }
 
 /// Every API path in the web UI must be wired in the router. The UI is
@@ -190,6 +206,9 @@ fn test_ui_endpoints_are_wired() {
         "/devices",
         "/events",
         "/devices/${currentDeviceId}/share/send",
+        "/devices/${id}/lock",
+        "/devices/${id}/battery",
+        "/devices/${id}/mpris/request",
     ] {
         assert!(ui_paths.contains(known), "{known} not seen: {ui_paths:?}");
     }
