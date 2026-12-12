@@ -1115,7 +1115,14 @@ impl ConnectionManager {
                         conn_handle
                             .packets_begun
                             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let max = MAX_STEADY_PACKET_SIZE;
+                        // Any device on the network can hold a link. One
+                        // that is not paired has only small packets to send,
+                        // and gets no more memory than those need.
+                        let max = if self.is_paired(device_id).await {
+                            MAX_STEADY_PACKET_SIZE
+                        } else {
+                            MAX_PACKET_SIZE
+                        };
                         Ok(read_steady_line(&mut *read_stream, &mut line, max).await)
                     }
                 }

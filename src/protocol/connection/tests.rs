@@ -1158,6 +1158,50 @@ async fn test_a_packet_sent_along_with_the_identity_is_not_lost() {
     assert_eq!(first.packet_type, "kdeconnect.ping");
 }
 
+/// A packet larger than any a device may send before it is paired is
+/// skipped, and the link goes on.
+#[tokio::test]
+async fn test_only_a_paired_device_may_send_large_packets() {
+    init_crypto();
+    for paired in [true, false] {
+        let (cm, _t) = setup();
+        cm.set_device_identity(INBOUND_OUR_ID, "Us");
+        let mut devices = std::collections::HashMap::new();
+        if paired {
+            devices.insert(INBOUND_PEER_ID.to_string(), chrono::Utc::now());
+        }
+        cm.set_paired_source(Arc::new(tokio::sync::RwLock::new(devices)));
+        let (peer_certs, _pt) = peer_cert_manager(INBOUND_PEER_ID);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = listener.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let phone = Identity::new(
+            INBOUND_PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::DeviceType::Phone,
+            vec![],
+            vec![],
+        );
+        let text = "a".repeat(MAX_PACKET_SIZE);
+        let large = Packet::new("large".to_string(), serde_json::json!({ "text": text }));
+        let mut more = Vec::new();
+        for packet in [large, Packet::ping()] {
+            let bytes = crate::protocol::packet::PacketSerializer::serialize(&packet);
+            more.extend(bytes.expect("packet"));
+        }
+        let _peer = spawn_talking_tls_peer(listener, peer_certs, phone, more).await;
+
+        let us = cm.get_identity().expect("identity");
+        let (id, _, generation) = cm
+            .connect_to_device(&us, addr, None)
+            .await
+            .expect("connected");
+        let first = cm.recv_packet_current(&id, generation).await;
+        let expected = if paired { "large" } else { "kdeconnect.ping" };
+        assert_eq!(first.expect("a packet").packet_type, expected);
+    }
+}
+
 #[tokio::test]
 async fn test_outbound_rejects_device_id_change_vs_broadcast_identity() {
     init_crypto();
