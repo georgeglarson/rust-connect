@@ -80,7 +80,7 @@ fn scaled_pixels(delta: f64, remainder: &mut f64) -> i32 {
     whole
 }
 
-struct InputDevice {
+pub(crate) struct InputDevice {
     device: evdev::uinput::VirtualDevice,
     x_remainder: f64,
     y_remainder: f64,
@@ -144,6 +144,8 @@ impl InputDevice {
 pub struct PresenterPlugin {
     events_received: AtomicUsize,
     input_device: Mutex<Option<InputDevice>>,
+    /// How to open it; `None` for `new_without_input()`.
+    open: Option<fn() -> Option<InputDevice>>,
 }
 
 impl Default for PresenterPlugin {
@@ -154,22 +156,44 @@ impl Default for PresenterPlugin {
 
 impl PresenterPlugin {
     pub fn new() -> Self {
-        let input_device = InputDevice::new();
-        if input_device.is_none() {
+        Self::with_opener(InputDevice::new)
+    }
+
+    pub(crate) fn with_opener(open: fn() -> Option<InputDevice>) -> Self {
+        let plugin = Self {
+            open: Some(open),
+            ..Self::new_without_input()
+        };
+        plugin.open_device();
+        if plugin.needs_device() {
             warn!(
                 event = "presenter_uinput_unavailable",
-                "Could not create uinput device. Presenter pointer injection will be disabled. \
-                 Ensure /dev/uinput is accessible (add user to 'input' group or run as root)."
+                "Could not create uinput device. The presenter pointer stays off until \
+                 /dev/uinput is accessible; trying again. Before login that is normal; if it \
+                 lasts, add the user to the 'input' group."
             );
-        } else {
+        }
+        plugin
+    }
+
+    /// Whether the plugin still waits for a uinput device it may open.
+    pub fn needs_device(&self) -> bool {
+        let device = self.input_device.lock().unwrap_or_else(|e| e.into_inner());
+        self.open.is_some() && device.is_none()
+    }
+
+    /// Opens the uinput device if it is still missing.
+    pub fn open_device(&self) {
+        let mut device = self.input_device.lock().unwrap_or_else(|e| e.into_inner());
+        if device.is_some() {
+            return;
+        }
+        *device = self.open.and_then(|open| open());
+        if device.is_some() {
             info!(
                 event = "presenter_uinput_ready",
                 "uinput device created successfully"
             );
-        }
-        Self {
-            events_received: AtomicUsize::new(0),
-            input_device: Mutex::new(input_device),
         }
     }
 
@@ -178,6 +202,7 @@ impl PresenterPlugin {
         Self {
             events_received: AtomicUsize::new(0),
             input_device: Mutex::new(None),
+            open: None,
         }
     }
 
