@@ -983,7 +983,7 @@ pub(super) mod send_targets_tests {
     }
 
     /// Read what `device` received, or `None` when nothing arrives.
-    async fn arrived(
+    pub(in crate::plugins::sendnotifications) async fn arrived(
         device: &crate::protocol::ConnectionManager,
         device_id: &str,
     ) -> Option<String> {

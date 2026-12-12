@@ -6,6 +6,7 @@
 //! programs give GNOME directly (`org.gtk.Notifications`).
 
 use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
@@ -93,6 +94,8 @@ pub(super) struct Watcher {
     apps: Arc<NotifyingApps>,
     shown: Arc<Shown>,
     quiet: Quiet,
+    /// Where programs are installed.
+    data_dirs: Vec<PathBuf>,
     /// Who has the server's name.
     server: Option<String>,
     waiting: VecDeque<Waiting>,
@@ -119,6 +122,7 @@ impl Watcher {
             apps,
             shown,
             quiet: Quiet::new(bus),
+            data_dirs: crate::plugins::findthisdevice::data_dirs(),
             server: None,
             waiting: VecDeque::new(),
         }
@@ -186,7 +190,7 @@ impl Watcher {
                 self.shown.sent().server_left();
             }
             (Type::MethodCall, GTK, "AddNotification") => {
-                let Some((app, id, notice)) = read_gtk(message).await else {
+                let Some((app, id, notice)) = read_gtk(message, &self.data_dirs).await else {
                     return;
                 };
                 let app_id = app.clone();
@@ -214,7 +218,7 @@ impl Watcher {
         if !self.is_for_the_server(&header) {
             return;
         }
-        let Some(notice) = read_notify(message).await else {
+        let Some(notice) = read_notify(message, &self.data_dirs).await else {
             return;
         };
         // One that rust-connect or KDE Connect shows for a device goes back
@@ -289,20 +293,18 @@ impl Watcher {
 }
 
 /// What is installed under the application's id.
-async fn installed(app_id: Option<String>) -> DesktopEntry {
+async fn installed(app_id: Option<String>, data_dirs: &[PathBuf]) -> DesktopEntry {
     let Some(app_id) = app_id else {
         return DesktopEntry::default();
     };
-    let look = move || {
-        let data_dirs = crate::plugins::findthisdevice::data_dirs();
-        desktop_entry::find(&app_id, &data_dirs)
-    };
+    let data_dirs = data_dirs.to_vec();
+    let look = move || desktop_entry::find(&app_id, &data_dirs);
     let found = tokio::task::spawn_blocking(look).await;
     found.ok().flatten().unwrap_or_default()
 }
 
 /// The call to `Notify` in `message`.
-async fn read_notify(message: &zbus::Message) -> Option<Notice> {
+async fn read_notify(message: &zbus::Message, data_dirs: &[PathBuf]) -> Option<Notice> {
     let body = message.body();
     // D-Bus signature: (susssasa{sv}i)
     type Arguments<'a> = (
@@ -334,7 +336,10 @@ async fn read_notify(message: &zbus::Message) -> Option<Notice> {
     let icons = notification_icon::candidates(&app_icon, &hints);
     drop(hints);
     if app.is_empty() {
-        app = installed(app_id.clone()).await.name.unwrap_or_default();
+        app = installed(app_id.clone(), data_dirs)
+            .await
+            .name
+            .unwrap_or_default();
     }
     Some(Notice {
         app,
@@ -350,7 +355,10 @@ async fn read_notify(message: &zbus::Message) -> Option<Notice> {
 
 /// The application, the id and the notification of a call to
 /// `AddNotification` (GLib gio/gnotification.c, `g_notification_serialize`).
-async fn read_gtk(message: &zbus::Message) -> Option<(String, String, Notice)> {
+async fn read_gtk(
+    message: &zbus::Message,
+    data_dirs: &[PathBuf],
+) -> Option<(String, String, Notice)> {
     let body = message.body();
     let (app, id, says) = body
         .deserialize::<(String, String, HashMap<String, Variant<'_>>)>()
@@ -370,7 +378,7 @@ async fn read_gtk(message: &zbus::Message) -> Option<(String, String, Notice)> {
         .unwrap_or_default();
     let (summary, body_text) = (text("title"), text("body"));
     drop(says);
-    let entry = installed(Some(app.clone())).await;
+    let entry = installed(Some(app.clone()), data_dirs).await;
     icons.extend(entry.icon.map(Icon::Named));
     let notice = Notice {
         app: entry.name.unwrap_or_else(|| app.clone()),
@@ -389,7 +397,7 @@ async fn read_gtk(message: &zbus::Message) -> Option<(String, String, Notice)> {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use super::super::send_targets_tests::{pair, state_with_phone, ON, OUR_ID, PHONE};
+    use super::super::send_targets_tests::{arrived, pair, state_with_phone, ON, OUR_ID, PHONE};
     use super::*;
     use crate::app::AppState;
     use crate::plugins::desktop_popup::fake::{until, Desktop};
@@ -644,6 +652,11 @@ mod tests {
         };
         call(&shell, "twice").await;
         assert_eq!(behind.count(), 1);
+        let name = shell.unique_name().unwrap().to_string();
+        let proxy = zbus::Proxy::new(&s.program, name.as_str(), PATH, SERVER).await;
+        let body = arguments("Signal", 0, "twice", &[]);
+        proxy.unwrap().call_noreply("Notify", &body).await.unwrap();
+        until(|| behind.count() == 2).await;
         // The server by its own name is the server.
         call(s.desktop.server(), "direct").await;
         assert_eq!(s.at_both().await["title"], "direct");
@@ -700,7 +713,7 @@ mod tests {
                     5000i32,
                 ))
                 .unwrap();
-            async move { read_notify(&call).await.unwrap() }
+            async move { read_notify(&call, &[]).await.unwrap() }
         };
         let plain = read(&[]).await;
         assert_eq!((&*plain.summary, &*plain.text), ("Camille", "hi"));
@@ -717,5 +730,57 @@ mod tests {
         }
         let named = read(&[("desktop-entry", "org.x.Mail".into())]).await;
         assert_eq!(named.app_id.as_deref(), Some("org.x.Mail"));
+    }
+
+    /// The name and the icon are those of the installed program.
+    #[tokio::test]
+    async fn a_gtk_notification_is_read() {
+        let data = tempfile::tempdir().unwrap();
+        let applications = data.path().join("applications");
+        std::fs::create_dir(&applications).unwrap();
+        let entry = "[Desktop Entry]\nType=Application\nName=Mail\nIcon=mail-app\n";
+        std::fs::write(applications.join("org.x.Mail.desktop"), entry).unwrap();
+        let data_dirs = [data.path().to_path_buf()];
+        let read = |priority: &'static str| {
+            let says: HashMap<&str, Variant<'_>> = HashMap::from([
+                ("title", "Camille".into()),
+                ("body", "hi".into()),
+                ("icon", "mail-unread".into()),
+                ("priority", priority.into()),
+            ]);
+            let call = zbus::Message::method_call(GTK_PATH, "AddNotification");
+            let call = call.build(&("org.x.Mail", "7", says)).unwrap();
+            let data_dirs = data_dirs.clone();
+            async move { read_gtk(&call, &data_dirs).await.unwrap() }
+        };
+        let (app, id, notice) = read("high").await;
+        assert_eq!((&*app, &*id), ("org.x.Mail", "7"));
+        assert_eq!((&*notice.app, &*notice.summary), ("Mail", "Camille"));
+        assert_eq!((&*notice.text, notice.expire_timeout), ("hi", -1));
+        let icons = ["mail-unread", "mail-app"].map(|name| Icon::Named(name.to_string()));
+        assert_eq!(notice.icons, icons);
+        for (priority, urgency) in [("low", 0), ("normal", 1), ("high", 1), ("urgent", 2)] {
+            assert_eq!(read(priority).await.2.urgency, urgency, "{priority}");
+        }
+
+        // One of the other kind that does not say its name.
+        let hints = [("desktop-entry", "org.x.Mail".into())];
+        let call = zbus::Message::method_call(PATH, "Notify");
+        let call = call.build(&arguments("", 0, "Camille", &hints)).unwrap();
+        assert_eq!(read_notify(&call, &data_dirs).await.unwrap().app, "Mail");
+    }
+
+    #[tokio::test]
+    async fn nothing_is_taken_back_on_a_device_that_is_not_paired_any_more() {
+        let s = Setup::new().await;
+        let here = s.notify("Signal", 0, "one", &[]).await;
+        let id = s.at_both().await["id"].clone();
+        let pairing = &s.state.pairing_handler;
+        pairing.unpair(&PHONE.to_string()).await.unwrap();
+        s.desktop.dismiss(here).await;
+        assert_eq!(Setup::at(&s.other, OTHER).await, cancel(&id));
+        while let Some(packet) = arrived(&s.phone, PHONE).await {
+            assert_ne!(packet, "kdeconnect.notification");
+        }
     }
 }
