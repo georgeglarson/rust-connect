@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A saved pairing whose certificate fingerprint is missing is ignored at
   startup, and the device has to be paired again. Before, the next device
   to use its id was let in as the paired one.
+- A pairing covers only the link that carries the paired certificate. Before,
+  a device that used the phone's id and connected while the user was pairing
+  could have been treated as the phone.
 
 ### Fixed
 
@@ -28,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Typing from the phone's keyboard: spaces, digits, punctuation, capitals
   and whole strings all arrive. Input is paced so a long text is not lost,
   and text that would take more than 10 s to type is refused. US layout.
+- A clipboard, media or volume change in the moment a phone connects no
+  longer breaks that connection.
 - The web UI's call list shows who called and when.
 - "Find my device" from the phone makes a sound under the systemd unit.
   The sandbox killed the audio player for asking for realtime priority;

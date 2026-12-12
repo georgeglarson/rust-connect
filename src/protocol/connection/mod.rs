@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -32,6 +33,10 @@ pub(crate) struct Connection {
     /// sender advertises it (2026-09-02 audit, D3): a route probe picked
     /// the default-route address, which is wrong under a VPN exit node.
     pub(crate) local_addr: Option<std::net::SocketAddr>,
+    /// `peer_cert` was seen to be the one its device was paired with.
+    pinned: AtomicBool,
+    /// Our encrypted identity has been sent, so other packets may follow.
+    greeted: AtomicBool,
 }
 
 /// What a manager with no paired source assumes. Test builds link two bare
@@ -399,6 +404,35 @@ impl ConnectionManager {
         let _ = self.paired.set(paired);
     }
 
+    /// Whether a link carries the certificate its device was paired with.
+    /// The handshake checks that too, but a link can finish its handshake
+    /// before the pairing pins a certificate and be used only after. With
+    /// nothing pinned there is nothing to compare, as in the handshake.
+    fn has_pinned_cert(&self, device_id: &str, link: &Connection) -> bool {
+        if link.pinned.load(Ordering::Relaxed) {
+            return true;
+        }
+        if !self.cert_manager.has_peer_fingerprint(device_id) {
+            return true;
+        }
+        let matches = link.peer_cert.as_ref().is_some_and(|cert| {
+            self.cert_manager
+                .verify_peer_fingerprint(device_id, cert)
+                .is_ok()
+        });
+        link.pinned.store(matches, Ordering::Relaxed);
+        matches
+    }
+
+    /// [`Self::has_pinned_cert`] for the link a packet loop reads from. A
+    /// link that has been replaced meanwhile is not that link.
+    pub(crate) async fn link_has_pinned_cert(&self, device_id: &str, generation: u64) -> bool {
+        let link = self.connections.read().await.get(device_id).cloned();
+        link.is_some_and(|link| {
+            link.generation == generation && self.has_pinned_cert(device_id, &link)
+        })
+    }
+
     async fn is_paired(&self, device_id: &str) -> bool {
         match self.paired.get() {
             Some(paired) => paired.read().await.contains_key(device_id),
@@ -735,10 +769,15 @@ impl ConnectionManager {
             event = "packet_serialized",
             "Packet serialized to {} bytes", bytes.len()
         );
-        conn_handle.info.lock().await.last_activity = chrono::Utc::now();
-
         let outcome = {
             let mut write_stream = conn_handle.write_stream.lock().await;
+            // The other side expects our identity first and drops the link
+            // over anything else. Other tasks can see the link before that.
+            if !packet.is_identity() && !conn_handle.greeted.load(Ordering::Relaxed) {
+                return Err(Error::ConnectionError(format!(
+                    "Device {device_id} is still connecting"
+                )));
+            }
             // Checked with the writer in hand: a packet can wait here
             // behind another while the user unpairs the device. Upstream
             // loads no plugin for an unpaired device
@@ -752,7 +791,21 @@ impl ConnectionManager {
                 );
                 return Err(Error::DeviceNotPaired(device_id.clone()));
             }
-            Self::write_framed(&mut *write_stream, &bytes, device_id).await
+            if !packet.is_identity()
+                && !packet.is_pair()
+                && !self.has_pinned_cert(device_id, &conn_handle)
+            {
+                drop(write_stream);
+                let _ = self.disconnect(device_id, conn_handle.generation).await;
+                return Err(Error::CertificateError(format!(
+                    "The link to {device_id} does not carry the certificate it was paired with"
+                )));
+            }
+            let outcome = Self::write_framed(&mut *write_stream, &bytes, device_id).await;
+            if outcome.is_ok() && packet.is_identity() {
+                conn_handle.greeted.store(true, Ordering::Relaxed);
+            }
+            outcome
         };
 
         match outcome {

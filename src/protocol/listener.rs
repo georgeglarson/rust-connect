@@ -861,6 +861,73 @@ mod handle_connection_tests {
         assert!(line.contains("for a paired phone"), "{line}");
     }
 
+    /// The user pairs a phone while another device, using the phone's id,
+    /// already has a link: it connected before a certificate was pinned.
+    /// The pairing must not extend to that link, in either direction.
+    #[tokio::test]
+    async fn test_a_link_with_another_certificate_gains_nothing_from_a_pairing() {
+        for we_send in [true, false] {
+            let (state, _t) = test_state();
+            let (peer_certs, _pt) = peer_cert_manager();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+            let listener = Arc::new(listener.expect("bind"));
+            let addr = listener.local_addr().expect("addr");
+            let _handler = spawn_handler(&state, &listener);
+            let mut peer = peer_connect(addr, peer_certs).await;
+            peer_complete_exchange(&mut peer).await;
+            assert!(wait_lifecycle(&state, DeviceState::Connected).await);
+
+            let id = PEER_ID.to_string();
+            state
+                .cert_manager
+                .store_peer_fingerprint(PEER_ID, "the:phones:own")
+                .expect("pin");
+            let paired = state.pairing_handler.paired_handle();
+            paired.write().await.insert(id.clone(), chrono::Utc::now());
+
+            if we_send {
+                let cm = &state.connection_manager;
+                let sent = cm.send_packet(&id, &Packet::ping()).await;
+                assert!(matches!(sent, Err(Error::CertificateError(_))), "{sent:?}");
+            } else {
+                peer_send(&mut peer, &Packet::ping()).await;
+                assert!(wait_lifecycle(&state, DeviceState::Disconnected).await);
+            }
+            // Its place is free for the phone itself.
+            assert!(!state.connection_manager.is_connected(&id).await);
+        }
+    }
+
+    /// A link can be seen by every sender before the identities have been
+    /// exchanged. The phone expects ours first and hangs up over anything
+    /// else, so a change on the desktop has to wait its turn.
+    #[tokio::test]
+    async fn test_nothing_is_sent_ahead_of_our_identity() {
+        let (state, _t) = test_state();
+        let (peer_certs, _pt) = peer_cert_manager();
+        let id = PEER_ID.to_string();
+        let paired = state.pairing_handler.paired_handle();
+        paired.write().await.insert(id.clone(), chrono::Utc::now());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = Arc::new(listener.expect("bind"));
+        let addr = listener.local_addr().expect("addr");
+        let _handler = spawn_handler(&state, &listener);
+        let mut peer = peer_connect(addr, peer_certs).await;
+        let cm = &state.connection_manager;
+        while !cm.is_connected(&id).await {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+
+        assert!(cm.send_packet(&id, &Packet::ping()).await.is_err());
+        let hello = make_identity().to_tcp_packet().expect("identity");
+        peer_send(&mut peer, &hello).await;
+        let mut lines = BufReader::new(&mut peer).lines();
+        let first = lines.next_line().await.expect("read").expect("a packet");
+        assert!(first.contains("kdeconnect.identity"), "{first}");
+        assert!(wait_lifecycle(&state, DeviceState::Connected).await);
+        cm.send_packet(&id, &Packet::ping()).await.expect("ready");
+    }
+
     /// The generation that OWNS the link must tear lifecycle down when its
     /// exchange fails — the pre-fix arms disconnected without teardown and
     /// left a zombie Connected behind (this test fails on that code).

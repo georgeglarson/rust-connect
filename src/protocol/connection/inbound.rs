@@ -1,3 +1,4 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 #[cfg(any(test, feature = "test-helpers"))]
@@ -250,6 +251,8 @@ impl ConnectionManager {
                 peer_cert: peer_cert_der.clone(),
                 peer_addr: Some(peer_addr),
                 local_addr,
+                pinned: AtomicBool::new(false),
+                greeted: AtomicBool::new(false),
             };
 
             let evicted = connections.insert(device_id.clone(), Arc::new(connection));
@@ -317,6 +320,8 @@ impl ConnectionManager {
             peer_cert: peer_cert_der.clone(),
             peer_addr,
             local_addr,
+            pinned: AtomicBool::new(false),
+            greeted: AtomicBool::new(true),
         };
 
         let mut connections = self.connections.write().await;
@@ -362,6 +367,8 @@ impl ConnectionManager {
             peer_cert,
             peer_addr,
             local_addr,
+            pinned: AtomicBool::new(false),
+            greeted: AtomicBool::new(true),
         };
 
         let mut connections = self.connections.write().await;
@@ -477,6 +484,8 @@ impl ConnectionManager {
             peer_cert,
             peer_addr,
             local_addr,
+            pinned: AtomicBool::new(false),
+            greeted: AtomicBool::new(true),
         };
 
         let mut connections = self.connections.write().await;
@@ -602,6 +611,8 @@ impl ConnectionManager {
             peer_cert,
             peer_addr,
             local_addr,
+            pinned: AtomicBool::new(false),
+            greeted: AtomicBool::new(true),
         };
 
         let mut connections = self.connections.write().await;
