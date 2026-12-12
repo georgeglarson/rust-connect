@@ -7,7 +7,7 @@ A modern, API-first reimplementation of KDE Connect in Rust, compatible with the
 Download the `.deb` from the [latest release](https://github.com/georgeglarson/rust-connect/releases/latest) and install it:
 
 ```bash
-sudo apt install ./rust-connect_0.3.1_amd64.deb
+sudo apt install ./rust-connect_0.3.2_amd64.deb
 systemctl --user enable --now rust-connect.service
 ```
 
@@ -16,7 +16,7 @@ user service, not a system one). The second command starts it for your user
 right away; for other users it starts at their next login.
 
 No Debian-based distro? Grab the `rust-connect` binary from the same release
-(x86-64 Linux, glibc 2.17+), or build from source. The binary also links
+(x86-64 Linux, glibc 2.35+: Debian 12, Ubuntu 22.04 or newer), or build from source. The binary also links
 **libxkbcommon** at load time, which the `.deb` pulls in for you but a bare
 binary does not — install it first if your system is minimal (Fedora:
 `dnf install libxkbcommon`; Arch: `pacman -S libxkbcommon`). Without it the
@@ -117,7 +117,7 @@ upgrade continuity).
 ```
 rust-connect                    # Daemon with REST API (port 9090)
 rust-connect --no-api           # Daemon without the REST API
-rust-connect --version          # 0.3.1 (<git sha>[-dirty])
+rust-connect --version          # 0.3.2 (<git sha>[-dirty])
 rust-connect --help             # Full options
 ```
 
