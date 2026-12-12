@@ -140,7 +140,14 @@ async fn connect_peer(
         .connect(&device_id.to_string(), addr)
         .await
         .unwrap();
-    // Nothing is sent to a device that is not paired.
+    // Nothing is sent to a device that is not paired, or whose link does
+    // not carry the certificate it was paired with.
+    let id = device_id.to_string();
+    let cert = state.connection_manager.get_peer_certificate(&id).await;
+    state
+        .cert_manager
+        .store_peer_certificate(device_id, &cert.unwrap())
+        .unwrap();
     state
         .pairing_handler
         .paired_handle()

@@ -3042,9 +3042,10 @@ async fn test_send_packet_from_exempts_identity_and_pair() {
 /// comes.
 #[tokio::test]
 async fn test_a_queued_packet_is_not_sent_once_the_device_is_unpaired() {
-    use crate::utils::test_support::live_link_pair;
+    use crate::utils::test_support::{live_link_pair, pin_link};
     let peer = "queued-peer-aaaaaaaaaaaaaaaaaaaaaaa".to_string();
     let (cm, _far_end, _certs) = live_link_pair("queued-self-aaaaaaaaaaaaaaaaaaaaaaa", &peer).await;
+    pin_link(&cm, &peer).await;
     let cm = Arc::new(cm);
     let paired = super::PairedDevices::default();
     paired
