@@ -1071,6 +1071,16 @@ async fn spawn_outbound_tls_peer(
     peer_certs: Arc<CertificateManager>,
     encrypted_identity: Identity,
 ) -> tokio::task::JoinHandle<()> {
+    spawn_talking_tls_peer(listener, peer_certs, encrypted_identity, vec![]).await
+}
+
+/// The same, and `more` goes out in one write with the identity.
+async fn spawn_talking_tls_peer(
+    listener: tokio::net::TcpListener,
+    peer_certs: Arc<CertificateManager>,
+    encrypted_identity: Identity,
+    more: Vec<u8>,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
         let (tcp, _) = listener
@@ -1100,12 +1110,13 @@ async fn spawn_outbound_tls_peer(
             .await
             .expect("Value expected to be present");
 
-        let bytes = crate::protocol::packet::PacketSerializer::serialize(
+        let mut bytes = crate::protocol::packet::PacketSerializer::serialize(
             &encrypted_identity
                 .to_tcp_packet()
                 .expect("Value expected to be present"),
         )
         .expect("Value expected to be present");
+        bytes.extend(more);
         // The far end may reject and drop the link; the write may therefore
         // fail — that is fine and not what we assert on.
         let _ = reader.get_mut().write_all(&bytes).await;
@@ -1113,6 +1124,82 @@ async fn spawn_outbound_tls_peer(
         // Give the far end a moment to read before this task's streams drop.
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     })
+}
+
+/// A phone may send its first packet right behind its identity. Read in
+/// one go with it, that packet must still reach the link.
+#[tokio::test]
+async fn test_a_packet_sent_along_with_the_identity_is_not_lost() {
+    init_crypto();
+    let (cm, _t) = setup();
+    cm.set_device_identity(INBOUND_OUR_ID, "Us");
+    let (peer_certs, _pt) = peer_cert_manager(INBOUND_PEER_ID);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("works");
+    let addr = listener.local_addr().expect("works");
+    let phone = Identity::new(
+        INBOUND_PEER_ID.to_string(),
+        "Peer".to_string(),
+        crate::device::DeviceType::Phone,
+        vec![],
+        vec![],
+    );
+    let ping =
+        crate::protocol::packet::PacketSerializer::serialize(&Packet::ping()).expect("works");
+    let _peer = spawn_talking_tls_peer(listener, peer_certs, phone, ping).await;
+
+    let us = cm.get_identity().expect("works");
+    let (id, _, generation) = cm.connect_to_device(&us, addr, None).await.expect("works");
+    let first = cm
+        .recv_packet_current(&id, generation)
+        .await
+        .expect("works");
+    assert_eq!(first.packet_type, "kdeconnect.ping");
+}
+
+/// A packet larger than any a device may send before it is paired is
+/// skipped, and the link goes on.
+#[tokio::test]
+async fn test_only_a_paired_device_may_send_large_packets() {
+    init_crypto();
+    for paired in [true, false] {
+        let (cm, _t) = setup();
+        cm.set_device_identity(INBOUND_OUR_ID, "Us");
+        let mut devices = std::collections::HashMap::new();
+        if paired {
+            devices.insert(INBOUND_PEER_ID.to_string(), chrono::Utc::now());
+        }
+        cm.set_paired_source(Arc::new(tokio::sync::RwLock::new(devices)));
+        let (peer_certs, _pt) = peer_cert_manager(INBOUND_PEER_ID);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = listener.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let phone = Identity::new(
+            INBOUND_PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::DeviceType::Phone,
+            vec![],
+            vec![],
+        );
+        let text = "a".repeat(MAX_PACKET_SIZE);
+        let large = Packet::new("large".to_string(), serde_json::json!({ "text": text }));
+        let mut more = Vec::new();
+        for packet in [large, Packet::ping()] {
+            let bytes = crate::protocol::packet::PacketSerializer::serialize(&packet);
+            more.extend(bytes.expect("packet"));
+        }
+        let _peer = spawn_talking_tls_peer(listener, peer_certs, phone, more).await;
+
+        let us = cm.get_identity().expect("identity");
+        let (id, _, generation) = cm
+            .connect_to_device(&us, addr, None)
+            .await
+            .expect("connected");
+        let first = cm.recv_packet_current(&id, generation).await;
+        let expected = if paired { "large" } else { "kdeconnect.ping" };
+        assert_eq!(first.expect("a packet").packet_type, expected);
+    }
 }
 
 #[tokio::test]
@@ -3348,6 +3435,27 @@ async fn test_capability_gating_wired_from_real_identity_exchange() {
 /// in chunks of its default buffer size, as a socket reader would.
 fn steady_reader(data: &[u8]) -> BufReader<&[u8]> {
     BufReader::new(data)
+}
+
+/// A packet that keeps arriving may take longer than one that stalls.
+#[tokio::test(start_paused = true)]
+async fn test_a_slow_packet_is_read_and_a_stuck_one_is_not() {
+    use tokio::io::AsyncWriteExt;
+    for (parts, whole) in [(&["{", "}", "\n"][..], true), (&["{"][..], false)] {
+        let (mut peer, ours) = tokio::io::duplex(64);
+        let send = async {
+            for part in parts {
+                tokio::time::sleep(READ_WAIT - Duration::from_secs(1)).await;
+                peer.write_all(part.as_bytes()).await.expect("works");
+            }
+        };
+        let mut reader = BufReader::new(ours);
+        let mut line = Vec::new();
+        let read = read_steady_line(&mut reader, &mut line, 64);
+        let ((), read) = tokio::join!(send, read);
+        assert_eq!(matches!(read, Ok(SteadyLine::Line(3))), whole);
+        assert_eq!(read.is_err(), !whole);
+    }
 }
 
 #[tokio::test]

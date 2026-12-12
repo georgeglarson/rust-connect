@@ -41,10 +41,36 @@ curl -H "X-API-Key: $(cat ~/.local/share/rust-connect/api_key)" \
 
 ## Phone→desktop clipboard doesn't sync (Android 10+)
 
-Android 10+ blocks background apps from reading the clipboard — an OS
-restriction, not a rust-connect bug. Copy while the KDE Connect app is in
-the foreground, or use the app's send-clipboard tile. Desktop→phone works at
-any time.
+Android 10 and later stop apps from reading the clipboard in the background.
+Desktop→phone works at any time; for the other direction the KDE Connect app
+needs either a tap or two extra permissions.
+
+**With a tap, nothing to set up:** copy, then use "Send clipboard" in KDE
+Connect's permanent notification or its quick settings tile.
+
+**Automatic:** the app can watch the phone's log for a copy and read the
+clipboard then. Android only lets you allow that over
+[adb](https://developer.android.com/tools/adb), with the phone on USB and USB
+debugging on:
+
+```bash
+adb shell pm grant org.kde.kdeconnect_tp android.permission.READ_LOGS
+adb shell appops set org.kde.kdeconnect_tp SYSTEM_ALERT_WINDOW allow
+adb shell am force-stop org.kde.kdeconnect_tp
+```
+
+Then open KDE Connect on the phone. When Android asks whether it may read the
+device logs, allow it; that answer is for one time, so it can ask again later.
+Both permissions are needed: without the second, Android blocks the window the
+app opens for a moment to read the clipboard, and `adb logcat` shows
+"Background activity launch blocked".
+
+To undo it:
+
+```bash
+adb shell pm revoke org.kde.kdeconnect_tp android.permission.READ_LOGS
+adb shell appops set org.kde.kdeconnect_tp SYSTEM_ALERT_WINDOW default
+```
 
 ## Remote input (mousepad/presenter) does nothing
 
@@ -69,15 +95,28 @@ before it. The daemon logs `mousepad_uinput_unavailable`, keeps trying every
 
 ## Clipboard sync does nothing on the desktop
 
-On Wayland the plugin needs `wl-copy`/`wl-paste` (the `wl-clipboard` package)
-and a graphical session (`WAYLAND_DISPLAY` + `XDG_RUNTIME_DIR`, inherited by the
-user service). Install it (`apt install wl-clipboard`, `pacman -S wl-clipboard`, ...).
+```bash
+journalctl --user -u rust-connect EVENT=clipboard_backend_ready EVENT=clipboard_backend_unavailable -n 1
+```
 
-X11 has **no** clipboard backend yet (no xclip/xsel support), and headless
-sessions have no clipboard at all. In both cases the plugin degrades gracefully:
-it still stores clipboard packets from the phone and serves them over
-`GET /api/v1/clipboard`, it just never touches the desktop clipboard. The
-degradation is logged at startup.
+This shows how the last start went. "No usable session clipboard" means the
+daemon found none: it keeps what the phone sends and serves it over
+`GET /api/v1/clipboard`, but does not touch the desktop's clipboard. Two
+causes:
+
+- **A missing tool.** Wayland needs `wl-copy` and `wl-paste` (the
+  `wl-clipboard` package). X11 needs `xclip` or `xsel`.
+- **The service started before the desktop did.** This happens with linger on,
+  and with window managers that do not tell systemd about the session. The
+  daemon looks for `WAYLAND_DISPLAY` or `DISPLAY` once, at startup (and for
+  `XDG_RUNTIME_DIR` on Wayland, which systemd sets for every user service).
+  Restart it from the desktop's own startup, for example in sway's config:
+
+  ```
+  exec systemctl --user import-environment WAYLAND_DISPLAY DISPLAY && systemctl --user restart rust-connect
+  ```
+
+A machine without a graphical session has no clipboard to sync.
 
 ## API returns 401 / how to authenticate
 

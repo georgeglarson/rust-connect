@@ -63,6 +63,7 @@ impl ConnectionManager {
         let (read_half, write_half) = tokio::io::split(tls_stream);
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
+            packets_begun: std::sync::atomic::AtomicU64::new(0),
             write_stream: Mutex::new(write_half),
             info: Mutex::new(ConnectionInfo::new(device_id.clone(), generation)),
             generation,
@@ -257,7 +258,10 @@ impl ConnectionManager {
             "Sent encrypted identity over TLS"
         );
 
-        let mut reader = BufReader::new(tls_stream);
+        // Kept for the link: the phone's first packet can arrive together
+        // with its identity, and is in this buffer then.
+        let (read_half, write_half) = tokio::io::split(tls_stream);
+        let mut reader = BufReader::new(read_half);
         let mut line = Vec::new();
         let len = tokio::time::timeout(
             std::time::Duration::from_secs(10),
@@ -341,9 +345,9 @@ impl ConnectionManager {
             gen
         };
 
-        let (read_half, write_half) = tokio::io::split(reader.into_inner());
         let connection = Connection {
-            read_stream: Mutex::new(BufReader::new(read_half)),
+            read_stream: Mutex::new(reader),
+            packets_begun: std::sync::atomic::AtomicU64::new(0),
             write_stream: Mutex::new(write_half),
             info: Mutex::new(ConnectionInfo::new(device_id.clone(), generation)),
             generation,

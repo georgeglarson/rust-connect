@@ -14,11 +14,15 @@ use crate::device::types::{DeviceId, DeviceState};
 use crate::protocol::pairing::link_packets::{
     handle_pair_packet, notify_unpaired_once, PairOutcome,
 };
+use crate::protocol::quiet_link;
 use tokio_util::sync::CancellationToken;
 
 pub enum LoopResult {
     Shutdown,
     Disconnected,
+    /// The phone at this address never said anything, so its link was
+    /// dropped (`quiet_link`). Whoever made the link sees to the next one.
+    Quiet(std::net::IpAddr),
 }
 
 /// End a paired device's link that does not carry the certificate it was
@@ -36,8 +40,8 @@ async fn drop_unpinned(state: &AppState, device_id: &DeviceId, generation: u64) 
 /// Lifecycle + plugin notification only while OUR generation owns the link:
 /// disconnect returns false when a same-cert replacement holds the slot, and
 /// a stale loop must not mark the live replacement Disconnected (the F-4
-/// stale-loop race).
-async fn tear_down(state: &AppState, device_id: &DeviceId, generation: u64) {
+/// stale-loop race). True when the link was ours and is gone.
+async fn tear_down(state: &AppState, device_id: &DeviceId, generation: u64) -> bool {
     match state
         .connection_manager
         .disconnect(device_id, generation)
@@ -49,10 +53,12 @@ async fn tear_down(state: &AppState, device_id: &DeviceId, generation: u64) {
                 .try_transition(device_id, DeviceState::Disconnected)
                 .await;
             state.plugin_registry.notify_disconnected(device_id).await;
+            true
         }
-        Ok(false) => {}
+        Ok(false) => false,
         Err(e) => {
             warn!(device_id = %device_id, error = %e, event = "disconnect_failed", "Failed to disconnect");
+            false
         }
     }
 }
@@ -83,11 +89,19 @@ pub async fn run_packet_loop(
     // not once per packet.
     let mut unpair_notified = false;
 
+    let started = tokio::time::Instant::now();
+    let begun = cm.packets_begun(device_id).await;
+    let mut heard = false;
+
     loop {
         tokio::select! {
             result = cm.recv_packet_current(device_id, generation) => {
                 match result {
                     Ok(packet) => {
+                        if !heard {
+                            heard = true;
+                            cm.clear_quiet(device_id);
+                        }
                         trace!(
                             device_id = %device_id,
                             packet_type = %packet.packet_type,
@@ -177,6 +191,23 @@ pub async fn run_packet_loop(
                         return LoopResult::Disconnected;
                     }
                 }
+            }
+            _ = quiet_link::gone_quiet(&state, device_id, heard, begun, started) => {
+                let address = cm.get_peer_addr(device_id).await;
+                if !tear_down(&state, device_id, generation).await {
+                    // Replaced just now: the new link has its own chance.
+                    cm.clear_quiet(device_id);
+                    return LoopResult::Disconnected;
+                }
+                warn!(
+                    device_id = %device_id,
+                    event = "quiet_link",
+                    "The phone has said nothing since it connected; starting over"
+                );
+                return match address {
+                    Some(address) => LoopResult::Quiet(address.ip()),
+                    None => LoopResult::Disconnected,
+                };
             }
             _ = conn_cancel.cancelled() => {
                 info!(
