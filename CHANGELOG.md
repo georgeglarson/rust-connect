@@ -30,12 +30,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to choose from. "Add a command" on the phone opens the web page at that
   device's commands. The config file's commands are for every device, as
   before.
+- A pairing request pops up on the desktop with the device's name and key, to
+  accept or reject there.
+- Rejecting a pairing request, and taking back one sent from here: on the web
+  page, with `rust-connect pair --cancel` and in the API.
+- Why a pairing failed: nobody answered, the other device refused, the clocks
+  differ, or the device was out of reach.
+- The key and both certificate fingerprints of a paired device, on the web
+  page, with `rust-connect encryption` and in the API. The key is there for
+  devices paired from now on.
 - A command finds the device that started it in `RUST_CONNECT_DEVICE_ID`,
   `RUST_CONNECT_DEVICE_NAME` and `RUST_CONNECT_DEVICE_TYPE`.
 
 ### Changed
 
 - Unpairing a device ends the commands it started.
+- Asking a device to pair that is out of reach fails at once, instead of
+  waiting for an answer that cannot come.
+- Answering "no" to `rust-connect pair` rejects the request. Before, it was
+  left to run out.
+- A pairing request nobody answers is called off on the device too.
 - When a device looks for this computer, it plays KDE Connect's own ring if
   the Oxygen sound theme is installed, and unmutes every output for it, not
   only the default one. Without the theme it is the same alarm as before.

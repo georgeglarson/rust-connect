@@ -78,10 +78,10 @@ working is the last group.
 
 **Pairing and finding devices**
 
-- [ ] A desktop popup for a pairing request, with the key, accept and reject.
-- [ ] Rejecting a request, and cancelling one sent from here.
-- [ ] Saying why pairing failed: timed out, refused, clocks that differ.
-- [ ] The key and both certificate fingerprints of a paired device.
+- [x] A desktop popup for a pairing request, with the key, accept and reject.
+- [x] Rejecting a request, and cancelling one sent from here.
+- [x] Saying why pairing failed: timed out, refused, clocks that differ.
+- [x] The key and both certificate fingerprints of a paired device.
 - [ ] Devices added by IP address, and remembered (VPNs, networks that block
       broadcast).
 - [ ] "Search again now".
