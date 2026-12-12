@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 #[cfg(any(test, feature = "test-helpers"))]
 use tokio::io::AsyncBufReadExt;
+#[cfg(any(test, feature = "test-helpers"))]
 use tokio::io::AsyncWriteExt;
 use tokio::io::BufReader;
 use tokio::net::TcpStream;
