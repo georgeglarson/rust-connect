@@ -590,7 +590,7 @@ mod tests {
         let there = [format!("127.0.0.1:{}", ear.port)];
         change(&state, set(None, Some(&there))).await.expect("set");
         let first = state.finding.name();
-        assert_eq!(heard(&ear).await, [first.clone()]);
+        assert_eq!(heard(&ear).await, std::slice::from_ref(&first));
 
         let computer = change(&state, named(" Desk 2 ")).await.expect("renamed");
         assert_eq!(computer.name, "Desk 2");
