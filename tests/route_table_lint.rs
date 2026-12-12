@@ -141,9 +141,43 @@ fn test_router_paths_match_openapi_paths() {
     );
 }
 
-/// Every `/api/v1/...` URL referenced from the web UI must be wired in the
-/// router. The UI is built up by hand against these paths; an unwired path
-/// means the button on the page silently 404s.
+/// The API paths in the web page's script: the string literals that start
+/// with a slash, and those that start with `${API_BASE}`. Without the query.
+fn extract_ui_paths(source: &str) -> BTreeSet<String> {
+    let mut paths = BTreeSet::new();
+    for (i, quote) in source.match_indices(['\'', '"', '`']) {
+        let rest = &source[i + 1..];
+        let rest = rest.strip_prefix("${API_BASE}").unwrap_or(rest);
+        let is_path = rest
+            .strip_prefix('/')
+            .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_lowercase()));
+        if let (true, Some(end)) = (is_path, rest.find(quote)) {
+            let path = rest[..end].split('?').next().unwrap_or_default();
+            // The value of API_BASE itself.
+            if path != "/api/v1" {
+                paths.insert(path.to_string());
+            }
+        }
+    }
+    paths
+}
+
+/// A `${...}` in a page path can stand for any one segment of a route.
+fn is_wired(ui_path: &str, route: &str) -> bool {
+    let Some(route) = route.strip_prefix("/api/v1") else {
+        return false;
+    };
+    let (ui, route): (Vec<_>, Vec<_>) = (ui_path.split('/').collect(), route.split('/').collect());
+    ui.len() == route.len()
+        && ui
+            .iter()
+            .zip(&route)
+            .all(|(u, r)| u.starts_with("${") || u == r)
+}
+
+/// Every API path in the web UI must be wired in the router. The UI is
+/// built up by hand against these paths; an unwired path means the button
+/// on the page silently 404s.
 #[test]
 fn test_ui_endpoints_are_wired() {
     let ui_source = fs::read_to_string(repo_path("src/api/ui/index.html"))
@@ -151,50 +185,24 @@ fn test_ui_endpoints_are_wired() {
     let router_source = fs::read_to_string(repo_path("src/api/router.rs"))
         .expect("src/api/router.rs must be readable");
 
-    // Extract path templates: `/api/v1/foo/${currentDeviceId}/bar`. The
-    // `${...}` interpolations are filled at runtime; we keep the bare
-    // template here and substitute a sentinel segment so router comparison
-    // is meaningful.
-    let mut ui_paths: BTreeSet<String> = BTreeSet::new();
-    let mut i = 0;
-    let bytes = ui_source.as_bytes();
-    while i + 8 <= bytes.len() {
-        if &bytes[i..i + 8] == b"/api/v1/" {
-            if let Some(end_rel) = ui_source[i..]
-                .find(|c: char| c == '"' || c == '\'' || c == ')' || c == '`' || c.is_whitespace())
-            {
-                let raw = &ui_source[i..i + end_rel];
-                let template = raw.replace("${currentDeviceId}", "{device_id}");
-                // Don't include paths that are obviously dynamic
-                // fragments (e.g. `?key=val`) — those don't represent a
-                // route.
-                let cleaned = template.split('?').next().unwrap_or(&template).to_string();
-                if cleaned.starts_with("/api/v1/") && cleaned.len() > 8 {
-                    ui_paths.insert(cleaned);
-                }
-                i += end_rel;
-                continue;
-            }
-        }
-        i += 1;
+    let ui_paths = extract_ui_paths(&ui_source);
+    for known in [
+        "/devices",
+        "/events",
+        "/devices/${currentDeviceId}/share/send",
+    ] {
+        assert!(ui_paths.contains(known), "{known} not seen: {ui_paths:?}");
     }
 
-    let router_paths: BTreeSet<String> = extract_router_paths(&router_source).into_iter().collect();
-
+    let routes = extract_router_paths(&router_source);
     let unwired: Vec<&String> = ui_paths
         .iter()
-        .filter(|p| !router_paths.contains(p.as_str()))
+        .filter(|p| !routes.iter().any(|r| is_wired(p, r)))
         .collect();
-
     assert!(
         unwired.is_empty(),
-        "UI references these paths but the router has no .route(\"...\") for them:\n  {}\n\
-         the matching button will 404 at runtime.",
-        unwired
-            .iter()
-            .map(|p| p.as_str())
-            .collect::<Vec<_>>()
-            .join("\n  ")
+        "the web page uses these paths, which the router does not have; \
+         the matching button gets a 404: {unwired:?}"
     );
 }
 
