@@ -1022,21 +1022,30 @@ impl PortalSession {
             .map(|crossing| crossing.edge)
     }
 
-    /// The pointer went to these devices in this capture.
-    /// Gives back which of them have it.
-    pub fn hand_to(&self, activation_id: u32, devices: &[String]) -> Vec<String> {
+    /// This capture is for these devices. Gives back who has it: nobody, if
+    /// it is over before they were told.
+    pub fn hand_to(&self, activation_id: u32, devices: Vec<String>) -> Vec<String> {
         let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
         let crossing = barriers.crossed.as_mut();
         let Some(crossing) = crossing.filter(|c| c.activation_id == activation_id) else {
-            // It is over. What was typed before that may still be coming.
-            return devices.to_vec();
+            return Vec::new();
         };
-        let have_it = match crossing.devices.take() {
-            Some(told) => told.into_iter().filter(|id| devices.contains(id)).collect(),
-            None => devices.to_vec(),
+        crossing.devices = Some(devices.clone());
+        devices
+    }
+
+    /// Of the devices that had this capture, only these can still have it.
+    /// Gives back which do. After its end they all do: what was typed before
+    /// that may still be coming.
+    pub fn still_with(&self, activation_id: u32, devices: Vec<String>) -> Vec<String> {
+        let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+        let crossing = barriers.crossed.as_mut();
+        let crossing = crossing.filter(|c| c.activation_id == activation_id);
+        let Some(had_it) = crossing.and_then(|crossing| crossing.devices.as_mut()) else {
+            return devices;
         };
-        crossing.devices = Some(have_it.clone());
-        have_it
+        had_it.retain(|id| devices.contains(id));
+        had_it.clone()
     }
 
     /// The capture stays only with the devices that `is_there` finds behind

@@ -1064,7 +1064,7 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
     let handle = state.lock().unwrap().session_handle.clone();
     emit_activated(&fake_conn, &handle, (0.0, 0.0), Some(2)).await;
     activated_rx.recv().await.expect("crossed");
-    session.hand_to(1, &["phone".to_string()]);
+    session.hand_to(1, vec!["phone".to_string()]);
     let crossing = session.held_by("phone").expect("it has the pointer");
     session
         .release(&crossing, 50, 100)
@@ -1630,15 +1630,20 @@ async fn a_crossing_is_told_apart_by_its_edge() {
 
     let phones = ["phone".to_string()];
     assert_eq!(session.held_by("phone"), None, "not told yet");
-    session.hand_to(9, &phones);
+    assert!(session.hand_to(9, phones.to_vec()).is_empty());
     assert_eq!(session.held_by("phone"), None, "of another capture");
-    session.hand_to(1, &["other".to_string(), phones[0].clone()]);
-    assert!(session.held_by("other").is_some());
-    assert_eq!(session.hand_to(1, &phones), phones);
-    assert_eq!(session.held_by("other"), None, "it was not reached");
-    let both = ["other".to_string(), phones[0].clone()];
+    let both = vec!["other".to_string(), phones[0].clone()];
+    assert_eq!(session.hand_to(1, both.clone()), both);
     assert_eq!(
-        session.hand_to(1, &both),
+        session.still_with(9, both.clone()),
+        both,
+        "that one is over"
+    );
+    assert!(session.held_by("other").is_some());
+    assert_eq!(session.still_with(1, phones.to_vec()), phones);
+    assert_eq!(session.held_by("other"), None, "it was not reached");
+    assert_eq!(
+        session.still_with(1, both),
         phones,
         "and does not get it back"
     );
@@ -1657,7 +1662,7 @@ async fn a_crossing_is_told_apart_by_its_edge() {
 
     emit_activated(&fake_conn, SESSION, (0.0, 60.0), Some(4)).await;
     activated.recv().await.expect("open");
-    session.hand_to(1, &phones);
+    session.hand_to(1, phones.to_vec());
     assert!(session.held_by("phone").is_some());
     let options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::new();
     let handle = zbus::wire::ObjectPath::from_static_str_unchecked(SESSION);

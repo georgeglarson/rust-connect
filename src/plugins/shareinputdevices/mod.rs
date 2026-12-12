@@ -1309,8 +1309,12 @@ async fn do_activate(
         None => BTreeMap::new(),
     };
     let mut edges: BTreeSet<Edge> = edges.into_values().collect();
-    // With nobody left to share with, the session is closed again below.
     if edges.is_empty() {
+        if cm.is_some() {
+            // The last device left meanwhile. The portal may ask the user,
+            // and would for nothing.
+            return;
+        }
         edges.insert(Edge::default());
     }
 
@@ -1793,11 +1797,14 @@ async fn do_activate(
         cm_for_consumer,
         pairing_handler_for_consumer,
         device_settings.clone(),
-        move |activation_id, devices: &[String]| {
+        move |step, activation_id, devices| {
             let Some(session) = held_by.upgrade() else {
                 return Vec::new();
             };
-            let have_it = session.hand_to(activation_id, devices);
+            let have_it = match step {
+                Step::Handover => session.hand_to(activation_id, devices),
+                Step::Since => session.still_with(activation_id, devices),
+            };
             if have_it.is_empty() {
                 tokio::spawn(async move { session.let_go_if_nobody_has_it().await });
             }
@@ -1806,18 +1813,27 @@ async fn do_activate(
     );
 }
 
+/// What the devices that have a capture are asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// It is for them, and they are told next.
+    Handover,
+    /// They were told, and what follows is theirs.
+    Since,
+}
+
 /// Spawn the unified wire consumer: the task that turns the portal's
 /// Activated events into `kdeconnect.shareinputdevices.request` packets and
 /// the EI wire bodies into `kdeconnect.mousepad.request` packets, and fans
-/// both out to the capable consumers. `hand_to` hears which devices a capture
-/// is going to or has reached, and says which of them still have it.
+/// both out to the capable consumers. `owners` hears which devices a capture
+/// is for or has reached, and says which of them have it.
 fn spawn_wire_consumer(
     mut activated_rx: mpsc::UnboundedReceiver<portal::ActivatedEvent>,
     mut wire_rx: mpsc::UnboundedReceiver<ei::Relayed>,
     cm_for_consumer: Option<Arc<crate::protocol::ConnectionManager>>,
     pairing_handler_for_consumer: Option<Arc<crate::protocol::pairing::PairingHandler>>,
     device_settings: Arc<DeviceSettingsStore>,
-    hand_to: impl Fn(u32, &[String]) -> Vec<String> + Send + Sync + 'static,
+    owners: impl Fn(Step, u32, Vec<String>) -> Vec<String> + Send + Sync + 'static,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let Some(cm) = cm_for_consumer else { return };
@@ -1849,7 +1865,11 @@ fn spawn_wire_consumer(
                             devices,
                         });
                         // Before they are told, and can give it back.
-                        capture.devices = hand_to(event.activation_id, &capture.devices);
+                        let devices = std::mem::take(&mut capture.devices);
+                        capture.devices = owners(Step::Handover, event.activation_id, devices);
+                        if capture.devices.is_empty() {
+                            continue;
+                        }
                         let body =
                             plan_shareinputdevices_request(edge, event.deltax, event.deltay);
                         let packet = Packet::new(
@@ -1872,7 +1892,8 @@ fn spawn_wire_consumer(
                             "shareinputdevices_activated_send_failed",
                         )
                         .await;
-                        capture.devices = hand_to(event.activation_id, &capture.devices);
+                        let devices = std::mem::take(&mut capture.devices);
+                        capture.devices = owners(Step::Since, event.activation_id, devices);
                     }
                 }
                 input = wire_rx.recv() => {
@@ -1885,7 +1906,7 @@ fn spawn_wire_consumer(
                     };
                     let current = capture
                         .as_mut()
-                        .filter(|capture| capture.activation_id == input.sequence);
+                        .filter(|c| c.activation_id == input.sequence && !c.devices.is_empty());
                     let Some(capture) = current else {
                         debug!(
                             sequence = input.sequence,
@@ -1898,7 +1919,9 @@ fn spawn_wire_consumer(
                         "kdeconnect.mousepad.request".to_string(),
                         input.into_json(),
                     );
-                    capture.devices = hand_to(capture.activation_id, &capture.devices);
+                    let number = capture.activation_id;
+                    let devices = std::mem::take(&mut capture.devices);
+                    capture.devices = owners(Step::Since, number, devices);
                     relay(
                         &cm,
                         pairing,
@@ -1908,7 +1931,8 @@ fn spawn_wire_consumer(
                         "shareinputdevices_wire_send_failed",
                     )
                     .await;
-                    capture.devices = hand_to(capture.activation_id, &capture.devices);
+                    let devices = std::mem::take(&mut capture.devices);
+                    capture.devices = owners(Step::Since, number, devices);
                 }
             }
         }
@@ -2636,7 +2660,7 @@ mod tests {
             Some(cm.clone()),
             Some(pairing),
             Arc::default(),
-            |_, devices: &[String]| devices.to_vec(),
+            |_, _, devices| devices,
         );
         activated_tx
             .send(portal::ActivatedEvent {
@@ -2729,7 +2753,7 @@ mod tests {
             Some(cm.clone()),
             Some(pairing),
             Arc::default(),
-            |_, devices: &[String]| devices.to_vec(),
+            |_, _, devices| devices,
         );
         activated_tx
             .send(portal::ActivatedEvent {
@@ -2821,14 +2845,18 @@ mod tests {
             Some(cm.clone()),
             None,
             settings.clone(),
-            move |id, devices: &[String]| {
+            move |step, id, devices| {
                 let mut noted = noted.lock().expect("lock");
-                noted.push((id, devices.to_vec()));
+                noted.push((id, devices.clone()));
                 noted.dedup();
                 if lost.load(Ordering::SeqCst) {
                     return Vec::new();
                 }
-                devices.to_vec()
+                // Over before it was handed to anybody.
+                if step == Step::Handover && id == 9 {
+                    return Vec::new();
+                }
+                devices
             },
         );
         let next = || async {
@@ -2892,9 +2920,19 @@ mod tests {
             .send(crossed(8, Some(Edge::Right)))
             .expect("open");
         assert_eq!(next().await, crossing(9.0));
+        activated_tx
+            .send(crossed(9, Some(Edge::Right)))
+            .expect("open");
+        for sequence in [8, 9] {
+            wire_tx.send(moved(sequence)).expect("open");
+        }
+        activated_tx
+            .send(crossed(10, Some(Edge::Right)))
+            .expect("open");
+        assert_eq!(next().await, crossing(9.0));
         let away = |s: &mut crate::plugins::DeviceSettings| s.screen_edge = ScreenEdge::Top;
         settings.change(CONSUMER, away).await.expect("set");
-        wire_tx.send(moved(8)).expect("open");
+        wire_tx.send(moved(10)).expect("open");
         drop((activated_tx, wire_tx));
         consumer.await.expect("relayed");
         assert_eq!(
@@ -2906,7 +2944,9 @@ mod tests {
                 (7, vec![CONSUMER.to_string()]),
                 (7, vec![]),
                 (8, vec![CONSUMER.to_string()]),
-                (8, vec![])
+                (9, vec![CONSUMER.to_string()]),
+                (10, vec![CONSUMER.to_string()]),
+                (10, vec![])
             ]
         );
         // Moved to another edge while it has the pointer: it gets no more,
