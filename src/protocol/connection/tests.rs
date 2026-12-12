@@ -1,6 +1,6 @@
 use super::*;
-use tokio::io::AsyncReadExt;
 use std::sync::Arc;
+use tokio::io::AsyncReadExt;
 
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::types::{Identity, Packet};
