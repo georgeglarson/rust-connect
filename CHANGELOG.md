@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-12
+
 ### Security
 
 - A device that is not paired is sent only identity and pairing packets.
@@ -38,8 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - The web page's "Request from Phone" (clipboard) and "Request Update from
-  Device" (battery) buttons. Android answers neither request; both arrive on their
-  own.
+  Device" (battery) buttons. Android answers neither request; both arrive on
+  their own.
 
 ### Fixed
 
@@ -56,9 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On connect the phone is asked for its texts, contacts and notifications
   once, not three times, so it answers the next request much sooner.
 - A paired phone that connects and then says nothing for 10 s is
-  disconnected and asked to connect again, up to three times. After a quick restart of
-  the service, Android could show the desktop as away while the desktop
-  showed the phone as connected.
+  disconnected and asked to connect again, up to three times. After a quick
+  restart of the service, Android could show the desktop as away while the
+  desktop showed the phone as connected.
 - A packet that arrived while the connection's 30 s idle check ran could
   end the connection.
 - A packet the phone sent right behind its greeting, on a connection that
@@ -438,7 +440,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/georgeglarson/rust-connect/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/georgeglarson/rust-connect/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/georgeglarson/rust-connect/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/georgeglarson/rust-connect/compare/v0.1.0...v0.2.0
