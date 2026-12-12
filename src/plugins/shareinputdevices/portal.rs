@@ -77,7 +77,7 @@
 //!
 //! **Release path** (inputcapturesession.cpp:275-279): the M1
 //! release callback invokes `PortalSession::release(deltax, deltay)`
-//! which calls `Release(session_handle, {cursor_position:
+//! which calls `Release(session_handle, {activation_id, cursor_position:
 //! barrier.p1() + (deltax, deltay)})`. The M2 release is
 //! position-only — the cpp does not read its own activation_id at
 //! release either (:275-279).

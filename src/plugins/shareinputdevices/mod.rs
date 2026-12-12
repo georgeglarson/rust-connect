@@ -506,7 +506,7 @@ pub fn plan_key(
 
 /// Release-seam callback type. The M1 seam stores the most recent
 /// release delta; the M2 portal half turns it into a `Release()`
-/// D-Bus call. The signature is `f(release_deltax, release_deltay)`
+/// D-Bus call. The signature is `f(device_id, release_deltax, release_deltay)`
 /// so the callback can be a free function or a closure that captures
 /// the portal session.
 pub type ReleaseCallback = Arc<dyn Fn(&str, i32, i32) + Send + Sync>;
