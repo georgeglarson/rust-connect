@@ -46,7 +46,7 @@ notify-rust = { version = "4.19", default-features = false, features = ["z-with-
 # notify-rust uses zbus 6 too, so the tree carries one zbus major. `tokio`
 # runs its connections on our runtime; the default runtime only runs while
 # something blocks on it.
-zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service", "object-manager", "tracing"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service", "object-manager", "tracing", "unixexec"] }
 
 # Process-group kill for runcommand timeout (killpg). Already in the tree as
 # a transitive dependency of half the stack, so this adds no new crates.
