@@ -1074,6 +1074,62 @@ fn test_plugins_reply_with_an_incomplete_row_is_an_error() {
     );
 }
 
+/// `settings` reads without options, and sends only the ones given.
+#[test]
+fn test_settings_reads_and_changes() {
+    use clap::Parser;
+    let server = MockServer::start(move |request_line, body| {
+        let path = format!("/api/v1/devices/{FULL_ID}/settings HTTP/1.1");
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else if request_line == format!("GET {path}") {
+            let settings = serde_json::json!({
+                "receive_folder": null, "clipboard_send": true, "clipboard_send_passwords": true
+            });
+            (200, envelope(settings))
+        } else if request_line == format!("PUT {path}") {
+            let sent: serde_json::Value = serde_json::from_str(body).expect("JSON");
+            assert_eq!(
+                sent,
+                serde_json::json!({ "receive_folder": "/data/s21", "clipboard_send_passwords": false })
+            );
+            let settings = serde_json::json!({
+                "receive_folder": "/data/s21", "clipboard_send": true, "clipboard_send_passwords": false
+            });
+            (200, envelope(settings))
+        } else {
+            not_found()
+        }
+    });
+    let run = |options: &[&str]| {
+        let args = ["rust-connect", "settings", "01234567"];
+        let cli =
+            rust_connect::cli::Cli::try_parse_from(args.iter().chain(options)).expect("parse");
+        let mut out = Vec::new();
+        execute(
+            &server.client(),
+            &cli.command.expect("command"),
+            false,
+            &mut out,
+        )
+        .expect("runs");
+        String::from_utf8(out).expect("utf8")
+    };
+    assert_eq!(
+        run(&[]),
+        "receive-folder  Downloads\nclipboard-send  on\nclipboard-send-passwords  on\n"
+    );
+    assert_eq!(
+        run(&[
+            "--receive-folder",
+            "/data/s21",
+            "--clipboard-send-passwords",
+            "off"
+        ]),
+        "receive-folder  /data/s21\nclipboard-send  on\nclipboard-send-passwords  off\n"
+    );
+}
+
 #[test]
 fn test_plugin_puts_the_state_and_prints_the_updated_row() {
     for (state, enabled) in [("on", true), ("off", false)] {

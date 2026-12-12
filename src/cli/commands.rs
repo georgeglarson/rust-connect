@@ -72,6 +72,24 @@ pub fn execute(
             name,
             enabled,
         } => cmd_plugin(client, device_id, name, *enabled, json, out),
+        Command::Settings {
+            device_id,
+            receive_folder,
+            clipboard_send,
+            clipboard_send_passwords,
+        } => {
+            let mut change = serde_json::Map::new();
+            if let Some(folder) = receive_folder {
+                change.insert("receive_folder".into(), json!(folder));
+            }
+            if let Some(send) = clipboard_send {
+                change.insert("clipboard_send".into(), json!(send));
+            }
+            if let Some(send) = clipboard_send_passwords {
+                change.insert("clipboard_send_passwords".into(), json!(send));
+            }
+            cmd_settings(client, device_id, change, json, out)
+        }
         Command::Share { device_id, file } => cmd_share(client, device_id, file, json, out),
         Command::Clipboard { action } => cmd_clipboard(client, action.as_ref(), json, out),
     }
@@ -578,6 +596,53 @@ fn cmd_plugin(
     }
     let row = plugin_switch_row(&envelope_data(&body)?)?;
     write!(out, "{}", output::render_plugin_switch_row(&row))?;
+    Ok(())
+}
+
+/// `settings <device>`: make the change, if there is one, and print the
+/// settings the daemon answers with.
+fn cmd_settings(
+    client: &ApiClient,
+    device_id: &str,
+    change: serde_json::Map<String, serde_json::Value>,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let path = format!("{}/settings", device_path(&device_id));
+    let body = if change.is_empty() {
+        client.get(&path)?
+    } else {
+        client.put_json(&path, &change.into())?
+    };
+    if json {
+        writeln!(out, "{body}")?;
+        return Ok(());
+    }
+    let data = envelope_data(&body)?;
+    let malformed = || CliError::Api("daemon reply has no device settings".to_string());
+    let on_off = |name: &str| -> Result<&str, CliError> {
+        let on = data
+            .get(name)
+            .and_then(|v| v.as_bool())
+            .ok_or_else(malformed)?;
+        Ok(if on { "on" } else { "off" })
+    };
+    let folder = match data.get("receive_folder").ok_or_else(malformed)? {
+        serde_json::Value::Null => "Downloads",
+        folder => folder.as_str().ok_or_else(malformed)?,
+    };
+    let rows = [
+        ("receive-folder", folder),
+        ("clipboard-send", on_off("clipboard_send")?),
+        (
+            "clipboard-send-passwords",
+            on_off("clipboard_send_passwords")?,
+        ),
+    ];
+    for (name, value) in rows {
+        writeln!(out, "{name}  {value}")?;
+    }
     Ok(())
 }
 

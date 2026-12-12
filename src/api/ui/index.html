@@ -201,6 +201,21 @@
                             </p>
                         </div>
                         
+                        <!-- Per-device settings -->
+                        <div id="pane-settings" class="tab-pane card">
+                            <h3>Settings for this device</h3>
+                            <h4>Folder for received files</h4>
+                            <div class="row">
+                                <input type="text" id="setting-folder" placeholder="Downloads" style="flex:1;">
+                                <button onclick="saveSettings({ receive_folder: document.getElementById('setting-folder').value.trim() })">Save</button>
+                            </div>
+                            <h4 style="margin-top: 1.5rem;">Clipboard</h4>
+                            <p><label><input type="checkbox" id="setting-clipboard" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
+                            <p><label><input type="checkbox" id="setting-passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
+                            <p style="font-size:0.75rem; color:#888;">Only works when the password manager marks what it copies as a password.</p>
+                            <p id="settings-status" role="status"></p>
+                        </div>
+
                         <!-- SFTP & Share -->
                         <div id="pane-files" class="tab-pane card">
                             <h3>File Transfer</h3>
@@ -276,6 +291,7 @@
             { id: 'telephony', label: 'Telephony' },
             { id: 'volume', label: 'Volume' },
             { id: 'files', label: 'Files & SFTP' },
+            { id: 'settings', label: 'Settings' },
             { id: 'events', label: 'Live Events' }
         ];
 
@@ -512,6 +528,41 @@
             if (tabId === 'mpris') refreshData('mpris');
             if (tabId === 'telephony') refreshData('telephony');
             if (tabId === 'files') refreshData('sftp');
+            if (tabId === 'settings') saveSettings(null);
+        }
+
+        // Reads the selected phone's settings, or changes them, and shows
+        // what the daemon holds. An answer for a phone that is no longer
+        // selected, or overtaken by a newer request, is not shown.
+        let settingsSeq = 0;
+        async function saveSettings(change) {
+            const device = currentDeviceId;
+            if (!device) return;
+            const turn = ++settingsSeq;
+            const current = () => turn === settingsSeq && currentDeviceId === device;
+            const status = document.getElementById('settings-status');
+            const path = `/devices/${device}/settings`;
+            const show = (res) => {
+                document.getElementById('setting-folder').value = res.data.receive_folder ?? '';
+                document.getElementById('setting-clipboard').checked = res.data.clipboard_send;
+                document.getElementById('setting-passwords').checked = res.data.clipboard_send_passwords;
+                document.getElementById('setting-passwords').disabled = !res.data.clipboard_send;
+            };
+            try {
+                const res = change ? await fetchAPI('PUT', path, change) : await fetchAPI('GET', path);
+                if (!current()) return;
+                show(res);
+                status.textContent = change ? 'Saved' : '';
+            } catch (e) {
+                if (!current()) return;
+                status.textContent = e.message;
+                // A box that was not saved goes back; a folder stays, to be
+                // corrected.
+                if (change && !('receive_folder' in change)) {
+                    const res = await fetchAPI('GET', path).catch(() => null);
+                    if (res && current()) show(res);
+                }
+            }
         }
 
         async function refreshDeviceState() {

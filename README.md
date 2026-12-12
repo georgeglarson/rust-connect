@@ -62,7 +62,7 @@ session:
   phone notifications are already on screen lives in the session's runtime
   folder (`$XDG_RUNTIME_DIR/rust-connect/`).
 - The identity and paired-device state live in `~/.local/share/rust-connect`
-  (`own.crt`, `own.key`, `device_id`, `paired.json`, `plugin-settings.json`).
+  (`own.crt`, `own.key`, `device_id`, `paired.json`, `plugin-settings.json`, `device-settings.json`).
 - Received files land in `~/Downloads`.
 
 A system unit with `ProtectHome=yes` cannot see any of that, so it would mint a
@@ -144,6 +144,7 @@ rust-connect ping <device-id>
 rust-connect ring <device-id>   # Make the phone ring so it can be found
 rust-connect plugins <device-id>  # NAME  ON/OFF  SOURCE rows
 rust-connect plugin <device-id> <name> on|off
+rust-connect settings <device-id> # --receive-folder, --clipboard-send, --clipboard-send-passwords
                                 # prints the updated row
 rust-connect share <device-id> <file>
 rust-connect clipboard          # Print clipboard (or: clipboard set "text")
@@ -178,6 +179,8 @@ POST   /api/v1/ping                              Send ping
 GET    /api/v1/plugins                           List loaded plugins
 GET    /api/v1/devices/:device_id/plugins        one row per registered plugin, sorted by name
 PUT    /api/v1/devices/:device_id/plugins/:name  {"enabled": bool} → the updated row
+GET    /api/v1/devices/:device_id/settings       folder for received files, what the clipboard sends
+PUT    /api/v1/devices/:device_id/settings       {"receive_folder", "clipboard_send", "clipboard_send_passwords"}, any of them
 GET    /api/v1/events?api_key=YOUR_KEY           SSE event stream (text/event-stream)
 GET    /api/v1/health                            Liveness, no auth required
 GET    /docs                                     Swagger UI (spec: /api-docs/openapi.json)
@@ -285,6 +288,31 @@ Connect, unpairing keeps it, so a device paired again comes back with
 the plugins it had. There is no command yet to return one plugin to the
 default. `GET /api/v1/devices/:device_id/plugins`
 and `rust-connect plugins <device-id>` list every plugin with its state.
+
+### Settings per device
+
+Set on the web page's Settings tab, or with
+`rust-connect settings <device-id>`:
+
+- `--receive-folder <path>`: where the device's files go, `""` for
+  Downloads again. If the folder cannot be written to later (a drive that is
+  not plugged in), files go to Downloads. The packaged service may only write
+  to Downloads and folders inside it. To allow another one, create it, run
+  `systemctl --user edit rust-connect`, add this and restart the service:
+
+  ```ini
+  [Service]
+  ReadWritePaths=-/path/to/folder
+  ```
+- `--clipboard-send on|off`: whether what is copied here goes to the device.
+  Sending a text from the web page or with `rust-connect clipboard` still does.
+- `--clipboard-send-passwords on|off`: whether that includes copies a
+  password manager marked as secret (`x-kde-passwordManagerHint`, which
+  KeePassXC and `wl-copy --sensitive` set). A program that does not mark its
+  copies, like `pass`, is not recognised. On X11 this needs `xclip`.
+
+They are kept in `device-settings.json` in the data directory until the
+device is removed.
 
 ## Security
 

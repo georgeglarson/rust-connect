@@ -10,7 +10,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::settings::AppSettings;
 use crate::device::{DeviceRegistry, EventBroadcaster, LifecycleManager};
-use crate::plugins::{PluginAccess, PluginEventBroadcaster, PluginRegistry, PluginSwitches};
+use crate::plugins::{
+    DeviceSettingsStore, PluginAccess, PluginEventBroadcaster, PluginRegistry, PluginSwitches,
+};
 use crate::protocol::{CertificateManager, ConnectionManager, PacketRouter, PairingHandler};
 
 pub struct AppState {
@@ -25,6 +27,7 @@ pub struct AppState {
     pub plugin_registry: Arc<PluginRegistry>,
     pub plugin_events: Arc<PluginEventBroadcaster>,
     pub plugin_switches: Arc<PluginSwitches>,
+    pub device_settings: Arc<DeviceSettingsStore>,
     pub shutdown: CancellationToken,
     pub started_at: Instant,
     pub plugins: PluginAccess,
@@ -94,6 +97,10 @@ impl AppState {
             Some(settings.data_dir.join("plugin-settings.json")),
         ));
 
+        let device_settings = Arc::new(DeviceSettingsStore::new(
+            settings.data_dir.join("device-settings.json"),
+        ));
+
         let connection_manager = Arc::new(ConnectionManager::new(cert_manager.clone())?);
         // The identity unicast (the mDNS resolve and the reverse-connection
         // fallback) targets 1716 — where stock Android listens, and where
@@ -121,6 +128,7 @@ impl AppState {
             cert_manager.clone(),
             connection_manager.clone(),
             pairing_handler.clone(),
+            device_settings.clone(),
             settings.data_dir.clone(),
             enable_input,
             broadcaster.clone(),
@@ -147,6 +155,7 @@ impl AppState {
             plugin_registry,
             plugin_events,
             plugin_switches,
+            device_settings,
             shutdown,
             started_at,
             plugins,

@@ -91,7 +91,7 @@ use super::tool::Tool;
 mod backend;
 
 use backend::DisplayServer;
-pub use backend::{ClipboardBackend, WaylandClipboard, X11Clipboard};
+pub use backend::{ClipboardBackend, Copied, WaylandClipboard, X11Clipboard};
 
 /// The name `Plugin::name` returns — what the per-device switch is keyed
 /// by, and the plugin this one's sends name.
@@ -100,6 +100,8 @@ pub const PLUGIN_NAME: &str = "clipboard";
 #[derive(Default)]
 struct ClipboardState {
     content: Option<String>,
+    /// The content was copied here and marked as secret.
+    secret: bool,
     /// ms since epoch of the last accepted change, local or remote.
     timestamp: i64,
 }
@@ -124,7 +126,11 @@ impl ClipboardCore {
     /// A local clipboard change observed by the watcher. Returns the
     /// `kdeconnect.clipboard` packet to fan out, or None when the change must
     /// be suppressed.
-    fn apply_local_change(&self, content: String) -> Option<Packet> {
+    fn apply_local_change(&self, copied: Copied) -> Option<Packet> {
+        let Copied {
+            text: content,
+            secret,
+        } = copied;
         // Empty selections are never propagated: GSConnect neither clears the
         // remote nor sends non-text content (gsconnect
         // src/service/plugins/clipboard.js:149-156); kdeconnect-kde ignores
@@ -141,9 +147,12 @@ impl ClipboardCore {
             // GSConnect's `_remoteBuffer !== _localBuffer` guard
             // (clipboard.js:144) does the same after clipboardPull primed the
             // buffer (:163-168).
-            if state.content.as_deref() == Some(content.as_str()) {
+            // The same text with the mark gone is a new copy: it was held
+            // back from some devices before.
+            if state.content.as_deref() == Some(content.as_str()) && state.secret == secret {
                 return None;
             }
+            state.secret = secret;
             state.timestamp = jiff::Timestamp::now().as_millisecond();
             state.content = Some(content.clone());
         }
@@ -172,6 +181,7 @@ impl ClipboardCore {
             let mut state = self.write_state();
             state.timestamp = jiff::Timestamp::now().as_millisecond();
             state.content = Some(content.clone());
+            state.secret = false;
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
             device_id: device_id.to_string(),
@@ -217,6 +227,7 @@ impl ClipboardCore {
             }
             state.timestamp = stored_ts;
             state.content = Some(content.clone());
+            state.secret = false;
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
             device_id: device_id.to_string(),
@@ -230,6 +241,7 @@ pub struct ClipboardPlugin {
     core: Arc<ClipboardCore>,
     backend: RwLock<Option<Arc<dyn ClipboardBackend>>>,
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
+    device_settings: Arc<super::DeviceSettingsStore>,
     watcher_started: AtomicBool,
 }
 
@@ -242,8 +254,16 @@ impl ClipboardPlugin {
             }),
             backend: RwLock::new(None),
             connection_manager: None,
+            device_settings: Arc::default(),
             watcher_started: AtomicBool::new(false),
         }
+    }
+
+    /// Which devices get what is copied here. Without it, all of them. Wire
+    /// it before the connection manager, which can start the watcher.
+    pub fn with_device_settings(mut self, settings: Arc<super::DeviceSettingsStore>) -> Self {
+        self.device_settings = settings;
+        self
     }
 
     /// Wire the daemon's connection manager — the fan-out path for local
@@ -330,7 +350,7 @@ impl ClipboardPlugin {
         }
         self.watcher_started.store(true, Ordering::SeqCst);
 
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Copied>();
         if let Err(e) = backend.spawn_watcher(tx) {
             // Do NOT latch watcher_started on failure: a later
             // set_backend/with_connection_manager must be able to retry, or
@@ -341,9 +361,11 @@ impl ClipboardPlugin {
         }
 
         let core = self.core.clone();
+        let settings = self.device_settings.clone();
         tokio::spawn(async move {
-            while let Some(content) = rx.recv().await {
-                let Some(packet) = core.apply_local_change(content) else {
+            while let Some(copied) = rx.recv().await {
+                let secret = copied.secret;
+                let Some(packet) = core.apply_local_change(copied) else {
                     continue;
                 };
                 info!(
@@ -359,6 +381,15 @@ impl ClipboardPlugin {
                 // in the plugin's name: the switch set for it is the one
                 // that decides, not who else sends the packet type.
                 for device_id in cm.connected_device_ids_with(PLUGIN_NAME).await {
+                    if !settings.get(&device_id).sends_copy(secret) {
+                        debug!(
+                            device_id = %device_id,
+                            secret,
+                            event = "clipboard_held_back",
+                            "This device's settings hold the copy back"
+                        );
+                        continue;
+                    }
                     if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &device_id, &packet).await {
                         warn!(
                             device_id = %device_id,
@@ -432,6 +463,7 @@ impl ClipboardPlugin {
             let mut state = self.core.write_state();
             if ts > state.timestamp || state.content.is_none() {
                 state.content = Some(content.clone());
+                state.secret = false;
                 state.timestamp = ts;
             } else {
                 return;
@@ -493,13 +525,16 @@ impl Plugin for ClipboardPlugin {
         }]
     }
 
-    fn on_connected(&self, _device_id: &str) -> Vec<Packet> {
+    fn on_connected(&self, device_id: &str) -> Vec<Packet> {
         // clipboard.connect is sent on connect with the last-known content and
         // its update timestamp (kdeconnect-kde clipboardplugin.cpp:39-42,
         // 141-152; kdeconnect-android ClipboardPlugin.kt:101-105). Like
         // GSConnect (clipboard.js:78-79) we skip when nothing has been
         // observed yet rather than pushing a fabricated body.
         let state = self.core.read_state();
+        if !self.device_settings.get(device_id).sends_copy(state.secret) {
+            return vec![];
+        }
         match (&state.content, state.timestamp) {
             (Some(content), ts) if !content.is_empty() && ts > 0 => vec![Packet::new(
                 "kdeconnect.clipboard.connect".to_string(),
@@ -609,8 +644,15 @@ mod tests {
     struct MockClipboard {
         content: Mutex<Option<String>>,
         writes: Mutex<Vec<String>>,
-        watcher_tx: Mutex<Option<UnboundedSender<String>>>,
+        watcher_tx: Mutex<Option<UnboundedSender<Copied>>>,
         fail_spawns: Mutex<usize>,
+    }
+
+    fn plain(text: &str) -> Copied {
+        Copied {
+            text: text.to_string(),
+            secret: false,
+        }
     }
 
     impl MockClipboard {
@@ -631,12 +673,16 @@ mod tests {
         }
 
         fn inject_change(&self, content: &str) {
+            self.inject(plain(content));
+        }
+
+        fn inject(&self, copied: Copied) {
             self.watcher_tx
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .as_ref()
                 .expect("watcher not started")
-                .send(content.to_string())
+                .send(copied)
                 .expect("watcher channel closed");
         }
 
@@ -666,7 +712,7 @@ mod tests {
             Ok(())
         }
 
-        fn spawn_watcher(&self, tx: UnboundedSender<String>) -> Result<()> {
+        fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
             {
                 let mut fails = self.fail_spawns.lock().unwrap_or_else(|e| e.into_inner());
                 if *fails > 0 {
@@ -727,7 +773,7 @@ mod tests {
         let (plugin, _) = make_plugin();
         let packet = plugin
             .core
-            .apply_local_change("copied text".to_string())
+            .apply_local_change(plain("copied text"))
             .expect("new local content must produce a packet");
         // kdeconnect.clipboard body is exactly {"content": ...} — no
         // timestamp, no extra keys (kdeconnect-android ClipboardPlugin.kt:77-81,
@@ -751,7 +797,7 @@ mod tests {
         // the upstream-derived shape field-for-field.
         plugin
             .core
-            .apply_local_change(upstream_body["content"].as_str().unwrap().to_string());
+            .apply_local_change(plain(upstream_body["content"].as_str().unwrap()));
 
         let packets = plugin.on_connected("dev-1");
         assert_eq!(packets.len(), 1);
@@ -964,7 +1010,7 @@ mod tests {
         assert!(
             plugin
                 .core
-                .apply_local_change("phone text".to_string())
+                .apply_local_change(plain("phone text"))
                 .is_none(),
             "our own write echoed by the watcher must not be re-sent"
         );
@@ -973,9 +1019,9 @@ mod tests {
     #[tokio::test]
     async fn test_duplicate_local_change_suppressed() {
         let (plugin, _) = make_plugin();
-        assert!(plugin.core.apply_local_change("a".to_string()).is_some());
-        assert!(plugin.core.apply_local_change("a".to_string()).is_none());
-        assert!(plugin.core.apply_local_change("b".to_string()).is_some());
+        assert!(plugin.core.apply_local_change(plain("a")).is_some());
+        assert!(plugin.core.apply_local_change(plain("a")).is_none());
+        assert!(plugin.core.apply_local_change(plain("b")).is_some());
     }
 
     #[tokio::test]
@@ -984,7 +1030,7 @@ mod tests {
         // (clipboard.js:149-156); kdeconnect-kde ignores empty changes
         // (clipboardlistener.cpp:103).
         let (plugin, _) = make_plugin();
-        assert!(plugin.core.apply_local_change(String::new()).is_none());
+        assert!(plugin.core.apply_local_change(plain("")).is_none());
     }
 
     #[tokio::test]
@@ -997,7 +1043,7 @@ mod tests {
 
         let packet = plugin
             .core
-            .apply_local_change("user copied something else".to_string())
+            .apply_local_change(plain("user copied something else"))
             .expect("genuinely new local content must be sent");
         assert_eq!(
             packet.body,
@@ -1009,7 +1055,7 @@ mod tests {
     async fn test_local_change_broadcasts_event() {
         let (plugin, broadcaster) = make_plugin();
         let mut rx = broadcaster.subscribe();
-        plugin.core.apply_local_change("local copy".to_string());
+        plugin.core.apply_local_change(plain("local copy"));
         let event = rx.try_recv().expect("event expected");
         match event {
             PluginEvent::ClipboardUpdate { device_id, content } => {
@@ -1178,6 +1224,93 @@ mod tests {
         );
         server.abort();
         on_server.abort();
+    }
+
+    /// A device whose settings hold passwords back gets the copies before
+    /// and after one, not the password; with sending off it gets nothing.
+    #[tokio::test]
+    async fn test_a_devices_settings_hold_copies_back() {
+        let (client_cm, server_cm, server, _t) = cm_with_live_link().await;
+        let settings = Arc::new(crate::plugins::DeviceSettingsStore::default());
+        settings
+            .change(LINK_PEER_ID, |s| s.clipboard_send_passwords = false)
+            .await
+            .expect("set");
+        let (plugin, _) = make_plugin();
+        let plugin = plugin
+            .with_device_settings(settings.clone())
+            .with_connection_manager(client_cm);
+        let mock = MockClipboard::new();
+        plugin.set_backend(mock.clone());
+        let next = || async {
+            let id = LINK_PEER_ID.to_string();
+            tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                server_cm.recv_packet(&id),
+            )
+            .await
+            .expect("packet expected within timeout")
+            .expect("packet")
+            .body["content"]
+                .clone()
+        };
+
+        mock.inject_change("before");
+        assert_eq!(next().await, "before");
+        mock.inject(Copied {
+            text: "hunter2".to_string(),
+            secret: true,
+        });
+        // Copied again without the mark it is an ordinary text.
+        mock.inject_change("after");
+        assert_eq!(next().await, "after");
+
+        settings
+            .change(LINK_PEER_ID, |s| s.clipboard_send = false)
+            .await
+            .expect("set");
+        mock.inject_change("kept here");
+        let silence = std::time::Duration::from_millis(300);
+        let id = LINK_PEER_ID.to_string();
+        assert!(tokio::time::timeout(silence, server_cm.recv_packet(&id))
+            .await
+            .is_err());
+        server.abort();
+    }
+
+    /// The clipboard a device is sent as it connects follows its settings.
+    #[tokio::test]
+    async fn test_a_password_is_not_sent_on_connect_either() {
+        let (plugin, _) = make_plugin();
+        let settings = Arc::new(crate::plugins::DeviceSettingsStore::default());
+        settings
+            .change("phone", |s| s.clipboard_send_passwords = false)
+            .await
+            .expect("set");
+        let plugin = plugin.with_device_settings(settings);
+        plugin.core.apply_local_change(Copied {
+            text: "hunter2".to_string(),
+            secret: true,
+        });
+        assert!(plugin.on_connected("phone").is_empty());
+        assert_eq!(plugin.on_connected("other").len(), 1);
+        // What another device sends is not secret any more.
+        plugin
+            .handle_packet("other", clipboard_packet("hello"))
+            .await
+            .expect("packet");
+        assert_eq!(plugin.on_connected("phone").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_the_daemons_plugin_has_the_device_settings() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let settings = crate::config::settings::AppSettings::new_with_data_dir(temp.path().into());
+        let state = crate::app::AppState::new_without_input(settings).expect("state");
+        assert!(Arc::ptr_eq(
+            &state.plugins.clipboard.device_settings,
+            &state.device_settings
+        ));
     }
 
     #[tokio::test]

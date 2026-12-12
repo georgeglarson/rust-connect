@@ -14,6 +14,15 @@ use tracing::{debug, warn};
 
 use crate::utils::errors::{Error, Result};
 
+/// One local copy, as the watcher saw it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Copied {
+    pub text: String,
+    /// The program it was copied from, a password manager, marked it as
+    /// not for showing or keeping.
+    pub secret: bool,
+}
+
 /// Session clipboard abstraction so unit tests don't need a live Wayland
 /// session. `X11Clipboard` below is the second impl (xclip preferred, xsel
 /// fallback — Task 1.6 Backend C).
@@ -28,7 +37,7 @@ pub trait ClipboardBackend: Send + Sync {
     /// text into `tx`. Returns Err if the watcher cannot be started;
     /// implementations should supervise post-start exits internally (the
     /// Wayland backend restarts with capped backoff).
-    fn spawn_watcher(&self, tx: UnboundedSender<String>) -> Result<()>;
+    fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()>;
 }
 
 /// Which desktop session type `enable_session_backend` should try, decided
@@ -146,7 +155,7 @@ impl ClipboardBackend for WaylandClipboard {
         wl_write(content)
     }
 
-    fn spawn_watcher(&self, tx: UnboundedSender<String>) -> Result<()> {
+    fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
         // The supervised task owns the wl-paste lifecycle: per-run failures
         // (spawn error, wl-paste exit, stdout error) restart with backoff
         // inside supervise_watcher, so desktop-to-phone sync self-heals after
@@ -192,6 +201,16 @@ impl X11Tool {
             X11Tool::Xclip => &["-o", "-selection", "clipboard"],
             X11Tool::Xsel => &["--clipboard", "--output"],
         }
+    }
+
+    /// The copy `text` came from. xsel cannot ask for a type, so with it no
+    /// copy is known to be secret.
+    async fn copied(self, text: String) -> Copied {
+        let secret = match self {
+            X11Tool::Xclip => marked_secret("xclip", XCLIP_HINT_ARGS).await,
+            X11Tool::Xsel => false,
+        };
+        Copied { text, secret }
     }
 
     /// Picks xclip when available, else xsel, else no X11 backend at all.
@@ -255,7 +274,7 @@ impl ClipboardBackend for X11Clipboard {
         x11_write(self.tool, content)
     }
 
-    fn spawn_watcher(&self, tx: UnboundedSender<String>) -> Result<()> {
+    fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
         let tool = self.tool;
         if binary_in_path("clipnotify") {
             tokio::spawn(supervise_watcher(tx, move |tx| {
@@ -279,12 +298,12 @@ enum WatcherExit {
 
 /// One content-free line per clipboard change; the content itself is re-read
 /// per notification (gsconnect src/wl_clipboard.js:67-74, 208).
-async fn run_watcher(tx: UnboundedSender<String>) -> WatcherExit {
+async fn run_watcher(tx: UnboundedSender<Copied>) -> WatcherExit {
     use tokio::io::{AsyncBufReadExt, BufReader};
     use tokio::process::Command;
 
     let mut child = match Command::new("wl-paste")
-        .args(["--watch", "sh", "-c", "echo"])
+        .args(["--watch", "sh", "-c", "echo \"$CLIPBOARD_STATE\""])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -302,9 +321,14 @@ async fn run_watcher(tx: UnboundedSender<String>) -> WatcherExit {
     let mut lines = BufReader::new(stdout).lines();
     let exit = loop {
         match lines.next_line().await {
-            Ok(Some(_)) => match read_clipboard_once().await {
-                Ok(Some(content)) => {
-                    if tx.send(content).is_err() {
+            Ok(Some(state)) => match read_clipboard_once().await {
+                Ok(Some(text)) => {
+                    // The line is about the copy that was announced; the text
+                    // may be a newer one's, so the mark is looked up as well.
+                    // An older wl-paste announces no state at all.
+                    let secret =
+                        state == "sensitive" || marked_secret("wl-paste", WL_PASTE_HINT_ARGS).await;
+                    if tx.send(Copied { text, secret }).is_err() {
                         break WatcherExit::Shutdown;
                     }
                 }
@@ -328,6 +352,41 @@ async fn run_watcher(tx: UnboundedSender<String>) -> WatcherExit {
 /// image's bytes included. With nothing textual on offer wl-paste exits 1,
 /// which the read below takes as nothing to send.
 const WL_PASTE_READ_ARGS: &[&str] = &["--no-newline", "--type", "text"];
+
+/// The type a password manager offers beside the text, holding `secret`.
+/// wl-copy's `--sensitive` offers it too.
+const WL_PASTE_HINT_ARGS: &[&str] = &["--no-newline", "--type", "x-kde-passwordManagerHint"];
+const XCLIP_HINT_ARGS: &[&str] = &[
+    "-o",
+    "-selection",
+    "clipboard",
+    "-t",
+    "x-kde-passwordManagerHint",
+];
+
+/// Whether what is on the clipboard is marked as secret, read with
+/// `program`. A program that fails has no mark to show. One that does not
+/// answer, or cannot be run, leaves it open, and then the copy counts as
+/// secret: a copy held back by mistake can still be sent, a password that
+/// was sent cannot be taken back.
+async fn marked_secret(program: &str, args: &[&str]) -> bool {
+    let read = tokio::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    match tokio::time::timeout(CLIPBOARD_READ_TIMEOUT, read).await {
+        Ok(Ok(out)) => out.status.success() && out.stdout.trim_ascii() == b"secret",
+        Ok(Err(_)) | Err(_) => {
+            warn!(
+                event = "clipboard_hint_unread",
+                "Could not read whether the copied text is a password; treating it as one"
+            );
+            true
+        }
+    }
+}
 
 /// A single text-only `wl-paste` read with a hard timeout, so a stuck
 /// wl-paste can't hang the watcher loop indefinitely. kill_on_drop makes the
@@ -416,7 +475,7 @@ async fn read_x11_clipboard_once(tool: X11Tool) -> Result<Option<String>> {
 /// needed here (unlike the poll fallback below): a real XFixes event only
 /// fires on an actual change, matching `run_watcher`'s own one-push-per-
 /// change shape for Wayland.
-async fn run_x11_clipnotify_watcher(tool: X11Tool, tx: UnboundedSender<String>) -> WatcherExit {
+async fn run_x11_clipnotify_watcher(tool: X11Tool, tx: UnboundedSender<Copied>) -> WatcherExit {
     use tokio::process::Command;
 
     loop {
@@ -437,7 +496,7 @@ async fn run_x11_clipnotify_watcher(tool: X11Tool, tx: UnboundedSender<String>) 
         }
         match read_x11_clipboard_once(tool).await {
             Ok(Some(content)) => {
-                if tx.send(content).is_err() {
+                if tx.send(tool.copied(content).await).is_err() {
                     return WatcherExit::Shutdown;
                 }
             }
@@ -457,7 +516,7 @@ const X11_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(
 /// unconditionally every tick, so content-checksum dedup is load-bearing
 /// here specifically: without it, unchanged clipboard content would be
 /// repushed once per tick forever, unlike the event-driven paths above.
-async fn run_x11_poll_watcher(tool: X11Tool, tx: UnboundedSender<String>) -> WatcherExit {
+async fn run_x11_poll_watcher(tool: X11Tool, tx: UnboundedSender<Copied>) -> WatcherExit {
     let mut last_hash: Option<u64> = None;
     loop {
         tokio::time::sleep(X11_POLL_INTERVAL).await;
@@ -466,7 +525,7 @@ async fn run_x11_poll_watcher(tool: X11Tool, tx: UnboundedSender<String>) -> Wat
                 let hash = content_hash(&content);
                 if last_hash != Some(hash) {
                     last_hash = Some(hash);
-                    if tx.send(content).is_err() {
+                    if tx.send(tool.copied(content).await).is_err() {
                         return WatcherExit::Shutdown;
                     }
                 }
@@ -499,9 +558,9 @@ const WATCHER_HEALTHY_AFTER: std::time::Duration = std::time::Duration::from_sec
 /// Restart `run_once` after unexpected exits with exponential backoff
 /// (500ms doubling to a 30s cap; reset after any healthy run). Clean
 /// shutdown — the plugin's receiver dropped — breaks the loop instead.
-async fn supervise_watcher<F, Fut>(tx: UnboundedSender<String>, mut run_once: F)
+async fn supervise_watcher<F, Fut>(tx: UnboundedSender<Copied>, mut run_once: F)
 where
-    F: FnMut(UnboundedSender<String>) -> Fut,
+    F: FnMut(UnboundedSender<Copied>) -> Fut,
     Fut: std::future::Future<Output = WatcherExit>,
 {
     let mut backoff = WATCHER_INITIAL_BACKOFF;
@@ -553,6 +612,33 @@ mod tests {
             .await
             .expect("read");
         assert_eq!(read.as_deref(), Some("copied words"));
+    }
+
+    /// Only the exact mark counts as one, and not knowing counts as secret.
+    #[tokio::test]
+    async fn a_password_mark_is_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let fake = dir.path().join("wl-paste");
+        let program = fake.to_str().expect("utf-8 path");
+        for (script, secret) in [
+            ("printf secret", true),
+            ("printf 'not at all'", false),
+            ("echo 'not available as requested type' >&2; exit 1", false),
+        ] {
+            crate::utils::test_support::write_program(
+                &fake,
+                &format!(
+                    "#!/bin/sh\n[ \"$*\" = '--no-newline --type x-kde-passwordManagerHint' ] || exit 2\n{script}\n"
+                ),
+            );
+            assert_eq!(
+                marked_secret(program, WL_PASTE_HINT_ARGS).await,
+                secret,
+                "{script}"
+            );
+        }
+        let missing = dir.path().join("missing");
+        assert!(marked_secret(missing.to_str().expect("utf-8 path"), &[]).await);
     }
 
     /// A clipboard holding only an image must send nothing. KDE Connect's
@@ -669,7 +755,7 @@ mod tests {
         // Time is paused so the backoff sleeps complete instantly; the
         // assertion is on how many runs the supervisor drove.
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel::<Copied>();
         let calls_in = calls.clone();
         supervise_watcher(tx, move |_tx| {
             let calls = calls_in.clone();
@@ -692,7 +778,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn test_supervise_does_not_restart_clean_shutdown() {
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel::<Copied>();
         let calls_in = calls.clone();
         supervise_watcher(tx, move |_tx| {
             let calls = calls_in.clone();

@@ -5,6 +5,7 @@
 pub mod broadcast_fallback;
 pub mod connection_orchestrator;
 pub mod device_removal;
+pub mod device_settings;
 pub mod discovery_coordinator;
 mod discovery_handlers;
 pub mod input_devices;

@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Settings per device, on the web page's new Settings tab, with
+  `rust-connect settings` and in the API: the folder its files are saved in,
+  whether what is copied here is sent to it, and whether that includes
+  passwords. What happens without a change is the same as before.
+
 ## [0.3.3] - 2026-12-12
 
 ### Fixed

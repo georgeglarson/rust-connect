@@ -28,6 +28,8 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::list_plugins,
         handlers::get_device_plugins,
         handlers::set_device_plugin_switch,
+        handlers::get_device_settings,
+        handlers::set_device_settings,
         handlers::get_capabilities,
         handlers::list_tools,
         handlers::get_device_battery,
@@ -88,6 +90,8 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::plugins::switches::DevicePluginSwitch,
         handlers::plugins::switches::DevicePluginSwitchRequest,
         crate::plugins::SwitchSource,
+        crate::plugins::DeviceSettings,
+        handlers::plugins::settings::DeviceSettingsRequest,
         handlers::HealthResponse,
         handlers::BuildInfo,
         CapabilitiesResponse,
@@ -346,6 +350,16 @@ mod tests {
                 "put",
                 "/api/v1/devices/{device_id}/plugins/{name}",
                 "DevicePluginSwitchWrapper",
+            ),
+            (
+                "get",
+                "/api/v1/devices/{device_id}/settings",
+                "DeviceSettingsWrapper",
+            ),
+            (
+                "put",
+                "/api/v1/devices/{device_id}/settings",
+                "DeviceSettingsWrapper",
             ),
         ] {
             let body = &spec["paths"][path][method]["responses"]["200"]["content"];

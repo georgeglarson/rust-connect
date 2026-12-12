@@ -12,19 +12,21 @@
 //!    for every other name.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
-
-use serde::Serialize;
-use tracing::warn;
 
 use crate::config::settings::PluginsConfig;
 use crate::utils::errors::{Error, Result};
+use crate::utils::json_file::{self, Loaded};
+use serde::Serialize;
 
 /// What a save answers while the settings file sits unreadable in the
 /// data directory: it would be written over, and it is someone's settings.
 const SAVE_REFUSED: &str =
     "plugin-settings.json could not be read; fix it, then restart the daemon";
+
+/// What the settings file holds, in its log lines.
+const WHAT: &str = "per-device plugin switches";
 
 /// The plugins that are OFF until something turns them on — the three KDE
 /// Connect ships with `"EnabledByDefault": false`. Every other plugin is on
@@ -98,21 +100,18 @@ impl PluginSwitches {
     /// Build the switches from the config lists and the settings file at
     /// `persist_path`. A missing file is empty; a broken one is set aside;
     /// one that cannot be read is left alone and saving is refused until
-    /// restart ([`load`]). Either way the switches start empty and the
+    /// restart ([`json_file::load`]). Either way the switches start empty and the
     /// daemon starts.
     pub fn new(config: &PluginsConfig, persist_path: Option<PathBuf>) -> Self {
         let loaded = match &persist_path {
-            Some(path) => load(path),
-            None => Loaded {
-                overrides: Overrides::default(),
-                save_blocked: false,
-            },
+            Some(path) => json_file::load::<Overrides>(path, WHAT),
+            None => Loaded::default(),
         };
         Self {
             enable: config.enable.clone(),
             disable: config.disable.clone(),
             state: RwLock::new(State {
-                overrides: loaded.overrides,
+                overrides: loaded.value,
                 outgoing: HashMap::new(),
             }),
             persist_path,
@@ -294,7 +293,7 @@ impl PluginSwitches {
     /// stale map back.
     async fn store(&self, next: Overrides) -> Result<()> {
         if let Some(path) = &self.persist_path {
-            save(path, &next).await?;
+            json_file::save(path, &next).await?;
         }
         self.write().overrides = next;
         Ok(())
@@ -307,111 +306,4 @@ impl PluginSwitches {
     fn write(&self) -> RwLockWriteGuard<'_, State> {
         self.state.write().unwrap_or_else(|e| e.into_inner())
     }
-}
-
-/// What loading the settings file left.
-struct Loaded {
-    overrides: Overrides,
-    /// The file is unreadable and could not be moved aside: it is still
-    /// in place, and no change may be saved over it.
-    save_blocked: bool,
-}
-
-/// The overrides on disk. A missing file is empty. One that does not
-/// parse, or is not UTF-8, is set aside, and the switches start empty. One that exists but
-/// cannot be read (a permission problem, not a broken file) is left where
-/// it is, the switches start empty, and saving is refused until the
-/// daemon restarts: what it holds may be fine.
-fn load(path: &Path) -> Loaded {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Loaded {
-                overrides: Overrides::default(),
-                save_blocked: false,
-            };
-        }
-        // Not UTF-8: the bytes are there and broken, like a file that
-        // does not parse.
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return set_aside(path, &e),
-        Err(e) => {
-            warn!(
-                path = %path.display(),
-                error = %e,
-                event = "plugin_settings_unreadable",
-                "Could not read the per-device plugin switches; starting with none, and no change is saved until the daemon restarts"
-            );
-            return Loaded {
-                overrides: Overrides::default(),
-                save_blocked: true,
-            };
-        }
-    };
-    match serde_json::from_str(&text) {
-        Ok(overrides) => Loaded {
-            overrides,
-            save_blocked: false,
-        },
-        Err(e) => set_aside(path, &e),
-    }
-}
-
-/// Keep a settings file that cannot be used, rather than let the next
-/// change write over it: it is renamed to `<name>.bad-<unix nanoseconds>`
-/// beside itself, and one warning names both files. A file that cannot
-/// be moved either stays where it is, and saving is refused until the
-/// daemon restarts.
-fn set_aside(path: &Path, error: impl std::fmt::Display) -> Loaded {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos());
-    let mut kept_name = path.file_name().unwrap_or_default().to_owned();
-    kept_name.push(format!(".bad-{nanos}"));
-    let kept = path.with_file_name(kept_name);
-    match std::fs::rename(path, &kept) {
-        Ok(()) => {
-            warn!(
-                path = %path.display(),
-                moved_to = %kept.display(),
-                error = %error,
-                event = "plugin_settings_unreadable",
-                "Could not read the per-device plugin switches; starting with none"
-            );
-            Loaded {
-                overrides: Overrides::default(),
-                save_blocked: false,
-            }
-        }
-        Err(rename_error) => {
-            warn!(
-                path = %path.display(),
-                moved_to = %kept.display(),
-                error = %error,
-                rename_error = %rename_error,
-                event = "plugin_settings_unreadable",
-                "Could not read the per-device plugin switches; starting with none"
-            );
-            Loaded {
-                overrides: Overrides::default(),
-                save_blocked: true,
-            }
-        }
-    }
-}
-
-/// Write the overrides to `<path>.tmp`, then rename that over `path`, so a
-/// reader never sees a half-written file.
-async fn save(path: &Path, overrides: &Overrides) -> Result<()> {
-    let json = serde_json::to_string_pretty(overrides)?;
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
-    // Built from the path itself: `display()` is lossy, and a directory
-    // whose name is not UTF-8 would get its temp file somewhere else.
-    let mut temp = path.as_os_str().to_owned();
-    temp.push(".tmp");
-    let temp_path = PathBuf::from(temp);
-    tokio::fs::write(&temp_path, &json).await?;
-    tokio::fs::rename(&temp_path, path).await?;
-    Ok(())
 }

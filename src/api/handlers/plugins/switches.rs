@@ -49,7 +49,7 @@ impl DevicePluginSwitch {
 
 /// Answer 404 when the device registry does not know `device_id` — the
 /// check `get_device` makes.
-async fn require_known_device(
+pub(super) async fn require_known_device(
     state: &AppState,
     device_id: &str,
 ) -> Result<(), (axum::http::StatusCode, Json<ApiError>)> {

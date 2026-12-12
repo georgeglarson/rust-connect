@@ -78,6 +78,14 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
+/// `on` or `off`, as a bool.
+fn on_off() -> impl clap::builder::TypedValueParser<Value = bool> {
+    clap::builder::TypedValueParser::map(
+        clap::builder::PossibleValuesParser::new(["on", "off"]),
+        |state| state == "on",
+    )
+}
+
 #[derive(Subcommand, Debug)]
 pub enum Command {
     /// Show daemon health and device count
@@ -120,12 +128,23 @@ pub enum Command {
         name: String,
         #[arg(
             action = clap::ArgAction::Set,
-            value_parser = clap::builder::TypedValueParser::map(
-                clap::builder::PossibleValuesParser::new(["on", "off"]),
-                |state| state == "on"
-            )
+            value_parser = on_off()
         )]
         enabled: bool,
+    },
+    /// Show or change how a device's files and clipboard are handled
+    Settings {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+        /// Folder for what the device sends; "" for the Downloads folder
+        #[arg(long)]
+        receive_folder: Option<String>,
+        /// Send what is copied here to the device
+        #[arg(long, value_parser = on_off())]
+        clipboard_send: Option<bool>,
+        /// Send copies a password manager marked as secret, too
+        #[arg(long, value_parser = on_off())]
+        clipboard_send_passwords: Option<bool>,
     },
     /// Send a file to a device
     Share {
