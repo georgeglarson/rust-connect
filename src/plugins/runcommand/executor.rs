@@ -538,7 +538,11 @@ mod tests {
             assert_eq!(executor.executed_commands().len(), 0, "still running");
             executor.stop_all("dev");
         };
-        let (result, ()) = tokio::join!(execute, press);
+        // The command never ends by itself: if the second stop does nothing,
+        // fail instead of waiting for it.
+        let both = async { tokio::join!(execute, press) };
+        let ended = tokio::time::timeout(Duration::from_secs(20), both).await;
+        let (result, ()) = ended.expect("still running after a second stop");
         assert_eq!(result.exit_code, None, "ended by a signal");
     }
 
