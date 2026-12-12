@@ -127,6 +127,7 @@ fn test_the_unit_has_no_exceptions_for_mounting() {
     let unit = read("packaging/rust-connect.service");
     let settings = settings(&unit);
     for wanted in [
+        "Environment=RUST_CONNECT_MOUNT_OUTSIDE_SANDBOX=1",
         "NoNewPrivileges=yes",
         "RestrictSUIDSGID=yes",
         "SystemCallFilter=@system-service",

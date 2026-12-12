@@ -214,12 +214,14 @@ curl -H "X-API-Key: $(cat ~/.local/share/rust-connect/api_key)" \
 
 ### `fusermount3: mount failed: Operation not permitted`
 
-`fusermount3` needs to become root, and the service's sandbox prevents
-that. The daemon notices and has your systemd run the mount outside the
-sandbox with `systemd-run --user`. If you still see this error:
+`fusermount3` needs to become root, and a sandboxed service prevents that.
+The packaged unit sets `RUST_CONNECT_MOUNT_OUTSIDE_SANDBOX=1`, and the
+daemon then has your systemd run the mount outside the sandbox with
+`systemd-run --user`. If you see this error:
 
-- check that `systemd-run` is installed. Without it the log says
-  `sftp_confined_without_launcher` at startup;
+- use the packaged unit, or add that variable to your own;
+- check that `systemd-run` is installed. Without it `browse_sftp` is
+  unavailable and the log says `sftp_launcher_missing` at startup;
 - remove an old `rust-connect.service.d/sftp-fuse.conf` drop-in. Earlier
   versions documented it; it does not help and it weakens the sandbox.
 

@@ -535,7 +535,7 @@ fixtures:
     kind: hand-authored-from-observation
     extraction_date: "2026-12-11"
     note: "Sent by a Galaxy S21 (KDE Connect Android 1.37.6) each time it connects; seen in the daemon's packet transcript. Upstream added it in kdeconnect-android f96f98f2 (SftpPlugin.kt onCreate), after the commit the other fixtures pin."
-    used_by: "src/plugins/sftp/mod.rs::test_server_not_running_clears_the_login_and_restarts_a_mount"
+    used_by: "src/plugins/sftp/mod.rs::test_server_stopped_drops_the_login"
   - file: shareinputdevices/shareinputdevices_request_default_edge.json
     kind: upstream-derived
     upstream_repo: kdeconnect-kde
