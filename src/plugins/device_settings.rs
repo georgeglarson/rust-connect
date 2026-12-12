@@ -181,7 +181,6 @@ pub struct DeviceSettingsChange {
     #[arg(skip)]
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub notify_apps: BTreeMap<String, NotifyAppChange>,
-    /// By key: the command it is from now on, or null to remove it.
     // `rust-connect commands` on the command line.
     #[arg(skip)]
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

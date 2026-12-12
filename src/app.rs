@@ -184,8 +184,9 @@ impl AppState {
                     event = events.recv() => event,
                 };
                 match event {
+                    Ok(DeviceEvent::Unpaired { device_id }) => runcommand.end_for(&device_id),
                     // The one missed may have been an unpairing.
-                    Ok(DeviceEvent::Unpaired { .. }) | Err(RecvError::Lagged(_)) => {
+                    Err(RecvError::Lagged(_)) => {
                         runcommand.end_for_unpaired(&pairing_handler).await;
                     }
                     Ok(_) => {}

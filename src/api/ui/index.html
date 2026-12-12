@@ -700,7 +700,9 @@
                 const field = document.createElement(kind);
                 if (kind === 'input') field.type = 'text';
                 else field.rows = value.split('\n').length;
-                field.value = field.shown = value;
+                // Read back: a text area gives every line break as \n.
+                field.value = value;
+                field.shown = field.value;
                 field.ariaLabel = label;
                 field.style = `flex:${flex};`;
                 return field;

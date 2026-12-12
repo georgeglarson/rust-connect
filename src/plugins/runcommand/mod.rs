@@ -331,16 +331,24 @@ impl RuncommandPlugin {
         }
     }
 
-    /// End what devices that are no longer paired have started.
+    /// End what a device started that was unpaired. It may be paired again
+    /// by now.
+    pub fn end_for(&self, device_id: &str) {
+        if self.executor.devices().contains(device_id) {
+            info!(
+                device_id = %device_id,
+                event = "runcommand_ended_unpaired",
+                "Ending the commands of a device that was unpaired"
+            );
+            self.executor.end_all(device_id);
+        }
+    }
+
+    /// [`Self::end_for`] each device that is not paired.
     pub async fn end_for_unpaired(&self, pairing: &crate::protocol::pairing::PairingHandler) {
         for device_id in self.executor.devices() {
             if !pairing.is_paired(&device_id).await {
-                info!(
-                    device_id = %device_id,
-                    event = "runcommand_ended_unpaired",
-                    "Ending the commands of a device that was unpaired"
-                );
-                self.executor.end_all(&device_id);
+                self.end_for(&device_id);
             }
         }
     }
@@ -794,7 +802,10 @@ mod tests {
         plugin.handle_packet(GOES, late).await.unwrap();
         let running: Vec<_> = plugin.executor.devices().into_iter().collect();
         assert_eq!(running, [STAYS]);
-        plugin.executor.end_all(STAYS);
+        // Unpaired and paired again: what it had started ends all the same.
+        let device_id = STAYS.to_string();
+        let unpaired = crate::device::types::DeviceEvent::Unpaired { device_id };
+        state.broadcaster.broadcast(unpaired);
         plugin.wait_for_commands(2, 5000).await;
         assert_eq!(plugin.executed_commands().len(), 2);
     }

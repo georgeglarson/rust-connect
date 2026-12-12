@@ -1460,9 +1460,12 @@ fn test_commands_are_listed_and_changed() {
         if request_line.starts_with("GET /api/v1/devices?") {
             (200, one_device_envelope())
         } else if request_line == format!("GET {path}/commands HTTP/1.1") {
+            // The daemon's answer differs once something was changed.
+            let changes = seen.lock().expect("lock").len();
+            let name = if changes > 0 { "Changed" } else { "Backup" };
             let data = serde_json::json!({
                 "commands": [
-                    { "key": "k1", "name": "Backup", "command": "backup --all", "shared": false },
+                    { "key": "k1", "name": name, "command": "backup --all", "shared": false },
                     { "key": "lock", "name": "Lock", "command": "lockit", "shared": true },
                 ],
                 "ready_made": [{ "name": "Power Off", "command": "systemctl poweroff" }],
@@ -1503,7 +1506,8 @@ fn test_commands_are_listed_and_changed() {
         &["add", "Hi", "echo hi", "--key", "k1"],
         &["remove", "k1"],
     ] {
-        assert_eq!(run(right).expect("runs"), list);
+        let changed = list.replace("Backup", "Changed");
+        assert_eq!(run(right).expect("runs"), changed);
     }
     let puts = puts.lock().expect("lock");
     let only = |i: usize| {

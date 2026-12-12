@@ -223,8 +223,7 @@ async fn applications_are_listed_and_changed_one_by_one() {
     );
 }
 
-/// A command is there as soon as it is set, for that device alone; those of
-/// the config file are listed and not the device's to change.
+/// A command is there as soon as it is set, for that device alone.
 #[tokio::test]
 async fn commands_are_added_changed_and_removed() {
     let dir = tempfile::tempdir().unwrap();

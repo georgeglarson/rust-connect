@@ -249,7 +249,13 @@ function commands(list, fetchAPI) {
     if (!path.endsWith('/commands')) return settings();
     return { data: { commands: [...list].map(([key, c]) => ({ key, ...c, shared: false })), ready_made: [] } };
   });
-  page.ctx.document.createElement = (kind) => ({ kind, append(...c) { this.children = c; } });
+  // A text area has its lines end in \n, whatever it was given.
+  page.ctx.document.createElement = (kind) => ({
+    kind,
+    append(...c) { this.children = c; },
+    get value() { return this.text; },
+    set value(text) { this.text = kind === 'textarea' ? text.replaceAll('\r\n', '\n') : text; },
+  });
   page.ctx.crypto = globalThis.crypto;
   for (const id of ['offered-commands', 'ready-made-commands']) {
     page.els[id] = { replaceChildren(...rows) { this.children = rows; } };
@@ -279,6 +285,9 @@ test('saving one command keeps what is typed in another', async () => {
   rows()[1][1].value = 'b --all';
   await rows()[1][2].onclick();
   assert.deepEqual(rows().map((row) => row[1].value), ['a --half', 'b --all']);
+  // One that was not touched is not taken for edited.
+  list.set('b', { name: 'B', command: 'one\r\ntwo' });
+  await ctx.loadCommands();
   // The one that was saved shows what is kept from now on.
   assert.equal(rows()[1][0].value, 'B');
   list.set('b', { name: 'B', command: 'by the cli' });

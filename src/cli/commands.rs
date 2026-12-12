@@ -694,7 +694,7 @@ fn cmd_commands(
         envelope_data(body)?[field]
             .as_array()
             .cloned()
-            .ok_or_else(|| CliError::Api("daemon reply has no commands".to_string()))
+            .ok_or_else(|| CliError::Api(format!("daemon reply has no {field}")))
     };
     if let Some(change) = change {
         let before = list()?;

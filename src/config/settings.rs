@@ -132,8 +132,9 @@ fn default_api_bind() -> String {
 }
 
 impl AppSettings {
-    /// Where the API and the web page are reached from this computer. An
-    /// address for all interfaces is none to connect to: loopback then.
+    /// Where the API and the web page are reached from this computer. It can
+    /// listen on all interfaces, but that is no address to connect to, so
+    /// loopback stands in.
     pub fn local_url(&self) -> String {
         let host = match self.api_bind.as_str() {
             "" | "0.0.0.0" | "::" | "::0" => "127.0.0.1".to_string(),

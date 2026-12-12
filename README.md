@@ -95,8 +95,8 @@ logs the degradation.
 
 The runcommand plugin runs shell commands the phone picks from a list. The
 list is made on this computer, for each device on the web page's Settings tab
-or with `rust-connect commands <device-id>`; the device has every change at
-once. "Add a command" on the phone opens that page here. Commands for every
+or with `rust-connect commands <device-id>`; a connected device has every
+change at once, another when it connects. "Add a command" on the phone opens that page here. Commands for every
 device go in the config file under `[[runcommand.commands]]`, which is read at
 startup. A device with none has every request refused.
 Commands run via `/bin/sh -c` for as long as they need, at most 32 at
@@ -341,10 +341,10 @@ finds the device that started it in `RUST_CONNECT_DEVICE_ID`,
 `RUST_CONNECT_DEVICE_NAME` and `RUST_CONNECT_DEVICE_TYPE` (`phone`, `tablet`,
 …); the name is the device's own choice, so put it in quotes. Unpairing a device ends what it started.
 
-They are kept in `device-settings.json` in the data directory until the
+All of this is kept in `device-settings.json` in the data directory until the
 device is removed. The file is read at startup. If it is there and cannot be
-read, nothing that is copied here is sent to any device until it is fixed or
-removed and the daemon is restarted.
+read, nothing that is copied here is sent to any device and no device can run
+a command until it is fixed or removed and the daemon is restarted.
 
 ## Security
 

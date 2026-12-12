@@ -227,6 +227,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_device_is_sent_the_list_after_the_change() {
+        use crate::api::handlers::device_tests::{connect_peer, test_state, OUR_ID, PEER_ID};
+        let (state, _dir) = test_state();
+        let (peer, server, _peer_dir) = connect_peer(&state).await;
+        crate::utils::test_support::pin_link(&state.connection_manager, PEER_ID).await;
+        let paired = state.pairing_handler.paired_handle();
+        let now = jiff::Timestamp::now();
+        paired.write().await.insert(PEER_ID.to_string(), now);
+        let kind = crate::device::DeviceType::Phone;
+        let phone = crate::device::Device::new(PEER_ID.into(), "Phone".into(), kind, 8);
+        state.registry.upsert_device(phone).await.expect("added");
+        for (change, expected) in [
+            (
+                r#"{ "commands": { "k": { "name": "Hi", "command": "echo hi" } } }"#,
+                r#"{"k":{"name":"Hi","command":"echo hi"}}"#,
+            ),
+            (r#"{ "commands": { "k": null } }"#, "{}"),
+        ] {
+            let change = serde_json::from_str(change).expect("change");
+            change_device_settings(&state, &PEER_ID.to_string(), change)
+                .await
+                .expect("changed");
+            let packet = peer.recv_packet(&OUR_ID.to_string()).await.expect("sent");
+            assert_eq!(packet.body["commandList"], expected);
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn a_sound_must_be_a_file_that_can_be_read() {
         let dir = tempfile::tempdir().expect("tempdir");
         let sound = dir.path().join("ring.ogg");
