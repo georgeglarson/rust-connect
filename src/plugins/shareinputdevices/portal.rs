@@ -512,8 +512,8 @@ pub struct Crossing {
     /// other device are relative to (inputcapturesession.cpp:295-296,
     /// shareinputdevicesplugin.cpp:137).
     origin: (i32, i32),
-    /// The devices it went to.
-    devices: Vec<String>,
+    /// The devices it went to, once they are told.
+    devices: Option<Vec<String>>,
 }
 
 impl Barriers {
@@ -550,7 +550,7 @@ impl Barriers {
             activation_id,
             edge,
             origin: (barrier.x1, barrier.y1),
-            devices: Vec::new(),
+            devices: None,
         }))
     }
 }
@@ -1007,6 +1007,7 @@ impl PortalSession {
     }
 
     /// The edge the pointer left through, once it did.
+    #[cfg(any(test, feature = "test-helpers"))]
     pub fn crossed(&self) -> Option<Edge> {
         self.barriers
             .lock()
@@ -1021,8 +1022,29 @@ impl PortalSession {
         let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(crossing) = &mut barriers.crossed {
             if crossing.activation_id == activation_id {
-                crossing.devices = devices.to_vec();
+                crossing.devices = Some(devices.to_vec());
             }
+        }
+    }
+
+    /// End the capture if none of the devices it went to is there any more:
+    /// nobody could give the pointer back.
+    pub async fn let_go_unless(&self, is_there: impl Fn(&str) -> bool) {
+        let left = {
+            let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+            let told = barriers.crossed.as_ref().and_then(|c| c.devices.as_ref());
+            match told {
+                Some(devices) if !devices.iter().any(|id| is_there(id)) => barriers.crossed.take(),
+                _ => None,
+            }
+        };
+        if let Some(crossing) = left {
+            let_go(
+                &self.conn,
+                &self.session_handle,
+                Some(crossing.activation_id),
+            )
+            .await;
         }
     }
 
@@ -1030,7 +1052,7 @@ impl PortalSession {
     pub fn held_by(&self, device_id: &str) -> Option<Crossing> {
         let barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
         let crossing = barriers.crossed.as_ref()?;
-        let held = crossing.devices.iter().any(|id| id == device_id);
+        let held = crossing.devices.iter().flatten().any(|id| id == device_id);
         held.then(|| crossing.clone())
     }
 
@@ -1432,7 +1454,7 @@ fn spawn_signal_handler(
                                 // The pointer would be held for nobody.
                                 let_go(&conn, &session_handle, activation_id).await;
                             }
-                            if let Some((activation_id, _)) = activated {
+                            if let Some((Some(activation_id), _)) = activated {
                                 // Step 2: drain the EI gate. The slot
                                 // is None while the M4 wiring is
                                 // mid-construct (between PortalSession
@@ -1621,15 +1643,16 @@ fn end_session(
     }
 }
 
-/// End a capture that leads to no device. 0: the portal gave no number.
-async fn let_go(conn: &Connection, session_handle: &OwnedObjectPath, activation_id: u32) {
+/// End a capture that leads to no device. The portal may have given it no
+/// number.
+async fn let_go(conn: &Connection, session_handle: &OwnedObjectPath, activation_id: Option<u32>) {
     warn!(
-        activation_id,
+        activation_id = ?activation_id,
         event = "shareinputdevices_capture_for_nobody",
-        "The portal captured the pointer without a screen edge that leads to a device; released"
+        "The pointer was captured for no device that is there; released"
     );
     let mut options = Options::new();
-    if activation_id != 0 {
+    if let Some(activation_id) = activation_id {
         options = options.insert_u32("activation_id", activation_id);
     }
     let body = (session_handle.clone(), options.into_body());
@@ -1640,25 +1663,22 @@ async fn let_go(conn: &Connection, session_handle: &OwnedObjectPath, activation_
 
 /// One u32 out of an `Activated` signal's options map.
 ///
-/// The portal's contract is a u32; a missing or mistyped value is
-/// answered as 0.
+/// The portal's contract is a u32; `None` for a missing or mistyped one.
 fn activated_u32(
     opts: &HashMap<String, OwnedVariant>,
     key: &str,
     event: &'static str,
     handle: &OwnedObjectPath,
-) -> u32 {
-    match opts.get(key).and_then(|v| u32::try_from(v.clone()).ok()) {
-        Some(id) => id,
-        None => {
-            warn!(
-                session = %handle,
-                event = event,
-                "InputCapture Activated carried no usable {key}; using 0"
-            );
-            0
-        }
+) -> Option<u32> {
+    let value = opts.get(key).and_then(|v| u32::try_from(v.clone()).ok());
+    if value.is_none() {
+        warn!(
+            session = %handle,
+            event = event,
+            "InputCapture Activated carried no usable {key}"
+        );
     }
+    value
 }
 
 fn handle_activated(
@@ -1666,7 +1686,7 @@ fn handle_activated(
     activated_tx: &mpsc::UnboundedSender<ActivatedEvent>,
     barriers: &Arc<Mutex<Barriers>>,
     handle: &OwnedObjectPath,
-) -> Option<(u32, Option<Edge>)> {
+) -> Option<(Option<u32>, Option<Edge>)> {
     let (_, opts): (OwnedObjectPath, HashMap<String, OwnedVariant>) = match body.deserialize() {
         Ok(v) => v,
         Err(e) => {
@@ -1675,7 +1695,7 @@ fn handle_activated(
             return None;
         }
     };
-    let activation_id = activated_u32(
+    let number = activated_u32(
         &opts,
         "activation_id",
         "portal_activation_id_invalid",
@@ -1683,7 +1703,8 @@ fn handle_activated(
     );
     let barrier_id = opts
         .contains_key("barrier_id")
-        .then(|| activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", handle));
+        .then(|| activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", handle))
+        .map(Option::unwrap_or_default);
     let cursor_position = opts.get("cursor_position").cloned();
     let cursor = cursor_position.and_then(|v| <(f64, f64)>::try_from(v).ok());
     if cursor.is_none() {
@@ -1695,9 +1716,8 @@ fn handle_activated(
     let mut barriers = barriers.lock().unwrap_or_else(|e| e.into_inner());
     barriers.crossed = None;
     // Without a number its input cannot be told from that of another.
-    let cursor = cursor.filter(|_| activation_id != 0);
-    let crossed = cursor.and_then(|cursor| {
-        let crossing = barriers.cross(activation_id, barrier_id, cursor)?;
+    let crossed = number.zip(cursor).and_then(|(number, cursor)| {
+        let crossing = barriers.cross(number, barrier_id, cursor)?;
         let (bx, by) = crossing.origin;
         Some((
             crossing.edge,
@@ -1709,7 +1729,7 @@ fn handle_activated(
     let edge = crossed.map(|(edge, ..)| edge);
     let (deltax, deltay) = crossed.map_or((0.0, 0.0), |(_, x, y)| (x, y));
     if let Err(e) = activated_tx.send(ActivatedEvent {
-        activation_id,
+        activation_id: number.unwrap_or_default(),
         deltax,
         deltay,
         edge,
@@ -1717,7 +1737,7 @@ fn handle_activated(
         warn!(error = %e, event = "shareinputdevices_activated_send_failed",
               "Activated receiver dropped");
     }
-    Some((activation_id, edge))
+    Some((number, edge))
 }
 
 /// Re-fetch zones and re-arm barriers after ZonesChanged. Builds its
@@ -1871,9 +1891,6 @@ mod activated_id_tests {
         OwnedObjectPath::try_from("/org/freedesktop/portal/desktop").expect("session handle")
     }
 
-    /// A missing or mistyped `activation_id` is answered as 0 — the
-    /// signal still has to carry an id — but it used to be
-    /// indistinguishable from a portal that sent one.
     #[test]
     fn test_missing_activation_id_is_reported() {
         let opts = HashMap::new();
@@ -1884,7 +1901,7 @@ mod activated_id_tests {
                 "portal_activation_id_invalid",
                 &handle(),
             );
-            assert_eq!(id, 0, "a missing activation id still answers as 0");
+            assert_eq!(id, None);
         });
         assert!(
             has_event(&lines, "portal_activation_id_invalid"),
@@ -1892,7 +1909,7 @@ mod activated_id_tests {
         );
         assert!(
             lines.iter().any(|line| line
-                .contains("InputCapture Activated carried no usable activation_id; using 0")),
+                .contains("InputCapture Activated carried no usable activation_id")),
             "the report must carry the message: {lines:?}"
         );
     }
@@ -1911,7 +1928,7 @@ mod activated_id_tests {
                 "portal_activation_id_invalid",
                 &handle(),
             );
-            assert_eq!(id, 0, "a mistyped activation id still answers as 0");
+            assert_eq!(id, None);
         });
         assert!(
             has_event(&lines, "portal_activation_id_invalid"),
@@ -1925,7 +1942,7 @@ mod activated_id_tests {
         let opts = HashMap::new();
         let lines = capture_logs(|| {
             let id = activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", &handle());
-            assert_eq!(id, 0, "a missing barrier id still answers as 0");
+            assert_eq!(id, None);
         });
         assert!(
             has_event(&lines, "portal_barrier_id_invalid"),
@@ -1947,7 +1964,7 @@ mod activated_id_tests {
                 "portal_activation_id_invalid",
                 &handle(),
             );
-            assert_eq!(id, 7, "a usable activation id is kept");
+            assert_eq!(id, Some(7));
         });
         assert!(
             has_event(&lines, "portal_test_marker"),

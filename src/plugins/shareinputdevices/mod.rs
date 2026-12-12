@@ -67,7 +67,7 @@
 //! tests only — see `tests_shareinputdevices_plugin_*` and the final
 //! message that records the gating.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -193,22 +193,6 @@ struct Capture {
     /// The devices that were behind the edge then. One that is moved there
     /// later was not told of it.
     devices: Vec<String>,
-}
-
-/// The captures there may still be input of, oldest first.
-#[derive(Default)]
-struct Captures(VecDeque<Capture>);
-
-impl Captures {
-    /// Who gets the input of this sequence. Input comes in the order of the
-    /// captures: the ones before are over. Nobody gets that of none.
-    fn devices(&mut self, sequence: u32) -> &[String] {
-        let Some(found) = self.0.iter().position(|c| c.activation_id == sequence) else {
-            return &[];
-        };
-        self.0.drain(..found);
-        self.0.front().map_or(&[], |capture| &capture.devices)
-    }
 }
 
 /// Send to these devices, as far as they are still shared with.
@@ -1187,7 +1171,8 @@ async fn do_evaluate_after_event(
         .unwrap_or_else(|e| e.into_inner())
         .clone();
     if let Some(session) = session {
-        session.set_edges(consumers.into_values().collect());
+        session.set_edges(consumers.values().copied().collect());
+        session.let_go_unless(|id| consumers.contains_key(id)).await;
     }
 }
 
@@ -1801,6 +1786,9 @@ async fn do_activate(
         move |activation_id, devices: &[String]| {
             if let Some(session) = held_by.upgrade() {
                 session.hand_to(activation_id, devices);
+                if devices.is_empty() {
+                    tokio::spawn(async move { session.let_go_unless(|_| false).await });
+                }
             }
         },
     );
@@ -1823,7 +1811,10 @@ fn spawn_wire_consumer(
         let Some(cm) = cm_for_consumer else { return };
         let pairing = pairing_handler_for_consumer.as_ref();
         let mut activated_closed = false;
-        let mut captures = Captures::default();
+        // The last crossing. Input of one before that is still waiting is
+        // dropped: the pointer has been back since, and the device would
+        // take it for the new crossing.
+        let mut capture = None;
         loop {
             tokio::select! {
                 // The crossing first, then what came after it.
@@ -1864,7 +1855,7 @@ fn spawn_wire_consumer(
                         )
                         .await;
                     }
-                    captures.0.push_back(Capture {
+                    capture = Some(Capture {
                         activation_id: event.activation_id,
                         devices,
                     });
@@ -1877,15 +1868,17 @@ fn spawn_wire_consumer(
                         );
                         return;
                     };
-                    let devices = captures.devices(input.sequence);
-                    if devices.is_empty() {
+                    let current = capture
+                        .as_ref()
+                        .filter(|capture| capture.activation_id == input.sequence);
+                    let Some(Capture { devices, .. }) = current else {
                         debug!(
                             sequence = input.sequence,
                             event = "shareinputdevices_input_for_nobody",
-                            "Input of a capture that leads to no device; dropped"
+                            "Input of a capture that is over or leads to no device; dropped"
                         );
                         continue;
-                    }
+                    };
                     let packet = Packet::new(
                         "kdeconnect.mousepad.request".to_string(),
                         input.into_json(),
@@ -2801,33 +2794,64 @@ mod tests {
         let (wire_tx, wire_rx) = mpsc::unbounded_channel();
         let handed = Arc::new(Mutex::new(Vec::new()));
         let noted = handed.clone();
-        // All there at once: the crossings are read first, and each input
-        // still goes where its own crossing led.
-        for (id, edge) in [
-            (1, Some(Edge::Left)),
-            (2, Some(Edge::Right)),
-            (3, Some(Edge::Left)),
-            (4, None),
-        ] {
-            activated_tx.send(crossed(id, edge)).expect("open");
-        }
-        for sequence in [1, 2, 2, 3, 4, 9, 0] {
-            wire_tx.send(moved(sequence)).expect("open");
-        }
-        drop((activated_tx, wire_tx));
-        spawn_wire_consumer(
+        let consumer = spawn_wire_consumer(
             activated_rx,
             wire_rx,
             Some(cm.clone()),
             None,
             settings.clone(),
             move |id, devices: &[String]| noted.lock().expect("lock").push((id, devices.to_vec())),
-        )
-        .await
-        .expect("relayed");
+        );
+        let next = || async {
+            let packet = phone.recv_packet(&CONSUMER.to_string()).await;
+            let packet = packet.expect("received");
+            (packet.packet_type, packet.body)
+        };
+        let crossing = |y: f64| {
+            let body = plan_shareinputdevices_request(Edge::Right, 0.0, y);
+            let body = serde_json::to_value(body).expect("json");
+            ("kdeconnect.shareinputdevices.request".to_string(), body)
+        };
+        let motion = |x: f64| {
+            let body = plan_motion(x, 0.0);
+            ("kdeconnect.mousepad.request".to_string(), body)
+        };
+        // Another one's input, and that of no capture, goes nowhere.
+        activated_tx
+            .send(crossed(2, Some(Edge::Right)))
+            .expect("open");
+        for sequence in [1, 2, 0, 3, 2] {
+            wire_tx.send(moved(sequence)).expect("open");
+        }
+        assert_eq!(next().await, crossing(9.0));
+        assert_eq!(next().await, motion(2.0));
+        assert_eq!(next().await, motion(2.0));
+        // The same device again: what is late from the last time is not
+        // sent after the new crossing. Then one to another device, and one
+        // to none.
+        for (id, edge) in [(4, Some(Edge::Right)), (5, Some(Edge::Left)), (6, None)] {
+            let told = handed.lock().expect("lock").len() + usize::from(edge.is_some());
+            activated_tx.send(crossed(id, edge)).expect("open");
+            while !activated_tx.is_closed() && handed.lock().expect("lock").len() < told {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            for sequence in [2, id] {
+                wire_tx.send(moved(sequence)).expect("open");
+            }
+            if id == 4 {
+                assert_eq!(next().await, crossing(9.0));
+                assert_eq!(next().await, motion(4.0));
+            }
+        }
+        drop((activated_tx, wire_tx));
+        consumer.await.expect("relayed");
         assert_eq!(
             *handed.lock().expect("lock"),
-            [(1, vec![]), (2, vec![CONSUMER.to_string()]), (3, vec![])]
+            [
+                (2, vec![CONSUMER.to_string()]),
+                (4, vec![CONSUMER.to_string()]),
+                (5, vec![])
+            ]
         );
         // Whatever else was relayed would be there before this.
         cm.send_packet_from(
@@ -2841,25 +2865,11 @@ mod tests {
         .await
         .expect("sent");
 
-        const CROSSING: &str = "kdeconnect.shareinputdevices.request";
-        const INPUT: &str = "kdeconnect.mousepad.request";
-        for (packet_type, body) in [
-            (
-                CROSSING,
-                serde_json::to_value(plan_shareinputdevices_request(Edge::Right, 0.0, 9.0))
-                    .expect("json"),
-            ),
-            (INPUT, plan_motion(2.0, 0.0)),
-            (INPUT, plan_motion(2.0, 0.0)),
-            (INPUT, serde_json::json!({})),
-        ] {
-            let received = phone.recv_packet(&CONSUMER.to_string()).await;
-            let received = received.expect("received");
-            assert_eq!(
-                (received.packet_type.as_str(), received.body),
-                (packet_type, body)
-            );
-        }
+        let last = (
+            "kdeconnect.mousepad.request".to_string(),
+            serde_json::json!({}),
+        );
+        assert_eq!(next().await, last);
     }
 
     /// Where a device is cannot be read: it is behind no edge, not behind
@@ -2888,25 +2898,5 @@ mod tests {
         let file = dir.path().join("settings.json");
         std::fs::write(&file, "not json").expect("write");
         assert!(behind(DeviceSettingsStore::new(file)).await.is_empty());
-    }
-
-    #[test]
-    fn input_goes_to_the_devices_of_its_own_capture() {
-        let mut captures = Captures::default();
-        let none: &[String] = &[];
-        // However far behind the input is.
-        for id in 1..=1000 {
-            captures.0.push_back(Capture {
-                activation_id: id,
-                devices: vec![id.to_string()],
-            });
-        }
-        assert_eq!(captures.devices(0), none);
-        assert_eq!(captures.devices(1), ["1"]);
-        assert_eq!(captures.devices(3), ["3"]);
-        assert_eq!(captures.devices(2), none, "that one is over");
-        assert_eq!(captures.devices(1001), none);
-        assert_eq!(captures.devices(3), ["3"]);
-        assert_eq!(captures.devices(1000), ["1000"]);
     }
 }

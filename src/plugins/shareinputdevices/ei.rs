@@ -172,6 +172,12 @@ pub enum PendingInput {
     },
 }
 
+/// Whether `a` comes after `b`. The numbers start again at 0 after the
+/// highest one.
+fn is_after(a: u32, b: u32) -> bool {
+    (1..=u32::MAX / 2).contains(&a.wrapping_sub(b))
+}
+
 impl ActivationGate {
     #[must_use]
     pub fn new() -> Self {
@@ -195,7 +201,7 @@ impl ActivationGate {
         self.activation_id = activation_id;
         let (now, later) = std::mem::take(&mut self.pending)
             .into_iter()
-            .partition(|(sequence, _)| *sequence <= activation_id);
+            .partition(|(sequence, _)| !is_after(*sequence, activation_id));
         self.pending = later;
         now.into()
     }
@@ -221,7 +227,7 @@ impl ActivationGate {
     /// input event should be queued, not passed through.
     #[must_use]
     pub fn should_queue(&self) -> bool {
-        self.eis_sequence > self.activation_id
+        is_after(self.eis_sequence, self.activation_id)
     }
 
     pub fn queue(&mut self, event: PendingInput) {
@@ -1255,6 +1261,20 @@ mod tests {
             vec![(6, PendingInput::Motion(3.0, 4.0))]
         );
         assert_eq!(g.pending_len(), 0);
+    }
+
+    #[test]
+    fn gate_goes_on_when_the_numbers_start_again() {
+        let mut g = ActivationGate::new();
+        g.note_start_emulating(u32::MAX);
+        g.note_activated(u32::MAX);
+        assert!(!g.should_queue());
+        g.note_start_emulating(0);
+        assert!(g.should_queue(), "0 comes after the highest");
+        g.queue(PendingInput::Motion(1.0, 2.0));
+        assert_eq!(g.note_activated(u32::MAX), vec![]);
+        assert_eq!(g.note_activated(0).len(), 1);
+        assert!(!g.should_queue());
     }
 
     #[test]

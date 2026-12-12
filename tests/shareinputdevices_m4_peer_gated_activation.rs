@@ -145,6 +145,8 @@ struct FakePortalState {
     /// Release put the pointer.
     edges: Vec<Vec<u32>>,
     released: Vec<(f64, f64)>,
+    /// The captures ended without a position.
+    let_go: Vec<u32>,
     pub version: u32,
     pub supported_caps: u32,
     pub calls: Vec<Call>,
@@ -341,9 +343,14 @@ impl FakePortal {
         _session_handle: zbus::wire::OwnedObjectPath,
         options: HashMap<String, OwnedVariant>,
     ) -> zbus::fdo::Result<()> {
-        let to = options["cursor_position"].clone();
-        let to = <(f64, f64)>::try_from(to).expect("a (dd)");
-        self.state.lock().unwrap().released.push(to);
+        let mut state = self.state.lock().unwrap();
+        if let Some(to) = options.get("cursor_position") {
+            let to = <(f64, f64)>::try_from(to.clone()).expect("a (dd)");
+            state.released.push(to);
+        } else {
+            let number = options["activation_id"].clone();
+            state.let_go.push(u32::try_from(number).expect("a u"));
+        }
         Ok(())
     }
 
@@ -1043,6 +1050,72 @@ async fn each_device_is_behind_its_own_edge() {
         released,
         "the device behind the other edge does not have the pointer"
     );
+}
+
+/// Nobody is left who could give the pointer back: it is let go.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pointer_comes_back_when_the_device_that_has_it_leaves() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/peer_gate_leaves";
+    let _bus_lock = BUS.lock().await;
+    let h = build_harness(SESSION, 1).await;
+    h.plugin.enable_session_backend().await;
+    let until = |done: fn(&FakePortalState) -> bool| {
+        let state = h.fake_state.clone();
+        async move {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !done(&state.lock().unwrap()) {
+                assert!(
+                    Instant::now() < deadline,
+                    "{:?}",
+                    state.lock().unwrap().let_go
+                );
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+    };
+    make_capable_peer(&h.cm, "peer-first").await;
+    broadcast_connected(&h.broadcaster, "peer-first");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !h.plugin.portal_backend_available() {
+        assert!(Instant::now() < deadline, "the session comes up");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let conn = h.fake_state.lock().unwrap().conn.clone().expect("conn");
+    let cross = |number: u32| {
+        let options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::from([
+            ("barrier_id".into(), zbus::wire::Variant::U32(2)),
+            ("activation_id".into(), zbus::wire::Variant::U32(number)),
+            ("cursor_position".into(), (0.0, 500.0).into()),
+        ]);
+        let session = zbus::wire::ObjectPath::from_static_str_unchecked(SESSION);
+        let body = (session, options);
+        let conn = conn.clone();
+        async move {
+            let path = "/org/freedesktop/portal/desktop";
+            let interface = "org.freedesktop.portal.InputCapture";
+            conn.emit_signal(None::<&str>, path, interface, "Activated", &body)
+                .await
+                .expect("emit");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    };
+    cross(1).await;
+    // Behind the same edge, and not told of the crossing.
+    make_capable_peer(&h.cm, "peer-second").await;
+    broadcast_connected(&h.broadcaster, "peer-second");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(h.fake_state.lock().unwrap().let_go.is_empty());
+    drop_capable_peer(&h.cm, "peer-first").await;
+    broadcast_disconnected(&h.broadcaster, "peer-first");
+    until(|state| state.let_go == [1]).await;
+
+    // Moved, and the plugin has not heard of it yet.
+    h.settings
+        .change("peer-second", |s| s.screen_edge = ScreenEdge::Top)
+        .await
+        .expect("set");
+    cross(2).await;
+    until(|state| state.let_go == [1, 2]).await;
 }
 
 /// An edge that changes while the session starts is the one watched, with
