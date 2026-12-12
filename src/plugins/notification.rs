@@ -3100,28 +3100,36 @@ mod task_171_desktop_show_tests {
     #[test]
     fn test_should_show_gates_only_on_the_desktop_flag_and_suppression() {
         assert!(
-            should_show(true, DesktopAction::Post),
+            should_show(true, DesktopAction::Post, false),
             "a first-sight notification posts when desktop posting is on"
         );
         assert!(
-            should_show(true, DesktopAction::Replace(7)),
+            should_show(true, DesktopAction::Replace(7), false),
             "a changed re-send replaces when desktop posting is on"
         );
         assert!(
-            !should_show(true, DesktopAction::Suppress),
+            !should_show(true, DesktopAction::Suppress, false),
             "an identical re-send never reaches the desktop"
         );
         assert!(
-            !should_show(false, DesktopAction::Post),
+            !should_show(false, DesktopAction::Post, false),
             "desktop posting turned off posts nothing"
         );
         assert!(
-            !should_show(false, DesktopAction::Replace(7)),
+            !should_show(false, DesktopAction::Replace(7), false),
             "desktop posting turned off replaces nothing"
         );
         assert!(
-            !should_show(false, DesktopAction::Suppress),
+            !should_show(false, DesktopAction::Suppress, false),
             "desktop posting turned off suppresses trivially"
+        );
+        assert!(
+            !should_show(true, DesktopAction::Post, true),
+            "a silent one gets no popup"
+        );
+        assert!(
+            should_show(true, DesktopAction::Replace(7), true),
+            "but the popup there is gets its news"
         );
     }
 

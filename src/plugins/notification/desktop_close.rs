@@ -325,7 +325,7 @@ async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
 /// One stream carries both signals, so they are handled in the order the
 /// bus sent them: a server change is never handled after a close the new
 /// server sent, or before one the old server sent.
-async fn watch_once(
+pub(super) async fn watch_once(
     plugin: &NotificationPlugin,
     connection: &zbus::Connection,
 ) -> Option<Duration> {
@@ -699,7 +699,10 @@ mod tests {
             .set(device_id, PLUGIN_NAME, true)
             .await
             .expect("Value expected to be present");
-        plugin.on_desktop_closed(7, 2).await;
+        // A popup of it that is closed now.
+        let signature = content_signature("Signal", "Alice", "hi");
+        plugin.dedupe_record_shown(device_id, NOTIF_ID, 8, signature);
+        plugin.on_desktop_closed(8, 2).await;
         let packet = phone
             .recv_packet(&device_id.to_string())
             .await

@@ -291,3 +291,114 @@ pub(super) async fn close(bus: &zbus::Connection, popup_id: u32) -> zbus::Result
     .await
     .map(drop)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn note(body: serde_json::Value) -> NotificationEntry {
+        let text = |name: &str| body[name].as_str().unwrap_or("").to_string();
+        NotificationEntry {
+            device_id: "phone".to_string(),
+            id: text("id"),
+            app_name: "App".to_string(),
+            title: text("title"),
+            text: text("text"),
+            is_cancel: false,
+            silent: false,
+            is_clearable: true,
+            actions: body["actions"].as_array().map(|actions| {
+                let actions = actions.iter().filter_map(|a| a.as_str());
+                actions.map(str::to_string).collect()
+            }),
+            conversation: body.get("conversation").cloned(),
+            group_name: body["groupName"].as_str().map(str::to_string),
+            reply_id: None,
+            icon_hash: None,
+            icon_url: None,
+            received_at: jiff::Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    #[test]
+    fn a_chat_goes_message_by_message() {
+        let said = |sender: &str, content: &str| serde_json::json!({ "sender": sender, "content": content });
+        let messages = [
+            said("Ann", "one"),
+            said("Ann", "<two>"),
+            said("Ann", ""),
+            said("Bob", "three"),
+            serde_json::json!(7),
+            said("Ann", "four"),
+        ];
+        let group = note(serde_json::json!({
+            "title": "x", "text": "Ann: four", "groupName": "Friends", "conversation": messages,
+        }));
+        let words = Words::of(&group, "");
+        assert_eq!(words.title, "Friends");
+        assert_eq!(words.plain(), "Ann:\none\n<two>\nBob:\nthree\nAnn:\nfour");
+        assert_eq!(
+            words.markup(),
+            "<b>Ann</b>\none\n&lt;two&gt;\n<b>Bob</b>\nthree\n<b>Ann</b>\nfour"
+        );
+        // Who the title names is not named again.
+        let two = note(serde_json::json!({
+            "title": "Ann", "text": "four", "conversation": [said("Ann", "one"), said("Me", "ok")],
+        }));
+        assert_eq!(Words::of(&two, "").plain(), "one\nMe:\nok");
+        let none = note(serde_json::json!({ "title": "Ann", "text": "t", "conversation": [] }));
+        assert_eq!(Words::of(&none, "ticker").plain(), "t");
+    }
+
+    #[test]
+    fn the_ticker_stands_in_for_title_and_text() {
+        let shown = |body| {
+            let words = Words::of(&note(body), "ticker");
+            (words.title.clone(), words.plain())
+        };
+        let both = |title: &str, text: &str| (title.to_string(), text.to_string());
+        assert_eq!(shown(serde_json::json!({})), both("App", "ticker"));
+        assert_eq!(shown(serde_json::json!({ "title": "t" })), both("t", ""));
+        assert_eq!(shown(serde_json::json!({ "text": "x" })), both("App", "x"));
+    }
+
+    #[test]
+    fn codes_are_found() {
+        let code = |title: &str, text: &str| {
+            let note = note(serde_json::json!({ "title": title, "text": text }));
+            one_time_code(&note).map(str::to_string)
+        };
+        assert_eq!(code("", "123456 is it").as_deref(), Some("123456"));
+        assert_eq!(code("654321", "").as_deref(), Some("654321"));
+        assert_eq!(code("", "it is 123456.").as_deref(), Some("123456"));
+        assert_eq!(code("", "call 1234567 or 12345, $123456,"), None);
+        assert_eq!(code_in_button("Copy \"1234\"").as_deref(), Some("1234"));
+        assert_eq!(code_in_button("Copy 123"), None);
+        assert_eq!(code_in_button("Copy 12345678901"), None);
+        assert_eq!(code_in_button("Copy A12345"), None);
+    }
+
+    /// The phone copies it too: one button is enough.
+    #[test]
+    fn a_code_the_phone_copies_gets_no_second_button() {
+        let abilities = Abilities(vec!["actions".to_string()]);
+        let names = |action: &str| {
+            let note = note(serde_json::json!({ "text": "123456", "actions": [action, ""] }));
+            let buttons = buttons(&note, &abilities, true);
+            buttons
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names("Copy 123456"), ["phone:Copy 123456"]);
+        assert_eq!(names("Read"), ["phone:Read", "copy"]);
+    }
+
+    #[test]
+    fn sms_are_told_from_other_chats() {
+        assert!(is_sms("0|com.samsung.android.messaging|1|null|10"));
+        assert!(is_sms("0|some.sms.app|1|null|10"));
+        assert!(!is_sms("0|org.thoughtcrime.securesms|1|null|10"));
+        assert!(!is_sms("0|com.signal|1|null|10"));
+    }
+}

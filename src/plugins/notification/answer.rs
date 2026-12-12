@@ -137,6 +137,8 @@ impl NotificationPlugin {
         if let Err(error) = done {
             self.say_not_sent(&note, &error, "").await;
         }
+        // The popup closing is read only now, however long that took.
+        self.pressed_now(popup_id);
     }
 
     /// The user wrote a reply in the popup.
@@ -151,6 +153,7 @@ impl NotificationPlugin {
         if let Err(error) = self.send_reply(&device_id, &note.id, message).await {
             self.say_not_sent(&note, &error, message).await;
         }
+        self.pressed_now(popup_id);
     }
 
     /// The notification a popup is of. One whose phone has left since is
@@ -239,5 +242,312 @@ mod wire_tests {
         let packet = reply_packet("11111111-2222-3333-4444-555555555555", "see you soon");
         assert_eq!(packet.packet_type, "kdeconnect.notification.reply");
         assert_eq!(packet.body, expected);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+    use std::sync::{Arc, Mutex};
+
+    use super::super::desktop_close::watch_once;
+    use super::*;
+    use crate::plugins::desktop_popup::fake::{until, Desktop};
+    use crate::plugins::desktop_popup::registry_with;
+    use crate::plugins::events::PluginEventBroadcaster;
+    use crate::plugins::{ClipboardPlugin, DesktopPopups, Plugin};
+    use crate::protocol::ConnectionManager;
+
+    const PHONE: &str = "0123456789abcdef0123456789abcdef";
+    const SMS: &str = "0|com.google.android.apps.messaging|1|a b|10";
+    const CHAT: &str = "0|com.signal|1|null|10";
+    const ALL: [&str; 3] = ["actions", "body-markup", "inline-reply"];
+
+    #[derive(Default)]
+    struct Opened(Mutex<Vec<String>>);
+
+    #[async_trait::async_trait]
+    impl crate::plugins::share::UrlOpener for Opened {
+        async fn open(&self, url: &str) -> bool {
+            self.0.lock().expect("lock").push(url.to_string());
+            true
+        }
+    }
+
+    #[derive(Default)]
+    struct Clipboard(Mutex<Vec<String>>);
+
+    impl crate::plugins::clipboard::ClipboardBackend for Clipboard {
+        fn name(&self) -> &'static str {
+            "test"
+        }
+        fn set(&self, content: &str) -> Result<()> {
+            self.0.lock().expect("lock").push(content.to_string());
+            Ok(())
+        }
+        fn spawn_watcher(
+            &self,
+            _: tokio::sync::mpsc::UnboundedSender<crate::plugins::clipboard::Copied>,
+        ) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The plugin with a phone at its other end and its popups on a
+    /// desktop of its own.
+    struct Setup {
+        desktop: Desktop,
+        plugin: Arc<NotificationPlugin>,
+        phone: Arc<ConnectionManager>,
+        opened: Arc<Opened>,
+        copied: Arc<Clipboard>,
+        /// The watch's connection.
+        ours: String,
+        _certs: tempfile::TempDir,
+    }
+
+    impl Setup {
+        async fn new(abilities: &[&str], page: bool) -> Self {
+            let desktop = Desktop::start().await;
+            desktop.can(abilities);
+            let (cm, phone, certs) = crate::utils::test_support::live_link_pair(
+                "notif-daemon-aaaaaaaaaaaaaaaaaaa",
+                PHONE,
+            )
+            .await;
+            let events = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
+            let clipboard = Arc::new(ClipboardPlugin::new(events.clone()));
+            let copied = Arc::new(Clipboard::default());
+            clipboard.set_backend(copied.clone());
+            // Its own popups go to the same desktop.
+            let popups = Arc::new(DesktopPopups::default());
+            desktop
+                .show(&popups, registry_with(PHONE, "My phone").await)
+                .await;
+            let opened = Arc::new(Opened::default());
+            let mut plugin = NotificationPlugin::new_without_desktop(events)
+                .with_page(page.then(|| "http://here/ui/".to_string()))
+                .with_clipboard(clipboard)
+                .with_popups(popups);
+            plugin.show_desktop = true;
+            plugin.connection_manager = Some(cm);
+            plugin.opener = opened.clone();
+            let plugin = Arc::new(plugin);
+            let bus = desktop.connect().await;
+            let ours = bus.unique_name().expect("a name").to_string();
+            let watched = plugin.clone();
+            tokio::spawn(async move { watch_once(&watched, &bus).await });
+            until(|| plugin.bus.lock().expect("lock").is_some()).await;
+            Self {
+                desktop,
+                plugin,
+                phone,
+                opened,
+                copied,
+                ours,
+                _certs: certs,
+            }
+        }
+
+        async fn arrives(&self, body: serde_json::Value) {
+            let packet = Packet::new("kdeconnect.notification".to_string(), body);
+            let handled = self.plugin.handle_packet(PHONE, packet).await;
+            handled.expect("handled");
+        }
+
+        async fn at_the_phone(&self) -> (String, serde_json::Value) {
+            let packet = self.phone.recv_packet(&PHONE.to_string()).await;
+            let packet = packet.expect("a packet");
+            (packet.packet_type, packet.body)
+        }
+    }
+
+    fn chat() -> serde_json::Value {
+        serde_json::json!({
+            "id": CHAT, "appName": "Signal", "title": "Alice", "text": "a <b>",
+            "requestReplyId": "handle", "actions": ["Mark as read", "Copy 12\u{2063}34"],
+        })
+    }
+
+    #[tokio::test]
+    async fn the_popup_has_a_reply_field_and_the_phones_buttons() {
+        let s = Setup::new(&ALL, true).await;
+        s.arrives(chat()).await;
+        let popup = s.desktop.popup(1).await;
+        assert_eq!(popup.app, "Signal (My phone)");
+        assert_eq!((&*popup.summary, &*popup.body), ("Alice", "a &lt;b&gt;"));
+        assert_eq!(
+            popup.buttons[..4],
+            [
+                "inline-reply",
+                "Reply",
+                "phone:Mark as read",
+                "Mark as read"
+            ]
+        );
+        assert_eq!(popup.timeout, 10_000);
+        let hint = |name: &str| String::try_from(popup.hints[name].clone()).expect("text");
+        assert_eq!(hint("x-kdeconnect-source-device"), PHONE);
+        assert_eq!(hint("x-kde-reply-placeholder-text"), "Reply to Alice…");
+        assert_eq!(popup.from, s.ours, "only who showed it may be told");
+
+        s.desktop.reply(1, "  ").await;
+        s.desktop.reply(1, "see you").await;
+        let (kind, body) = s.at_the_phone().await;
+        assert_eq!(kind, "kdeconnect.notification.reply");
+        assert_eq!(
+            body,
+            serde_json::json!({ "requestReplyId": "handle", "message": "see you" })
+        );
+
+        s.desktop.press(1, "phone:Mark as read").await;
+        let (kind, body) = s.at_the_phone().await;
+        assert_eq!(kind, "kdeconnect.notification.action");
+        assert_eq!(
+            body,
+            serde_json::json!({ "key": CHAT, "action": "Mark as read" })
+        );
+        assert!(s.copied.0.lock().expect("lock").is_empty());
+        s.desktop.press(1, "phone:Copy 12\u{2063}34").await;
+        assert_eq!(s.at_the_phone().await.1["action"], "Copy 12\u{2063}34");
+        until(|| *s.copied.0.lock().expect("lock") == ["1234"]).await;
+    }
+
+    /// A server closes the popup once a button is pressed: the phone keeps
+    /// its notification. Closing it is something else.
+    #[tokio::test]
+    async fn a_popup_that_closes_by_its_button_is_not_dismissed() {
+        let s = Setup::new(&ALL, true).await;
+        s.arrives(chat()).await;
+        s.desktop.press(1, "phone:Mark as read").await;
+        s.desktop.dismiss(1).await;
+        assert_eq!(s.at_the_phone().await.1["action"], "Mark as read");
+
+        // Something else in it: a popup of its own, and that one is closed.
+        let mut body = chat();
+        body["text"] = "more".into();
+        until(|| s.plugin.shown.find_popup(1).is_none()).await;
+        s.arrives(body).await;
+        assert_eq!(s.desktop.popup(2).await.replaces, 0);
+        assert!(s.plugin.entry(PHONE, CHAT).is_some());
+        s.desktop.dismiss(2).await;
+        let (kind, body) = s.at_the_phone().await;
+        assert_eq!(kind, "kdeconnect.notification.request");
+        assert_eq!(body, serde_json::json!({ "cancel": CHAT }));
+    }
+
+    #[tokio::test]
+    async fn a_silent_one_only_changes_the_popup_there_is() {
+        let s = Setup::new(&[], true).await;
+        let says = |text: &str, silent: bool| {
+            serde_json::json!({
+                "id": CHAT, "appName": "Clock", "title": "Timer", "text": text, "silent": silent,
+            })
+        };
+        s.arrives(says("3", true)).await;
+        assert_eq!(s.desktop.count(), 0);
+        s.arrives(says("3", false)).await;
+        s.arrives(says("2", true)).await;
+        let popup = s.desktop.popup(2).await;
+        assert_eq!((popup.replaces, &*popup.body), (1, "2"));
+        assert!(popup.hints.contains_key("suppress-sound"));
+        assert!(popup.buttons.is_empty());
+        assert_eq!(popup.timeout, 5_000);
+
+        s.desktop.expire(1).await;
+        until(|| s.plugin.shown.find_popup(1).is_none()).await;
+        s.arrives(says("1", true)).await;
+        s.arrives(says("2", false)).await;
+        assert_eq!(s.desktop.count(), 2, "it is gone, and 2 was seen");
+        s.arrives(says("0", false)).await;
+        assert_eq!(s.desktop.popup(3).await.replaces, 0);
+    }
+
+    /// What the phone does not let go of is not dismissed there.
+    #[tokio::test]
+    async fn one_that_stays_on_the_phone_is_only_closed_here() {
+        let s = Setup::new(&[], true).await;
+        let mut body = chat();
+        body["isClearable"] = false.into();
+        s.arrives(body).await;
+        s.desktop.dismiss(1).await;
+        until(|| s.plugin.shown.find_popup(1).is_none()).await;
+        assert!(s.plugin.entry(PHONE, CHAT).is_some());
+        s.plugin
+            .send_reply(PHONE, CHAT, "first")
+            .await
+            .expect("sent");
+        assert_eq!(s.at_the_phone().await.1["message"], "first");
+    }
+
+    #[tokio::test]
+    async fn a_one_time_code_is_copied_and_the_notification_dismissed() {
+        let s = Setup::new(&["actions", "x-kde-origin-name"], false).await;
+        s.arrives(serde_json::json!({
+            "id": SMS, "appName": "Messages", "title": "Bank", "text": "Your code is 123456.",
+        }))
+        .await;
+        let popup = s.desktop.popup(1).await;
+        assert_eq!(popup.buttons, ["copy", "Copy 123456"], "there is no page");
+        assert_eq!(popup.app, "Messages");
+        let origin = popup.hints["x-kde-origin-name"].clone();
+        assert_eq!(String::try_from(origin).expect("text"), "My phone");
+        s.desktop.press(1, "copy").await;
+        assert_eq!(
+            s.at_the_phone().await.1,
+            serde_json::json!({ "cancel": SMS })
+        );
+        assert_eq!(*s.copied.0.lock().expect("lock"), ["123456"]);
+    }
+
+    #[tokio::test]
+    async fn the_page_opens_at_the_notification_or_its_conversation() {
+        let s = Setup::new(&["actions"], true).await;
+        s.arrives(chat()).await;
+        let popup = s.desktop.popup(1).await;
+        assert_eq!(popup.buttons[..4], ["default", "Open", "reply", "Reply"]);
+        let mut sms = chat();
+        sms["id"] = SMS.into();
+        s.arrives(sms).await;
+        s.desktop.press(1, "default").await;
+        s.desktop.press(1, "reply").await;
+        s.desktop.press(2, "default").await;
+        s.desktop.press(2, "reply").await;
+        let opened = || s.opened.0.lock().expect("lock").clone();
+        until(|| opened().len() == 4).await;
+        let chat = "0%7Ccom.signal%7C1%7Cnull%7C10";
+        let sms = "0%7Ccom.google.android.apps.messaging%7C1%7Ca%20b%7C10";
+        let at = |what: &str, id: &str| format!("http://here/ui/#{what}={PHONE}/{id}");
+        assert_eq!(
+            opened(),
+            [
+                at("notification", chat),
+                at("notification", chat),
+                at("conversation", sms),
+                at("notification", sms),
+            ]
+        );
+    }
+
+    /// A reply that gets nowhere comes back, so that it is not lost.
+    #[tokio::test]
+    async fn an_answer_that_was_not_sent_is_told() {
+        let s = Setup::new(&ALL, true).await;
+        s.arrives(chat()).await;
+        // The phone took the reply back meanwhile.
+        let mut body = chat();
+        body["requestReplyId"] = serde_json::Value::Null;
+        s.arrives(body).await;
+        s.desktop.reply(1, "see you").await;
+        let popup = s.desktop.popup(2).await;
+        assert_eq!(
+            (&*popup.summary, &*popup.body),
+            ("Not sent to My phone", "see you")
+        );
+
+        s.plugin.on_disconnected(PHONE).await;
+        s.desktop.reply(1, "see you").await;
+        let popup = s.desktop.popup(3).await;
+        assert_eq!(popup.summary, "My phone is not connected");
     }
 }

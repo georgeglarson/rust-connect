@@ -150,6 +150,7 @@
                         <div id="pane-notifications" class="tab-pane card">
                             <h3>Notifications</h3>
                             <button onclick="refreshData('notifications')" class="secondary" style="margin-bottom:1rem;">Refresh View</button>
+                            <button id="dismiss-all" onclick="dismissAllNotifications()" class="secondary" style="margin-bottom:1rem;" disabled>Dismiss all</button>
                             <div id="notifications-list" class="log-box"></div>
                             
                             <h3 style="margin-top: 1.5rem;">Send Test Notification to Device</h3>
@@ -375,6 +376,7 @@
         // Clearing the pane or switching phones sets ...Shown to the last
         // number handed out: every load started before it is abandoned.
         let currentDeviceId = null;
+        let knownDevices = [];
         let eventSource = null;
 
         const TABS = [
@@ -453,8 +455,9 @@
             try {
                 const res = await fetchAPI('GET', '/devices');
                 const devices = res.data?.devices || [];
+                knownDevices = devices;
                 renderDevices(devices);
-                openLinkedCommands(devices);
+                openLinked(devices);
             } catch(e) { logEvent('SYSTEM', 'Device list refresh failed: ' + e.message); }
         }
 
@@ -857,16 +860,54 @@
             if (res && turn === commandsSeq && currentDeviceId === device) showCommands(res.data);
         }
 
-        // "Add a command" on a phone opens this page at `#commands=<device>`.
-        // Once: after that the page is like any other.
-        function openLinkedCommands(devices) {
-            const id = location.hash.match(/^#commands=([\w-]+)$/)?.[1];
-            if (!id || !devices.some((d) => d.id === id)) return;
+        // The daemon opens this page at `#commands=<device>` for "Add a
+        // command" on a phone, and at `#notification=<device>/<id>` or
+        // `#conversation=<device>/<id>` for a popup that was clicked. Once:
+        // after that the page is like any other.
+        function openLinked(devices) {
+            const link = location.hash.match(/^#(commands|notification|conversation)=([\w-]+)(?:\/(.+))?$/);
+            if (!link || !devices.some((d) => d.id === link[2])) return;
+            const [, what, device, note] = link;
             history.replaceState(null, '', location.pathname);
-            selectDevice(id);
-            const tab = TABS.findIndex((t) => t.id === 'settings');
-            switchTab('settings', document.querySelectorAll('#plugin-tabs .tab')[tab]);
-            document.getElementById('commands-heading').scrollIntoView();
+            selectDevice(device);
+            if (what === 'commands') {
+                openTab('settings');
+                document.getElementById('commands-heading').scrollIntoView();
+            } else {
+                const id = decodeURIComponent(note ?? '');
+                if (what === 'conversation') openConversationOf(device, id);
+                else openNotification(device, id);
+            }
+        }
+
+        function openTab(id) {
+            switchTab(id, document.querySelectorAll('#plugin-tabs .tab')[TABS.findIndex((t) => t.id === id)]);
+        }
+
+        function openNotification(device, id) {
+            linkedNote = `${device}/${id}`;
+            openTab('notifications');
+        }
+
+        // The conversation an SMS notification is of: the one with its
+        // title's name or number. Without one, the notification itself.
+        async function openConversationOf(device, id) {
+            openTab('sms');
+            const digits = (text) => String(text ?? '').replace(/\D/g, '');
+            let found;
+            try {
+                const res = await fetchAPI('GET', `/notifications?device_id=${device}&limit=200`);
+                const title = res.data.notifications.find((n) => n.id === id)?.title;
+                const { threads } = await loadAllSmsThreads(device);
+                const number = digits(title);
+                found = title && threads.find((t) => t.name === title || (t.addresses?.length === 1
+                    && (t.addresses[0].address === title
+                        || number.length >= 7 && /^[\d\s()+.-]+$/.test(title) && digits(t.addresses[0].address).endsWith(number))));
+            } catch { /* fetchAPI has said so */ }
+            if (currentDeviceId !== device || document.querySelector('.tab-pane.active')?.id !== 'pane-sms') return;
+            if (!found) return openNotification(device, id);
+            smsThreadNames[found.thread_id] ??= found.name || found.addresses[0].address;
+            await viewSmsThread(found.thread_id);
         }
 
         async function tryRingSound() {
@@ -1099,7 +1140,7 @@
             const tooLate = () => resets !== paneResets || (plugin === 'sftp' && sftpTurn <= sftpShown);
             try {
                 let path = `/devices/${currentDeviceId}/${plugin}`;
-                if (plugin === 'notifications') path = '/notifications';
+                if (plugin === 'notifications') path = '/notifications?limit=200';
                 if (plugin === 'clipboard') path = '/clipboard';
                 if (plugin === 'sms') {
                     const device = currentDeviceId;
@@ -1137,6 +1178,136 @@
                 }
                 console.warn(e);
             }
+        }
+
+        // What is typed in a notification's reply, until it is sent.
+        const replyDrafts = new Map();
+        // The notification a link leads to, until it is on screen.
+        let linkedNote = null;
+
+        // Everything in a notification is the phone's: shown as text only.
+        function renderNotifications(data) {
+            lastNotifications = data;
+            const notes = (data.notifications || []).filter((n) => !n.isCancel && !awayDevices.has(n.deviceId));
+            const list = document.getElementById('notifications-list');
+            const typing = document.activeElement?.noteKey;
+            const caret = document.activeElement?.selectionStart;
+            const there = new Set(notes.map(noteKey));
+            for (const key of replyDrafts.keys()) if (!there.has(key)) replyDrafts.delete(key);
+            document.getElementById('dismiss-all').disabled = !notes.some((n) => n.isClearable);
+            if (!notes.length) {
+                const empty = document.createElement('div');
+                empty.className = 'empty';
+                empty.textContent = 'No active notifications';
+                list.replaceChildren(empty);
+                return;
+            }
+            const rows = notes.map(notificationRow);
+            list.replaceChildren(...rows.map((row) => row.entry));
+            // Not taken from whoever is writing.
+            const at = notes.findIndex((n) => noteKey(n) === typing);
+            if (rows[at]?.reply) {
+                rows[at].reply.focus();
+                rows[at].reply.setSelectionRange(caret, caret);
+            }
+            const linked = notes.findIndex((n) => noteKey(n) === linkedNote);
+            if (linked < 0) return;
+            linkedNote = null;
+            rows[linked].entry.scrollIntoView({ block: 'center' });
+            rows[linked].reply?.focus();
+        }
+
+        function noteKey(n) { return `${n.deviceId}/${n.id}`; }
+
+        function notificationRow(n) {
+            const make = (kind, text, look = {}) => {
+                const el = document.createElement(kind);
+                el.textContent = text;
+                Object.assign(el.style, look);
+                return el;
+            };
+            const entry = make('div', '');
+            entry.className = 'log-entry';
+            const time = make('span', `[${formatTime(n.receivedAt)}]`);
+            time.className = 'log-time';
+            const device = knownDevices.find((d) => d.id === n.deviceId)?.name;
+            entry.append(time);
+            if (n.iconUrl) {
+                const icon = make('img', '', { width: '1rem', height: '1rem', marginRight: '0.3rem', verticalAlign: 'middle' });
+                icon.alt = '';
+                showIcon(icon, n.iconUrl);
+                entry.append(icon);
+            }
+            entry.append(make('strong', n.appName || 'Unknown'));
+            if (device) entry.append(make('span', ` on ${device}`, { color: '#888' }));
+            entry.append(make('div', n.groupName || n.title || ''));
+            const said = (Array.isArray(n.conversation) ? n.conversation : []).filter((m) => m?.content);
+            for (const m of said) {
+                entry.append(make('div', `${m.sender || ''}: ${m.content}`, { color: '#888', whiteSpace: 'pre-wrap' }));
+            }
+            if (!said.length) entry.append(make('div', n.text || '', { color: '#888', whiteSpace: 'pre-wrap' }));
+
+            const key = noteKey(n);
+            const path = `/devices/${n.deviceId}/notification/${encodeURIComponent(n.id)}`;
+            const button = (text, run) => {
+                const el = make('button', text, { margin: '0.3rem 0.3rem 0 0' });
+                el.className = 'secondary';
+                el.onclick = async () => {
+                    el.disabled = true;
+                    // fetchAPI says in the log what went wrong.
+                    const done = await run().then(() => true, () => false);
+                    el.disabled = false;
+                    return done;
+                };
+                return el;
+            };
+            let reply = null;
+            if (n.replyId) {
+                reply = make('input', '', { marginTop: '0.3rem' });
+                reply.type = 'text';
+                reply.placeholder = `Reply to ${n.groupName || n.title || n.appName}`;
+                reply.value = replyDrafts.get(key) ?? '';
+                reply.noteKey = key;
+                reply.oninput = () => replyDrafts.set(key, reply.value);
+                const send = button('Send', async () => {
+                    const message = reply.value;
+                    if (!message.trim()) return;
+                    await fetchAPI('POST', `${path}/reply`, { message });
+                    logEvent('ACTION', `Replied to ${n.title || n.appName}`);
+                    // What was typed since stays.
+                    if ((replyDrafts.get(key) ?? message) !== message) return;
+                    replyDrafts.delete(key);
+                    renderNotifications(lastNotifications);
+                });
+                reply.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && !send.disabled) send.onclick(); };
+                entry.append(reply, send);
+            }
+            for (const action of n.actions || []) {
+                if (action) entry.append(button(action, () => fetchAPI('POST', `${path}/action`, { action })));
+            }
+            if (n.isClearable) entry.append(button('Dismiss', () => fetchAPI('POST', `${path}/dismiss`)));
+            return { entry, reply };
+        }
+
+        async function dismissAllNotifications() {
+            const notes = (lastNotifications.notifications || []).filter((n) => n.isClearable && !awayDevices.has(n.deviceId));
+            for (const n of notes) {
+                await fetchAPI('POST', `/devices/${n.deviceId}/notification/${encodeURIComponent(n.id)}/dismiss`).catch(() => {});
+            }
+        }
+
+        // An icon is read with the key, which an <img> would not send.
+        const icons = new Map();
+        async function showIcon(img, url) {
+            if (!icons.has(url)) {
+                icons.set(url, fetch(url, { headers: apiKey ? { 'X-API-Key': apiKey } : {} })
+                    .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(res.status))))
+                    .then((blob) => URL.createObjectURL(blob))
+                    .catch(() => { icons.delete(url); return null; }));
+            }
+            const src = await icons.get(url);
+            if (src) img.src = src;
+            else img.style.display = 'none';
         }
 
         // What one call row shows. `color` is only ever one of these
@@ -1281,54 +1452,7 @@
                 });
             }
             if (plugin === 'notifications') {
-                // security-audit-2026-08-20 P1: peer-controlled fields
-                // (appName, title, text) were already routed through
-                // escapeHtml, but `formatTime(...)` ran unescaped into
-                // the template. formatTime() collapses bad inputs to
-                // "Invalid Date" / "" via Date, so the rendered string is
-                // not attacker-chosen in practice — but escape anyway
-                // so the safe path is also the literal one and any
-                // future formatTime change can't quietly reintroduce
-                // XSS through this sink.
-                lastNotifications = data;
-                const notes = (data.notifications || []).filter(n => !awayDevices.has(n.deviceId));
-                const cancelled = new Set(notes.filter(n => n.isCancel).map(n => n.id));
-                const visible = notes.filter(n => !cancelled.has(n.id));
-                const container = document.getElementById('notifications-list');
-                container.replaceChildren();
-                if (!visible.length) {
-                    const empty = document.createElement('div');
-                    empty.className = 'empty';
-                    empty.textContent = 'No active notifications';
-                    container.appendChild(empty);
-                } else {
-                    visible.forEach(n => {
-                        const entry = document.createElement('div');
-                        entry.className = 'log-entry';
-
-                        const timeSpan = document.createElement('span');
-                        timeSpan.className = 'log-time';
-                        timeSpan.textContent = `[${formatTime(n.receivedAt)}]`;
-                        entry.appendChild(timeSpan);
-
-                        const app = document.createElement('strong');
-                        app.textContent = n.appName || 'Unknown';
-                        entry.appendChild(app);
-                        entry.appendChild(document.createElement('br'));
-
-                        // Title is peer-controlled; render via
-                        // textContent (which IS escapeHtml in this
-                        // context — no markup interpretation).
-                        const titleText = document.createTextNode((n.title || '') + ' - ');
-                        entry.appendChild(titleText);
-                        const body = document.createElement('span');
-                        body.style.color = '#888';
-                        body.textContent = n.text || n.content || '';
-                        entry.appendChild(body);
-
-                        container.appendChild(entry);
-                    });
-                }
+                renderNotifications(data);
             }
             if (plugin === 'sms') {
                 // security-audit-2026-08-20 P1: `t.thread_id` is peer-
