@@ -276,8 +276,21 @@ mod tests {
             .expect("Value expected to be present");
         assert!(plugin.get_battery("phone-1").is_some());
 
+        // Ten minutes for each percent, measured when the second one passed.
+        let now = std::time::Instant::now();
+        let mut estimate = Estimate::default();
+        for (level, minutes) in [(50, 20), (49, 10), (48, 0)] {
+            let ago = std::time::Duration::from_secs(minutes * 60);
+            estimate.read(level, false, now.checked_sub(ago).expect("up that long"));
+        }
+        let estimates = &plugin.estimates;
+        let id = "phone-1".to_string();
+        estimates.write().expect("lock").insert(id, estimate);
+        assert_eq!(plugin.seconds_left("phone-1"), Some(48 * 600));
+
         plugin.on_disconnected("phone-1").await;
         assert!(plugin.get_battery("phone-1").is_none());
+        assert_eq!(plugin.seconds_left("phone-1"), None);
     }
 
     #[tokio::test]

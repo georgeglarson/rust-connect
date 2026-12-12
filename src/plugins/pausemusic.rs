@@ -201,7 +201,7 @@ impl PausemusicPlugin {
             .clone()
     }
 
-    fn set_volume_backend(&self, backend: Arc<dyn VolumeBackend>) {
+    pub(crate) fn set_volume_backend(&self, backend: Arc<dyn VolumeBackend>) {
         *self
             .volume_backend
             .write()
@@ -233,7 +233,12 @@ impl PausemusicPlugin {
     }
 
     /// Best-effort, like the pause.
-    async fn change_volume(&self, device_id: &str, change: CallVolume, microphone: bool) {
+    pub(crate) async fn change_volume(
+        &self,
+        device_id: &str,
+        change: CallVolume,
+        microphone: bool,
+    ) {
         match self.volume_backend() {
             Some(volume) => {
                 self.mutes

@@ -228,7 +228,9 @@ mod tests {
     use crate::api::handlers::device_tests::{connect_paired_peer, test_state, OUR_ID, PEER_ID};
     use crate::device::{Device, DeviceType};
     use crate::plugins::desktop_popup::fake::{until, Desktop};
-    use crate::plugins::DeviceSettings;
+    use crate::plugins::systemvolume::backend::MockBackend;
+    use crate::plugins::{CallVolume, DeviceSettings};
+    use std::sync::atomic::Ordering::SeqCst;
 
     async fn rig(
         set: impl FnOnce(&mut DeviceSettings),
@@ -316,8 +318,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mute_reaches_the_phone() {
+    async fn the_buttons_reach_the_phone_and_mute_ends_what_the_call_did_here() {
         let (state, desktop, _dir) = rig(|_| {}).await;
+        let volume = MockBackend::new();
+        volume.microphone_muted.store(false, SeqCst);
+        let pausemusic = &state.plugins.pausemusic;
+        pausemusic.set_volume_backend(volume.clone());
+        pausemusic
+            .change_volume(PEER_ID, CallVolume::Keep, true)
+            .await;
+        assert!(volume.microphone_muted.load(SeqCst));
         let (peer, server, _peer_dir) = connect_paired_peer(&state).await;
         let us = OUR_ID.to_string();
         for (event, button, sent) in [
@@ -337,6 +347,7 @@ mod tests {
             let packet = packet.expect("in time").expect("a packet");
             assert_eq!(packet.packet_type, sent);
         }
+        until(|| !volume.microphone_muted.load(SeqCst)).await;
         server.abort();
     }
 
