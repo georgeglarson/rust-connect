@@ -6,7 +6,7 @@
 
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use evdev::AttributeSet;
 use evdev::{AbsoluteAxisCode, EventType, InputEvent, KeyCode, RelativeAxisCode};
@@ -929,10 +929,15 @@ fn key_actions(req: &MousepadRequest, has_key: bool, special: i32) -> Vec<InputA
     vec![]
 }
 
+type OpenInput = Box<dyn Fn() -> Option<InputWriter> + Send + Sync>;
+
 pub struct MousepadPlugin {
     events_received: AtomicUsize,
-    /// `None` when no uinput device could be opened.
-    input_writer: Option<InputWriter>,
+    /// Empty until a uinput device could be opened: see `open_device`.
+    input_writer: OnceLock<InputWriter>,
+    /// How to open it. `None` for `new_without_input()`, which must never
+    /// reach for `/dev/uinput`, the absolute device included.
+    open: Option<OpenInput>,
     /// Lazily created on the first absolute-positioning packet — see
     /// `AbsoluteInputDevice`'s doc.
     abs_input_device: Mutex<Option<AbsoluteInputDevice>>,
@@ -941,16 +946,8 @@ pub struct MousepadPlugin {
     /// "tried and failed", and without the distinction a host with no
     /// usable `/dev/uinput` re-opens the device and re-warns on EVERY
     /// absolute packet a peer streams (PR #11 review). One attempt per
-    /// plugin instance, matching `input_writer`'s decided-once semantics.
+    /// plugin instance, made only once the primary device is open.
     abs_device_attempted: std::sync::atomic::AtomicBool,
-    /// Whether this instance may open real uinput devices at all.
-    /// `new_without_input()` sets this false: unlike `input_writer` (which
-    /// is decided once at construction and never retried), the absolute
-    /// device is created lazily on first use, so without this flag a
-    /// fixture packet routed through `new_without_input()` would still
-    /// reach for `/dev/uinput` the first time it carried x/y — defeating
-    /// the whole point of that constructor.
-    uinput_enabled: bool,
 }
 
 impl Default for MousepadPlugin {
@@ -961,26 +958,58 @@ impl Default for MousepadPlugin {
 
 impl MousepadPlugin {
     pub fn new() -> Self {
-        let input_writer = InputDevice::new().and_then(InputWriter::spawn);
-        if input_writer.is_none() {
+        Self::with_opener(Box::new(|| InputDevice::new().and_then(InputWriter::spawn)))
+    }
+
+    fn with_opener(open: OpenInput) -> Self {
+        let plugin = Self {
+            open: Some(open),
+            ..Self::new_without_input()
+        };
+        if !plugin.open_device() {
             warn!(
                 event = "mousepad_uinput_unavailable",
-                "Could not create uinput device. Mousepad input injection will be disabled. \
-                 Ensure /dev/uinput is accessible (add user to 'input' group or run as root)."
+                "Could not create uinput device. Mousepad input stays off until /dev/uinput is \
+                 accessible; trying again. Before login that is normal; if it lasts, add the \
+                 user to the 'input' group."
             );
-        } else {
+        }
+        plugin
+    }
+
+    /// A plugin whose device opens only on try number `nth`.
+    #[cfg(test)]
+    pub(crate) fn opening_on_try(nth: usize) -> Self {
+        let tries = AtomicUsize::new(0);
+        Self::with_opener(Box::new(move || {
+            (tries.fetch_add(1, Ordering::SeqCst) + 1 == nth)
+                .then(|| InputWriter::start(drop, drop))
+                .flatten()
+        }))
+    }
+
+    /// Whether the plugin still waits for a uinput device it may open.
+    pub fn needs_device(&self) -> bool {
+        self.open.is_some() && self.input_writer.get().is_none()
+    }
+
+    /// Opens the uinput device if it is still missing. True when this call
+    /// opened it: phones told there is no keyboard can then be told again.
+    pub fn open_device(&self) -> bool {
+        if !self.needs_device() {
+            return false;
+        }
+        let Some(writer) = self.open.as_ref().and_then(|open| open()) else {
+            return false;
+        };
+        let opened = self.input_writer.set(writer).is_ok();
+        if opened {
             info!(
                 event = "mousepad_uinput_ready",
                 "uinput device created successfully"
             );
         }
-        Self {
-            events_received: AtomicUsize::new(0),
-            input_writer,
-            abs_input_device: Mutex::new(None),
-            abs_device_attempted: std::sync::atomic::AtomicBool::new(false),
-            uinput_enabled: true,
-        }
+        opened
     }
 
     /// Construct the protocol handler without opening `/dev/uinput`.
@@ -989,10 +1018,10 @@ impl MousepadPlugin {
     pub fn new_without_input() -> Self {
         Self {
             events_received: AtomicUsize::new(0),
-            input_writer: None,
+            input_writer: OnceLock::new(),
+            open: None,
             abs_input_device: Mutex::new(None),
             abs_device_attempted: std::sync::atomic::AtomicBool::new(false),
-            uinput_enabled: false,
         }
     }
 
@@ -1005,7 +1034,8 @@ impl MousepadPlugin {
     /// logged and dropped, exactly like the primary `InputDevice`'s own
     /// unavailable-uinput path in `new()` — not a code gap.
     fn inject_absolute(&self, device_id: &str, x: i32, y: i32) {
-        if !self.uinput_enabled {
+        // Without the primary device the one attempt would be wasted.
+        if self.open.is_none() || self.input_writer.get().is_none() {
             return;
         }
         let Ok(mut guard) = self.abs_input_device.lock() else {
@@ -1078,7 +1108,7 @@ impl Plugin for MousepadPlugin {
         // loaded and Android defaults it to true (MousePadPlugin.kt:27).
         // We report whether the uinput device actually opened, because a
         // daemon that cannot reach /dev/uinput cannot type.
-        let state = self.input_writer.is_some();
+        let state = self.input_writer.get().is_some();
 
         debug!(
             device_id = %device_id,
@@ -1167,7 +1197,7 @@ impl Plugin for MousepadPlugin {
             return Ok(None);
         }
 
-        let Some(ref writer) = self.input_writer else {
+        let Some(writer) = self.input_writer.get() else {
             return Ok(None);
         };
         let keys = actions
@@ -1576,14 +1606,15 @@ mod tests {
         let (steps, seen) = std::sync::mpsc::channel();
         let (go, wait) = std::sync::mpsc::channel::<()>();
         let pauses = steps.clone();
-        let mut plugin = MousepadPlugin::new_without_input();
-        plugin.input_writer = InputWriter::start(
+        let plugin = MousepadPlugin::new_without_input();
+        let writer = InputWriter::start(
             move |a| drop(steps.send(Step::Did(a))),
             move |gap| {
                 let _ = pauses.send(Step::Paused(gap));
                 let _ = wait.recv();
             },
         );
+        assert!(plugin.input_writer.set(writer.unwrap()).is_ok());
         (plugin, seen, go)
     }
 
@@ -1679,7 +1710,7 @@ mod tests {
     #[test]
     fn test_a_pointer_flood_is_refused_but_a_release_is_not() {
         let (plugin, seen, _go) = recording_plugin();
-        let writer = plugin.input_writer.as_ref().unwrap();
+        let writer = plugin.input_writer.get().unwrap();
         let step = InputAction::Move { dx: 1, dy: 0 };
         let most = (MAX_WAIT.as_micros() / POINTER_GAP.as_micros()) as usize;
         assert_eq!(writer.send(vec![step; most], MAX_WAIT), Queued::Yes);

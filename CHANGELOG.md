@@ -33,6 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and text that would take more than 10 s to type is refused. US layout.
 - A clipboard, media or volume change in the moment a phone connects no
   longer breaks that connection.
+- A phone's files that take longer than 10 s to mount are shown as mounted
+  once they are, and released if the phone has left by then. ssh gives up
+  on an unreachable phone after 8 s, with its own error.
+- Unpairing a phone or stopping the service also releases its files when a
+  program still has them open.
+- Every open web page sees an unmount, also one that finishes late.
+- Stopping the service no longer warns about an unmount that failed when
+  nothing was mounted.
+- Mouse, keyboard and presenter input from the phone works after a reboot.
+  A service that started before the login could not open `/dev/uinput` and
+  never tried again.
 - The web UI's call list shows who called and when.
 - "Find my device" from the phone makes a sound under the systemd unit.
   The sandbox killed the audio player for asking for realtime priority;
