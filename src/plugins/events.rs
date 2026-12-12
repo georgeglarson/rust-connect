@@ -105,6 +105,11 @@ pub enum PluginEvent {
     },
     /// A batch of SMS messages was stored for this device; the web page
     /// re-reads the thread list (and an open thread) on it.
+    /// The phone's stored contacts changed: names shown next to numbers
+    /// may be different now.
+    ContactsUpdate {
+        device_id: String,
+    },
     SmsThreadsUpdate {
         device_id: String,
     },

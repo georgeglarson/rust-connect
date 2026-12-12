@@ -83,11 +83,11 @@ test('switching phones forgets the other phone\'s calls', () => {
   const els = { 'telephony-state': { ...el(), replaceChildren() { cleared++; } } };
   const ctx = {
     document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
-    TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
+    paneResets: 0, TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
     callsSeq: 3, callsShown: 1, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a',
   };
   vm.createContext(ctx);
-  vm.runInContext(['selectDevice', 'resetCallsView'].map(cut).join('\n'), ctx);
+  vm.runInContext(['selectDevice', 'resetDevicePanes', 'resetCallsView'].map(cut).join('\n'), ctx);
   vm.runInContext("selectDevice('phone-b')", ctx);
   assert.equal(cleared, 1);
   assert.equal(vm.runInContext('callsShown', ctx), 3, 'loads in flight before the switch are retired');

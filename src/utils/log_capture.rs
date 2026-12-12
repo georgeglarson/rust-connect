@@ -54,6 +54,18 @@ fn recorder(buffer: Arc<Mutex<Vec<u8>>>) -> impl tracing::Subscriber + Send + Sy
     )
 }
 
+/// Keep every log line of the crate switched on, in every test.
+///
+/// `tracing` asks once per log line whether anybody wants it and caches
+/// the answer. While a single subscriber exists it asks the one on the
+/// thread that got there first, and a test that captures nothing has none:
+/// its "no" then held for the test that was capturing, which missed the
+/// line. With two subscribers alive all of them are asked.
+fn keep_lines_on() {
+    static ALIVE: std::sync::OnceLock<[tracing::Dispatch; 2]> = std::sync::OnceLock::new();
+    ALIVE.get_or_init(|| [(), ()].map(|()| tracing::Dispatch::new(tracing_subscriber::registry())));
+}
+
 /// The recorded bytes, split into lines.
 fn lines(buffer: &Arc<Mutex<Vec<u8>>>) -> Vec<String> {
     let bytes = buffer.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -70,6 +82,7 @@ fn lines(buffer: &Arc<Mutex<Vec<u8>>>) -> Vec<String> {
 /// target and thread ids stripped, so an assertion reads like the log a
 /// human sees: `WARN Contact timestamps did not parse; …`.
 pub fn capture_logs<F: FnOnce()>(f: F) -> Vec<String> {
+    keep_lines_on();
     let buffer = Arc::new(Mutex::new(Vec::new()));
     let subscriber = recorder(buffer.clone());
     tracing::subscriber::with_default(subscriber, f);
@@ -89,6 +102,7 @@ where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
+    keep_lines_on();
     let buffer = Arc::new(Mutex::new(Vec::new()));
     let dispatch = tracing::Dispatch::new(recorder(buffer.clone()));
     let _guard = tracing::dispatcher::set_default(&dispatch);

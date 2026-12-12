@@ -21,8 +21,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   startup, and the device has to be paired again. Before, the next device
   to use its id was let in as the paired one.
 
+### Added
+
+- A Find My Phone button on the web page, and `rust-connect ring <device>`.
+
+### Removed
+
+- The web page's "Request from Phone" (clipboard) and "Request Update"
+  (battery) buttons. Android answers neither request; both arrive on their
+  own.
+
 ### Fixed
 
+- The web page empties a phone's tabs when it disconnects or when another
+  phone is selected, and fills the open one again when it is back.
+- The web page shows the Paired and Connected badges for the selected phone.
+- API requests that need a phone answer 400 "Device is not connected" while
+  it is away. Some answered 503 with an internal message.
+- Conversations on the web page get their names when the phone's contacts
+  arrive or change after the messages do.
 - On connect the phone is asked for its texts, contacts and notifications
   once, not three times, so it answers the next request much sooner.
 - Typing from the phone's keyboard: spaces, digits, punctuation, capitals

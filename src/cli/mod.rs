@@ -102,6 +102,11 @@ pub enum Command {
         /// Device ID or unique prefix (see `rust-connect devices`)
         device_id: String,
     },
+    /// Ring a phone so it can be found
+    Ring {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+    },
     /// List the plugins and whether each is on for a device
     Plugins {
         /// Device ID or unique prefix (see `rust-connect devices`)

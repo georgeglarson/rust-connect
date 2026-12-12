@@ -5,7 +5,7 @@ use std::sync::Arc;
 use utoipa::ToSchema;
 
 use crate::api::extractors::ApiJson;
-use crate::api::extractors::{api_err, validate_device_id};
+use crate::api::extractors::{api_err, require_connected, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
 use crate::plugins::mpris::{LocalPlayerState, MprisInfo};
@@ -92,6 +92,7 @@ pub async fn get_local_players(
     ),
     responses(
         (status = 200, description = "MPRIS request sent", body = SentResponseWrapper),
+        (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
@@ -103,6 +104,7 @@ pub async fn request_mpris(
     Path(device_id): Path<String>,
 ) -> Result<Json<ApiResponse<SentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
+    require_connected(&state, &device_id).await?;
 
     let packet = crate::protocol::types::Packet::new(
         "kdeconnect.mpris.request".to_string(),
@@ -144,6 +146,7 @@ pub async fn mpris_action(
     ApiJson(body): ApiJson<serde_json::Value>,
 ) -> Result<Json<ApiResponse<MprisActionResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
+    require_connected(&state, &device_id).await?;
 
     let action = body
         .get("action")

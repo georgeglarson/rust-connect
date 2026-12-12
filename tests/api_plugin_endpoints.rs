@@ -39,6 +39,19 @@ async fn create_test_app() -> (Arc<AppState>, tempfile::TempDir, String) {
     (state, temp_dir, api_key)
 }
 
+/// Every request that needs the phone is refused the same way while it is
+/// away: 400, saying so. A 404 here would be a route that is not wired.
+async fn assert_not_connected(response: axum::response::Response) {
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(message.contains("not connected"), "{body}");
+}
+
 #[tokio::test]
 async fn test_remotecontrol_pointer_route_exists() {
     // vk #1040. A compiled handler is not a reachable one.
@@ -128,7 +141,7 @@ async fn test_telephony_mute_requires_auth() {
 }
 
 #[tokio::test]
-async fn test_findmyphone_route_exists() {
+async fn test_findmyphone_refuses_a_phone_that_is_not_connected() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state);
 
@@ -144,8 +157,7 @@ async fn test_findmyphone_route_exists() {
         .await
         .unwrap();
 
-    // Route exists, but fails with 400 because the test device is not connected
-    assert_ne!(response.status(), StatusCode::NOT_FOUND);
+    assert_not_connected(response).await;
 }
 
 #[tokio::test]
@@ -189,7 +201,7 @@ async fn test_findmyphone_rejects_invalid_device_id() {
 }
 
 #[tokio::test]
-async fn test_contacts_sync_route_exists() {
+async fn test_contacts_sync_refuses_a_phone_that_is_not_connected() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state);
 
@@ -205,8 +217,7 @@ async fn test_contacts_sync_route_exists() {
         .await
         .unwrap();
 
-    // Route exists, but fails with 400 because the test device is not connected
-    assert_ne!(response.status(), StatusCode::NOT_FOUND);
+    assert_not_connected(response).await;
 }
 
 #[tokio::test]
@@ -336,7 +347,7 @@ async fn test_contacts_get_empty_for_unknown_device() {
 }
 
 #[tokio::test]
-async fn test_notification_send_route_exists() {
+async fn test_notification_send_refuses_a_phone_that_is_not_connected() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state);
 
@@ -358,16 +369,11 @@ async fn test_notification_send_route_exists() {
         .await
         .unwrap();
 
-    // Route exists, but may fail with 400 (device not connected) or succeed with 200
-    assert_ne!(
-        response.status(),
-        StatusCode::NOT_FOUND,
-        "Route should exist"
-    );
+    assert_not_connected(response).await;
 }
 
 #[tokio::test]
-async fn test_volume_control_route_exists() {
+async fn test_volume_control_refuses_a_phone_that_is_not_connected() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state);
 
@@ -388,12 +394,7 @@ async fn test_volume_control_route_exists() {
         .await
         .unwrap();
 
-    // Route exists, but may fail with 400 (device not connected) or succeed with 200
-    assert_ne!(
-        response.status(),
-        StatusCode::NOT_FOUND,
-        "Route should exist"
-    );
+    assert_not_connected(response).await;
 }
 
 /// The keys the web page's Send button puts in its request body, read
@@ -478,6 +479,7 @@ async fn test_sms_threads_are_named_from_contacts() {
     let (state, _temp, api_key) = create_test_app().await;
     let device = "test-phoneaaaaaaaaaaaaaaaaaaaaaa";
     let contacts = &state.plugins.contacts;
+    let mut events = state.plugin_events.subscribe();
     contacts
         .handle_packet(
             device,
@@ -498,6 +500,12 @@ async fn test_sms_threads_are_named_from_contacts() {
         )
         .await
         .unwrap();
+    // The web page reads the names again on this.
+    assert!(matches!(
+        events.try_recv(),
+        Ok(rust_connect::plugins::events::PluginEvent::ContactsUpdate { device_id })
+            if device_id == device
+    ));
     state
         .plugins
         .sms
@@ -534,7 +542,7 @@ async fn test_sms_threads_are_named_from_contacts() {
 /// Opening a conversation asks the phone for its history. Routed; with
 /// no phone connected the send fails, which is not a 404/405.
 #[tokio::test]
-async fn test_sms_thread_history_request_route_exists() {
+async fn test_sms_thread_history_request_refuses_a_phone_that_is_not_connected() {
     let (state, _temp, api_key) = create_test_app().await;
     let response = build_router(state)
         .oneshot(
@@ -547,8 +555,7 @@ async fn test_sms_thread_history_request_route_exists() {
         )
         .await
         .unwrap();
-    assert_ne!(response.status(), StatusCode::NOT_FOUND);
-    assert_ne!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_not_connected(response).await;
 }
 
 #[tokio::test]
@@ -576,7 +583,7 @@ async fn test_battery_route_exists() {
 }
 
 #[tokio::test]
-async fn test_sftp_request_endpoint_exists() {
+async fn test_sftp_request_refuses_a_phone_that_is_not_connected() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state);
 
@@ -592,13 +599,11 @@ async fn test_sftp_request_endpoint_exists() {
         .await
         .unwrap();
 
-    // Should either succeed or fail with "Device not connected"
-    // but the endpoint should exist (not 404)
-    assert_ne!(response.status(), StatusCode::NOT_FOUND);
+    assert_not_connected(response).await;
 }
 
 #[tokio::test]
-async fn test_mpris_action_endpoint_exists() {
+async fn test_mpris_action_refuses_a_phone_that_is_not_connected() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state);
 
@@ -618,8 +623,7 @@ async fn test_mpris_action_endpoint_exists() {
         .await
         .unwrap();
 
-    // Should not 404 - endpoint exists
-    assert_ne!(response.status(), StatusCode::NOT_FOUND);
+    assert_not_connected(response).await;
 }
 
 #[tokio::test]
@@ -694,7 +698,7 @@ async fn test_sms_threads_returns_thread_objects() {
 /// a 400 / 500 / connection-error is the expected outcome; 404 would mean
 /// the route was never wired.
 #[tokio::test]
-async fn test_clipboard_request_route_exists() {
+async fn test_clipboard_request_refuses_a_phone_that_is_not_connected() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state);
 
@@ -710,11 +714,7 @@ async fn test_clipboard_request_route_exists() {
         .await
         .unwrap();
 
-    assert_ne!(
-        response.status(),
-        StatusCode::NOT_FOUND,
-        "POST /api/v1/devices/{{id}}/clipboard/request must be wired (handler + OpenAPI exist; UI button posts to it)"
-    );
+    assert_not_connected(response).await;
 }
 
 /// The dismiss route must exist and must sit under the same singular
@@ -745,7 +745,7 @@ async fn test_notification_dismiss_route_exists() {
 }
 
 #[tokio::test]
-async fn test_notification_action_route_exists() {
+async fn test_notification_action_refuses_a_phone_that_is_not_connected() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state);
 
@@ -762,11 +762,7 @@ async fn test_notification_action_route_exists() {
         .await
         .unwrap();
 
-    assert_ne!(
-        response.status(),
-        StatusCode::NOT_FOUND,
-        "the phone-notification action route must be wired"
-    );
+    assert_not_connected(response).await;
 }
 
 /// /api/v1/tools must report backend availability honestly. The default test
@@ -947,4 +943,26 @@ async fn test_sms_threads_page_arithmetic_cannot_overflow() {
         serde_json::json!([]),
         "an out-of-range page must be empty"
     );
+}
+
+/// The other requests a page or script sends to a phone.
+#[tokio::test]
+async fn test_requests_refuse_a_phone_that_is_not_connected() {
+    let (state, _temp, api_key) = create_test_app().await;
+    for path in [
+        "battery/request",
+        "sms/request",
+        "mpris/request",
+        "telephony/mute",
+    ] {
+        let uri = format!("/api/v1/devices/test-phoneaaaaaaaaaaaaaaaaaaaaaa/{path}");
+        let request = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("X-API-Key", &api_key)
+            .body(Body::empty())
+            .unwrap();
+        let app = build_router(state.clone());
+        assert_not_connected(app.oneshot(request).await.unwrap()).await;
+    }
 }

@@ -81,12 +81,12 @@ test('switching phones closes the open thread and forgets its names', () => {
     createElement: () => el(),
   };
   const ctx = {
-    document, TABS: [], loadDevices() {}, refreshDeviceState() {},
+    document, paneResets: 0, TABS: [], loadDevices() {}, refreshDeviceState() {},
     openSmsThreadId: 42, smsThreadNames: { 42: 'Brother' }, smsRefreshTimer: null,
     smsListSeq: 0, smsThreadSeq: 0, clearTimeout() {}, currentDeviceId: 'phone-a',
     callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
   };
-  const names = ['selectDevice'];
+  const names = ['selectDevice', 'resetDevicePanes'];
   if (/function resetSmsView\(/.test(page)) names.push('resetSmsView', 'closeSmsThread', 'clearSmsThreadPane');
   if (/function resetCallsView\(/.test(page)) names.push('resetCallsView');
   vm.createContext(ctx);
@@ -203,13 +203,13 @@ test('switching phones empties the conversation list', () => {
   const els = {};
   const ctx = {
     document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
-    TABS: [], loadDevices() {}, refreshDeviceState() {}, clearTimeout() {},
+    paneResets: 0, TABS: [], loadDevices() {}, refreshDeviceState() {}, clearTimeout() {},
     openSmsThreadId: null, smsThreadNames: {}, smsRefreshTimer: null, currentDeviceId: 'phone-a',
     callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
     smsListSeq: 0, smsThreadSeq: 0,
   };
   vm.createContext(ctx);
-  vm.runInContext(['selectDevice', 'resetSmsView', 'closeSmsThread', 'clearSmsThreadPane', 'resetCallsView'].map(cut).join('\n'), ctx);
+  vm.runInContext(['selectDevice', 'resetDevicePanes', 'resetSmsView', 'closeSmsThread', 'clearSmsThreadPane', 'resetCallsView'].map(cut).join('\n'), ctx);
   vm.runInContext("selectDevice('phone-b')", ctx);
   assert.deepEqual(els['sms-threads'].children, [], 'phone A rows still listed');
 });

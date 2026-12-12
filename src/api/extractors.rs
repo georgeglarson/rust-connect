@@ -75,6 +75,19 @@ pub fn api_err(e: Error) -> (StatusCode, Json<ApiError>) {
     )
 }
 
+/// Refuse a request that needs the device while it is away: 400, saying so.
+pub async fn require_connected(
+    state: &crate::app::AppState,
+    device_id: &String,
+) -> Result<(), (StatusCode, Json<ApiError>)> {
+    if state.connection_manager.is_connected(device_id).await {
+        return Ok(());
+    }
+    Err(api_err(Error::InvalidRequest(
+        "Device is not connected".to_string(),
+    )))
+}
+
 /// Redacts whitespace-delimited tokens that look like absolute paths.
 fn sanitize_message(message: &str) -> String {
     message
