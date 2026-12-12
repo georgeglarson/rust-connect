@@ -255,17 +255,12 @@ impl AppSettings {
                 "tcp_port and udp_port must be > 0".to_string(),
             ));
         }
-        // The packet loop turns this into `chrono::Duration::seconds(..)`,
-        // which panics above `i64::MAX / 1000` seconds and on the `as i64`
-        // wrap of a `u64` value. Refuse the value here instead.
-        if i64::try_from(self.idle_timeout_secs)
-            .ok()
-            .and_then(chrono::TimeDelta::try_seconds)
-            .is_none()
-        {
+        // The packet loop casts this to `i64`. Refuse a value that would
+        // wrap, with room to count the same time in milliseconds.
+        const MAX_IDLE_TIMEOUT_SECS: u64 = i64::MAX as u64 / 1000;
+        if self.idle_timeout_secs > MAX_IDLE_TIMEOUT_SECS {
             return Err(Error::ConfigError(format!(
-                "idle_timeout_secs is too large (at most {} seconds)",
-                i64::MAX / 1000
+                "idle_timeout_secs is too large (at most {MAX_IDLE_TIMEOUT_SECS} seconds)"
             )));
         }
         Ok(())
@@ -784,13 +779,12 @@ disable = ["battery", "mousepad"]
         assert!(settings.validate().is_ok());
     }
 
-    /// protocol-1: the packet loop builds the idle threshold with
-    /// `chrono::Duration::seconds(idle_timeout_secs as i64)`, which panics
-    /// above `i64::MAX / 1000` seconds (and on the `as i64` wrap). The
+    /// protocol-1: the packet loop casts the idle timeout to `i64`. The
     /// value reaches the loop straight from the config file or
-    /// `--idle-timeout`, so it must be refused at validation time.
+    /// `--idle-timeout`, so one that is out of range must be refused at
+    /// validation time.
     #[test]
-    fn test_validate_rejects_idle_timeout_above_the_chrono_range() {
+    fn test_validate_rejects_an_idle_timeout_above_the_limit() {
         let max = i64::MAX as u64 / 1000;
         let settings = AppSettings {
             idle_timeout_secs: max + 1,
@@ -798,7 +792,7 @@ disable = ["battery", "mousepad"]
         };
         let err = settings
             .validate()
-            .expect_err("an idle timeout past the chrono range must be rejected");
+            .expect_err("an idle timeout past the limit must be rejected");
         assert!(
             err.to_string().contains(&format!(
                 "idle_timeout_secs is too large (at most {max} seconds)"
@@ -808,8 +802,7 @@ disable = ["battery", "mousepad"]
     }
 
     /// The same guard must catch the `as i64` wrap: `u64::MAX` is not
-    /// representable as `i64` at all, so it never reaches chrono's range
-    /// check as a number.
+    /// representable as `i64` at all.
     #[test]
     fn test_validate_rejects_an_idle_timeout_that_wraps_i64() {
         let settings = AppSettings {
@@ -823,7 +816,7 @@ disable = ["battery", "mousepad"]
     }
 
     /// The boundary value itself is fine: it is the largest second count
-    /// chrono can represent as milliseconds.
+    /// that still fits an `i64` as milliseconds.
     #[test]
     fn test_validate_accepts_the_largest_representable_idle_timeout() {
         let settings = AppSettings {

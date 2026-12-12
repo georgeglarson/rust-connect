@@ -167,7 +167,7 @@ pub(crate) async fn handle_pair_packet(
                     );
                     return PairOutcome::Handled;
                 };
-                let now = chrono::Utc::now().timestamp();
+                let now = jiff::Timestamp::now().as_second();
                 if !pair_timestamp_is_fresh(ts, now) {
                     warn!(
                         device_id = %device_id,
@@ -386,7 +386,7 @@ mod tests {
 
     #[test]
     fn test_pair_packet_with_valid_timestamp_is_accepted() {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let packet = Packet::new(
             "kdeconnect.pair".to_string(),
             serde_json::json!({ "pair": true, "timestamp": now }),

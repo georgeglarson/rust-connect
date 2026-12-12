@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
+use jiff::Timestamp;
 use rust_connect::app::AppState;
 use rust_connect::config::settings::AppSettings;
 use rust_connect::device::{Device, DeviceType};
@@ -32,7 +32,7 @@ async fn mark_paired(state: &AppState, device_id: &str) {
         .paired_handle()
         .write()
         .await
-        .insert(device_id.to_string(), Utc::now());
+        .insert(device_id.to_string(), Timestamp::now());
 }
 
 /// With no live link, the send must WAIT for one (bounded) instead of

@@ -108,7 +108,7 @@ pub struct NotificationEntry {
     pub icon_hash: Option<String>,
     /// Authenticated API path serving the cached PNG, once available.
     pub icon_url: Option<String>,
-    pub received_at: chrono::DateTime<chrono::Utc>,
+    pub received_at: jiff::Timestamp,
 }
 
 pub struct NotificationPlugin {
@@ -970,7 +970,7 @@ impl Plugin for NotificationPlugin {
                     reply_id,
                     icon_hash,
                     icon_url,
-                    received_at: chrono::Utc::now(),
+                    received_at: jiff::Timestamp::now(),
                 });
                 let mut evicted_keys: Vec<(String, String)> = Vec::new();
                 while history.len() > MAX_NOTIFICATION_HISTORY {
@@ -2452,7 +2452,7 @@ mod shown_memory_persistence_tests {
     async fn test_an_implausible_expiry_is_clamped_not_skipped() {
         let temp = tempfile::TempDir::new().expect("temp dir");
         let path = temp.path().join("shown.json");
-        let now = chrono::Utc::now().timestamp().max(0) as u64;
+        let now = jiff::Timestamp::now().as_second().max(0) as u64;
         let ttl = shown_memory::DEDUPE_SHADOW_TTL.as_secs();
         shown_store::write_shown_file(
             &path,

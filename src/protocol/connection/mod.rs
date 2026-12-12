@@ -90,7 +90,7 @@ const PAIRING_UNCHECKED: bool = cfg!(any(test, feature = "test-helpers"));
 
 /// The pairing handler's live map of paired devices
 /// (`PairingHandler::paired_handle`).
-pub type PairedDevices = Arc<RwLock<HashMap<DeviceId, chrono::DateTime<chrono::Utc>>>>;
+pub type PairedDevices = Arc<RwLock<HashMap<DeviceId, jiff::Timestamp>>>;
 
 pub struct ConnectionManager {
     pub(crate) connections: Arc<RwLock<HashMap<DeviceId, Arc<Connection>>>>,

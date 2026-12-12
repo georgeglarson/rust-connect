@@ -2535,7 +2535,7 @@ mod tests {
             .paired_handle()
             .write()
             .await
-            .insert(CONSUMER.to_string(), chrono::Utc::now());
+            .insert(CONSUMER.to_string(), jiff::Timestamp::now());
         // remotekeyboard off and the only listed sender of the type;
         // this plugin on for the consumer.
         let switches = Arc::new(PluginSwitches::new(
@@ -2627,7 +2627,7 @@ mod tests {
             .paired_handle()
             .write()
             .await
-            .insert(CONSUMER.to_string(), chrono::Utc::now());
+            .insert(CONSUMER.to_string(), jiff::Timestamp::now());
         // remotekeyboard off, this plugin on for the consumer, and the
         // type declared by remotekeyboard alone.
         let switches = Arc::new(PluginSwitches::new(

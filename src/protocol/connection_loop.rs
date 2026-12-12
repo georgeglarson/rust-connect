@@ -248,11 +248,11 @@ pub async fn run_packet_loop(
                     loop {
                         tokio::time::sleep(interval).await;
                         if let Some(info) = cm.get_connection_info(device_id).await {
-                            let threshold = chrono::Duration::seconds(idle_timeout_secs as i64);
+                            let threshold = jiff::SignedDuration::from_secs(idle_timeout_secs as i64);
                             if info.is_idle(threshold) {
                                 info!(
                                     device_id = %device_id,
-                                    idle_secs = (chrono::Utc::now() - info.last_activity).num_seconds(),
+                                    idle_secs = (jiff::Timestamp::now() - info.last_activity).as_secs(),
                                     event = "idle_timeout",
                                     "Connection idle timeout, disconnecting"
                                 );

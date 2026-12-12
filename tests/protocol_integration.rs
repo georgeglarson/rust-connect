@@ -324,8 +324,6 @@ async fn test_event_broadcasting_during_lifecycle() {
 
 #[tokio::test]
 async fn test_device_registry_persistence() {
-    use chrono::Utc;
-
     let temp_dir = tempfile::TempDir::new().unwrap();
     let path = temp_dir.path().join("devices.json");
 
@@ -338,7 +336,7 @@ async fn test_device_registry_persistence() {
         7,
     );
     d1.state = DeviceState::Paired;
-    d1.paired_at = Some(Utc::now());
+    d1.paired_at = Some(jiff::Timestamp::now());
 
     let mut d2 = Device::new(
         "dev-2".to_string(),
@@ -347,7 +345,7 @@ async fn test_device_registry_persistence() {
         7,
     );
     d2.state = DeviceState::Paired;
-    d2.paired_at = Some(Utc::now());
+    d2.paired_at = Some(jiff::Timestamp::now());
 
     registry.add(d1).await.unwrap();
     registry.add(d2).await.unwrap();
@@ -1032,7 +1030,7 @@ async fn test_connection_loop_stale_pair_false_still_unpairs() {
         "kdeconnect.pair".to_string(),
         serde_json::json!({
             "pair": false,
-            "timestamp": chrono::Utc::now().timestamp() - 3600
+            "timestamp": jiff::Timestamp::now().as_second() - 3600
         }),
     );
     peer_cm
@@ -1185,7 +1183,7 @@ async fn test_connection_loop_stale_pair_timestamp_ignored_fresh_accepted() {
     let (cancel, _loop_handle) = spawn_real_packet_loop(&state, &device_id, generation);
 
     // Stale (one hour old): outside the 1800s window — the loop must skip it.
-    let stale = Packet::pair_request_with_timestamp(chrono::Utc::now().timestamp() - 3600);
+    let stale = Packet::pair_request_with_timestamp(jiff::Timestamp::now().as_second() - 3600);
     peer_cm
         .send_packet(&"clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(), &stale)
         .await
@@ -1207,7 +1205,7 @@ async fn test_connection_loop_stale_pair_timestamp_ignored_fresh_accepted() {
     );
 
     // Fresh: inside the window — the loop must store the request.
-    let fresh = Packet::pair_request_with_timestamp(chrono::Utc::now().timestamp());
+    let fresh = Packet::pair_request_with_timestamp(jiff::Timestamp::now().as_second());
     peer_cm
         .send_packet(&"clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(), &fresh)
         .await
@@ -1298,7 +1296,7 @@ async fn test_connection_loop_future_pair_timestamp_ignored_fresh_stored() {
     let (cancel, _loop_handle) = spawn_real_packet_loop(&state, &device_id, generation);
 
     // Future-dated by an hour: outside the window on the other side.
-    let stale = Packet::pair_request_with_timestamp(chrono::Utc::now().timestamp() + 3600);
+    let stale = Packet::pair_request_with_timestamp(jiff::Timestamp::now().as_second() + 3600);
     peer_cm
         .send_packet(&"clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(), &stale)
         .await
@@ -1319,7 +1317,7 @@ async fn test_connection_loop_future_pair_timestamp_ignored_fresh_stored() {
         rust_connect::protocol::PairState::NotPaired
     );
 
-    let fresh = Packet::pair_request_with_timestamp(chrono::Utc::now().timestamp());
+    let fresh = Packet::pair_request_with_timestamp(jiff::Timestamp::now().as_second());
     peer_cm
         .send_packet(&"clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(), &fresh)
         .await

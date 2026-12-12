@@ -178,7 +178,7 @@ async fn test_receive_pair_request_refuses_own_device_id() {
     let result = handler
         .receive_pair_request(
             &"self-device-id-aaaaaaaaaaaaaaaa".to_string(),
-            Some(Utc::now().timestamp()),
+            Some(jiff::Timestamp::now().as_second()),
         )
         .await;
 
@@ -457,7 +457,7 @@ async fn test_cleanup_expired() {
     let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
     let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
     cert_manager.init().expect("Value expected to be present");
-    let handler = PairingHandler::new(cert_manager).with_timeout(Duration::milliseconds(50));
+    let handler = PairingHandler::new(cert_manager).with_timeout(SignedDuration::from_millis(50));
 
     handler
         .initiate_pairing(&"device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -528,7 +528,7 @@ async fn test_accept_expired_request_fails() {
     let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
     let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
     cert_manager.init().expect("Value expected to be present");
-    let handler = PairingHandler::new(cert_manager).with_timeout(Duration::milliseconds(50));
+    let handler = PairingHandler::new(cert_manager).with_timeout(SignedDuration::from_millis(50));
 
     handler
         .initiate_pairing(&"device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -571,7 +571,7 @@ async fn test_delayed_pair_response_inside_timeout_completes() {
 
     let persist_path = temp_dir.path().join("paired.json");
     let handler = PairingHandler::new(cert_manager.clone())
-        .with_timeout(Duration::milliseconds(400))
+        .with_timeout(SignedDuration::from_millis(400))
         .with_persistence(persist_path.clone());
 
     handler
@@ -620,7 +620,7 @@ async fn test_delayed_pair_response_past_timeout_leaves_no_trace() {
 
     let persist_path = temp_dir.path().join("paired.json");
     let handler = PairingHandler::new(cert_manager.clone())
-        .with_timeout(Duration::milliseconds(400))
+        .with_timeout(SignedDuration::from_millis(400))
         .with_persistence(persist_path.clone());
 
     handler
@@ -675,7 +675,7 @@ async fn test_expired_request_drops_staged_cert() {
         .expect("Value expected to be present");
 
     let handler =
-        PairingHandler::new(cert_manager.clone()).with_timeout(Duration::milliseconds(400));
+        PairingHandler::new(cert_manager.clone()).with_timeout(SignedDuration::from_millis(400));
 
     handler
         .initiate_pairing(&device_id)
@@ -703,7 +703,7 @@ async fn test_expired_request_drops_staged_cert() {
     // halves of the invariant (no persisted fingerprint AND no paired
     // entry) hold for the same reason.
     handler
-        .receive_pair_request(&device_id, Some(Utc::now().timestamp()))
+        .receive_pair_request(&device_id, Some(jiff::Timestamp::now().as_second()))
         .await
         .expect("Value expected to be present");
     let err = handler
@@ -742,7 +742,7 @@ async fn test_cleanup_expired_drops_staged_cert() {
         .expect("Value expected to be present");
 
     let handler =
-        PairingHandler::new(cert_manager.clone()).with_timeout(Duration::milliseconds(400));
+        PairingHandler::new(cert_manager.clone()).with_timeout(SignedDuration::from_millis(400));
 
     handler
         .initiate_pairing(&device_id)
@@ -763,7 +763,7 @@ async fn test_cleanup_expired_drops_staged_cert() {
     // gone, so the fresh accept must fail the cert-anchor gate (vk #1056)
     // and refuse the pairing entirely.
     handler
-        .receive_pair_request(&device_id, Some(Utc::now().timestamp()))
+        .receive_pair_request(&device_id, Some(jiff::Timestamp::now().as_second()))
         .await
         .expect("Value expected to be present");
     let err = handler
@@ -804,12 +804,12 @@ async fn test_sweep_preserves_freshly_staged_cert() {
         .expect("Value expected to be present");
 
     let handler = PairingHandler::new(cert_manager.clone())
-        .with_timeout(Duration::milliseconds(400))
-        .with_accept_timeout(Duration::milliseconds(400));
+        .with_timeout(SignedDuration::from_millis(400))
+        .with_accept_timeout(SignedDuration::from_millis(400));
 
     // Dead stretch: an incoming request with no staged cert, left to expire.
     handler
-        .receive_pair_request(&device_id, Some(Utc::now().timestamp()))
+        .receive_pair_request(&device_id, Some(jiff::Timestamp::now().as_second()))
         .await
         .expect("Value expected to be present");
     tokio::time::sleep(tokio::time::Duration::from_millis(800)).await;
@@ -817,7 +817,11 @@ async fn test_sweep_preserves_freshly_staged_cert() {
     // Fresh stretch: the request carries its cert (the connection-loop
     // order). The sweep reaps the dead stretch inside this call.
     handler
-        .receive_pair_request_with_cert(&device_id, Some(Utc::now().timestamp()), Some(cert_der))
+        .receive_pair_request_with_cert(
+            &device_id,
+            Some(jiff::Timestamp::now().as_second()),
+            Some(cert_der),
+        )
         .await
         .expect("Value expected to be present");
 
@@ -859,14 +863,18 @@ async fn test_rejected_request_stages_no_cert() {
 
     // A fills the single pending slot.
     handler
-        .receive_pair_request(&device_a, Some(Utc::now().timestamp()))
+        .receive_pair_request(&device_a, Some(jiff::Timestamp::now().as_second()))
         .await
         .expect("Value expected to be present");
 
     // B's request — carrying a cert — is rejected by the cap. The cert must
     // NOT be staged: the request it belonged to never existed.
     let err = handler
-        .receive_pair_request_with_cert(&device_b, Some(Utc::now().timestamp()), Some(cert_der_b))
+        .receive_pair_request_with_cert(
+            &device_b,
+            Some(jiff::Timestamp::now().as_second()),
+            Some(cert_der_b),
+        )
         .await
         .expect_err("the over-cap request must be rejected");
     assert!(
@@ -884,7 +892,7 @@ async fn test_rejected_request_stages_no_cert() {
         .await
         .expect("Value expected to be present");
     handler
-        .receive_pair_request(&device_b, Some(Utc::now().timestamp()))
+        .receive_pair_request(&device_b, Some(jiff::Timestamp::now().as_second()))
         .await
         .expect("Value expected to be present");
     let err = handler
@@ -911,8 +919,8 @@ async fn test_pair_state_ignores_expired_requests() {
     let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
     cert_manager.init().expect("Value expected to be present");
     let handler = PairingHandler::new(cert_manager)
-        .with_timeout(Duration::milliseconds(50))
-        .with_accept_timeout(Duration::milliseconds(50));
+        .with_timeout(SignedDuration::from_millis(50))
+        .with_accept_timeout(SignedDuration::from_millis(50));
 
     let out_dev = "device-out".to_string();
     handler
@@ -923,7 +931,7 @@ async fn test_pair_state_ignores_expired_requests() {
 
     let in_dev = "device-in".to_string();
     handler
-        .receive_pair_request(&in_dev, Some(Utc::now().timestamp()))
+        .receive_pair_request(&in_dev, Some(jiff::Timestamp::now().as_second()))
         .await
         .expect("Value expected to be present");
     assert_eq!(
@@ -942,7 +950,7 @@ async fn test_cleanup_preserves_non_expired() {
     let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
     let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
     cert_manager.init().expect("Value expected to be present");
-    let handler = PairingHandler::new(cert_manager).with_timeout(Duration::seconds(60));
+    let handler = PairingHandler::new(cert_manager).with_timeout(SignedDuration::from_secs(60));
 
     handler
         .initiate_pairing(&"device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -1052,7 +1060,7 @@ async fn test_rate_limit_rejects_when_max_pending() {
     cert_manager.init().expect("Value expected to be present");
     let handler = PairingHandler::new(cert_manager)
         .with_max_pending(3)
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
 
     handler
         .initiate_pairing(&"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -1075,6 +1083,45 @@ async fn test_rate_limit_rejects_when_max_pending() {
         .contains("Too many pending"));
 }
 
+/// Releases up to 0.3.2 wrote the time of pairing with no, three, six or
+/// nine digits after the second, whichever it took. All of them still load,
+/// and what is written now has the same shape.
+#[tokio::test]
+async fn a_pairing_saved_by_an_older_release_still_loads() {
+    let temp_dir = tempfile::TempDir::new().expect("temp dir");
+    let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
+    cert_manager.init().expect("certificate");
+    let path = temp_dir.path().join("paired.json");
+    let phone = "dev-1aaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let handler = PairingHandler::new(cert_manager.clone()).with_persistence(path.clone());
+    handler.initiate_pairing(&phone).await.expect("request");
+    stage_test_cert(&handler, &phone).await;
+    handler.accept_pairing(&phone).await.expect("accept");
+
+    let written: HashMap<String, String> =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
+    let time = &written[&phone];
+    assert!(
+        time.len() >= 20 && time.as_bytes()[10] == b'T' && time.ends_with('Z'),
+        "{time}"
+    );
+
+    for (saved, nanos) in [
+        ("2026-08-10T04:01:02Z", 0),
+        ("2026-08-10T04:01:02.120Z", 120_000_000),
+        ("2026-08-10T04:01:02.120300Z", 120_300_000),
+        ("2026-08-10T04:01:02.120300456Z", 120_300_456),
+    ] {
+        let file = serde_json::json!({ phone.clone(): saved }).to_string();
+        std::fs::write(&path, file).expect("write");
+        let handler = PairingHandler::new(cert_manager.clone()).with_persistence(path.clone());
+        handler.load_from_disk().await.expect(saved);
+        let since = handler.paired_since(&phone).await.expect(saved);
+        assert_eq!(since.as_second(), 1_786_334_462, "{saved}");
+        assert_eq!(since.subsec_nanosecond(), nanos, "{saved}");
+    }
+}
+
 #[tokio::test]
 async fn test_save_and_load_paired_devices() {
     let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
@@ -1084,7 +1131,7 @@ async fn test_save_and_load_paired_devices() {
 
     let handler = PairingHandler::new(cert_manager.clone())
         .with_persistence(path.clone())
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
 
     handler
         .initiate_pairing(&"dev-1aaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -1115,7 +1162,7 @@ async fn test_save_and_load_paired_devices() {
 
     let handler2 = PairingHandler::new(cert_manager)
         .with_persistence(path)
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
     handler2
         .load_from_disk()
         .await
@@ -1156,7 +1203,7 @@ async fn test_load_from_missing_file_starts_empty() {
 
     let handler = PairingHandler::new(cert_manager)
         .with_persistence(path)
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
 
     handler
         .load_from_disk()
@@ -1174,7 +1221,7 @@ async fn test_save_load_preserves_paired_state() {
 
     let handler1 = PairingHandler::new(cert_manager.clone())
         .with_persistence(path.clone())
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
 
     handler1
         .initiate_pairing(&"phoneaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -1188,7 +1235,7 @@ async fn test_save_load_preserves_paired_state() {
 
     let handler2 = PairingHandler::new(cert_manager.clone())
         .with_persistence(path.clone())
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
     handler2
         .load_from_disk()
         .await
@@ -1615,7 +1662,7 @@ async fn test_receive_pair_request_rate_limited() {
     cert_manager.init().expect("Value expected to be present");
     let handler = PairingHandler::new(cert_manager)
         .with_max_pending(3)
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
 
     handler
         .initiate_pairing(&"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -1759,8 +1806,8 @@ async fn test_incoming_request_uses_accept_timeout() {
     let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
     cert_manager.init().expect("Value expected to be present");
     let handler = PairingHandler::new(cert_manager)
-        .with_timeout(Duration::seconds(60))
-        .with_accept_timeout(Duration::milliseconds(50));
+        .with_timeout(SignedDuration::from_secs(60))
+        .with_accept_timeout(SignedDuration::from_millis(50));
 
     handler
         .initiate_pairing(&"out".to_string())
@@ -1811,7 +1858,10 @@ async fn test_a_saved_pairing_without_its_fingerprint_is_ignored() {
     certs.init().expect("setup");
     certs.store_peer_fingerprint(KEPT, "aa:bb").expect("setup");
     let path = temp.path().join("paired.json");
-    let saved = HashMap::from([(KEPT, chrono::Utc::now()), (LOST, chrono::Utc::now())]);
+    let saved = HashMap::from([
+        (KEPT, jiff::Timestamp::now()),
+        (LOST, jiff::Timestamp::now()),
+    ]);
     std::fs::write(&path, serde_json::to_string(&saved).expect("setup")).expect("setup");
 
     let handler = PairingHandler::new(certs).with_persistence(path);
@@ -1831,7 +1881,7 @@ async fn test_load_from_disk_corrupt_json() {
 
     let handler = PairingHandler::new(cert_manager)
         .with_persistence(path)
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
     let result = handler.load_from_disk().await;
     assert!(result.is_err());
 }
@@ -1912,8 +1962,8 @@ async fn test_get_verification_key_returns_none_when_expired() {
     let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
     cert_manager.init().expect("Value expected to be present");
     let handler = PairingHandler::new(cert_manager)
-        .with_timeout(Duration::milliseconds(50))
-        .with_accept_timeout(Duration::milliseconds(50));
+        .with_timeout(SignedDuration::from_millis(50))
+        .with_accept_timeout(SignedDuration::from_millis(50));
 
     let out_dev = "device-out".to_string();
     handler
@@ -1922,7 +1972,7 @@ async fn test_get_verification_key_returns_none_when_expired() {
         .expect("Value expected to be present");
     let in_dev = "device-in".to_string();
     handler
-        .receive_pair_request(&in_dev, Some(Utc::now().timestamp()))
+        .receive_pair_request(&in_dev, Some(jiff::Timestamp::now().as_second()))
         .await
         .expect("Value expected to be present");
 
@@ -1956,7 +2006,7 @@ async fn test_max_pending_boundary_at_one() {
     cert_manager.init().expect("Value expected to be present");
     let handler = PairingHandler::new(cert_manager)
         .with_max_pending(1)
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
 
     handler
         .initiate_pairing(&"device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -1981,7 +2031,7 @@ async fn test_persistence_write_and_reload() {
 
     let handler = PairingHandler::new(cert_manager.clone())
         .with_persistence(path.clone())
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
 
     handler
         .initiate_pairing(&"device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -2000,7 +2050,7 @@ async fn test_persistence_write_and_reload() {
 
     let handler2 = PairingHandler::new(cert_manager)
         .with_persistence(path)
-        .with_timeout(Duration::seconds(60));
+        .with_timeout(SignedDuration::from_secs(60));
     handler2
         .load_from_disk()
         .await
@@ -2249,7 +2299,11 @@ async fn test_verification_key_available_while_incoming_request_pending() {
 
     let handler = PairingHandler::new(cert_manager.clone());
     handler
-        .receive_pair_request_with_cert(&device_id, Some(Utc::now().timestamp()), Some(cert_der))
+        .receive_pair_request_with_cert(
+            &device_id,
+            Some(jiff::Timestamp::now().as_second()),
+            Some(cert_der),
+        )
         .await
         .expect("Value expected to be present");
 
@@ -2539,7 +2593,8 @@ async fn test_overlapping_initiations_never_report_a_bogus_cleanup_count() {
     let temp_dir = tempfile::TempDir::new().expect("temp dir");
     let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
     cert_manager.init().expect("cert manager init");
-    let handler = Arc::new(PairingHandler::new(cert_manager).with_timeout(Duration::seconds(3600)));
+    let handler =
+        Arc::new(PairingHandler::new(cert_manager).with_timeout(SignedDuration::from_secs(3600)));
     const TASKS: usize = 4;
     const ITERATIONS: usize = 3000;
 
@@ -2637,7 +2692,7 @@ async fn test_pending_outgoing_timestamp_none_when_request_expired() {
     cert_manager.init().expect("Value expected to be present");
     // A negative timeout expires the request the moment it is queued,
     // whatever the clock resolution.
-    let handler = PairingHandler::new(cert_manager).with_timeout(Duration::milliseconds(-1));
+    let handler = PairingHandler::new(cert_manager).with_timeout(SignedDuration::from_millis(-1));
 
     let device_id = PENDING_TS_DEVICE.to_string();
     handler
@@ -2665,7 +2720,7 @@ async fn test_expiry_sweep_keeps_a_cert_staged_for_a_newer_request() {
     cert_manager.init().expect("init");
     // Outgoing requests expire the moment they are made.
     let handler =
-        Arc::new(PairingHandler::new(cert_manager).with_timeout(Duration::milliseconds(-1)));
+        Arc::new(PairingHandler::new(cert_manager).with_timeout(SignedDuration::from_millis(-1)));
     let device_id = "sweeprace-aaaaaaaaaaaaaaaaaaaaaaa".to_string();
     handler
         .initiate_pairing(&device_id)
@@ -2699,7 +2754,7 @@ async fn test_expiry_sweep_keeps_a_cert_staged_for_a_newer_request() {
     // In the gap: a fresh incoming request from the same device, with its
     // cert staged.
     let mut fresh = PairingRequest::new(device_id.clone());
-    fresh.timeout = Duration::seconds(PAIR_ACCEPT_TIMEOUT_SECS);
+    fresh.timeout = SignedDuration::from_secs(PAIR_ACCEPT_TIMEOUT_SECS);
     fresh.generation = handler.new_generation();
     let fresh_generation = fresh.generation;
     incoming.insert(device_id.clone(), fresh);
@@ -2824,7 +2879,7 @@ async fn test_accept_does_not_take_a_newer_requests_cert() {
     }
     // Request B arrives and stages its cert.
     let mut newer = PairingRequest::new(device_id.clone());
-    newer.timeout = Duration::seconds(PAIR_ACCEPT_TIMEOUT_SECS);
+    newer.timeout = SignedDuration::from_secs(PAIR_ACCEPT_TIMEOUT_SECS);
     newer.generation = handler.new_generation();
     let newer_generation = newer.generation;
     handler
@@ -3014,7 +3069,11 @@ async fn test_verification_key_ignores_a_cert_staged_for_another_request() {
         .expect("der");
     let handler = PairingHandler::new(cert_manager.clone());
     handler
-        .receive_pair_request_with_cert(&device_id, Some(Utc::now().timestamp()), Some(cert_der))
+        .receive_pair_request_with_cert(
+            &device_id,
+            Some(jiff::Timestamp::now().as_second()),
+            Some(cert_der),
+        )
         .await
         .expect("pair request");
     let staged = |offset: u64| {

@@ -454,7 +454,7 @@ mod tests {
             .paired_handle()
             .write()
             .await
-            .insert(PHONE.to_string(), chrono::Utc::now());
+            .insert(PHONE.to_string(), jiff::Timestamp::now());
         state.connection_manager.mark_generation_for_test(PHONE, 7);
 
         let delivery = tokio::spawn({
@@ -620,7 +620,7 @@ mod tests {
             .paired_handle()
             .write()
             .await
-            .insert(id.clone(), chrono::Utc::now());
+            .insert(id.clone(), jiff::Timestamp::now());
 
         let device = Device::new(id.clone(), "Phone".to_string(), DeviceType::Phone, 8);
         state.registry.add(device).await.unwrap();

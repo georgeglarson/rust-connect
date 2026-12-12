@@ -615,7 +615,7 @@ async fn test_unpair_drops_notification_state() {
         .paired_handle()
         .write()
         .await
-        .insert(device_id.to_string(), chrono::Utc::now());
+        .insert(device_id.to_string(), jiff::Timestamp::now());
 
     let pkt = rust_connect::protocol::types::Packet::new(
         "kdeconnect.notification".to_string(),
@@ -1185,7 +1185,7 @@ async fn test_device_endpoints_expose_pair_state_for_incoming_request() {
         .pairing_handler
         .receive_pair_request_with_cert(
             &device_id,
-            Some(chrono::Utc::now().timestamp()),
+            Some(jiff::Timestamp::now().as_second()),
             Some(cert_der),
         )
         .await

@@ -874,7 +874,7 @@ mod handle_connection_tests {
             .store_peer_certificate(PEER_ID, &cert)
             .expect("pin");
         let paired = state.pairing_handler.paired_handle();
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         paired.write().await.insert(PEER_ID.to_string(), now);
     }
 
@@ -884,7 +884,7 @@ mod handle_connection_tests {
     /// can that link end it.
     #[tokio::test]
     async fn test_a_link_with_another_certificate_gains_nothing_from_a_pairing() {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let again = serde_json::json!({ "pair": true, "timestamp": now });
         for from_it in [
             None,

@@ -220,7 +220,7 @@ mod tests {
                 .paired_handle()
                 .write()
                 .await
-                .insert(PEER.to_string(), chrono::Utc::now());
+                .insert(PEER.to_string(), jiff::Timestamp::now());
         }
         if connected {
             state.connection_manager.mark_generation_for_test(PEER, 7);
@@ -568,7 +568,7 @@ mod tests {
             .paired_handle()
             .write()
             .await
-            .insert(peer(), chrono::Utc::now());
+            .insert(peer(), jiff::Timestamp::now());
         state
             .connection_manager
             .mark_generation_for_test(&peer(), 7);

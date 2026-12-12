@@ -240,7 +240,7 @@ impl ShownMemory {
 
 /// The current unix time in seconds.
 pub(super) fn unix_now() -> u64 {
-    chrono::Utc::now().timestamp().max(0) as u64
+    jiff::Timestamp::now().as_second().max(0) as u64
 }
 
 /// Drop the entries past the cap, per device, keeping the ones that are

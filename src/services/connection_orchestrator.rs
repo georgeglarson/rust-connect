@@ -642,7 +642,7 @@ mod tests {
         let cancel = run_connection_setup(&state, &id, &peer_identity(), generation).await;
         let cancel = cancel.expect("setup");
         let paired = state.pairing_handler.paired_handle();
-        paired.write().await.insert(id, chrono::Utc::now());
+        paired.write().await.insert(id, jiff::Timestamp::now());
         let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await;
         let udp = udp.expect("bind");
         let port = udp.local_addr().expect("addr").port();

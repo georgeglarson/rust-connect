@@ -153,7 +153,7 @@ async fn connect_peer(
         .paired_handle()
         .write()
         .await
-        .insert(device_id.to_string(), chrono::Utc::now());
+        .insert(device_id.to_string(), jiff::Timestamp::now());
     (peer, handle)
 }
 
