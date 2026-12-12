@@ -1154,7 +1154,7 @@ mod tests {
     }
 
     /// History and broadcast events keep the raw peer text (they are JSON,
-    /// not markup consumers); only the notify-rust desktop path escapes.
+    /// not markup consumers); only the desktop popup escapes.
     #[tokio::test]
     async fn test_markup_kept_raw_in_history_and_events() {
         let broadcaster = Arc::new(PluginEventBroadcaster::new(16, "plugin"));

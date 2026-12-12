@@ -116,13 +116,13 @@ working is the last group.
 
 **Notifications from the phone**
 
-- [ ] The app's own buttons and a reply field on the popup.
-- [ ] Copying a one-time code.
-- [ ] Silent ones stay silent.
-- [ ] Chats shown message by message; the ticker when there is no text; which
+- [x] The app's own buttons and a reply field on the popup.
+- [x] Copying a one-time code.
+- [x] Silent ones stay silent.
+- [x] Chats shown message by message; the ticker when there is no text; which
       phone it came from.
-- [ ] Reply, buttons and dismiss in the web page's list.
-- [ ] Clicking an SMS notification opens the conversation.
+- [x] Reply, buttons and dismiss in the web page's list.
+- [x] Clicking an SMS notification opens the conversation.
 
 **Notifications to the phone**
 

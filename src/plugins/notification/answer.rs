@@ -274,6 +274,7 @@ mod tests {
         }
     }
 
+    /// What was copied. A text of nines cannot be.
     #[derive(Default)]
     struct Clipboard(Mutex<Vec<String>>);
 
@@ -282,6 +283,9 @@ mod tests {
             "test"
         }
         fn set(&self, content: &str) -> Result<()> {
+            if content == "999999" {
+                return Err(Error::Internal("no clipboard".to_string()));
+            }
             self.0.lock().expect("lock").push(content.to_string());
             Ok(())
         }
@@ -429,7 +433,10 @@ mod tests {
         until(|| s.plugin.shown.find_popup(1).is_none()).await;
         s.arrives(body).await;
         assert_eq!(s.desktop.popup(2).await.replaces, 0);
-        assert!(s.plugin.entry(PHONE, CHAT).is_some());
+        s.desktop.press(2, "phone:Mark as read").await;
+        let next = s.at_the_phone().await.1;
+        assert_eq!(next["action"], "Mark as read", "nothing before it");
+        tokio::time::sleep(CLOSES_WITHIN).await;
         s.desktop.dismiss(2).await;
         let (kind, body) = s.at_the_phone().await;
         assert_eq!(kind, "kdeconnect.notification.request");
@@ -498,6 +505,17 @@ mod tests {
             serde_json::json!({ "cancel": SMS })
         );
         assert_eq!(*s.copied.0.lock().expect("lock"), ["123456"]);
+
+        // One that could not be copied is still there to be read.
+        s.arrives(serde_json::json!({
+            "id": CHAT, "appName": "Messages", "title": "Bank", "text": "999999", "actions": ["Read"],
+        }))
+        .await;
+        s.desktop.press(2, "copy").await;
+        s.desktop.press(2, "phone:Read").await;
+        assert_eq!(s.at_the_phone().await.1["action"], "Read");
+        let unknown = s.plugin.send_action(PHONE, CHAT, "Delete").await;
+        unknown.expect_err("the phone named no such button");
     }
 
     #[tokio::test]

@@ -327,7 +327,7 @@ mod tests {
             said("Ann", "one"),
             said("Ann", "<two>"),
             said("Ann", ""),
-            said("Bob", "three"),
+            said("B<b>", "three"),
             serde_json::json!(7),
             said("Ann", "four"),
         ];
@@ -336,10 +336,10 @@ mod tests {
         }));
         let words = Words::of(&group, "");
         assert_eq!(words.title, "Friends");
-        assert_eq!(words.plain(), "Ann:\none\n<two>\nBob:\nthree\nAnn:\nfour");
+        assert_eq!(words.plain(), "Ann:\none\n<two>\nB<b>:\nthree\nAnn:\nfour");
         assert_eq!(
             words.markup(),
-            "<b>Ann</b>\none\n&lt;two&gt;\n<b>Bob</b>\nthree\n<b>Ann</b>\nfour"
+            "<b>Ann</b>\none\n&lt;two&gt;\n<b>B&lt;b&gt;</b>\nthree\n<b>Ann</b>\nfour"
         );
         // Who the title names is not named again.
         let two = note(serde_json::json!({
@@ -392,6 +392,9 @@ mod tests {
         };
         assert_eq!(names("Copy 123456"), ["phone:Copy 123456"]);
         assert_eq!(names("Read"), ["phone:Read", "copy"]);
+        let note = note(serde_json::json!({ "text": "123456", "actions": ["Read"] }));
+        let shows_none = Abilities(vec!["body-markup".to_string()]);
+        assert_eq!(buttons(&note, &shows_none, true), []);
     }
 
     #[test]
