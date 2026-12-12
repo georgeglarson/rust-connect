@@ -312,7 +312,8 @@ Set on the web page's Settings tab, or with
   copies, like `pass`, is not recognised. On X11 this needs `xclip`.
 
 They are kept in `device-settings.json` in the data directory until the
-device is removed.
+device is removed. While that file is there and cannot be read, nothing that is
+copied here is sent to any device.
 
 ## Security
 

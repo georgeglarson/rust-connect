@@ -151,10 +151,10 @@ impl UrlOpener for XdgOpenUrlOpener {
     }
 }
 
-/// Create `folder` if it is missing and see that a file can be written
-/// there.
+/// See that a file can be written to `folder`. A missing one is not
+/// created: it may be on a drive that is not plugged in, and files written
+/// where the drive belongs would be out of sight once it is back.
 pub(crate) async fn check_writable(folder: &Path) -> std::io::Result<()> {
-    tokio::fs::create_dir_all(folder).await?;
     let probe = folder.join(format!(".rust-connect-{:016x}", rand::random::<u64>()));
     tokio::fs::OpenOptions::new()
         .write(true)
@@ -1247,6 +1247,7 @@ mod tests {
             .change("phone-1", |s| s.receive_folder = Some(set))
             .await
             .expect("set");
+        std::fs::create_dir(&own).expect("mkdir");
         let count = |dir: &Path| std::fs::read_dir(dir).map_or(0, |d| d.count());
 
         for phone in ["phone-1", "phone-2"] {
@@ -1254,17 +1255,16 @@ mod tests {
             plugin.handle_packet(phone, packet).await.expect("share");
         }
         assert_eq!((count(&own), count(&downloads)), (1, 1));
-        assert_eq!(plugin.folder_for("phone-1").await, own);
 
-        // A file where the folder was: nothing can be written there.
+        // Gone, like a drive that is not plugged in.
         std::fs::remove_dir_all(&own).expect("remove");
-        std::fs::write(&own, "").expect("write");
         let packet = wire_packet(WIRE_SHARE_TEXT);
         plugin
             .handle_packet("phone-1", packet)
             .await
             .expect("share");
         assert_eq!(count(&downloads), 2);
+        assert!(!own.exists(), "the folder is not made again");
     }
 
     #[tokio::test]

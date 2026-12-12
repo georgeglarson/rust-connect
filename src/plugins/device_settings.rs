@@ -11,14 +11,14 @@ use std::path::PathBuf;
 use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
+use tracing::warn;
 
 use crate::utils::errors::{Error, Result};
-use crate::utils::json_file::{self, Loaded};
 
-/// What a save answers while the file sits unreadable in the data
-/// directory: it would be written over, and it is someone's settings.
+/// What a change answers while the file cannot be used: it would be
+/// written over, and it is someone's settings.
 const SAVE_REFUSED: &str =
-    "device-settings.json could not be read; fix it, then restart the daemon";
+    "device-settings.json could not be read; fix or remove it, then restart the daemon";
 
 // No doc comments: the type is part of the OpenAPI spec, and a doc comment
 // would become its schema description.
@@ -58,26 +58,44 @@ pub struct DeviceSettingsStore {
     devices: RwLock<Devices>,
     persist_path: Option<PathBuf>,
     save_lock: tokio::sync::Mutex<()>,
-    save_blocked: bool,
+    /// The file is there and cannot be used. It may say that a device gets
+    /// no passwords, so until it is fixed no copy is sent to any device,
+    /// and no change is saved over it.
+    unusable: bool,
 }
 
 impl DeviceSettingsStore {
-    /// The settings kept at `persist_path`; see [`json_file::load`] for a
-    /// file that cannot be used.
+    /// The settings kept at `persist_path`. A missing file is empty.
     pub fn new(persist_path: PathBuf) -> Self {
-        let Loaded {
-            value,
-            save_blocked,
-        } = json_file::load::<Devices>(&persist_path, "per-device settings");
+        let read = match std::fs::read(&persist_path) {
+            Ok(bytes) => serde_json::from_slice::<Devices>(&bytes).map_err(|e| e.to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Devices::default()),
+            Err(e) => Err(e.to_string()),
+        };
+        if let Err(error) = &read {
+            warn!(
+                path = %persist_path.display(),
+                error,
+                event = "device_settings_unreadable",
+                "Could not read the per-device settings; what is copied here is sent to no device until the file is fixed or removed and the daemon restarted"
+            );
+        }
         Self {
-            devices: RwLock::new(value),
+            unusable: read.is_err(),
+            devices: RwLock::new(read.unwrap_or_default()),
             persist_path: Some(persist_path),
             save_lock: tokio::sync::Mutex::new(()),
-            save_blocked,
         }
     }
 
     pub fn get(&self, device_id: &str) -> DeviceSettings {
+        if self.unusable {
+            return DeviceSettings {
+                clipboard_send: false,
+                clipboard_send_passwords: false,
+                ..DeviceSettings::default()
+            };
+        }
         self.devices
             .read()
             .unwrap_or_else(|e| e.into_inner())
@@ -113,7 +131,7 @@ impl DeviceSettingsStore {
     }
 
     async fn save_with(&self, change: impl FnOnce(&mut Devices)) -> Result<()> {
-        if self.save_blocked {
+        if self.unusable {
             return Err(Error::Internal(SAVE_REFUSED.into()));
         }
         // One writer at a time, from the snapshot to the publish.
@@ -131,7 +149,7 @@ impl DeviceSettingsStore {
             return Ok(());
         }
         if let Some(path) = &self.persist_path {
-            json_file::save(path, &next).await?;
+            super::switches::save(path, &next).await?;
         }
         *self.devices.write().unwrap_or_else(|e| e.into_inner()) = next;
         Ok(())
@@ -191,6 +209,26 @@ mod tests {
             .await
             .expect_err("the save must fail");
         assert!(store.get("a").clipboard_send);
+    }
+
+    /// A file that is there and cannot be used may hold a device's no:
+    /// nothing is sent, and the file is left as it was.
+    #[tokio::test]
+    async fn an_unusable_file_sends_nothing_and_is_kept() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("device-settings.json");
+        std::fs::write(&path, "{ \"a\": ").expect("write");
+        let store = DeviceSettingsStore::new(path.clone());
+        assert!(!store.get("a").sends_copy(false) && !store.get("a").sends_copy(true));
+        store
+            .change("a", |s| s.clipboard_send = true)
+            .await
+            .expect_err("the file must not be written over");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "{ \"a\": ");
+        // One that cannot be read at all.
+        std::fs::remove_file(&path).expect("remove");
+        std::fs::create_dir(&path).expect("mkdir");
+        assert!(!DeviceSettingsStore::new(path).get("a").clipboard_send);
     }
 
     #[test]

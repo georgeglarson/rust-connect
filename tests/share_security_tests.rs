@@ -366,6 +366,7 @@ mod receive_security {
     async fn test_share_lands_in_the_devices_own_folder() {
         let temp = tempfile::TempDir::new().unwrap();
         let (downloads, own) = (temp.path().join("downloads"), temp.path().join("own"));
+        std::fs::create_dir(&own).unwrap();
         let settings = Arc::new(rust_connect::plugins::DeviceSettingsStore::default());
         let folder = own.to_str().unwrap().to_string();
         settings

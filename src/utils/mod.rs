@@ -2,7 +2,6 @@
 
 pub mod deferred_logs;
 pub mod errors;
-pub(crate) mod json_file;
 pub mod logging;
 #[cfg(test)]
 pub mod test_support;

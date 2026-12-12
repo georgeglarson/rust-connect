@@ -15,7 +15,7 @@ use tracing::{debug, warn};
 use crate::utils::errors::{Error, Result};
 
 /// One local copy, as the watcher saw it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Copied {
     pub text: String,
     /// The program it was copied from, a password manager, marked it as
@@ -203,14 +203,16 @@ impl X11Tool {
         }
     }
 
-    /// The copy `text` came from. xsel cannot ask for a type, so with it no
-    /// copy is known to be secret.
-    async fn copied(self, text: String) -> Copied {
-        let secret = match self {
-            X11Tool::Xclip => marked_secret("xclip", XCLIP_HINT_ARGS).await,
-            X11Tool::Xsel => false,
+    /// What is on the clipboard now. xsel cannot ask for a type, so with it
+    /// no copy is known to be secret.
+    async fn read(self) -> Result<Option<Copied>> {
+        let hint = || async move {
+            match self {
+                X11Tool::Xclip => marked_secret("xclip", XCLIP_HINT_ARGS).await,
+                X11Tool::Xsel => false,
+            }
         };
-        Copied { text, secret }
+        read_marked(false, hint, || read_x11_clipboard_once(self)).await
     }
 
     /// Picks xclip when available, else xsel, else no X11 backend at all.
@@ -321,22 +323,24 @@ async fn run_watcher(tx: UnboundedSender<Copied>) -> WatcherExit {
     let mut lines = BufReader::new(stdout).lines();
     let exit = loop {
         match lines.next_line().await {
-            Ok(Some(state)) => match read_clipboard_once().await {
-                Ok(Some(text)) => {
-                    // The line is about the copy that was announced; the text
-                    // may be a newer one's, so the mark is looked up as well.
-                    // An older wl-paste announces no state at all.
-                    let secret =
-                        state == "sensitive" || marked_secret("wl-paste", WL_PASTE_HINT_ARGS).await;
-                    if tx.send(Copied { text, secret }).is_err() {
-                        break WatcherExit::Shutdown;
+            Ok(Some(state)) => {
+                // The line is about the copy that was announced; the text may
+                // be a newer one's, so the mark is looked up as well. An older
+                // wl-paste announces no state at all.
+                let announced = state == "sensitive";
+                let hint = || marked_secret("wl-paste", WL_PASTE_HINT_ARGS);
+                match read_marked(announced, hint, read_clipboard_once).await {
+                    Ok(Some(copied)) => {
+                        if tx.send(copied).is_err() {
+                            break WatcherExit::Shutdown;
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        warn!(error = %e, event = "clipboard_read_failed", "wl-paste read failed");
                     }
                 }
-                Ok(None) => {}
-                Err(e) => {
-                    warn!(error = %e, event = "clipboard_read_failed", "wl-paste read failed");
-                }
-            },
+            }
             // stdout closed: wl-paste exited (compositor restart, crash).
             Ok(None) => break WatcherExit::Failed("wl-paste --watch exited".to_string()),
             Err(e) => break WatcherExit::Failed(format!("watcher stdout read error: {e}")),
@@ -386,6 +390,27 @@ async fn marked_secret(program: &str, args: &[&str]) -> bool {
             true
         }
     }
+}
+
+/// Read the clipboard's text and whether it is marked as secret. The two
+/// cannot be read in one go, and a password manager may clear the clipboard
+/// (or another copy land on it) in between, so the mark is read on both
+/// sides of the text, and either one counts.
+async fn read_marked<H, T>(
+    known_secret: bool,
+    hint: impl Fn() -> H,
+    text: impl FnOnce() -> T,
+) -> Result<Option<Copied>>
+where
+    H: std::future::Future<Output = bool>,
+    T: std::future::Future<Output = Result<Option<String>>>,
+{
+    let before = known_secret || hint().await;
+    let Some(text) = text().await? else {
+        return Ok(None);
+    };
+    let secret = before || hint().await;
+    Ok(Some(Copied { text, secret }))
 }
 
 /// A single text-only `wl-paste` read with a hard timeout, so a stuck
@@ -494,9 +519,9 @@ async fn run_x11_clipnotify_watcher(tool: X11Tool, tx: UnboundedSender<Copied>) 
             Ok(status) => return WatcherExit::Failed(format!("clipnotify exited with {status}")),
             Err(e) => return WatcherExit::Failed(format!("clipnotify wait failed: {e}")),
         }
-        match read_x11_clipboard_once(tool).await {
-            Ok(Some(content)) => {
-                if tx.send(tool.copied(content).await).is_err() {
+        match tool.read().await {
+            Ok(Some(copied)) => {
+                if tx.send(copied).is_err() {
                     return WatcherExit::Shutdown;
                 }
             }
@@ -520,12 +545,12 @@ async fn run_x11_poll_watcher(tool: X11Tool, tx: UnboundedSender<Copied>) -> Wat
     let mut last_hash: Option<u64> = None;
     loop {
         tokio::time::sleep(X11_POLL_INTERVAL).await;
-        match read_x11_clipboard_once(tool).await {
-            Ok(Some(content)) => {
-                let hash = content_hash(&content);
+        match tool.read().await {
+            Ok(Some(copied)) => {
+                let hash = content_hash(&copied);
                 if last_hash != Some(hash) {
                     last_hash = Some(hash);
-                    if tx.send(tool.copied(content).await).is_err() {
+                    if tx.send(copied).is_err() {
                         return WatcherExit::Shutdown;
                     }
                 }
@@ -541,10 +566,12 @@ async fn run_x11_poll_watcher(tool: X11Tool, tx: UnboundedSender<Copied>) -> Wat
     }
 }
 
-fn content_hash(content: &str) -> u64 {
+/// The mark is part of it: a password that reads like the text copied
+/// before it is still a new copy.
+fn content_hash(copied: &Copied) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    content.hash(&mut hasher);
+    copied.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -639,6 +666,27 @@ mod tests {
         }
         let missing = dir.path().join("missing");
         assert!(marked_secret(missing.to_str().expect("utf-8 path"), &[]).await);
+    }
+
+    /// A mark seen on either side of the text counts: the manager may have
+    /// cleared the clipboard since, or put the password there meanwhile.
+    #[tokio::test]
+    async fn a_mark_on_either_side_of_the_text_counts() {
+        for (announced, before, after, secret) in [
+            (false, true, false, true),
+            (false, false, true, true),
+            (true, false, false, true),
+            (false, false, false, false),
+        ] {
+            let text_read = std::cell::Cell::new(false);
+            let hint = || std::future::ready(if text_read.get() { after } else { before });
+            let text = || {
+                text_read.set(true);
+                std::future::ready(Ok(Some("x".to_string())))
+            };
+            let copied = read_marked(announced, hint, text).await.expect("read");
+            assert_eq!(copied.expect("a copy").secret, secret);
+        }
     }
 
     /// A clipboard holding only an image must send nothing. KDE Connect's
@@ -741,9 +789,16 @@ mod tests {
     fn test_content_hash_distinguishes_content_matches_identical() {
         // Sanity pin for the poll watcher's dedup key: same content, same
         // hash; different content, (almost certainly) different hash.
-        assert_eq!(content_hash("hello"), content_hash("hello"));
-        assert_ne!(content_hash("hello"), content_hash("world"));
-        assert_ne!(content_hash(""), content_hash("hello"));
+        let hash = |text: &str, secret| {
+            content_hash(&Copied {
+                text: text.to_string(),
+                secret,
+            })
+        };
+        assert_eq!(hash("hello", false), hash("hello", false));
+        assert_ne!(hash("hello", false), hash("world", false));
+        assert_ne!(hash("", false), hash("hello", false));
+        assert_ne!(hash("hello", false), hash("hello", true));
     }
 
     // -----------------------------------------------------------------

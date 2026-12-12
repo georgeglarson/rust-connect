@@ -88,6 +88,7 @@ test('switching phones forgets the other phone\'s calls', () => {
   };
   vm.createContext(ctx);
   vm.runInContext(['selectDevice', 'resetDevicePanes', 'resetCallsView'].map(cut).join('\n'), ctx);
+  ctx.resetSettings = () => {};
   vm.runInContext("selectDevice('phone-b')", ctx);
   assert.equal(cleared, 1);
   assert.equal(vm.runInContext('callsShown', ctx), 3, 'loads in flight before the switch are retired');

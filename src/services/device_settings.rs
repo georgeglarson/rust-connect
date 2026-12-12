@@ -74,7 +74,11 @@ async fn usable_folder(folder: &str) -> Result<String> {
             "the folder must be a full path, or start with ~/: {folder:?}"
         )));
     }
-    crate::plugins::share::check_writable(&path)
+    let writable = async {
+        tokio::fs::create_dir_all(&path).await?;
+        crate::plugins::share::check_writable(&path).await
+    };
+    writable
         .await
         .map_err(|e| Error::InvalidRequest(not_writable(&path, &e)))?;
     path.into_os_string()
