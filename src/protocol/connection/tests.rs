@@ -201,14 +201,16 @@ async fn test_send_timeout_tears_down_the_link() {
 #[tokio::test(start_paused = true)]
 async fn a_large_packet_on_a_slow_link_is_sent_whole() {
     let (mut near, mut far) = tokio::io::duplex(64 * 1024);
-    let sent = vec![b'x'; 2 * 1024 * 1024];
+    // No two chunks alike, so a chunk sent twice or skipped shows.
+    let sent: Vec<u8> = (0..2 * 1024 * 1024u32).map(|i| (i % 251) as u8).collect();
     let expected = sent.len();
     let reader = tokio::spawn(async move {
-        let mut got = 0;
+        let mut got = Vec::new();
         let mut chunk = vec![0; 64 * 1024];
-        while got < expected {
+        while got.len() < expected {
             tokio::time::sleep(WRITE_WAIT / 2).await;
-            got += far.read(&mut chunk).await.expect("the writer hung up");
+            let n = far.read(&mut chunk).await.expect("the writer hung up");
+            got.extend_from_slice(&chunk[..n]);
         }
         got
     });
@@ -222,7 +224,7 @@ async fn a_large_packet_on_a_slow_link_is_sent_whole() {
     .await
     .expect("a slow link is not a stuck one");
     assert!(started.elapsed() > WRITE_WAIT * 2, "the link was not slow");
-    assert_eq!(reader.await.expect("reader"), expected);
+    assert!(reader.await.expect("reader") == sent, "the bytes differ");
 }
 
 /// A peer that takes part of a packet and then nothing more is given up on.
@@ -291,6 +293,7 @@ async fn closing_a_link_cuts_a_stuck_write_short() {
         cm.send_packet(&to, &big).await
     });
     while link.write_stream.try_lock().is_ok() {
+        assert!(!sending.is_finished(), "the packet was never written");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     // Long enough to fill every buffer on the way.
