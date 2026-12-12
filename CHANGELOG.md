@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Contact names that are not plain ASCII now display correctly. An
+  Android phone sends them in its vCards as quoted-printable (`=C3=A9`
+  for `é`), split over several lines once longer than 23 bytes; the
+  daemon showed the `=XX` codes, and only the first line of a longer name.
 - The web page empties a phone's tabs when it disconnects or when another
   phone is selected, and fills the open one again when it is back.
 - The web page shows the Paired and Connected badges for the selected phone.

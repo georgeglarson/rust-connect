@@ -200,27 +200,58 @@ impl ContactsPlugin {
 
     /// Minimal, dependency-free vCard field extraction: FN -> name,
     /// TEL -> phone numbers, EMAIL -> emails. Handles line unfolding
-    /// (continuation lines start with space/tab, RFC 2425 §5.8.1) and
-    /// vCard 2.1 group prefixes ("item1.TEL" -> TEL, RFC 2425 §3.3).
+    /// (continuation lines start with space/tab, RFC 2425 §5.8.1),
+    /// vCard 2.1 group prefixes ("item1.TEL" -> TEL, RFC 2425 §3.3) and
+    /// vCard 2.1 quoted-printable values.
+    ///
+    /// Quoted-printable is what an Android phone sends for any name that is
+    /// not plain ASCII: kdeconnect-android passes on the vCard the contacts
+    /// provider writes (helpers/ContactsHelper.kt:111-120), the provider
+    /// writes vCard 2.1 (ContactsProvider2.outputRawContactsAsVCard,
+    /// VCardConfig.VCARD_TYPE_DEFAULT = VCARD_TYPE_V21_GENERIC), and
+    /// VCardBuilder.appendNameProperties encodes such an FN as
+    /// `FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=89...`, breaking the
+    /// value every 23 bytes with an unindented `=` soft line break
+    /// (VCardBuilder.encodeQuotedPrintable).
     fn parse_vcard_fields(vcard: &str) -> (Option<String>, Vec<String>, Vec<String>) {
         let mut name = None;
         let mut phones = Vec::new();
         let mut emails = Vec::new();
 
-        // Unfold continuation lines.
-        let mut lines: Vec<String> = Vec::new();
+        // Unfold continuation lines. Each logical line carries whether its
+        // value is quoted-printable, decided once, when its parameters are
+        // complete (the line has its first ':'), so a long run of joined
+        // lines never rescans them.
+        let mut lines: Vec<(String, Option<bool>)> = Vec::new();
         for raw in vcard.lines() {
-            if (raw.starts_with(' ') || raw.starts_with('\t')) && !lines.is_empty() {
-                let cont = raw.trim_start();
-                if let Some(last) = lines.last_mut() {
-                    last.push_str(cont);
+            let raw = raw.trim_end_matches('\r');
+            if let Some((last, quoted_printable)) = lines.last_mut() {
+                // Quoted-printable soft line break (RFC 2045 §6.7 rule 5):
+                // the value goes on in the next line, which is not indented.
+                // A line that starts a new property is not taken in, so a
+                // stray '=' at the end of a value cannot swallow it.
+                if *quoted_printable == Some(true)
+                    && last.ends_with('=')
+                    && !Self::starts_property(raw)
+                {
+                    last.pop();
+                    last.push_str(raw);
+                    continue;
                 }
-            } else {
-                lines.push(raw.trim_end_matches('\r').to_string());
+                if raw.starts_with(' ') || raw.starts_with('\t') {
+                    let cont = raw.trim_start();
+                    last.push_str(cont);
+                    if quoted_printable.is_none() && cont.contains(':') {
+                        *quoted_printable = Some(Self::is_quoted_printable(last));
+                    }
+                    continue;
+                }
             }
+            let quoted_printable = raw.contains(':').then(|| Self::is_quoted_printable(raw));
+            lines.push((raw.to_string(), quoted_printable));
         }
 
-        for line in lines {
+        for (line, quoted_printable) in lines {
             let Some(colon) = line.find(':') else {
                 continue;
             };
@@ -234,7 +265,12 @@ impl ContactsPlugin {
                 Some((group, rest)) if !group.contains(';') => rest.to_string(),
                 _ => raw_prop,
             };
-            let value = line[colon + 1..].trim().to_string();
+            let value = line[colon + 1..].trim();
+            let value = if quoted_printable == Some(true) {
+                Self::decode_quoted_printable(value)
+            } else {
+                value.to_string()
+            };
             if value.is_empty() {
                 continue;
             }
@@ -249,6 +285,72 @@ impl ContactsPlugin {
             }
         }
         (name, phones, emails)
+    }
+
+    /// Whether a vCard line's parameters mark its value quoted-printable:
+    /// `ENCODING=QUOTED-PRINTABLE`, or the bare vCard 2.1 form
+    /// `;QUOTED-PRINTABLE`.
+    fn is_quoted_printable(line: &str) -> bool {
+        let Some((head, _)) = line.split_once(':') else {
+            return false;
+        };
+        head.split(';').skip(1).any(|param| {
+            let param = param.trim();
+            let value = param
+                .split_once('=')
+                .filter(|(key, _)| key.trim().eq_ignore_ascii_case("ENCODING"))
+                .map_or(param, |(_, value)| value.trim());
+            value.eq_ignore_ascii_case("QUOTED-PRINTABLE")
+        })
+    }
+
+    /// Whether a physical line opens a new property: a name (with an
+    /// optional `group.` prefix) of letters, digits and '-', then ';' or
+    /// ':'. A quoted-printable continuation line from Android starts with
+    /// '=' or is empty, so it never matches.
+    fn starts_property(line: &str) -> bool {
+        let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        let rest = line.trim_start_matches(is_name);
+        if rest.len() == line.len() {
+            return false;
+        }
+        let rest = match rest.strip_prefix('.') {
+            Some(after_group) => {
+                let name_rest = after_group.trim_start_matches(is_name);
+                if name_rest.len() == after_group.len() {
+                    return false;
+                }
+                name_rest
+            }
+            None => rest,
+        };
+        rest.starts_with(';') || rest.starts_with(':')
+    }
+
+    /// Decode a quoted-printable value (`=XX` is one byte) as UTF-8, the
+    /// charset Android writes (VCardConfig.DEFAULT_EXPORT_CHARSET). An `=`
+    /// not followed by two hex digits is kept as it is.
+    fn decode_quoted_printable(value: &str) -> String {
+        let bytes = value.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'=' {
+                let hex = bytes
+                    .get(i + 1..i + 3)
+                    .filter(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+                    .and_then(|pair| std::str::from_utf8(pair).ok())
+                    .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+                if let Some(byte) = hex {
+                    out.push(byte);
+                    i += 3;
+                    continue;
+                }
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        String::from_utf8_lossy(&out).into_owned()
     }
 
     /// Insert parsed vCards into `state` under the snapshot gate + caps.
@@ -918,6 +1020,78 @@ mod tests {
         assert_eq!(name.as_deref(), Some("A Very LongName"));
         assert_eq!(phones, vec!["+1"]);
         assert!(emails.is_empty());
+    }
+
+    /// The vCard an Android phone sends for a contact whose name is not
+    /// plain ASCII: vCard 2.1 with a quoted-printable N and FN, every byte
+    /// written as `=XX` (AOSP VCardBuilder.appendNameProperties /
+    /// encodeQuotedPrintable).
+    #[tokio::test]
+    async fn test_parse_vcard_quoted_printable_name() {
+        let (name, phones, _emails) = ContactsPlugin::parse_vcard_fields(
+            "BEGIN:VCARD\r\nVERSION:2.1\r\n\
+             N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=4E=C3=BA=C3=B1=65=7A;=4A=6F=73=C3=A9;;;\r\n\
+             FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=4A=6F=73=C3=A9=20=4E=C3=BA=C3=B1=65=7A\r\n\
+             TEL;CELL:+34 600 000 000\r\nEND:VCARD\r\n",
+        );
+        assert_eq!(name.as_deref(), Some("José Núñez"));
+        assert_eq!(phones, vec!["+34 600 000 000"]);
+    }
+
+    /// Android breaks a quoted-printable value every 23 bytes with `=` and
+    /// a line break; the next line carries on the value without indent.
+    #[tokio::test]
+    async fn test_parse_vcard_quoted_printable_soft_line_break() {
+        let (name, phones, _emails) = ContactsPlugin::parse_vcard_fields(
+            "BEGIN:VCARD\r\nVERSION:2.1\r\n\
+             FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=90=D0=BD=D0=BD=D0=B0=20=D0=9A=D0=B0=D1=80=D0=B5=D0=BD=D0=B8=D0=BD=\r\n\
+             =D0=B0\r\n\
+             TEL;CELL:+7 900 000 00 00\r\nEND:VCARD\r\n",
+        );
+        assert_eq!(name.as_deref(), Some("Анна Каренина"));
+        assert_eq!(phones, vec!["+7 900 000 00 00"]);
+    }
+
+    /// A name of exactly 23 bytes ends in a soft line break, so its line is
+    /// followed by an empty one. The property after it still parses.
+    #[tokio::test]
+    async fn test_parse_vcard_quoted_printable_break_at_end_of_value() {
+        let (name, phones, _emails) = ContactsPlugin::parse_vcard_fields(
+            "BEGIN:VCARD\r\nVERSION:2.1\r\n\
+             FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=90=D0=BD=D0=BD=D0=B0=20=D0=9A=D0=B0=D1=80=D0=B5=D0=BD=D0=B8=D0=BD=\r\n\
+             \r\n\
+             TEL;CELL:+7 900 000 00 00\r\nEND:VCARD\r\n",
+        );
+        assert_eq!(name.as_deref(), Some("Анна Каренин"));
+        assert_eq!(phones, vec!["+7 900 000 00 00"]);
+    }
+
+    /// A quoted-printable value that ends in a stray '=' does not take in
+    /// the property on the next line.
+    #[tokio::test]
+    async fn test_parse_vcard_quoted_printable_stray_equals_keeps_next_property() {
+        let (name, phones, emails) = ContactsPlugin::parse_vcard_fields(
+            "BEGIN:VCARD\r\nVERSION:2.1\r\n\
+             FN;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9=\r\n\
+             TEL;CELL:+33 600 000 000\r\n\
+             EMAIL;ENCODING=QUOTED-PRINTABLE:cafe@example.com=\r\n\
+             item1.TEL:+33 611 111 111\r\nEND:VCARD\r\n",
+        );
+        assert_eq!(name.as_deref(), Some("Café="));
+        assert_eq!(phones, vec!["+33 600 000 000", "+33 611 111 111"]);
+        assert_eq!(emails, vec!["cafe@example.com="]);
+    }
+
+    /// The bare vCard 2.1 `QUOTED-PRINTABLE` parameter counts too, in any
+    /// case; a value without it is left as written, `=` included, and an
+    /// `=` that starts no hex pair is kept.
+    #[tokio::test]
+    async fn test_parse_vcard_quoted_printable_only_when_marked() {
+        let (name, _phones, emails) = ContactsPlugin::parse_vcard_fields(
+            "BEGIN:VCARD\nFN;quoted-printable:Caf=C3=A9 =+1 =4\nEMAIL:a=C3=A9@example.com\nEND:VCARD",
+        );
+        assert_eq!(name.as_deref(), Some("Café =+1 =4"));
+        assert_eq!(emails, vec!["a=C3=A9@example.com"]);
     }
 
     #[tokio::test]
