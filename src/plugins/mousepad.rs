@@ -419,14 +419,23 @@ impl InputWriter {
             .as_micros() as u64;
         let must_take = matches!(actions[..], [InputAction::ButtonUp(_)]);
         // Checked and reserved in one step: two phones may type at once.
-        let reserved =
-            self.waiting_us
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |waiting| {
-                    let total = waiting + cost;
-                    (must_take || u128::from(total) <= limit.as_micros()).then_some(total)
-                });
-        if let Err(waiting) = reserved {
-            return Queued::Full(std::time::Duration::from_micros(waiting));
+        // `fetch_update` would do this, but it is renamed in newer Rust and
+        // the new name is missing from the oldest version we build with.
+        let mut waiting = self.waiting_us.load(Ordering::SeqCst);
+        loop {
+            let total = waiting + cost;
+            if !must_take && u128::from(total) > limit.as_micros() {
+                return Queued::Full(std::time::Duration::from_micros(waiting));
+            }
+            match self.waiting_us.compare_exchange_weak(
+                waiting,
+                total,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break,
+                Err(now) => waiting = now,
+            }
         }
         if self.queue.send(actions).is_err() {
             self.waiting_us.fetch_sub(cost, Ordering::SeqCst);
@@ -596,7 +605,7 @@ fn special_key_code(code: i32) -> Option<KeyCode> {
 /// A `key` from the phone is text, never a key name: kdeconnect-android
 /// sends the already-shifted character a key produced
 /// (KeyListenerView.kt:97-114) or a whole string the on-screen keyboard
-/// committed (KeyInputConnection.kt:13-16, MousePadPlugin.kt:187-191), and
+/// committed (KeyInputConnection.kt:13-16, MousePadPlugin.kt:182-186), and
 /// names keys only through `specialKey`. kdeconnect-kde types such text one
 /// character at a time through the host keymap and skips what the keymap
 /// lacks (waylandremoteinput.cpp:448-452). uinput sends key codes, which
