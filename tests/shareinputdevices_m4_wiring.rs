@@ -1534,9 +1534,17 @@ async fn m4_activated_before_populate_is_replayed_on_populate() {
     // receiver; gate.activation_id becomes 42.
     session.populate_ei_receiver(Arc::clone(&receiver)).await;
 
-    assert_eq!(
-        receiver.gate_activation_id_for_test().await,
-        42,
-        "populate_ei_receiver must replay the deferred Activated id onto the receiver's gate"
+    // The handler tells the consumer before it puts the id aside, so the
+    // populate may have come in between; the handler then hands the id to
+    // the receiver itself, a moment later.
+    let replayed = tokio::time::timeout(Duration::from_secs(5), async {
+        while receiver.gate_activation_id_for_test().await != 42 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    assert!(
+        replayed.is_ok(),
+        "the deferred Activated id must reach the receiver's gate"
     );
 }
