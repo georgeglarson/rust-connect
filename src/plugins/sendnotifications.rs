@@ -372,9 +372,6 @@ impl Sender {
         let body = serde_json::json!({ "id": number.to_string(), "isCancel": true });
         let packet = Packet::new("kdeconnect.notification".to_string(), body);
         for device_id in devices {
-            if !self.pairing_handler.is_paired(&device_id).await {
-                continue;
-            }
             let sent = self.cm.send_packet_from(PLUGIN_NAME, &device_id, &packet);
             if let Err(error) = sent.await {
                 debug!(

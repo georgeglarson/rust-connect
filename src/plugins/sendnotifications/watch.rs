@@ -568,6 +568,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_device_no_longer_paired_is_told_nothing() {
+        let s = Setup::new().await;
+        let here = s.notify("Signal", 0, "one", &[]).await;
+        let sent = s.at_both().await;
+        let paired = s.state.pairing_handler.paired_handle();
+        paired.write().await.remove(OTHER);
+        s.desktop.dismiss(here).await;
+        assert_eq!(Setup::at(&s.phone, PHONE).await, cancel(&sent["id"]));
+        assert_eq!(arrived(&s.other, OTHER).await, None);
+    }
+
+    #[tokio::test]
     async fn what_a_device_dismisses_goes_here_and_on_the_others() {
         let s = Setup::new().await;
         let kept = s.notify("Signal", 0, "kept", &[]).await;
