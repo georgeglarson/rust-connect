@@ -315,7 +315,8 @@ pub enum DeviceEvent {
     /// is a notification, not a duplicate of the canonical store.
     Unpaired { device_id: DeviceId },
 
-    /// One plugin's switch changed for a device (`PluginSwitches::set`):
+    /// One plugin's switch changed for a device (`PluginSwitches::set`), or
+    /// a setting that decides what it does there (its screen edge):
     /// `plugin` is now on for `device_id` when `enabled`, or answers the
     /// same way from somewhere else (the device's own answer replaced the
     /// config's or the default's). The device's reach did not necessarily

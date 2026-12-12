@@ -2055,16 +2055,16 @@ impl Plugin for ShareInputDevicesPlugin {
             "Received release packet from peer"
         );
         *self.last_release.lock().unwrap_or_else(|e| e.into_inner()) = Some(release.clone());
-        // The pointer is with the devices behind one edge; another device
-        // does not take it from them.
+        // The pointer is with the devices behind one edge, or here: another
+        // device does not move it.
         let crossed = self
             .portal_session
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
-            .and_then(|session| session.crossed());
+            .map(|session| session.crossed());
         let edge = Edge::from(self.device_settings.get(device_id).screen_edge);
-        if crossed.is_some_and(|crossed| crossed != edge) {
+        if crossed.is_some_and(|crossed| crossed != Some(edge)) {
             debug!(
                 device_id = %device_id,
                 event = "shareinputdevices_release_other_edge",
@@ -2853,15 +2853,24 @@ mod tests {
         .await
         .expect("sent");
 
-        for expected in [
-            serde_json::to_value(plan_shareinputdevices_request(Edge::Right, 0.0, 9.0))
-                .expect("json"),
-            plan_motion(2.0, 0.0),
-            plan_motion(2.0, 0.0),
-            serde_json::json!({}),
+        const CROSSING: &str = "kdeconnect.shareinputdevices.request";
+        const INPUT: &str = "kdeconnect.mousepad.request";
+        for (packet_type, body) in [
+            (
+                CROSSING,
+                serde_json::to_value(plan_shareinputdevices_request(Edge::Right, 0.0, 9.0))
+                    .expect("json"),
+            ),
+            (INPUT, plan_motion(2.0, 0.0)),
+            (INPUT, plan_motion(2.0, 0.0)),
+            (INPUT, serde_json::json!({})),
         ] {
             let received = phone.recv_packet(&CONSUMER.to_string()).await;
-            assert_eq!(received.expect("received").body, expected);
+            let received = received.expect("received");
+            assert_eq!(
+                (received.packet_type.as_str(), received.body),
+                (packet_type, body)
+            );
         }
     }
 

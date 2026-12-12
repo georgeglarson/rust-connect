@@ -422,7 +422,7 @@ fn require_success(code: u32, where_: &str) -> Result<()> {
 }
 
 /// Decode the `failed_barriers` key of a SetPointerBarriers Response
-/// and refuse the call when the portal rejected a barrier.
+/// and leave out the barriers it refused; with none left the call failed.
 ///
 /// A value that is not the spec's `au` is an ERROR, not an empty
 /// list — the pre-fix decode (`unwrap_or_default`) turned a malformed
@@ -497,7 +497,7 @@ fn barrier_entries(planned: &BTreeMap<Edge, Barrier>) -> Vec<HashMap<String, Var
 }
 
 /// The barriers the portal watches, and the one the pointer went through
-/// last.
+/// if it is not back.
 struct Barriers {
     armed: BTreeMap<Edge, Barrier>,
     crossed: Option<Edge>,
@@ -537,8 +537,7 @@ impl Barriers {
     /// and for the other device are relative to
     /// (inputcapturesession.cpp:295-296, shareinputdevicesplugin.cpp:137).
     fn origin(&self) -> Option<(i32, i32)> {
-        let crossed = self.crossed.and_then(|edge| self.armed.get(&edge));
-        let barrier = crossed.or_else(|| self.armed.values().next())?;
+        let barrier = self.armed.get(&self.crossed?)?;
         Some((barrier.x1, barrier.y1))
     }
 }
@@ -931,7 +930,7 @@ impl PortalSession {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .origin();
-        let (bx, by) = origin.ok_or_else(|| internal("Release with no barrier armed"))?;
+        let (bx, by) = origin.ok_or_else(|| internal("Release with no capture"))?;
         let (cx, cy) = release_cursor_position(bx, by, deltax, deltay);
         let opts = Options::new().insert_doubles("cursor_position", cx, cy);
         let body = (self.session_handle.clone(), opts.into_body());
@@ -1478,6 +1477,10 @@ fn spawn_signal_handler(
                         "Deactivated" => {
                             debug!(event = "shareinputdevices_portal_deactivated",
                                    "Portal Deactivated received");
+                            barriers
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .crossed = None;
                         }
                         "Disabled" => {
                             // **Departure from cpp observe-don't-

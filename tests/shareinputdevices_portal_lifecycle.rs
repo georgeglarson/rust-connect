@@ -1045,7 +1045,7 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
     );
 
     let conn = zbus::Connection::session().await.unwrap();
-    let (activated_tx, _activated_rx) = tokio::sync::mpsc::unbounded_channel::<
+    let (activated_tx, mut activated_rx) = tokio::sync::mpsc::unbounded_channel::<
         rust_connect::plugins::shareinputdevices::portal::ActivatedEvent,
     >();
 
@@ -1061,6 +1061,13 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
     .expect("PortalSession::start must complete well under the timeout")
     .expect("PortalSession::start must succeed with one real zone");
 
+    session
+        .release(1, 1)
+        .await
+        .expect_err("the pointer is here");
+    let handle = state.lock().unwrap().session_handle.clone();
+    emit_activated(&fake_conn, &handle, (0.0, 0.0), Some(2)).await;
+    activated_rx.recv().await.expect("crossed");
     session
         .release(50, 100)
         .await
@@ -1621,6 +1628,25 @@ async fn a_crossing_is_told_apart_by_its_edge() {
         "relative to the right edge: {:?}",
         state.lock().unwrap().calls
     );
+    let options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::new();
+    let handle = zbus::wire::ObjectPath::from_static_str_unchecked(SESSION);
+    let body = (handle, options);
+    let path = PORTAL_PATH_STR;
+    fake_conn
+        .emit_signal(
+            None::<&str>,
+            path,
+            INPUT_CAPTURE_IFACE,
+            "Deactivated",
+            &body,
+        )
+        .await
+        .expect("emit");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while session.crossed().is_some() {
+        assert!(Instant::now() < deadline, "the pointer is back");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 /// What was captured for no device is let go: no barrier began it, the

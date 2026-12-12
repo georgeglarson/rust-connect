@@ -264,16 +264,18 @@ mod tests {
             change_device_settings(&state, &PHONE.to_string(), change)
                 .await
                 .expect("changed");
-            let event = events.try_recv();
-            assert_eq!(
-                matches!(
-                    &event,
-                    Ok(DeviceEvent::PluginSettingsChanged { device_id, plugin, .. })
-                        if device_id == PHONE && plugin == "shareinputdevices"
-                ),
-                announced,
-                "{event:?}"
-            );
+            if announced {
+                let event = events.try_recv();
+                assert!(
+                    matches!(
+                        &event,
+                        Ok(DeviceEvent::PluginSettingsChanged { device_id, plugin, enabled: false })
+                            if device_id == PHONE && plugin == "shareinputdevices"
+                    ),
+                    "{event:?}"
+                );
+            }
+            assert!(events.try_recv().is_err(), "nothing else");
         }
     }
 
