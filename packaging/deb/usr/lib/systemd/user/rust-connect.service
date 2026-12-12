@@ -4,13 +4,21 @@ Documentation=https://github.com/georgeglarson/rust-connect
 After=graphical-session.target network-online.target
 Wants=network-online.target
 PartOf=graphical-session.target
+# Audit 2026-09-02 §E: refuse to start under a display-manager greeter's
+# user instance. Cheaper than postinst logic and survives every install
+# path — the postinst `--global disable` on upgrade stays as belt.
+ConditionUser=!gdm-greeter
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/rust-connect
 Restart=on-failure
 RestartSec=5
-Environment=RUST_LOG=info
+# No Environment=RUST_LOG here: the config file's `log_level` is the
+# source of truth (it was dead under the unit while this line shadowed
+# it, 2026-09-06 audit C3). RUST_LOG stays the operator override — put
+# it in a drop-in (`systemctl --user edit rust-connect`) when you need
+# a crate at debug for a while, and remove the drop-in after.
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=rust-connect
@@ -20,8 +28,9 @@ SyslogIdentifier=rust-connect
 # This is a USER unit (systemd --user), not a system unit. It must be, because
 # three things the daemon does are only reachable from inside the desktop
 # session:
-#   - plugins/notification.rs gates the desktop popup on DISPLAY/WAYLAND_DISPLAY
-#     and raises it through notify-rust, which needs the session DBus.
+#   - plugins/notification.rs raises the desktop popup through notify-rust,
+#     which needs the session DBus, and keeps its record of popups already
+#     shown in $XDG_RUNTIME_DIR, which systemd --user sets.
 #   - config/settings.rs resolves the data dir to ~/.local/share/rust-connect,
 #     holding own.crt, own.key, device_id and paired.json. Losing sight of it
 #     means minting a fresh identity on every boot and dropping every pairing.
@@ -30,52 +39,47 @@ SyslogIdentifier=rust-connect
 # ProtectHome is therefore deliberately ABSENT. Do not add it back: it would
 # hide the identity and the download dir, and the daemon would silently
 # re-pair from scratch on every start.
-# NoNewPrivileges / RestrictSUIDSGID are deliberately OFF for the SFTP
-# browsing feature: unprivileged users cannot mount() directly (needs
-# CAP_SYS_ADMIN), so sshfs must delegate to the setuid fusermount3 helper,
-# which requires privilege elevation to work. With either flag on,
-# fusermount3 core-dumps in drop_privs (observed live 2026-08-06). The
-# daemon itself stays unprivileged; only setuid helpers it spawns can
-# elevate. See the SystemCallFilter note below — keep in sync with the
-# sftp-fuse drop-in documented in docs/live-validation.md.
-NoNewPrivileges=no
+#
+# Mounting a phone's files needs a setuid helper (fusermount3), which cannot
+# work in here: in a user unit every option below brings a private user
+# namespace or no-new-privileges, whatever NoNewPrivileges= says. The daemon
+# has the user's systemd run the mount outside this sandbox instead
+# (src/plugins/sftp/mounter.rs), so nothing here is loosened for it.
+NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
-# Both ReadWritePaths targets must exist BEFORE the mount namespace is set
+# The ReadWritePaths targets must exist BEFORE the mount namespace is set
 # up, or the unit dies with status=226/NAMESPACE — on a fresh install the
 # data dir doesn't exist yet, and ProtectSystem=strict stops the daemon from
 # creating it. The "+" prefix runs this one command outside the sandbox (as
 # the same user) so the paths exist by the time ExecStart's namespace forms.
 # Found live on the first clean .deb install, 2026-08-05.
 ExecStartPre=+/usr/bin/mkdir -p %h/.local/share/rust-connect %h/Downloads
-ReadWritePaths=%h/.local/share/rust-connect %h/Downloads
+# The shown-notification memory lives in the runtime directory. The
+# `install -d -m 0700` creates it owner-only before the sandbox forms.
+ExecStartPre=+/usr/bin/install -d -m 0700 %t/rust-connect
+ReadWritePaths=%h/.local/share/rust-connect %h/Downloads %t/rust-connect
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-# OFF for the same fusermount3 reason as NoNewPrivileges above.
-RestrictSUIDSGID=no
+RestrictSUIDSGID=yes
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 SystemCallArchitectures=native
-# SFTP browsing carve-out: mount()/umount2() are not in @system-service, and
-# fusermount3's privilege drop needs the uid/gid-management syscalls, which
-# are @privileged members. A blanket "~@privileged" deny would cancel both,
-# so the deny below is the @privileged group MINUS those calls (enumerated
-# via `systemd-analyze syscall-filter @privileged` on systemd 258). After a
-# systemd upgrade, re-diff that list against this line — drift silently
-# breaks SFTP mounts (EPERM/SIGSYS) or widens the sandbox.
-SystemCallFilter=@system-service mount umount2 setuid setuid32 setreuid setreuid32 setresuid setresuid32 setfsuid setfsuid32 setgroups setgroups32 capset
-SystemCallFilter=~@chown @clock @module @raw-io @reboot @swap _sysctl acct bpf chroot fanotify_init fanotify_mark nfsservctl open_by_handle_at pivot_root quotactl quotactl_fd setdomainname sethostname vhangup @resources
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# Refused with an error, not a kill: audio players ask for realtime priority
+# as they start and carry on without it. A kill silenced the find-my-device
+# alarm (2026-12-11).
+SystemCallFilter=~@resources:EPERM
 # The mousepad plugin injects input through /dev/uinput (evdev). This permits
 # the device under systemd's policy; the user still needs filesystem access to
 # it (input group or a udev rule) or the plugin fails to open it at runtime.
 DeviceAllow=/dev/uinput rw
-# sshfs/fusermount3 need the FUSE device for SFTP browsing.
-DeviceAllow=/dev/fuse rw
 
 [Install]
 WantedBy=default.target

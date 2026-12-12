@@ -160,7 +160,7 @@ impl Plugin for FindThisDevicePlugin {
             if !played {
                 warn!(
                     event = "findthisdevice_ring_failed",
-                    "No usable audio player found (tried pw-play, paplay, ffplay, aplay)"
+                    "The alarm did not play: no installed audio player worked (looked for pw-play, paplay, ffplay, aplay)"
                 );
             }
         });
@@ -169,8 +169,11 @@ impl Plugin for FindThisDevicePlugin {
     }
 }
 
+/// An audio player: its binary and the arguments before the file.
+type Player = (&'static str, &'static [&'static str]);
+
 /// Real backend: best-effort default-sink unmute, play the bundled alarm
-/// with the first available player, restore the mute afterwards.
+/// with the first installed player that works, restore the mute afterwards.
 struct ProcessRingBackend {
     // `Arc`-wrapped (not a bare `std::sync::Mutex` field) so `ring()` can
     // clone a 'static handle and hand it to `spawn_blocking` — the
@@ -225,35 +228,28 @@ impl ProcessRingBackend {
     /// flags to stay non-interactive and quiet. Order is pw-play > paplay >
     /// ffplay > aplay — PipeWire/PulseAudio native tools first, then the
     /// generic media player, then the bare-ALSA fallback.
-    const PLAYER_CANDIDATES: &'static [(&'static str, &'static [&'static str])] = &[
+    const PLAYER_CANDIDATES: [Player; 4] = [
         ("pw-play", &[]),
         ("paplay", &[]),
         ("ffplay", &["-nodisp", "-autoexit", "-loglevel", "quiet"]),
         ("aplay", &["-q"]),
     ];
 
-    /// First available candidate, in `PLAYER_CANDIDATES` priority order.
-    /// Pure — takes each candidate's PATH-availability as input — so the
-    /// priority order is unit-testable without depending on which players
-    /// happen to be installed on the test host, and without touching the
-    /// real PATH at all.
-    fn choose_player(available: [bool; 4]) -> Option<(&'static str, &'static [&'static str])> {
+    /// The available candidates, in `PLAYER_CANDIDATES` priority order.
+    /// Pure: takes each candidate's PATH-availability as input, so the
+    /// order is testable whatever the test host has installed.
+    fn choose_players(available: [bool; 4]) -> Vec<Player> {
         Self::PLAYER_CANDIDATES
             .iter()
             .zip(available)
-            .find(|(_, avail)| *avail)
-            .map(|((bin, args), _)| (*bin, *args))
+            .filter(|(_, avail)| *avail)
+            .map(|(player, _)| *player)
+            .collect()
     }
 
-    /// (binary, args prefix) for the first player found on PATH.
-    fn player() -> Option<(&'static str, Vec<&'static str>)> {
-        let available = [
-            which_exists("pw-play"),
-            which_exists("paplay"),
-            which_exists("ffplay"),
-            which_exists("aplay"),
-        ];
-        Self::choose_player(available).map(|(bin, args)| (bin, args.to_vec()))
+    /// Every player found on PATH, best first.
+    fn players() -> Vec<Player> {
+        Self::choose_players(Self::PLAYER_CANDIDATES.map(|(bin, _)| which_exists(bin)))
     }
 
     /// Some(was_muted) when pactl is usable — the state to restore after.
@@ -296,6 +292,31 @@ impl ProcessRingBackend {
             }
         }
     }
+}
+
+/// Play `file` with each player in turn until one exits cleanly. A player
+/// can be installed and still fail: pw-play was killed by the service
+/// sandbox while paplay worked (2026-12-11).
+async fn play_with_first_working(players: &[Player], file: &std::path::Path) -> bool {
+    for (player, args) in players {
+        let status = tokio::process::Command::new(player)
+            .args(*args)
+            .arg(file)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .await;
+        match status {
+            Ok(s) if s.success() => return true,
+            Ok(s) => {
+                warn!(player = player, status = %s, event = "findthisdevice_player_failed", "Audio player failed");
+            }
+            Err(e) => {
+                warn!(player = player, error = %e, event = "findthisdevice_player_spawn_failed", "Cannot spawn audio player");
+            }
+        }
+    }
+    false
 }
 
 /// Run a pactl invocation and return its stdout. The error string says
@@ -341,12 +362,12 @@ impl RingBackend for ProcessRingBackend {
         // handler directly, but it still parks a runtime worker thread
         // for the duration of every `which` invocation and the first
         // temp-file write.
-        let Some((player, args)) = tokio::task::spawn_blocking(Self::player)
+        let players = tokio::task::spawn_blocking(Self::players)
             .await
-            .unwrap_or(None)
-        else {
+            .unwrap_or_default();
+        if players.is_empty() {
             return false;
-        };
+        }
         let alarm_file = self.alarm_file.clone();
         let Some(alarm) =
             tokio::task::spawn_blocking(move || Self::alarm_path_blocking(&alarm_file))
@@ -359,29 +380,12 @@ impl RingBackend for ProcessRingBackend {
         // findthisdeviceplugin.cpp:35-44 unmutes muted sinks for the alarm.
         let was_muted = Self::unmute_default_sink().await;
 
-        let status = tokio::process::Command::new(player)
-            .args(&args)
-            .arg(&alarm)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .await;
+        let played = play_with_first_working(&players, &alarm).await;
 
         if let Some(was_muted) = was_muted {
             Self::restore_mute(was_muted).await;
         }
-
-        match status {
-            Ok(s) if s.success() => true,
-            Ok(s) => {
-                warn!(player = player, code = ?s.code(), event = "findthisdevice_player_failed", "Audio player exited non-zero");
-                false
-            }
-            Err(e) => {
-                warn!(player = player, error = %e, event = "findthisdevice_player_spawn_failed", "Cannot spawn audio player");
-                false
-            }
-        }
+        played
     }
 }
 
@@ -541,28 +545,38 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn test_choose_player_first_available_wins() {
-        // Exact priority order pinned against the module doc: pw-play >
-        // paplay > ffplay > aplay.
+    fn test_choose_players_keeps_priority_order() {
+        let names = |available| {
+            ProcessRingBackend::choose_players(available)
+                .iter()
+                .map(|(bin, _)| *bin)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names([true; 4]), ["pw-play", "paplay", "ffplay", "aplay"]);
+        assert_eq!(names([false, true, false, true]), ["paplay", "aplay"]);
+        assert!(names([false; 4]).is_empty());
         assert_eq!(
-            ProcessRingBackend::choose_player([true, true, true, true]),
-            Some(("pw-play", &[][..]))
+            ProcessRingBackend::choose_players([false, false, true, true]),
+            [
+                (
+                    "ffplay",
+                    &["-nodisp", "-autoexit", "-loglevel", "quiet"][..]
+                ),
+                ("aplay", &["-q"][..])
+            ]
         );
-        assert_eq!(
-            ProcessRingBackend::choose_player([false, true, true, true]),
-            Some(("paplay", &[][..]))
-        );
-        assert_eq!(
-            ProcessRingBackend::choose_player([false, false, true, true]),
-            Some((
-                "ffplay",
-                &["-nodisp", "-autoexit", "-loglevel", "quiet"][..]
-            ))
-        );
-        assert_eq!(
-            ProcessRingBackend::choose_player([false, false, false, true]),
-            Some(("aplay", &["-q"][..]))
-        );
+    }
+
+    /// A player that is missing or fails hands over to the next one, and
+    /// nothing runs after one that worked (`rm` would remove the file).
+    #[tokio::test]
+    async fn test_a_failed_player_hands_over_to_the_next() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let broken: [Player; 2] = [("rust-connect-no-such-player", &[]), ("false", &[])];
+        assert!(!play_with_first_working(&broken, file.path()).await);
+        let players = [broken[0], broken[1], ("true", &[]), ("rm", &[])];
+        assert!(play_with_first_working(&players, file.path()).await);
+        assert!(file.path().exists(), "a player ran after one that worked");
     }
 
     // -----------------------------------------------------------------
@@ -586,31 +600,6 @@ mod tests {
         assert!(
             err.contains("status"),
             "the error carries the exit status: {err}"
-        );
-    }
-
-    #[test]
-    fn test_choose_player_none_available_is_none() {
-        // The no-player-available degraded path: `player()` returns None,
-        // `ring()` returns false without spawning anything, and
-        // handle_packet's caller treats that as a logged, non-fatal
-        // failure (see test_no_player_and_crashed_player_release_the_latch
-        // below — from handle_packet's perspective the two cases are the
-        // same event).
-        assert_eq!(
-            ProcessRingBackend::choose_player([false, false, false, false]),
-            None
-        );
-    }
-
-    #[test]
-    fn test_choose_player_only_middle_candidate_available() {
-        // Guards against an off-by-one in the zip/find: aplay-only and
-        // ffplay-only are covered above; this pins paplay being picked
-        // when it is the ONLY one present, not merely the first.
-        assert_eq!(
-            ProcessRingBackend::choose_player([false, true, false, false]),
-            Some(("paplay", &[][..]))
         );
     }
 

@@ -948,6 +948,30 @@ impl Plugin for SftpPlugin {
             return Ok(None);
         }
 
+        // Sent by the phone each time its plugin starts, with `false`: the
+        // server our login was for is gone. An active mount is restarted
+        // by asking for a new login, which remounts when it arrives
+        // (kdeconnect-kde sftpplugin.cpp:138-143 restarts its mounter).
+        if let Some(running) = packet.body.get("serverRunning") {
+            if running != &serde_json::Value::Bool(false) {
+                return Ok(None);
+            }
+            if let Ok(mut connections) = self.connections.write() {
+                connections.remove(device_id);
+            }
+            let mounted = matches!(
+                self.get_mount_status(device_id).state,
+                MountState::Mounted | MountState::Mounting
+            );
+            info!(
+                device_id = %device_id,
+                remounting = mounted,
+                event = "sftp_server_stopped",
+                "The phone's file server is not running"
+            );
+            return Ok(mounted.then(|| vec![self.request_sftp(device_id)]));
+        }
+
         if let Some(error_msg) = packet.body.get("errorMessage") {
             info!(
                 device_id = %device_id,
@@ -966,8 +990,9 @@ impl Plugin for SftpPlugin {
         // audit, B1). The packet's `ip` is honored only when no connection
         // manager is wired (test constructions).
         // Every value below drives the mount: an unusable one refuses the
-        // packet (plugins::peer_value).
-        use super::peer_value::action as read;
+        // packet (plugins::peer_value). `port`, `user` and `path` must be
+        // there, as in kdeconnect-kde (sftpplugin.cpp:157-163).
+        use super::peer_value::{action as read, refuse};
         use serde_json::Value;
         let body = &packet.body;
         let string_list = |value: &Value| -> Option<Vec<String>> {
@@ -982,16 +1007,16 @@ impl Plugin for SftpPlugin {
                 .and_then(|v| u16::try_from(v).ok())
                 .filter(|port| *port != 0)
         })?
-        .unwrap_or(1740);
+        .ok_or_else(|| refuse(device_id, "port", "missing"))?;
         let user = read(device_id, body, "user", Value::as_str)?
-            .unwrap_or("kdeconnect")
+            .ok_or_else(|| refuse(device_id, "user", "missing"))?
             .to_string();
         let password =
             crate::plugins::peer_value::secret(device_id, body, "password", Value::as_str)?
                 .unwrap_or("")
                 .to_string();
         let path = read(device_id, body, "path", Value::as_str)?
-            .unwrap_or("/")
+            .ok_or_else(|| refuse(device_id, "path", "missing"))?
             .to_string();
         let multi_paths: Vec<String> =
             // Shown in the API only; the mount uses `path`.
@@ -2098,6 +2123,63 @@ mod tests {
                 .map(|v| v.as_str().expect("pathNames entry").to_string())
                 .collect::<Vec<_>>()
         );
+    }
+
+    /// `{"serverRunning": false}` is not a login. It clears the stored
+    /// one, and asks for a new one only when a mount needs it.
+    #[tokio::test]
+    async fn test_server_not_running_clears_the_login_and_restarts_a_mount() {
+        let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+        let body: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/upstream-wire/sftp/server_not_running.json"
+        ))
+        .unwrap();
+        let stopped = || Packet::new("kdeconnect.sftp".to_string(), body.clone());
+
+        assert!(plugin
+            .handle_packet("dev1", stopped())
+            .await
+            .unwrap()
+            .is_none());
+        assert!(plugin.get_connection("dev1").is_none(), "not a login");
+
+        plugin.set_connection("dev1", sample_info());
+        let reply = plugin.handle_packet("dev1", stopped()).await.unwrap();
+        assert!(reply.is_none(), "nothing is mounted: {reply:?}");
+        assert!(plugin.get_connection("dev1").is_none(), "stale login kept");
+
+        plugin.mount_device("dev1", &sample_info()).await.unwrap();
+        let reply = plugin.handle_packet("dev1", stopped()).await.unwrap();
+        let reply = reply.expect("a mount is active");
+        assert_eq!(reply.len(), 1);
+        assert_eq!(reply[0].packet_type, "kdeconnect.sftp.request");
+
+        plugin.set_connection("dev1", sample_info());
+        let running = Packet::new(
+            "kdeconnect.sftp".to_string(),
+            serde_json::json!({"serverRunning": true}),
+        );
+        assert!(plugin
+            .handle_packet("dev1", running)
+            .await
+            .unwrap()
+            .is_none());
+        assert!(plugin.get_connection("dev1").is_some());
+    }
+
+    /// A login without a port, user or path is refused, not filled in.
+    #[tokio::test]
+    async fn test_a_login_with_a_missing_field_is_refused() {
+        let (plugin, _d) = test_plugin_with_runner(ScriptedRunner::always_succeed());
+        for field in ["port", "user", "path"] {
+            let mut packet = sftp_packet("192.168.1.5", "kdeconnect", "/");
+            packet.body.as_object_mut().unwrap().remove(field);
+            assert!(
+                plugin.handle_packet("dev1", packet).await.is_err(),
+                "{field}"
+            );
+            assert!(plugin.get_connection("dev1").is_none(), "{field}");
+        }
     }
 
     #[tokio::test]

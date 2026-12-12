@@ -15,6 +15,13 @@
 //! - The password is NEVER an argv element, env var, or file write.
 //! - The runner only knows about paths and binary names; the caller passes
 //!   the password separately and the runner pipes it on stdin.
+//!
+//! Mounting needs the setuid `fusermount3` to gain root, and the packaged
+//! unit's sandbox prevents that: in a user unit every hardening option
+//! brings either a private user namespace or no-new-privileges, and each
+//! alone ends in "mount failed: Operation not permitted" (2026-12-11). A
+//! confined daemon therefore asks the user's systemd to run both commands
+//! outside its sandbox ([`outside_args`]).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -81,13 +88,79 @@ pub struct CommandOutput {
 /// Production runner: uses `which` and `std::process::Command`.
 pub struct SystemCommandRunner {
     path: OsString,
+    /// `systemd-run`, when this process cannot mount by itself.
+    launcher: Option<PathBuf>,
+}
+
+/// True when a setuid helper started by this process cannot become root:
+/// no-new-privileges is set, or root is not mapped in the user namespace.
+/// Takes the text of /proc/self/status and /proc/self/uid_map.
+fn setuid_is_blocked(status: &str, uid_map: &str) -> bool {
+    let no_new_privs = status
+        .lines()
+        .filter_map(|l| l.strip_prefix("NoNewPrivs:"))
+        .any(|v| v.trim() == "1");
+    let root_mapped = uid_map.lines().any(|l| {
+        let mut fields = l.split_whitespace();
+        fields.next() == Some("0") && fields.next() == Some("0")
+    });
+    no_new_privs || !root_mapped
+}
+
+/// Arguments that make `systemd-run` run `program args...` outside this
+/// process's sandbox, with our stdin and output, and return its exit
+/// status. `KillMode=process` leaves the sshfs that stays in the background
+/// running after the command that started it has exited.
+fn outside_args(program: &Path, args: &[OsString]) -> Vec<OsString> {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let mut out: Vec<OsString> = [
+        "--user",
+        "--wait",
+        "--pipe",
+        "--collect",
+        "--quiet",
+        "--property=KillMode=process",
+        "--",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    out.push(program.into());
+    // systemd replaces ${NAME} in arguments, and the path comes from the
+    // phone; a doubled dollar is a plain one.
+    out.extend(args.iter().map(|arg| {
+        let mut escaped = Vec::with_capacity(arg.len());
+        for &b in arg.as_bytes() {
+            if b == b'$' {
+                escaped.push(b'$');
+            }
+            escaped.push(b);
+        }
+        OsString::from_vec(escaped)
+    }));
+    out
 }
 
 impl SystemCommandRunner {
     pub fn new() -> Self {
-        Self {
+        let mut runner = Self {
             path: std::env::var_os("PATH").unwrap_or_default(),
+            launcher: None,
+        };
+        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        // Unreadable (not Linux): treat as unconfined.
+        let uid_map = std::fs::read_to_string("/proc/self/uid_map")
+            .unwrap_or_else(|_| "0 0 4294967295".to_string());
+        if setuid_is_blocked(&status, &uid_map) {
+            runner.launcher = runner.which("systemd-run");
+            if runner.launcher.is_none() {
+                tracing::warn!(
+                    event = "sftp_confined_without_launcher",
+                    "This process is sandboxed and systemd-run was not found; mounting a phone will fail"
+                );
+            }
         }
+        runner
     }
 
     /// Build a Command whose argv and env are pre-validated. The caller
@@ -146,7 +219,10 @@ impl CommandRunner for SystemCommandRunner {
         args: &[OsString],
         stdin_payload: Option<&str>,
     ) -> Result<CommandOutput> {
-        let mut cmd = self.make_command(program, args);
+        let mut cmd = match &self.launcher {
+            Some(launcher) => self.make_command(launcher, &outside_args(program, args)),
+            None => self.make_command(program, args),
+        };
         let mut child = cmd.spawn().map_err(|e| {
             Error::Internal(format!("Failed to spawn {}: {}", program.display(), e))
         })?;
@@ -474,6 +550,57 @@ mod tests {
                 stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
             })
         }
+    }
+
+    /// Which processes must mount from outside: the four states measured
+    /// on 2026-12-11 (plain, each kind of unit, and both at once).
+    #[test]
+    fn test_setuid_is_blocked_by_no_new_privs_or_a_private_user_namespace() {
+        let free = "Name:\trust-connect\nNoNewPrivs:\t0\nSeccomp:\t0\n";
+        let locked = "Name:\trust-connect\nNoNewPrivs:\t1\nSeccomp:\t2\n";
+        let full = "         0          0 4294967295\n";
+        let private = "      1000       1000          1\n";
+        assert!(!setuid_is_blocked(free, full));
+        assert!(setuid_is_blocked(locked, full));
+        assert!(setuid_is_blocked(free, private));
+        assert!(setuid_is_blocked(locked, private));
+        // A container's root is not the real one.
+        assert!(setuid_is_blocked(free, "0 1000 1\n1 100000 65536\n"));
+    }
+
+    /// The command and its arguments come after `--`, with every `$`
+    /// doubled so systemd does not expand it.
+    #[test]
+    fn test_outside_args_keep_the_command_and_escape_dollars() {
+        let args = [OsString::from("u@h:/a/${HOME}/$x"), OsString::from("-p")];
+        let out = outside_args(Path::new("/usr/bin/sshfs"), &args);
+        let split = out.iter().position(|a| a == "--").expect("--");
+        assert_eq!(
+            out[split + 1..],
+            ["/usr/bin/sshfs", "u@h:/a/$${HOME}/$$x", "-p"].map(OsString::from)
+        );
+        assert!(out[..split].contains(&OsString::from("--property=KillMode=process")));
+    }
+
+    /// Against the real user systemd: arguments arrive unchanged, stdin
+    /// and output are ours, and the exit status comes back.
+    #[test]
+    #[ignore = "Requires a systemd user session"]
+    fn test_a_command_run_outside_behaves_like_a_direct_one() {
+        let mut runner = SystemCommandRunner::new();
+        runner.launcher = Some(runner.which("systemd-run").expect("systemd-run"));
+        let script = "printf '%s|' \"$@\"; cat; echo oops >&2; exit 7";
+        let odd = ["${HOME}", "$HOME", "%h", "two words", "-u", "$$", "é"];
+        let args: Vec<OsString> = ["-c", script, "sh"]
+            .iter()
+            .chain(&odd)
+            .map(OsString::from)
+            .collect();
+        let out = runner
+            .run_with_stdin(Path::new("/bin/sh"), &args, Some("secret"))
+            .unwrap();
+        assert_eq!(out.stdout, format!("{}|secret\n", odd.join("|")));
+        assert_eq!((out.status, out.stderr.trim()), (7, "oops"));
     }
 
     fn make_request() -> MountRequest {
