@@ -293,6 +293,7 @@ impl SftpPlugin {
                     event = "sftp_restart_lock_busy",
                     "The phone's file server stopped, but its mount is busy; not restarting it"
                 );
+                self.broadcast_login_gone(device_id, old);
                 return None;
             }
         };
@@ -334,14 +335,19 @@ impl SftpPlugin {
             event = "sftp_server_stopped",
             "The phone's file server is not running"
         );
+        self.broadcast_login_gone(device_id, old);
+        let leftover = self.record_late_unmount(device_id, leftover);
+        Self::hand_lock_to_leftover_task(guard, leftover);
+        released.then(|| vec![self.request_sftp(device_id)])
+    }
+
+    fn broadcast_login_gone(&self, device_id: &str, old: Option<SftpConnectionInfo>) {
         if let Some(mut info) = old {
             // An empty password is what "not available" means to listeners.
             info.password.clear();
             let state = self.get_mount_status(device_id).state;
             self.broadcast_update(device_id, &info, &state, None);
         }
-        Self::hand_lock_to_leftover_task(guard, leftover);
-        released.then(|| vec![self.request_sftp(device_id)])
     }
 
     /// Mounts with the login a restart was waiting for, unless the restart
@@ -447,6 +453,27 @@ impl SftpPlugin {
                 Some(join),
             ),
         }
+    }
+
+    /// Has the mount state follow a timed-out unmount that does finish.
+    /// Pass the result on to `hand_lock_to_leftover_task`.
+    fn record_late_unmount(
+        &self,
+        device_id: &str,
+        leftover: Option<tokio::task::JoinHandle<Result<UnmountOutcome>>>,
+    ) -> Option<tokio::task::JoinHandle<()>> {
+        leftover.map(|task| {
+            let mounts = Arc::clone(&self.mounts);
+            let device = device_id.to_string();
+            tokio::spawn(async move {
+                if let Ok(Ok(UnmountOutcome::Unmounted)) = task.await {
+                    let mut mounts = mounts.write().unwrap_or_else(|e| e.into_inner());
+                    if mounts.get(&device) == Some(&MountState::Mounted) {
+                        mounts.insert(device, MountState::Unmounted);
+                    }
+                }
+            })
+        })
     }
 
     /// Keep the device's mount lock held until a timed-out blocking
@@ -663,18 +690,7 @@ impl SftpPlugin {
                 );
                 // A timed-out unmount keeps running; when it does release
                 // the mount, the state follows.
-                let leftover = leftover.map(|task| {
-                    let mounts = Arc::clone(&self.mounts);
-                    let device = device_id.to_string();
-                    tokio::spawn(async move {
-                        if let Ok(Ok(UnmountOutcome::Unmounted)) = task.await {
-                            let mut mounts = mounts.write().unwrap_or_else(|e| e.into_inner());
-                            if mounts.get(&device) == Some(&MountState::Mounted) {
-                                mounts.insert(device, MountState::Unmounted);
-                            }
-                        }
-                    })
-                });
+                let leftover = self.record_late_unmount(device_id, leftover);
                 Self::hand_lock_to_leftover_task(guard, leftover);
             }
             Err(msg) => {
@@ -1015,18 +1031,28 @@ fn mount_point_for(data_dir: &std::path::Path, device_id: &str) -> PathBuf {
     data_dir.join("mounts").join(format!("sftp-{device_id}"))
 }
 
+/// Whether a `/proc/self/mountinfo` table has a mount at `path`. The
+/// kernel writes a space, tab, newline and backslash in a path as octal.
+#[cfg(target_os = "linux")]
+fn mountinfo_lists(mountinfo: &str, path: &std::path::Path) -> bool {
+    let target = path
+        .to_string_lossy()
+        .replace('\\', "\\134")
+        .replace(' ', "\\040")
+        .replace('\t', "\\011")
+        .replace('\n', "\\012");
+    mountinfo
+        .lines()
+        .any(|line| line.split(' ').nth(4) == Some(target.as_str()))
+}
+
 fn mount_point_is_live(path: &std::path::Path) -> bool {
     #[cfg(target_os = "linux")]
     {
         let Ok(mountinfo) = std::fs::read_to_string("/proc/self/mountinfo") else {
             return false;
         };
-        let target = path.to_string_lossy();
-        mountinfo.lines().any(|line| {
-            line.split_whitespace()
-                .nth(4)
-                .is_some_and(|mount_point| mount_point == target)
-        })
+        mountinfo_lists(&mountinfo, path)
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -2349,6 +2375,58 @@ mod tests {
         plugin.set_mount_state("dev1", MountState::Failed("no route".into()));
         let reply = plugin.handle_server_stopped("dev1", |_| false).await;
         assert!(reply.is_none());
+    }
+
+    /// The kernel escapes a mount path; a data directory with a space in it
+    /// must still be found, or a live mount is taken for released.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_mountinfo_paths_are_compared_escaped() {
+        let table = "36 35 0:50 / /run/a\\040b\\134c\\011d\\012e rw - fuse.sshfs x rw\n\
+                     37 35 0:51 / /run/plain rw - fuse.sshfs x rw\n";
+        assert!(mountinfo_lists(table, Path::new("/run/a b\\c\td\ne")));
+        assert!(mountinfo_lists(table, Path::new("/run/plain")));
+        assert!(!mountinfo_lists(table, Path::new("/run/a")));
+        assert!(!mountinfo_lists(table, Path::new("/run/plai")));
+    }
+
+    /// The unmount a stopped server asks for can outlast its time limit,
+    /// and the mount can be busy. Either way nothing is restarted, and
+    /// listeners hear that the login is gone; the state follows the
+    /// unmount when it does finish.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn test_a_slow_unmount_after_a_stop_is_recorded() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let plugin = SftpPlugin::with_mounter(
+            Arc::new(crate::plugins::events::PluginEventBroadcaster::new(
+                8, "test",
+            )),
+            dir.path().to_path_buf(),
+            Arc::new(SleepyRunner {
+                sleep_for: std::time::Duration::from_millis(500),
+            }),
+        )
+        .with_mount_timeout(std::time::Duration::from_millis(50));
+        plugin.set_mount_state("dev1", MountState::Mounted);
+        let mut events = plugin.plugin_events.subscribe();
+        // The first stop times out; its unmount still holds the lock when
+        // the second one arrives.
+        for _ in 0..2 {
+            plugin.set_connection("dev1", sample_info());
+            while events.try_recv().is_ok() {}
+            let reply = plugin.handle_server_stopped("dev1", |_| true).await;
+            assert!(reply.is_none());
+            assert_eq!(plugin.get_mount_status("dev1").state, MountState::Mounted);
+            let event = format!("{:?}", events.try_recv().expect("listeners not told"));
+            assert!(event.contains("available: false"), "{event}");
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while plugin.get_mount_status("dev1").state == MountState::Mounted
+            && std::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert_eq!(plugin.get_mount_status("dev1").state, MountState::Unmounted);
     }
 
     /// A mount made while a restart waits for its login is the mount that
