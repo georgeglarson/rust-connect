@@ -399,10 +399,10 @@ fn set_aside(path: &Path, error: impl std::fmt::Display) -> Loaded {
     }
 }
 
-/// Write the overrides to `<path>.tmp`, then rename that over `path`, so a
+/// Write settings to `<path>.tmp`, then rename that over `path`, so a
 /// reader never sees a half-written file.
-async fn save(path: &Path, overrides: &Overrides) -> Result<()> {
-    let json = serde_json::to_string_pretty(overrides)?;
+pub(super) async fn save(path: &Path, settings: &impl Serialize) -> Result<()> {
+    let json = serde_json::to_string_pretty(settings)?;
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }

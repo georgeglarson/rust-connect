@@ -201,6 +201,23 @@
                             </p>
                         </div>
                         
+                        <!-- Per-device settings -->
+                        <div id="pane-settings" class="tab-pane card">
+                            <h3>Settings for this device</h3>
+                            <fieldset id="settings-form" disabled style="border:0; padding:0; margin:0;">
+                            <h4>Folder for received files</h4>
+                            <div class="row">
+                                <input type="text" id="setting-folder" aria-label="Folder for received files" placeholder="Downloads" style="flex:1;">
+                                <button onclick="saveSettings({ receive_folder: document.getElementById('setting-folder').value.trim() })">Save</button>
+                            </div>
+                            <h4 style="margin-top: 1.5rem;">Clipboard</h4>
+                            <p><label><input type="checkbox" style="width:auto;" id="setting-clipboard" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
+                            <p><label><input type="checkbox" style="width:auto;" id="setting-passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
+                            <p style="font-size:0.75rem; color:#888;">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
+                            </fieldset>
+                            <p id="settings-status" role="status" style="margin-top:1rem;"></p>
+                        </div>
+
                         <!-- SFTP & Share -->
                         <div id="pane-files" class="tab-pane card">
                             <h3>File Transfer</h3>
@@ -276,6 +293,7 @@
             { id: 'telephony', label: 'Telephony' },
             { id: 'volume', label: 'Volume' },
             { id: 'files', label: 'Files & SFTP' },
+            { id: 'settings', label: 'Settings' },
             { id: 'events', label: 'Live Events' }
         ];
 
@@ -442,6 +460,7 @@
             document.getElementById('no-device-selected').style.display = 'none';
             document.getElementById('device-details').style.display = 'block';
             resetDevicePanes();
+            resetSettings();
             loadDevices(); // update active state in sidebar
             
             const tabsEl = document.getElementById('plugin-tabs');
@@ -512,6 +531,57 @@
             if (tabId === 'mpris') refreshData('mpris');
             if (tabId === 'telephony') refreshData('telephony');
             if (tabId === 'files') refreshData('sftp');
+            if (tabId === 'settings') saveSettings(null);
+        }
+
+        // Another phone was selected: the last one's settings must not be
+        // saved to it.
+        let settingsSeq = 0;
+        function resetSettings() {
+            settingsSeq++;
+            document.getElementById('settings-form').disabled = true;
+            document.getElementById('setting-folder').value = '';
+            document.getElementById('setting-clipboard').checked = false;
+            document.getElementById('setting-passwords').checked = false;
+            document.getElementById('settings-status').textContent = '';
+        }
+
+        // Reads the selected phone's settings, or changes them, and shows
+        // what the daemon holds. Nothing can be edited until they are read,
+        // nor while a change is on its way. An answer that comes after
+        // another phone was selected is not shown.
+        async function saveSettings(change) {
+            const device = currentDeviceId;
+            if (!device) return;
+            const turn = ++settingsSeq;
+            const current = () => turn === settingsSeq && currentDeviceId === device;
+            const form = document.getElementById('settings-form');
+            form.disabled = true;
+            const status = document.getElementById('settings-status');
+            const path = `/devices/${device}/settings`;
+            const show = (res) => {
+                document.getElementById('setting-folder').value = res.data.receive_folder ?? '';
+                document.getElementById('setting-clipboard').checked = res.data.clipboard_send;
+                document.getElementById('setting-passwords').checked = res.data.clipboard_send_passwords;
+                document.getElementById('setting-passwords').disabled = !res.data.clipboard_send;
+                form.disabled = false;
+            };
+            try {
+                const res = change ? await fetchAPI('PUT', path, change) : await fetchAPI('GET', path);
+                if (!current()) return;
+                show(res);
+                status.textContent = change ? 'Saved' : '';
+            } catch (e) {
+                if (!current()) return;
+                status.textContent = e.message;
+                // A box that was not saved goes back; a folder stays, to be
+                // corrected.
+                if (change && 'receive_folder' in change) form.disabled = false;
+                else if (change) {
+                    const res = await fetchAPI('GET', path).catch(() => null);
+                    if (res && current()) show(res);
+                }
+            }
         }
 
         async function refreshDeviceState() {

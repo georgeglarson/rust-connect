@@ -75,7 +75,7 @@ async fn change_switch(
     Ok((now_enabled, now_source))
 }
 
-/// Drop a removed device's plugin switches. It waits for a switch change
+/// Drop a removed device's plugin switches and other settings. It waits for a switch change
 /// in flight for the device (its hooks included) rather than land in the
 /// middle. By now the device is gone, so a save that fails is worth a
 /// line (the switches would be back at the next start) but must not fail
@@ -93,6 +93,14 @@ pub(crate) async fn forget_device(state: &AppState, device_id: &DeviceId) {
             error = %e,
             event = "plugin_settings_save_failed",
             "Could not save the per-device plugin switches after removing the device"
+        );
+    }
+    if let Err(e) = state.device_settings.forget_device(device_id).await {
+        tracing::warn!(
+            device_id = %device_id,
+            error = %e,
+            event = "device_settings_save_failed",
+            "Could not save the per-device settings after removing the device"
         );
     }
 }

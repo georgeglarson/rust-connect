@@ -7,11 +7,14 @@ use super::{PluginAccess, PluginEventBroadcaster};
 use crate::device::EventBroadcaster;
 use std::sync::Arc;
 
+// Each argument is one of the daemon's shared parts, handed on as it is.
+#[allow(clippy::too_many_arguments)]
 pub fn load_default_plugins(
     plugin_events: Arc<PluginEventBroadcaster>,
     cert_manager: Arc<crate::protocol::crypto::CertificateManager>,
     connection_manager: Arc<crate::protocol::ConnectionManager>,
     pairing_handler: Arc<crate::protocol::pairing::PairingHandler>,
+    device_settings: Arc<super::DeviceSettingsStore>,
     data_dir: std::path::PathBuf,
     enable_input: bool,
     device_broadcaster: Arc<EventBroadcaster>,
@@ -32,6 +35,7 @@ pub fn load_default_plugins(
     // the production entry point (bootstrap.rs create_state).
     let clipboard = Arc::new(
         super::ClipboardPlugin::new(plugin_events.clone())
+            .with_device_settings(device_settings.clone())
             .with_connection_manager(connection_manager.clone()),
     );
 
@@ -41,7 +45,8 @@ pub fn load_default_plugins(
                 .with_cert_manager(cert_manager.clone())
                 .with_connection_manager(connection_manager.clone())
                 .with_events(plugin_events.clone())
-                .with_clipboard(clipboard.clone()),
+                .with_clipboard(clipboard.clone())
+                .with_device_settings(device_settings),
         ),
         battery: Arc::new(super::BatteryPlugin::new(plugin_events.clone())),
         sms: Arc::new(super::SmsPlugin::with_events(plugin_events.clone())),

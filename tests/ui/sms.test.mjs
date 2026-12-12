@@ -92,6 +92,7 @@ test('switching phones closes the open thread and forgets its names', () => {
   vm.createContext(ctx);
   vm.runInContext(names.map(cut).join('\n'), ctx);
   document.getElementById('sms-thread-detail').style.display = 'block';
+  ctx.resetSettings = () => {};
   vm.runInContext("selectDevice('phone-b')", ctx);
   const g = vm.runInContext('({open: openSmsThreadId, names: Object.keys(smsThreadNames).length})', ctx);
   assert.equal(g.open, null, 'thread from the other phone still open');
@@ -210,6 +211,7 @@ test('switching phones empties the conversation list', () => {
   };
   vm.createContext(ctx);
   vm.runInContext(['selectDevice', 'resetDevicePanes', 'resetSmsView', 'closeSmsThread', 'clearSmsThreadPane', 'resetCallsView'].map(cut).join('\n'), ctx);
+  ctx.resetSettings = () => {};
   vm.runInContext("selectDevice('phone-b')", ctx);
   assert.deepEqual(els['sms-threads'].children, [], 'phone A rows still listed');
 });

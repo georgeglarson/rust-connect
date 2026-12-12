@@ -318,6 +318,15 @@ mod receive_security {
     /// share request for `filename`, and wait for the spawned receive task to
     /// record the file. Returns the plugin for further assertions.
     async fn share_roundtrip(download_dir: &Path, filename: &str, content: &[u8]) -> SharePlugin {
+        let plugin = SharePlugin::new().with_download_dir(download_dir.to_path_buf());
+        share_roundtrip_to(plugin, filename, content).await
+    }
+
+    async fn share_roundtrip_to(
+        plugin: SharePlugin,
+        filename: &str,
+        content: &[u8],
+    ) -> SharePlugin {
         let (cm_sender, cm_receiver, _t_a, _t_b) = paired_cert_managers();
         let src_dir = tempfile::TempDir::new().unwrap();
         let src = src_dir.path().join("payload.bin");
@@ -331,10 +340,9 @@ mod receive_security {
         info.ip = Some("127.0.0.1".to_string()); // loopback for the test
 
         let (link, link_server, _link_certs) = link_to_sender().await;
-        let plugin = SharePlugin::new()
+        let plugin = plugin
             .with_cert_manager(cm_receiver)
-            .with_connection_manager(link)
-            .with_download_dir(download_dir.to_path_buf());
+            .with_connection_manager(link);
         let packet = Packet::new(
             "kdeconnect.share.request".to_string(),
             serde_json::json!({ "filename": filename }),
@@ -351,6 +359,29 @@ mod receive_security {
         send_handle.abort();
         link_server.abort();
         plugin
+    }
+
+    /// A file lands in the folder set for the device that sent it.
+    #[tokio::test]
+    async fn test_share_lands_in_the_devices_own_folder() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let (downloads, own) = (temp.path().join("downloads"), temp.path().join("own"));
+        std::fs::create_dir(&own).unwrap();
+        let settings = Arc::new(rust_connect::plugins::DeviceSettingsStore::default());
+        let folder = own.to_str().unwrap().to_string();
+        settings
+            .change(SENDER_ID, |s| s.receive_folder = Some(folder))
+            .await
+            .unwrap();
+        let plugin = SharePlugin::new()
+            .with_download_dir(downloads.clone())
+            .with_device_settings(settings);
+
+        let plugin = share_roundtrip_to(plugin, "photo.jpg", b"payload").await;
+
+        assert_eq!(std::fs::read(own.join("photo.jpg")).unwrap(), b"payload");
+        assert!(!downloads.exists());
+        assert_eq!(plugin.received_files().await[0].filename, "photo.jpg");
     }
 
     /// A nested filename must land as its basename in the download dir — the

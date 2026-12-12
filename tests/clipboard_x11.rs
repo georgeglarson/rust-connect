@@ -130,7 +130,7 @@ async fn x11_backend_roundtrips_with_independent_xclip() {
 
     // 2. The reverse: an independent xclip write, the backend's watcher
     // (poll fallback here — no clipnotify on this host) picks it up.
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     backend.spawn_watcher(tx).expect("spawn_watcher");
 
     tokio::task::spawn_blocking(|| xclip_write("set externally"))
@@ -148,6 +148,8 @@ async fn x11_backend_roundtrips_with_independent_xclip() {
             .await
             .expect("watcher must observe the external change within 5s")
             .expect("watcher channel must not close");
+        assert!(!received.secret, "xclip marks nothing as secret");
+        let received = received.text;
         if received == "set externally" {
             break;
         }

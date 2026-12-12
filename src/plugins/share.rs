@@ -151,8 +151,22 @@ impl UrlOpener for XdgOpenUrlOpener {
     }
 }
 
+/// See that a file can be written to `folder`. A missing one is not
+/// created: it may be on a drive that is not plugged in, and files written
+/// where the drive belongs would be out of sight once it is back.
+pub(crate) async fn check_writable(folder: &Path) -> std::io::Result<()> {
+    let probe = folder.join(format!(".rust-connect-{:016x}", rand::random::<u64>()));
+    tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .await?;
+    tokio::fs::remove_file(&probe).await
+}
+
 pub struct SharePlugin {
     download_dir: PathBuf,
+    device_settings: Arc<super::DeviceSettingsStore>,
     received_files: Arc<RwLock<Vec<ReceivedFile>>>,
     max_file_size_bytes: u64,
     cert_manager: Option<Arc<crate::protocol::crypto::CertificateManager>>,
@@ -202,6 +216,7 @@ impl SharePlugin {
         Self {
             download_dir: dirs::download_dir()
                 .unwrap_or_else(|| PathBuf::from("/tmp/rust-connect-downloads")),
+            device_settings: Arc::default(),
             received_files: Arc::new(RwLock::new(Vec::new())),
             max_file_size_bytes: DEFAULT_MAX_FILE_SIZE_MB * 1024 * 1024,
             cert_manager: None,
@@ -248,6 +263,36 @@ impl SharePlugin {
     pub fn with_clipboard(mut self, clipboard: Arc<super::ClipboardPlugin>) -> Self {
         self.clipboard = Some(clipboard);
         self
+    }
+
+    /// Where each device's folder is set. Without it everything goes to the
+    /// download dir.
+    pub fn with_device_settings(mut self, settings: Arc<super::DeviceSettingsStore>) -> Self {
+        self.device_settings = settings;
+        self
+    }
+
+    /// Where what `device_id` sends is kept: the folder set for it, or the
+    /// download dir when there is none or it cannot be written to (a drive
+    /// that is not plugged in), so that nothing is lost.
+    async fn folder_for(&self, device_id: &str) -> PathBuf {
+        let Some(folder) = self.device_settings.get(device_id).receive_folder else {
+            return self.download_dir.clone();
+        };
+        let folder = PathBuf::from(folder);
+        match check_writable(&folder).await {
+            Ok(()) => folder,
+            Err(e) => {
+                warn!(
+                    device_id = %device_id,
+                    folder = ?folder,
+                    error = %e,
+                    event = "share_folder_unusable",
+                    "Cannot write to the folder set for this device; using the download folder"
+                );
+                self.download_dir.clone()
+            }
+        }
     }
 
     /// Show on the desktop what arrives (bootstrap.rs create_state only).
@@ -592,17 +637,18 @@ impl SharePlugin {
 
     /// Keep a shared text as a file in the download dir and announce it.
     async fn keep_text(&self, device_id: &str, text: &str) {
-        if let Err(e) = tokio::fs::create_dir_all(&self.download_dir).await {
+        let folder = self.folder_for(device_id).await;
+        if let Err(e) = tokio::fs::create_dir_all(&folder).await {
             error!(
                 error = %e,
-                dir = %self.download_dir.display(),
+                dir = %folder.display(),
                 event = "share_text_mkdir_failed",
                 "Failed to create download directory"
             );
             return;
         }
 
-        let desired = self.download_dir.join(Self::text_filename());
+        let desired = folder.join(Self::text_filename());
         let (mut file, path) =
             match crate::utils::unique_file::create_unique_destination(&desired).await {
                 Ok(created) => created,
@@ -632,7 +678,7 @@ impl SharePlugin {
         }
 
         let filename = path
-            .strip_prefix(&self.download_dir)
+            .strip_prefix(&folder)
             .unwrap_or(&path)
             .to_string_lossy()
             .into_owned();
@@ -842,7 +888,7 @@ impl Plugin for SharePlugin {
             };
 
             let received_files = self.received_files.clone();
-            let download_dir = self.download_dir.clone();
+            let download_dir = self.folder_for(device_id).await;
             let device_id = device_id.to_string();
             let filename = filename.to_string();
             let max_file_size_bytes = self.max_file_size_bytes;
@@ -1185,6 +1231,53 @@ mod tests {
         );
     }
 
+    /// Each phone's things go to its own folder, set on the store the
+    /// daemon's plugin was given; a folder that has become unusable does
+    /// not cost the user what was sent.
+    #[tokio::test]
+    async fn test_a_device_has_its_own_folder() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let (downloads, own) = (temp.path().join("downloads"), temp.path().join("own"));
+        let settings = Arc::new(crate::plugins::DeviceSettingsStore::default());
+        let plugin = SharePlugin::new()
+            .with_download_dir(downloads.clone())
+            .with_device_settings(settings.clone());
+        let set = own.to_str().expect("utf-8").to_string();
+        settings
+            .change("phone-1", |s| s.receive_folder = Some(set))
+            .await
+            .expect("set");
+        std::fs::create_dir(&own).expect("mkdir");
+        let count = |dir: &Path| std::fs::read_dir(dir).map_or(0, |d| d.count());
+
+        for phone in ["phone-1", "phone-2"] {
+            let packet = wire_packet(WIRE_SHARE_TEXT);
+            plugin.handle_packet(phone, packet).await.expect("share");
+        }
+        assert_eq!((count(&own), count(&downloads)), (1, 1));
+
+        // Gone, like a drive that is not plugged in.
+        std::fs::remove_dir_all(&own).expect("remove");
+        let packet = wire_packet(WIRE_SHARE_TEXT);
+        plugin
+            .handle_packet("phone-1", packet)
+            .await
+            .expect("share");
+        assert_eq!(count(&downloads), 2);
+        assert!(!own.exists(), "the folder is not made again");
+    }
+
+    #[tokio::test]
+    async fn test_the_daemons_plugin_has_the_device_settings() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let settings = crate::config::settings::AppSettings::new_with_data_dir(temp.path().into());
+        let state = crate::app::AppState::new_without_input(settings).expect("state");
+        assert!(Arc::ptr_eq(
+            &state.plugins.share.device_settings,
+            &state.device_settings
+        ));
+    }
+
     #[tokio::test]
     async fn test_the_daemons_plugin_has_the_clipboard() {
         let temp = tempfile::TempDir::new().expect("tempdir");
@@ -1212,7 +1305,10 @@ mod tests {
                 *self.text.lock().expect("lock") = content.to_string();
                 Ok(())
             }
-            fn spawn_watcher(&self, _tx: tokio::sync::mpsc::UnboundedSender<String>) -> Result<()> {
+            fn spawn_watcher(
+                &self,
+                _tx: tokio::sync::mpsc::UnboundedSender<crate::plugins::clipboard::Copied>,
+            ) -> Result<()> {
                 Ok(())
             }
         }

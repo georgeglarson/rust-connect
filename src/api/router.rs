@@ -88,6 +88,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             put(handlers::set_device_plugin_switch),
         )
         .route(
+            "/api/v1/devices/{device_id}/settings",
+            get(handlers::get_device_settings).put(handlers::set_device_settings),
+        )
+        .route(
             "/api/v1/plugins/capabilities",
             get(handlers::get_capabilities),
         )

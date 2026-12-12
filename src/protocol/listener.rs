@@ -798,7 +798,11 @@ mod handle_connection_tests {
 
     /// A desktop clipboard a test can change.
     #[derive(Default)]
-    struct FakeClipboard(std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<String>>>);
+    struct FakeClipboard(
+        std::sync::Mutex<
+            Option<tokio::sync::mpsc::UnboundedSender<crate::plugins::clipboard::Copied>>,
+        >,
+    );
 
     impl crate::plugins::clipboard::ClipboardBackend for FakeClipboard {
         fn name(&self) -> &str {
@@ -809,7 +813,7 @@ mod handle_connection_tests {
         }
         fn spawn_watcher(
             &self,
-            tx: tokio::sync::mpsc::UnboundedSender<String>,
+            tx: tokio::sync::mpsc::UnboundedSender<crate::plugins::clipboard::Copied>,
         ) -> crate::utils::Result<()> {
             *self.0.lock().expect("lock") = Some(tx);
             Ok(())
@@ -825,7 +829,11 @@ mod handle_connection_tests {
         state.plugins.clipboard.set_backend(clipboard.clone());
         let copy = |text: &str| {
             let tx = clipboard.0.lock().expect("lock").clone().expect("watching");
-            tx.send(text.to_string()).expect("send");
+            tx.send(crate::plugins::clipboard::Copied {
+                text: text.to_string(),
+                secret: false,
+            })
+            .expect("send");
         };
         let (peer_certs, _pt) = peer_cert_manager();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
