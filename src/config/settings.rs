@@ -745,7 +745,7 @@ disable = ["battery", "mousepad"]
         assert_eq!(loaded.trim(), custom_key);
     }
 
-    /// The key must not be written into a pipe, whose reader would get it.
+    /// Anything else at the path, here a directory, is refused, not changed.
     #[cfg(unix)]
     #[test]
     fn test_api_key_is_written_only_to_a_regular_file() {

@@ -99,14 +99,16 @@ impl Default for ContactsPlugin {
     }
 }
 
-/// A JSON array of strings, nulls left out; `None` when it is not one.
+/// A JSON array of strings, nulls left out; `None` when it is not one. Only
+/// nulls is not one either: read as empty, it would delete every contact.
 fn string_list(value: &serde_json::Value) -> Option<Vec<&str>> {
-    value
-        .as_array()?
+    let entries = value.as_array()?;
+    let strings: Vec<&str> = entries
         .iter()
         .filter(|entry| !entry.is_null())
         .map(serde_json::Value::as_str)
-        .collect()
+        .collect::<Option<_>>()?;
+    (entries.is_empty() || !strings.is_empty()).then_some(strings)
 }
 
 impl ContactsPlugin {

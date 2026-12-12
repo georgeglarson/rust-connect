@@ -190,7 +190,7 @@ impl MprisControl {
             None => {
                 debug!(
                     device_id = %device_id,
-                    player = %player,
+                    player = ?player,
                     event = "mpris_album_art_unavailable",
                     "Album art request declined (player unknown, stale URL, or non-file scheme)"
                 );
@@ -204,7 +204,7 @@ impl MprisControl {
         if source.size > ALBUM_ART_MAX_BYTES {
             warn!(
                 device_id = %device_id,
-                player = %player,
+                player = ?player,
                 size = source.size,
                 max = ALBUM_ART_MAX_BYTES,
                 event = "mpris_album_art_too_large",
@@ -224,7 +224,7 @@ impl MprisControl {
             Err(e) => {
                 warn!(
                     device_id = %device_id,
-                    player = %player,
+                    player = ?player,
                     error = %e,
                     event = "mpris_album_art_transfer_init_failed",
                     "Failed to initiate album-art payload transfer"
@@ -243,7 +243,7 @@ impl MprisControl {
             handle.abort();
             warn!(
                 device_id = %device_id,
-                player = %player,
+                player = ?player,
                 error = %e,
                 event = "mpris_album_art_send_failed",
                 "Failed to send album-art envelope packet"
@@ -262,7 +262,7 @@ impl MprisControl {
                 Ok(Ok(())) => {
                     debug!(
                         device_id = %device_id_for_log,
-                        player = %player_for_log,
+                        player = ?player_for_log,
                         event = "mpris_album_art_sent",
                         "Album art payload transferred"
                     );
@@ -270,7 +270,7 @@ impl MprisControl {
                 Ok(Err(e)) => {
                     warn!(
                         device_id = %device_id_for_log,
-                        player = %player_for_log,
+                        player = ?player_for_log,
                         error = %e,
                         event = "mpris_album_art_transfer_failed",
                         "Album art payload transfer failed"
@@ -279,7 +279,7 @@ impl MprisControl {
                 Err(e) => {
                     warn!(
                         device_id = %device_id_for_log,
-                        player = %player_for_log,
+                        player = ?player_for_log,
                         error = %e,
                         event = "mpris_album_art_transfer_join_failed",
                         "Album art payload transfer task join failed"
@@ -367,37 +367,37 @@ impl MprisControl {
         if let Some(backend) = self.backend() {
             if let Some(action) = action {
                 if let Err(e) = backend.transport(player, action).await {
-                    warn!(error = %e, player = %player, action = %action, event = "mpris_action_failed", "MPRIS action failed");
+                    warn!(error = %e, player = ?player, action = %action, event = "mpris_action_failed", "MPRIS action failed");
                 }
             }
             if let Some(loop_status) = loop_status {
                 if let Err(e) = backend.set_loop_status(player, loop_status).await {
-                    warn!(error = %e, player = %player, event = "mpris_set_loop_failed", "setLoopStatus failed");
+                    warn!(error = %e, player = ?player, event = "mpris_set_loop_failed", "setLoopStatus failed");
                 }
             }
             if let Some(shuffle) = shuffle {
                 if let Err(e) = backend.set_shuffle(player, shuffle).await {
-                    warn!(error = %e, player = %player, event = "mpris_set_shuffle_failed", "setShuffle failed");
+                    warn!(error = %e, player = ?player, event = "mpris_set_shuffle_failed", "setShuffle failed");
                 }
             }
             if let Some(volume) = volume {
                 // 0-100 wire int; backend scales to 0.0-1.0
                 // (mpriscontrolplugin.cpp:298-301).
                 if let Err(e) = backend.set_volume(player, volume).await {
-                    warn!(error = %e, player = %player, event = "mpris_set_volume_failed", "setVolume failed");
+                    warn!(error = %e, player = ?player, event = "mpris_set_volume_failed", "setVolume failed");
                 }
             }
             if let Some(offset) = seek_offset {
                 // MICROSECONDS, passed through unchanged
                 // (mpriscontrolplugin.cpp:303-307).
                 if let Err(e) = backend.seek(player, offset).await {
-                    warn!(error = %e, player = %player, event = "mpris_seek_failed", "Seek failed");
+                    warn!(error = %e, player = ?player, event = "mpris_seek_failed", "Seek failed");
                 }
             }
             if let Some(position) = set_position {
                 // Absolute position in ms (mpriscontrolplugin.cpp:309-314).
                 if let Err(e) = backend.set_position(player, position).await {
-                    warn!(error = %e, player = %player, event = "mpris_set_position_failed", "SetPosition failed");
+                    warn!(error = %e, player = ?player, event = "mpris_set_position_failed", "SetPosition failed");
                 }
             }
         } else if action.is_some()

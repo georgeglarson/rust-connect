@@ -572,8 +572,12 @@ impl PairingHandler {
 
         // Numbered under the lock, as in `initiate_pairing`.
         let mut incoming = self.incoming.write().await;
+        if incoming.contains_key(device_id) {
+            // It arrived since the check above. The first one stands.
+            return Ok(());
+        }
         let generation = self.new_generation();
-        let displaced = incoming.insert(
+        incoming.insert(
             device_id.clone(),
             PairingRequest {
                 device_id: device_id.clone(),
@@ -584,12 +588,6 @@ impl PairingHandler {
             },
         );
         drop(incoming);
-        // A concurrent request can land between the duplicate check above
-        // and this insert; the one replaced takes its cert with it.
-        if let Some(displaced) = displaced {
-            self.retire_staged_cert(device_id, displaced.generation)
-                .await;
-        }
 
         // Second staging point: the request now exists, so the cert has an
         // expiry path and cannot orphan (see the auto-accept arm above).

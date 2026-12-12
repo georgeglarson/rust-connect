@@ -166,7 +166,9 @@ async fn telephony_refuses_an_unusable_cancel() {
 
 #[tokio::test]
 async fn battery_refuses_a_charge_that_is_not_a_percentage() {
-    let plugin = super::battery::BatteryPlugin::new(events());
+    let events = events();
+    let mut seen = events.subscribe();
+    let plugin = super::battery::BatteryPlugin::new(events);
     for charge in [-2, 101, 250] {
         assert_refused(
             &plugin,
@@ -190,6 +192,11 @@ async fn battery_refuses_a_charge_that_is_not_a_percentage() {
     let (refused, lines) = drive(&plugin, "kdeconnect.battery", body).await;
     assert!(!refused, "{lines:?}");
     assert!(plugin.get_battery(DEVICE).is_none());
+    let mut told = Vec::new();
+    while let Ok(crate::plugins::PluginEvent::Battery { current_charge, .. }) = seen.try_recv() {
+        told.push(current_charge);
+    }
+    assert_eq!(told, [0, 100, -1], "the web page follows these");
 }
 
 /// One contact without an id does not cost the phone its other contacts.
@@ -204,6 +211,13 @@ async fn contacts_skips_a_null_id() {
     let asked = asked.expect("the contact is asked for");
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].body["uids"], json!(["1"]));
+    // Nothing but nulls is not an empty phone book.
+    assert_refused(
+        &plugin,
+        "kdeconnect.contacts.response_uids_timestamps",
+        json!({"uids": [null]}),
+    )
+    .await;
 }
 
 /// A name the phone chose is written with its line breaks escaped: it must

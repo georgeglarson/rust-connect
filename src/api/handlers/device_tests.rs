@@ -990,6 +990,44 @@ async fn test_a_second_accept_does_not_undo_the_first() {
     server_handle.abort();
 }
 
+/// The client hangs up after the phone was sent the yes: the pairing is
+/// still finished here.
+#[tokio::test]
+async fn test_an_accept_whose_caller_goes_away_still_pairs() {
+    let (state, _t) = test_state();
+    let (peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    let peer = PEER_ID.to_string();
+    state
+        .pairing_handler
+        .receive_pair_request(&peer, Some(1_700_000_000))
+        .await
+        .expect("request");
+
+    let held = state.pairing_handler.hold_accepts().await;
+    let caller = tokio::spawn(pair_device(State(state.clone()), Path(peer.clone())));
+    let yes = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        peer_cm.recv_packet(&OUR_ID.to_string()),
+    )
+    .await
+    .expect("the yes must arrive")
+    .expect("packet");
+    assert_eq!(yes.body["pair"], true);
+    caller.abort();
+    assert!(caller.await.expect_err("dropped").is_cancelled());
+    drop(held);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !state.pairing_handler.is_paired(&peer).await {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the phone is paired and we are not"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    server_handle.abort();
+}
+
 /// Two clicks on Accept: the phone gets one yes. Android takes a second for
 /// a new request and drops the pairing it has.
 #[tokio::test]

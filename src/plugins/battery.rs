@@ -95,6 +95,11 @@ impl Plugin for BatteryPlugin {
             if let Ok(mut batteries) = self.batteries.write() {
                 batteries.remove(device_id);
             }
+            self.plugin_events.broadcast(PluginEvent::Battery {
+                device_id: device_id.to_string(),
+                current_charge: info.current_charge,
+                is_charging: info.is_charging,
+            });
             return Ok(None);
         }
         if !(0..=100).contains(&info.current_charge) {

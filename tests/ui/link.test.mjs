@@ -65,6 +65,17 @@ test('a phone that leaves takes its data off the page, and nothing is read back'
   assert.deepEqual(seen.asked, []);
 });
 
+test('a device without a battery shows no level', () => {
+  const o = open('battery');
+  o.ctx.console.log = () => {};
+  vm.runInContext(cut('renderPluginData') + '\n;globalThis.__r = renderPluginData;', o.ctx);
+  o.ctx.__r('battery', { current_charge: 0, is_charging: false });
+  assert.equal(o.els['battery-level'].textContent, '0%');
+  o.ctx.__r('battery', { current_charge: -1, is_charging: false });
+  assert.equal(o.els['battery-level'].textContent, '--%');
+  assert.equal(o.els['battery-charging'].textContent, 'Unknown');
+});
+
 test('a phone that comes back fills the open tab', () => {
   for (const [tab, path] of [['battery', 'battery'], ['mpris', 'mpris'], ['files', 'sftp']]) {
     const { linked, seen } = open(tab);
