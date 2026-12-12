@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -32,6 +33,12 @@ pub(crate) struct Connection {
     /// sender advertises it (2026-09-02 audit, D3): a route probe picked
     /// the default-route address, which is wrong under a VPN exit node.
     pub(crate) local_addr: Option<std::net::SocketAddr>,
+    /// The state of the pins ([`CertificateManager::pins_revision`]) in
+    /// which `peer_cert` was seen to be the one its device is paired with.
+    /// 0: not seen yet.
+    pinned: AtomicU64,
+    /// Our encrypted identity has been sent, so other packets may follow.
+    greeted: AtomicBool,
 }
 
 /// What a manager with no paired source assumes. Test builds link two bare
@@ -253,6 +260,8 @@ enum SendGate<'a> {
     /// The caller is the plugin it names. That plugin's switch alone
     /// decides, whatever other plugins send the same type.
     ByPlugin(&'a str),
+    /// Our identity, which belongs to the one link it was asked for on.
+    OnLink(u64),
 }
 
 impl ConnectionManager {
@@ -397,6 +406,40 @@ impl ConnectionManager {
     /// second call keeps the first source.
     pub fn set_paired_source(&self, paired: PairedDevices) {
         let _ = self.paired.set(paired);
+    }
+
+    /// Whether a paired device's link carries the certificate it is paired
+    /// with. The handshake checks that too, but a link can finish its
+    /// handshake before the pairing pins a certificate and be used only
+    /// after. A pin that cannot be read matches nothing.
+    fn has_pinned_cert(&self, device_id: &str, link: &Connection) -> bool {
+        if self.paired.get().is_none() && PAIRING_UNCHECKED {
+            return true;
+        }
+        // Read ahead of the pin: one that changes meanwhile is looked at
+        // again.
+        let revision = self.cert_manager.pins_revision();
+        if link.pinned.load(Ordering::Relaxed) == revision {
+            return true;
+        }
+        let matches = link.peer_cert.as_ref().is_some_and(|cert| {
+            self.cert_manager
+                .verify_peer_fingerprint(device_id, cert)
+                .is_ok()
+        });
+        if matches {
+            link.pinned.store(revision, Ordering::Relaxed);
+        }
+        matches
+    }
+
+    /// [`Self::has_pinned_cert`] for the link a packet loop reads from. A
+    /// link that has been replaced meanwhile is not that link.
+    pub(crate) async fn link_has_pinned_cert(&self, device_id: &str, generation: u64) -> bool {
+        let link = self.connections.read().await.get(device_id).cloned();
+        link.is_some_and(|link| {
+            link.generation == generation && self.has_pinned_cert(device_id, &link)
+        })
     }
 
     async fn is_paired(&self, device_id: &str) -> bool {
@@ -667,6 +710,18 @@ impl ConnectionManager {
             .await
     }
 
+    /// Send our identity on the link of `generation`, and on no other that
+    /// has replaced it.
+    pub(crate) async fn send_identity(
+        &self,
+        device_id: &DeviceId,
+        generation: u64,
+        packet: &Packet,
+    ) -> Result<()> {
+        self.send_gated(SendGate::OnLink(generation), device_id, packet)
+            .await
+    }
+
     /// The one send path: find the link, check the plugin switch, check
     /// the peer advertises the type, serialize, check the device is still
     /// paired, write. Identity and pair packets skip the three checks.
@@ -689,6 +744,11 @@ impl ConnectionManager {
                 Error::ConnectionError(format!("No connection for device: {}", device_id))
             })?
         };
+        if matches!(gate, SendGate::OnLink(wanted) if wanted != conn_handle.generation) {
+            return Err(Error::ConnectionError(format!(
+                "The link to {device_id} has been replaced"
+            )));
+        }
 
         // Send-side plugin gating (src/plugins/switches.rs): a plugin
         // the user turned off is refused as off, whatever the peer takes.
@@ -735,10 +795,15 @@ impl ConnectionManager {
             event = "packet_serialized",
             "Packet serialized to {} bytes", bytes.len()
         );
-        conn_handle.info.lock().await.last_activity = chrono::Utc::now();
-
         let outcome = {
             let mut write_stream = conn_handle.write_stream.lock().await;
+            // The other side expects our identity first and drops the link
+            // over anything else. Other tasks can see the link before that.
+            if !packet.is_identity() && !conn_handle.greeted.load(Ordering::Relaxed) {
+                return Err(Error::ConnectionError(format!(
+                    "Device {device_id} is still connecting"
+                )));
+            }
             // Checked with the writer in hand: a packet can wait here
             // behind another while the user unpairs the device. Upstream
             // loads no plugin for an unpaired device
@@ -752,7 +817,21 @@ impl ConnectionManager {
                 );
                 return Err(Error::DeviceNotPaired(device_id.clone()));
             }
-            Self::write_framed(&mut *write_stream, &bytes, device_id).await
+            if !packet.is_identity()
+                && !packet.is_pair()
+                && !self.has_pinned_cert(device_id, &conn_handle)
+            {
+                drop(write_stream);
+                let _ = self.disconnect(device_id, conn_handle.generation).await;
+                return Err(Error::CertificateError(format!(
+                    "The link to {device_id} does not carry the certificate it was paired with"
+                )));
+            }
+            let outcome = Self::write_framed(&mut *write_stream, &bytes, device_id).await;
+            if outcome.is_ok() && packet.is_identity() {
+                conn_handle.greeted.store(true, Ordering::Relaxed);
+            }
+            outcome
         };
 
         match outcome {
@@ -802,6 +881,7 @@ impl ConnectionManager {
             return Ok(());
         }
         match gate {
+            SendGate::OnLink(_) => Ok(()),
             SendGate::ByType => {
                 let Some(plugin) = self.plugin_blocking(device_id, packet) else {
                     return Ok(());

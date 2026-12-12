@@ -21,6 +21,42 @@ pub enum LoopResult {
     Disconnected,
 }
 
+/// End a paired device's link that does not carry the certificate it was
+/// paired with.
+async fn drop_unpinned(state: &AppState, device_id: &DeviceId, generation: u64) -> LoopResult {
+    warn!(
+        device_id = %device_id,
+        event = "link_certificate_not_pinned",
+        "Dropping a link that does not carry the paired certificate"
+    );
+    tear_down(state, device_id, generation).await;
+    LoopResult::Disconnected
+}
+
+/// Lifecycle + plugin notification only while OUR generation owns the link:
+/// disconnect returns false when a same-cert replacement holds the slot, and
+/// a stale loop must not mark the live replacement Disconnected (the F-4
+/// stale-loop race).
+async fn tear_down(state: &AppState, device_id: &DeviceId, generation: u64) {
+    match state
+        .connection_manager
+        .disconnect(device_id, generation)
+        .await
+    {
+        Ok(true) => {
+            state
+                .lifecycle
+                .try_transition(device_id, DeviceState::Disconnected)
+                .await;
+            state.plugin_registry.notify_disconnected(device_id).await;
+        }
+        Ok(false) => {}
+        Err(e) => {
+            warn!(device_id = %device_id, error = %e, event = "disconnect_failed", "Failed to disconnect");
+        }
+    }
+}
+
 pub async fn run_packet_loop(
     state: Arc<AppState>,
     conn_cancel: CancellationToken,
@@ -71,12 +107,18 @@ pub async fn run_packet_loop(
                             {
                                 PairOutcome::Handled => continue,
                                 PairOutcome::Disconnect => return LoopResult::Disconnected,
+                                PairOutcome::NotPinned => {
+                                    return drop_unpinned(&state, device_id, generation).await;
+                                }
                             }
                         }
                         if !pairing.is_paired(device_id).await {
                             notify_unpaired_once(cm, device_id, &packet, &mut unpair_notified)
                                 .await;
                             continue;
+                        }
+                        if !cm.link_has_pinned_cert(device_id, generation).await {
+                            return drop_unpinned(&state, device_id, generation).await;
                         }
                         match router.route(device_id, packet).await {
                             Ok(Some(packets)) => {
@@ -131,21 +173,7 @@ pub async fn run_packet_loop(
                             event = "device_disconnected",
                             "Device disconnected"
                         );
-                        // Lifecycle + plugin notification only while OUR
-                        // generation owns the link: disconnect returns false
-                        // when a same-cert replacement holds the slot, and a
-                        // stale loop must not mark the live replacement
-                        // Disconnected (the F-4 stale-loop race).
-                        match cm.disconnect(device_id, generation).await {
-                            Ok(true) => {
-                                lifecycle.try_transition(device_id, DeviceState::Disconnected).await;
-                                plugin_registry.notify_disconnected(device_id).await;
-                            }
-                            Ok(false) => {}
-                            Err(e) => {
-                                warn!(device_id = %device_id, error = %e, event = "disconnect_failed", "Failed to disconnect");
-                            }
-                        }
+                        tear_down(&state, device_id, generation).await;
                         return LoopResult::Disconnected;
                     }
                 }
