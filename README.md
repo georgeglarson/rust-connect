@@ -73,14 +73,17 @@ to inject input. The unit permits the device, but your user still needs
 filesystem access to it, via the `input` group or a udev rule. Without it the
 rest of the daemon works and remote input does not.
 
-The clipboard plugin syncs the session clipboard for real on Wayland via
-`wl-copy`/`wl-paste` (from wl-clipboard): incoming phone content is written
-with `wl-copy`, and a persistent `wl-paste --watch` watcher pushes local
-changes to connected devices. It needs `WAYLAND_DISPLAY` and
-`XDG_RUNTIME_DIR`, which the user unit inherits from the graphical session.
-Without a Wayland session or wl-clipboard it degrades to storing clipboard
-packets (and serving the REST API) without touching the desktop, and logs the
-degradation.
+The clipboard plugin syncs the desktop's clipboard in both directions, on
+Wayland through `wl-copy`/`wl-paste` (the `wl-clipboard` package) and on X11
+through `xclip` or `xsel`. It needs `WAYLAND_DISPLAY` or `DISPLAY` when it
+starts, which most desktops hand to the user unit
+([if yours does not](docs/troubleshooting.md#clipboard-sync-does-nothing-on-the-desktop)).
+Without them it only stores what the phone sends, serves it over the REST API,
+and logs that.
+
+On Android 10 and later, text copied on the phone arrives on its own only after
+two permissions are granted over adb; see
+[the steps](docs/troubleshooting.md#phonedesktop-clipboard-doesnt-sync-android-10).
 
 The mpris plugin controls real session media players over D-Bus via zbus:
 it discovers `org.mpris.MediaPlayer2.*` players, publishes the player list
