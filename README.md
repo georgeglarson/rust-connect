@@ -76,9 +76,10 @@ rest of the daemon works and remote input does not.
 The clipboard plugin syncs the desktop's clipboard in both directions, on
 Wayland through `wl-copy`/`wl-paste` (the `wl-clipboard` package) and on X11
 through `xclip` or `xsel`. It needs `WAYLAND_DISPLAY` or `DISPLAY` when it
-starts, which the user unit inherits from the graphical session. Without them
-it only stores what the phone sends, serves it over the REST API, and logs
-that.
+starts, which most desktops hand to the user unit
+([if yours does not](docs/troubleshooting.md#clipboard-sync-does-nothing-on-the-desktop)).
+Without them it only stores what the phone sends, serves it over the REST API,
+and logs that.
 
 On Android 10 and later, text copied on the phone arrives on its own only after
 two permissions are granted over adb; see

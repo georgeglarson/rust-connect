@@ -56,13 +56,14 @@ debugging on:
 ```bash
 adb shell pm grant org.kde.kdeconnect_tp android.permission.READ_LOGS
 adb shell appops set org.kde.kdeconnect_tp SYSTEM_ALERT_WINDOW allow
+adb shell am force-stop org.kde.kdeconnect_tp
 ```
 
-Close KDE Connect on the phone and open it again. When Android asks whether it
-may read the device logs, allow it; the permission is for one time, so it can
-ask again later. Both permissions are needed: without the second, Android blocks the
-window the app opens for a moment to read the clipboard, and `adb logcat`
-shows "Background activity launch blocked".
+Then open KDE Connect on the phone. When Android asks whether it may read the
+device logs, allow it; that answer is for one time, so it can ask again later.
+Both permissions are needed: without the second, Android blocks the window the
+app opens for a moment to read the clipboard, and `adb logcat` shows
+"Background activity launch blocked".
 
 To undo it:
 
@@ -95,19 +96,21 @@ before it. The daemon logs `mousepad_uinput_unavailable`, keeps trying every
 ## Clipboard sync does nothing on the desktop
 
 ```bash
-journalctl --user -u rust-connect EVENT=clipboard_backend_unavailable -n 1
+journalctl --user -u rust-connect EVENT=clipboard_backend_ready EVENT=clipboard_backend_unavailable -n 1
 ```
 
-A line there means the daemon found no clipboard when it started. It keeps
-what the phone sends and serves it over `GET /api/v1/clipboard`, but does not
-touch the desktop's clipboard. Two causes:
+This shows how the last start went. "No usable session clipboard" means the
+daemon found none: it keeps what the phone sends and serves it over
+`GET /api/v1/clipboard`, but does not touch the desktop's clipboard. Two
+causes:
 
 - **A missing tool.** Wayland needs `wl-copy` and `wl-paste` (the
   `wl-clipboard` package). X11 needs `xclip` or `xsel`.
 - **The service started before the desktop did.** This happens with linger on,
   and with window managers that do not tell systemd about the session. The
-  daemon looks for `WAYLAND_DISPLAY` or `DISPLAY` once, at startup. Restart it
-  from the desktop's own startup, for example in sway's config:
+  daemon looks for `WAYLAND_DISPLAY` or `DISPLAY` once, at startup (and for
+  `XDG_RUNTIME_DIR` on Wayland, which systemd sets for every user service).
+  Restart it from the desktop's own startup, for example in sway's config:
 
   ```
   exec systemctl --user import-environment WAYLAND_DISPLAY DISPLAY && systemctl --user restart rust-connect
