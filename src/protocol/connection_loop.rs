@@ -21,6 +21,18 @@ pub enum LoopResult {
     Disconnected,
 }
 
+/// End a paired device's link that does not carry the certificate it was
+/// paired with.
+async fn drop_unpinned(state: &AppState, device_id: &DeviceId, generation: u64) -> LoopResult {
+    warn!(
+        device_id = %device_id,
+        event = "link_certificate_not_pinned",
+        "Dropping a link that does not carry the paired certificate"
+    );
+    tear_down(state, device_id, generation).await;
+    LoopResult::Disconnected
+}
+
 /// Lifecycle + plugin notification only while OUR generation owns the link:
 /// disconnect returns false when a same-cert replacement holds the slot, and
 /// a stale loop must not mark the live replacement Disconnected (the F-4
@@ -83,18 +95,6 @@ pub async fn run_packet_loop(
                             "Packet loop received packet"
                         );
 
-                        // Ahead of pair packets too: another device's link
-                        // must not end the pairing either.
-                        let paired = pairing.is_paired(device_id).await;
-                        if paired && !cm.link_has_pinned_cert(device_id, generation).await {
-                            warn!(
-                                device_id = %device_id,
-                                event = "link_certificate_not_pinned",
-                                "Dropping a link that does not carry the paired certificate"
-                            );
-                            tear_down(&state, device_id, generation).await;
-                            return LoopResult::Disconnected;
-                        }
                         if packet.is_pair() {
                             match handle_pair_packet(
                                 state.clone(),
@@ -107,12 +107,18 @@ pub async fn run_packet_loop(
                             {
                                 PairOutcome::Handled => continue,
                                 PairOutcome::Disconnect => return LoopResult::Disconnected,
+                                PairOutcome::NotPinned => {
+                                    return drop_unpinned(&state, device_id, generation).await;
+                                }
                             }
                         }
-                        if !paired {
+                        if !pairing.is_paired(device_id).await {
                             notify_unpaired_once(cm, device_id, &packet, &mut unpair_notified)
                                 .await;
                             continue;
+                        }
+                        if !cm.link_has_pinned_cert(device_id, generation).await {
+                            return drop_unpinned(&state, device_id, generation).await;
                         }
                         match router.route(device_id, packet).await {
                             Ok(Some(packets)) => {

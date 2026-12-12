@@ -260,6 +260,8 @@ enum SendGate<'a> {
     /// The caller is the plugin it names. That plugin's switch alone
     /// decides, whatever other plugins send the same type.
     ByPlugin(&'a str),
+    /// Our identity, which belongs to the one link it was asked for on.
+    OnLink(u64),
 }
 
 impl ConnectionManager {
@@ -708,6 +710,18 @@ impl ConnectionManager {
             .await
     }
 
+    /// Send our identity on the link of `generation`, and on no other that
+    /// has replaced it.
+    pub(crate) async fn send_identity(
+        &self,
+        device_id: &DeviceId,
+        generation: u64,
+        packet: &Packet,
+    ) -> Result<()> {
+        self.send_gated(SendGate::OnLink(generation), device_id, packet)
+            .await
+    }
+
     /// The one send path: find the link, check the plugin switch, check
     /// the peer advertises the type, serialize, check the device is still
     /// paired, write. Identity and pair packets skip the three checks.
@@ -730,6 +744,11 @@ impl ConnectionManager {
                 Error::ConnectionError(format!("No connection for device: {}", device_id))
             })?
         };
+        if matches!(gate, SendGate::OnLink(wanted) if wanted != conn_handle.generation) {
+            return Err(Error::ConnectionError(format!(
+                "The link to {device_id} has been replaced"
+            )));
+        }
 
         // Send-side plugin gating (src/plugins/switches.rs): a plugin
         // the user turned off is refused as off, whatever the peer takes.
@@ -862,6 +881,7 @@ impl ConnectionManager {
             return Ok(());
         }
         match gate {
+            SendGate::OnLink(_) => Ok(()),
             SendGate::ByType => {
                 let Some(plugin) = self.plugin_blocking(device_id, packet) else {
                     return Ok(());

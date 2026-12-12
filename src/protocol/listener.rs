@@ -354,7 +354,7 @@ impl TcpListenerService {
 
         trace!(device_id = %device_id, event = "sending_our_encrypted_identity", "Sending our encrypted identity to device");
         let our_identity_packet = our_identity.to_tcp_packet()?;
-        cm.send_packet(device_id, &our_identity_packet)
+        cm.send_identity(device_id, generation, &our_identity_packet)
             .await
             .map_err(|e| {
                 Error::ConnectionError(format!("Failed to send encrypted identity: {}", e))
@@ -1003,6 +1003,45 @@ mod handle_connection_tests {
         assert!(first.contains("kdeconnect.identity"), "{first}");
         assert!(wait_lifecycle(&state, DeviceState::Connected).await);
         cm.send_packet(&id, &Packet::ping()).await.expect("ready");
+    }
+
+    /// The phone redials while we answer its first link. Our answer must not
+    /// go out on the second, nor open it to other packets.
+    #[tokio::test]
+    async fn test_an_identity_goes_out_on_its_own_link_only() {
+        let (state, _t) = test_state();
+        let (peer_certs, _pt) = peer_cert_manager();
+        let id = PEER_ID.to_string();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = Arc::new(listener.expect("bind"));
+        let addr = listener.local_addr().expect("addr");
+        let _handler = spawn_handler(&state, &listener);
+        let mut peer = peer_connect(addr, peer_certs.clone()).await;
+        peer_complete_exchange(&mut peer).await;
+        assert!(wait_lifecycle(&state, DeviceState::Connected).await);
+        pair(&state, &peer_certs).await;
+        let cm = &state.connection_manager;
+        let first = cm.get_generation(&id).await.expect("a link");
+
+        let _second = spawn_handler(&state, &listener);
+        let _redial = peer_connect(addr, peer_certs).await;
+        let replaced = async {
+            while cm.get_generation(&id).await == Some(first) {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        };
+        let wait = std::time::Duration::from_secs(5);
+        tokio::time::timeout(wait, replaced)
+            .await
+            .expect("a redial");
+        let hello = cm.get_identity().expect("identity");
+        let hello = hello.to_tcp_packet().expect("packet");
+        assert!(cm.send_identity(&id, first, &hello).await.is_err());
+        let early = cm.send_packet(&id, &Packet::ping()).await;
+        assert!(
+            matches!(&early, Err(Error::ConnectionError(e)) if e.contains("still connecting")),
+            "{early:?}"
+        );
     }
 
     /// The generation that OWNS the link must tear lifecycle down when its
