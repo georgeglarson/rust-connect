@@ -177,6 +177,15 @@ pub async fn change(state: &Arc<AppState>, change: ComputerChange) -> Result<Com
             let name = name.unwrap_or_else(|| state.finding.default_name.clone());
             state.connection_manager.set_device_name(&name);
         }
+        if before.addresses != now.addresses {
+            // Asked again below, those that are left.
+            let mut asked = state
+                .finding
+                .asked
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            asked.clear();
+        }
         let changed = before != now;
         info!(
             changed,
@@ -673,6 +682,19 @@ mod tests {
         // The same address, as a socket that takes both kinds shows it.
         let mapped = "::ffff:192.0.2.9".parse().expect("address");
         assert!(admits(&state, &id, mapped).await);
+
+        // Taken off the list, an address is a stranger's again.
+        let there = [["192.0.2.11".to_string()].as_slice(), &[]];
+        change(&state, set(None, Some(there[0])))
+            .await
+            .expect("set");
+        let listed = "192.0.2.11".parse().expect("address");
+        state.finding.expect_from(listed);
+        assert!(admits(&state, &id, listed).await);
+        change(&state, set(None, Some(there[1])))
+            .await
+            .expect("set");
+        assert!(!admits(&state, &id, listed).await);
 
         let elsewhere = "192.0.2.10".parse().expect("address");
         assert!(!admits(&state, &id, elsewhere).await);
