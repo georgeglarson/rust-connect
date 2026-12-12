@@ -582,7 +582,9 @@ pub struct DeviceDisconnectedResponse {
     ),
     responses(
         (status = 200, description = "Device disconnected", body = DeviceDisconnectedResponseWrapper),
+        (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -593,11 +595,7 @@ pub async fn disconnect_device(
 {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(api_err(Error::InvalidRequest(
-            "Device is not connected".to_string(),
-        )));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let generation = state.connection_manager.get_generation(&device_id).await;
 

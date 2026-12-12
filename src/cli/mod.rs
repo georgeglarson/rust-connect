@@ -344,6 +344,9 @@ mod tests {
         let cli = parse(&["rust-connect", "ping", "abc123"]).expect("parse");
         assert!(matches!(cli.command, Some(Command::Ping { .. })));
 
+        let cli = parse(&["rust-connect", "ring", "abc123"]).expect("parse");
+        assert!(matches!(cli.command, Some(Command::Ring { device_id }) if device_id == "abc123"));
+
         let cli = parse(&["rust-connect", "share", "abc123", "/tmp/f.pdf"]).expect("parse");
         match cli.command {
             Some(Command::Share { device_id, file }) => {

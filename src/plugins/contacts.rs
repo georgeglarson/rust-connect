@@ -356,8 +356,15 @@ impl Plugin for ContactsPlugin {
     }
 
     async fn on_disconnected(&self, device_id: &str) {
-        if let Ok(mut devices) = self.devices.write() {
-            devices.remove(device_id);
+        let had_some = match self.devices.write() {
+            Ok(mut devices) => devices
+                .remove(device_id)
+                .is_some_and(|device| !device.contacts.is_empty()),
+            Err(_) => false,
+        };
+        // Also runs when the user turns the plugin off.
+        if had_some {
+            self.announce_change(device_id);
         }
     }
 
@@ -867,6 +874,18 @@ mod tests {
         let none = packet("uids_timestamps", json!({"uids": []}));
         plugin.handle_packet("d", none).await.unwrap();
         assert!(heard("a contact was removed"));
+
+        plugin.on_disconnected("d").await;
+        assert!(!heard("there were none to forget"));
+        for (kind, body) in [
+            ("uids_timestamps", json!({"uids": ["1"], "1": "10"})),
+            ("vcards", json!({"uids": ["1"], "1": card})),
+        ] {
+            plugin.handle_packet("d", packet(kind, body)).await.unwrap();
+        }
+        assert!(heard("stored again"));
+        plugin.on_disconnected("d").await;
+        assert!(heard("forgotten, as when the plugin is turned off"));
     }
 
     #[tokio::test]

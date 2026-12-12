@@ -44,9 +44,9 @@ pub struct RemoteCommandTriggerResponse {
     tag = "remotecommands",
     responses(
         (status = 200, description = "List of remote commands", body = RemoteCommandsResponseWrapper),
-        (status = 400, description = "Invalid device ID", body = ApiError),
+        (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
-        (status = 404, description = "Device not found or not connected", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
     ),
     security(("api_key" = []))
@@ -57,11 +57,7 @@ pub async fn get_remotecommands(
 ) -> Result<Json<ApiResponse<RemoteCommandsResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(crate::api::extractors::api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(crate::api::extractors::api_err(
-            crate::utils::errors::Error::DeviceNotFound(device_id),
-        ));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let commands = state
         .plugins
@@ -83,9 +79,9 @@ pub async fn get_remotecommands(
     tag = "remotecommands",
     responses(
         (status = 200, description = "Command triggered", body = RemoteCommandTriggerResponseWrapper),
-        (status = 400, description = "Invalid device ID", body = ApiError),
+        (status = 400, description = "Invalid device ID, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
-        (status = 404, description = "Device not found or not connected", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
     ),
@@ -98,11 +94,7 @@ pub async fn trigger_remotecommand(
 {
     validate_device_id(&device_id).map_err(crate::api::extractors::api_err)?;
 
-    if !state.connection_manager.is_connected(&device_id).await {
-        return Err(crate::api::extractors::api_err(
-            crate::utils::errors::Error::DeviceNotFound(device_id),
-        ));
-    }
+    crate::api::extractors::require_connected(&state, &device_id).await?;
 
     let payload = serde_json::json!({
         "key": key,

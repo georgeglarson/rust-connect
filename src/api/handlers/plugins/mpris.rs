@@ -133,7 +133,7 @@ pub async fn request_mpris(
     request_body = serde_json::Value,
     responses(
         (status = 200, description = "MPRIS action sent", body = MprisActionResponseWrapper),
-        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),

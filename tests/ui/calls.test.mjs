@@ -68,7 +68,7 @@ test('a live call event reloads the list instead of painting the event', () => {
   const { routePluginEvent } = load(['routePluginEvent', 'scheduleCallsRefresh'], {
     renderPluginData: (p) => seen.push(`render ${p}`),
     refreshData: (p) => seen.push(`refresh ${p}`),
-    scheduleSmsRefresh: () => {}, logEvent: () => {},
+    awayDevices: new Set(), scheduleSmsRefresh: () => {}, logEvent: () => {},
     callsRefreshTimer: null, clearTimeout() {}, setTimeout: (f) => timers.push(f),
     document: { getElementById: (id) => ({ classList: { contains: (c) => c === 'active' && id === 'pane-telephony' } }) },
   });
@@ -83,7 +83,7 @@ test('switching phones forgets the other phone\'s calls', () => {
   const els = { 'telephony-state': { ...el(), replaceChildren() { cleared++; } } };
   const ctx = {
     document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
-    paneResets: 0, TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
+    paneResets: 0, awayDevices: new Set(), TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
     callsSeq: 3, callsShown: 1, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a',
   };
   vm.createContext(ctx);
@@ -98,7 +98,7 @@ test('switching phones forgets the other phone\'s calls', () => {
 function callsPage({ fetchAPI, device = 'a', open = 'pane-telephony' } = {}) {
   const painted = [];
   const timers = [];
-  const ctx = {
+  const ctx = { awayDevices: new Set(),
     currentDeviceId: device, callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
     smsListSeq: 0, smsListShown: 0, openSmsThreadId: null,
     fetchAPI,

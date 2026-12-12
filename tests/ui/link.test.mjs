@@ -24,9 +24,9 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
   const el = (id) => (els[id] ??= { textContent: 'old', cleared: 0, style: {}, replaceChildren() { this.cleared++; } });
   const seen = { asked: [], painted: [], resets: [], timers: [] };
   const ctx = vm.createContext({
-    paneResets: 0, currentDeviceId: 'a', console: { warn() {} },
+    paneResets: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
     fetchAPI: (m, p) => { seen.asked.push(p); return fetchAPI(m, p); },
-    renderPluginData: (p) => seen.painted.push(p),
+    renderPluginData: (p, d) => { seen.painted.push(p); seen.data = d; },
     renderDevices() {}, logEvent() {},
     resetSmsView: () => seen.resets.push('sms'),
     resetCallsView: () => seen.resets.push('calls'),
@@ -36,16 +36,27 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
   });
   const names = ['routePluginEvent', 'phoneLinkChanged', 'resetDevicePanes', 'refreshData'];
   vm.runInContext(names.map(cut).join('\n') + `\n;globalThis.__f = {${names.join(',')}};`, ctx);
-  return { f: ctx.__f, ctx, els, el, seen };
+  const linked = (id, connected) => ctx.__f.phoneLinkChanged(id, connected);
+  return { f: ctx.__f, ctx, els, el, seen, linked };
 }
 
-// As the daemon sends it: DeviceEvent::StateChanged.
-const went = { event_type: 'state_changed', device_id: 'a', old_state: 'connected', new_state: 'disconnected' };
-const came = { event_type: 'state_changed', device_id: 'a', old_state: 'disconnected', new_state: 'connected' };
+// The page's event stream, with the daemon's frames fed in by hand.
+function stream(o) {
+  const listeners = {};
+  Object.assign(o.ctx, {
+    eventSource: null, API_BASE: '', apiKey: '', loadDevices() {},
+    EventSource: function () { this.addEventListener = (n, f) => { listeners[n] = f; }; },
+  });
+  vm.runInContext(cut('setupSSE') + '\n;setupSSE();', o.ctx);
+  return {
+    snapshot: (...devices) => listeners.snapshot({ data: JSON.stringify({ devices }) }),
+    event: (e) => o.ctx.eventSource.onmessage({ data: JSON.stringify(e) }),
+  };
+}
 
 test('a phone that leaves takes its data off the page, and nothing is read back', () => {
-  const { f, els, seen } = open('battery');
-  f.routePluginEvent('state_changed', went);
+  const { linked, els, seen } = open('battery');
+  linked('a', false);
   assert.equal(els['battery-level'].textContent, '--%');
   assert.equal(els['battery-charging'].textContent, 'Unknown');
   assert.equal(els['sftp-info'].textContent, '');
@@ -56,40 +67,83 @@ test('a phone that leaves takes its data off the page, and nothing is read back'
 
 test('a phone that comes back fills the open tab', () => {
   for (const [tab, path] of [['battery', 'battery'], ['mpris', 'mpris'], ['files', 'sftp']]) {
-    const { f, seen } = open(tab);
-    f.routePluginEvent('state_changed', came);
+    const { linked, seen } = open(tab);
+    linked('a', true);
     assert.deepEqual(seen.asked, [`/devices/a/${path}`]);
-    assert.deepEqual(seen.resets, []);
+    assert.deepEqual(seen.resets, ['sms', 'calls'], 'the page may have missed it leaving');
   }
-  const { f, seen } = open('core');
-  f.routePluginEvent('state_changed', came);
+  const { linked, seen } = open('core');
+  linked('a', true);
   assert.deepEqual(seen.asked, []);
 });
 
-test('a change that is not a disconnect leaves the tabs alone', () => {
-  const { f, seen } = open('battery');
-  f.routePluginEvent('state_changed', { ...went, old_state: 'discovered', new_state: 'paired' });
-  assert.deepEqual([seen.resets, seen.asked], [[], []]);
+// As the daemon sends it: DeviceEvent::StateChanged.
+test('state changes are followed for every phone', () => {
+  const change = (device_id, old_state, new_state) => ({ event_type: 'state_changed', device_id, old_state, new_state });
+  const o = open('battery');
+  const s = stream(o);
+  s.event(change('a', 'discovered', 'paired'));
+  assert.deepEqual([o.seen.resets, o.seen.asked], [[], []], 'not a disconnect');
+  s.event(change('b', 'connected', 'disconnected'));
+  assert.deepEqual([...o.ctx.awayDevices], ['b']);
+  assert.deepEqual([o.seen.resets, o.seen.asked], [[], []], 'not the selected phone');
+  s.event(change('b', 'disconnected', 'connected'));
+  s.event(change('a', 'connected', 'disconnected'));
+  assert.deepEqual([...o.ctx.awayDevices], ['a']);
+  assert.equal(o.seen.resets.length, 2);
 });
 
-test('the notification list, which is every phone\'s, is read again a moment later', () => {
-  const { f, seen } = open('notifications');
-  f.routePluginEvent('state_changed', went);
-  assert.deepEqual(seen.asked, []);
-  assert.equal(seen.timers[0][1], 1000);
-  seen.timers[0][0]();
-  assert.deepEqual(seen.asked, ['/notifications']);
+test('what was sent before the phone left does not come back', () => {
+  const { linked, f, seen } = open('battery');
+  const battery = { type: 'Battery', device_id: 'a', current_charge: 80 };
+  linked('a', false);
+  f.routePluginEvent('Battery', battery);
+  assert.deepEqual(seen.painted, []);
+  linked('a', true);
+  f.routePluginEvent('Battery', battery);
+  assert.deepEqual(seen.painted, ['battery']);
 });
 
-test('a load still running when the phone leaves is not painted', async () => {
-  for (const [plugin, painted] of [['battery', []], ['notifications', ['notifications']]]) {
-    let answer;
-    const { f, seen } = open('battery', { fetchAPI: () => new Promise(r => { answer = r; }) });
-    const load = f.refreshData(plugin);
-    f.routePluginEvent('state_changed', went);
-    answer({ data: {} });
-    await load;
-    assert.deepEqual(seen.painted, painted, plugin);
+test('the notification list drops a phone that leaves, also from a late answer', () => {
+  const o = open('notifications');
+  const made = () => {
+    const e = { style: {}, kids: [], text: '', replaceChildren() { this.kids = []; }, appendChild(c) { this.kids.push(c); } };
+    Object.defineProperty(e, 'textContent', { get: () => e.text + e.kids.map(k => k.textContent ?? '').join(''), set: (t) => { e.text = t; } });
+    return e;
+  };
+  const list = made();
+  Object.assign(o.ctx, {
+    console: { log() {}, warn() {} }, formatTime: () => '',
+    document: {
+      getElementById: (id) => id === 'notifications-list' ? list : o.el(id), createElement: made,
+      createTextNode: (t) => ({ textContent: t }), querySelector: () => ({ id: 'pane-notifications' }),
+    },
+  });
+  vm.runInContext(cut('renderPluginData'), o.ctx);
+  const both = { notifications: ['a', 'b'].map(device_id => ({ device_id, id: device_id, title: `from ${device_id}` })) };
+  o.ctx.renderPluginData('notifications', both);
+  assert.match(list.textContent, /from a.*from b/);
+  o.linked('b', false); // not the selected phone
+  assert.match(list.textContent, /from a/);
+  assert.doesNotMatch(list.textContent, /from b/);
+  o.ctx.renderPluginData('notifications', both);
+  assert.doesNotMatch(list.textContent, /from b/);
+  assert.deepEqual(o.seen.asked, []);
+  o.linked('b', true);
+  assert.deepEqual(o.seen.asked, ['/notifications']);
+});
+
+test('a load still running when the phone leaves or returns is not painted', async () => {
+  for (const connected of [false, true]) {
+    for (const [plugin, painted] of [['battery', []], ['notifications', ['notifications']]]) {
+      const answers = [];
+      const { f, linked, seen } = open('core', { fetchAPI: () => new Promise(r => answers.push(r)) });
+      const load = f.refreshData(plugin);
+      linked('a', connected);
+      answers[0]({ data: {} });
+      await load;
+      assert.deepEqual(seen.painted, painted, `${plugin} ${connected}`);
+    }
   }
 });
 
@@ -102,13 +156,7 @@ test('new contacts give the conversations their names', () => {
 test('a page that was cut off catches up from the snapshot', () => {
   const at = (state, id = 'a') => {
     const o = open('battery');
-    const listeners = {};
-    Object.assign(o.ctx, {
-      eventSource: null, API_BASE: '', apiKey: '',
-      EventSource: function () { this.addEventListener = (n, f) => { listeners[n] = f; }; },
-    });
-    vm.runInContext(cut('setupSSE') + '\n;setupSSE();', o.ctx);
-    listeners.snapshot({ data: JSON.stringify({ devices: [{ id, state }] }) });
+    stream(o).snapshot({ id, state });
     return o;
   };
   assert.equal(at('disconnected').els['battery-level'].textContent, '--%');

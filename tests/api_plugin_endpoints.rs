@@ -29,7 +29,7 @@ async fn create_test_app() -> (Arc<AppState>, tempfile::TempDir, String) {
     state.init_plugins().await;
 
     let device = Device::new(
-        "test-phone".to_string(),
+        "test-phoneaaaaaaaaaaaaaaaaaaaaaa".to_string(),
         "Test Phone".to_string(),
         DeviceType::Phone,
         7,
@@ -52,6 +52,24 @@ async fn assert_not_connected(response: axum::response::Response) {
     assert!(message.contains("not connected"), "{body}");
 }
 
+/// A device rust-connect has never heard of is not one that is away.
+#[tokio::test]
+async fn test_a_request_for_an_unknown_device_says_so() {
+    let (state, _temp, api_key) = create_test_app().await;
+    let uri = "/api/v1/devices/some-other-phoneaaaaaaaaaaaaaaaa/findmyphone";
+    let request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("X-API-Key", &api_key)
+        .body(Body::empty())
+        .unwrap();
+    let response = build_router(state).oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX);
+    let body: serde_json::Value = serde_json::from_slice(&body.await.unwrap()).unwrap();
+    assert_eq!(body["error"]["code"], "DEVICE_NOT_FOUND", "{body}");
+}
+
 #[tokio::test]
 async fn test_remotecontrol_pointer_route_exists() {
     // vk #1040. A compiled handler is not a reachable one.
@@ -71,23 +89,7 @@ async fn test_remotecontrol_pointer_route_exists() {
         .await
         .unwrap();
 
-    // The handler answers an unconnected device with DEVICE_NOT_FOUND (404),
-    // same as the remotekeyboard template, so a bare status check cannot tell
-    // "routed but no device" from "not routed at all". Read the envelope: an
-    // unrouted path produces axum's empty 404, not our error body.
-    let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
-        .await
-        .unwrap();
-    assert!(
-        !bytes.is_empty(),
-        "unrouted: axum returned a bare {status} with no error envelope"
-    );
-    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(
-        body["error"]["code"], "DEVICE_NOT_FOUND",
-        "expected our handler's envelope, got {body}"
-    );
+    assert_not_connected(response).await;
 }
 
 #[tokio::test]

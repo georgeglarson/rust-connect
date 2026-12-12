@@ -28,10 +28,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A Find My Phone button on the web page, and `rust-connect ring <device>`.
 
+### Changed
+
+- API requests that need a phone answer 400 "Device is not connected" while
+  it is away, and 404 for a device rust-connect does not know. Some answered
+  503 with an internal message, the remote input and remote command requests
+  404, and the others 400 for an unknown device too.
+
 ### Removed
 
-- The web page's "Request from Phone" (clipboard) and "Request Update"
-  (battery) buttons. Android answers neither request; both arrive on their
+- The web page's "Request from Phone" (clipboard) and "Request Update from
+  Device" (battery) buttons. Android answers neither request; both arrive on their
   own.
 
 ### Fixed
@@ -39,8 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The web page empties a phone's tabs when it disconnects or when another
   phone is selected, and fills the open one again when it is back.
 - The web page shows the Paired and Connected badges for the selected phone.
-- API requests that need a phone answer 400 "Device is not connected" while
-  it is away. Some answered 503 with an internal message.
 - Conversations on the web page get their names when the phone's contacts
   arrive or change after the messages do.
 - On connect the phone is asked for its texts, contacts and notifications
