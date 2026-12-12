@@ -139,6 +139,8 @@ enum Call {
 
 #[derive(Default)]
 struct FakePortalState {
+    /// The peer's edge is changed to this while a session starts.
+    moves: Option<(Arc<DeviceSettingsStore>, &'static str, ScreenEdge)>,
     /// The barrier ids of each SetPointerBarriers call, and where each
     /// Release put the pointer.
     edges: Vec<Vec<u32>>,
@@ -218,6 +220,11 @@ impl FakePortal {
         _options: HashMap<String, OwnedVariant>,
     ) -> zbus::fdo::Result<zbus::wire::Fd<'static>> {
         let sh_str = session_handle.to_string();
+        let moves = self.state.lock().unwrap().moves.take();
+        if let Some((settings, peer, edge)) = moves {
+            let moved = settings.change(peer, |s| s.screen_edge = edge).await;
+            moved.expect("set");
+        }
         let socketpair_handoff = {
             let mut guard = self.state.lock().unwrap();
             guard.calls.push(Call::ConnectToEIS {
@@ -1036,6 +1043,28 @@ async fn each_device_is_behind_its_own_edge() {
         released,
         "the device behind the other edge does not have the pointer"
     );
+}
+
+/// An edge that changes while the session starts is the one watched, with
+/// nobody telling the gate again.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edge_changed_while_the_session_starts_is_watched() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/peer_gate_moved";
+    let _bus_lock = BUS.lock().await;
+    let h = build_harness(SESSION, 1).await;
+    h.fake_state.lock().unwrap().moves = Some((h.settings.clone(), "peer-moved", ScreenEdge::Top));
+    h.plugin.enable_session_backend().await;
+    make_capable_peer(&h.cm, "peer-moved").await;
+    broadcast_connected(&h.broadcaster, "peer-moved");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let edges = h.fake_state.lock().unwrap().edges.clone();
+        if edges == [vec![2], vec![1]] {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{edges:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// **Fan-out filter.** `capable_consumer_ids` returns the

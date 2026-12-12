@@ -149,8 +149,9 @@ pub struct ActivationGate {
     /// (`inputcapturesession.cpp:288-301`).
     activation_id: u32,
     /// Events held while `eis_sequence > activation_id`
-    /// (`inputcapturesession.cpp:362-366`).
-    pending: VecDeque<PendingInput>,
+    /// (`inputcapturesession.cpp:362-366`), each with the sequence it
+    /// came in.
+    pending: VecDeque<(u32, PendingInput)>,
 }
 
 /// The reconstructed input events the gate holds. Mirrors the cpp's
@@ -185,11 +186,18 @@ impl ActivationGate {
 
     /// The activation_id has been delivered by the D-Bus `Activated`
     /// signal. Mirrors inputcapturesession.cpp:288-301 — record the
-    /// id, drain the queue, and return its contents in arrival order
-    /// so the caller can re-apply each event.
-    pub fn note_activated(&mut self, activation_id: u32) -> Vec<PendingInput> {
+    /// id, and return what is queued up to it in arrival order, each
+    /// with its sequence, so the caller can re-apply each event.
+    ///
+    /// Upstream returns all of it. What belongs to a later activation
+    /// waits here for that one: it may be for another device.
+    pub fn note_activated(&mut self, activation_id: u32) -> Vec<(u32, PendingInput)> {
         self.activation_id = activation_id;
-        std::mem::take(&mut self.pending).into_iter().collect()
+        let (now, later) = std::mem::take(&mut self.pending)
+            .into_iter()
+            .partition(|(sequence, _)| *sequence <= activation_id);
+        self.pending = later;
+        now.into()
     }
 
     /// Set `activation_id` WITHOUT draining the pending queue. Used
@@ -217,7 +225,7 @@ impl ActivationGate {
     }
 
     pub fn queue(&mut self, event: PendingInput) {
-        self.pending.push_back(event);
+        self.pending.push_back((self.eis_sequence, event));
     }
 
     /// Test seam: peek at the current activation_id.
@@ -277,6 +285,21 @@ impl WireBody {
     }
 }
 
+/// A body with the sequence of the capture it came in, which is the
+/// `activation_id` of the portal's `Activated` (0: none was given).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Relayed {
+    pub sequence: u32,
+    pub body: WireBody,
+}
+
+impl Relayed {
+    #[must_use]
+    pub fn into_json(self) -> serde_json::Value {
+        self.body.into_json()
+    }
+}
+
 /// The EI receiver. Wraps a reis `ei::Context` over the portal's
 /// `ConnectToEIS` fd and pumps events through the M1 planners.
 ///
@@ -292,7 +315,7 @@ pub struct EiReceiver {
     /// Sender for wire-body events. The pump task installs a fresh
     /// sender at `start()` time; `handle_activated` reuses it to
     /// replay queued events. `None` between construction and start.
-    wire_tx: Mutex<Option<mpsc::UnboundedSender<WireBody>>>,
+    wire_tx: Mutex<Option<mpsc::UnboundedSender<Relayed>>>,
     /// The handshake name we sent to the EIS peer — used for
     /// diagnostic logs.
     handshake_name: String,
@@ -362,7 +385,7 @@ impl EiReceiver {
         self: &Arc<Self>,
     ) -> Result<
         (
-            mpsc::UnboundedReceiver<WireBody>,
+            mpsc::UnboundedReceiver<Relayed>,
             tokio::sync::watch::Receiver<bool>,
             impl std::future::Future<Output = ()>,
         ),
@@ -408,7 +431,7 @@ impl EiReceiver {
         if let Some(wire_tx) = wire_tx_guard.as_ref() {
             let activation_id = gate_guard.activation_id;
             let pending = gate_guard.note_activated(activation_id);
-            for event in pending {
+            for (sequence, event) in pending {
                 let body = match event {
                     PendingInput::Motion(dx, dy) => WireBody::Motion(plan_motion(dx, dy)),
                     PendingInput::Button(b, e) => {
@@ -449,7 +472,7 @@ impl EiReceiver {
                         ))
                     }
                 };
-                let _ = wire_tx.send(body);
+                let _ = wire_tx.send(Relayed { sequence, body });
             }
         }
         drop(wire_tx_guard);
@@ -486,7 +509,7 @@ impl EiReceiver {
         gate: Arc<Mutex<ActivationGate>>,
         mut xkb_state: Option<xkb::State>,
         mut stream: EiConvertEventStream,
-        wire_tx: mpsc::UnboundedSender<WireBody>,
+        wire_tx: mpsc::UnboundedSender<Relayed>,
         disconnect_tx: tokio::sync::watch::Sender<bool>,
     ) {
         while let Some(event) = stream.next().await {
@@ -550,7 +573,7 @@ impl EiReceiver {
         bound_caps: &BitFlags<DeviceCapability>,
         gate: &Arc<Mutex<ActivationGate>>,
         xkb_state: &mut Option<xkb::State>,
-        wire_tx: &mpsc::UnboundedSender<WireBody>,
+        wire_tx: &mpsc::UnboundedSender<Relayed>,
     ) {
         match event {
             EiEvent::SeatAdded(seat) => {
@@ -626,9 +649,13 @@ impl EiReceiver {
                 if g.should_queue() {
                     g.queue(PendingInput::Motion(dx, dy));
                 } else {
+                    let sequence = g.eis_sequence;
                     drop(g);
                     let body = plan_motion(dx, dy);
-                    let _ = wire_tx.send(WireBody::Motion(body));
+                    let _ = wire_tx.send(Relayed {
+                        sequence,
+                        body: WireBody::Motion(body),
+                    });
                 }
             }
             EiEvent::PointerMotionAbsolute(_) => {
@@ -645,6 +672,7 @@ impl EiReceiver {
                     if g.should_queue() {
                         g.queue(PendingInput::Button(btn, edge));
                     } else {
+                        let sequence = g.eis_sequence;
                         drop(g);
                         let body = plan_button(btn, edge);
                         if body.is_null() {
@@ -653,7 +681,10 @@ impl EiReceiver {
                             // Drop silently — same as the cpp's no-emit.
                             return;
                         }
-                        let _ = wire_tx.send(WireBody::Button(body));
+                        let _ = wire_tx.send(Relayed {
+                            sequence,
+                            body: WireBody::Button(body),
+                        });
                     }
                 }
             }
@@ -664,9 +695,13 @@ impl EiReceiver {
                 if g.should_queue() {
                     g.queue(PendingInput::ScrollDelta(dx, dy));
                 } else {
+                    let sequence = g.eis_sequence;
                     drop(g);
                     let body = plan_scroll(dx, dy, 0, 0);
-                    let _ = wire_tx.send(WireBody::Scroll(body));
+                    let _ = wire_tx.send(Relayed {
+                        sequence,
+                        body: WireBody::Scroll(body),
+                    });
                 }
             }
             EiEvent::ScrollDiscrete(discrete) => {
@@ -676,9 +711,13 @@ impl EiReceiver {
                 if g.should_queue() {
                     g.queue(PendingInput::ScrollDiscrete(dx, dy));
                 } else {
+                    let sequence = g.eis_sequence;
                     drop(g);
                     let body = plan_scroll_discrete(dx, dy);
-                    let _ = wire_tx.send(WireBody::Scroll(body));
+                    let _ = wire_tx.send(Relayed {
+                        sequence,
+                        body: WireBody::Scroll(body),
+                    });
                 }
             }
             EiEvent::ScrollStop(_) | EiEvent::ScrollCancel(_) => {
@@ -781,9 +820,13 @@ impl EiReceiver {
                         mods: m,
                     });
                 } else {
+                    let sequence = g.eis_sequence;
                     drop(g);
                     let body = plan_key(&text, special_key, m.shift, m.ctrl, m.alt, m.super_key);
-                    let _ = wire_tx.send(WireBody::Key(body));
+                    let _ = wire_tx.send(Relayed {
+                        sequence,
+                        body: WireBody::Key(body),
+                    });
                 }
             }
             EiEvent::TouchDown(_)
@@ -862,7 +905,7 @@ impl EiReceiver {
             );
             return;
         };
-        for event in pending {
+        for (sequence, event) in pending {
             let body = match event {
                 PendingInput::Motion(dx, dy) => WireBody::Motion(plan_motion(dx, dy)),
                 PendingInput::Button(b, e) => {
@@ -910,7 +953,7 @@ impl EiReceiver {
                     ))
                 }
             };
-            let _ = wire_tx.send(body);
+            let _ = wire_tx.send(Relayed { sequence, body });
         }
         debug!(
             activation_id,
@@ -1187,29 +1230,31 @@ mod tests {
         assert_eq!(
             flushed,
             vec![
-                PendingInput::Motion(1.0, 2.0),
-                PendingInput::ScrollDiscrete(0, 1),
+                (42, PendingInput::Motion(1.0, 2.0)),
+                (42, PendingInput::ScrollDiscrete(0, 1)),
             ]
         );
     }
 
+    /// The pointer came back and left again before the first `Activated`
+    /// was read: each capture's input waits for its own.
     #[test]
-    fn gate_flushes_when_activation_id_lags_behind() {
-        // Edge case: activation_id < eis_sequence. The cpp's
-        // activated handler does NOT gate the drain — it sets
-        // m_currentActivationId unconditionally and clears the queue
-        // (inputcapturesession.cpp:288-301). The gate condition
-        // `m_currentEisSequence > m_currentActivationId` is checked
-        // only when ENQUEUEING, not when flushing. Document the
-        // divergence from my pre-coding guess: the cpp drains on
-        // every Activated signal.
+    fn gate_keeps_what_belongs_to_a_later_activation() {
         let mut g = ActivationGate::new();
-        g.note_start_emulating(10);
+        g.note_start_emulating(5);
+        g.queue(PendingInput::Motion(1.0, 2.0));
+        g.note_start_emulating(6);
         g.queue(PendingInput::Motion(3.0, 4.0));
-        let flushed = g.note_activated(5);
-        assert_eq!(flushed.len(), 1);
+        assert_eq!(
+            g.note_activated(5),
+            vec![(5, PendingInput::Motion(1.0, 2.0))]
+        );
+        assert!(g.should_queue(), "6 is not there yet");
+        assert_eq!(
+            g.note_activated(6),
+            vec![(6, PendingInput::Motion(3.0, 4.0))]
+        );
         assert_eq!(g.pending_len(), 0);
-        assert_eq!(g.activation_id(), 5);
     }
 
     #[test]

@@ -50,7 +50,7 @@ use reis::request::{Connection as EisConnection, Device as EisDevice, EisRequest
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 
-use rust_connect::plugins::shareinputdevices::ei::{EiReceiver, WireBody};
+use rust_connect::plugins::shareinputdevices::ei::{EiReceiver, Relayed};
 use rust_connect::plugins::shareinputdevices::portal::{ActivatedEvent, PortalSession};
 use rust_connect::plugins::shareinputdevices::{Edge, ShareInputDevicesPlugin};
 use rust_connect::plugins::Plugin;
@@ -285,7 +285,7 @@ impl FakePortal {
             )
         };
         if let Some((id, x, y)) = to_emit {
-            emit_activated_signal(&conn_for_signal, session_handle.as_str(), id, x, y, 1).await;
+            emit_activated_signal(&conn_for_signal, session_handle.as_str(), id, x, y, 2).await;
         }
         Ok(())
     }
@@ -674,7 +674,7 @@ struct OutboundPacket {
 /// this consumer side by side, not by any test.**
 async fn run_test_consumer(
     mut activated_rx: mpsc::UnboundedReceiver<ActivatedEvent>,
-    mut wire_rx: mpsc::UnboundedReceiver<WireBody>,
+    mut wire_rx: mpsc::UnboundedReceiver<Relayed>,
     edge: Edge,
     tx: mpsc::UnboundedSender<OutboundPacket>,
 ) {
@@ -888,7 +888,7 @@ async fn setup_m4_harness(session_handle: &str, with_emitter: bool) -> Option<M4
     // progress concurrently. The handshake completes when both
     // sides exchange HELLO + finish.
     let (wire_rx_tx, wire_rx_rx) =
-        tokio::sync::oneshot::channel::<mpsc::UnboundedReceiver<WireBody>>();
+        tokio::sync::oneshot::channel::<mpsc::UnboundedReceiver<Relayed>>();
     let (disconnect_rx_tx, disconnect_rx_rx) =
         tokio::sync::oneshot::channel::<tokio::sync::watch::Receiver<bool>>();
     let pump_receiver = Arc::clone(&receiver);
@@ -995,10 +995,10 @@ async fn m4_activated_signal_routes_to_consumer_via_session() {
     // The barrier on a 1920x1080 zone with Edge::Left is the line
     // x=0, y from 0 to 1079. Its p1 (top-left) is (0, 0), so
     // deltax/deltay = cursor_position verbatim. Emit Activated with
-    // cursor_position = (50, 100), activation_id = 42, barrier_id = 1.
+    // cursor_position = (50, 100), activation_id = 42, barrier_id = 2 (the left edge).
     let handle = harness.session_handle.clone();
     eprintln!("[m4-test] emitting Activated signal via fake portal conn");
-    emit_activated_signal(&harness.fake_conn, &handle, 42, 50.0, 100.0, 1).await;
+    emit_activated_signal(&harness.fake_conn, &handle, 42, 50.0, 100.0, 2).await;
     eprintln!("[m4-test] Activated signal emitted");
 
     // Expect the shareinputdevices.request packet.
@@ -1212,7 +1212,7 @@ async fn m4_ei_peer_disconnect_deactivates_and_allows_reactivation() {
 /// **What this pins:**
 ///
 /// - The EI peer → activation gate → `handle_activated` → wire_rx
-///   pipeline delivers each queued `WireBody` exactly once and in
+///   pipeline delivers each queued `Relayed` exactly once and in
 ///   arrival order.
 /// - The unified consumer's `biased; tokio::select!` produces the
 ///   `kdeconnect.shareinputdevices.request` announcement BEFORE the
@@ -1312,10 +1312,10 @@ async fn m4_input_relays_through_gate_and_consumer() {
     // consumer reads the queued WIRE BODIES, not the activation id.
     // The barrier's p1 is (0, 0) (1920×1080 zone with Edge::Left), so
     // deltax/deltay = cursor_position verbatim. cursor = (50, 100),
-    // barrier_id = 1.
+    // barrier_id = 2 (the left edge).
     let handle = harness.session_handle.clone();
     eprintln!("[m4-test-relay] emitting Activated signal via fake portal conn");
-    emit_activated_signal(&harness.fake_conn, &handle, 42, 50.0, 100.0, 1).await;
+    emit_activated_signal(&harness.fake_conn, &handle, 42, 50.0, 100.0, 2).await;
     eprintln!("[m4-test-relay] Activated signal emitted");
 
     // Oracle 2a: FIRST packet is the shareinputdevices.request

@@ -504,24 +504,31 @@ struct Barriers {
 }
 
 impl Barriers {
-    /// The pointer crossed the barrier with this id. The id is optional
-    /// (InputCapture.xml, `Activated`): without a known one it is the
-    /// barrier nearest to the pointer.
-    fn cross(&mut self, id: u32, (x, y): (f64, f64)) -> Option<(Edge, (i32, i32))> {
+    /// The pointer crossed the barrier with this id. An id of 0 is a
+    /// barrier the portal could not tell, and no id a capture that no
+    /// barrier began (InputCapture.xml, `Activated`). The first is the
+    /// barrier nearest to the pointer, if one is; with one barrier there is
+    /// nothing to tell. `None`: it leads to no device, as a barrier that is
+    /// not there any more does.
+    fn cross(&mut self, id: Option<u32>, (x, y): (f64, f64)) -> Option<(Edge, (i32, i32))> {
+        self.crossed = None;
         let distance = |barrier: &Barrier| {
             let nearest_x = x.clamp(f64::from(barrier.x1), f64::from(barrier.x2));
             let nearest_y = y.clamp(f64::from(barrier.y1), f64::from(barrier.y2));
             (x - nearest_x).hypot(y - nearest_y)
         };
-        let by_id = self.armed.keys().find(|edge| barrier_id(**edge) == id);
-        let nearest = || {
-            let by_distance = self
-                .armed
-                .iter()
-                .min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)));
-            by_distance.map(|(edge, _)| edge)
+        let mut by_distance: Vec<_> = self
+            .armed
+            .iter()
+            .map(|(edge, barrier)| (distance(barrier), *edge))
+            .collect();
+        by_distance.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+        let edge = match (id, &by_distance[..]) {
+            (Some(0) | None, [(_, only)]) => *only,
+            (Some(0), [(near, edge), (next, _), ..]) if next - near >= 1.0 => *edge,
+            (Some(0) | None, _) => return None,
+            (Some(id), _) => *self.armed.keys().find(|edge| barrier_id(**edge) == id)?,
         };
-        let edge = *by_id.or_else(nearest)?;
         self.crossed = Some(edge);
         Some((edge, self.origin()?))
     }
@@ -653,8 +660,9 @@ pub struct ActivatedEvent {
     pub deltax: f64,
     /// `cursor_position.y - barrier.y1` — the relative y delta.
     pub deltay: f64,
-    /// The edge the pointer left through.
-    pub edge: Edge,
+    /// The edge the pointer left through, or `None` for a capture that
+    /// leads to no device.
+    pub edge: Option<Edge>,
 }
 
 /// Pure computation behind `PortalSession::release`'s `cursor_position`.
@@ -1335,9 +1343,12 @@ fn spawn_signal_handler(
                         &current_zone_set,
                         &barriers,
                     ).await {
+                        // It watches no edge now. Given up, it is started
+                        // again the next time the gate looks.
                         warn!(error = %e,
                               event = "shareinputdevices_edges_rearm_failed",
-                              "Could not watch the changed screen edges");
+                              "Could not watch the changed screen edges; ending the session");
+                        end_session(&on_disabled_slot, &pending_disabled);
                     }
                 }
                 next = stream.next() => {
@@ -1380,12 +1391,17 @@ fn spawn_signal_handler(
                             // so we can drive the EI gate drain in
                             // step 2 with the same value the consumer
                             // just saw.
-                            if let Some(activation_id) = handle_activated(
+                            let activated = handle_activated(
                                 &msg.body(),
                                 &activated_tx,
                                 &barriers,
                                 &session_handle,
-                            ) {
+                            );
+                            if let Some((activation_id, None)) = activated {
+                                // The pointer would be held for nobody.
+                                let_go(&conn, &session_handle, activation_id).await;
+                            }
+                            if let Some((activation_id, _)) = activated {
                                 // Step 2: drain the EI gate. The slot
                                 // is None while the M4 wiring is
                                 // mid-construct (between PortalSession
@@ -1493,26 +1509,7 @@ fn spawn_signal_handler(
                             // empty so deactivate never ran).
                             warn!(event = "shareinputdevices_portal_disabled",
                                   "Portal Disabled received; deactivating");
-                            let cb = {
-                                let slot = on_disabled_slot
-                                    .lock()
-                                    .unwrap_or_else(|e| e.into_inner());
-                                slot.as_ref().cloned()
-                            };
-                            match cb {
-                                Some(cb) => cb(),
-                                None => {
-                                    pending_disabled.store(
-                                        true,
-                                        std::sync::atomic::Ordering::SeqCst,
-                                    );
-                                    warn!(
-                                        event = "shareinputdevices_portal_disabled_latched",
-                                        "Portal Disabled arrived before callback install; \
-                                         pending-disabled latch set, will fire on set_on_disabled"
-                                    );
-                                }
-                            }
+                            end_session(&on_disabled_slot, &pending_disabled);
                         }
                         "ZonesChanged" => {
                             let body = msg.body();
@@ -1567,6 +1564,42 @@ fn spawn_signal_handler(
     });
 }
 
+/// Run what `set_on_disabled` installed, or have it run on install.
+fn end_session(
+    on_disabled: &DisabledCallbackSlot,
+    pending_disabled: &std::sync::atomic::AtomicBool,
+) {
+    let installed = on_disabled
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    match installed {
+        Some(end) => end(),
+        None => {
+            pending_disabled.store(true, std::sync::atomic::Ordering::SeqCst);
+            warn!(
+                event = "shareinputdevices_portal_disabled_latched",
+                "Portal Disabled arrived before callback install; \
+                 pending-disabled latch set, will fire on set_on_disabled"
+            );
+        }
+    }
+}
+
+/// End a capture that leads to no device.
+async fn let_go(conn: &Connection, session_handle: &OwnedObjectPath, activation_id: u32) {
+    warn!(
+        activation_id,
+        event = "shareinputdevices_capture_for_nobody",
+        "The portal captured the pointer without a screen edge that leads to a device; released"
+    );
+    let options = Options::new().insert_u32("activation_id", activation_id);
+    let body = (session_handle.clone(), options.into_body());
+    if let Err(e) = call_input_capture::<_, ()>(conn, "Release", &body).await {
+        warn!(error = %e, event = "shareinputdevices_release_failed", "Portal Release failed");
+    }
+}
+
 /// One u32 out of an `Activated` signal's options map.
 ///
 /// The portal's contract is a u32; a missing or mistyped value is
@@ -1595,7 +1628,7 @@ fn handle_activated(
     activated_tx: &mpsc::UnboundedSender<ActivatedEvent>,
     barriers: &Arc<Mutex<Barriers>>,
     handle: &OwnedObjectPath,
-) -> Option<u32> {
+) -> Option<(u32, Option<Edge>)> {
     let (_, opts): (OwnedObjectPath, HashMap<String, OwnedVariant>) = match body.deserialize() {
         Ok(v) => v,
         Err(e) => {
@@ -1610,25 +1643,25 @@ fn handle_activated(
         "portal_activation_id_invalid",
         handle,
     );
-    let barrier_id = activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", handle);
+    let barrier_id = opts
+        .contains_key("barrier_id")
+        .then(|| activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", handle));
     let cursor_position = opts.get("cursor_position").cloned();
-    let (cursor_x, cursor_y) = match cursor_position.and_then(|v| <(f64, f64)>::try_from(v).ok()) {
-        Some((x, y)) => (x, y),
-        None => {
-            warn!(
-                event = "shareinputdevices_activated_no_cursor",
-                "Activated signal missing cursor_position (dd)"
-            );
-            return None;
-        }
-    };
-    let crossed = barriers
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .cross(barrier_id, (cursor_x, cursor_y));
-    let (edge, (bx, by)) = crossed?;
-    let deltax = cursor_x - f64::from(bx);
-    let deltay = cursor_y - f64::from(by);
+    let cursor = cursor_position.and_then(|v| <(f64, f64)>::try_from(v).ok());
+    if cursor.is_none() {
+        warn!(
+            event = "shareinputdevices_activated_no_cursor",
+            "Activated signal missing cursor_position (dd)"
+        );
+    }
+    let crossed = cursor.and_then(|cursor| {
+        let mut barriers = barriers.lock().unwrap_or_else(|e| e.into_inner());
+        let (edge, (bx, by)) = barriers.cross(barrier_id, cursor)?;
+        Some((edge, cursor.0 - f64::from(bx), cursor.1 - f64::from(by)))
+    });
+    // One that leads nowhere is told too: what comes in it is for nobody.
+    let edge = crossed.map(|(edge, ..)| edge);
+    let (deltax, deltay) = crossed.map_or((0.0, 0.0), |(_, x, y)| (x, y));
     if let Err(e) = activated_tx.send(ActivatedEvent {
         activation_id,
         deltax,
@@ -1638,7 +1671,7 @@ fn handle_activated(
         warn!(error = %e, event = "shareinputdevices_activated_send_failed",
               "Activated receiver dropped");
     }
-    Some(activation_id)
+    Some((activation_id, edge))
 }
 
 /// Re-fetch zones and re-arm barriers after ZonesChanged. Builds its

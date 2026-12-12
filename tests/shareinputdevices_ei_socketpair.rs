@@ -98,7 +98,7 @@ type Pump = std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>;
 type Harness = (
     EisConnection,
     std::sync::Arc<EiReceiver>,
-    tokio::sync::mpsc::UnboundedReceiver<rust_connect::plugins::shareinputdevices::ei::WireBody>,
+    tokio::sync::mpsc::UnboundedReceiver<rust_connect::plugins::shareinputdevices::ei::Relayed>,
     tokio::sync::watch::Receiver<bool>,
     Pump,
     Option<tokio::sync::oneshot::Sender<()>>,
@@ -400,6 +400,7 @@ fn pointer_motion_round_trip() {
         // M1's plan_motion emits the upstream cpp wire shape:
         // `{dx, dy}` (no `scroll` field — the scroll flag is only set on
         // scrollDelta / scrollDiscrete packets, shareinputdevicesplugin.cpp:95).
+        assert_eq!(body.sequence, 1, "the capture it came in");
         assert_eq!(body.into_json(), serde_json::json!({"dx": 1.5, "dy": 2.5}));
 
         // Trigger the eis drive to drop its converter (closing the socket
@@ -526,6 +527,7 @@ fn activation_gate_queues_until_activated() {
             .await
             .expect("replay timed out")
             .expect("wire rx closed");
+        assert_eq!(body.sequence, 7, "the capture it came in");
         assert_eq!(body.into_json(), serde_json::json!({"dx": 9.0, "dy": 10.0}));
 
         let _ = eis_done_tx.unwrap().send(());
@@ -739,7 +741,7 @@ fn garbage_keymap_falls_back_to_default_and_key_delivery_survives() {
         // the body is a Key event (not a scroll, motion, button)
         // so a regression that drops the dispatch arm entirely
         // would still fail this assertion loudly.
-        match body {
+        match body.body {
             rust_connect::plugins::shareinputdevices::ei::WireBody::Key(json) => {
                 let obj = json.as_object().expect("key body is an object");
                 // Sanity: the key text field exists and is a

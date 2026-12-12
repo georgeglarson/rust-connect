@@ -138,6 +138,7 @@ enum Call {
     Release {
         session_handle: String,
         cursor_position: Option<(f64, f64)>,
+        activation_id: Option<u32>,
     },
     SessionClose,
 }
@@ -352,6 +353,9 @@ impl FakePortal {
         self.state.lock().unwrap().calls.push(Call::Release {
             session_handle: session_handle.as_str().to_string(),
             cursor_position,
+            activation_id: options
+                .get("activation_id")
+                .and_then(|v| u32::try_from(v.clone()).ok()),
         });
         Ok(())
     }
@@ -1069,6 +1073,7 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
             Call::Release {
                 session_handle,
                 cursor_position,
+                ..
             } => Some((session_handle.clone(), *cursor_position)),
             _ => None,
         })
@@ -1586,12 +1591,12 @@ async fn a_crossing_is_told_apart_by_its_edge() {
         .any(|call| matches!(call, Call::SetPointerBarriers { count: 2, .. })));
     assert_eq!(session.crossed(), None);
 
-    // The id says which, then, without one, where the pointer is.
+    // The id says which, or where the pointer is if the portal could not.
     for (cursor, id, edge, delta) in [
         ((1920.0, 300.0), Some(4), Edge::Right, (0.0, 300.0)),
         ((0.0, 200.0), Some(2), Edge::Left, (0.0, 200.0)),
-        ((1919.0, 100.0), None, Edge::Right, (-1.0, 100.0)),
-        ((3.0, 100.0), None, Edge::Left, (3.0, 100.0)),
+        ((1919.0, 100.0), Some(0), Edge::Right, (-1.0, 100.0)),
+        ((3.0, 100.0), Some(0), Edge::Left, (3.0, 100.0)),
         ((1920.0, 50.0), Some(4), Edge::Right, (0.0, 50.0)),
         // The id wins over the position.
         ((0.0, 60.0), Some(4), Edge::Right, (-1920.0, 60.0)),
@@ -1601,7 +1606,7 @@ async fn a_crossing_is_told_apart_by_its_edge() {
             .await
             .expect("the crossing is reported")
             .expect("open");
-        assert_eq!(event.edge, edge, "{cursor:?} {id:?}");
+        assert_eq!(event.edge, Some(edge), "{cursor:?} {id:?}");
         assert_eq!((event.deltax, event.deltay), delta, "{cursor:?} {id:?}");
         assert_eq!(session.crossed(), Some(edge));
     }
@@ -1616,6 +1621,105 @@ async fn a_crossing_is_told_apart_by_its_edge() {
         "relative to the right edge: {:?}",
         state.lock().unwrap().calls
     );
+}
+
+/// What was captured for no device is let go: no barrier began it, the
+/// portal cannot say which of two, or the barrier is gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_capture_that_leads_nowhere_is_released() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/nowhere1";
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: SESSION.to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (session, fake_conn, mut activated) = session_on(&state, &[Edge::Left, Edge::Right]).await;
+    let released = || {
+        let calls = &state.lock().unwrap().calls;
+        let released = |call: &&Call| {
+            matches!(
+                call,
+                Call::Release {
+                    cursor_position: None,
+                    activation_id: Some(1),
+                    ..
+                }
+            )
+        };
+        calls.iter().filter(released).count()
+    };
+    for (round, (cursor, id)) in [
+        ((3.0, 100.0), None),
+        ((960.0, 100.0), Some(0)),
+        ((3.0, 100.0), Some(8)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        emit_activated(&fake_conn, SESSION, cursor, id).await;
+        let event = tokio::time::timeout(Duration::from_secs(5), activated.recv())
+            .await
+            .expect("it is reported, so that its input goes nowhere")
+            .expect("open");
+        assert_eq!(event.edge, None, "{cursor:?} {id:?}");
+        assert_eq!(session.crossed(), None);
+        assert!(wait_for_calls(&state, |_| true).await);
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while released() <= round {
+            assert!(std::time::Instant::now() < deadline, "{cursor:?} {id:?}");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+    drop(session);
+    state.lock().unwrap().enabled = false;
+
+    // With one edge there is nothing to tell apart.
+    let (_session, fake_conn, mut activated) = session_on(&state, &[Edge::Left]).await;
+    emit_activated(&fake_conn, SESSION, (3.0, 100.0), None).await;
+    let event = tokio::time::timeout(Duration::from_secs(5), activated.recv()).await;
+    assert_eq!(event.expect("told").expect("open").edge, Some(Edge::Left));
+}
+
+/// A session whose new edges cannot be set watches nothing: it ends, so
+/// that another can begin.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_cannot_change_its_edges_ends() {
+    let _bus_lock = BUS.lock().await;
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version: 1,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/stuck1".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let Some(_daemon) = setup(state.clone()).await else {
+        return;
+    };
+    let (session, _fake_conn, _activated) = session_on(&state, &[Edge::Left]).await;
+    let (ended_tx, mut ended) = tokio::sync::mpsc::unbounded_channel();
+    session.set_on_disabled(Arc::new(move || {
+        let _ = ended_tx.send(());
+    }));
+    session.set_edges([Edge::Left, Edge::Right].into());
+    assert!(
+        wait_for_calls(&state, |calls| calls
+            .iter()
+            .any(|c| matches!(c, Call::SetPointerBarriers { count: 2, .. })))
+        .await
+    );
+    assert!(ended.try_recv().is_err(), "that went well");
+    state.lock().unwrap().zones.clear();
+    session.set_edges([Edge::Right].into());
+    tokio::time::timeout(Duration::from_secs(5), ended.recv())
+        .await
+        .expect("it ends")
+        .expect("open");
 }
 
 /// The edges change while the session runs; the same ones again do not
@@ -1705,7 +1809,7 @@ async fn a_refused_edge_is_left_out() {
         .await
         .expect("the crossing is reported")
         .expect("open");
-    assert_eq!(event.edge, Edge::Left);
+    assert_eq!(event.edge, Some(Edge::Left));
 }
 
 /// With every edge refused there is nothing to cross: no session.

@@ -67,7 +67,7 @@
 //! tests only — see `tests_shareinputdevices_plugin_*` and the final
 //! message that records the gating.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -170,7 +170,9 @@ impl From<ScreenEdge> for Edge {
     }
 }
 
-/// The devices to share with, each with the edge that leads to it.
+/// The devices to share with, each with the edge that leads to it. None
+/// while the settings cannot be read: what is typed could go to a device
+/// that was behind another edge.
 async fn consumer_edges(
     cm: &crate::protocol::ConnectionManager,
     pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
@@ -178,34 +180,72 @@ async fn consumer_edges(
 ) -> BTreeMap<String, Edge> {
     let ids = capable_consumer_ids(cm, pairing_handler.map(|a| a.as_ref())).await;
     ids.into_iter()
-        .map(|id| {
-            let edge = device_settings.get(&id).screen_edge.into();
-            (id, edge)
+        .filter_map(|id| {
+            let edge = device_settings.known(&id)?.screen_edge.into();
+            Some((id, edge))
         })
         .collect()
 }
 
-/// Send to the devices behind this edge.
-async fn send_to_edge(
+/// A capture: from the pointer leaving this screen until it is back.
+struct Capture {
+    activation_id: u32,
+    /// The devices that were behind the edge then. One that is moved there
+    /// later was not told of it.
+    devices: Vec<String>,
+}
+
+/// The captures there may still be input of, oldest first.
+#[derive(Default)]
+struct Captures(VecDeque<Capture>);
+
+impl Captures {
+    /// More than that pass between two looks at the input only if there is
+    /// none to relay.
+    const KEPT: usize = 16;
+
+    fn begin(&mut self, capture: Capture) {
+        if self.0.len() == Self::KEPT {
+            self.0.pop_front();
+        }
+        self.0.push_back(capture);
+    }
+
+    /// Who gets the input of this sequence. Input comes in the order of the
+    /// captures: the ones before are over.
+    fn devices(&mut self, sequence: u32) -> &[String] {
+        let found = match sequence {
+            // The portal numbers nothing: the last one.
+            0 => self.0.len().checked_sub(1),
+            _ => self.0.iter().position(|c| c.activation_id == sequence),
+        };
+        let Some(found) = found else {
+            return &[];
+        };
+        self.0.drain(..found);
+        self.0.front().map_or(&[], |capture| &capture.devices)
+    }
+}
+
+/// Send to these devices, as far as they are still shared with.
+async fn relay(
     cm: &crate::protocol::ConnectionManager,
     pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
-    device_settings: &DeviceSettingsStore,
-    edge: Edge,
+    devices: &[String],
     packet: &Packet,
     failed: &'static str,
 ) {
     // Asked for every packet: a device that left meanwhile gets nothing.
-    let mut consumers = consumer_edges(cm, pairing_handler, device_settings).await;
-    consumers.retain(|_, its| *its == edge);
+    let mut consumers = capable_consumer_ids(cm, pairing_handler.map(|a| a.as_ref())).await;
+    consumers.retain(|id| devices.contains(id));
     if consumers.is_empty() {
         debug!(
             packet_type = %packet.packet_type,
-            ?edge,
             event = "shareinputdevices_no_peers",
-            "No device to share with behind this edge; packet dropped"
+            "No device to share with; packet dropped"
         );
     }
-    for device_id in consumers.keys() {
+    for device_id in &consumers {
         // In this plugin's name: its own switch decides, whatever other
         // plugin is listed for the type.
         if let Err(e) = cm.send_packet_from(PLUGIN_NAME, device_id, packet).await {
@@ -1357,7 +1397,7 @@ async fn do_activate(
     // was born. Verified by the build (`cargo build --lib` +
     // `cargo test`).
     let (wire_rx_tx, wire_rx_rx) =
-        tokio::sync::oneshot::channel::<mpsc::UnboundedReceiver<ei::WireBody>>();
+        tokio::sync::oneshot::channel::<mpsc::UnboundedReceiver<ei::Relayed>>();
     let (disconnect_rx_tx, disconnect_rx_rx) =
         tokio::sync::oneshot::channel::<tokio::sync::watch::Receiver<bool>>();
     let drive_thread = match std::thread::Builder::new()
@@ -1688,8 +1728,11 @@ async fn do_activate(
     // confirmed it) and no-op. The cm is the one captured at
     // function entry — re-evaluation uses the same view.
     if let Some(cm) = cm {
-        let post_consumers = capable_consumer_ids(cm, pairing_handler.map(|a| a.as_ref())).await;
-        if post_consumers.is_empty() {
+        let post_consumers = consumer_edges(cm, pairing_handler, device_settings).await;
+        // An edge changed meanwhile, with no session there to be told.
+        if !post_consumers.is_empty() {
+            session.set_edges(post_consumers.into_values().collect());
+        } else {
             warn!(
                 event = "shareinputdevices_post_activate_no_consumers",
                 "Activation completed but no capable consumers connected; self-deactivating"
@@ -1777,7 +1820,7 @@ async fn do_activate(
 /// both out to the capable consumers.
 fn spawn_wire_consumer(
     mut activated_rx: mpsc::UnboundedReceiver<portal::ActivatedEvent>,
-    mut wire_rx: mpsc::UnboundedReceiver<ei::WireBody>,
+    mut wire_rx: mpsc::UnboundedReceiver<ei::Relayed>,
     cm_for_consumer: Option<Arc<crate::protocol::ConnectionManager>>,
     pairing_handler_for_consumer: Option<Arc<crate::protocol::pairing::PairingHandler>>,
     device_settings: Arc<DeviceSettingsStore>,
@@ -1786,9 +1829,7 @@ fn spawn_wire_consumer(
         let Some(cm) = cm_for_consumer else { return };
         let pairing = pairing_handler_for_consumer.as_ref();
         let mut activated_closed = false;
-        // The edge the pointer left through: what is typed and moved goes
-        // to the devices behind it.
-        let mut crossed = None;
+        let mut captures = Captures::default();
         loop {
             tokio::select! {
                 // The crossing first, then what came after it.
@@ -1798,57 +1839,65 @@ fn spawn_wire_consumer(
                         activated_closed = true;
                         continue;
                     };
-                    crossed = Some(event.edge);
-                    let body = plan_shareinputdevices_request(
-                        event.edge,
-                        event.deltax,
-                        event.deltay,
-                    );
-                    let packet = Packet::new(
-                        "kdeconnect.shareinputdevices.request".to_string(),
-                        serde_json::to_value(&body).unwrap_or_else(|e| {
-                            warn!(
-                                error = %e,
-                                event = "shareinputdevices_request_serialize_failed",
-                                "ShareInputDevicesRequest serialize failed"
-                            );
-                            serde_json::json!({})
-                        }),
-                    );
-                    send_to_edge(
-                        &cm,
-                        pairing,
-                        &device_settings,
-                        event.edge,
-                        &packet,
-                        "shareinputdevices_activated_send_failed",
-                    )
-                    .await;
+                    let mut devices = Vec::new();
+                    if let Some(edge) = event.edge {
+                        let edges = consumer_edges(&cm, pairing, &device_settings).await;
+                        devices = edges
+                            .into_iter()
+                            .filter_map(|(id, its)| (its == edge).then_some(id))
+                            .collect();
+                        let body =
+                            plan_shareinputdevices_request(edge, event.deltax, event.deltay);
+                        let packet = Packet::new(
+                            "kdeconnect.shareinputdevices.request".to_string(),
+                            serde_json::to_value(&body).unwrap_or_else(|e| {
+                                warn!(
+                                    error = %e,
+                                    event = "shareinputdevices_request_serialize_failed",
+                                    "ShareInputDevicesRequest serialize failed"
+                                );
+                                serde_json::json!({})
+                            }),
+                        );
+                        relay(
+                            &cm,
+                            pairing,
+                            &devices,
+                            &packet,
+                            "shareinputdevices_activated_send_failed",
+                        )
+                        .await;
+                    }
+                    captures.begin(Capture {
+                        activation_id: event.activation_id,
+                        devices,
+                    });
                 }
-                body = wire_rx.recv() => {
-                    let Some(body) = body else {
+                input = wire_rx.recv() => {
+                    let Some(input) = input else {
                         debug!(
                             event = "shareinputdevices_wire_consumer_exit",
                             "Wire consumer task ended"
                         );
                         return;
                     };
-                    let Some(edge) = crossed else {
+                    let devices = captures.devices(input.sequence);
+                    if devices.is_empty() {
                         debug!(
-                            event = "shareinputdevices_wire_before_crossing",
-                            "Input before the pointer crossed an edge; dropped"
+                            sequence = input.sequence,
+                            event = "shareinputdevices_input_for_nobody",
+                            "Input of a capture that leads to no device; dropped"
                         );
                         continue;
-                    };
+                    }
                     let packet = Packet::new(
                         "kdeconnect.mousepad.request".to_string(),
-                        body.into_json(),
+                        input.into_json(),
                     );
-                    send_to_edge(
+                    relay(
                         &cm,
                         pairing,
-                        &device_settings,
-                        edge,
+                        devices,
                         &packet,
                         "shareinputdevices_wire_send_failed",
                     )
@@ -2590,7 +2639,7 @@ mod tests {
         cm.set_plugin_switches(switches);
 
         let (activated_tx, activated_rx) = mpsc::unbounded_channel::<portal::ActivatedEvent>();
-        let (wire_tx, wire_rx) = mpsc::unbounded_channel::<ei::WireBody>();
+        let (wire_tx, wire_rx) = mpsc::unbounded_channel::<ei::Relayed>();
         spawn_wire_consumer(
             activated_rx,
             wire_rx,
@@ -2603,7 +2652,7 @@ mod tests {
                 activation_id: 7,
                 deltax: 5.0,
                 deltay: -3.0,
-                edge: Edge::Left,
+                edge: Some(Edge::Left),
             })
             .expect("Value expected to be present");
         drop(activated_tx);
@@ -2682,7 +2731,7 @@ mod tests {
         cm.set_plugin_switches(switches);
 
         let (activated_tx, activated_rx) = mpsc::unbounded_channel::<portal::ActivatedEvent>();
-        let (wire_tx, wire_rx) = mpsc::unbounded_channel::<ei::WireBody>();
+        let (wire_tx, wire_rx) = mpsc::unbounded_channel::<ei::Relayed>();
         spawn_wire_consumer(
             activated_rx,
             wire_rx,
@@ -2690,15 +2739,19 @@ mod tests {
             Some(pairing),
             Arc::default(),
         );
-        let crossing = |edge| portal::ActivatedEvent {
-            activation_id: 7,
-            deltax: 0.0,
-            deltay: 0.0,
-            edge,
-        };
-        activated_tx.send(crossing(Edge::Left)).expect("open");
+        activated_tx
+            .send(portal::ActivatedEvent {
+                activation_id: 7,
+                deltax: 0.0,
+                deltay: 0.0,
+                edge: Some(Edge::Left),
+            })
+            .expect("open");
         wire_tx
-            .send(ei::WireBody::Motion(plan_motion(5.0, -3.0)))
+            .send(ei::Relayed {
+                sequence: 7,
+                body: ei::WireBody::Motion(plan_motion(5.0, -3.0)),
+            })
             .expect("Value expected to be present");
 
         let lines = capture_logs_async(|| async {
@@ -2753,45 +2806,115 @@ mod tests {
             .await
             .expect("set");
 
-        let moved = |x: f64| ei::WireBody::Motion(plan_motion(x, 0.0));
-        // Each crossing in a capture of its own, seen to its end.
-        for (edge, x) in [
-            (None, 1.0),
-            (Some(Edge::Left), 2.0),
-            (Some(Edge::Right), 3.0),
+        let crossed = |activation_id, edge| portal::ActivatedEvent {
+            activation_id,
+            deltax: 0.0,
+            deltay: 9.0,
+            edge,
+        };
+        let moved = |sequence: u32| ei::Relayed {
+            sequence,
+            body: ei::WireBody::Motion(plan_motion(f64::from(sequence), 0.0)),
+        };
+        let (activated_tx, activated_rx) = mpsc::unbounded_channel();
+        let (wire_tx, wire_rx) = mpsc::unbounded_channel();
+        // All there at once: the crossings are read first, and each input
+        // still goes where its own crossing led.
+        for (id, edge) in [
+            (1, Some(Edge::Left)),
+            (2, Some(Edge::Right)),
+            (3, Some(Edge::Left)),
+            (4, None),
         ] {
-            let (activated_tx, activated_rx) = mpsc::unbounded_channel();
-            let (wire_tx, wire_rx) = mpsc::unbounded_channel();
-            if let Some(edge) = edge {
-                activated_tx
-                    .send(portal::ActivatedEvent {
-                        activation_id: 1,
-                        deltax: 0.0,
-                        deltay: 9.0,
-                        edge,
-                    })
-                    .expect("open");
-            }
-            wire_tx.send(moved(x)).expect("open");
-            drop((activated_tx, wire_tx));
-            spawn_wire_consumer(
-                activated_rx,
-                wire_rx,
-                Some(cm.clone()),
-                None,
-                settings.clone(),
-            )
-            .await
-            .expect("relayed");
+            activated_tx.send(crossed(id, edge)).expect("open");
         }
+        for sequence in [1, 2, 2, 3, 4, 9, 0] {
+            wire_tx.send(moved(sequence)).expect("open");
+        }
+        drop((activated_tx, wire_tx));
+        spawn_wire_consumer(
+            activated_rx,
+            wire_rx,
+            Some(cm.clone()),
+            None,
+            settings.clone(),
+        )
+        .await
+        .expect("relayed");
+        // Whatever else was relayed would be there before this.
+        cm.send_packet_from(
+            PLUGIN_NAME,
+            &CONSUMER.to_string(),
+            &Packet::new(
+                "kdeconnect.mousepad.request".to_string(),
+                serde_json::json!({}),
+            ),
+        )
+        .await
+        .expect("sent");
 
         for expected in [
             serde_json::to_value(plan_shareinputdevices_request(Edge::Right, 0.0, 9.0))
                 .expect("json"),
-            plan_motion(3.0, 0.0),
+            plan_motion(2.0, 0.0),
+            plan_motion(2.0, 0.0),
+            serde_json::json!({}),
         ] {
             let received = phone.recv_packet(&CONSUMER.to_string()).await;
             assert_eq!(received.expect("received").body, expected);
         }
+    }
+
+    /// Where a device is cannot be read: it is behind no edge, not behind
+    /// the left one.
+    #[tokio::test]
+    async fn test_unreadable_settings_share_with_nobody() {
+        const CONSUMER: &str = "lost-phone-aaaaaaaaaaaaaaaaaaaaaa";
+        let (cm, _phone, _certs) = crate::utils::test_support::live_link_pair(
+            "lost-self-aaaaaaaaaaaaaaaaaaaaaaa",
+            CONSUMER,
+        )
+        .await;
+        let advertised: Vec<String> = CONSUMER_INCOMING_CAPS
+            .iter()
+            .map(|cap| cap.to_string())
+            .collect();
+        cm.record_peer_capabilities(&CONSUMER.to_string(), &advertised, &advertised)
+            .await;
+        let behind = |settings: DeviceSettingsStore| {
+            let cm = cm.clone();
+            async move { consumer_edges(&cm, None, &settings).await }
+        };
+        let left = BTreeMap::from([(CONSUMER.to_string(), Edge::Left)]);
+        assert_eq!(behind(DeviceSettingsStore::default()).await, left);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("settings.json");
+        std::fs::write(&file, "not json").expect("write");
+        assert!(behind(DeviceSettingsStore::new(file)).await.is_empty());
+    }
+
+    #[test]
+    fn input_goes_to_the_devices_of_its_own_capture() {
+        let mut captures = Captures::default();
+        let none: &[String] = &[];
+        assert_eq!(captures.devices(0), none);
+        for id in 1..=3 {
+            captures.begin(Capture {
+                activation_id: id,
+                devices: vec![id.to_string()],
+            });
+        }
+        assert_eq!(captures.devices(2), ["2"]);
+        assert_eq!(captures.devices(1), none, "that one is over");
+        assert_eq!(captures.devices(4), none);
+        assert_eq!(captures.devices(2), ["2"]);
+        assert_eq!(captures.devices(0), ["3"], "no number: the last one");
+        for id in 10..100 {
+            captures.begin(Capture {
+                activation_id: id,
+                devices: Vec::new(),
+            });
+        }
+        assert_eq!(captures.0.len(), Captures::KEPT);
     }
 }
