@@ -9,6 +9,7 @@ use std::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::settings::AppSettings;
+use crate::device::types::DeviceEvent;
 use crate::device::{DeviceRegistry, EventBroadcaster, LifecycleManager};
 use crate::plugins::{
     DeviceSettingsStore, PluginAccess, PluginEventBroadcaster, PluginRegistry, PluginSwitches,
@@ -129,16 +130,15 @@ impl AppState {
             connection_manager.clone(),
             pairing_handler.clone(),
             device_settings.clone(),
-            settings.data_dir.clone(),
+            registry.clone(),
+            &settings,
             enable_input,
             broadcaster.clone(),
         );
 
-        // Populate the runcommand allowlist from the config file at boot.
-        // There is intentionally no runtime write path (no REST, no DBus,
-        // no signal handler) — the allowlist can only change by editing
-        // the config and restarting the daemon. Empty config keeps the
-        // prior safe-by-default behavior (every request blocked).
+        // The commands every device may run, from the config file. Those of
+        // one device are kept with its settings. With neither, every request
+        // is refused.
         plugins
             .runcommand
             .register_from_config(&settings.runcommand);
@@ -168,6 +168,31 @@ impl AppState {
         warn_about_unknown_config_names(&self.plugin_switches, &registered);
         self.index_outgoing_packet_types().await;
         self.wire_packet_router().await;
+        self.end_commands_of_unpaired_devices();
+    }
+
+    fn end_commands_of_unpaired_devices(&self) {
+        use tokio::sync::broadcast::error::RecvError;
+        let mut events = self.broadcaster.subscribe();
+        let runcommand = self.plugins.runcommand.clone();
+        let pairing_handler = self.pairing_handler.clone();
+        let shutdown = self.shutdown.clone();
+        tokio::spawn(async move {
+            loop {
+                let event = tokio::select! {
+                    () = shutdown.cancelled() => return,
+                    event = events.recv() => event,
+                };
+                match event {
+                    // The one missed may have been an unpairing.
+                    Ok(DeviceEvent::Unpaired { .. }) | Err(RecvError::Lagged(_)) => {
+                        runcommand.end_for_unpaired(&pairing_handler).await;
+                    }
+                    Ok(_) => {}
+                    Err(RecvError::Closed) => return,
+                }
+            }
+        });
     }
 
     /// Tell the switches which plugin sends each packet type, so

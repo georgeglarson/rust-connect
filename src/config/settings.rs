@@ -43,9 +43,9 @@ pub struct AppSettings {
     /// Desktop-global commands the runcommand plugin will advertise and
     /// execute when a paired phone sends the matching key. Empty by
     /// default — every command request is blocked. Populated from the
-    /// config file at boot (`[[runcommand.commands]]` entries); there is
-    /// intentionally no runtime write path so the allowlist can only be
-    /// changed by editing the config and restarting the daemon.
+    /// config file at boot (`[[runcommand.commands]]` entries); those
+    /// of one device are kept with its settings
+    /// (src/plugins/device_settings.rs) and can be changed at any time.
     #[serde(default)]
     pub runcommand: RuncommandConfig,
     /// Plugin on/off lists for every device, read once at boot into
@@ -132,6 +132,17 @@ fn default_api_bind() -> String {
 }
 
 impl AppSettings {
+    /// Where the API and the web page are reached from this computer. An
+    /// address for all interfaces is none to connect to: loopback then.
+    pub fn local_url(&self) -> String {
+        let host = match self.api_bind.as_str() {
+            "" | "0.0.0.0" | "::" | "::0" => "127.0.0.1".to_string(),
+            h if h.contains(':') => format!("[{h}]"),
+            h => h.to_string(),
+        };
+        format!("http://{host}:{}", self.api_port)
+    }
+
     pub fn new() -> Self {
         Self::initialize(Self::default())
     }

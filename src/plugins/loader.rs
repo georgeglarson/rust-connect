@@ -15,7 +15,8 @@ pub fn load_default_plugins(
     connection_manager: Arc<crate::protocol::ConnectionManager>,
     pairing_handler: Arc<crate::protocol::pairing::PairingHandler>,
     device_settings: Arc<super::DeviceSettingsStore>,
-    data_dir: std::path::PathBuf,
+    registry: Arc<crate::device::DeviceRegistry>,
+    settings: &crate::config::settings::AppSettings,
     enable_input: bool,
     device_broadcaster: Arc<EventBroadcaster>,
 ) -> PluginAccess {
@@ -40,7 +41,7 @@ pub fn load_default_plugins(
     );
 
     let notifying_apps = Arc::new(super::NotifyingApps::new(
-        data_dir.join("notifying-apps.json"),
+        settings.data_dir.join("notifying-apps.json"),
     ));
     let output_mutes: Arc<super::OutputMutes> = Arc::default();
 
@@ -66,7 +67,7 @@ pub fn load_default_plugins(
         notification: Arc::new(
             super::NotificationPlugin::with_storage(
                 plugin_events.clone(),
-                data_dir.clone(),
+                settings.data_dir.clone(),
                 cert_manager.clone(),
                 connection_manager.clone(),
             )
@@ -85,8 +86,11 @@ pub fn load_default_plugins(
         ),
         connectivity: Arc::new(super::ConnectivityPlugin::new()),
         sftp: Arc::new(
-            super::SftpPlugin::with_events_and_data_dir(plugin_events.clone(), data_dir)
-                .with_connection_manager(connection_manager.clone()),
+            super::SftpPlugin::with_events_and_data_dir(
+                plugin_events.clone(),
+                settings.data_dir.clone(),
+            )
+            .with_connection_manager(connection_manager.clone()),
         ),
         mousepad: Arc::new(mousepad),
         lock: Arc::new(super::LockPlugin::new()),
@@ -107,7 +111,15 @@ pub fn load_default_plugins(
         presenter: Arc::new(presenter),
         contacts: Arc::new(super::ContactsPlugin::with_events(plugin_events.clone())),
         runcommand: Arc::new(
-            super::RuncommandPlugin::new().with_connection_manager(connection_manager.clone()),
+            super::RuncommandPlugin::new()
+                .with_connection_manager(connection_manager.clone())
+                .with_device_settings(device_settings.clone())
+                .with_registry(registry)
+                .with_editor(
+                    settings
+                        .ui_enabled
+                        .then(|| format!("{}/ui/", settings.local_url())),
+                ),
         ),
         sendnotifications: Arc::new(
             super::SendNotificationsPlugin::new(plugin_events.clone(), pairing_handler.clone())

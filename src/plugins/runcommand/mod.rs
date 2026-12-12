@@ -17,9 +17,11 @@
 //!   with the advertisement, runcommandplugin.cpp:52-55) OR `{"key": "<key>"}`
 //!   (RunCommandPlugin.java:242-248; executed if configured,
 //!   runcommandplugin.cpp:57-58, 70-103), OR `{"stop": true}`, which ends
-//!   the commands this device started (upstream ends everyone's). `setup`
-//!   (RunCommandPlugin.java:260-270) is parsed and ignored: we have no
-//!   config UI to open.
+//!   the commands this device started (upstream ends everyone's), OR
+//!   `{"setup": true}` (RunCommandPlugin.java:260-270), the phone's "add a
+//!   command" button, which opens the editor here: the web page at the
+//!   device's commands. Without the web page `canAddCommand` is false and the
+//!   phone shows no such button.
 //! - Outgoing `kdeconnect.runcommand.output` — how a run goes, each packet
 //!   with the run's `id`: `commandStarted` + `command`, then
 //!   `commandOutput` + `stdout`/`stderr` (lists of lines), then
@@ -28,17 +30,17 @@
 //! - Execution runs the configured command via `/bin/sh -c <command>` exactly
 //!   like upstream (runcommandplugin.cpp:34-37, 102).
 //!
-//! SECURITY / production posture (per project decision, 2026-08-20): the
-//! allowlist is populated from the desktop config file (`AppSettings` ->
-//! `RuncommandConfig`, deserialized from `[[runcommand.commands]]` entries
-//! in `~/.config/rust-connect/config.toml`) and registered into the plugin
-//! at boot via `register_from_config`. There is intentionally NO runtime
-//! write path (no REST, no DBus, no signal handler) — the allowlist can
-//! only change by editing the config and restarting the daemon. This is
-//! the kdeconnect-kde model: commands are defined on the desktop, the
-//! paired phone only triggers them. Without a `[runcommand]` section the
-//! allowlist stays empty and every request is blocked, preserving the
-//! prior safe-by-default posture.
+//! The commands are defined on this computer, as in kdeconnect-kde; the phone
+//! only starts them. Those of one device are kept with its settings
+//! (src/plugins/device_settings.rs) and can be changed at any time; the
+//! device is sent the new list. `[[runcommand.commands]]` entries in the
+//! config file are for every device and are read at boot. A device with
+//! neither has every request refused.
+//!
+//! A command finds the device that started it in `RUST_CONNECT_DEVICE_ID`,
+//! `RUST_CONNECT_DEVICE_NAME` and `RUST_CONNECT_DEVICE_TYPE`, and is ended
+//! when that device is unpaired, both as in GSConnect
+//! (src/service/device.js `launchProcess`, `_setPaired`).
 //!
 //! Module layout:
 //! - `mod.rs` (this file): the command-list advertisement and the
@@ -48,43 +50,45 @@
 
 mod executor;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock as StdRwLock};
 
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 use crate::config::settings::RuncommandConfig;
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+use super::device_settings::{CommandEntry, DeviceSettingsStore};
 use super::plugin::Plugin;
+use super::share::{UrlOpener, XdgOpenUrlOpener};
 
-use executor::{CommandExecutor, Progress, Run};
+use executor::{CommandExecutor, Progress, Run, StartedBy};
 
-/// One allowlisted command. `key` is what the phone sends back in
-/// `{"key": ...}`; `name`/`command` are the advertised fields
-/// (kdeconnect-kde runcommandplugin.cpp:78-87 reads them from config).
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CommandEntry {
-    pub name: String,
-    pub command: String,
+/// A command a device may run here.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Offered {
+    pub entry: CommandEntry,
+    /// From the config file, for every device.
+    pub shared: bool,
 }
 
 #[derive(Clone)]
 pub struct RuncommandPlugin {
-    /// device_id -> key -> entry. The per-device code API
-    /// (`allow_command`) targets this map; in production it stays empty
-    /// because nothing in production wiring calls it.
-    allowed_commands: Arc<StdRwLock<HashMap<String, HashMap<String, CommandEntry>>>>,
-    /// key -> entry. Desktop-global allowlist populated from
-    /// `AppSettings.runcommand.commands` at boot via `register_from_config`.
-    /// Both `lookup` and `command_list_json` consult it alongside the
-    /// per-device map.
-    global_commands: Arc<StdRwLock<HashMap<String, CommandEntry>>>,
-    /// Runs the allowlisted commands and keeps their outcomes.
+    /// Where the commands of one device are.
+    device_settings: Arc<DeviceSettingsStore>,
+    /// key -> entry, for every device: `AppSettings.runcommand.commands`,
+    /// set at boot via `register_from_config`.
+    global_commands: Arc<StdRwLock<BTreeMap<String, CommandEntry>>>,
+    /// Runs the commands and keeps their outcomes.
     executor: CommandExecutor,
     /// Where a run's output goes back to the phone.
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
+    /// Who the device is, for the commands it starts.
+    registry: Option<Arc<crate::device::DeviceRegistry>>,
+    /// The web page, unless it is turned off.
+    editor: Option<String>,
+    opener: Arc<dyn UrlOpener>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -107,10 +111,13 @@ impl Default for RuncommandPlugin {
 impl RuncommandPlugin {
     pub fn new() -> Self {
         Self {
-            allowed_commands: Arc::new(StdRwLock::new(HashMap::new())),
-            global_commands: Arc::new(StdRwLock::new(HashMap::new())),
+            device_settings: Arc::default(),
+            global_commands: Arc::default(),
             executor: CommandExecutor::default(),
             connection_manager: None,
+            registry: None,
+            editor: None,
+            opener: Arc::new(XdgOpenUrlOpener),
         }
     }
 
@@ -120,6 +127,40 @@ impl RuncommandPlugin {
     ) -> Self {
         self.connection_manager = Some(connection_manager);
         self
+    }
+
+    pub fn with_device_settings(mut self, device_settings: Arc<DeviceSettingsStore>) -> Self {
+        self.device_settings = device_settings;
+        self
+    }
+
+    pub fn with_registry(mut self, registry: Arc<crate::device::DeviceRegistry>) -> Self {
+        self.registry = Some(registry);
+        self
+    }
+
+    /// `page`: the address of the web page, or `None` when there is none.
+    pub fn with_editor(mut self, page: Option<String>) -> Self {
+        self.editor = page;
+        self
+    }
+
+    #[cfg(test)]
+    fn with_opener(mut self, opener: Arc<dyn UrlOpener>) -> Self {
+        self.opener = opener;
+        self
+    }
+
+    async fn started_by(&self, device_id: &str) -> StartedBy {
+        let device = match &self.registry {
+            Some(registry) => registry.get(&device_id.to_string()).await.ok(),
+            None => None,
+        };
+        StartedBy {
+            id: device_id.to_string(),
+            name: device.as_ref().map(|d| d.name.clone()),
+            device_type: device.map(|d| d.device_type.as_str().to_string()),
+        }
     }
 
     /// Run a command and tell the phone how it goes.
@@ -143,42 +184,35 @@ impl RuncommandPlugin {
         };
         // The run keeps its place until the phone has been told everything,
         // so a slow phone cannot pile up reports either.
-        let execute = self.executor.execute(&run, &key, &command, report);
+        let device = self.started_by(&device_id).await;
+        let execute = self.executor.execute(&run, &device, &key, &command, report);
         tokio::join!(execute, send);
     }
 
-    /// Code-level API to allowlist a command for a device. NOT called from
-    /// production wiring — the per-device map stays empty outside tests.
-    /// The production allowlist lives in `global_commands` and is set
-    /// from the config file via `register_from_config`.
-    pub fn allow_command(&self, device_id: &str, key: &str, name: &str, command: &str) {
-        if let Ok(mut map) = self.allowed_commands.write() {
-            map.entry(device_id.to_string()).or_default().insert(
-                key.to_string(),
-                CommandEntry {
-                    name: name.to_string(),
-                    command: command.to_string(),
-                },
-            );
-        }
+    #[cfg(test)]
+    async fn allow_command(&self, device_id: &str, key: &str, name: &str, command: &str) {
+        let entry = CommandEntry {
+            name: name.to_string(),
+            command: command.to_string(),
+        };
+        self.device_settings
+            .change(device_id, |settings| {
+                settings.commands.insert(key.to_string(), entry);
+            })
+            .await
+            .unwrap();
     }
 
     /// Populate the desktop-global allowlist from `RuncommandConfig`
     /// (deserialized from `[[runcommand.commands]]` entries in the config
-    /// file). Called once at boot, after `RuncommandPlugin::new()`. No
-    /// runtime write path exists — re-registering is the only way to
-    /// change the allowlist without restarting the daemon, and it
-    /// REPLACES the global set atomically: keys absent from the new
-    /// config stop being executable.
+    /// file). Called once at boot. It REPLACES the global set atomically.
     ///
     /// Validation: entries with empty `key`, `name`, or `command` are
     /// skipped and `warn!`-ed (daemon boot must not fail on a bad row);
     /// the first entry for any given key wins, later duplicates of the
     /// same key are skipped and `warn!`-ed so the advertised JSON object
     /// never carries duplicate-key entries that phones parse.
-    /// Per-device entries set via `allow_command` are not touched and
-    /// take precedence over global entries with the same key for
-    /// lookup.
+    /// A command of the device's own with the same key takes precedence.
     pub fn register_from_config(&self, cfg: &RuncommandConfig) {
         // Poison-tolerant like lookup/command_list_json: a poisoned lock
         // must not silently skip registration (sourcery, PR #23).
@@ -226,74 +260,108 @@ impl RuncommandPlugin {
             .await;
     }
 
-    fn lookup(&self, device_id: &str, key: &str) -> Option<CommandEntry> {
-        // Per-device entries (set via allow_command, used by tests) take
-        // precedence over desktop-global entries (set via register_from_config).
-        let per_device = self
-            .allowed_commands
-            .read()
-            .unwrap_or_else(|e| e.into_inner());
-        if let Some(entry) = per_device
-            .get(device_id)
-            .and_then(|cmds| cmds.get(key))
-            .cloned()
-        {
-            return Some(entry);
-        }
+    /// What the device may run here, by key: its own commands, and those for
+    /// every device. Every key the device is told of is one it can run.
+    pub fn commands_for(&self, device_id: &str) -> BTreeMap<String, Offered> {
         let global = self
             .global_commands
             .read()
-            .unwrap_or_else(|e| e.into_inner());
-        global.get(key).cloned()
-    }
-
-    /// The `commandList` field value: a JSON-ENCODED STRING of
-    /// `{key: {"name": ..., "command": ...}}` (kdeconnect-kde
-    /// runcommandplugin.cpp:163-164 sends the config string; Android parses
-    /// it as a string, RunCommandPlugin.java:155).
-    ///
-    /// The advertised list is the union of per-device entries for this
-    /// device and the desktop-global entries — honest capability: every
-    /// advertised key is one this plugin will execute when a paired phone
-    /// requests it.
-    fn command_list_json(&self, device_id: &str) -> String {
-        let mut entries: HashMap<String, CommandEntry> = HashMap::new();
-        let per_device = self
-            .allowed_commands
-            .read()
-            .unwrap_or_else(|e| e.into_inner());
-        if let Some(device_entries) = per_device.get(device_id) {
-            for (k, v) in device_entries {
-                entries.insert(k.clone(), v.clone());
-            }
-        }
-        let global = self
-            .global_commands
-            .read()
-            .unwrap_or_else(|e| e.into_inner());
-        for (k, v) in global.iter() {
-            entries.entry(k.clone()).or_insert_with(|| v.clone());
-        }
-        if entries.is_empty() {
-            "{}".to_string()
-        } else {
-            serde_json::to_string(&entries).unwrap_or_else(|_| "{}".to_string())
-        }
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let offer =
+            |shared| move |(key, entry): (String, CommandEntry)| (key, Offered { entry, shared });
+        let own = self.device_settings.get(device_id).commands;
+        let mut commands: BTreeMap<_, _> = global.into_iter().map(offer(true)).collect();
+        commands.extend(own.into_iter().map(offer(false)));
+        commands
     }
 
     /// Build the command-list advertisement packet for a device.
-    /// `canAddCommand` is false: unlike kdeconnect-kde (which has a config
-    /// dialog, runcommandplugin.cpp:165), we expose no way for the phone to
-    /// add commands.
+    ///
+    /// `commandList` is a JSON-ENCODED STRING of `{key: {"name": ...,
+    /// "command": ...}}` (kdeconnect-kde runcommandplugin.cpp:163-164 sends
+    /// the config string; Android parses it as a string,
+    /// RunCommandPlugin.java:155).
     pub fn command_list_packet(&self, device_id: &str) -> Packet {
+        let commands: BTreeMap<_, _> = self
+            .commands_for(device_id)
+            .into_iter()
+            .map(|(key, offered)| (key, offered.entry))
+            .collect();
         Packet::new(
             "kdeconnect.runcommand".to_string(),
             serde_json::json!({
-                "commandList": self.command_list_json(device_id),
-                "canAddCommand": false,
+                "commandList": serde_json::to_string(&commands).unwrap_or_else(|_| "{}".to_string()),
+                "canAddCommand": self.editor.is_some(),
             }),
         )
     }
+
+    /// Tell a device that is connected what it may run now.
+    pub async fn send_command_list(&self, device_id: &str) {
+        let Some(cm) = &self.connection_manager else {
+            return;
+        };
+        let id = device_id.to_string();
+        let packet = self.command_list_packet(device_id);
+        if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &id, &packet).await {
+            debug!(
+                device_id = %device_id,
+                error = %e,
+                event = "runcommand_list_not_sent",
+                "The device gets its new command list when it connects"
+            );
+        }
+    }
+
+    /// End what devices that are no longer paired have started.
+    pub async fn end_for_unpaired(&self, pairing: &crate::protocol::pairing::PairingHandler) {
+        for device_id in self.executor.devices() {
+            if !pairing.is_paired(&device_id).await {
+                info!(
+                    device_id = %device_id,
+                    event = "runcommand_ended_unpaired",
+                    "Ending the commands of a device that was unpaired"
+                );
+                self.executor.end_all(&device_id);
+            }
+        }
+    }
+
+    async fn open_editor(&self, device_id: &str) {
+        let Some(page) = &self.editor else {
+            return;
+        };
+        // An id is letters, digits, `-` and `_`: nothing to escape.
+        self.opener
+            .open(&format!("{page}#commands={device_id}"))
+            .await;
+    }
+}
+
+/// What GSConnect has on its list from the start
+/// (org.gnome.Shell.Extensions.GSConnect.gschema.xml, `command-list`), for
+/// any desktop. Here they are offered, and none is there unasked.
+pub fn ready_made() -> Vec<CommandEntry> {
+    [
+        ("Lock", "loginctl lock-session"),
+        ("Restart", "systemctl reboot"),
+        // GNOME, then Plasma, then any other: that one ends at once, with
+        // nothing to save asked for.
+        (
+            "Log Out",
+            "gnome-session-quit --logout --no-prompt \
+             || busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout \
+             || loginctl terminate-session \"$(loginctl show-user \"$(id -u)\" -P Display)\"",
+        ),
+        ("Power Off", "systemctl poweroff"),
+        ("Suspend", "systemctl suspend"),
+    ]
+    .map(|(name, command)| CommandEntry {
+        name: name.to_string(),
+        command: command.to_string(),
+    })
+    .into()
 }
 
 const PLUGIN_NAME: &str = "runcommand";
@@ -371,8 +439,8 @@ impl Plugin for RuncommandPlugin {
 
         // Flow 2: phone asks to run a command by key (RunCommandPlugin.java:242-248).
         if let Some(key) = key {
-            let entry = match self.lookup(device_id, key) {
-                Some(entry) => entry,
+            let entry = match self.commands_for(device_id).remove(key) {
+                Some(offered) => offered.entry,
                 None => {
                     // Default posture: nothing is allowlisted, so every
                     // request lands here (runcommandplugin.cpp:82-84 logs the
@@ -410,11 +478,15 @@ impl Plugin for RuncommandPlugin {
             return Ok(None);
         }
 
-        // `setup` (RunCommandPlugin.java:260-270): no config UI to open.
+        if read(device_id, body, "setup", serde_json::Value::as_bool)?.unwrap_or(false) {
+            self.open_editor(device_id).await;
+            return Ok(None);
+        }
+
         debug!(
             device_id = %device_id,
             event = "runcommand_request_ignored",
-            "runcommand.request without a key, a list request or a stop ignored"
+            "runcommand.request without a key, a list request, a stop or a setup ignored"
         );
         Ok(None)
     }
@@ -466,25 +538,12 @@ mod tests {
 
         let plugin = RuncommandPlugin::new();
         let packet = plugin.command_list_packet("device1");
-        // Production posture: empty allowlist -> commandList is the JSON
-        // STRING "{}", canAddCommand false. Shape verified against
-        // kdeconnect-kde runcommandplugin.cpp:188-195 and Android's parser
-        // RunCommandPlugin.java:140 (getString -> new JSONObject).
-        // We send canAddCommand=false even though upstream sends true
-        // (runcommandplugin.cpp:192); the rust allowlist is one-way (we
-        // push commands to the phone, the phone never pushes them to us).
-        // Recorded as INTENTIONAL-DIVERGENCE in the runcommand ledger row.
         assert_eq!(packet.packet_type, "kdeconnect.runcommand");
         assert_eq!(packet.body["commandList"], upstream_body["commandList"]);
-        assert_eq!(
-            packet.body["canAddCommand"],
-            serde_json::json!(false),
-            "we intentionally advertise canAddCommand=false"
-        );
-        assert_ne!(
-            packet.body["canAddCommand"], upstream_body["canAddCommand"],
-            "upstream advertises canAddCommand=true (runcommandplugin.cpp:192)"
-        );
+        // Without the web page there is no editor for the phone to open.
+        assert_eq!(packet.body["canAddCommand"], false);
+        let plugin = plugin.with_editor(Some("http://127.0.0.1:9090/ui/".to_string()));
+        assert_eq!(plugin.command_list_packet("device1").body, upstream_body);
     }
 
     /// Fixture: tests/fixtures/upstream-wire/runcommand/command_list_populated.json
@@ -501,7 +560,9 @@ mod tests {
             .clone();
 
         let plugin = RuncommandPlugin::new();
-        plugin.allow_command("device1", "suspend", "Suspend", "systemctl suspend");
+        plugin
+            .allow_command("device1", "suspend", "Suspend", "systemctl suspend")
+            .await;
         let packet = plugin.command_list_packet("device1");
         // The wire-level outer shape matches the upstream-derived fixture.
         assert_eq!(packet.packet_type, "kdeconnect.runcommand");
@@ -525,6 +586,144 @@ mod tests {
         let packets = plugin.on_connected("device1");
         assert_eq!(packets.len(), 1);
         assert_eq!(packets[0].packet_type, "kdeconnect.runcommand");
+    }
+
+    /// The phone's "add a command" opens the web page at its commands.
+    #[tokio::test]
+    async fn setup_opens_the_editor_for_the_device() {
+        #[derive(Default)]
+        struct Opened(std::sync::Mutex<Vec<String>>);
+        #[async_trait::async_trait]
+        impl UrlOpener for Opened {
+            async fn open(&self, url: &str) -> bool {
+                self.0.lock().unwrap().push(url.to_string());
+                true
+            }
+        }
+        let opened = Arc::new(Opened::default());
+        let setup = |on: bool| request_packet(serde_json::json!({ "setup": on }));
+        let plugin = RuncommandPlugin::new().with_opener(opened.clone());
+        plugin.handle_packet("device1", setup(true)).await.unwrap();
+        assert!(opened.0.lock().unwrap().is_empty(), "there is no page");
+
+        let plugin = plugin.with_editor(Some("http://127.0.0.1:9090/ui/".to_string()));
+        plugin.handle_packet("device1", setup(false)).await.unwrap();
+        plugin.handle_packet("device1", setup(true)).await.unwrap();
+        assert_eq!(
+            *opened.0.lock().unwrap(),
+            ["http://127.0.0.1:9090/ui/#commands=device1"]
+        );
+    }
+
+    /// The device gets the new list without asking or connecting again.
+    #[tokio::test]
+    async fn a_changed_list_is_sent() {
+        use crate::utils::test_support::live_link_pair;
+        const US: &str = "desktop0aaaaaaaaaaaaaaaaaaaaaaaa";
+        const PHONE: &str = "phone0aaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let (near, far, _certs) = live_link_pair(US, PHONE).await;
+        let plugin = RuncommandPlugin::new().with_connection_manager(near);
+        plugin.allow_command(PHONE, "k", "Greet", "echo hi").await;
+        plugin.send_command_list(PHONE).await;
+        let packet = far.recv_packet(&PHONE.to_string()).await.unwrap();
+        assert_eq!(packet.packet_type, "kdeconnect.runcommand");
+        let list = packet.body["commandList"].as_str().unwrap();
+        assert_eq!(list, r#"{"k":{"name":"Greet","command":"echo hi"}}"#);
+    }
+
+    /// A device's own commands are its own, go over the ones for every
+    /// device, and are gone as soon as they are removed.
+    #[tokio::test]
+    async fn a_device_has_its_own_commands_and_the_shared_ones() {
+        let plugin = RuncommandPlugin::new();
+        let row = |key: &str, name: &str| RuncommandCommand {
+            key: key.to_string(),
+            name: name.to_string(),
+            command: "true".to_string(),
+        };
+        plugin.register_from_config(&RuncommandConfig {
+            commands: vec![row("lock", "Lock"), row("off", "Off")],
+        });
+        plugin
+            .allow_command("device1", "off", "Mine", "false")
+            .await;
+        let names = |device: &str| -> Vec<(String, String, bool)> {
+            let commands = plugin.commands_for(device).into_iter();
+            commands.map(|(k, c)| (k, c.entry.name, c.shared)).collect()
+        };
+        let is = |key: &str, name: &str, shared| (key.to_string(), name.to_string(), shared);
+        assert_eq!(
+            names("device1"),
+            [is("lock", "Lock", true), is("off", "Mine", false)]
+        );
+        assert_eq!(
+            names("device2"),
+            [is("lock", "Lock", true), is("off", "Off", true)]
+        );
+        plugin
+            .device_settings
+            .change("device1", |s| s.commands.clear())
+            .await
+            .unwrap();
+        assert_eq!(names("device1"), names("device2"));
+    }
+
+    /// A command can tell which device started it.
+    #[tokio::test]
+    async fn a_command_knows_its_device() {
+        use crate::device::{Device, DeviceRegistry, DeviceType};
+        let registry = Arc::new(DeviceRegistry::new());
+        let device = Device::new("device1".into(), "My \0Phone".into(), DeviceType::Phone, 7);
+        registry.add(device).await.unwrap();
+        let plugin = RuncommandPlugin::new().with_registry(registry);
+        let show =
+            "echo \"$RUST_CONNECT_DEVICE_ID/$RUST_CONNECT_DEVICE_NAME/$RUST_CONNECT_DEVICE_TYPE\"";
+        plugin.allow_command("device1", "who", "Who", show).await;
+        let run = request_packet(serde_json::json!({ "key": "who" }));
+        plugin.handle_packet("device1", run).await.unwrap();
+        plugin.wait_for_commands(1, 5000).await;
+        assert_eq!(
+            plugin.executed_commands()[0].stdout.trim(),
+            "device1/My Phone/phone"
+        );
+    }
+
+    /// What an unpaired device started is ended, one that ignores a polite
+    /// request too; what a paired one started is not.
+    #[tokio::test]
+    async fn the_commands_of_an_unpaired_device_end() {
+        const STAYS: &str = "stays-paired-aaaaaaaaaaaaaaaaaaaaaaa";
+        const GOES: &str = "is-unpaired-aaaaaaaaaaaaaaaaaaaaaaaa";
+        use crate::config::settings::AppSettings;
+        let dir = tempfile::tempdir().unwrap();
+        let settings = AppSettings::default().with_data_dir(dir.path().to_path_buf());
+        let state = crate::app::AppState::new_without_input(settings).unwrap();
+        state.init_plugins().await;
+        let plugin = state.plugins.runcommand.clone();
+        let paired = state.pairing_handler.paired_handle();
+        let now = jiff::Timestamp::now();
+        for device in [STAYS, GOES] {
+            paired.write().await.insert(device.to_string(), now);
+            let stubborn = "trap '' TERM; echo on; while :; do sleep 0.1; done";
+            plugin.allow_command(device, "k", "K", stubborn).await;
+            let run = request_packet(serde_json::json!({ "key": "k" }));
+            plugin.handle_packet(device, run).await.unwrap();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        state
+            .pairing_handler
+            .unpair(&GOES.to_string())
+            .await
+            .unwrap();
+        plugin.wait_for_commands(1, 5000).await;
+        let ended: Vec<_> = plugin.executed_commands();
+        assert_eq!(ended.len(), 1);
+        assert_eq!(ended[0].device_id, GOES);
+        let running: Vec<_> = plugin.executor.devices().into_iter().collect();
+        assert_eq!(running, [STAYS]);
+        plugin.executor.end_all(STAYS);
+        plugin.wait_for_commands(2, 5000).await;
+        assert_eq!(plugin.executed_commands().len(), 2);
     }
 
     /// Fixture: tests/fixtures/upstream-wire/runcommand/request_command_list.json
@@ -582,7 +781,9 @@ mod tests {
     #[tokio::test]
     async fn test_allowed_command_executed() {
         let plugin = RuncommandPlugin::new();
-        plugin.allow_command("device1", "greet", "Greet", "echo hello");
+        plugin
+            .allow_command("device1", "greet", "Greet", "echo hello")
+            .await;
         let result = plugin
             .handle_packet(
                 "device1",
@@ -604,8 +805,12 @@ mod tests {
     #[tokio::test]
     async fn test_different_devices_separate_lists() {
         let plugin = RuncommandPlugin::new();
-        plugin.allow_command("device1", "a", "A", "echo device1");
-        plugin.allow_command("device2", "b", "B", "echo device2");
+        plugin
+            .allow_command("device1", "a", "A", "echo device1")
+            .await;
+        plugin
+            .allow_command("device2", "b", "B", "echo device2")
+            .await;
 
         // device2 asking for device1's key is refused.
         plugin
@@ -638,7 +843,9 @@ mod tests {
     async fn test_command_not_found() {
         // Via /bin/sh -c (upstream's executor), a missing command exits 127.
         let plugin = RuncommandPlugin::new();
-        plugin.allow_command("device1", "bad", "Bad", "nonexistent_command_xyz");
+        plugin
+            .allow_command("device1", "bad", "Bad", "nonexistent_command_xyz")
+            .await;
         plugin
             .handle_packet(
                 "device1",
@@ -662,7 +869,10 @@ mod tests {
             let run = plugin.executor.admit("device1").expect("room");
             let (report, _said) = tokio::sync::mpsc::unbounded_channel();
             let key = format!("k{i}");
-            plugin.executor.execute(&run, &key, "true", report).await;
+            plugin
+                .executor
+                .execute(&run, &StartedBy::default(), &key, "true", report)
+                .await;
         }
         let executed = plugin.executed_commands();
         assert_eq!(executed.len(), MAX_EXECUTED_RECORDS);
@@ -677,12 +887,14 @@ mod tests {
         // truncate like `.output()` — the difference is unbounded memory on
         // a command that never stops writing.
         let plugin = RuncommandPlugin::new();
-        plugin.allow_command(
-            "device1",
-            "flood",
-            "Flood",
-            "head -c 1000000 /dev/zero | tr '\\0' 'a'",
-        );
+        plugin
+            .allow_command(
+                "device1",
+                "flood",
+                "Flood",
+                "head -c 1000000 /dev/zero | tr '\\0' 'a'",
+            )
+            .await;
         plugin
             .handle_packet(
                 "device1",
@@ -895,7 +1107,7 @@ mod tests {
         let plugin = RuncommandPlugin::new();
         let command = format!("(sleep 1.5; touch '{}') & yes", mark.display());
         for device in ["device1", "device2"] {
-            plugin.allow_command(device, "yes", "Yes", &command);
+            plugin.allow_command(device, "yes", "Yes", &command).await;
             let run = request_packet(serde_json::json!({ "key": "yes" }));
             plugin.handle_packet(device, run).await.unwrap();
         }
@@ -934,7 +1146,9 @@ mod tests {
         const PHONE: &str = "runcommand-phone-aaaaaaaaaaaaaaaaaa";
         let (near, far, _certs) = live_link_pair(US, PHONE).await;
         let plugin = RuncommandPlugin::new().with_connection_manager(near);
-        plugin.allow_command(PHONE, "k", "Name", "echo hello; echo oops >&2; exit 2");
+        plugin
+            .allow_command(PHONE, "k", "Name", "echo hello; echo oops >&2; exit 2")
+            .await;
         let run = request_packet(serde_json::json!({ "key": "k" }));
         plugin.handle_packet(PHONE, run).await.unwrap();
 
@@ -998,8 +1212,8 @@ mod tests {
             ],
         };
         plugin.register_from_config(&cfg_a);
-        assert!(plugin.lookup("any-device", "a").is_some());
-        assert!(plugin.lookup("any-device", "b").is_some());
+        assert!(plugin.commands_for("any-device").remove("a").is_some());
+        assert!(plugin.commands_for("any-device").remove("b").is_some());
 
         let cfg_b = RuncommandConfig {
             commands: vec![RuncommandCommand {
@@ -1011,13 +1225,15 @@ mod tests {
         plugin.register_from_config(&cfg_b);
 
         assert!(
-            plugin.lookup("any-device", "a").is_none(),
+            plugin.commands_for("any-device").remove("a").is_none(),
             "a key absent from the new config must stop being executable"
         );
         assert_eq!(
             plugin
-                .lookup("any-device", "b")
+                .commands_for("any-device")
+                .remove("b")
                 .expect("b should still be registered")
+                .entry
                 .command,
             "echo b2"
         );

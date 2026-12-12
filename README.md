@@ -93,12 +93,12 @@ a session D-Bus (`DBUS_SESSION_BUS_ADDRESS`, inherited from the graphical
 session). Without one it degrades to advertising an empty player list, and
 logs the degradation.
 
-The runcommand plugin executes shell commands the phone triggers by name,
-on an allowlist defined on the desktop. Entries live in the config file
-under `[[runcommand.commands]]` and are loaded once at boot — there is
-intentionally no runtime write path, so the allowlist can only change by
-editing the config and restarting the daemon. Without any entries, the
-allowlist stays empty and every request is refused (safe-by-default).
+The runcommand plugin runs shell commands the phone picks from a list. The
+list is made on this computer, for each device on the web page's Settings tab
+or with `rust-connect commands <device-id>`; the device has every change at
+once. "Add a command" on the phone opens that page here. Commands for every
+device go in the config file under `[[runcommand.commands]]`, which is read at
+startup. A device with none has every request refused.
 Commands run via `/bin/sh -c` for as long as they need, at most 32 at
 once. The phone's Run Command screen shows the output while it comes (the
 first 64 KB of each stream), and its stop button ends the commands that
@@ -232,13 +232,11 @@ Settings live in `~/.config/rust-connect/config.toml` (TOML; missing
 fields fall back to defaults). The file is loaded once at boot — there
 is no live reload.
 
-### `[runcommand]` — desktop-defined command allowlist
+### `[runcommand]` — commands every device can run
 
-Each `[[runcommand.commands]]` table adds one shell command the
-runcommand plugin will advertise to paired phones and execute when the
-phone sends the matching `key`. The allowlist is **desktop-global**
-(visible to every paired device) and is loaded once at boot; absent
-section means every command request is refused.
+Each `[[runcommand.commands]]` table is one shell command for every paired
+device, next to the ones of its own
+([Settings per device](#settings-per-device)). They are read at startup.
 
 ```toml
 [[runcommand.commands]]
@@ -259,9 +257,8 @@ command = "loginctl lock-session"
 
 Entries with empty `key`, `name`, or `command` are skipped with a
 warning at boot (a bad row never fails the daemon). For duplicate keys,
-the first entry is kept and the rest are skipped with a warning. There
-is no runtime write path — to change the allowlist, edit the file and
-restart the daemon.
+the first entry is kept and the rest are skipped with a warning. A command of
+the device's own with the same key is used instead.
 
 ### `[plugins]` — turn plugins on or off
 
@@ -335,6 +332,14 @@ Set on the web page's Settings tab, or with
 a notification here. With a name from that list, `--send off` keeps that
 application's notifications from the device, and `--except <regex>` holds back
 those whose title or text matches (`""` for none).
+
+`rust-connect commands <device-id>` lists what the device can run here.
+`add <name> <command>` adds one, `add <name> <command> --key <key>` changes it
+and `remove <key>` removes it. Lock, restart, log out, power off and suspend
+need only the name: `rust-connect commands <device-id> add lock`. A command
+finds the device that started it in `RUST_CONNECT_DEVICE_ID`,
+`RUST_CONNECT_DEVICE_NAME` and `RUST_CONNECT_DEVICE_TYPE` (`phone`, `tablet`,
+…); the name is the device's own choice, so put it in quotes. Unpairing a device ends what it started.
 
 They are kept in `device-settings.json` in the data directory until the
 device is removed. The file is read at startup. If it is there and cannot be

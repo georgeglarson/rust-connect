@@ -74,7 +74,7 @@ working is the last group.
 - [x] Music during a call: pause, mute, only once answered, resume afterwards.
 - [x] The "find this device" sound; KDE Connect's own by default.
 - [ ] The screen edge that hands over the mouse and keyboard.
-- [ ] Commands the phone can run: per device, changed without a restart.
+- [x] Commands the phone can run: per device, changed without a restart.
 
 **Pairing and finding devices**
 
@@ -197,10 +197,10 @@ working is the last group.
 
 **Commands**
 
-- [ ] Lock, restart, log out, power off and suspend to choose from.
+- [x] Lock, restart, log out, power off and suspend to choose from.
 - [ ] The other device's commands: a list to run, kept while it is away, and
       opening its editor.
-- [ ] A command can tell which device started it, and stops when that device is
+- [x] A command can tell which device started it, and stops when that device is
       unpaired.
 
 **Keyboard, mouse and screen**

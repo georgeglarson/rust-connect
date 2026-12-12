@@ -366,12 +366,12 @@ feature_ledger:
     api_surface: UNVERIFIED
     lifecycle: UNVERIFIED
     hostile_input: PASS
-    fixture_provenance: INTENTIONAL-DIVERGENCE
+    fixture_provenance: PASS
     live_device: UNVERIFIED
     environment: UNVERIFIED
-    status: INTENTIONAL-DIVERGENCE
-    cite: "tests/fixtures/upstream-wire/runcommand/{command_list_empty,command_list_populated,request_command_list,request_key}.json (kdeconnect-kde plugins/runcommand/runcommandplugin.cpp:188-195; kdeconnect-android RunCommandPlugin.java:251-262); the rust plugin intentionally advertises canAddCommand=false (upstream emits true at runcommandplugin.cpp:192) because the allowlist is one-way — we push commands to the phone, the phone never pushes them to us. Task 2.5 (merged 2026-08-10) hostile-input evidence: security-audit-2026-08.md 'runcommand peer input is only a lookup key, never reaches the shell' + test_blocked_by_default_exact_phone_shape, test_command_not_found, test_stop_ends_everything_the_command_started, test_executed_history_is_capped (src/plugins/runcommand/mod.rs)"
-    reason: "Slice 0B promotion: four upstream-derived fixtures now load in src/plugins/runcommand/mod.rs. Recording canAddCommand as INTENTIONAL-DIVERGENCE so an integrator decision can resolve it. hostile_input promoted to PASS via Task 2.5 (merged 2026-08-10): peer input is only a lookup key and never reaches the shell; unknown commands are blocked by default, what is kept and sent of the output is capped, the phone's stop ends the whole process group, and the executed history is capped."
+    status: UNVERIFIED
+    cite: "tests/fixtures/upstream-wire/runcommand/{command_list_empty,command_list_populated,request_command_list,request_key}.json (kdeconnect-kde plugins/runcommand/runcommandplugin.cpp:188-195; kdeconnect-android RunCommandPlugin.java:251-262); canAddCommand is true as upstream (runcommandplugin.cpp:192) while the web page is on, and the phone's `setup` request opens it (setup_opens_the_editor_for_the_device). Task 2.5 (merged 2026-08-10) hostile-input evidence: security-audit-2026-08.md 'runcommand peer input is only a lookup key, never reaches the shell' + test_blocked_by_default_exact_phone_shape, test_command_not_found, test_stop_ends_everything_the_command_started, test_executed_history_is_capped (src/plugins/runcommand/mod.rs)"
+    reason: "Slice 0B promotion: four upstream-derived fixtures now load in src/plugins/runcommand/mod.rs. The canAddCommand divergence ended when commands became editable while running. hostile_input promoted to PASS via Task 2.5 (merged 2026-08-10): peer input is only a lookup key and never reaches the shell; unknown commands are blocked by default, what is kept and sent of the output is capped, the phone's stop ends the whole process group, and the executed history is capped."
     owner: "Task 1.2"
 
   - feature: screensaver-inhibit

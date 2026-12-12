@@ -56,7 +56,8 @@ pub use clipboard::ClipboardPlugin;
 pub use connectivity::ConnectivityPlugin;
 pub use contacts::ContactsPlugin;
 pub use device_settings::{
-    DeviceSettings, DeviceSettingsChange, DeviceSettingsStore, NotifyApp, NotifyAppChange, Urgency,
+    CommandEntry, DeviceSettings, DeviceSettingsChange, DeviceSettingsStore, NotifyApp,
+    NotifyAppChange, Urgency,
 };
 pub use digitizer::DigitizerPlugin;
 pub use events::{PluginEvent, PluginEventBroadcaster};

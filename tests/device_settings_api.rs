@@ -37,6 +37,7 @@ fn settings_with(changed: Value) -> Value {
         "notify_min_urgency": "low",
         "notify_lasting_only": false,
         "notify_apps": {},
+        "commands": {},
     });
     let changed = changed.as_object().unwrap().clone();
     settings.as_object_mut().unwrap().extend(changed);
@@ -120,6 +121,10 @@ async fn each_setting_changes_alone() {
             _ if name == "notify_apps" => (
                 json!({ "Signal": { "send": false, "except": null } }),
                 json!({ "Signal": { "send": true } }),
+            ),
+            _ if name == "commands" => (
+                json!({ "k": { "name": "Hi", "command": "echo hi" } }),
+                json!({ "k": null }),
             ),
             _ if name == "ring_sound" => (json!(sound), json!("")),
             _ => (json!(dir.path()), json!("")),
@@ -215,5 +220,57 @@ async fn applications_are_listed_and_changed_one_by_one() {
     assert_eq!(
         call(&app, "GET", &list, None).await.1["data"]["apps"],
         expected
+    );
+}
+
+/// A command is there as soon as it is set, for that device alone; those of
+/// the config file are listed and not the device's to change.
+#[tokio::test]
+async fn commands_are_added_changed_and_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir).await;
+    let settings = format!("{DEVICE}/settings");
+    let list = format!("{settings}/commands");
+    let entry = |name: &str| json!({ "name": name, "command": "true" });
+    for (key, name) in [("k1", "b"), ("k2", "A"), ("k1", "c")] {
+        let change = json!({ "commands": { key: entry(name) } });
+        let (status, _) = call(&app, "PUT", &settings, Some(change)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (_, body) = call(&app, "GET", &list, None).await;
+    let row = |key: &str, name: &str| json!({ "key": key, "name": name, "command": "true", "shared": false });
+    assert_eq!(
+        body["data"]["commands"],
+        json!([row("k2", "A"), row("k1", "c")])
+    );
+    let ready: Vec<_> = body["data"]["ready_made"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| &r["name"])
+        .collect();
+    assert_eq!(
+        ready,
+        ["Lock", "Restart", "Log Out", "Power Off", "Suspend"]
+    );
+    let (_, other) = call(&app, "GET", &list.replace(DEVICE, OTHER), None).await;
+    assert_eq!(other["data"]["commands"], json!([]));
+
+    for wrong in [
+        json!({ "k": { "name": " ", "command": "true" } }),
+        json!({ "k": { "name": "x", "command": "" } }),
+        json!({ "k": { "name": "x", "command": "a\u{0}b" } }),
+        json!({ "": entry("x") }),
+        json!({ "k": { "name": "x" } }),
+    ] {
+        let (status, _) = call(&app, "PUT", &settings, Some(json!({ "commands": wrong }))).await;
+        assert!(status.is_client_error(), "{wrong}: {status}");
+    }
+
+    let gone = json!({ "commands": { "k1": null, "k2": null, "never": null } });
+    let (status, body) = call(&app, "PUT", &settings, Some(gone)).await;
+    assert_eq!(
+        (status, &body["data"]),
+        (StatusCode::OK, &settings_with(json!({})))
     );
 }

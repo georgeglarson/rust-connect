@@ -1446,3 +1446,79 @@ fn test_notify_apps_lists_and_changes() {
         assert!(rust_connect::cli::Cli::try_parse_from(args.iter().chain(wrong)).is_err());
     }
 }
+
+/// `commands` lists, adds (a common one by its name alone), changes and
+/// removes; a key that is not the device's own is refused before anything is
+/// sent.
+#[test]
+fn test_commands_are_listed_and_changed() {
+    use clap::Parser;
+    let puts = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = puts.clone();
+    let server = MockServer::start(move |request_line, body| {
+        let path = format!("/api/v1/devices/{FULL_ID}/settings");
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else if request_line == format!("GET {path}/commands HTTP/1.1") {
+            let data = serde_json::json!({
+                "commands": [
+                    { "key": "k1", "name": "Backup", "command": "backup --all", "shared": false },
+                    { "key": "lock", "name": "Lock", "command": "lockit", "shared": true },
+                ],
+                "ready_made": [{ "name": "Power Off", "command": "systemctl poweroff" }],
+            });
+            (200, envelope(data))
+        } else if request_line == format!("PUT {path} HTTP/1.1") {
+            let sent: serde_json::Value = serde_json::from_str(body).expect("JSON");
+            seen.lock().expect("lock").push(sent["commands"].clone());
+            (200, envelope(serde_json::json!({})))
+        } else {
+            not_found()
+        }
+    });
+    let run = |options: &[&str]| {
+        let args = ["rust-connect", "commands", "01234567"];
+        let cli =
+            rust_connect::cli::Cli::try_parse_from(args.iter().chain(options)).expect("parse");
+        let mut out = Vec::new();
+        let command = cli.command.expect("command");
+        execute(&server.client(), &command, false, &mut out)
+            .map(|()| String::from_utf8(out).expect("utf8"))
+    };
+    let list = "k1  Backup: backup --all\nlock  Lock: lockit  (from the config file)\n";
+    assert_eq!(run(&[]).expect("runs"), list);
+    for wrong in [
+        &["add", "Reboot"][..],
+        &["add", "Lock", "true", "--key", "lock"],
+        &["remove", "lock"],
+        &["remove", "nope"],
+    ] {
+        assert!(matches!(run(wrong), Err(CliError::Usage(_))), "{wrong:?}");
+    }
+    assert!(puts.lock().expect("lock").is_empty());
+
+    for right in [
+        &["add", "power off"][..],
+        &["add", "Hi", "echo hi"],
+        &["add", "Hi", "echo hi", "--key", "k1"],
+        &["remove", "k1"],
+    ] {
+        assert_eq!(run(right).expect("runs"), list);
+    }
+    let puts = puts.lock().expect("lock");
+    let only = |i: usize| {
+        puts[i]
+            .as_object()
+            .expect("object")
+            .iter()
+            .next()
+            .expect("one")
+    };
+    let hi = serde_json::json!({ "name": "Hi", "command": "echo hi" });
+    let off = serde_json::json!({ "name": "Power Off", "command": "systemctl poweroff" });
+    assert_eq!(only(0).1, &off);
+    assert_eq!(only(1).1, &hi);
+    assert_ne!(only(0).0, only(1).0, "a new key each time");
+    assert_eq!(only(2), (&"k1".to_string(), &hi));
+    assert_eq!(only(3), (&"k1".to_string(), &serde_json::Value::Null));
+}

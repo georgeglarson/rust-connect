@@ -15,6 +15,7 @@ use clap::{Parser, Subcommand};
 
 pub use commands::{execute, run};
 
+use crate::config::settings::AppSettings;
 use crate::plugins::device_settings::{on_off, DeviceSettingsChange, NotifyAppChange};
 
 /// Default REST API base URL (mirrors `AppSettings::default().api_port` on
@@ -143,6 +144,13 @@ pub enum Command {
         #[command(flatten)]
         change: NotifyAppChange,
     },
+    /// List the commands a device can run on this computer, add or remove one
+    Commands {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+        #[command(subcommand)]
+        change: Option<CommandsChange>,
+    },
     /// Send a file to a device
     Share {
         /// Device ID or unique prefix (see `rust-connect devices`)
@@ -154,6 +162,26 @@ pub enum Command {
     Clipboard {
         #[command(subcommand)]
         action: Option<ClipboardAction>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum CommandsChange {
+    /// Add a command
+    Add {
+        /// What the device shows
+        name: String,
+        /// What `/bin/sh -c` runs here. Not needed for lock, restart,
+        /// log out, power off and suspend
+        command: Option<String>,
+        /// Change the command with this key, from the list, instead
+        #[arg(long)]
+        key: Option<String>,
+    },
+    /// Remove a command
+    Remove {
+        /// Its key, from the list
+        key: String,
     },
 }
 
@@ -224,7 +252,7 @@ impl Cli {
     pub fn resolve_client_opts(&self) -> Result<ClientOpts, CliError> {
         let file_settings = match &self.config {
             Some(path) => Some(
-                crate::config::settings::AppSettings::load_from_file(&PathBuf::from(path))
+                AppSettings::load_from_file(&PathBuf::from(path))
                     .map_err(|e| CliError::Usage(format!("cannot read --config {path}: {e}")))?,
             ),
             None => None,
@@ -234,19 +262,7 @@ impl Cli {
             // Explicit flag beats config file; config beats the default.
             self.api_port
                 .map(|p| format!("http://127.0.0.1:{p}"))
-                .or_else(|| {
-                    file_settings.as_ref().map(|s| {
-                        // A daemon bound on a wildcard or IPv6 address
-                        // doesn't make a portable client URL — map wildcard
-                        // to loopback, bracket IPv6.
-                        let host = match s.api_bind.as_str() {
-                            "" | "0.0.0.0" | "::" | "::0" => "127.0.0.1".to_string(),
-                            h if h.contains(':') => format!("[{h}]"),
-                            h => h.to_string(),
-                        };
-                        format!("http://{host}:{}", s.api_port)
-                    })
-                })
+                .or_else(|| file_settings.as_ref().map(AppSettings::local_url))
                 .unwrap_or_else(|| DEFAULT_API_URL.to_string())
         });
         let api_key = match &self.api_key {

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::device::types::DeviceId;
-use crate::plugins::{DeviceSettings, DeviceSettingsChange};
+use crate::plugins::{CommandEntry, DeviceSettings, DeviceSettingsChange};
 use crate::utils::errors::{Error, Result};
 
 /// Apply `change` and answer the settings it left. A folder that cannot be
@@ -31,6 +31,20 @@ pub async fn change_device_settings(
             )));
         }
     }
+    for (key, command) in &change.commands {
+        // A command cannot hold a NUL, and the phone shows nothing for an
+        // empty name.
+        let unusable = |text: &str| text.trim().is_empty() || text.contains('\0');
+        let Some(CommandEntry { name, command }) = command else {
+            continue;
+        };
+        if [key, name, command].iter().any(|text| unusable(text)) {
+            return Err(Error::InvalidRequest(format!(
+                "a command needs a key, a name and what to run: {name:?}"
+            )));
+        }
+    }
+    let commands_changed = !change.commands.is_empty();
     // Last: it creates the folder.
     if let Some(folder) = change.receive_folder.as_mut().filter(|f| !f.is_empty()) {
         *folder = usable_folder(folder).await?;
@@ -44,10 +58,14 @@ pub async fn change_device_settings(
         // no settings, which would be back if it were seen again.
         let _transition = state.plugin_switches.begin_transition(&device_id).await;
         state.registry.get(&device_id).await?;
-        state
+        let settings = state
             .device_settings
             .change(&device_id, |settings| change.apply(settings))
-            .await
+            .await?;
+        if commands_changed && state.pairing_handler.is_paired(&device_id).await {
+            state.plugins.runcommand.send_command_list(&device_id).await;
+        }
+        Ok(settings)
     })
     .await
     .map_err(|e| Error::Internal(format!("the settings change stopped: {e}")))?
