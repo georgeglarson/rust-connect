@@ -269,6 +269,13 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     state.initialize().await?;
     load_persisted_data(&state).await;
 
+    // At boot the service can be up before the login that grants access to
+    // /dev/uinput.
+    tokio::spawn(crate::services::input_devices::wait_for_input_devices(
+        state.clone(),
+        crate::services::input_devices::RETRY,
+    ));
+
     // Startup sweep: any SFTP mounts left mounted by a previous crash
     // must be released here, before the daemon accepts new connections.
     // The sweep uses fusermount3 only — it does NOT require sshfs to be
