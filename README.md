@@ -180,7 +180,7 @@ GET    /api/v1/plugins                           List loaded plugins
 GET    /api/v1/devices/:device_id/plugins        one row per registered plugin, sorted by name
 PUT    /api/v1/devices/:device_id/plugins/:name  {"enabled": bool} → the updated row
 GET    /api/v1/devices/:device_id/settings       folder for received files, what the clipboard sends
-PUT    /api/v1/devices/:device_id/settings       {"receive_folder", "clipboard_send", "clipboard_send_passwords"}, any of them
+PUT    /api/v1/devices/:device_id/settings       {"receive_folder": "/path", "clipboard_send": bool, "clipboard_send_passwords": bool}; a field left out stays as it is
 GET    /api/v1/events?api_key=YOUR_KEY           SSE event stream (text/event-stream)
 GET    /api/v1/health                            Liveness, no auth required
 GET    /docs                                     Swagger UI (spec: /api-docs/openapi.json)
@@ -308,12 +308,14 @@ Set on the web page's Settings tab, or with
   Sending a text from the web page or with `rust-connect clipboard` still does.
 - `--clipboard-send-passwords on|off`: whether that includes copies a
   password manager marked as secret (`x-kde-passwordManagerHint`, which
-  KeePassXC and `wl-copy --sensitive` set). A program that does not mark its
-  copies, like `pass`, is not recognised. On X11 this needs `xclip`.
+  KeePassXC and `wl-copy --sensitive` set). `pass` does not mark its copies, so
+  they are sent like any other text. On X11 only `xclip` can see the mark;
+  with `xsel`, `off` holds back every copy.
 
 They are kept in `device-settings.json` in the data directory until the
-device is removed. While that file is there and cannot be read, nothing that is
-copied here is sent to any device.
+device is removed. The file is read at startup. If it is there and cannot be
+read, nothing that is copied here is sent to any device until it is fixed or
+removed and the daemon is restarted.
 
 ## Security
 

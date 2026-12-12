@@ -207,7 +207,7 @@
                             <fieldset id="settings-form" disabled style="border:0; padding:0; margin:0;">
                             <h4>Folder for received files</h4>
                             <div class="row">
-                                <input type="text" id="setting-folder" placeholder="Downloads" style="flex:1;">
+                                <input type="text" id="setting-folder" aria-label="Folder for received files" placeholder="Downloads" style="flex:1;">
                                 <button onclick="saveSettings({ receive_folder: document.getElementById('setting-folder').value.trim() })">Save</button>
                             </div>
                             <h4 style="margin-top: 1.5rem;">Clipboard</h4>

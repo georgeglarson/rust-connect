@@ -80,8 +80,10 @@ async fn a_change_is_kept_for_that_device_alone() {
         Some(json!({ "receive_folder": "" })),
     )
     .await;
-    assert_eq!(body["data"]["receive_folder"], Value::Null);
-    assert_eq!(body["data"]["clipboard_send_passwords"], false);
+    let left = json!({
+        "receive_folder": null, "clipboard_send": true, "clipboard_send_passwords": false
+    });
+    assert_eq!(body["data"], left);
     assert_eq!(call(&app, "GET", &other, None).await.1["data"], defaults);
 }
 
@@ -99,7 +101,10 @@ async fn a_bad_change_is_refused_and_changes_nothing() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {body}");
     }
     let (_, body) = call(&app, "GET", &settings, None).await;
-    assert_eq!(body["data"]["clipboard_send"], true);
+    let defaults = json!({
+        "receive_folder": null, "clipboard_send": true, "clipboard_send_passwords": true
+    });
+    assert_eq!(body["data"], defaults);
 
     let ghost = "ghost-phone-aaaaaaaaaaaaaaaaaaaaaa/settings";
     for (method, body) in [("GET", None), ("PUT", Some(json!({})))] {

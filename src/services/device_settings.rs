@@ -95,12 +95,21 @@ fn not_writable(path: &Path, error: &std::io::Error) -> String {
             "{refused}. The rust-connect service may only write to Downloads. To allow this \
              folder, create it, run `systemctl --user edit rust-connect`, add the lines \
              [Service] and ReadWritePaths=\"-{}\", and restart rust-connect",
-            // systemd reads `%` as the start of a specifier.
-            path.display().to_string().replace('%', "%%")
+            systemd_quoted(path)
         )
     } else {
         refused
     }
+}
+
+/// `path` as it goes between double quotes in a unit file, where `%`
+/// starts a specifier.
+fn systemd_quoted(path: &Path) -> String {
+    path.display()
+        .to_string()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%")
 }
 
 #[cfg(test)]
@@ -145,5 +154,6 @@ mod tests {
             said.contains("ReadWritePaths=\"-/data/my 100%% phone\""),
             "{said}"
         );
+        assert_eq!(systemd_quoted(Path::new(r#"/a "b" \c"#)), r#"/a \"b\" \\c"#);
     }
 }

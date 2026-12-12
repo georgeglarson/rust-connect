@@ -203,13 +203,13 @@ impl X11Tool {
         }
     }
 
-    /// What is on the clipboard now. xsel cannot ask for a type, so with it
-    /// no copy is known to be secret.
+    /// What is on the clipboard now. xsel cannot list its types, so with it
+    /// any copy may be a password, and counts as one.
     async fn read(self) -> Result<Option<Copied>> {
         let hint = || async move {
             match self {
-                X11Tool::Xclip => marked_secret("xclip", XCLIP_HINT_ARGS).await,
-                X11Tool::Xsel => false,
+                X11Tool::Xclip => marked_secret("xclip", XCLIP_TYPES_ARGS).await,
+                X11Tool::Xsel => true,
             }
         };
         read_marked(false, hint, || read_x11_clipboard_once(self)).await
@@ -328,7 +328,7 @@ async fn run_watcher(tx: UnboundedSender<Copied>) -> WatcherExit {
                 // be a newer one's, so the mark is looked up as well. An older
                 // wl-paste announces no state at all.
                 let announced = state == "sensitive";
-                let hint = || marked_secret("wl-paste", WL_PASTE_HINT_ARGS);
+                let hint = || marked_secret("wl-paste", WL_PASTE_TYPES_ARGS);
                 match read_marked(announced, hint, read_clipboard_once).await {
                     Ok(Some(copied)) => {
                         if tx.send(copied).is_err() {
@@ -357,22 +357,16 @@ async fn run_watcher(tx: UnboundedSender<Copied>) -> WatcherExit {
 /// which the read below takes as nothing to send.
 const WL_PASTE_READ_ARGS: &[&str] = &["--no-newline", "--type", "text"];
 
-/// The type a password manager offers beside the text, holding `secret`.
-/// wl-copy's `--sensitive` offers it too.
-const WL_PASTE_HINT_ARGS: &[&str] = &["--no-newline", "--type", "x-kde-passwordManagerHint"];
-const XCLIP_HINT_ARGS: &[&str] = &[
-    "-o",
-    "-selection",
-    "clipboard",
-    "-t",
-    "x-kde-passwordManagerHint",
-];
+/// The type a password manager offers beside the text. wl-copy's
+/// `--sensitive` offers it too.
+const PASSWORD_HINT: &str = "x-kde-passwordManagerHint";
+const WL_PASTE_TYPES_ARGS: &[&str] = &["--list-types"];
+const XCLIP_TYPES_ARGS: &[&str] = &["-o", "-selection", "clipboard", "-t", "TARGETS"];
 
-/// Whether what is on the clipboard is marked as secret, read with
-/// `program`. A program that fails has no mark to show. One that does not
-/// answer, or cannot be run, leaves it open, and then the copy counts as
-/// secret: a copy held back by mistake can still be sent, a password that
-/// was sent cannot be taken back.
+/// Whether what is on the clipboard is marked as secret, from the list of
+/// its types that `program` prints. No list leaves it open, and then the
+/// copy counts as secret: a copy held back by mistake can still be sent, a
+/// password that was sent cannot be taken back.
 async fn marked_secret(program: &str, args: &[&str]) -> bool {
     let read = tokio::process::Command::new(program)
         .args(args)
@@ -381,9 +375,11 @@ async fn marked_secret(program: &str, args: &[&str]) -> bool {
         .kill_on_drop(true)
         .output();
     match tokio::time::timeout(CLIPBOARD_READ_TIMEOUT, read).await {
-        Ok(Ok(out)) => out.status.success() && out.stdout.trim_ascii() == b"secret",
-        Ok(Err(_)) | Err(_) => {
-            warn!(
+        Ok(Ok(out)) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .any(|offered| offered.trim() == PASSWORD_HINT),
+        _ => {
+            debug!(
                 event = "clipboard_hint_unread",
                 "Could not read whether the copied text is a password; treating it as one"
             );
@@ -641,25 +637,23 @@ mod tests {
         assert_eq!(read.as_deref(), Some("copied words"));
     }
 
-    /// Only the exact mark counts as one, and not knowing counts as secret.
+    /// The mark is one of the types on offer; not knowing counts as secret.
     #[tokio::test]
     async fn a_password_mark_is_read() {
         let dir = tempfile::tempdir().expect("tempdir");
         let fake = dir.path().join("wl-paste");
         let program = fake.to_str().expect("utf-8 path");
         for (script, secret) in [
-            ("printf secret", true),
-            ("printf 'not at all'", false),
-            ("echo 'not available as requested type' >&2; exit 1", false),
+            ("printf 'text/plain\\nx-kde-passwordManagerHint\\n'", true),
+            ("printf 'text/plain\\nUTF8_STRING\\n'", false),
+            ("exit 1", true),
         ] {
             crate::utils::test_support::write_program(
                 &fake,
-                &format!(
-                    "#!/bin/sh\n[ \"$*\" = '--no-newline --type x-kde-passwordManagerHint' ] || exit 2\n{script}\n"
-                ),
+                &format!("#!/bin/sh\n[ \"$*\" = '--list-types' ] || exit 2\n{script}\n"),
             );
             assert_eq!(
-                marked_secret(program, WL_PASTE_HINT_ARGS).await,
+                marked_secret(program, WL_PASTE_TYPES_ARGS).await,
                 secret,
                 "{script}"
             );
