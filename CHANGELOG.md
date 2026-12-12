@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A saved pairing whose certificate fingerprint is missing is ignored at
   startup, and the device has to be paired again. Before, the next device
   to use its id was let in as the paired one.
+- A pairing covers only the link that carries the paired certificate. Before,
+  a device that used the phone's id and connected while the user was pairing
+  could have been treated as the phone.
 
 ### Added
 
@@ -45,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Typing from the phone's keyboard: spaces, digits, punctuation, capitals
   and whole strings all arrive. Input is paced so a long text is not lost,
   and text that would take more than 10 s to type is refused. US layout.
+- A clipboard, media or volume change in the moment a phone connects no
+  longer breaks that connection.
 - A phone's files that take longer than 10 s to mount are shown as mounted
   once they are, and released if the phone has left by then. ssh gives up
   on an unreachable phone after 8 s, with its own error.

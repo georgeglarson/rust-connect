@@ -1496,6 +1496,24 @@ async fn test_auto_accept_when_both_initiate() {
     );
 }
 
+/// The device was paired a moment after another one, using its id, asked.
+#[tokio::test]
+async fn test_another_certificate_cannot_restart_a_pairing() {
+    let (handler, _temp) = setup();
+    let id = "device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    handler.initiate_pairing(&id).await.expect("initiated");
+    stage_test_cert(&handler, &id).await;
+    handler.accept_pairing(&id).await.expect("paired");
+
+    let theirs = Some(b"another certificate".to_vec());
+    let asked = handler
+        .receive_pair_request_with_cert(&id, Some(1_700_000_000), theirs)
+        .await;
+    assert!(matches!(asked, Err(Error::CertificateError(_))));
+    assert!(handler.is_paired(&id).await);
+    assert!(!handler.has_incoming_request(&id).await);
+}
+
 #[tokio::test]
 async fn test_receive_pair_request_while_paired() {
     // Android semantics (PairingHandler.kt:60-68): a pair request from an

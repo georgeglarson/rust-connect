@@ -21,6 +21,10 @@ pub(crate) enum PairOutcome {
     Handled,
     /// The link must be torn down.
     Disconnect,
+    /// The device is paired, and this link does not carry the certificate
+    /// it was paired with: another device's link, which must not end the
+    /// pairing.
+    NotPinned,
 }
 
 fn pair_decision(packet: &Packet) -> Option<bool> {
@@ -78,6 +82,9 @@ pub(crate) async fn handle_pair_packet(
     // still cut the pairing relationship.
 
     let pair_state = pairing.pair_state(device_id).await;
+    if pair_state == PairState::Paired && !cm.link_has_pinned_cert(device_id, generation).await {
+        return PairOutcome::NotPinned;
+    }
     if accepted {
         if pair_state == PairState::Requested {
             // Stage the peer cert for accept_pairing

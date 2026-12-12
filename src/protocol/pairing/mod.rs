@@ -488,6 +488,10 @@ impl PairingHandler {
         }
 
         if self.is_paired(device_id).await {
+            // Only the paired device itself may start over.
+            if let Some(cert) = &cert_der {
+                self.cert_manager.verify_peer_fingerprint(device_id, cert)?;
+            }
             info!(
                 device_id = %device_id,
                 event = "pair_request_while_paired",

@@ -603,7 +603,7 @@ mod send_targets_tests {
     use super::*;
     use crate::app::AppState;
     use crate::config::settings::{AppSettings, PluginsConfig};
-    use crate::utils::test_support::link_from;
+    use crate::utils::test_support::{link_from, pin_link};
     use std::time::Duration;
 
     const OUR_ID: &str = "notifier-aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -640,6 +640,7 @@ mod send_targets_tests {
     }
 
     async fn pair(state: &AppState, device_id: &str) {
+        pin_link(&state.connection_manager, device_id).await;
         state
             .pairing_handler
             .paired_handle()
@@ -704,7 +705,7 @@ mod send_targets_tests {
     #[tokio::test]
     async fn only_the_paired_phones_the_plugin_is_on_for_are_sent_to() {
         use crate::utils::log_capture::{capture_logs_async, has_event};
-        const OTHER: &str = "sendtargets-other-aaaaaaaaaaaaa";
+        const OTHER: &str = "sendtargets-other-aaaaaaaaaaaaaaaa";
         let (state, off_phone, _temp) = state_with_phone(PluginsConfig::default()).await;
         let (on_phone, _link) = link_from(&state.connection_manager, OUR_ID, OTHER).await;
         pair(&state, OTHER).await;

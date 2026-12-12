@@ -7,6 +7,7 @@ use crate::utils::errors::{Error, Result};
 use chrono::Datelike;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tracing::{debug, error, info};
 
 const MIN_DEVICE_ID_LEN: usize = 32;
@@ -134,6 +135,8 @@ pub fn extract_cn_from_der(cert_der: &[u8]) -> Result<String> {
 #[derive(Debug)]
 pub struct CertificateManager {
     pub(crate) cert_dir: PathBuf,
+    /// See [`Self::pins_revision`].
+    pins_revision: AtomicU64,
 }
 
 impl CertificateManager {
@@ -142,7 +145,10 @@ impl CertificateManager {
     /// # Arguments
     /// * `cert_dir` - Directory to store certificates
     pub fn new(cert_dir: PathBuf) -> Self {
-        Self { cert_dir }
+        Self {
+            cert_dir,
+            pins_revision: AtomicU64::new(1),
+        }
     }
 
     /// Initialize certificate directory
@@ -773,6 +779,12 @@ impl CertificateManager {
         Ok(self.cert_dir.join(format!("{}_fingerprint.txt", device_id)))
     }
 
+    /// A number that changes whenever a pin is stored or deleted, so that a
+    /// comparison with a pin can be kept until then. Never 0.
+    pub(crate) fn pins_revision(&self) -> u64 {
+        self.pins_revision.load(Ordering::SeqCst)
+    }
+
     pub fn has_peer_fingerprint(&self, device_id: &str) -> bool {
         self.fingerprint_path(device_id).is_ok_and(|p| p.exists())
     }
@@ -797,7 +809,10 @@ impl CertificateManager {
     pub fn store_peer_fingerprint(&self, device_id: &str, fingerprint: &str) -> Result<()> {
         self.init()?;
         let path = self.fingerprint_path(device_id)?;
-        fs::write(&path, fingerprint).map_err(|e| {
+        let written = fs::write(&path, fingerprint);
+        // Also after a failed write, which may have emptied the file.
+        self.pins_revision.fetch_add(1, Ordering::SeqCst);
+        written.map_err(|e| {
             Error::io(
                 format!("Failed to write peer fingerprint: {}", e),
                 Some(path.display().to_string()),
@@ -963,6 +978,7 @@ impl CertificateManager {
         remove_if_present(&peer_path, "Failed to delete peer certificate")?;
 
         remove_if_present(&fp_path, "Failed to delete peer fingerprint")?;
+        self.pins_revision.fetch_add(1, Ordering::SeqCst);
 
         info!(
             device_id = %device_id,

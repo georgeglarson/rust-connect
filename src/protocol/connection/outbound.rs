@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -68,6 +69,8 @@ impl ConnectionManager {
             peer_cert: peer_cert_der,
             peer_addr: Some(addr),
             local_addr,
+            pinned: AtomicU64::new(0),
+            greeted: AtomicBool::new(true),
         };
 
         let mut connections = self.connections.write().await;
@@ -347,6 +350,8 @@ impl ConnectionManager {
             peer_cert: peer_cert_der,
             peer_addr: Some(addr),
             local_addr,
+            pinned: AtomicU64::new(0),
+            greeted: AtomicBool::new(true),
         };
 
         let old_handle = {
