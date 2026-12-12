@@ -184,6 +184,48 @@ mod tests {
         }
     }
 
+    /// The new list goes out at once, to a paired device only. Here the
+    /// device has no link, and the attempt is what shows.
+    #[tokio::test]
+    async fn a_changed_command_is_sent_to_a_paired_device() {
+        use crate::utils::log_capture::{capture_logs_async, has_event};
+        const PHONE: &str = "phone-aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let dir = tempfile::tempdir().expect("tempdir");
+        let settings =
+            crate::config::settings::AppSettings::new_with_data_dir(dir.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).expect("state"));
+        let phone = crate::device::Device::new(
+            PHONE.into(),
+            "Phone".into(),
+            crate::device::DeviceType::Phone,
+            8,
+        );
+        state.registry.add(phone).await.expect("added");
+        let sends = |change: &'static str| {
+            let state = state.clone();
+            async move {
+                let change = serde_json::from_str(change).expect("change");
+                let lines = capture_logs_async(|| async {
+                    change_device_settings(&state, &PHONE.to_string(), change)
+                        .await
+                        .expect("changed");
+                })
+                .await;
+                has_event(&lines, "runcommand_list_not_sent")
+            }
+        };
+        let command = r#"{ "commands": { "k": { "name": "Hi", "command": "echo hi" } } }"#;
+        assert!(!sends(command).await, "not paired");
+        let paired = state.pairing_handler.paired_handle();
+        paired
+            .write()
+            .await
+            .insert(PHONE.to_string(), jiff::Timestamp::now());
+        assert!(sends(command).await, "a command");
+        assert!(sends(r#"{ "commands": { "k": null } }"#).await, "a removal");
+        assert!(!sends(r#"{ "call_mute": true }"#).await, "something else");
+    }
+
     #[tokio::test]
     async fn a_sound_must_be_a_file_that_can_be_read() {
         let dir = tempfile::tempdir().expect("tempdir");
