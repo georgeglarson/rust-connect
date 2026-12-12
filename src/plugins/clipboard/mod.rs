@@ -378,18 +378,19 @@ impl ClipboardPlugin {
     /// the async handle_packet path. (The watcher's reads already use
     /// tokio::process; spawn_blocking keeps the backend trait synchronous so
     /// test mocks stay trivial.)
-    async fn write_to_session(&self, content: &str) {
+    /// Returns whether the content is on the clipboard.
+    async fn write_to_session(&self, content: &str) -> bool {
         let Some(backend) = self.backend() else {
             debug!(
                 event = "clipboard_no_backend",
                 "No session clipboard backend; content stored but not written to desktop"
             );
-            return;
+            return false;
         };
         let backend_name = backend.name().to_string();
         let content = content.to_string();
         match tokio::task::spawn_blocking(move || backend.set(&content)).await {
-            Ok(Ok(())) => {}
+            Ok(Ok(())) => return true,
             Ok(Err(e)) => {
                 warn!(
                     error = %e,
@@ -407,6 +408,14 @@ impl ClipboardPlugin {
                 );
             }
         }
+        false
+    }
+
+    /// Put text a device shared on the clipboard, like text it copied.
+    /// Returns whether it got there.
+    pub(crate) async fn receive_shared_text(&self, device_id: &str, text: &str) -> bool {
+        self.core.apply_remote(device_id, text.to_string());
+        self.write_to_session(text).await
     }
 
     pub fn get_content(&self) -> Option<String> {

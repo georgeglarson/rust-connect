@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mouse, keyboard and presenter input from the phone works after a reboot.
   A service that started before the login could not open `/dev/uinput` and
   never tried again.
+- A ping from the phone pops up on the desktop, with its message.
+- Text shared from the phone goes on the desktop's clipboard, and a popup
+  shows it. It is still kept as a file in the download folder.
 - The phone's Run Command screen shows a command's output and whether it
   worked, and its stop button works. Commands are no longer killed after
   30 s.

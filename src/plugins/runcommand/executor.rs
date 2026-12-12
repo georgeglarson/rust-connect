@@ -386,6 +386,21 @@ mod tests {
         assert_eq!(said[1], output(&["oops"], true));
     }
 
+    #[tokio::test]
+    async fn test_output_past_the_limit_is_cut_and_marked() {
+        let (_, said) = run("echo; head -c 100000 /dev/zero | tr '\\0' a").await;
+        let mut lines = Vec::new();
+        for progress in said {
+            if let Progress::Output { lines: some, .. } = progress {
+                lines.extend(some);
+            }
+        }
+        let mark = lines.pop().unwrap();
+        assert_eq!(mark, "[more output is not shown]");
+        let shown: usize = lines.iter().map(String::len).sum();
+        assert_eq!(shown, MAX_OUTPUT_SIZE - 1, "all but the line break");
+    }
+
     /// The program keeps running and can keep writing; the command itself
     /// is over.
     #[tokio::test]

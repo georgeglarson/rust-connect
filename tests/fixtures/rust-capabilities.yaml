@@ -102,6 +102,7 @@ plugins:
       - kdeconnect.runcommand.request
     outgoing_capabilities:
       - kdeconnect.runcommand
+      - kdeconnect.runcommand.output
   - name: screensaver-inhibit
     incoming_capabilities:
       []

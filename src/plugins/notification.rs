@@ -47,7 +47,7 @@ const ICON_DIR_NAME: &str = "notification-icons";
 /// body is a limited HTML subset: unescaped title/text would let a paired
 /// device inject markup and links into the local notification UI (phishing).
 /// GSConnect escapes the same way; kdeconnect-kde renders plain text.
-fn escape_markup(text: &str) -> String {
+pub(super) fn escape_markup(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

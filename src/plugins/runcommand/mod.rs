@@ -914,6 +914,14 @@ mod tests {
         assert!(!mark.exists(), "the background program was left running");
     }
 
+    #[tokio::test]
+    async fn test_the_daemons_plugin_can_reach_the_phone() {
+        let temp = tempfile::tempdir().unwrap();
+        let settings = crate::config::settings::AppSettings::new_with_data_dir(temp.path().into());
+        let state = crate::app::AppState::new_without_input(settings).unwrap();
+        assert!(state.plugins.runcommand.connection_manager.is_some());
+    }
+
     /// The packets the Android app reads (RunCommandPlugin.kt
     /// `onPacketReceived`), over a real link.
     #[tokio::test]

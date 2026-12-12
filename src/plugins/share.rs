@@ -160,6 +160,8 @@ pub struct SharePlugin {
     global_transfer_permits: Arc<Semaphore>,
     device_transfer_permits: Arc<RwLock<HashMap<String, Arc<Semaphore>>>>,
     plugin_events: Arc<PluginEventBroadcaster>,
+    clipboard: Option<Arc<super::ClipboardPlugin>>,
+    popups: super::desktop_popup::DesktopPopups,
     url_opener: Arc<dyn UrlOpener>,
     batch_totals: Arc<std::sync::RwLock<HashMap<String, BatchTotals>>>,
 }
@@ -207,6 +209,8 @@ impl SharePlugin {
             global_transfer_permits: Arc::new(Semaphore::new(MAX_TRANSFERS_GLOBAL)),
             device_transfer_permits: Arc::new(RwLock::new(HashMap::new())),
             plugin_events: Arc::new(PluginEventBroadcaster::new(16, "plugin")),
+            clipboard: None,
+            popups: super::desktop_popup::DesktopPopups::default(),
             url_opener: Arc::new(XdgOpenUrlOpener),
             batch_totals: Arc::new(std::sync::RwLock::new(HashMap::new())),
         }
@@ -238,6 +242,17 @@ impl SharePlugin {
     pub fn with_events(mut self, plugin_events: Arc<PluginEventBroadcaster>) -> Self {
         self.plugin_events = plugin_events;
         self
+    }
+
+    /// Where shared text goes. Without it the text is only stored.
+    pub fn with_clipboard(mut self, clipboard: Arc<super::ClipboardPlugin>) -> Self {
+        self.clipboard = Some(clipboard);
+        self
+    }
+
+    /// Show on the desktop what arrives (bootstrap.rs create_state only).
+    pub fn enable_session_backend(&self, devices: Arc<crate::device::DeviceRegistry>) {
+        self.popups.enable(devices);
     }
 
     /// Replace the URL opener. Production uses `XdgOpenUrlOpener`; tests
@@ -544,16 +559,10 @@ impl SharePlugin {
         }
     }
 
-    /// Stage an incoming shared text block as a file in the download dir and
-    /// broadcast it on the plugin event stream.
-    ///
-    /// kdeconnect-kde also copies the text to the session clipboard
-    /// (shareplugin.cpp:161-163) and Android does the same
-    /// (SharePlugin.java:249-250). We deliberately do not: our clipboard
-    /// backend depends on the session (Wayland or X11, picked in
-    /// plugins/clipboard/mod.rs), so the behaviour would
-    /// vary silently by session type, and the event stream is the surface
-    /// this daemon's consumers actually read.
+    /// Put an incoming shared text on the clipboard and say so, as
+    /// kdeconnect-kde (shareplugin.cpp:148-165) and Android
+    /// (SharePlugin.java:249-250) do. It is also kept as a file in the
+    /// download dir and broadcast on the plugin event stream.
     async fn receive_text(&self, device_id: &str, text: &str) {
         if text.len() > MAX_SHARE_TEXT_BYTES {
             warn!(
@@ -565,6 +574,16 @@ impl SharePlugin {
             );
             return;
         }
+
+        let copied = match &self.clipboard {
+            Some(clipboard) => clipboard.receive_shared_text(device_id, text).await,
+            None => false,
+        };
+        let summary = |name: &str| {
+            let on_clipboard = if copied { ", on the clipboard" } else { "" };
+            format!("Text from {name}{on_clipboard}")
+        };
+        self.popups.show(device_id, summary, text).await;
 
         if let Err(e) = tokio::fs::create_dir_all(&self.download_dir).await {
             error!(
@@ -1157,6 +1176,66 @@ mod tests {
             std::fs::read_to_string(&path).expect("staged file readable"),
             "remember the milk"
         );
+    }
+
+    #[tokio::test]
+    async fn test_the_daemons_plugin_has_the_clipboard() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let settings = crate::config::settings::AppSettings::new_with_data_dir(temp.path().into());
+        let state = crate::app::AppState::new_without_input(settings).expect("state");
+        let clipboard = state.plugins.share.clipboard.as_ref().expect("wired");
+        assert!(Arc::ptr_eq(clipboard, &state.plugins.clipboard));
+    }
+
+    #[tokio::test]
+    async fn test_incoming_text_goes_on_the_clipboard_and_pops_up() {
+        use crate::plugins::{desktop_popup::registry_with, ClipboardPlugin};
+        struct Clipboard {
+            works: bool,
+            text: std::sync::Mutex<String>,
+        }
+        impl crate::plugins::clipboard::ClipboardBackend for Clipboard {
+            fn name(&self) -> &str {
+                "fake"
+            }
+            fn set(&self, content: &str) -> Result<()> {
+                if !self.works {
+                    return Err(crate::Error::ConnectionError("no clipboard".to_string()));
+                }
+                *self.text.lock().expect("lock") = content.to_string();
+                Ok(())
+            }
+            fn spawn_watcher(&self, _tx: tokio::sync::mpsc::UnboundedSender<String>) -> Result<()> {
+                Ok(())
+            }
+        }
+        for (works, summary) in [
+            (true, "Text from My phone, on the clipboard"),
+            (false, "Text from My phone"),
+        ] {
+            let dir = tempfile::TempDir::new().expect("tempdir");
+            let events = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
+            let text = std::sync::Mutex::default();
+            let desktop = Arc::new(Clipboard { works, text });
+            let clipboard = Arc::new(ClipboardPlugin::new(events));
+            clipboard.set_backend(desktop.clone());
+            let plugin = SharePlugin::new()
+                .with_download_dir(dir.path().to_path_buf())
+                .with_clipboard(clipboard);
+            plugin.enable_session_backend(registry_with("phone-1", "My phone").await);
+
+            plugin
+                .handle_packet("phone-1", wire_packet(WIRE_SHARE_TEXT))
+                .await
+                .expect("handled");
+
+            let text = "remember the milk".to_string();
+            if works {
+                assert_eq!(*desktop.text.lock().expect("lock"), text);
+            }
+            let shown = plugin.popups.shown.lock().expect("lock").clone();
+            assert_eq!(shown, [(summary.to_string(), text)]);
+        }
     }
 
     #[tokio::test]

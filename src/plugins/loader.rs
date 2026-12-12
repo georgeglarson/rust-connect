@@ -27,22 +27,25 @@ pub fn load_default_plugins(
         super::PresenterPlugin::new_without_input()
     };
 
+    // The connection manager is the fan-out path for local clipboard
+    // changes; the session clipboard backend itself is enabled only at
+    // the production entry point (bootstrap.rs create_state).
+    let clipboard = Arc::new(
+        super::ClipboardPlugin::new(plugin_events.clone())
+            .with_connection_manager(connection_manager.clone()),
+    );
+
     PluginAccess {
         share: Arc::new(
             super::SharePlugin::new()
                 .with_cert_manager(cert_manager.clone())
                 .with_connection_manager(connection_manager.clone())
-                .with_events(plugin_events.clone()),
+                .with_events(plugin_events.clone())
+                .with_clipboard(clipboard.clone()),
         ),
         battery: Arc::new(super::BatteryPlugin::new(plugin_events.clone())),
         sms: Arc::new(super::SmsPlugin::with_events(plugin_events.clone())),
-        // The connection manager is the fan-out path for local clipboard
-        // changes; the session clipboard backend itself is enabled only at
-        // the production entry point (bootstrap.rs create_state).
-        clipboard: Arc::new(
-            super::ClipboardPlugin::new(plugin_events.clone())
-                .with_connection_manager(connection_manager.clone()),
-        ),
+        clipboard,
         // Same fan-out wiring as clipboard: local player updates must reach
         // devices outside handle_packet. The session D-Bus backend itself is
         // enabled only at the production entry point (bootstrap.rs).
