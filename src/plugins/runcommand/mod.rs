@@ -262,7 +262,12 @@ impl RuncommandPlugin {
 
     /// What the device may run here, by key: its own commands, and those for
     /// every device. Every key the device is told of is one it can run.
+    /// None at all while the device's settings cannot be read: one of its own
+    /// may stand in the place of one for every device.
     pub fn commands_for(&self, device_id: &str) -> BTreeMap<String, Offered> {
+        let Some(settings) = self.device_settings.known(device_id) else {
+            return BTreeMap::new();
+        };
         let global = self
             .global_commands
             .read()
@@ -270,10 +275,22 @@ impl RuncommandPlugin {
             .clone();
         let offer =
             |shared| move |(key, entry): (String, CommandEntry)| (key, Offered { entry, shared });
-        let own = self.device_settings.get(device_id).commands;
         let mut commands: BTreeMap<_, _> = global.into_iter().map(offer(true)).collect();
-        commands.extend(own.into_iter().map(offer(false)));
+        commands.extend(settings.commands.into_iter().map(offer(false)));
         commands
+    }
+
+    /// The one of [`Self::commands_for`] with this key.
+    fn command_for(&self, device_id: &str, key: &str) -> Option<CommandEntry> {
+        let mut settings = self.device_settings.known(device_id)?;
+        let global = self
+            .global_commands
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        settings
+            .commands
+            .remove(key)
+            .or_else(|| global.get(key).cloned())
     }
 
     /// Build the command-list advertisement packet for a device.
@@ -344,7 +361,11 @@ impl RuncommandPlugin {
 /// any desktop. Here they are offered, and none is there unasked.
 pub fn ready_made() -> Vec<CommandEntry> {
     [
-        ("Lock", "loginctl lock-session"),
+        // The session is named: the daemon is in none.
+        (
+            "Lock",
+            "loginctl lock-session \"$(loginctl show-user \"$(id -u)\" --value -p Display)\"",
+        ),
         ("Restart", "systemctl reboot"),
         // GNOME, then Plasma, then any other: that one ends at once, with
         // nothing to save asked for.
@@ -352,7 +373,7 @@ pub fn ready_made() -> Vec<CommandEntry> {
             "Log Out",
             "gnome-session-quit --logout --no-prompt \
              || busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout \
-             || loginctl terminate-session \"$(loginctl show-user \"$(id -u)\" -P Display)\"",
+             || loginctl terminate-session \"$(loginctl show-user \"$(id -u)\" --value -p Display)\"",
         ),
         ("Power Off", "systemctl poweroff"),
         ("Suspend", "systemctl suspend"),
@@ -439,8 +460,8 @@ impl Plugin for RuncommandPlugin {
 
         // Flow 2: phone asks to run a command by key (RunCommandPlugin.java:242-248).
         if let Some(key) = key {
-            let entry = match self.commands_for(device_id).remove(key) {
-                Some(offered) => offered.entry,
+            let entry = match self.command_for(device_id, key) {
+                Some(entry) => entry,
                 None => {
                     // Default posture: nothing is allowlisted, so every
                     // request lands here (runcommandplugin.cpp:82-84 logs the
@@ -464,6 +485,19 @@ impl Plugin for RuncommandPlugin {
                 );
                 return Ok(None);
             };
+            // It may have been unpaired since it asked. Looked at with the
+            // run let in: unpaired after this, the run is ended.
+            if let Some(cm) = &self.connection_manager {
+                if !cm.is_paired(device_id).await {
+                    warn!(
+                        device_id = %device_id,
+                        key = ?key,
+                        event = "runcommand_unpaired",
+                        "Not starting a command for a device that was unpaired"
+                    );
+                    return Ok(None);
+                }
+            }
             tokio::spawn(self.clone().run(
                 run,
                 device_id.to_string(),
@@ -586,6 +620,40 @@ mod tests {
         let packets = plugin.on_connected("device1");
         assert_eq!(packets.len(), 1);
         assert_eq!(packets[0].packet_type, "kdeconnect.runcommand");
+    }
+
+    /// The page is served only with the API.
+    #[tokio::test]
+    async fn the_phone_can_add_a_command_only_where_the_page_is() {
+        use crate::config::settings::AppSettings;
+        for (api, ui) in [(true, true), (true, false), (false, true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut settings = AppSettings::default().with_data_dir(dir.path().to_path_buf());
+            (settings.api_enabled, settings.ui_enabled) = (api, ui);
+            let state = crate::app::AppState::new_without_input(settings).unwrap();
+            let list = state.plugins.runcommand.command_list_packet("device1");
+            assert_eq!(list.body["canAddCommand"], api && ui);
+        }
+    }
+
+    /// A command of the device's own may have replaced one for every device.
+    #[tokio::test]
+    async fn nothing_runs_while_the_settings_cannot_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("device_settings.json");
+        std::fs::write(&file, "{").unwrap();
+        let settings = Arc::new(DeviceSettingsStore::new(file));
+        assert!(settings.known("device1").is_none(), "it cannot be read");
+        let plugin = RuncommandPlugin::new().with_device_settings(settings);
+        plugin.register_from_config(&RuncommandConfig {
+            commands: vec![RuncommandCommand {
+                key: "k".to_string(),
+                name: "K".to_string(),
+                command: "true".to_string(),
+            }],
+        });
+        assert!(plugin.commands_for("device1").is_empty());
+        assert!(plugin.command_for("device1", "k").is_none());
     }
 
     /// The phone's "add a command" opens the web page at its commands.
@@ -719,6 +787,11 @@ mod tests {
         let ended: Vec<_> = plugin.executed_commands();
         assert_eq!(ended.len(), 1);
         assert_eq!(ended[0].device_id, GOES);
+        let running: Vec<_> = plugin.executor.devices().into_iter().collect();
+        assert_eq!(running, [STAYS]);
+        // Its request may have been on the way: nothing is started by then.
+        let late = request_packet(serde_json::json!({ "key": "k" }));
+        plugin.handle_packet(GOES, late).await.unwrap();
         let running: Vec<_> = plugin.executor.devices().into_iter().collect();
         assert_eq!(running, [STAYS]);
         plugin.executor.end_all(STAYS);

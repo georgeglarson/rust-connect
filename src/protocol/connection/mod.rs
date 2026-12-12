@@ -532,7 +532,7 @@ impl ConnectionManager {
         })
     }
 
-    async fn is_paired(&self, device_id: &str) -> bool {
+    pub(crate) async fn is_paired(&self, device_id: &str) -> bool {
         match self.paired.get() {
             Some(paired) => paired.read().await.contains_key(device_id),
             None => PAIRING_UNCHECKED,

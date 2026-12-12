@@ -446,6 +446,21 @@ mod tests {
         }
     }
 
+    /// Null is how a command is removed.
+    #[test]
+    fn test_openapi_lets_a_command_be_null() {
+        let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let schemas = &spec["components"]["schemas"];
+        let request = schemas["DeviceSettingsRequest"]["properties"]["commands"].clone();
+        assert_eq!(
+            request["additionalProperties"]["oneOf"],
+            serde_json::json!([
+                { "type": "null" },
+                { "$ref": "#/components/schemas/CommandEntry" },
+            ])
+        );
+    }
+
     #[test]
     fn test_openapi_spec_has_security_scheme() {
         let spec = ApiDoc::openapi();

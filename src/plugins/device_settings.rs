@@ -185,7 +185,7 @@ pub struct DeviceSettingsChange {
     // `rust-connect commands` on the command line.
     #[arg(skip)]
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    #[schema(value_type = BTreeMap<String, CommandEntry>)]
+    #[schema(schema_with = commands_schema)]
     pub commands: BTreeMap<String, Option<CommandEntry>>,
 }
 
@@ -204,6 +204,25 @@ pub struct NotifyAppChange {
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub except: Option<String>,
+}
+
+/// The derive cannot say that an entry may be null.
+fn commands_schema() -> utoipa::openapi::schema::Object {
+    use utoipa::openapi::schema::{
+        AdditionalProperties, ObjectBuilder, OneOfBuilder, Schema, Type,
+    };
+    let entry = OneOfBuilder::new()
+        .item(ObjectBuilder::new().schema_type(Type::Null))
+        .item(utoipa::openapi::Ref::from_schema_name("CommandEntry"))
+        .build();
+    ObjectBuilder::new()
+        .description(Some(
+            "By key: the command it is from now on, or null to remove it.",
+        ))
+        .additional_properties(Some(AdditionalProperties::RefOr(
+            Schema::OneOf(entry).into(),
+        )))
+        .build()
 }
 
 /// `on` or `off` on the command line, as a bool.

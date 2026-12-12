@@ -105,14 +105,16 @@ struct Stop {
     wake: Notify,
 }
 
+// Two requests in a row can wake the run once: the order makes sure it then
+// counts both.
 impl Stop {
     fn ask(&self) {
-        self.asked.fetch_add(1, Ordering::Relaxed);
+        self.asked.fetch_add(1, Ordering::SeqCst);
         self.wake.notify_one();
     }
 
     fn asked(&self) -> u32 {
-        self.asked.load(Ordering::Relaxed)
+        self.asked.load(Ordering::SeqCst)
     }
 }
 

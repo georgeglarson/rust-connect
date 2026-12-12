@@ -231,7 +231,7 @@
                             <div id="offered-commands"></div>
                             <div class="row">
                                 <input type="text" id="new-command-name" aria-label="Name of a new command" placeholder="Name" style="flex:1;">
-                                <input type="text" id="new-command" aria-label="What a new command runs" placeholder="What it runs, as in a terminal" style="flex:2;">
+                                <textarea id="new-command" rows="1" aria-label="What a new command runs" placeholder="What it runs, as in a terminal" style="flex:2;"></textarea>
                                 <button onclick="addCommand()">Add</button>
                                 <select id="ready-made-commands" aria-label="Common commands" style="width:auto;" onchange="fillInCommand(this)"></select>
                             </div>
@@ -601,7 +601,8 @@
         // Reads the selected phone's settings, or changes them, and shows
         // what the daemon holds. Nothing can be edited until they are read,
         // nor while a change is on its way. An answer that comes after
-        // another phone was selected is not shown.
+        // another phone was selected is not shown. True if it was saved, false
+        // if not, and nothing when something newer is on screen.
         async function saveSettings(change) {
             const device = currentDeviceId;
             if (!device) return;
@@ -620,6 +621,7 @@
                 if (!current()) return;
                 show(res);
                 status.textContent = change ? 'Saved' : '';
+                return true;
             } catch (e) {
                 if (!current()) return;
                 status.textContent = e.message;
@@ -629,8 +631,10 @@
                 if (change && Object.keys(change).some(typed)) form.disabled = false;
                 else if (change) {
                     const res = await fetchAPI('GET', path).catch(() => null);
-                    if (res && current()) show(res);
+                    if (!current()) return;
+                    if (res) show(res);
                 }
+                return false;
             }
         }
 
@@ -671,12 +675,10 @@
         }
 
         async function saveNotifyApp(name, change, pattern) {
-            const device = currentDeviceId;
-            await saveSettings({ notify_apps: { [name]: change } });
+            const saved = await saveSettings({ notify_apps: { [name]: change } });
             // A pattern that was refused stays, to be corrected; a box goes back.
-            const saved = document.getElementById('settings-status').textContent === 'Saved';
             if (saved && pattern) pattern.shown = pattern.value;
-            if (currentDeviceId === device && (saved || !pattern)) await loadNotifyApps();
+            if (saved || (saved === false && !pattern)) await loadNotifyApps();
         }
 
         let notifyAppsSeq = 0;
@@ -693,10 +695,12 @@
         // are shown and not edited: they are there for every device.
         let readyMade = [];
         function showCommands({ commands, ready_made }) {
-            const input = (value, label, flex) => {
-                const field = document.createElement('input');
-                field.type = 'text';
-                field.value = value;
+            // A command can have more than one line.
+            const input = (kind, value, label, flex) => {
+                const field = document.createElement(kind);
+                if (kind === 'input') field.type = 'text';
+                else field.rows = value.split('\n').length;
+                field.value = field.shown = value;
                 field.ariaLabel = label;
                 field.style = `flex:${flex};`;
                 return field;
@@ -708,6 +712,9 @@
                 return button;
             };
             const list = document.getElementById('offered-commands');
+            // What was typed and not saved yet outlives a change elsewhere.
+            const typed = new Map([...list.children ?? []].filter((row) => row.fields)
+                .map((row) => [row.key, row.fields.map((f) => (f.value !== f.shown ? f.value : undefined))]));
             list.replaceChildren(...commands.map(({ key, name, command, shared }) => {
                 const row = document.createElement('div');
                 row.className = 'row';
@@ -715,10 +722,12 @@
                     row.textContent = `${name}: ${command} (for every device, from the config file)`;
                     return row;
                 }
-                const nameField = input(name, `Name of ${name}`, 1);
-                const commandField = input(command, `What ${name} runs`, 2);
-                const save = () => saveCommand(key, { name: nameField.value.trim(), command: commandField.value });
-                row.append(nameField, commandField, button('Save', save), button('Remove', () => saveCommand(key, null)));
+                const nameField = input('input', name, `Name of ${name}`, 1);
+                const commandField = input('textarea', command, `What ${name} runs`, 2);
+                Object.assign(row, { key, fields: [nameField, commandField] });
+                row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
+                const save = () => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields);
+                row.append(nameField, commandField, button('Save', save), button('Remove', () => saveCommand(key, null, [])));
                 return row;
             }));
             if (!commands.length) list.textContent = 'None yet.';
@@ -741,12 +750,12 @@
         }
 
         // False if it was refused; what was typed stays then, to be corrected.
-        async function saveCommand(key, entry) {
-            const device = currentDeviceId;
-            await saveSettings({ commands: { [key]: entry } });
-            if (currentDeviceId !== device) return false;
+        async function saveCommand(key, entry, fields) {
+            const saved = await saveSettings({ commands: { [key]: entry } });
+            if (saved === undefined) return false;
             document.getElementById('settings-form').disabled = false;
-            if (document.getElementById('settings-status').textContent !== 'Saved') return false;
+            if (!saved) return false;
+            for (const field of fields) field.shown = field.value;
             await loadCommands();
             return true;
         }
@@ -757,14 +766,20 @@
             const entry = { name: name.value.trim(), command: command.value };
             // crypto.randomUUID is there only over https and on localhost.
             const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-            if (await saveCommand(key, entry)) name.value = command.value = '';
+            const typed = [name.value, command.value];
+            if (!await saveCommand(key, entry, [])) return;
+            // The next one may be half typed already.
+            if (name.value === typed[0] && command.value === typed[1]) name.value = command.value = '';
         }
 
+        let commandsSeq = 0;
         async function loadCommands() {
             const device = currentDeviceId;
             if (!device) return;
+            const turn = ++commandsSeq;
             const res = await fetchAPI('GET', `/devices/${device}/settings/commands`).catch(() => null);
-            if (res && currentDeviceId === device) showCommands(res.data);
+            // An answer from before a later change is not shown over it.
+            if (res && turn === commandsSeq && currentDeviceId === device) showCommands(res.data);
         }
 
         // "Add a command" on a phone opens this page at `#commands=<device>`.

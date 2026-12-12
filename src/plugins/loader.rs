@@ -116,8 +116,7 @@ pub fn load_default_plugins(
                 .with_device_settings(device_settings.clone())
                 .with_registry(registry)
                 .with_editor(
-                    settings
-                        .ui_enabled
+                    (settings.api_enabled && settings.ui_enabled)
                         .then(|| format!("{}/ui/", settings.local_url())),
                 ),
         ),
