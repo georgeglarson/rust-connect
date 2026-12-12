@@ -118,9 +118,9 @@ impl Plugin for ConnectivityPlugin {
 
                     info!(
                         device_id = %device_id,
-                        subscription_id = %sub_id,
+                        subscription_id = ?sub_id,
                         signal_strength = signal_strength,
-                        network_type = %network_type,
+                        network_type = ?network_type,
                         event = "connectivity_report",
                         "Received connectivity report"
                     );

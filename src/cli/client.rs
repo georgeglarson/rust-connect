@@ -11,8 +11,7 @@ use std::time::Duration;
 use crate::cli::CliError;
 
 /// Overall per-request timeout so a hung daemon cannot wedge the CLI
-/// forever. Kept under the pair poll budget (35s) so a poll iteration
-/// fails instead of hanging past it.
+/// forever.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Cap on response bodies read into memory; the daemon only returns small
@@ -60,10 +59,18 @@ impl ApiClient {
     }
 
     pub fn get(&self, path: &str) -> Result<String, CliError> {
+        self.get_within(path, REQUEST_TIMEOUT)
+    }
+
+    /// [`Self::get`] for a caller that has less time than a request may take.
+    pub fn get_within(&self, path: &str, limit: Duration) -> Result<String, CliError> {
         let url = self.url(path);
         let resp = self
             .agent
             .get(&url)
+            .config()
+            .timeout_global(Some(limit.min(REQUEST_TIMEOUT)))
+            .build()
             .header("X-API-Key", &self.api_key)
             .call();
         self.finish(url, resp)

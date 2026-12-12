@@ -895,6 +895,187 @@ impl crate::plugins::Plugin for UnpairRecorderPlugin {
     }
 }
 
+/// Deleting a connected device takes what it sent with it, as unpairing does.
+#[tokio::test]
+async fn test_delete_of_a_connected_device_tells_the_plugins() {
+    let (state, _t) = test_state();
+    let (_peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    state
+        .registry
+        .upsert_device(crate::device::Device::new(
+            PEER_ID.to_string(),
+            "Peer".to_string(),
+            crate::device::types::DeviceType::Phone,
+            8,
+        ))
+        .await
+        .expect("device");
+    let recorder = Arc::new(UnpairRecorderPlugin::new());
+    state.plugin_registry.register(recorder.clone()).await;
+
+    let result = delete_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_ok(), "{:?}", result.err().map(|e| e.0));
+    assert_eq!(recorder.disconnected_for_test().await, vec![PEER_ID]);
+    server_handle.abort();
+}
+
+/// The yes goes out before the pairing is stored here. When storing it
+/// fails, the phone is told that it is not paired after all.
+#[tokio::test]
+async fn test_pair_accept_that_fails_after_the_yes_takes_it_back() {
+    let (state, _t) = test_state();
+    let (peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    state
+        .pairing_handler
+        .receive_pair_request(&PEER_ID.to_string(), Some(1_700_000_000))
+        .await
+        .expect("request");
+    // Another certificate is pinned for this id: the accept will refuse.
+    state
+        .cert_manager
+        .store_peer_certificate(PEER_ID, &make_test_peer_cert_der(PEER_ID))
+        .expect("pin");
+
+    let result = pair_device(State(state.clone()), Path(PEER_ID.to_string())).await;
+    assert!(result.is_err(), "the accept was expected to fail");
+    assert!(!state.pairing_handler.is_paired(&PEER_ID.to_string()).await);
+    for expected in [true, false] {
+        let packet = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            peer_cm.recv_packet(&OUR_ID.to_string()),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("pair={expected} never arrived"))
+        .expect("packet");
+        assert_eq!(packet.body["pair"], expected);
+    }
+    server_handle.abort();
+}
+
+/// Two accepts of one request: the one that comes second fails, and must
+/// not undo the pairing the first one made.
+#[tokio::test]
+async fn test_a_second_accept_does_not_undo_the_first() {
+    let (state, _t) = test_state();
+    let (peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    let peer = PEER_ID.to_string();
+    state
+        .pairing_handler
+        .receive_pair_request(&peer, Some(1_700_000_000))
+        .await
+        .expect("request");
+    let first = pair_device(State(state.clone()), Path(peer.clone())).await;
+    assert!(first.is_ok(), "{:?}", first.err().map(|e| e.0));
+
+    let late = crate::Error::NoPendingPairRequest(peer.clone());
+    super::device::take_back_the_yes(&state, &peer, &late).await;
+    state
+        .connection_manager
+        .send_packet(&peer, &crate::protocol::types::Packet::ping())
+        .await
+        .expect("ping");
+    loop {
+        let packet = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            peer_cm.recv_packet(&OUR_ID.to_string()),
+        )
+        .await
+        .expect("the ping must arrive")
+        .expect("packet");
+        if packet.packet_type == "kdeconnect.ping" {
+            break;
+        }
+        assert_ne!(packet.body["pair"], false, "the pairing was taken back");
+    }
+    server_handle.abort();
+}
+
+/// The client hangs up after the phone was sent the yes: the pairing is
+/// still finished here.
+#[tokio::test]
+async fn test_an_accept_whose_caller_goes_away_still_pairs() {
+    let (state, _t) = test_state();
+    let (peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    let peer = PEER_ID.to_string();
+    state
+        .pairing_handler
+        .receive_pair_request(&peer, Some(1_700_000_000))
+        .await
+        .expect("request");
+
+    let held = state.pairing_handler.hold_accepts().await;
+    let caller = tokio::spawn(pair_device(State(state.clone()), Path(peer.clone())));
+    let yes = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        peer_cm.recv_packet(&OUR_ID.to_string()),
+    )
+    .await
+    .expect("the yes must arrive")
+    .expect("packet");
+    assert_eq!(yes.body["pair"], true);
+    caller.abort();
+    assert!(caller.await.expect_err("dropped").is_cancelled());
+    drop(held);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !state.pairing_handler.is_paired(&peer).await {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the phone is paired and we are not"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    server_handle.abort();
+}
+
+/// Two clicks on Accept: the phone gets one yes. Android takes a second for
+/// a new request and drops the pairing it has.
+#[tokio::test]
+async fn test_two_accepts_at_once_send_one_yes() {
+    let (state, _t) = test_state();
+    let (peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    let peer = PEER_ID.to_string();
+    state
+        .pairing_handler
+        .receive_pair_request(&peer, Some(1_700_000_000))
+        .await
+        .expect("request");
+
+    // Neither accept can finish until both have gone as far as they can.
+    let held = state.pairing_handler.hold_accepts().await;
+    let accept = || tokio::spawn(pair_device(State(state.clone()), Path(peer.clone())));
+    let (first, second) = (accept(), accept());
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    drop(held);
+    let (first, second) = (first.await.expect("task"), second.await.expect("task"));
+    assert!(first.is_ok() != second.is_ok(), "one accept, one refusal");
+    assert!(state.pairing_handler.is_paired(&peer).await);
+
+    state
+        .connection_manager
+        .send_packet(&peer, &crate::protocol::types::Packet::ping())
+        .await
+        .expect("ping");
+    let mut answers = Vec::new();
+    loop {
+        let packet = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            peer_cm.recv_packet(&OUR_ID.to_string()),
+        )
+        .await
+        .expect("the ping must arrive")
+        .expect("packet");
+        if packet.packet_type == "kdeconnect.ping" {
+            break;
+        }
+        if packet.is_pair() {
+            answers.push(packet.body["pair"].clone());
+        }
+    }
+    assert_eq!(answers, [true]);
+    server_handle.abort();
+}
+
 /// What `DELETE /api/v1/devices/{device_id}` can answer is in the spec,
 /// the API's contract: 400 for an id that is not one, 500 for a removal
 /// that stopped partway.

@@ -173,9 +173,9 @@ impl PayloadTransfer {
     fn refuse_address(&self, transfer_ip: &str, reason: String) -> Error {
         warn!(
             device_id = %self.device_id,
-            transfer_ip = %transfer_ip,
+            transfer_ip = ?transfer_ip,
             link_ip = ?self.link_peer.map(|peer| peer.ip()),
-            reason = %reason,
+            reason = ?reason,
             event = "payload_transfer_address_refused",
             "Refusing a payload transfer address"
         );
@@ -287,13 +287,13 @@ impl PayloadTransfer {
             let _ = tokio::fs::remove_file(dest_path).await;
             return Err(Error::io(
                 format!("Failed to flush received payload: {error}"),
-                Some(dest_path.display().to_string()),
+                Some(format!("{dest_path:?}")),
             ));
         }
 
         info!(
             bytes = bytes_written,
-            path = %dest_path.display(),
+            path = ?dest_path,
             event = "payload_received",
             "Received payload file over TLS"
         );
@@ -398,13 +398,13 @@ impl PayloadTransfer {
             let _ = tokio::fs::remove_file(dest_path).await;
             return Err(Error::io(
                 format!("Failed to flush received payload: {error}"),
-                Some(dest_path.display().to_string()),
+                Some(format!("{dest_path:?}")),
             ));
         }
 
         info!(
             bytes = bytes_written,
-            path = %dest_path.display(),
+            path = ?dest_path,
             event = "payload_received_stream",
             "Received endless-stream payload over TLS (clean EOF)"
         );

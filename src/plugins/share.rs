@@ -346,14 +346,14 @@ impl SharePlugin {
         let path = Path::new(filename);
 
         if path.is_absolute() {
-            warn!(filename = %filename, event = "share_path_traversal", "Rejected absolute path");
+            warn!(filename = ?filename, event = "share_path_traversal", "Rejected absolute path");
             return None;
         }
 
         let components: Vec<_> = path.components().collect();
         for component in &components {
             if matches!(component, std::path::Component::ParentDir) {
-                warn!(filename = %filename, event = "share_path_traversal", "Rejected path traversal");
+                warn!(filename = ?filename, event = "share_path_traversal", "Rejected path traversal");
                 return None;
             }
         }
@@ -370,7 +370,7 @@ impl SharePlugin {
         match safe_name {
             Some(name) => Some(name.to_string()),
             None => {
-                warn!(filename = %filename, event = "share_empty_filename", "Rejected empty filename");
+                warn!(filename = ?filename, event = "share_empty_filename", "Rejected empty filename");
                 None
             }
         }
@@ -467,7 +467,7 @@ impl SharePlugin {
         let safe_filename = match Self::sanitize_filename(&filename) {
             Some(name) => name,
             None => {
-                error!(filename = %filename, event = "share_filename_rejected", "Filename rejected for security reasons");
+                error!(filename = ?filename, event = "share_filename_rejected", "Filename rejected for security reasons");
                 return;
             }
         };
@@ -480,7 +480,7 @@ impl SharePlugin {
         if let PayloadSize::Known(size) = payload_size {
             if size > max_file_size_bytes {
                 warn!(
-                    filename = %filename,
+                    filename = ?filename,
                     size = size,
                     limit = max_file_size_bytes,
                     event = "share_file_too_large",
@@ -513,7 +513,7 @@ impl SharePlugin {
             }
             PayloadSize::Stream => {
                 info!(
-                    filename = %filename,
+                    filename = ?filename,
                     max_bytes = max_file_size_bytes,
                     event = "share_endless_stream_transfer",
                     "Receiving a payloadSize=-1 endless-stream payload (kde sentinel)"
@@ -531,9 +531,9 @@ impl SharePlugin {
                     .to_string_lossy()
                     .into_owned();
                 info!(
-                    filename = %received_name,
+                    filename = ?received_name,
                     bytes = bytes,
-                    path = %received_path.display(),
+                    path = ?received_path,
                     event = "file_received",
                     "File received successfully"
                 );
@@ -550,7 +550,7 @@ impl SharePlugin {
             }
             Err(e) => {
                 warn!(
-                    filename = %safe_filename,
+                    filename = ?safe_filename,
                     error = %e,
                     event = "file_receive_failed",
                     "Failed to receive file"
@@ -834,7 +834,7 @@ impl Plugin for SharePlugin {
             let Some(permits) = self.try_acquire_transfer_permits(device_id).await else {
                 warn!(
                     device_id = %device_id,
-                    filename = %filename,
+                    filename = ?filename,
                     event = "share_transfer_limit",
                     "Too many concurrent incoming transfers — dropping request"
                 );

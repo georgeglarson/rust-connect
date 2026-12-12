@@ -16,6 +16,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A packet that needs longer than 100 ms to send no longer ends the
   connection, as long as the phone keeps taking it. Copying a very long text,
   or a slow network, could drop the link.
+- When accepting a pairing fails after the phone was told yes, the phone is
+  told no again. Before, it went on showing this computer as paired.
+- Accepting a pairing twice, for example with a double click, sends the phone
+  one yes. Android takes a second one for a new request and drops the pairing.
+- Deleting a connected device also drops what it had sent: its notifications,
+  battery level, messages and calls. Before, they stayed until a restart.
+- `rust-connect pair` stops waiting after the 35 seconds it announces, also
+  when the daemon does not answer. Before, it could take twice as long.
+- A battery level outside 0 to 100 is no longer shown, and a device that
+  reports having no battery no longer keeps its last level.
+- One contact without an id no longer stops all contacts from syncing.
+- Typing from the phone logs how many characters had no key on a US keyboard
+  and were left out. Before, they disappeared without a trace.
+- Names and texts a phone sends can no longer add lines of their own to the
+  log.
 
 ## [0.3.2] - 2026-12-12
 

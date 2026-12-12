@@ -157,6 +157,17 @@ pub async fn get_device(
     Ok(Json(ApiResponse::ok(device)))
 }
 
+/// Accepting failed after the phone was sent our yes, so it shows the
+/// pairing as done: tell it no. Not when the request was gone because
+/// another accept of it has just completed this same pairing.
+pub(super) async fn take_back_the_yes(state: &Arc<AppState>, device_id: &String, failure: &Error) {
+    let done_by_another = matches!(failure, Error::NoPendingPairRequest(_))
+        && state.pairing_handler.is_paired(device_id).await;
+    if !done_by_another {
+        crate::services::device_removal::notify_peer_unpair(state, device_id).await;
+    }
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/devices/{device_id}/pair",
@@ -180,6 +191,28 @@ pub async fn pair_device(
 ) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
+    // Run apart from the request, and wait for it, as in `delete_device`: cut
+    // off after the yes is sent, the phone would be paired and we would not.
+    let id = device_id.clone();
+    tokio::spawn(accept_or_ask(state, device_id))
+        .await
+        .map_err(|e| {
+            tracing::error!(
+                device_id = %id,
+                error = %e,
+                event = "pair_device_task_failed",
+                "The pairing stopped partway"
+            );
+            api_err(Error::Internal("the pairing stopped partway".into()))
+        })?
+}
+
+/// Accept the device's pending request, or ask it to pair when it has none.
+async fn accept_or_ask(
+    state: Arc<AppState>,
+    device_id: String,
+) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
+    let answering = state.pairing_handler.one_answer_at_a_time().await;
     if state.pairing_handler.has_incoming_request(&device_id).await {
         // Stage the peer cert so accept_pairing can persist it
         // (verify-before-write: this is the only write path).
@@ -230,11 +263,10 @@ pub async fn pair_device(
             return Err(api_err(e));
         }
 
-        state
-            .pairing_handler
-            .accept_pairing(&device_id)
-            .await
-            .map_err(api_err)?;
+        if let Err(e) = state.pairing_handler.accept_pairing(&device_id).await {
+            take_back_the_yes(&state, &device_id, &e).await;
+            return Err(api_err(e));
+        }
 
         // late-pairing plugin init: pairing just completed on a connection that was UNPAIRED
         // at connect time, so no connect-time plugin notify ever fired —
@@ -257,6 +289,8 @@ pub async fn pair_device(
             status: "paired",
         })))
     } else {
+        // Asking one device does not hold up an answer to another.
+        drop(answering);
         let pair_timestamp = state
             .pairing_handler
             .initiate_pairing(&device_id)

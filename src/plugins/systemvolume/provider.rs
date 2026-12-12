@@ -475,7 +475,7 @@ impl SystemVolumeProvider {
             if let Err(e) = backend.set_volume(name, volume).await {
                 warn!(
                     device_id = %device_id,
-                    sink = %name,
+                    sink = ?name,
                     error = %e,
                     event = "systemvolume_set_volume_failed",
                     "set_volume on backend failed"
@@ -487,7 +487,7 @@ impl SystemVolumeProvider {
             if let Err(e) = backend.set_muted(name, false).await {
                 warn!(
                     device_id = %device_id,
-                    sink = %name,
+                    sink = ?name,
                     error = %e,
                     event = "systemvolume_unmute_failed",
                     "set_muted(false) on backend failed"
@@ -498,7 +498,7 @@ impl SystemVolumeProvider {
             if let Err(e) = backend.set_muted(name, muted).await {
                 warn!(
                     device_id = %device_id,
-                    sink = %name,
+                    sink = ?name,
                     error = %e,
                     event = "systemvolume_set_muted_failed",
                     "set_muted on backend failed"
@@ -510,7 +510,7 @@ impl SystemVolumeProvider {
             if let Err(e) = backend.set_default(name, enabled).await {
                 warn!(
                     device_id = %device_id,
-                    sink = %name,
+                    sink = ?name,
                     error = %e,
                     event = "systemvolume_set_default_failed",
                     "set_default on backend failed"

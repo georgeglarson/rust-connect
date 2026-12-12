@@ -148,12 +148,117 @@ async fn telephony_defaults_an_unusable_display_field() {
         json!({"event": "ringing", "contactName": 5}),
     )
     .await;
-    assert_defaulted(
+}
+
+/// pausemusic refuses the same packet: a call listed as still going while
+/// nothing was paused for it would be half an answer.
+#[tokio::test]
+async fn telephony_refuses_an_unusable_cancel() {
+    let plugin = super::telephony::TelephonyPlugin::new(events());
+    assert_refused(
         &plugin,
         "kdeconnect.telephony",
         json!({"event": "ringing", "isCancel": "yes"}),
     )
     .await;
+    assert!(plugin.get_calls(DEVICE).is_empty(), "the call was listed");
+}
+
+#[tokio::test]
+async fn battery_refuses_a_charge_that_is_not_a_percentage() {
+    let events = events();
+    let mut seen = events.subscribe();
+    let plugin = super::battery::BatteryPlugin::new(events);
+    for charge in [-2, 101, 250] {
+        assert_refused(
+            &plugin,
+            "kdeconnect.battery",
+            json!({"currentCharge": charge, "isCharging": false, "thresholdEvent": 0}),
+        )
+        .await;
+        assert!(plugin.get_battery(DEVICE).is_none(), "{charge} is shown");
+    }
+    for charge in [0, 100] {
+        let body = json!({"currentCharge": charge, "isCharging": false, "thresholdEvent": 0});
+        let (refused, lines) = drive(&plugin, "kdeconnect.battery", body).await;
+        assert!(!refused, "{lines:?}");
+        assert_eq!(
+            plugin.get_battery(DEVICE).expect("shown").current_charge,
+            charge
+        );
+    }
+    // "No battery" takes the last charge away.
+    let body = json!({"currentCharge": -1, "isCharging": false, "thresholdEvent": 0});
+    let (refused, lines) = drive(&plugin, "kdeconnect.battery", body).await;
+    assert!(!refused, "{lines:?}");
+    assert!(plugin.get_battery(DEVICE).is_none());
+    let mut told = Vec::new();
+    while let Ok(crate::plugins::PluginEvent::Battery { current_charge, .. }) = seen.try_recv() {
+        told.push(current_charge);
+    }
+    assert_eq!(told, [0, 100, -1], "the web page follows these");
+}
+
+/// One contact without an id does not cost the phone its other contacts.
+#[tokio::test]
+async fn contacts_skips_a_null_id() {
+    let plugin = super::contacts::ContactsPlugin::new();
+    let packet = Packet::new(
+        "kdeconnect.contacts.response_uids_timestamps".to_string(),
+        json!({"uids": ["1", null], "1": "1700000000000"}),
+    );
+    let asked = plugin.handle_packet(DEVICE, packet).await.expect("handled");
+    let asked = asked.expect("the contact is asked for");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].body["uids"], json!(["1"]));
+    // Nothing but nulls is not an empty phone book.
+    assert_refused(
+        &plugin,
+        "kdeconnect.contacts.response_uids_timestamps",
+        json!({"uids": [null]}),
+    )
+    .await;
+}
+
+/// A name the phone chose is written with its line breaks escaped: it must
+/// not be able to add a line to the log.
+#[tokio::test]
+async fn a_line_break_from_the_phone_stays_inside_its_log_line() {
+    const FORGED: &str = "x\nERROR forged";
+    let runcommand = super::runcommand::RuncommandPlugin::new();
+    let telephony = super::telephony::TelephonyPlugin::new(events());
+    let connectivity = super::connectivity::ConnectivityPlugin::new();
+    let plugins: [(&dyn Plugin, &str, serde_json::Value); 3] = [
+        (
+            &runcommand,
+            "kdeconnect.runcommand.request",
+            json!({ "key": FORGED }),
+        ),
+        (
+            &telephony,
+            "kdeconnect.telephony",
+            json!({ "event": FORGED }),
+        ),
+        (
+            &connectivity,
+            "kdeconnect.connectivity_report",
+            json!({"signalStrengths": {"1": {"networkType": FORGED, "signalStrength": 1}}}),
+        ),
+    ];
+    for (plugin, packet_type, body) in plugins {
+        let (_, lines) = drive(plugin, packet_type, body).await;
+        assert!(!lines.is_empty(), "{packet_type}: nothing was logged");
+        assert!(
+            !lines.iter().any(|l| l.starts_with("ERROR forged")),
+            "{packet_type}: {lines:?}"
+        );
+    }
+
+    let lines = crate::utils::log_capture::capture_logs(|| {
+        let path = format!("/{FORGED}");
+        assert!(super::share::SharePlugin::sanitize_filename(&path).is_none());
+    });
+    assert_eq!(lines.len(), 1, "a refused file name: {lines:?}");
 }
 
 #[tokio::test]

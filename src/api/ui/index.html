@@ -684,8 +684,10 @@
                 const levelEl = document.getElementById('battery-level');
                 const chargingEl = document.getElementById('battery-charging');
                 
-                if (levelEl) levelEl.textContent = (charge !== undefined && charge !== null) ? `${charge}%` : '--%';
-                if (chargingEl) chargingEl.textContent = charging ? 'Charging ⚡' : 'Discharging';
+                // -1: the device has no battery.
+                const known = charge !== undefined && charge !== null && charge >= 0;
+                if (levelEl) levelEl.textContent = known ? `${charge}%` : '--%';
+                if (chargingEl) chargingEl.textContent = !known ? 'Unknown' : charging ? 'Charging ⚡' : 'Discharging';
             }
             
             if (plugin === 'clipboard') {

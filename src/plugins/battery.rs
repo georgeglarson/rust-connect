@@ -90,6 +90,25 @@ impl Plugin for BatteryPlugin {
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         // Display-only (plugins::peer_value).
         let info: BatteryInfo = super::peer_value::display_body(device_id, &packet.body)?;
+        // What a desktop without a battery sends: there is no charge to show.
+        if info.current_charge == -1 {
+            if let Ok(mut batteries) = self.batteries.write() {
+                batteries.remove(device_id);
+            }
+            self.plugin_events.broadcast(PluginEvent::Battery {
+                device_id: device_id.to_string(),
+                current_charge: info.current_charge,
+                is_charging: info.is_charging,
+            });
+            return Ok(None);
+        }
+        if !(0..=100).contains(&info.current_charge) {
+            return Err(super::peer_value::refuse(
+                device_id,
+                "currentCharge",
+                "not a percentage",
+            ));
+        }
 
         info!(
             device_id = %device_id,
