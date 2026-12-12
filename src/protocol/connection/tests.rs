@@ -203,16 +203,17 @@ async fn a_large_packet_on_a_slow_link_is_sent_whole() {
     let (mut near, mut far) = tokio::io::duplex(64 * 1024);
     // No two chunks alike, so a chunk sent twice or skipped shows.
     let sent: Vec<u8> = (0..2 * 1024 * 1024u32).map(|i| (i % 251) as u8).collect();
-    let expected = sent.len();
     let reader = tokio::spawn(async move {
         let mut got = Vec::new();
         let mut chunk = vec![0; 64 * 1024];
-        while got.len() < expected {
+        loop {
             tokio::time::sleep(WRITE_WAIT / 2).await;
-            let n = far.read(&mut chunk).await.expect("the writer hung up");
+            let n = far.read(&mut chunk).await.expect("read");
+            if n == 0 {
+                return got;
+            }
             got.extend_from_slice(&chunk[..n]);
         }
-        got
     });
     let started = tokio::time::Instant::now();
     ConnectionManager::write_framed(
@@ -224,6 +225,7 @@ async fn a_large_packet_on_a_slow_link_is_sent_whole() {
     .await
     .expect("a slow link is not a stuck one");
     assert!(started.elapsed() > WRITE_WAIT * 2, "the link was not slow");
+    drop(near);
     assert!(reader.await.expect("reader") == sent, "the bytes differ");
 }
 
@@ -278,7 +280,7 @@ async fn nothing_follows_a_packet_that_was_cut_off() {
 /// open a new one, and nothing is sent on it before that.
 #[tokio::test]
 async fn a_send_that_is_abandoned_halfway_ends_the_link() {
-    let (client_cm, id, server, _temp) = link_to_a_phone_that_never_reads().await;
+    let (client_cm, id, server, _temp) = link_to_a_phone_that_never_reads(b"").await;
     let (cm, to) = (client_cm.clone(), id.clone());
     let sending = tokio::spawn(async move { cm.send_packet(&to, &huge_packet()).await });
     wait_until_stuck(&client_cm, &id, &sending).await;
@@ -299,6 +301,36 @@ async fn a_send_that_is_abandoned_halfway_ends_the_link() {
     server.abort();
 }
 
+/// The same while a packet from the phone is only half here: the link does
+/// not wait for the rest of it.
+#[tokio::test]
+async fn an_abandoned_send_ends_the_link_in_the_middle_of_a_read() {
+    let (client_cm, id, server, _temp) =
+        link_to_a_phone_that_never_reads(b"{\"id\":1,\"type\":").await;
+    let (cm, from) = (client_cm.clone(), id.clone());
+    let receiving = tokio::spawn(async move { cm.recv_packet(&from).await });
+    let (cm, to) = (client_cm.clone(), id.clone());
+    let sending = tokio::spawn(async move { cm.send_packet(&to, &huge_packet()).await });
+    let link = wait_until_stuck(&client_cm, &id, &sending).await;
+    assert_eq!(
+        link.packets_begun
+            .load(std::sync::atomic::Ordering::Relaxed),
+        1,
+        "the read had not begun"
+    );
+
+    sending.abort();
+    let received = tokio::time::timeout(Duration::from_secs(2), receiving)
+        .await
+        .expect("the read side did not notice")
+        .expect("receive task");
+    assert!(
+        matches!(received, Err(Error::ConnectionError(_))),
+        "got {received:?}"
+    );
+    server.abort();
+}
+
 fn huge_packet() -> Packet {
     Packet::new(
         "kdeconnect.test".to_string(),
@@ -306,7 +338,10 @@ fn huge_packet() -> Packet {
     )
 }
 
-async fn link_to_a_phone_that_never_reads() -> (
+/// The phone sends `says` once it is linked.
+async fn link_to_a_phone_that_never_reads(
+    says: &'static [u8],
+) -> (
     Arc<ConnectionManager>,
     String,
     tokio::task::JoinHandle<()>,
@@ -329,6 +364,11 @@ async fn link_to_a_phone_that_never_reads() -> (
             .accept_test("client-deviceaaaaaaaaaaaaaaaaaaa".to_string(), stream)
             .await
             .expect("handshake");
+        for link in server_cm.connections.read().await.values() {
+            let mut stream = link.write_stream.lock().await;
+            stream.write_all(says).await.expect("write");
+            stream.flush().await.expect("flush");
+        }
         std::future::pending::<()>().await;
     });
     let id = "server-deviceaaaaaaaaaaaaaaaaaaa".to_string();
@@ -360,7 +400,7 @@ async fn wait_until_stuck(
 /// old one still holds an unsent packet.
 #[tokio::test]
 async fn closing_a_link_cuts_a_stuck_write_short() {
-    let (client_cm, id, server, _temp) = link_to_a_phone_that_never_reads().await;
+    let (client_cm, id, server, _temp) = link_to_a_phone_that_never_reads(b"").await;
     let (cm, to) = (client_cm.clone(), id.clone());
     let sending = tokio::spawn(async move { cm.send_packet(&to, &huge_packet()).await });
     let link = wait_until_stuck(&client_cm, &id, &sending).await;

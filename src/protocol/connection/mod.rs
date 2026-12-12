@@ -1156,21 +1156,12 @@ impl ConnectionManager {
         // packet line still fails the link (Android LanLink.java:92-103).
         let packet = loop {
             let mut line = Vec::new();
-            let read_result = {
+            let read = async {
                 let mut read_stream = conn_handle.read_stream.lock().await;
                 // The idle tick applies to the wait for a packet only: in
                 // the middle of one it would throw the first part away and
                 // take the rest for a packet of its own.
-                let waited = tokio::select! {
-                    biased;
-                    () = conn_handle.sending.broken.cancelled() => {
-                        return Err(Error::ConnectionError(format!(
-                            "A packet to {device_id} was cut off"
-                        )));
-                    }
-                    waited = tokio::time::timeout(READ_WAIT, read_stream.fill_buf()) => waited,
-                };
-                match waited {
+                match tokio::time::timeout(READ_WAIT, read_stream.fill_buf()).await {
                     Err(idle) => Err(idle),
                     Ok(Err(e)) => Ok(Err(e.into())),
                     Ok(Ok(_)) => {
@@ -1188,6 +1179,16 @@ impl ConnectionManager {
                         Ok(read_steady_line(&mut *read_stream, &mut line, max).await)
                     }
                 }
+            };
+            let read_result = tokio::select! {
+                biased;
+                // Also in the middle of a packet: the link is over either way.
+                () = conn_handle.sending.broken.cancelled() => {
+                    return Err(Error::ConnectionError(format!(
+                        "A packet to {device_id} was cut off"
+                    )));
+                }
+                result = read => result,
             };
 
             match read_result {
