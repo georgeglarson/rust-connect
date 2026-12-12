@@ -24,6 +24,11 @@ pub async fn change_device_settings(
     if let Some(sound) = change.ring_sound.as_mut().filter(|s| !s.is_empty()) {
         *sound = readable_file(sound).await?;
     }
+    if change.battery_at.is_some_and(|percent| percent > 99) {
+        return Err(Error::InvalidRequest(
+            "battery_at is a percentage up to 99, or 0 for none".to_string(),
+        ));
+    }
     for (app, change) in &change.notify_apps {
         let except = change.except.as_deref().unwrap_or_default();
         if let Err(e) = regex::Regex::new(except) {
@@ -235,7 +240,7 @@ mod tests {
             .insert(PHONE.to_string(), jiff::Timestamp::now());
         assert!(sends(command).await, "a command");
         assert!(sends(r#"{ "commands": { "k": null } }"#).await, "a removal");
-        assert!(!sends(r#"{ "call_mute": true }"#).await, "something else");
+        assert!(!sends(r#"{ "call_resume": true }"#).await, "something else");
     }
 
     /// The plugin looks again at which edges to watch when one changes,
@@ -258,7 +263,7 @@ mod tests {
         for (change, announced) in [
             (r#"{ "screen_edge": "right" }"#, true),
             (r#"{ "screen_edge": "right" }"#, false),
-            (r#"{ "call_mute": true }"#, false),
+            (r#"{ "call_resume": true }"#, false),
         ] {
             let change = serde_json::from_str(change).expect("change");
             change_device_settings(&state, &PHONE.to_string(), change)

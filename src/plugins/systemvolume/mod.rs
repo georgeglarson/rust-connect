@@ -1029,6 +1029,7 @@ mod tests {
                 max_volume: Some(65_536),
                 muted: Some(false),
                 enabled: Some(true),
+                channels: vec![],
             },
             LocalSinkState {
                 name: "s2".to_string(),
@@ -1037,6 +1038,7 @@ mod tests {
                 max_volume: Some(65_536),
                 muted: Some(true),
                 enabled: Some(false),
+                channels: vec![],
             },
         ];
         let backend = MockBackend::new()
@@ -1076,6 +1078,7 @@ mod tests {
             muted: Some(false),
             enabled: Some(true),
             description: Some("d".to_string()),
+            channels: vec![],
         }]);
         let backend_arc = backend.clone();
         let plugin = SystemVolumePlugin::new();
@@ -1117,6 +1120,7 @@ mod tests {
                 muted: Some(false),
                 enabled: Some(true),
                 description: Some("d".to_string()),
+                channels: vec![],
             }]);
             let backend_arc = backend.clone();
             let plugin = SystemVolumePlugin::new();
@@ -1163,6 +1167,7 @@ mod tests {
             muted: Some(false),
             enabled: Some(true),
             description: Some("d".to_string()),
+            channels: vec![],
         }]);
         let backend_arc = backend.clone();
         let plugin = SystemVolumePlugin::new();
@@ -1314,6 +1319,7 @@ mod tests {
             volume: Some(22_222),
             muted: Some(true),
             enabled: Some(true),
+            channels: vec![],
         }]);
         let got = plugin.get_local_sinks();
         assert_eq!(got.len(), 1);
@@ -1358,6 +1364,7 @@ mod tests {
             max_volume: Some(DEFAULT_MAX_VOLUME),
             muted: Some(false),
             enabled: Some(true),
+            channels: vec![],
         }
     }
 
@@ -1862,6 +1869,7 @@ mod tests {
             enabled: Some(true),
             max_volume: Some(65_536),
             description: Some("d".to_string()),
+            channels: vec![],
         }];
         let deltas = build_deltas(&old_map, &new_sinks);
         assert_eq!(deltas.len(), 3);
@@ -1888,6 +1896,7 @@ mod tests {
             muted: Some(false),
             enabled: Some(true),
             description: Some("d".to_string()),
+            channels: vec![],
         }]);
         let inner: Arc<dyn VolumeBackend> = backend;
         let list = handle_subscribe_event(
@@ -2064,6 +2073,7 @@ mod tests {
             max_volume: upstream_entry["maxVolume"].as_i64(),
             muted: upstream_entry["muted"].as_bool(),
             enabled: upstream_entry["enabled"].as_bool(),
+            channels: vec![],
         }];
         let backend = MockBackend::new()
             .with_sinks(sinks.clone())

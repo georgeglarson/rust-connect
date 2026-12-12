@@ -148,9 +148,9 @@ test('saving one setting keeps what is typed in another, and shows what changed 
   await save(null);
   assert.equal(set.ring_sound.value, '/old.ogg');
   ring = '/by/cli.ogg';
-  await save({ call_mute: true });
+  await save({ call_resume: true });
   assert.equal(set.ring_sound.value, '/by/cli.ogg');
-  assert.equal(set.call_mute.checked, true);
+  assert.equal(set.call_resume.checked, true);
 });
 
 test('applications are listed as text, and changed one by one', async () => {

@@ -71,7 +71,7 @@ working is the last group.
 - [x] Desktop notifications sent to the phone: their icon, which apps and which
       texts, the least urgency, with or without the text, skipping short-lived
       ones.
-- [x] Music during a call: pause, mute, only once answered, resume afterwards.
+- [x] Music during a call: pause, mute, resume afterwards.
 - [x] The "find this device" sound; KDE Connect's own by default.
 - [x] The screen edge that hands over the mouse and keyboard.
 - [x] Commands the phone can run: per device, changed without a restart.
@@ -101,18 +101,18 @@ working is the last group.
 
 **Calls**
 
-- [ ] A popup for an incoming, ongoing and missed call, with the caller, their
+- [x] A popup for an incoming, ongoing and missed call, with the caller, their
       photo and a mute button.
-- [ ] Lowering the volume instead of muting; muting the microphone once
+- [x] Lowering the volume instead of muting; muting the microphone once
       answered; separate choices for ringing and talking.
 - [ ] Calls on the computer's own mobile modem (`mmtelephony`).
 
 **Battery and signal**
 
-- [ ] Popups: battery low, full, or at a chosen level, gone when no longer true.
-- [ ] Time left, and time to full.
-- [ ] This computer's battery sent to the other device.
-- [ ] Both SIMs of a phone that has two; signal and network type on screen.
+- [x] Popups: battery low, full, or at a chosen level, gone when no longer true.
+- [x] Time left, and time to full.
+- [x] This computer's battery sent to the other device.
+- [x] Both SIMs of a phone that has two; signal and network type on screen.
 
 **Notifications from the phone**
 

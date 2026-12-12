@@ -17,9 +17,8 @@
 //!   QVariant conversion also accepts. We accept a bool or the string
 //!   "true"/"false" (case-insensitive); any other present value refuses
 //!   the packet (plugins::peer_value).
-//! - Pause trigger: ringing OR talking, not cancelled; with the device's
-//!   `call_only_when_answered` (conditionTalking) only talking
-//!   (pausemusicplugin.cpp:33-43). Other events (missedCall, …) are ignored.
+//! - Pause trigger: ringing OR talking, not cancelled, each with settings of
+//!   its own (telephony.js:71-95). Other events (missedCall, …) are ignored.
 //! - Pause action: iterate org.mpris.MediaPlayer2.* on the session bus,
 //!   SKIP kdeconnect's own remote-control interfaces
 //!   (org.mpris.MediaPlayer2.kdeconnect.*, pausemusicplugin.cpp:62-64),
@@ -30,12 +29,11 @@
 //!   (pausemusicplugin.cpp:97-105). Players the user paused themselves are
 //!   never resumed.
 //!
-//! The device's settings (src/plugins/device_settings.rs) are upstream's
-//! four, with upstream's defaults: `call_pause_media` (actionPause, on),
-//! `call_mute` (actionMute, off), `call_only_when_answered`
-//! (conditionTalking, off), `call_resume` (actionResume, on). The mute goes
-//! through the systemvolume plugin's pactl provider: every unmuted sink is
-//! muted, and exactly those are unmuted.
+//! The device's settings (src/plugins/device_settings.rs) say for ringing and
+//! for talking whether to pause (on) and whether to lower or mute the outputs
+//! (neither), for talking whether to mute the microphone (off), and whether
+//! the end of the call puts it all back (on). `output_mutes` changes the
+//! volume, through the systemvolume plugin's pactl provider.
 //!
 //! Where this differs from upstream: the end of a call undoes what was done
 //! for it whatever was set meanwhile, where upstream reads the settings
@@ -64,6 +62,7 @@ use tracing::{debug, info, warn};
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+use super::device_settings::CallVolume;
 use super::mpris::{is_ignored_service, MPRIS_SERVICE_PREFIX};
 use super::plugin::Plugin;
 use super::systemvolume::backend::{self, VolumeBackend};
@@ -167,7 +166,7 @@ impl PausemusicPlugin {
             }
         }
 
-        // For devices with `call_mute` on. Looked up whatever is set now: a
+        // For devices set to lower or mute. Looked up whatever is set now: a
         // setting can be changed at any time, and a backend cannot appear.
         match tokio::task::spawn_blocking(backend::detect).await {
             Ok(Some(volume_backend)) => self.set_volume_backend(Arc::new(volume_backend)),
@@ -234,14 +233,68 @@ impl PausemusicPlugin {
     }
 
     /// Best-effort, like the pause.
-    async fn mute_for(&self, device_id: &str) {
+    async fn change_volume(&self, device_id: &str, change: CallVolume, microphone: bool) {
         match self.volume_backend() {
-            Some(volume) => self.mutes.begin_call(volume.as_ref(), device_id).await,
+            Some(volume) => {
+                self.mutes
+                    .call(volume.as_ref(), device_id, change, microphone)
+                    .await;
+            }
             None => debug!(
                 device_id = %device_id,
                 event = "pausemusic_no_volume_backend",
-                "Call started but no volume backend; nothing muted"
+                "Call started but no volume backend; no output changed"
             ),
+        }
+    }
+
+    /// The call is over, or muted on the device from here
+    /// (telephony.js:226-233): put back what was done for it.
+    pub(crate) async fn call_over(&self, device_id: &str) {
+        // Call ended: resume exactly what we paused for this device
+        // (pausemusicplugin.cpp:97-105 — autoResume default true).
+        // Serialized against the pause branch: a cancel that arrives
+        // mid-pause waits for the record, then resumes it.
+        let _guard = self.call_lock.lock().await;
+
+        // Independent of the pause: it must run even when nothing was
+        // paused.
+        self.end_mute(device_id).await;
+
+        let services = self
+            .paused
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(device_id)
+            .unwrap_or_default();
+        if services.is_empty() {
+            debug!(
+                device_id = %device_id,
+                event = "pausemusic_resume_noop",
+                "Call ended but nothing was paused by us"
+            );
+            return;
+        }
+        if !self.device_settings.get(device_id).call_resume {
+            return;
+        }
+        match self.backend() {
+            Some(backend) => {
+                info!(
+                    device_id = %device_id,
+                    players = ?services,
+                    event = "pausemusic_resume",
+                    "Call ended, resuming players we paused"
+                );
+                backend.resume(&services).await;
+            }
+            None => {
+                debug!(
+                    device_id = %device_id,
+                    event = "pausemusic_no_backend",
+                    "Call ended but no session backend; players stay paused"
+                );
+            }
         }
     }
 
@@ -320,57 +373,7 @@ impl Plugin for PausemusicPlugin {
         }
 
         if cancel {
-            // Call ended: resume exactly what we paused for this device
-            // (pausemusicplugin.cpp:97-105 — autoResume default true).
-            // Serialized against the pause branch: a cancel that arrives
-            // mid-pause waits for the record, then resumes it.
-            let _guard = self.call_lock.lock().await;
-
-            // Independent of the pause: it must run even when nothing was
-            // paused.
-            self.end_mute(device_id).await;
-
-            let services = self
-                .paused
-                .write()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(device_id)
-                .unwrap_or_default();
-            if services.is_empty() {
-                debug!(
-                    device_id = %device_id,
-                    event = "pausemusic_resume_noop",
-                    "Call ended but nothing was paused by us"
-                );
-                return Ok(None);
-            }
-            if !self.device_settings.get(device_id).call_resume {
-                return Ok(None);
-            }
-            match self.backend() {
-                Some(backend) => {
-                    info!(
-                        device_id = %device_id,
-                        players = ?services,
-                        event = "pausemusic_resume",
-                        "Call ended, resuming players we paused"
-                    );
-                    backend.resume(&services).await;
-                }
-                None => {
-                    debug!(
-                        device_id = %device_id,
-                        event = "pausemusic_no_backend",
-                        "Call ended but no session backend; players stay paused"
-                    );
-                }
-            }
-            return Ok(None);
-        }
-
-        // A cancel is never held back by this: the call it ends may have
-        // paused something before the setting was turned on.
-        if settings.call_only_when_answered && event != "talking" {
+            self.call_over(device_id).await;
             return Ok(None);
         }
 
@@ -378,10 +381,19 @@ impl Plugin for PausemusicPlugin {
         // Serialized against the cancel branch (see call_lock).
         let _guard = self.call_lock.lock().await;
 
-        if settings.call_mute {
-            self.mute_for(device_id).await;
-        }
-        if !settings.call_pause_media {
+        let talking = event == "talking";
+        let (pause, volume) = if talking {
+            (settings.call_talking_pause, settings.call_talking_volume)
+        } else {
+            (settings.call_ringing_pause, settings.call_ringing_volume)
+        };
+        self.change_volume(
+            device_id,
+            volume,
+            talking && settings.call_talking_microphone,
+        )
+        .await;
+        if !pause {
             return Ok(None);
         }
 
@@ -928,7 +940,9 @@ mod tests {
         volume.with_sinks(vec![sink("speakers", false), sink("headset", true)]);
         let plugin = PausemusicPlugin::new().with_volume_backend(volume.clone());
 
-        plugin.mute_for("device1").await;
+        plugin
+            .change_volume("device1", CallVolume::Mute, false)
+            .await;
 
         assert_eq!(plugin.muted_for("device1"), vec!["speakers".to_string()]);
         assert!(
@@ -949,7 +963,9 @@ mod tests {
         volume.with_sinks(vec![sink("speakers", false)]);
         let plugin = PausemusicPlugin::new().with_volume_backend(volume.clone());
 
-        plugin.mute_for("device1").await;
+        plugin
+            .change_volume("device1", CallVolume::Mute, false)
+            .await;
         assert_eq!(plugin.muted_for("device1"), vec!["speakers".to_string()]);
 
         plugin.end_mute("device1").await;
@@ -990,7 +1006,9 @@ mod tests {
         volume.with_sinks(vec![sink("speakers", false)]);
         let plugin = PausemusicPlugin::new().with_volume_backend(volume.clone());
 
-        plugin.mute_for("device1").await;
+        plugin
+            .change_volume("device1", CallVolume::Mute, false)
+            .await;
         plugin.end_mute("device1").await;
         let calls_after_first_unmute = volume.calls().len();
 
@@ -1024,7 +1042,9 @@ mod tests {
             )
             .await
             .unwrap();
-        plugin.mute_for("device1").await;
+        plugin
+            .change_volume("device1", CallVolume::Mute, false)
+            .await;
 
         assert_eq!(
             plugin.paused_for("device1"),
@@ -1092,9 +1112,42 @@ mod tests {
         }
     }
 
+    /// Ringing and talking both mute.
+    fn mute(settings: &mut crate::plugins::DeviceSettings) {
+        settings.call_ringing_volume = CallVolume::Mute;
+        settings.call_talking_volume = CallVolume::Mute;
+    }
+
+    /// Lower while it rings, then mute, the microphone too.
+    #[tokio::test]
+    async fn test_ringing_and_talking_have_their_own_volume() {
+        let call = Call::with(|s| {
+            s.call_ringing_volume = CallVolume::Lower;
+            s.call_talking_volume = CallVolume::Mute;
+            s.call_talking_microphone = true;
+        })
+        .await;
+        let sound = || async {
+            let sink = call.volume.list_sinks().await.unwrap().remove(0);
+            let microphone = &call.volume.microphone_muted;
+            let microphone = microphone.load(std::sync::atomic::Ordering::SeqCst);
+            (sink.channels, sink.muted == Some(true), microphone)
+        };
+        call.volume
+            .set_channels("speakers", &[65_536, 32_768])
+            .await
+            .unwrap();
+        call.send("device1", "ringing", false).await;
+        assert_eq!(sound().await, (vec![9_830, 4_915], false, false));
+        call.send("device1", "talking", false).await;
+        assert_eq!(sound().await, (vec![65_536, 32_768], true, true));
+        call.send("device1", "talking", true).await;
+        assert_eq!(sound().await, (vec![65_536, 32_768], false, false));
+    }
+
     #[tokio::test]
     async fn test_the_sound_is_muted_only_where_it_is_set() {
-        let call = Call::with(|s| s.call_mute = true).await;
+        let call = Call::with(mute).await;
         call.send("device2", "ringing", false).await;
         assert!(!call.muted().await, "off unless it is turned on");
         call.send("device1", "ringing", false).await;
@@ -1105,7 +1158,11 @@ mod tests {
 
     #[tokio::test]
     async fn test_players_are_left_alone_where_it_is_set() {
-        let call = Call::with(|s| (s.call_pause_media, s.call_mute) = (false, true)).await;
+        let call = Call::with(|s| {
+            mute(s);
+            (s.call_ringing_pause, s.call_talking_pause) = (false, false);
+        })
+        .await;
         call.send("device1", "talking", false).await;
         assert_eq!(call.media.pause_call_count(), 0);
         assert!(call.muted().await, "the mute does not depend on the pause");
@@ -1115,7 +1172,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_only_an_answered_call_counts_where_it_is_set() {
-        let call = Call::with(|s| (s.call_only_when_answered, s.call_mute) = (true, true)).await;
+        let call = Call::with(|s| {
+            (s.call_ringing_pause, s.call_talking_volume) = (false, CallVolume::Mute);
+        })
+        .await;
         call.send("device1", "ringing", false).await;
         assert_eq!(call.media.pause_call_count(), 0);
         assert!(!call.muted().await);
@@ -1128,7 +1188,11 @@ mod tests {
 
     #[tokio::test]
     async fn test_nothing_resumes_where_it_is_set() {
-        let call = Call::with(|s| (s.call_resume, s.call_mute) = (false, true)).await;
+        let call = Call::with(|s| {
+            mute(s);
+            s.call_resume = false;
+        })
+        .await;
         call.send("device1", "talking", false).await;
         call.send("device1", "talking", true).await;
         assert!(call.media.resumed().is_empty());
@@ -1141,11 +1205,14 @@ mod tests {
     /// What a call started is undone at its end, whatever was set meanwhile.
     #[tokio::test]
     async fn test_a_change_during_a_call_leaves_nothing_stuck() {
-        let call = Call::with(|s| s.call_mute = true).await;
+        let call = Call::with(mute).await;
         call.send("device1", "ringing", false).await;
         call.settings
             .change("device1", |s| {
-                (s.call_mute, s.call_pause_media, s.call_only_when_answered) = (false, false, true);
+                *s = crate::plugins::DeviceSettings {
+                    call_ringing_pause: false,
+                    ..Default::default()
+                };
             })
             .await
             .unwrap();
@@ -1157,7 +1224,7 @@ mod tests {
     /// The end of the call will not be heard of: the sound comes back.
     #[tokio::test]
     async fn test_a_disconnect_unmutes() {
-        let call = Call::with(|s| s.call_mute = true).await;
+        let call = Call::with(mute).await;
         call.send("device1", "talking", false).await;
         call.plugin.on_disconnected("device1").await;
         assert!(!call.muted().await);
@@ -1179,7 +1246,9 @@ mod tests {
     #[tokio::test]
     async fn test_no_volume_backend_degrades_cleanly() {
         let plugin = PausemusicPlugin::new();
-        plugin.mute_for("device1").await;
+        plugin
+            .change_volume("device1", CallVolume::Mute, false)
+            .await;
         assert!(plugin.muted_for("device1").is_empty());
         plugin.end_mute("device1").await; // no panic with nothing recorded
     }

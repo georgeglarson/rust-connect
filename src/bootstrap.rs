@@ -220,6 +220,9 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // Same gate for desktop popups: pairing requests, pings, shared text.
     state.popups.enable(state.registry.clone());
 
+    // Same gate for this computer's battery.
+    crate::services::own_battery::watch(&state);
+
     // Same gate for screensaver-inhibit's session D-Bus backend.
     state
         .plugins

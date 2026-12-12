@@ -227,7 +227,7 @@ async fn a_line_break_from_the_phone_stays_inside_its_log_line() {
     const FORGED: &str = "x\nERROR forged";
     let runcommand = super::runcommand::RuncommandPlugin::new();
     let telephony = super::telephony::TelephonyPlugin::new(events());
-    let connectivity = super::connectivity::ConnectivityPlugin::new();
+    let connectivity = super::connectivity::ConnectivityPlugin::new(events());
     let plugins: [(&dyn Plugin, &str, serde_json::Value); 3] = [
         (
             &runcommand,

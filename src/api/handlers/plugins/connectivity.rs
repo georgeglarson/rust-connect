@@ -7,13 +7,31 @@ use utoipa::ToSchema;
 use crate::api::extractors::{api_err, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
+use crate::plugins::connectivity::Sim;
 use crate::utils::errors::Error;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ConnectivityResponse {
     pub device_id: String,
+    /// Of the SIM with the best signal.
     pub signal_strength: i32,
     pub network_type: String,
+    /// All of them, in the order of their slots.
+    pub sims: Vec<Sim>,
+}
+
+impl ConnectivityResponse {
+    /// `None` without a SIM.
+    fn new(device_id: &str, sims: Vec<Sim>) -> Option<Self> {
+        // Of two that are as good, the first.
+        let best = sims.iter().rev().max_by_key(|sim| sim.signal_strength)?;
+        Some(Self {
+            device_id: device_id.to_string(),
+            signal_strength: best.signal_strength,
+            network_type: best.network_type.clone(),
+            sims,
+        })
+    }
 }
 
 #[utoipa::path(
@@ -36,12 +54,9 @@ pub async fn get_device_connectivity(
 ) -> Result<Json<ApiResponse<ConnectivityResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    match state.plugins.connectivity.get_report(&device_id) {
-        Some(report) => Ok(Json(ApiResponse::ok(ConnectivityResponse {
-            device_id,
-            signal_strength: report.signal_strength,
-            network_type: report.network_type,
-        }))),
+    let sims = state.plugins.connectivity.sims(&device_id);
+    match ConnectivityResponse::new(&device_id, sims) {
+        Some(response) => Ok(Json(ApiResponse::ok(response))),
         None => Err(api_err(Error::not_found(
             "connectivity_report",
             Some(device_id),
@@ -55,18 +70,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_connectivity_response_matches_legacy_shape() {
-        let response = ConnectivityResponse {
-            device_id: "phone-1".to_string(),
-            signal_strength: 3,
-            network_type: "LTE".to_string(),
-        };
-        let typed = serde_json::to_value(&response).expect("typed serialization");
-        let legacy = serde_json::json!({
-            "device_id": "phone-1",
-            "signal_strength": 3,
-            "network_type": "LTE",
+    fn the_first_of_the_best_stands_for_all() {
+        let sims = [(1, "LTE"), (3, "5G"), (3, "HSPA")];
+        let sims = sims.map(|(signal_strength, network_type)| Sim {
+            name: None,
+            signal_strength,
+            network_type: network_type.to_string(),
         });
-        assert_eq!(typed, legacy);
+        let response = ConnectivityResponse::new("phone-1", sims.to_vec());
+        assert_eq!(
+            serde_json::to_value(response).unwrap(),
+            serde_json::json!({
+                "device_id": "phone-1",
+                "signal_strength": 3,
+                "network_type": "5G",
+                "sims": [
+                    { "signal_strength": 1, "network_type": "LTE" },
+                    { "signal_strength": 3, "network_type": "5G" },
+                    { "signal_strength": 3, "network_type": "HSPA" },
+                ],
+            })
+        );
+        assert!(ConnectivityResponse::new("phone-1", vec![]).is_none());
     }
 }

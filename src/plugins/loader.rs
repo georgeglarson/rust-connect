@@ -86,7 +86,7 @@ pub fn load_default_plugins(
                 .with_device_settings(device_settings.clone())
                 .with_output_mutes(output_mutes.clone()),
         ),
-        connectivity: Arc::new(super::ConnectivityPlugin::new()),
+        connectivity: Arc::new(super::ConnectivityPlugin::new(plugin_events.clone())),
         sftp: Arc::new(
             super::SftpPlugin::with_events_and_data_dir(
                 plugin_events.clone(),

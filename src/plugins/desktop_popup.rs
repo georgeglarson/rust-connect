@@ -14,6 +14,7 @@ use zbus::names::OwnedUniqueName;
 use zbus::wire::Variant;
 
 use super::notification::escape_markup;
+use super::notification_icon::Picture;
 use crate::device::DeviceRegistry;
 
 /// A popup shows the start of a text, not all of it.
@@ -31,9 +32,23 @@ pub(crate) struct Popup {
     pub(crate) summary: String,
     /// Plain text, or the start of it.
     pub(crate) body: String,
-    /// The buttons, by the name [`Shown::answer`] gives back. A popup with
-    /// buttons stays until it is answered or closed.
+    /// The buttons, by the name [`Shown::answer`] gives back.
     pub(crate) buttons: Vec<(&'static str, &'static str)>,
+    pub(crate) picture: Option<Picture>,
+    pub(crate) stays: Stays,
+}
+
+/// How long a popup is there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Stays {
+    /// A few seconds.
+    #[default]
+    Shortly,
+    /// Until it is closed, here or by the user.
+    UntilClosed,
+    /// The same, and it is on screen all that time: servers that move a
+    /// popup into a list after a while keep an urgent one.
+    OnScreen,
 }
 
 /// Shows nothing until [`Self::enable`].
@@ -93,6 +108,24 @@ impl DesktopPopups {
     pub(crate) async fn device_name(&self, device_id: &str) -> Option<String> {
         let device = self.devices.get()?.get(&device_id.to_string()).await;
         Some(device.map_or_else(|_| "a device".to_string(), |device| device.name))
+    }
+
+    /// Show a popup about the device until `closed`, and give back the
+    /// button pressed, if one was.
+    pub(crate) async fn ask(
+        &self,
+        device_id: &str,
+        popup: Popup,
+        closed: tokio_util::sync::CancellationToken,
+    ) -> Option<String> {
+        let mut shown = self.post(device_id, popup).await?;
+        tokio::select! {
+            () = closed.cancelled() => {
+                shown.close().await;
+                None
+            }
+            button = shown.answer() => button,
+        }
     }
 
     /// Show a popup about the device.
@@ -174,11 +207,11 @@ impl Shown {
         let buttons: Vec<&str> = popup.buttons.iter().flat_map(|(k, l)| [*k, *l]).collect();
         // Keeps sendnotifications from sending it back to the phones.
         let mut hints = HashMap::from([("x-kdeconnect-source-device", Variant::from(device_id))]);
-        let stays = !popup.buttons.is_empty();
-        if stays {
-            // Servers that move a popup into a list after a while keep an
-            // urgent one on screen.
+        if popup.stays == Stays::OnScreen {
             hints.insert("urgency", Variant::U8(2));
+        }
+        if let Some(picture) = &popup.picture {
+            hints.insert("image-data", picture.hint());
         }
         let reply = bus
             .call_method(
@@ -194,7 +227,11 @@ impl Shown {
                     shown_body(&popup.body),
                     buttons,
                     hints,
-                    if stays { 0 } else { SHORT },
+                    if popup.stays == Stays::Shortly {
+                        SHORT
+                    } else {
+                        0
+                    },
                 ),
             )
             .await?;
@@ -372,6 +409,11 @@ pub(crate) mod fake {
             }
         }
 
+        /// Another connection to this desktop's bus.
+        pub(crate) async fn connect(&self) -> zbus::Connection {
+            connect(&self.address).await
+        }
+
         /// Have these popups shown here.
         pub(crate) async fn show(&self, popups: &DesktopPopups, devices: Arc<DeviceRegistry>) {
             let bus = connect(&self.address).await;
@@ -459,6 +501,8 @@ mod tests {
             summary: "Well?".to_string(),
             body: "a <b>".to_string(),
             buttons: vec![("yes", "Yes, do"), ("no", "No")],
+            stays: Stays::OnScreen,
+            ..Popup::default()
         }
     }
 

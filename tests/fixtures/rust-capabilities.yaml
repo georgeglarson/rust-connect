@@ -9,7 +9,9 @@ plugins:
   - name: battery
     incoming_capabilities:
       - kdeconnect.battery
+      - kdeconnect.battery.request
     outgoing_capabilities:
+      - kdeconnect.battery
       - kdeconnect.battery.request
   - name: clipboard
     incoming_capabilities:

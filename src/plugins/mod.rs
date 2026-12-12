@@ -8,6 +8,7 @@
 //! - switches: Per-device plugin on/off state and its defaults
 
 pub mod battery;
+mod battery_estimate;
 pub mod clipboard;
 pub mod connectivity;
 pub mod contacts;
@@ -23,7 +24,7 @@ pub mod lock;
 pub mod mousepad;
 pub mod mpris;
 pub mod notification;
-mod notification_icon;
+pub(crate) mod notification_icon;
 pub mod notifying_apps;
 mod output_mutes;
 pub mod pausemusic;
@@ -57,7 +58,7 @@ pub use clipboard::ClipboardPlugin;
 pub use connectivity::ConnectivityPlugin;
 pub use contacts::ContactsPlugin;
 pub use device_settings::{
-    CommandEntry, DeviceSettings, DeviceSettingsChange, DeviceSettingsStore, NotifyApp,
+    CallVolume, CommandEntry, DeviceSettings, DeviceSettingsChange, DeviceSettingsStore, NotifyApp,
     NotifyAppChange, ScreenEdge, Urgency,
 };
 pub use digitizer::DigitizerPlugin;

@@ -19,7 +19,7 @@ use crate::config::computer::{shown_name, usable_name, ComputerStore};
 use crate::config::settings::{AppSettings, DEFAULT_DEVICE_NAME};
 use crate::device::types::{DeviceEvent, DeviceId};
 use crate::device::DeviceState;
-use crate::plugins::desktop_popup::Popup;
+use crate::plugins::desktop_popup::{Popup, Stays};
 use crate::protocol::mdns_discovery::MdnsDiscoveryService;
 use crate::protocol::types::{peer_udp_ports, Identity};
 use crate::protocol::udp_unicast::unicast_identity;
@@ -503,16 +503,12 @@ async fn hide_among_strangers(state: &Arc<AppState>, strangers: usize) {
         summary: "New devices can no longer find this computer".to_string(),
         body: "There are many devices on this network that it is not paired with. Paired devices still connect.".to_string(),
         buttons: vec![(SHOW, "Let them find it")],
+        stays: Stays::OnScreen,
+        ..Popup::default()
     };
     let state = state.clone();
     tokio::spawn(async move {
-        let Some(mut popup) = state.popups.post("", popup).await else {
-            return;
-        };
-        let button = tokio::select! {
-            () = state.shutdown.cancelled() => return popup.close().await,
-            button = popup.answer() => button,
-        };
+        let button = state.popups.ask("", popup, state.shutdown.clone()).await;
         if button.as_deref() == Some(SHOW) {
             if let Err(e) = change(&state, visible(true)).await {
                 warn!(error = %e, event = "showing_failed", "Could not show this computer again");

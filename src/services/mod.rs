@@ -5,6 +5,7 @@
 pub mod broadcast_fallback;
 pub mod computer_type;
 pub mod connection_orchestrator;
+pub(crate) mod device_popups;
 pub mod device_removal;
 pub mod device_settings;
 pub mod discovery_coordinator;
@@ -12,6 +13,7 @@ mod discovery_handlers;
 pub mod finding;
 pub mod input_devices;
 pub mod network_watcher;
+pub(crate) mod own_battery;
 pub(crate) mod pairing;
 pub mod plugin_init;
 pub mod plugin_switch;

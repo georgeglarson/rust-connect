@@ -5,7 +5,8 @@
 //!
 //! Protocol (kdeconnect-android ConnectivityReportPlugin.kt):
 //! - Incoming: kdeconnect.connectivity_report
-//!   Body: { "signalStrengths": { "<subId>": { "signalStrength": 0-4, "networkType": "LTE" } } }
+//!   Body: { "signalStrengths": { "<subId>": { "signalStrength": 0-4, "networkType": "LTE",
+//!   "name": "Vodafone", "slot": 0 } } }, the last two from newer versions
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock as StdRwLock};
@@ -16,35 +17,40 @@ use tracing::{info, warn};
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+use super::events::{PluginEvent, PluginEventBroadcaster};
 use super::plugin::Plugin;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConnectivityReport {
+/// One SIM of the device, or one modem.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Sim {
+    /// The operator's, or what the SIM is called on the device. Older
+    /// devices do not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// 0 to 4.
     pub signal_strength: i32,
+    /// `LTE`, `5G`, …
     pub network_type: String,
 }
 
 pub struct ConnectivityPlugin {
-    reports: Arc<StdRwLock<HashMap<String, ConnectivityReport>>>,
-}
-
-impl Default for ConnectivityPlugin {
-    fn default() -> Self {
-        Self::new()
-    }
+    /// Each device's SIMs, in the order of their slots.
+    reports: StdRwLock<HashMap<String, Vec<Sim>>>,
+    plugin_events: Arc<PluginEventBroadcaster>,
 }
 
 impl ConnectivityPlugin {
-    pub fn new() -> Self {
+    pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
         Self {
-            reports: Arc::new(StdRwLock::new(HashMap::new())),
+            reports: StdRwLock::default(),
+            plugin_events,
         }
     }
 
-    pub fn get_report(&self, device_id: &str) -> Option<ConnectivityReport> {
+    /// The device's SIMs. Empty until it reports, and if it has none.
+    pub fn sims(&self, device_id: &str) -> Vec<Sim> {
         let reports = self.reports.read().unwrap_or_else(|e| e.into_inner());
-        reports.get(device_id).cloned()
+        reports.get(device_id).cloned().unwrap_or_default()
     }
 }
 
@@ -85,58 +91,65 @@ impl Plugin for ConnectivityPlugin {
         // A connectivity report is only shown: an unusable value is
         // replaced by the default, with a warning (plugins::peer_value).
         use super::peer_value::display;
-        if let Some(obj) = display(
+        let Some(entries) = display(
             device_id,
             &packet.body,
             "signalStrengths",
             serde_json::Value::as_object,
-        ) {
-            {
-                for (sub_id, info) in obj {
-                    // An entry that is not an object has nothing to show;
-                    // a report made of defaults would be invented.
-                    if !info.is_object() {
-                        warn!(
-                            device_id = %device_id,
-                            subscription_id = ?sub_id,
-                            value = %super::peer_value::kind(info),
-                            event = "peer_value_defaulted",
-                            "A connectivity entry is not an object; skipping it"
-                        );
-                        continue;
-                    }
-                    // The peer reports a 0-4 signal strength; anything else
-                    // is unusable and shown as 0.
-                    let signal_strength = display(device_id, info, "signalStrength", |v| {
-                        super::peer_value::as_i32(v).filter(|s| (0..=4).contains(s))
-                    })
-                    .unwrap_or(0);
-                    let network_type =
-                        display(device_id, info, "networkType", serde_json::Value::as_str)
-                            .unwrap_or("Unknown")
-                            .to_string();
-
-                    info!(
-                        device_id = %device_id,
-                        subscription_id = ?sub_id,
-                        signal_strength = signal_strength,
-                        network_type = ?network_type,
-                        event = "connectivity_report",
-                        "Received connectivity report"
-                    );
-
-                    if let Ok(mut reports) = self.reports.write() {
-                        reports.insert(
-                            device_id.to_string(),
-                            ConnectivityReport {
-                                signal_strength,
-                                network_type,
-                            },
-                        );
-                    }
-                }
+        ) else {
+            return Ok(None);
+        };
+        let mut sims = Vec::new();
+        for (sub_id, info) in entries {
+            // An entry that is not an object has nothing to show; a report
+            // made of defaults would be invented.
+            if !info.is_object() {
+                warn!(
+                    device_id = %device_id,
+                    subscription_id = ?sub_id,
+                    value = %super::peer_value::kind(info),
+                    event = "peer_value_defaulted",
+                    "A connectivity entry is not an object; skipping it"
+                );
+                continue;
             }
+            // The peer reports a 0-4 signal strength; anything else is
+            // unusable and shown as 0.
+            let signal_strength = display(device_id, info, "signalStrength", |v| {
+                super::peer_value::as_i32(v).filter(|s| (0..=4).contains(s))
+            })
+            .unwrap_or(0);
+            let text = |key| display(device_id, info, key, serde_json::Value::as_str);
+            let sim = Sim {
+                name: text("name").map(str::to_string),
+                signal_strength,
+                network_type: text("networkType").unwrap_or("Unknown").to_string(),
+            };
+            info!(
+                device_id = %device_id,
+                subscription_id = ?sub_id,
+                signal_strength = signal_strength,
+                network_type = ?sim.network_type,
+                event = "connectivity_report",
+                "Received connectivity report"
+            );
+            // Without a slot the order is that of the ids, as in
+            // connectivity_reportplugin.cpp:89-92.
+            let slot = display(device_id, info, "slot", serde_json::Value::as_i64);
+            let id = sub_id.parse().unwrap_or(i64::MAX);
+            sims.push((slot.unwrap_or(-1), id, sim));
         }
+        sims.sort_by_key(|(slot, id, _)| (*slot, *id));
+        let sims: Vec<Sim> = sims.into_iter().map(|(_, _, sim)| sim).collect();
+        {
+            let mut reports = self.reports.write().unwrap_or_else(|e| e.into_inner());
+            reports.insert(device_id.to_string(), sims.clone());
+        }
+        self.plugin_events
+            .broadcast(PluginEvent::ConnectivityUpdate {
+                device_id: device_id.to_string(),
+                sims,
+            });
 
         Ok(None)
     }
@@ -148,15 +161,19 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
 
+    fn plugin() -> ConnectivityPlugin {
+        ConnectivityPlugin::new(Arc::new(PluginEventBroadcaster::new(16, "plugin")))
+    }
+
     #[tokio::test]
     async fn test_connectivity_plugin_name() {
-        let plugin = ConnectivityPlugin::new();
+        let plugin = plugin();
         assert_eq!(plugin.name(), "connectivity");
     }
 
     #[tokio::test]
     async fn test_connectivity_capabilities() {
-        let plugin = ConnectivityPlugin::new();
+        let plugin = plugin();
         assert!(plugin
             .incoming_capabilities()
             .contains(&"kdeconnect.connectivity_report".to_string()));
@@ -167,7 +184,7 @@ mod tests {
         // Upstream wire literal — see fixture provenance
         // tests/fixtures/upstream-wire/provenance.yaml: connectivity/report.json
         // cited against kdeconnect-android ConnectivityReportPlugin.kt:51-68.
-        let plugin = ConnectivityPlugin::new();
+        let plugin = plugin();
         let body: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -194,7 +211,7 @@ mod tests {
             serde_json::json!(5),
             serde_json::json!(-1),
         ] {
-            let plugin = ConnectivityPlugin::new();
+            let plugin = plugin();
             let packet = Packet::new(
                 "kdeconnect.connectivity_report".to_string(),
                 serde_json::json!({
@@ -205,9 +222,9 @@ mod tests {
                 assert!(plugin.handle_packet("device1", packet).await.is_ok());
             })
             .await;
-            let report = plugin.get_report("device1").expect("the report is kept");
-            assert_eq!(report.signal_strength, 0, "signalStrength = {value}");
-            assert_eq!(report.network_type, "LTE");
+            let sims = plugin.sims("device1");
+            assert_eq!(sims[0].signal_strength, 0, "signalStrength = {value}");
+            assert_eq!(sims[0].network_type, "LTE");
             assert!(
                 crate::utils::log_capture::has_event(&lines, "peer_value_defaulted")
                     && lines.join("\n").contains("device1"),
@@ -217,37 +234,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_get_report() {
-        let plugin = ConnectivityPlugin::new();
-        let packet = Packet::new(
-            "kdeconnect.connectivity_report".to_string(),
-            serde_json::json!({
-                "signalStrengths": {
-                    "6": {
-                        "signalStrength": 3,
-                        "networkType": "LTE"
-                    }
-                }
-            }),
-        );
-        plugin
-            .handle_packet("device1", packet)
-            .await
-            .expect("Value expected to be present");
-
-        let report = plugin.get_report("device1");
-        assert!(report.is_some());
-        assert_eq!(
-            report
-                .expect("Value expected to be present")
-                .signal_strength,
-            3
-        );
-    }
-
-    #[tokio::test]
     async fn test_on_disconnected_clears_report() {
-        let plugin = ConnectivityPlugin::new();
+        let plugin = plugin();
         let packet = Packet::new(
             "kdeconnect.connectivity_report".to_string(),
             serde_json::json!({
@@ -263,35 +251,58 @@ mod tests {
             .handle_packet("device1", packet)
             .await
             .expect("Value expected to be present");
-        assert!(plugin.get_report("device1").is_some());
+        assert_eq!(plugin.sims("device1").len(), 1);
 
         plugin.on_disconnected("device1").await;
-        assert!(plugin.get_report("device1").is_none());
+        assert!(plugin.sims("device1").is_empty());
     }
 
+    /// Every SIM in the order of the slots, and one that was taken out is
+    /// gone with the next report.
     #[tokio::test]
-    async fn test_multiple_sub_ids() {
-        let plugin = ConnectivityPlugin::new();
-        let packet = Packet::new(
-            "kdeconnect.connectivity_report".to_string(),
-            serde_json::json!({
-                "signalStrengths": {
-                    "1": { "signalStrength": 2, "networkType": "LTE" },
-                    "2": { "signalStrength": 4, "networkType": "5G" },
-                    "3": { "signalStrength": 1, "networkType": "WiFi" }
-                }
-            }),
-        );
-        assert!(plugin.handle_packet("device1", packet).await.is_ok());
+    async fn every_sim_is_kept_in_its_order() {
+        let events = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
+        let mut heard = events.subscribe();
+        let plugin = ConnectivityPlugin::new(events);
+        let report = |sims| {
+            Packet::new(
+                "kdeconnect.connectivity_report".to_string(),
+                serde_json::json!({ "signalStrengths": sims }),
+            )
+        };
+        let sim = |name: Option<&str>, signal_strength, network_type: &str| Sim {
+            name: name.map(str::to_string),
+            signal_strength,
+            network_type: network_type.to_string(),
+        };
+        let both = report(serde_json::json!({
+            "2": { "signalStrength": 4, "networkType": "5G", "name": "Work", "slot": 1 },
+            "10": { "signalStrength": 1, "networkType": "LTE", "name": "Home", "slot": 0 },
+            "11": "not a SIM",
+        }));
+        plugin.handle_packet("device1", both).await.unwrap();
+        let expected = [sim(Some("Home"), 1, "LTE"), sim(Some("Work"), 4, "5G")];
+        assert_eq!(plugin.sims("device1"), expected);
+        match heard.recv().await.unwrap() {
+            PluginEvent::ConnectivityUpdate { device_id, sims } => {
+                assert_eq!((device_id.as_str(), &sims[..]), ("device1", &expected[..]));
+            }
+            other => panic!("not this: {other:?}"),
+        }
 
-        let report = plugin.get_report("device1");
-        assert!(report.is_some());
-        assert_eq!(
-            report
-                .expect("Value expected to be present")
-                .signal_strength,
-            1
-        );
+        // Without slots the ids count, as numbers.
+        let older = report(serde_json::json!({
+            "10": { "signalStrength": 3, "networkType": "HSPA" },
+            "9": { "signalStrength": 2, "networkType": "LTE" },
+        }));
+        plugin.handle_packet("device1", older).await.unwrap();
+        let expected = [sim(None, 2, "LTE"), sim(None, 3, "HSPA")];
+        assert_eq!(plugin.sims("device1"), expected);
+        plugin
+            .handle_packet("device1", report(serde_json::json!({})))
+            .await
+            .unwrap();
+        assert!(plugin.sims("device1").is_empty());
     }
 
     /// Connect must send NOTHING. `kdeconnect.connectivity_report.request` is
@@ -303,13 +314,13 @@ mod tests {
     /// push-only (ConnectivityReportPlugin.kt:51-68).
     #[tokio::test]
     async fn test_on_connected_sends_nothing() {
-        let plugin = ConnectivityPlugin::new();
+        let plugin = plugin();
         assert!(plugin.on_connected("test-device").is_empty());
     }
 
     #[tokio::test]
     async fn test_no_outgoing_capabilities() {
-        let plugin = ConnectivityPlugin::new();
+        let plugin = plugin();
         assert!(plugin.outgoing_capabilities().is_empty());
     }
 }

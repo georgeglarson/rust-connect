@@ -6,6 +6,8 @@ async fn test_battery_ui_payload() {
         device_id: "test".into(),
         current_charge: 85,
         is_charging: true,
+        is_low: false,
+        seconds_left: Some(60),
     };
     let json = serde_json::to_value(&e).unwrap();
     println!("SSE Event JSON: {}", json);
