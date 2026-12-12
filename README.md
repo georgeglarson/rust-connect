@@ -348,6 +348,10 @@ Set on the web page's Settings tab, or with
   `--notify-min-urgency low|normal|critical` nothing less urgent (low), and
   `--notify-lasting-only on|off` none that go away after a time they set
   themselves (off). Most set none and leave it to the desktop: those are sent.
+  `--notify-away-only on|off` sends them only while this computer is locked or
+  has been left alone for 5 minutes (off). None is sent while "do not disturb"
+  is on here. One that is dismissed here goes away on the devices that can do
+  that (Android cannot), and one that a device dismisses goes away here.
 - `--screen-edge left|right|top|bottom`: the edge of the screen the pointer
   goes through to use the device with this computer's mouse and keyboard
   (left), once its `shareinputdevices` plugin is on. Give each device an edge

@@ -253,6 +253,8 @@
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked })"> With their picture</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked })"> With their text, not only the title</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked })"> None that go away after a time of their own</label></p>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_away_only" onchange="saveSettings({ notify_away_only: this.checked })"> Only while this computer is locked, or has been left alone for 5 minutes</label></p>
+                            <p style="font-size:0.75rem; color:#888;">None is sent while "do not disturb" is on here.</p>
                             <p><label>Least urgent one to send
                                 <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value })" style="width:auto;">
                                     <option value="low">Low: all of them</option>

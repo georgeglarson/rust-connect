@@ -126,10 +126,10 @@ working is the last group.
 
 **Notifications to the phone**
 
-- [ ] Only while the computer is idle or locked.
-- [ ] None while "do not disturb" is on.
-- [ ] Those of GTK programs that do not use the freedesktop interface.
-- [ ] Dismissed on one side, gone on the other.
+- [x] Only while the computer is idle or locked.
+- [x] None while "do not disturb" is on.
+- [x] Those of GTK programs that do not use the freedesktop interface.
+- [x] Dismissed on one side, gone on the other.
 
 **Files, links and text**
 
