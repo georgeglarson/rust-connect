@@ -9,11 +9,12 @@ reader can find the follow-up.
 Every row claims one of five statuses:
 
 - **PASS** — citable evidence exists. `cite` field names the artifact.
-- **FAIL** — broken; `reason` + `owner` say where the fix lives.
+- **FAIL** — broken, or not built; `reason` + `owner` say where the fix lives.
 - **UNVERIFIED** — not yet tested; `reason` describes what would prove it.
 - **NOT-APPLICABLE** — the row's intersection doesn't exist on this surface.
 - **INTENTIONAL-DIVERGENCE** — upstream differs on purpose; `reason` records
-  the policy, `owner` records where the divergence is documented.
+  the policy, `owner` records where the divergence is documented. Not for a
+  feature that is not built: that one is FAIL.
 
 `Slice 0A` (2026-08-05) seeds the ledger with three matrices and the
 status-vocabulary schema. A thin schema-lint test refuses to merge unknown
@@ -760,9 +761,9 @@ feature_ledger:
     fixture_provenance: UNVERIFIED
     live_device: NOT-APPLICABLE
     environment: UNVERIFIED
-    status: INTENTIONAL-DIVERGENCE
+    status: FAIL
     cite:
-    reason: "deferred: ModemManager WWAN voice backend producing kdeconnect.telephony from a desktop modem (mmtelephonyplugin.cpp:33-124; its own request_mute handling is an upstream TODO stub). Requires WWAN hardware essentially no host has; only consumers are other desktops. Rust `telephony` already consumes the packet type it produces. Documented nice-to-have."
+    reason: "Not built (was filed as deferred until 2026-12-12; see ROADMAP.md). ModemManager WWAN voice backend producing kdeconnect.telephony from a desktop modem (mmtelephonyplugin.cpp:33-124; its own request_mute handling is an upstream TODO stub). Requires WWAN hardware essentially no host has; only consumers are other desktops. Rust `telephony` already consumes the packet type it produces."
     owner: "Task 3.1 (classified 2026-08-14)"
 
   - feature: kdeconnect-kde/mpriscontrol
@@ -1080,9 +1081,9 @@ feature_ledger:
     fixture_provenance: UNVERIFIED
     live_device: NOT-APPLICABLE
     environment: UNVERIFIED
-    status: INTENTIONAL-DIVERGENCE
+    status: FAIL
     cite:
-    reason: "deferred: spawns KRDP (krdpserver --virtual-monitor) + RDP credentials (virtualmonitorplugin.cpp:92-261); desktop-to-desktop only (the pinned Android app has NO virtualmonitor plugin), environment-heavy, no Android test path. No capability advertised → nothing dishonest. Documented nice-to-have."
+    reason: "Not built (was filed as deferred until 2026-12-12; see ROADMAP.md). spawns KRDP (krdpserver --virtual-monitor) + RDP credentials (virtualmonitorplugin.cpp:92-261); desktop-to-desktop only (the pinned Android app has NO virtualmonitor plugin), environment-heavy, no Android test path. No capability advertised → nothing dishonest."
     owner: "Task 3.1 (classified 2026-08-14)"
 
   # Android-only roles not yet mapped to a Rust plugin.

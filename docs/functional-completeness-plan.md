@@ -39,8 +39,8 @@ functionally complete.
 - Validate now: Samsung A15 and S21. Add a Pixel or other Android implementation
   through a volunteer when available; lack of a device records `UNVERIFIED`, not
   `PASS` or a blocker by itself.
-- Nice to have: the union of kdeconnect-kde and GSConnect behavior, including
-  desktop-to-desktop features that the Android client cannot exercise.
+- Also required (this said "nice to have" until 2026-12-12, which was wrong):
+  the union of kdeconnect-kde and GSConnect behavior, including desktop-to-desktop features that the Android client cannot exercise.
 - Release reach, not core completeness: additional package formats, polished tray
   UI, non-systemd support, immutable distributions, and macOS.
 - Environment correctness is still required: supported functionality must be

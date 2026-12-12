@@ -599,6 +599,25 @@ fn manifest_root() -> PathBuf {
 /// `fn`); every `upstream-derived` entry's `pinned_commit` matches the pin
 /// in the corresponding `tests/fixtures/upstream-capabilities/*.yaml`
 /// header.
+/// A feature that is not built is missing, whatever the reason: filed as a
+/// divergence, two of them stopped being counted for four months.
+#[test]
+fn a_missing_feature_is_not_called_a_divergence() {
+    let text = read(LEDGER_PATH);
+    let rows: Vec<Row> = extract_yaml_blocks(&text)
+        .values()
+        .flat_map(|body| parse_block_rows(body))
+        .filter(|row| row.rust_impl == Some(false))
+        .collect();
+    assert!(!rows.is_empty(), "no rows read");
+    let hidden: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.status == "INTENTIONAL-DIVERGENCE")
+        .map(|row| row.feature.as_str())
+        .collect();
+    assert!(hidden.is_empty(), "not built, so FAIL: {hidden:?}");
+}
+
 #[test]
 fn upstream_wire_provenance_is_consistent() {
     let root = manifest_root();
