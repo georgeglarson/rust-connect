@@ -447,7 +447,8 @@ impl PairingHandler {
     /// request from a device we already trust unpairs BOTH sides (Android
     /// does it to itself; we do it to ourselves) and starts over as a fresh
     /// request. Never silently re-confirm: answering with pair:true makes
-    /// Android unpair us.
+    /// Android unpair us. A request that comes with another certificate than
+    /// the paired device's is refused, and the pairing kept.
     ///
     /// Duplicate requests: mirrors Android PairingHandler.kt:53-58 — a second
     /// request while one is pending is IGNORED; the first (and its SAS

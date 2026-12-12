@@ -1105,8 +1105,8 @@ mod handle_connection_tests {
         }
     }
 
-    /// The phone redials while we answer its first link. Our answer must not
-    /// go out on the second, nor open it to other packets.
+    /// An identity meant for a link that has been replaced must not go out
+    /// on the new one, nor open it to other packets.
     #[tokio::test]
     async fn test_an_identity_goes_out_on_its_own_link_only() {
         let (state, _t) = test_state();
