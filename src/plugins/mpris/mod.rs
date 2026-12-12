@@ -2752,32 +2752,58 @@ mod tests {
         );
     }
 
+    /// What the backend reports reaches the cache through the watcher: a
+    /// player that appears, starts playing, and goes away.
     #[tokio::test]
     async fn test_watcher_task_feeds_core_from_events() {
-        // The fan-out task (backend events → core cache) works end to end
-        // with the mock backend; the playerList then reflects the added
-        // player. Requires a connection manager for wiring; with zero
-        // connected devices the fan-out is a no-op.
+        let temp = tempfile::TempDir::new().unwrap();
+        let certs = Arc::new(crate::protocol::CertificateManager::new(
+            temp.path().to_path_buf(),
+        ));
+        certs.init().unwrap();
+        let cm = Arc::new(crate::protocol::ConnectionManager::new(certs).unwrap());
         let (plugin, _) = setup();
+        let plugin = plugin.with_connection_manager(cm);
         let backend = MockMprisBackend::new();
         plugin.set_backend(backend.clone());
+        let events = backend
+            .event_tx
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .expect("watcher started");
 
-        // Simulate what the watcher task does with a PlayerAdded event.
-        plugin.control.core.apply_player_added(sample_state());
-        let changed = PlayerPropsChanged {
-            playback_status: Some(true),
-            ..Default::default()
-        };
+        let mut stopped = sample_state();
+        stopped.is_playing = false;
         let mut playing = sample_state();
         playing.is_playing = true;
-        plugin.control.core.apply_props_changed(playing, &changed);
-
-        let state = plugin
-            .control
-            .core
-            .cached_state("VLC media player")
-            .unwrap();
-        assert!(state.is_playing);
+        let service = stopped.service.clone();
+        for (event, expected) in [
+            (MprisBackendEvent::PlayerAdded(stopped), Some(false)),
+            (
+                MprisBackendEvent::PropertiesChanged {
+                    state: playing,
+                    changed: PlayerPropsChanged {
+                        playback_status: Some(true),
+                        ..Default::default()
+                    },
+                },
+                Some(true),
+            ),
+            (MprisBackendEvent::PlayerRemoved { service }, None),
+        ] {
+            let name = format!("{event:?}");
+            events.send(event).expect("watcher channel open");
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let core = &plugin.control.core;
+            while core.cached_state("VLC media player").map(|p| p.is_playing) != expected {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "never reached the cache: {name}"
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        }
     }
 
     #[tokio::test]
