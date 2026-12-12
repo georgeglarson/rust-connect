@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A packet that needs longer than 100 ms to send no longer ends the
-  connection, as long as the phone keeps taking it. A very large text on the
-  clipboard, or a slow network, could drop the link.
+  connection, as long as the phone keeps taking it. Copying a very long text,
+  or a slow network, could drop the link.
 
 ## [0.3.2] - 2026-12-12
 

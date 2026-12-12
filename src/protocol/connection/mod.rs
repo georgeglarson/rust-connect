@@ -41,17 +41,45 @@ pub(crate) struct Connection {
     pinned: AtomicU64,
     /// Our encrypted identity has been sent, so other packets may follow.
     greeted: AtomicBool,
-    /// Set when the link is being closed, so that a write stuck on it lets
-    /// go of `write_stream` at once.
+    sending: SendState,
+}
+
+/// What every sender on one link has to know about it.
+#[derive(Default)]
+struct SendState {
+    /// The link is being closed: a write stuck on it lets go of
+    /// `write_stream` at once.
     closing: CancellationToken,
+    /// A packet was cut off partway, so whatever is sent next would be read
+    /// as the rest of it. Nothing more is sent, and the read side ends the
+    /// link.
+    broken: CancellationToken,
+}
+
+/// Marks the link broken when a packet is left half sent: by an error, or
+/// because the caller stopped waiting and its future was dropped.
+struct HalfSent<'a> {
+    link: &'a SendState,
+    armed: bool,
+}
+
+impl Drop for HalfSent<'_> {
+    fn drop(&mut self) {
+        // A link being closed is already on its way out.
+        if self.armed && !self.link.closing.is_cancelled() {
+            self.link.broken.cancel();
+        }
+    }
 }
 
 impl Connection {
     /// Close the sending side. A packet still on its way is cut short.
     async fn close(&self) {
-        self.closing.cancel();
-        let mut write_stream = self.write_stream.lock().await;
-        let _ = tokio::time::timeout(CLOSE_WAIT, write_stream.shutdown()).await;
+        self.sending.closing.cancel();
+        let _ = tokio::time::timeout(CLOSE_WAIT, async {
+            self.write_stream.lock().await.shutdown().await
+        })
+        .await;
     }
 }
 
@@ -889,7 +917,7 @@ impl ConnectionManager {
                 )));
             }
             let outcome =
-                Self::write_framed(&mut *write_stream, &bytes, device_id, &conn_handle.closing)
+                Self::write_framed(&mut *write_stream, &bytes, device_id, &conn_handle.sending)
                     .await;
             if outcome.is_ok() && packet.is_identity() {
                 conn_handle.greeted.store(true, Ordering::Relaxed);
@@ -1006,20 +1034,32 @@ impl ConnectionManager {
         write_stream: &mut W,
         bytes: &[u8],
         device_id: &DeviceId,
-        closing: &CancellationToken,
+        link: &SendState,
     ) -> Result<()> {
-        let mut rest = bytes;
-        while !rest.is_empty() {
-            let step = write_stream.write(rest);
-            let written = Self::write_step(step, "send", device_id, closing).await?;
-            if written == 0 {
-                return Err(Error::ConnectionError(format!(
-                    "Failed to send packet to {device_id}: the link takes no more data"
-                )));
-            }
-            rest = &rest[written..];
+        if link.broken.is_cancelled() {
+            return Err(Error::ConnectionError(format!(
+                "An earlier packet to {device_id} was cut off"
+            )));
         }
-        Self::write_step(write_stream.flush(), "flush", device_id, closing).await
+        let mut half_sent = HalfSent { link, armed: false };
+        let outcome = async {
+            let mut rest = bytes;
+            while !rest.is_empty() {
+                let step = write_stream.write(rest);
+                let written = Self::write_step(step, "send", device_id, &link.closing).await?;
+                if written == 0 {
+                    return Err(Error::ConnectionError(format!(
+                        "Failed to send packet to {device_id}: the link takes no more data"
+                    )));
+                }
+                rest = &rest[written..];
+                half_sent.armed = !rest.is_empty();
+            }
+            Self::write_step(write_stream.flush(), "flush", device_id, &link.closing).await
+        }
+        .await;
+        half_sent.armed = outcome.is_err();
+        outcome
     }
 
     /// One step of [`Self::write_framed`], under its time limit.
@@ -1121,7 +1161,16 @@ impl ConnectionManager {
                 // The idle tick applies to the wait for a packet only: in
                 // the middle of one it would throw the first part away and
                 // take the rest for a packet of its own.
-                match tokio::time::timeout(READ_WAIT, read_stream.fill_buf()).await {
+                let waited = tokio::select! {
+                    biased;
+                    () = conn_handle.sending.broken.cancelled() => {
+                        return Err(Error::ConnectionError(format!(
+                            "A packet to {device_id} was cut off"
+                        )));
+                    }
+                    waited = tokio::time::timeout(READ_WAIT, read_stream.fill_buf()) => waited,
+                };
+                match waited {
                     Err(idle) => Err(idle),
                     Ok(Err(e)) => Ok(Err(e.into())),
                     Ok(Ok(_)) => {

@@ -7,7 +7,6 @@ use tokio::io::AsyncWriteExt;
 use tokio::io::BufReader;
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
-use tokio_util::sync::CancellationToken;
 #[cfg(any(test, feature = "test-helpers"))]
 use tracing::debug;
 use tracing::{error, info, trace, warn};
@@ -19,7 +18,8 @@ use crate::protocol::types::Identity;
 use crate::utils::errors::{Error, Result};
 
 use super::{
-    read_line_bounded, tls, Connection, ConnectionInfo, ConnectionManager, MAX_PACKET_SIZE,
+    read_line_bounded, tls, Connection, ConnectionInfo, ConnectionManager, SendState,
+    MAX_PACKET_SIZE,
 };
 
 impl ConnectionManager {
@@ -263,7 +263,7 @@ impl ConnectionManager {
                 local_addr,
                 pinned: AtomicU64::new(0),
                 greeted: AtomicBool::new(false),
-                closing: CancellationToken::new(),
+                sending: SendState::default(),
             };
 
             let evicted = connections.insert(device_id.clone(), Arc::new(connection));
@@ -331,7 +331,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
-            closing: CancellationToken::new(),
+            sending: SendState::default(),
         };
 
         let mut connections = self.connections.write().await;
@@ -380,7 +380,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
-            closing: CancellationToken::new(),
+            sending: SendState::default(),
         };
 
         let mut connections = self.connections.write().await;
@@ -499,7 +499,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
-            closing: CancellationToken::new(),
+            sending: SendState::default(),
         };
 
         let mut connections = self.connections.write().await;
@@ -628,7 +628,7 @@ impl ConnectionManager {
             local_addr,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
-            closing: CancellationToken::new(),
+            sending: SendState::default(),
         };
 
         let mut connections = self.connections.write().await;

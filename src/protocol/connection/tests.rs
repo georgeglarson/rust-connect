@@ -219,7 +219,7 @@ async fn a_large_packet_on_a_slow_link_is_sent_whole() {
         &mut near,
         &sent,
         &"phone".to_string(),
-        &CancellationToken::new(),
+        &SendState::default(),
     )
     .await
     .expect("a slow link is not a stuck one");
@@ -241,7 +241,7 @@ async fn a_packet_that_stops_moving_times_out() {
         &mut near,
         &vec![b'x'; 2 * 1024 * 1024],
         &"phone".to_string(),
-        &CancellationToken::new(),
+        &SendState::default(),
     )
     .await
     .expect_err("nobody took the rest");
@@ -250,11 +250,68 @@ async fn a_packet_that_stops_moving_times_out() {
     reader.abort();
 }
 
-/// Closing a link does not wait for a write that is stuck on it. A phone
-/// that dropped off the network and came back opens a new link while the
-/// old one still holds an unsent packet.
+/// A packet that waited behind one that was cut off is not sent after it:
+/// the phone would read the two as one line and lose both.
+#[tokio::test(start_paused = true)]
+async fn nothing_follows_a_packet_that_was_cut_off() {
+    let (mut near, mut far) = tokio::io::duplex(64 * 1024);
+    let link = SendState::default();
+    let phone = "phone".to_string();
+    ConnectionManager::write_framed(&mut near, &vec![b'x'; 128 * 1024], &phone, &link)
+        .await
+        .expect_err("nobody reads");
+
+    // The phone is back, and there is room again.
+    let mut first = vec![0; 64 * 1024];
+    far.read_exact(&mut first).await.expect("the first part");
+    ConnectionManager::write_framed(&mut near, b"{}\n", &phone, &link)
+        .await
+        .expect_err("the link was still used");
+    drop(near);
+    let mut more = Vec::new();
+    far.read_to_end(&mut more).await.expect("read");
+    assert!(more.is_empty(), "sent after the cut: {more:?}");
+}
+
+/// A caller that stops waiting halfway (an API client that hangs up) leaves
+/// half a packet on the link. The link ends at once, so that the phone can
+/// open a new one, and nothing is sent on it before that.
 #[tokio::test]
-async fn closing_a_link_cuts_a_stuck_write_short() {
+async fn a_send_that_is_abandoned_halfway_ends_the_link() {
+    let (client_cm, id, server, _temp) = link_to_a_phone_that_never_reads().await;
+    let (cm, to) = (client_cm.clone(), id.clone());
+    let sending = tokio::spawn(async move { cm.send_packet(&to, &huge_packet()).await });
+    wait_until_stuck(&client_cm, &id, &sending).await;
+
+    sending.abort();
+    let received = tokio::time::timeout(Duration::from_secs(2), client_cm.recv_packet(&id))
+        .await
+        .expect("the read side did not notice");
+    assert!(
+        matches!(received, Err(Error::ConnectionError(_))),
+        "got {received:?}"
+    );
+    client_cm
+        .send_packet(&id, &Packet::ping())
+        .await
+        .expect_err("the link was still used");
+    assert!(!client_cm.is_connected(&id).await);
+    server.abort();
+}
+
+fn huge_packet() -> Packet {
+    Packet::new(
+        "kdeconnect.test".to_string(),
+        serde_json::json!({ "blob": "x".repeat(32 * 1024 * 1024) }),
+    )
+}
+
+async fn link_to_a_phone_that_never_reads() -> (
+    Arc<ConnectionManager>,
+    String,
+    tokio::task::JoinHandle<()>,
+    tempfile::TempDir,
+) {
     init_crypto();
     let temp_dir = tempfile::TempDir::new().expect("temp dir");
     let cert_manager = Arc::new(CertificateManager::new(temp_dir.path().to_path_buf()));
@@ -276,44 +333,49 @@ async fn closing_a_link_cuts_a_stuck_write_short() {
     });
     let id = "server-deviceaaaaaaaaaaaaaaaaaaa".to_string();
     client_cm.connect(&id, addr).await.expect("connect");
-    let link = client_cm
-        .connections
-        .read()
-        .await
-        .get(&id)
-        .cloned()
-        .expect("link");
+    (client_cm, id, server, temp_dir)
+}
 
-    let (cm, to) = (client_cm.clone(), id.clone());
-    let sending = tokio::spawn(async move {
-        let big = Packet::new(
-            "kdeconnect.test".to_string(),
-            serde_json::json!({ "blob": "x".repeat(32 * 1024 * 1024) }),
-        );
-        cm.send_packet(&to, &big).await
-    });
+/// Wait until `sending` holds the link and has filled every buffer on it.
+async fn wait_until_stuck(
+    cm: &ConnectionManager,
+    id: &String,
+    sending: &tokio::task::JoinHandle<Result<()>>,
+) -> Arc<Connection> {
+    let link = cm.connections.read().await.get(id).cloned().expect("link");
     while link.write_stream.try_lock().is_ok() {
         assert!(!sending.is_finished(), "the packet was never written");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    // Long enough to fill every buffer on the way.
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(
         link.write_stream.try_lock().is_err(),
         "the write was not stuck"
     );
+    link
+}
+
+/// Closing a link does not wait for a write that is stuck on it. A phone
+/// that dropped off the network and came back opens a new link while the
+/// old one still holds an unsent packet.
+#[tokio::test]
+async fn closing_a_link_cuts_a_stuck_write_short() {
+    let (client_cm, id, server, _temp) = link_to_a_phone_that_never_reads().await;
+    let (cm, to) = (client_cm.clone(), id.clone());
+    let sending = tokio::spawn(async move { cm.send_packet(&to, &huge_packet()).await });
+    let link = wait_until_stuck(&client_cm, &id, &sending).await;
 
     let started = std::time::Instant::now();
     link.close().await;
-    assert!(
-        started.elapsed() < CLOSE_WAIT + Duration::from_secs(2),
-        "closing waited {:?} for a stuck write",
-        started.elapsed()
-    );
     sending
         .await
         .expect("send task")
         .expect_err("the packet was cut short");
+    assert!(
+        started.elapsed() < WRITE_WAIT / 2,
+        "closing waited {:?} for a stuck write",
+        started.elapsed()
+    );
     server.abort();
 }
 
