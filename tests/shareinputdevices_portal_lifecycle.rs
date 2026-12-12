@@ -1634,8 +1634,14 @@ async fn a_crossing_is_told_apart_by_its_edge() {
     assert_eq!(session.held_by("phone"), None, "of another capture");
     session.hand_to(1, &["other".to_string(), phones[0].clone()]);
     assert!(session.held_by("other").is_some());
-    session.hand_to(1, &phones);
+    assert_eq!(session.hand_to(1, &phones), phones);
     assert_eq!(session.held_by("other"), None, "it was not reached");
+    let both = ["other".to_string(), phones[0].clone()];
+    assert_eq!(
+        session.hand_to(1, &both),
+        phones,
+        "and does not get it back"
+    );
     let crossing = session.held_by("phone").expect("it has the pointer");
     session.release(&crossing, -10, 40).await.expect("release");
     assert!(
@@ -1730,6 +1736,20 @@ async fn a_capture_that_leads_nowhere_is_released() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
+    let handle = zbus::wire::ObjectPath::from_static_str_unchecked(SESSION);
+    let options: HashMap<&str, zbus::wire::Variant<'_>> = HashMap::from([
+        ("activation_id", 9u32.into()),
+        ("cursor_position", (0.0, 50.0).into()),
+        ("barrier_id", "2".into()),
+    ]);
+    let interface = INPUT_CAPTURE_IFACE;
+    let body = (handle, options);
+    fake_conn
+        .emit_signal(None::<&str>, PORTAL_PATH_STR, interface, "Activated", &body)
+        .await
+        .expect("emit");
+    let event = activated.recv().await.expect("open");
+    assert_eq!(event.edge, None, "no number, so no edge");
     drop(session);
     state.lock().unwrap().enabled = false;
 

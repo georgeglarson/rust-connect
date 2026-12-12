@@ -181,7 +181,7 @@ async fn consumer_edges(
     let ids = capable_consumer_ids(cm, pairing_handler.map(|a| a.as_ref())).await;
     ids.into_iter()
         .filter_map(|id| {
-            let edge = device_settings.known(&id)?.screen_edge.into();
+            let edge = device_settings.screen_edge(&id)?.into();
             Some((id, edge))
         })
         .collect()
@@ -1794,10 +1794,14 @@ async fn do_activate(
         pairing_handler_for_consumer,
         device_settings.clone(),
         move |activation_id, devices: &[String]| {
-            if let Some(session) = held_by.upgrade() {
-                session.hand_to(activation_id, devices);
+            let Some(session) = held_by.upgrade() else {
+                return Vec::new();
+            };
+            let have_it = session.hand_to(activation_id, devices);
+            if have_it.is_empty() {
                 tokio::spawn(async move { session.let_go_if_nobody_has_it().await });
             }
+            have_it
         },
     );
 }
@@ -1806,14 +1810,14 @@ async fn do_activate(
 /// Activated events into `kdeconnect.shareinputdevices.request` packets and
 /// the EI wire bodies into `kdeconnect.mousepad.request` packets, and fans
 /// both out to the capable consumers. `hand_to` hears which devices a capture
-/// is going to, and then, whenever it loses some, which of them still have it.
+/// is going to or has reached, and says which of them still have it.
 fn spawn_wire_consumer(
     mut activated_rx: mpsc::UnboundedReceiver<portal::ActivatedEvent>,
     mut wire_rx: mpsc::UnboundedReceiver<ei::Relayed>,
     cm_for_consumer: Option<Arc<crate::protocol::ConnectionManager>>,
     pairing_handler_for_consumer: Option<Arc<crate::protocol::pairing::PairingHandler>>,
     device_settings: Arc<DeviceSettingsStore>,
-    hand_to: impl Fn(u32, &[String]) + Send + Sync + 'static,
+    hand_to: impl Fn(u32, &[String]) -> Vec<String> + Send + Sync + 'static,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let Some(cm) = cm_for_consumer else { return };
@@ -1845,7 +1849,7 @@ fn spawn_wire_consumer(
                             devices,
                         });
                         // Before they are told, and can give it back.
-                        hand_to(event.activation_id, &capture.devices);
+                        capture.devices = hand_to(event.activation_id, &capture.devices);
                         let body =
                             plan_shareinputdevices_request(edge, event.deltax, event.deltay);
                         let packet = Packet::new(
@@ -1868,7 +1872,7 @@ fn spawn_wire_consumer(
                             "shareinputdevices_activated_send_failed",
                         )
                         .await;
-                        hand_to(event.activation_id, &capture.devices);
+                        capture.devices = hand_to(event.activation_id, &capture.devices);
                     }
                 }
                 input = wire_rx.recv() => {
@@ -1894,7 +1898,7 @@ fn spawn_wire_consumer(
                         "kdeconnect.mousepad.request".to_string(),
                         input.into_json(),
                     );
-                    let had_it = capture.devices.len();
+                    capture.devices = hand_to(capture.activation_id, &capture.devices);
                     relay(
                         &cm,
                         pairing,
@@ -1904,9 +1908,7 @@ fn spawn_wire_consumer(
                         "shareinputdevices_wire_send_failed",
                     )
                     .await;
-                    if capture.devices.len() < had_it {
-                        hand_to(capture.activation_id, &capture.devices);
-                    }
+                    capture.devices = hand_to(capture.activation_id, &capture.devices);
                 }
             }
         }
@@ -2634,7 +2636,7 @@ mod tests {
             Some(cm.clone()),
             Some(pairing),
             Arc::default(),
-            |_, _: &[String]| (),
+            |_, devices: &[String]| devices.to_vec(),
         );
         activated_tx
             .send(portal::ActivatedEvent {
@@ -2727,7 +2729,7 @@ mod tests {
             Some(cm.clone()),
             Some(pairing),
             Arc::default(),
-            |_, _: &[String]| (),
+            |_, devices: &[String]| devices.to_vec(),
         );
         activated_tx
             .send(portal::ActivatedEvent {
@@ -2810,13 +2812,24 @@ mod tests {
         let (wire_tx, wire_rx) = mpsc::unbounded_channel();
         let handed = Arc::new(Mutex::new(Vec::new()));
         let noted = handed.clone();
+        // Whether the capture is nobody's any more.
+        let is_lost = Arc::new(AtomicBool::new(false));
+        let lost = is_lost.clone();
         let consumer = spawn_wire_consumer(
             activated_rx,
             wire_rx,
             Some(cm.clone()),
             None,
             settings.clone(),
-            move |id, devices: &[String]| noted.lock().expect("lock").push((id, devices.to_vec())),
+            move |id, devices: &[String]| {
+                let mut noted = noted.lock().expect("lock");
+                noted.push((id, devices.to_vec()));
+                noted.dedup();
+                if lost.load(Ordering::SeqCst) {
+                    return Vec::new();
+                }
+                devices.to_vec()
+            },
         );
         let next = || async {
             let packet = phone.recv_packet(&CONSUMER.to_string()).await;
@@ -2850,7 +2863,7 @@ mod tests {
             (5, None, 4),
             (6, Some(Edge::Left), 4),
         ] {
-            let told = handed.lock().expect("lock").len() + 2 * usize::from(edge.is_some());
+            let told = handed.lock().expect("lock").len() + usize::from(edge.is_some());
             activated_tx.send(crossed(id, edge)).expect("open");
             while !activated_tx.is_closed() && handed.lock().expect("lock").len() < told {
                 tokio::time::sleep(std::time::Duration::from_millis(5)).await;
@@ -2869,23 +2882,31 @@ mod tests {
             .send(crossed(7, Some(Edge::Right)))
             .expect("open");
         assert_eq!(next().await, crossing(9.0));
+        // It lost the capture and was shared with again, in between.
+        for now in [true, false] {
+            is_lost.store(now, Ordering::SeqCst);
+            wire_tx.send(moved(7)).expect("open");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        activated_tx
+            .send(crossed(8, Some(Edge::Right)))
+            .expect("open");
+        assert_eq!(next().await, crossing(9.0));
         let away = |s: &mut crate::plugins::DeviceSettings| s.screen_edge = ScreenEdge::Top;
         settings.change(CONSUMER, away).await.expect("set");
-        wire_tx.send(moved(7)).expect("open");
+        wire_tx.send(moved(8)).expect("open");
         drop((activated_tx, wire_tx));
         consumer.await.expect("relayed");
         assert_eq!(
             *handed.lock().expect("lock"),
             [
                 (2, vec![CONSUMER.to_string()]),
-                (2, vec![CONSUMER.to_string()]),
-                (4, vec![CONSUMER.to_string()]),
                 (4, vec![CONSUMER.to_string()]),
                 (6, vec![]),
-                (6, vec![]),
                 (7, vec![CONSUMER.to_string()]),
-                (7, vec![CONSUMER.to_string()]),
-                (7, vec![])
+                (7, vec![]),
+                (8, vec![CONSUMER.to_string()]),
+                (8, vec![])
             ]
         );
         // Moved to another edge while it has the pointer: it gets no more,

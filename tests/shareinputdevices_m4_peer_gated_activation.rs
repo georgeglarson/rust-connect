@@ -147,6 +147,8 @@ struct FakePortalState {
     released: Vec<(f64, f64)>,
     /// The captures ended without a position.
     let_go: Vec<u32>,
+    /// Whether the next of those fails.
+    refuses: bool,
     pub version: u32,
     pub supported_caps: u32,
     pub calls: Vec<Call>,
@@ -348,6 +350,9 @@ impl FakePortal {
             let to = <(f64, f64)>::try_from(to.clone()).expect("a (dd)");
             state.released.push(to);
         } else {
+            if std::mem::take(&mut state.refuses) {
+                return Err(zbus::fdo::Error::Failed("not now".to_string()));
+            }
             let number = options["activation_id"].clone();
             state.let_go.push(u32::try_from(number).expect("a u"));
         }
@@ -1033,23 +1038,19 @@ async fn each_device_is_behind_its_own_edge() {
         .await
         .expect("emit");
         tokio::time::sleep(Duration::from_millis(50)).await;
+        // The device behind the other edge does not have the pointer.
+        h.plugin
+            .handle_packet("peer-left", release(-7))
+            .await
+            .expect("handled");
         h.plugin
             .handle_packet("peer-right", release(-5))
             .await
             .expect("handled");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let released = h.fake_state.lock().unwrap().released.len();
-    h.plugin
-        .handle_packet("peer-left", release(-7))
-        .await
-        .expect("handled");
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(
-        h.fake_state.lock().unwrap().released.len(),
-        released,
-        "the device behind the other edge does not have the pointer"
-    );
+    let released = h.fake_state.lock().unwrap().released.clone();
+    assert!(!released.contains(&(1913.0, 0.0)), "{released:?}");
 }
 
 /// Nobody is left who could give the pointer back: it is let go.
@@ -1141,6 +1142,11 @@ async fn the_pointer_comes_back_when_the_device_that_has_it_leaves() {
         .change("peer-second", |s| s.screen_edge = ScreenEdge::Top)
         .await
         .expect("set");
+    h.fake_state.lock().unwrap().refuses = true;
+    broadcast_connected(&h.broadcaster, "peer-fourth");
+    until(|state| !state.refuses).await;
+    assert_eq!(h.fake_state.lock().unwrap().let_go, [1, 2]);
+    // The next change tries again.
     broadcast_connected(&h.broadcaster, "peer-fourth");
     until(|state| state.let_go == [1, 2, 3]).await;
 }

@@ -372,6 +372,21 @@ impl DeviceSettingsStore {
         Some(devices.get(device_id).cloned().unwrap_or_default())
     }
 
+    /// The edge of [`Self::known`], without copying the rest: it is asked
+    /// for every movement of the pointer.
+    pub fn screen_edge(&self, device_id: &str) -> Option<ScreenEdge> {
+        if self.unusable {
+            return None;
+        }
+        let devices = self.devices.read().unwrap_or_else(|e| e.into_inner());
+        Some(
+            devices
+                .get(device_id)
+                .map(|s| s.screen_edge)
+                .unwrap_or_default(),
+        )
+    }
+
     /// Change the device's settings and save them. A save that fails
     /// changes nothing. Run it in a task its caller cannot drop: dropped
     /// mid-save, the file and the live settings disagree.

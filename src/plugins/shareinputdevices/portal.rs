@@ -588,6 +588,9 @@ pub struct Zones {
 pub struct PortalSession {
     conn: Connection,
     session_handle: OwnedObjectPath,
+    /// Held while a capture that is nobody's is ended, so that it is done
+    /// once.
+    letting_go: tokio::sync::Mutex<()>,
     /// Set by `close()` so Drop's best-effort Close doesn't fire a
     /// second time (the explicit path already Disabled + Closed).
     closed: bool,
@@ -916,6 +919,7 @@ impl PortalSession {
         Ok(Self {
             conn,
             session_handle,
+            letting_go: tokio::sync::Mutex::default(),
             closed: false,
             current_zone_set,
             ei_fd: Some(ei_fd),
@@ -949,12 +953,7 @@ impl PortalSession {
         let _: () = call_input_capture(&self.conn, "Release", &body)
             .await
             .map_err(|e| internal(format!("Release call: {e}")))?;
-        // The portal does not say Deactivated for this.
-        let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = barriers
-            .crossed
-            .take_if(|current| current.activation_id == crossing.activation_id);
-        drop(barriers);
+        self.ended(crossing.activation_id);
         debug!(
             deltax,
             deltay,
@@ -1024,16 +1023,20 @@ impl PortalSession {
     }
 
     /// The pointer went to these devices in this capture.
-    pub fn hand_to(&self, activation_id: u32, devices: &[String]) {
+    /// Gives back which of them have it.
+    pub fn hand_to(&self, activation_id: u32, devices: &[String]) -> Vec<String> {
         let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
         let crossing = barriers.crossed.as_mut();
         let Some(crossing) = crossing.filter(|c| c.activation_id == activation_id) else {
-            return;
+            // It is over. What was typed before that may still be coming.
+            return devices.to_vec();
         };
-        match &mut crossing.devices {
-            Some(told) => told.retain(|id| devices.contains(id)),
-            none => *none = Some(devices.to_vec()),
-        }
+        let have_it = match crossing.devices.take() {
+            Some(told) => told.into_iter().filter(|id| devices.contains(id)).collect(),
+            None => devices.to_vec(),
+        };
+        crossing.devices = Some(have_it.clone());
+        have_it
     }
 
     /// The capture stays only with the devices that `is_there` finds behind
@@ -1051,15 +1054,26 @@ impl PortalSession {
     /// End the capture if no device has it: nobody could give the pointer
     /// back.
     pub async fn let_go_if_nobody_has_it(&self) {
+        let _one_at_a_time = self.letting_go.lock().await;
         let nobodys = {
-            let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
-            let is_nobodys = |c: &Crossing| c.devices.as_ref().is_some_and(Vec::is_empty);
-            barriers.crossed.take_if(|crossing| is_nobodys(crossing))
+            let barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+            let crossing = barriers.crossed.as_ref();
+            let nobodys = crossing.filter(|c| c.devices.as_ref().is_some_and(Vec::is_empty));
+            nobodys.map(|crossing| crossing.activation_id)
         };
-        if let Some(crossing) = nobodys {
-            let number = Some(crossing.activation_id);
-            let_go(&self.conn, &self.session_handle, number).await;
+        if let Some(number) = nobodys {
+            if let_go(&self.conn, &self.session_handle, Some(number)).await {
+                self.ended(number);
+            }
         }
+    }
+
+    /// The portal does not say Deactivated after a Release.
+    fn ended(&self, activation_id: u32) {
+        let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = barriers
+            .crossed
+            .take_if(|current| current.activation_id == activation_id);
     }
 
     /// The capture that is going on, if the pointer is with this device.
@@ -1657,9 +1671,13 @@ fn end_session(
     }
 }
 
-/// End a capture that leads to no device. The portal may have given it no
-/// number.
-async fn let_go(conn: &Connection, session_handle: &OwnedObjectPath, activation_id: Option<u32>) {
+/// End a capture that leads to no device, and say whether that worked. The
+/// portal may have given it no number.
+async fn let_go(
+    conn: &Connection,
+    session_handle: &OwnedObjectPath,
+    activation_id: Option<u32>,
+) -> bool {
     warn!(
         activation_id = ?activation_id,
         event = "shareinputdevices_capture_for_nobody",
@@ -1670,9 +1688,11 @@ async fn let_go(conn: &Connection, session_handle: &OwnedObjectPath, activation_
         options = options.insert_u32("activation_id", activation_id);
     }
     let body = (session_handle.clone(), options.into_body());
-    if let Err(e) = call_input_capture::<_, ()>(conn, "Release", &body).await {
+    let released = call_input_capture::<_, ()>(conn, "Release", &body).await;
+    if let Err(e) = &released {
         warn!(error = %e, event = "shareinputdevices_release_failed", "Portal Release failed");
     }
+    released.is_ok()
 }
 
 /// One u32 out of an `Activated` signal's options map.
@@ -1715,10 +1735,11 @@ fn handle_activated(
         "portal_activation_id_invalid",
         handle,
     );
+    // One that cannot be read leads nowhere.
     let barrier_id = opts
         .contains_key("barrier_id")
         .then(|| activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", handle))
-        .map(Option::unwrap_or_default);
+        .flatten();
     let cursor_position = opts.get("cursor_position").cloned();
     let cursor = cursor_position.and_then(|v| <(f64, f64)>::try_from(v).ok());
     if cursor.is_none() {
