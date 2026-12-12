@@ -172,6 +172,8 @@ struct FakePortalState {
     pub malformed_failed_barriers: bool,
     /// The barrier ids this portal will not set.
     pub refuses: Vec<u32>,
+    /// How many of the next SetPointerBarriers set none.
+    pub refuses_next: u32,
     /// Mutter's session state. The session sits in INIT until
     /// `Enable` puts it in ENABLED; both `Disable` and a monitor
     /// change take it back to INIT (mutter's `on_monitors_changed`
@@ -417,7 +419,8 @@ impl FakePortal {
             // Read `enabled` under the same lock that records the
             // call: the session state and the answer the fake gives
             // must agree.
-            let enabled = guard.enabled;
+            let enabled = guard.enabled || guard.refuses_next > 0;
+            guard.refuses_next = guard.refuses_next.saturating_sub(1);
             // The refused ids, in barrier order, without duplicates:
             // every barrier is refused on an ENABLED session, and the
             // barriers whose position has the wrong shape are refused
@@ -1793,6 +1796,15 @@ async fn a_session_that_cannot_change_its_edges_ends() {
         .await
     );
     assert!(ended.try_recv().is_err(), "that went well");
+    // Once may be the screens changing at that moment.
+    state.lock().unwrap().refuses_next = 1;
+    session.set_edges([Edge::Top, Edge::Left].into());
+    let tried = |calls: &[Call]| {
+        let set = |c: &&Call| matches!(c, Call::SetPointerBarriers { .. });
+        calls.iter().filter(set).count() == 4 && matches!(calls.last(), Some(Call::Enable { .. }))
+    };
+    assert!(wait_for_calls(&state, tried).await);
+    assert!(ended.try_recv().is_err(), "the second try went well");
     state.lock().unwrap().zones.clear();
     session.set_edges([Edge::Right].into());
     tokio::time::timeout(Duration::from_secs(5), ended.recv())

@@ -903,7 +903,6 @@ impl ShareInputDevicesPlugin {
         // plugin methods are thin wrappers.
 
         let device_settings = self.device_settings.clone();
-        let device_settings_for_eager = device_settings.clone();
 
         // **Subscribe BEFORE the eager re-eval (panel M4 round 2
         // fix — P4).** The pre-fix order spawned the eager re-eval
@@ -918,30 +917,22 @@ impl ShareInputDevicesPlugin {
         // pre-fix, but no events are lost in the gap between
         // subscribe and snapshot.
         let mut rx = broadcaster.subscribe();
-        let cm_for_eager = cm.clone();
-        let portal_conn_for_eager = portal_conn.clone();
-        let portal_session_for_eager = portal_session.clone();
-        let release_callback_for_eager = release_callback.clone();
-        let backend_available_for_eager = backend_available.clone();
-        let activation_in_flight_for_eager = activation_in_flight.clone();
-        let pairing_handler_for_eager = pairing_handler.clone();
-        tokio::spawn(async move {
-            do_evaluate_after_event(
-                None,
-                &cm_for_eager,
-                &portal_conn_for_eager,
-                &portal_session_for_eager,
-                &release_callback_for_eager,
-                &backend_available_for_eager,
-                &activation_in_flight_for_eager,
-                pairing_handler_for_eager.as_ref(),
-                &device_settings_for_eager,
-            )
-            .await;
-        });
-
         let pairing_handler_for_loop = pairing_handler.clone();
         tokio::spawn(async move {
+            // Before any event, and in the same task: two at once could
+            // leave the older answer standing.
+            do_evaluate_after_event(
+                None,
+                &cm,
+                &portal_conn,
+                &portal_session,
+                &release_callback,
+                &backend_available,
+                &activation_in_flight,
+                pairing_handler_for_loop.as_ref(),
+                &device_settings,
+            )
+            .await;
             loop {
                 match rx.recv().await {
                     Ok(event) => {

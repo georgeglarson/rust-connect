@@ -1066,17 +1066,21 @@ impl PortalSession {
         let Ok(_one_at_a_time) = self.letting_go.try_lock() else {
             return;
         };
-        let nobodys = {
-            let barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
-            let crossing = barriers.crossed.as_ref();
-            let nobodys = crossing.filter(|c| c.devices.as_ref().is_some_and(Vec::is_empty));
-            nobodys.map(|crossing| crossing.activation_id)
-        };
-        if let Some(number) = nobodys {
-            if let_go(&self.conn, &self.session_handle, Some(number)).await {
-                self.ended(number);
+        // Another may have begun while one was let go.
+        while let Some(number) = self.nobodys() {
+            if !let_go(&self.conn, &self.session_handle, Some(number)).await {
+                return;
             }
+            self.ended(number);
         }
+    }
+
+    /// The capture that is for no device.
+    fn nobodys(&self) -> Option<u32> {
+        let barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+        let crossing = barriers.crossed.as_ref();
+        let nobodys = crossing.filter(|c| c.devices.as_ref().is_some_and(Vec::is_empty));
+        nobodys.map(|crossing| crossing.activation_id)
     }
 
     /// The portal does not say Deactivated after a Release.
@@ -1428,13 +1432,25 @@ fn spawn_signal_handler(
                 }
                 Ok(()) = edges.changed() => {
                     let wanted = edges.borrow_and_update().clone();
-                    if let Err(e) = rearm_barriers(
+                    let mut watched = rearm_barriers(
                         &conn,
                         &session_handle,
                         &wanted,
                         &current_zone_set,
                         &barriers,
-                    ).await {
+                    ).await;
+                    if watched.is_err() {
+                        // The edges or the screens may have changed meanwhile.
+                        let wanted = edges.borrow_and_update().clone();
+                        watched = rearm_barriers(
+                            &conn,
+                            &session_handle,
+                            &wanted,
+                            &current_zone_set,
+                            &barriers,
+                        ).await;
+                    }
+                    if let Err(e) = watched {
                         // It watches no edge now. Given up, it is started
                         // again the next time the gate looks.
                         warn!(error = %e,

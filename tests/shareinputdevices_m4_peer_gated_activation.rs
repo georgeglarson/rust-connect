@@ -149,6 +149,8 @@ struct FakePortalState {
     let_go: Vec<u32>,
     /// Whether the next of those fails.
     refuses: bool,
+    /// The portal takes its time to answer that.
+    slow: bool,
     pub version: u32,
     pub supported_caps: u32,
     pub calls: Vec<Call>,
@@ -345,6 +347,9 @@ impl FakePortal {
         _session_handle: zbus::wire::OwnedObjectPath,
         options: HashMap<String, OwnedVariant>,
     ) -> zbus::fdo::Result<()> {
+        if self.state.lock().unwrap().slow {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
         let mut state = self.state.lock().unwrap();
         if let Some(to) = options.get("cursor_position") {
             let to = <(f64, f64)>::try_from(to.clone()).expect("a (dd)");
@@ -1149,6 +1154,16 @@ async fn the_pointer_comes_back_when_the_device_that_has_it_leaves() {
     // The next change tries again.
     broadcast_connected(&h.broadcaster, "peer-fourth");
     until(|state| state.let_go == [1, 2, 3]).await;
+
+    // Another begins before the portal has let go of the last.
+    h.settings
+        .change("peer-fourth", |s| s.screen_edge = ScreenEdge::Top)
+        .await
+        .expect("set");
+    h.fake_state.lock().unwrap().slow = true;
+    cross(4).await;
+    cross(5).await;
+    until(|state| state.let_go == [1, 2, 3, 4, 5]).await;
 }
 
 /// An edge that changes while the session starts is the one watched, with
