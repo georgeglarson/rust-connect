@@ -1248,7 +1248,7 @@
             if (!said.length) entry.append(make('div', n.text || '', { color: '#888', whiteSpace: 'pre-wrap' }));
 
             const key = noteKey(n);
-            const path = `/devices/${n.deviceId}/notification/${encodeURIComponent(n.id)}`;
+            const id = encodeURIComponent(n.id);
             const button = (text, run) => {
                 const el = make('button', text, { margin: '0.3rem 0.3rem 0 0' });
                 el.className = 'secondary';
@@ -1272,7 +1272,7 @@
                 const send = button('Send', async () => {
                     const message = reply.value;
                     if (!message.trim()) return;
-                    await fetchAPI('POST', `${path}/reply`, { message });
+                    await fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/reply`, { message });
                     logEvent('ACTION', `Replied to ${n.title || n.appName}`);
                     // What was typed since stays.
                     if ((replyDrafts.get(key) ?? message) !== message) return;
@@ -1283,9 +1283,9 @@
                 entry.append(reply, send);
             }
             for (const action of n.actions || []) {
-                if (action) entry.append(button(action, () => fetchAPI('POST', `${path}/action`, { action })));
+                if (action) entry.append(button(action, () => fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/action`, { action })));
             }
-            if (n.isClearable) entry.append(button('Dismiss', () => fetchAPI('POST', `${path}/dismiss`)));
+            if (n.isClearable) entry.append(button('Dismiss', () => fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/dismiss`)));
             return { entry, reply };
         }
 
