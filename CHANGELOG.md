@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   showed the phone as connected.
 - A packet that arrived while the connection's 30 s idle check ran could
   end the connection.
+- A packet the phone sent right behind its greeting, on a connection that
+  rust-connect had opened, was lost.
+- A packet that needs longer than 30 s to arrive no longer ends the
+  connection, as long as it keeps arriving.
 - Typing from the phone's keyboard: spaces, digits, punctuation, capitals
   and whole strings all arrive. Input is paced so a long text is not lost,
   and text that would take more than 10 s to type is refused. US layout.

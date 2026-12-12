@@ -157,12 +157,25 @@ impl Drop for PendingGuard {
     }
 }
 
-/// Reconnect loop with exponential backoff.
+/// Whether to make a link again that ended with `result`. With `keep`, any
+/// that the phone or the network ended; otherwise only a silent one.
+fn make_again(result: &LoopResult, keep: bool) -> bool {
+    match result {
+        LoopResult::Quiet(_) => true,
+        LoopResult::Disconnected => keep,
+        LoopResult::Shutdown => false,
+    }
+}
+
+/// Reconnect loop with exponential backoff. With `keep`, a link made here
+/// is made again when it ends; otherwise only when the phone never said
+/// anything on it.
 async fn reconnect_loop(
     state: Arc<AppState>,
     identity: Identity,
     addr: SocketAddr,
     device_id: String,
+    keep: bool,
 ) {
     let max_retries: u32 = 5;
 
@@ -246,7 +259,7 @@ async fn reconnect_loop(
                 )
                 .await;
 
-                if !matches!(result, LoopResult::Shutdown)
+                if make_again(&result, keep)
                     && !state.shutdown.is_cancelled()
                     && attempt < max_retries
                 {
@@ -376,7 +389,7 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
                     && state.pairing_handler.is_paired(&connected_id).await
                     && !state.shutdown.is_cancelled()
                 {
-                    reconnect_loop(state, identity, connect_addr, connected_id).await;
+                    reconnect_loop(state, identity, connect_addr, connected_id, true).await;
                 }
             }
             Err(e) => {
@@ -420,7 +433,8 @@ pub async fn connect_and_spawn_loop(
 }
 
 /// Run the packet loop of a link made for the API. If the phone never says
-/// anything on it, dial `addr` again: that may be the only way to it.
+/// anything on it, dial `addr` again: that may be the only way to it. A link
+/// that ends otherwise stays down, as the API's caller may have ended it.
 async fn run_dialed_link(
     state: Arc<AppState>,
     conn_cancel: CancellationToken,
@@ -439,7 +453,7 @@ async fn run_dialed_link(
     .await;
     if matches!(result, LoopResult::Quiet(_)) {
         let device_id = peer.device_id.clone();
-        reconnect_loop(state, peer, addr, device_id).await;
+        reconnect_loop(state, peer, addr, device_id, false).await;
     }
 }
 
@@ -603,6 +617,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn test_only_a_kept_link_is_made_again_after_it_worked() {
+        let quiet = LoopResult::Quiet(std::net::Ipv4Addr::LOCALHOST.into());
+        for (result, keep, again) in [
+            (&quiet, true, true),
+            (&quiet, false, true),
+            (&LoopResult::Disconnected, true, true),
+            (&LoopResult::Disconnected, false, false),
+            (&LoopResult::Shutdown, true, false),
+        ] {
+            assert_eq!(make_again(result, keep), again);
+        }
+    }
+
     /// A link we dialed ourselves is dialed again when the phone never says
     /// anything on it, and by nobody else: an identity over UDP as well
     /// would have the phone connect at the same time.
@@ -653,7 +681,14 @@ mod tests {
         let addr: SocketAddr = "127.0.0.1:1".parse().expect("Value expected to be present");
         let state_clone = state.clone();
         let handle = tokio::spawn(async move {
-            reconnect_loop(state_clone, peer_identity(), addr, PEER_ID.to_string()).await;
+            reconnect_loop(
+                state_clone,
+                peer_identity(),
+                addr,
+                PEER_ID.to_string(),
+                true,
+            )
+            .await;
         });
 
         // Let the loop enter its first backoff sleep, then shut down.
@@ -709,7 +744,7 @@ mod tests {
         let state_clone = state.clone();
         let peer_id = PEER_ID.to_string();
         tokio::spawn(async move {
-            reconnect_loop(state_clone, peer_identity(), addr, peer_id).await;
+            reconnect_loop(state_clone, peer_identity(), addr, peer_id, true).await;
         });
 
         // reconnect_loop's first attempt fires after the attempt=1 backoff

@@ -1103,9 +1103,12 @@ mod handle_connection_tests {
             peer.write_all(part).await.expect("write");
             peer.flush().await.expect("flush");
         }
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        let cm = &state.connection_manager;
-        assert!(cm.is_connected(&PEER_ID.to_string()).await);
+        // Not paired, so the packet is answered with "not paired".
+        let mut lines = BufReader::new(&mut peer).lines();
+        let wait = std::time::Duration::from_secs(5);
+        let answer = tokio::time::timeout(wait, lines.next_line()).await;
+        let answer = answer.expect("answered").expect("read").expect("a packet");
+        assert!(answer.contains("kdeconnect.pair"), "{answer}");
     }
 
     #[tokio::test]

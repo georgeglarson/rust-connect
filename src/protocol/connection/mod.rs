@@ -201,6 +201,11 @@ pub(crate) enum SteadyLine {
     Eof,
 }
 
+/// How long a read waits for the peer to send anything. Between packets it
+/// ends in an idle tick; within one it means the peer is stuck. A packet
+/// that keeps arriving may take as long as it needs.
+const READ_WAIT: Duration = Duration::from_secs(30);
+
 /// Steady-state variant of `read_line_bounded`: same framing, but a line
 /// over `max_len` is skipped (consumed and discarded, reported as
 /// `OversizeSkipped`) instead of failing the read — the next call reads the
@@ -216,7 +221,11 @@ where
     let start = buf.len();
     let mut discarding = false;
     loop {
-        let available = reader.fill_buf().await?;
+        let available = tokio::time::timeout(READ_WAIT, reader.fill_buf())
+            .await
+            .map_err(|_| {
+                Error::ConnectionError("the peer stopped in the middle of a packet".to_string())
+            })??;
         if available.is_empty() {
             return Ok(if discarding {
                 // EOF mid-discard: the link is closing anyway; let the
@@ -1096,24 +1105,18 @@ impl ConnectionManager {
             let mut line = Vec::new();
             let read_result = {
                 let mut read_stream = conn_handle.read_stream.lock().await;
-                let limit = std::time::Duration::from_secs(30);
                 // The idle tick applies to the wait for a packet only: in
                 // the middle of one it would throw the first part away and
                 // take the rest for a packet of its own.
-                match tokio::time::timeout(limit, read_stream.fill_buf()).await {
+                match tokio::time::timeout(READ_WAIT, read_stream.fill_buf()).await {
                     Err(idle) => Err(idle),
                     Ok(Err(e)) => Ok(Err(e.into())),
                     Ok(Ok(_)) => {
                         conn_handle
                             .packets_begun
                             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let line =
-                            read_steady_line(&mut *read_stream, &mut line, MAX_STEADY_PACKET_SIZE);
-                        Ok(tokio::time::timeout(limit, line).await.unwrap_or_else(|_| {
-                            Err(Error::ConnectionError(format!(
-                                "{device_id} stopped in the middle of a packet"
-                            )))
-                        }))
+                        let max = MAX_STEADY_PACKET_SIZE;
+                        Ok(read_steady_line(&mut *read_stream, &mut line, max).await)
                     }
                 }
             };
