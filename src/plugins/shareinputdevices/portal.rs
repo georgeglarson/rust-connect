@@ -939,7 +939,7 @@ impl PortalSession {
     /// barrier.p1() + release_delta — the peer delta is RELATIVE to
     /// the barrier origin; sending it raw would release the cursor
     /// at (deltax, deltay) absolute, wrong on any barrier away from
-    /// (0,0) (panel be6019eb). M2 is position-only.
+    /// (0,0) (panel be6019eb).
     ///
     /// It names the capture: another one that began meanwhile goes on.
     pub async fn release(&self, crossing: &Crossing, deltax: i32, deltay: i32) -> Result<()> {
