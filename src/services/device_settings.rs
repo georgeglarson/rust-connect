@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::app::AppState;
-use crate::device::types::DeviceId;
+use crate::device::types::{DeviceEvent, DeviceId};
+use crate::plugins::shareinputdevices::PLUGIN_NAME as SHARE_INPUT;
 use crate::plugins::{CommandEntry, DeviceSettings, DeviceSettingsChange};
 use crate::utils::errors::{Error, Result};
 
@@ -58,12 +59,23 @@ pub async fn change_device_settings(
         // no settings, which would be back if it were seen again.
         let _transition = state.plugin_switches.begin_transition(&device_id).await;
         state.registry.get(&device_id).await?;
+        let edge = state.device_settings.get(&device_id).screen_edge;
         let settings = state
             .device_settings
             .change(&device_id, |settings| change.apply(settings))
             .await?;
         if commands_changed && state.pairing_handler.is_paired(&device_id).await {
             state.plugins.runcommand.send_command_list(&device_id).await;
+        }
+        if settings.screen_edge != edge {
+            // The plugin looks at its devices again, as when it is switched.
+            state
+                .broadcaster
+                .broadcast(DeviceEvent::PluginSettingsChanged {
+                    enabled: state.plugin_switches.is_enabled(SHARE_INPUT, &device_id),
+                    plugin: SHARE_INPUT.to_string(),
+                    device_id,
+                });
         }
         Ok(settings)
     })
@@ -224,6 +236,47 @@ mod tests {
         assert!(sends(command).await, "a command");
         assert!(sends(r#"{ "commands": { "k": null } }"#).await, "a removal");
         assert!(!sends(r#"{ "call_mute": true }"#).await, "something else");
+    }
+
+    /// The plugin looks again at which edges to watch when one changes,
+    /// and only then.
+    #[tokio::test]
+    async fn a_changed_screen_edge_is_announced() {
+        const PHONE: &str = "phone-aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let dir = tempfile::tempdir().expect("tempdir");
+        let settings =
+            crate::config::settings::AppSettings::new_with_data_dir(dir.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).expect("state"));
+        let phone = crate::device::Device::new(
+            PHONE.into(),
+            "Phone".into(),
+            crate::device::DeviceType::Phone,
+            8,
+        );
+        state.registry.add(phone).await.expect("added");
+        let mut events = state.broadcaster.subscribe();
+        for (change, announced) in [
+            (r#"{ "screen_edge": "right" }"#, true),
+            (r#"{ "screen_edge": "right" }"#, false),
+            (r#"{ "call_mute": true }"#, false),
+        ] {
+            let change = serde_json::from_str(change).expect("change");
+            change_device_settings(&state, &PHONE.to_string(), change)
+                .await
+                .expect("changed");
+            if announced {
+                let event = events.try_recv();
+                assert!(
+                    matches!(
+                        &event,
+                        Ok(DeviceEvent::PluginSettingsChanged { device_id, plugin, enabled: false })
+                            if device_id == PHONE && plugin == "shareinputdevices"
+                    ),
+                    "{event:?}"
+                );
+            }
+            assert!(events.try_recv().is_err(), "nothing else");
+        }
     }
 
     #[tokio::test]

@@ -98,6 +98,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         crate::plugins::CommandEntry,
         crate::plugins::NotifyApp,
         crate::plugins::NotifyAppChange,
+        crate::plugins::ScreenEdge,
         crate::plugins::Urgency,
         handlers::plugins::settings::NotifyingApp,
         handlers::plugins::settings::NotifyingAppsResponse,

@@ -54,7 +54,7 @@ use rust_connect::config::settings::PluginsConfig;
 use rust_connect::device::types::{DeviceEvent, DeviceState};
 use rust_connect::device::EventBroadcaster;
 use rust_connect::plugins::shareinputdevices::ShareInputDevicesPlugin;
-use rust_connect::plugins::{Plugin, PluginSwitches};
+use rust_connect::plugins::{DeviceSettingsStore, Plugin, PluginSwitches, ScreenEdge};
 use rust_connect::protocol::CertificateManager;
 use rust_connect::protocol::ConnectionManager;
 
@@ -139,6 +139,14 @@ enum Call {
 
 #[derive(Default)]
 struct FakePortalState {
+    /// The peer's edge is changed to this while a session starts.
+    moves: Option<(Arc<DeviceSettingsStore>, &'static str, ScreenEdge)>,
+    /// The barrier ids of each SetPointerBarriers call, and where each
+    /// Release put the pointer.
+    edges: Vec<Vec<u32>>,
+    released: Vec<(f64, f64)>,
+    /// The captures ended without a position.
+    let_go: Vec<u32>,
     pub version: u32,
     pub supported_caps: u32,
     pub calls: Vec<Call>,
@@ -214,6 +222,11 @@ impl FakePortal {
         _options: HashMap<String, OwnedVariant>,
     ) -> zbus::fdo::Result<zbus::wire::Fd<'static>> {
         let sh_str = session_handle.to_string();
+        let moves = self.state.lock().unwrap().moves.take();
+        if let Some((settings, peer, edge)) = moves {
+            let moved = settings.change(peer, |s| s.screen_edge = edge).await;
+            moved.expect("set");
+        }
         let socketpair_handoff = {
             let mut guard = self.state.lock().unwrap();
             guard.calls.push(Call::ConnectToEIS {
@@ -295,6 +308,12 @@ impl FakePortal {
         let failed_barriers = barriers_failed_by_position_shape(&barriers);
         let (request_path, conn_for_signal) = {
             let mut guard = self.state.lock().unwrap();
+            guard.edges.push(
+                barriers
+                    .iter()
+                    .filter_map(|b| u32::try_from(b.get("barrier_id")?.clone()).ok())
+                    .collect(),
+            );
             guard.calls.push(Call::SetPointerBarriers {
                 barrier_id,
                 position,
@@ -317,6 +336,22 @@ impl FakePortal {
         Ok(zbus::wire::OwnedObjectPath::from(
             zbus::wire::ObjectPath::from_string_unchecked(request_path),
         ))
+    }
+
+    async fn release(
+        &self,
+        _session_handle: zbus::wire::OwnedObjectPath,
+        options: HashMap<String, OwnedVariant>,
+    ) -> zbus::fdo::Result<()> {
+        let mut state = self.state.lock().unwrap();
+        if let Some(to) = options.get("cursor_position") {
+            let to = <(f64, f64)>::try_from(to.clone()).expect("a (dd)");
+            state.released.push(to);
+        } else {
+            let number = options["activation_id"].clone();
+            state.let_go.push(u32::try_from(number).expect("a u"));
+        }
+        Ok(())
     }
 
     async fn enable(
@@ -449,6 +484,7 @@ fn spawn_minimal_eis_peer(
 /// the test through `mark_fake_connected_for_test` +
 /// `record_peer_capabilities` + broadcaster broadcasts.
 struct Harness {
+    settings: Arc<DeviceSettingsStore>,
     plugin: ShareInputDevicesPlugin,
     cm: Arc<ConnectionManager>,
     broadcaster: Arc<EventBroadcaster>,
@@ -511,8 +547,10 @@ async fn build_harness(session_handle: &str, socketpair_count: usize) -> Harness
 
     let broadcaster = Arc::new(EventBroadcaster::new(64, "device"));
 
+    let settings = Arc::new(DeviceSettingsStore::default());
     let plugin = ShareInputDevicesPlugin::new()
         .with_connection_manager(cm.clone())
+        .with_device_settings(settings.clone())
         .with_event_broadcaster(broadcaster.clone());
 
     // Single-peer-thread case: keep the harness API the same
@@ -527,6 +565,7 @@ async fn build_harness(session_handle: &str, socketpair_count: usize) -> Harness
 
     Harness {
         plugin,
+        settings,
         cm,
         broadcaster,
         fake_state,
@@ -910,6 +949,195 @@ async fn the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_aga
         1,
         "exactly one session opened: after the plugin was turned on"
     );
+}
+
+/// Each device has the screen edge it was given: the edges watched follow
+/// the settings and the devices that are there, and only the device behind
+/// the crossed one gives the pointer back.
+#[tokio::test(flavor = "multi_thread")]
+async fn each_device_is_behind_its_own_edge() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/peer_gate_edges";
+    let _bus_lock = BUS.lock().await;
+    let h = build_harness(SESSION, 1).await;
+    h.settings
+        .change("peer-right", |s| s.screen_edge = ScreenEdge::Right)
+        .await
+        .expect("set");
+    h.plugin.enable_session_backend().await;
+    let watched = |expected: &'static [&'static [u32]]| {
+        let state = h.fake_state.clone();
+        async move {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while state.lock().unwrap().edges != expected {
+                assert!(
+                    Instant::now() < deadline,
+                    "{:?} is not {expected:?}",
+                    state.lock().unwrap().edges
+                );
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+    };
+
+    make_capable_peer(&h.cm, "peer-right").await;
+    broadcast_connected(&h.broadcaster, "peer-right");
+    watched(&[&[4]]).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !h.plugin.portal_backend_available() {
+        assert!(Instant::now() < deadline, "the session comes up");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    make_capable_peer(&h.cm, "peer-left").await;
+    broadcast_connected(&h.broadcaster, "peer-left");
+    watched(&[&[4], &[2, 4]]).await;
+
+    h.settings
+        .change("peer-left", |s| s.screen_edge = ScreenEdge::Top)
+        .await
+        .expect("set");
+    h.broadcaster.broadcast(DeviceEvent::PluginSettingsChanged {
+        device_id: "peer-left".to_string(),
+        plugin: "shareinputdevices".to_string(),
+        enabled: true,
+    });
+    watched(&[&[4], &[2, 4], &[1, 4]]).await;
+
+    // Through the right edge, half way down. The rearm ends after the
+    // barriers are set, so the crossing is repeated until it is taken.
+    let conn = h.fake_state.lock().unwrap().conn.clone().expect("conn");
+    let release = |x: i32| {
+        rust_connect::protocol::types::Packet::new(
+            "kdeconnect.shareinputdevices".to_string(),
+            serde_json::json!({ "releaseDeltax": x, "releaseDeltay": 0 }),
+        )
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while h.fake_state.lock().unwrap().released.last() != Some(&(1915.0, 0.0)) {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            h.fake_state.lock().unwrap().released
+        );
+        let mut options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::new();
+        options.insert("barrier_id".into(), zbus::wire::Variant::U32(4));
+        options.insert("activation_id".into(), zbus::wire::Variant::U32(1));
+        options.insert("cursor_position".into(), (1920.0, 500.0).into());
+        let session = zbus::wire::ObjectPath::from_static_str_unchecked(SESSION);
+        conn.emit_signal(
+            None::<&str>,
+            "/org/freedesktop/portal/desktop",
+            "org.freedesktop.portal.InputCapture",
+            "Activated",
+            &(session, options),
+        )
+        .await
+        .expect("emit");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        h.plugin
+            .handle_packet("peer-right", release(-5))
+            .await
+            .expect("handled");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let released = h.fake_state.lock().unwrap().released.len();
+    h.plugin
+        .handle_packet("peer-left", release(-7))
+        .await
+        .expect("handled");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        h.fake_state.lock().unwrap().released.len(),
+        released,
+        "the device behind the other edge does not have the pointer"
+    );
+}
+
+/// Nobody is left who could give the pointer back: it is let go.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pointer_comes_back_when_the_device_that_has_it_leaves() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/peer_gate_leaves";
+    let _bus_lock = BUS.lock().await;
+    let h = build_harness(SESSION, 1).await;
+    h.plugin.enable_session_backend().await;
+    let until = |done: fn(&FakePortalState) -> bool| {
+        let state = h.fake_state.clone();
+        async move {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !done(&state.lock().unwrap()) {
+                assert!(
+                    Instant::now() < deadline,
+                    "{:?}",
+                    state.lock().unwrap().let_go
+                );
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+    };
+    make_capable_peer(&h.cm, "peer-first").await;
+    broadcast_connected(&h.broadcaster, "peer-first");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !h.plugin.portal_backend_available() {
+        assert!(Instant::now() < deadline, "the session comes up");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let conn = h.fake_state.lock().unwrap().conn.clone().expect("conn");
+    let cross = |number: u32| {
+        let options: HashMap<String, zbus::wire::Variant<'_>> = HashMap::from([
+            ("barrier_id".into(), zbus::wire::Variant::U32(2)),
+            ("activation_id".into(), zbus::wire::Variant::U32(number)),
+            ("cursor_position".into(), (0.0, 500.0).into()),
+        ]);
+        let session = zbus::wire::ObjectPath::from_static_str_unchecked(SESSION);
+        let body = (session, options);
+        let conn = conn.clone();
+        async move {
+            let path = "/org/freedesktop/portal/desktop";
+            let interface = "org.freedesktop.portal.InputCapture";
+            conn.emit_signal(None::<&str>, path, interface, "Activated", &body)
+                .await
+                .expect("emit");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    };
+    cross(1).await;
+    // Behind the same edge, and not told of the crossing.
+    make_capable_peer(&h.cm, "peer-second").await;
+    broadcast_connected(&h.broadcaster, "peer-second");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(h.fake_state.lock().unwrap().let_go.is_empty());
+    drop_capable_peer(&h.cm, "peer-first").await;
+    broadcast_disconnected(&h.broadcaster, "peer-first");
+    until(|state| state.let_go == [1]).await;
+
+    // Moved, and the plugin has not heard of it yet.
+    h.settings
+        .change("peer-second", |s| s.screen_edge = ScreenEdge::Top)
+        .await
+        .expect("set");
+    cross(2).await;
+    until(|state| state.let_go == [1, 2]).await;
+}
+
+/// An edge that changes while the session starts is the one watched, with
+/// nobody telling the gate again.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edge_changed_while_the_session_starts_is_watched() {
+    const SESSION: &str = "/org/freedesktop/portal/desktop/session/peer_gate_moved";
+    let _bus_lock = BUS.lock().await;
+    let h = build_harness(SESSION, 1).await;
+    h.fake_state.lock().unwrap().moves = Some((h.settings.clone(), "peer-moved", ScreenEdge::Top));
+    h.plugin.enable_session_backend().await;
+    make_capable_peer(&h.cm, "peer-moved").await;
+    broadcast_connected(&h.broadcaster, "peer-moved");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let edges = h.fake_state.lock().unwrap().edges.clone();
+        if edges == [vec![2], vec![1]] {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{edges:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// **Fan-out filter.** `capable_consumer_ids` returns the

@@ -89,7 +89,7 @@
 //! the cpp's `~InputCaptureSession` keeping `m_session` alive across
 //! EI death).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 /// Late-binding slot for the portal's `Disabled` signal callback
@@ -100,13 +100,13 @@ pub(crate) type DisabledCallbackSlot = Arc<Mutex<Option<Arc<dyn Fn() + Send + Sy
 use std::time::Duration;
 
 use futures::StreamExt;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tracing::{debug, info, warn};
 use zbus::names::InterfaceName;
 use zbus::wire::{Fd, OwnedObjectPath, OwnedVariant, Variant};
 use zbus::{Connection, MessageStream};
 
-use crate::plugins::shareinputdevices::barrier::{self, Zone};
+use crate::plugins::shareinputdevices::barrier::{self, Barrier, Zone};
 use crate::plugins::shareinputdevices::ei::EiReceiver;
 use crate::plugins::shareinputdevices::Edge;
 use crate::utils::errors::{Error, Result};
@@ -422,7 +422,7 @@ fn require_success(code: u32, where_: &str) -> Result<()> {
 }
 
 /// Decode the `failed_barriers` key of a SetPointerBarriers Response
-/// and refuse the call when the portal rejected a barrier.
+/// and leave out the barriers it refused; with none left the call failed.
 ///
 /// A value that is not the spec's `au` is an ERROR, not an empty
 /// list — the pre-fix decode (`unwrap_or_default`) turned a malformed
@@ -435,7 +435,11 @@ fn require_success(code: u32, where_: &str) -> Result<()> {
 ///
 /// `where_` names the call the answer belongs to ("SetPointerBarriers"
 /// or "SetPointerBarriers(rearm)") and goes into every message.
-fn check_failed_barriers(results: &HashMap<String, OwnedVariant>, where_: &str) -> Result<()> {
+fn armed_barriers(
+    mut planned: BTreeMap<Edge, Barrier>,
+    results: &HashMap<String, OwnedVariant>,
+    where_: &str,
+) -> Result<BTreeMap<Edge, Barrier>> {
     let failed_v = results
         .get("failed_barriers")
         .map(|v| v.try_clone())
@@ -453,11 +457,102 @@ fn check_failed_barriers(results: &HashMap<String, OwnedVariant>, where_: &str) 
             event = "shareinputdevices_barriers_failed",
             "Portal refused one or more barriers"
         );
-        return Err(internal(format!(
-            "{where_} reported failed_barriers={failed:?}"
-        )));
+        planned.retain(|edge, _| !failed.contains(&barrier_id(*edge)));
+        if planned.is_empty() {
+            return Err(internal(format!(
+                "{where_} reported failed_barriers={failed:?}"
+            )));
+        }
     }
-    Ok(())
+    Ok(planned)
+}
+
+/// The id a barrier has with the portal: its edge, so that a crossing
+/// names the edge whatever was armed before it.
+fn barrier_id(edge: Edge) -> u32 {
+    edge as u32
+}
+
+/// One barrier per edge.
+fn plan_barriers(zones: &[Zone], edges: &BTreeSet<Edge>) -> Result<BTreeMap<Edge, Barrier>> {
+    let planned: BTreeMap<_, _> = edges
+        .iter()
+        .filter_map(|edge| Some((*edge, barrier::plan_barrier(zones, *edge)?)))
+        .collect();
+    if planned.is_empty() {
+        return Err(internal("no edge to put a barrier on"));
+    }
+    Ok(planned)
+}
+
+/// The `barriers` argument of `SetPointerBarriers`.
+fn barrier_entries(planned: &BTreeMap<Edge, Barrier>) -> Vec<HashMap<String, Variant<'static>>> {
+    let entry = |(edge, barrier): (&Edge, &Barrier)| {
+        HashMap::from([
+            ("barrier_id".to_string(), Variant::U32(barrier_id(*edge))),
+            ("position".to_string(), barrier_position(barrier)),
+        ])
+    };
+    planned.iter().map(entry).collect()
+}
+
+/// The barriers the portal watches, and the one the pointer went through
+/// if it is not back.
+struct Barriers {
+    armed: BTreeMap<Edge, Barrier>,
+    crossed: Option<Crossing>,
+}
+
+/// The pointer left this screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Crossing {
+    activation_id: u32,
+    edge: Edge,
+    /// The top left of the barrier, which the positions from and for the
+    /// other device are relative to (inputcapturesession.cpp:295-296,
+    /// shareinputdevicesplugin.cpp:137).
+    origin: (i32, i32),
+    /// The devices it went to, once they are told.
+    devices: Option<Vec<String>>,
+}
+
+impl Barriers {
+    /// The pointer crossed the barrier with this id. An id of 0 is a
+    /// barrier the portal could not tell, and no id a capture that no
+    /// barrier began (InputCapture.xml, `Activated`). The first is the
+    /// barrier nearest to the pointer, if one is. `None`: it leads to no
+    /// device, as a barrier that is not there any more does.
+    fn cross(
+        &mut self,
+        activation_id: u32,
+        id: Option<u32>,
+        (x, y): (f64, f64),
+    ) -> Option<&Crossing> {
+        let distance = |barrier: &Barrier| {
+            let nearest_x = x.clamp(f64::from(barrier.x1), f64::from(barrier.x2));
+            let nearest_y = y.clamp(f64::from(barrier.y1), f64::from(barrier.y2));
+            (x - nearest_x).hypot(y - nearest_y)
+        };
+        let mut by_distance: Vec<_> = self
+            .armed
+            .iter()
+            .map(|(edge, barrier)| (distance(barrier), *edge))
+            .collect();
+        by_distance.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+        let edge = match (id?, &by_distance[..]) {
+            (0, [(_, only)]) => *only,
+            (0, [(near, edge), (next, _), ..]) if next - near >= 1.0 => *edge,
+            (0, _) => return None,
+            (id, _) => *self.armed.keys().find(|edge| barrier_id(**edge) == id)?,
+        };
+        let barrier = self.armed.get(&edge)?;
+        Some(self.crossed.insert(Crossing {
+            activation_id,
+            edge,
+            origin: (barrier.x1, barrier.y1),
+            devices: None,
+        }))
+    }
 }
 
 /// Generate a unique-per-call token. The portal uses this as the
@@ -536,7 +631,8 @@ pub struct PortalSession {
     /// replace the `Option`; the async `handle_activated` runs
     /// without the guard.
     pending_activation_id: Arc<Mutex<Option<u32>>>,
-    edge: Edge,
+    /// The edges to watch. The signal handler arms what is set here.
+    edges: watch::Sender<BTreeSet<Edge>>,
     /// Sender for Activated events. The owner translates each into
     /// the M1 planner's `ShareInputDevicesRequest` body and pushes
     /// it as a `kdeconnect.shareinputdevices.request` packet to the
@@ -546,12 +642,8 @@ pub struct PortalSession {
     /// sender is dropped (i.e. on `close()` or on `PortalSession`
     /// drop).
     _shutdown_tx: Option<oneshot::Sender<()>>,
-    /// The barrier rectangle we set on `start()` / `rearm_barriers()`.
-    /// Used to compute the relative delta on Activated
-    /// (`cursor_position - barrier.topLeft()`,
-    /// inputcapturesession.cpp:295-296). Updated on every rearm so
-    /// that a ZonesChanged-driven rearm uses the new coordinates.
-    barrier_origin: Arc<Mutex<(i32, i32)>>,
+    /// The barriers of `start()` or the last rearm.
+    barriers: Arc<Mutex<Barriers>>,
     /// Late-binding `Disabled`-signal callback (panel M4 round 2
     /// fix — P2). The signal handler reads this slot when the
     /// portal emits Disabled and invokes the closure if set.
@@ -580,7 +672,9 @@ pub struct ActivatedEvent {
     pub deltax: f64,
     /// `cursor_position.y - barrier.y1` — the relative y delta.
     pub deltay: f64,
-    pub barrier_id: u32,
+    /// The edge the pointer left through, or `None` for a capture that
+    /// leads to no device.
+    pub edge: Option<Edge>,
 }
 
 /// Pure computation behind `PortalSession::release`'s `cursor_position`.
@@ -602,7 +696,7 @@ impl std::fmt::Debug for PortalSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PortalSession")
             .field("session_handle", &self.session_handle.as_str())
-            .field("edge", &self.edge)
+            .field("edges", &*self.edges.borrow())
             .finish_non_exhaustive()
     }
 }
@@ -612,7 +706,7 @@ impl PortalSession {
     /// release/teardown. The signal-handling task is spawned inside.
     pub async fn start(
         conn: Connection,
-        edge: Edge,
+        edges: BTreeSet<Edge>,
         activated_tx: mpsc::UnboundedSender<ActivatedEvent>,
     ) -> Result<Self> {
         // Subscribe to ALL Response signals from the portal BEFORE
@@ -737,21 +831,13 @@ impl PortalSession {
         }
 
         // 4. Barrier math (pure planner).
-        let barrier_id: u32 = 1;
-        let barrier_rect = barrier::plan_barrier(&zones.zones, edge, barrier_id)
-            .ok_or_else(|| internal("barrier::plan_barrier returned None"))?;
-        let mut barrier_entry = HashMap::new();
-        barrier_entry.insert("barrier_id".to_string(), Variant::U32(barrier_id));
-        barrier_entry.insert("position".to_string(), barrier_position(&barrier_rect));
-        let barriers_arg: Vec<HashMap<String, Variant<'static>>> = vec![barrier_entry];
-
-        // 5. SetPointerBarriers.
+        let planned = plan_barriers(&zones.zones, &edges)?;
         let barriers_token = unique_token();
         let set_opts = Options::new().insert_str("handle_token", &barriers_token);
         let set_body = (
             session_handle.clone(),
             set_opts.into_body(),
-            barriers_arg,
+            barrier_entries(&planned),
             zones.zone_set,
         );
         let barriers_request: OwnedObjectPath =
@@ -766,7 +852,7 @@ impl PortalSession {
         .await
         .map_err(|e| internal(format!("SetPointerBarriers Response: {e}")))?;
         require_success(code, "SetPointerBarriers")?;
-        check_failed_barriers(&results, "SetPointerBarriers")?;
+        let armed = armed_barriers(planned, &results, "SetPointerBarriers")?;
 
         // 6. Subscribe to the session signals BEFORE Enable (panel
         // 66ae8992): the portal can emit Activated/Disabled/
@@ -787,13 +873,17 @@ impl PortalSession {
             session_handle = session_handle.as_str(),
             zone_set = zones.zone_set,
             num_zones = zones.zones.len(),
-            edge = ?edge,
+            edges = ?armed.keys(),
             event = "shareinputdevices_session_enabled",
-            "InputCapture portal session enabled; barrier armed"
+            "InputCapture portal session enabled; barriers armed"
         );
 
         let current_zone_set = Arc::new(Mutex::new(zones.zone_set));
-        let barrier_origin = Arc::new(Mutex::new((barrier_rect.x1, barrier_rect.y1)));
+        let barriers = Arc::new(Mutex::new(Barriers {
+            armed,
+            crossed: None,
+        }));
+        let (edges_tx, edges_rx) = watch::channel(edges);
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let ei_receiver_slot: Arc<Mutex<Option<Arc<EiReceiver>>>> = Arc::new(Mutex::new(None));
         let pending_activation_id: Arc<Mutex<Option<u32>>> = Arc::new(Mutex::new(None));
@@ -811,9 +901,9 @@ impl PortalSession {
             signal_stream,
             conn.clone(),
             session_handle.clone(),
-            edge,
+            edges_rx,
             current_zone_set.clone(),
-            barrier_origin.clone(),
+            barriers.clone(),
             activated_tx.clone(),
             ei_receiver_slot.clone(),
             pending_activation_id.clone(),
@@ -831,10 +921,10 @@ impl PortalSession {
             ei_fd: Some(ei_fd),
             ei_receiver_slot,
             pending_activation_id,
-            edge,
+            edges: edges_tx,
             activated_tx,
             _shutdown_tx: Some(shutdown_tx),
-            barrier_origin,
+            barriers,
             on_disabled: on_disabled_slot,
             pending_disabled,
         })
@@ -847,13 +937,14 @@ impl PortalSession {
     /// the barrier origin; sending it raw would release the cursor
     /// at (deltax, deltay) absolute, wrong on any barrier away from
     /// (0,0) (panel be6019eb). M2 is position-only.
-    pub async fn release(&self, deltax: i32, deltay: i32) -> Result<()> {
-        let (bx, by) = *self
-            .barrier_origin
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+    ///
+    /// It names the capture: another one that began meanwhile goes on.
+    pub async fn release(&self, crossing: &Crossing, deltax: i32, deltay: i32) -> Result<()> {
+        let (bx, by) = crossing.origin;
         let (cx, cy) = release_cursor_position(bx, by, deltax, deltay);
-        let opts = Options::new().insert_doubles("cursor_position", cx, cy);
+        let opts = Options::new()
+            .insert_u32("activation_id", crossing.activation_id)
+            .insert_doubles("cursor_position", cx, cy);
         let body = (self.session_handle.clone(), opts.into_body());
         let _: () = call_input_capture(&self.conn, "Release", &body)
             .await
@@ -903,6 +994,66 @@ impl PortalSession {
             "InputCapture portal session closed"
         );
         Ok(())
+    }
+
+    /// Watch these edges from now on. The same ones again change nothing;
+    /// a change ends a capture that is going on.
+    pub fn set_edges(&self, edges: BTreeSet<Edge>) {
+        self.edges.send_if_modified(|current| {
+            let changed = *current != edges;
+            *current = edges;
+            changed
+        });
+    }
+
+    /// The edge the pointer left through, once it did.
+    #[cfg(any(test, feature = "test-helpers"))]
+    pub fn crossed(&self) -> Option<Edge> {
+        self.barriers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .crossed
+            .as_ref()
+            .map(|crossing| crossing.edge)
+    }
+
+    /// The pointer went to these devices in this capture.
+    pub fn hand_to(&self, activation_id: u32, devices: &[String]) {
+        let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(crossing) = &mut barriers.crossed {
+            if crossing.activation_id == activation_id {
+                crossing.devices = Some(devices.to_vec());
+            }
+        }
+    }
+
+    /// End the capture if none of the devices it went to is there any more:
+    /// nobody could give the pointer back.
+    pub async fn let_go_unless(&self, is_there: impl Fn(&str) -> bool) {
+        let left = {
+            let mut barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+            let told = barriers.crossed.as_ref().and_then(|c| c.devices.as_ref());
+            match told {
+                Some(devices) if !devices.iter().any(|id| is_there(id)) => barriers.crossed.take(),
+                _ => None,
+            }
+        };
+        if let Some(crossing) = left {
+            let_go(
+                &self.conn,
+                &self.session_handle,
+                Some(crossing.activation_id),
+            )
+            .await;
+        }
+    }
+
+    /// The capture that is going on, if the pointer is with this device.
+    pub fn held_by(&self, device_id: &str) -> Option<Crossing> {
+        let barriers = self.barriers.lock().unwrap_or_else(|e| e.into_inner());
+        let crossing = barriers.crossed.as_ref()?;
+        let held = crossing.devices.iter().flatten().any(|id| id == device_id);
+        held.then(|| crossing.clone())
     }
 
     /// Read-only access to the session handle path, for diagnostics
@@ -1210,9 +1361,9 @@ fn spawn_signal_handler(
     mut stream: MessageStream,
     conn: Connection,
     session_handle: OwnedObjectPath,
-    edge: Edge,
+    mut edges: watch::Receiver<BTreeSet<Edge>>,
     current_zone_set: Arc<Mutex<u32>>,
-    barrier_origin: Arc<Mutex<(i32, i32)>>,
+    barriers: Arc<Mutex<Barriers>>,
     activated_tx: mpsc::UnboundedSender<ActivatedEvent>,
     ei_receiver_slot: Arc<Mutex<Option<Arc<EiReceiver>>>>,
     pending_activation_id: Arc<Mutex<Option<u32>>>,
@@ -1235,6 +1386,23 @@ fn spawn_signal_handler(
                 _ = &mut shutdown_rx => {
                     debug!(event = "shareinputdevices_signal_handler_exit", "shutdown signalled");
                     return;
+                }
+                Ok(()) = edges.changed() => {
+                    let wanted = edges.borrow_and_update().clone();
+                    if let Err(e) = rearm_barriers(
+                        &conn,
+                        &session_handle,
+                        &wanted,
+                        &current_zone_set,
+                        &barriers,
+                    ).await {
+                        // It watches no edge now. Given up, it is started
+                        // again the next time the gate looks.
+                        warn!(error = %e,
+                              event = "shareinputdevices_edges_rearm_failed",
+                              "Could not watch the changed screen edges; ending the session");
+                        end_session(&on_disabled_slot, &pending_disabled);
+                    }
                 }
                 next = stream.next() => {
                     let Some(msg_result) = next else { return };
@@ -1276,12 +1444,17 @@ fn spawn_signal_handler(
                             // so we can drive the EI gate drain in
                             // step 2 with the same value the consumer
                             // just saw.
-                            if let Some(activation_id) = handle_activated(
+                            let activated = handle_activated(
                                 &msg.body(),
                                 &activated_tx,
-                                &barrier_origin,
+                                &barriers,
                                 &session_handle,
-                            ) {
+                            );
+                            if let Some((activation_id, None)) = activated {
+                                // The pointer would be held for nobody.
+                                let_go(&conn, &session_handle, activation_id).await;
+                            }
+                            if let Some((Some(activation_id), _)) = activated {
                                 // Step 2: drain the EI gate. The slot
                                 // is None while the M4 wiring is
                                 // mid-construct (between PortalSession
@@ -1358,6 +1531,10 @@ fn spawn_signal_handler(
                         "Deactivated" => {
                             debug!(event = "shareinputdevices_portal_deactivated",
                                    "Portal Deactivated received");
+                            barriers
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .crossed = None;
                         }
                         "Disabled" => {
                             // **Departure from cpp observe-don't-
@@ -1389,26 +1566,7 @@ fn spawn_signal_handler(
                             // empty so deactivate never ran).
                             warn!(event = "shareinputdevices_portal_disabled",
                                   "Portal Disabled received; deactivating");
-                            let cb = {
-                                let slot = on_disabled_slot
-                                    .lock()
-                                    .unwrap_or_else(|e| e.into_inner());
-                                slot.as_ref().cloned()
-                            };
-                            match cb {
-                                Some(cb) => cb(),
-                                None => {
-                                    pending_disabled.store(
-                                        true,
-                                        std::sync::atomic::Ordering::SeqCst,
-                                    );
-                                    warn!(
-                                        event = "shareinputdevices_portal_disabled_latched",
-                                        "Portal Disabled arrived before callback install; \
-                                         pending-disabled latch set, will fire on set_on_disabled"
-                                    );
-                                }
-                            }
+                            end_session(&on_disabled_slot, &pending_disabled);
                         }
                         "ZonesChanged" => {
                             let body = msg.body();
@@ -1437,12 +1595,13 @@ fn spawn_signal_handler(
                                     continue;
                                 }
                             }
+                            let wanted = edges.borrow_and_update().clone();
                             if let Err(e) = rearm_barriers(
                                 &conn,
                                 &session_handle,
-                                edge,
+                                &wanted,
                                 &current_zone_set,
-                                &barrier_origin,
+                                &barriers,
                             ).await {
                                 // A failed rearm leaves the session
                                 // suspended until the next
@@ -1462,35 +1621,72 @@ fn spawn_signal_handler(
     });
 }
 
+/// Run what `set_on_disabled` installed, or have it run on install.
+fn end_session(
+    on_disabled: &DisabledCallbackSlot,
+    pending_disabled: &std::sync::atomic::AtomicBool,
+) {
+    let installed = on_disabled
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    match installed {
+        Some(end) => end(),
+        None => {
+            pending_disabled.store(true, std::sync::atomic::Ordering::SeqCst);
+            warn!(
+                event = "shareinputdevices_portal_disabled_latched",
+                "Portal Disabled arrived before callback install; \
+                 pending-disabled latch set, will fire on set_on_disabled"
+            );
+        }
+    }
+}
+
+/// End a capture that leads to no device. The portal may have given it no
+/// number.
+async fn let_go(conn: &Connection, session_handle: &OwnedObjectPath, activation_id: Option<u32>) {
+    warn!(
+        activation_id = ?activation_id,
+        event = "shareinputdevices_capture_for_nobody",
+        "The pointer was captured for no device that is there; released"
+    );
+    let mut options = Options::new();
+    if let Some(activation_id) = activation_id {
+        options = options.insert_u32("activation_id", activation_id);
+    }
+    let body = (session_handle.clone(), options.into_body());
+    if let Err(e) = call_input_capture::<_, ()>(conn, "Release", &body).await {
+        warn!(error = %e, event = "shareinputdevices_release_failed", "Portal Release failed");
+    }
+}
+
 /// One u32 out of an `Activated` signal's options map.
 ///
-/// The portal's contract is a u32; a missing or mistyped value is
-/// answered as 0.
+/// The portal's contract is a u32; `None` for a missing or mistyped one.
 fn activated_u32(
     opts: &HashMap<String, OwnedVariant>,
     key: &str,
     event: &'static str,
     handle: &OwnedObjectPath,
-) -> u32 {
-    match opts.get(key).and_then(|v| u32::try_from(v.clone()).ok()) {
-        Some(id) => id,
-        None => {
-            warn!(
-                session = %handle,
-                event = event,
-                "InputCapture Activated carried no usable {key}; using 0"
-            );
-            0
-        }
+) -> Option<u32> {
+    let value = opts.get(key).and_then(|v| u32::try_from(v.clone()).ok());
+    if value.is_none() {
+        warn!(
+            session = %handle,
+            event = event,
+            "InputCapture Activated carried no usable {key}"
+        );
     }
+    value
 }
 
 fn handle_activated(
     body: &zbus::message::Body,
     activated_tx: &mpsc::UnboundedSender<ActivatedEvent>,
-    barrier_origin: &Arc<Mutex<(i32, i32)>>,
+    barriers: &Arc<Mutex<Barriers>>,
     handle: &OwnedObjectPath,
-) -> Option<u32> {
+) -> Option<(Option<u32>, Option<Edge>)> {
     let (_, opts): (OwnedObjectPath, HashMap<String, OwnedVariant>) = match body.deserialize() {
         Ok(v) => v,
         Err(e) => {
@@ -1499,37 +1695,49 @@ fn handle_activated(
             return None;
         }
     };
-    let activation_id = activated_u32(
+    let number = activated_u32(
         &opts,
         "activation_id",
         "portal_activation_id_invalid",
         handle,
     );
-    let barrier_id = activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", handle);
+    let barrier_id = opts
+        .contains_key("barrier_id")
+        .then(|| activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", handle))
+        .map(Option::unwrap_or_default);
     let cursor_position = opts.get("cursor_position").cloned();
-    let (cursor_x, cursor_y) = match cursor_position.and_then(|v| <(f64, f64)>::try_from(v).ok()) {
-        Some((x, y)) => (x, y),
-        None => {
-            warn!(
-                event = "shareinputdevices_activated_no_cursor",
-                "Activated signal missing cursor_position (dd)"
-            );
-            return None;
-        }
-    };
-    let (bx, by) = *barrier_origin.lock().unwrap_or_else(|e| e.into_inner());
-    let deltax = cursor_x - f64::from(bx);
-    let deltay = cursor_y - f64::from(by);
+    let cursor = cursor_position.and_then(|v| <(f64, f64)>::try_from(v).ok());
+    if cursor.is_none() {
+        warn!(
+            event = "shareinputdevices_activated_no_cursor",
+            "Activated signal missing cursor_position (dd)"
+        );
+    }
+    let mut barriers = barriers.lock().unwrap_or_else(|e| e.into_inner());
+    barriers.crossed = None;
+    // Without a number its input cannot be told from that of another.
+    let crossed = number.zip(cursor).and_then(|(number, cursor)| {
+        let crossing = barriers.cross(number, barrier_id, cursor)?;
+        let (bx, by) = crossing.origin;
+        Some((
+            crossing.edge,
+            cursor.0 - f64::from(bx),
+            cursor.1 - f64::from(by),
+        ))
+    });
+    // One that leads nowhere is told too: what comes in it is for nobody.
+    let edge = crossed.map(|(edge, ..)| edge);
+    let (deltax, deltay) = crossed.map_or((0.0, 0.0), |(_, x, y)| (x, y));
     if let Err(e) = activated_tx.send(ActivatedEvent {
-        activation_id,
+        activation_id: number.unwrap_or_default(),
         deltax,
         deltay,
-        barrier_id,
+        edge,
     }) {
         warn!(error = %e, event = "shareinputdevices_activated_send_failed",
               "Activated receiver dropped");
     }
-    Some(activation_id)
+    Some((number, edge))
 }
 
 /// Re-fetch zones and re-arm barriers after ZonesChanged. Builds its
@@ -1547,9 +1755,9 @@ fn handle_activated(
 async fn rearm_barriers(
     conn: &Connection,
     session_handle: &OwnedObjectPath,
-    edge: Edge,
+    edges: &BTreeSet<Edge>,
     current_zone_set: &Arc<Mutex<u32>>,
-    barrier_origin: &Arc<Mutex<(i32, i32)>>,
+    barriers: &Arc<Mutex<Barriers>>,
 ) -> Result<()> {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -1605,18 +1813,13 @@ async fn rearm_barriers(
     .await?;
     require_success(code, "GetZones(rearm)")?;
     let zones = decode_zones(&results)?;
-    let barrier_id: u32 = 1;
-    let barrier_rect = barrier::plan_barrier(&zones.zones, edge, barrier_id)
-        .ok_or_else(|| internal("barrier::plan_barrier returned None on rearm"))?;
-    let mut barrier_entry = HashMap::new();
-    barrier_entry.insert("barrier_id".to_string(), Variant::U32(barrier_id));
-    barrier_entry.insert("position".to_string(), barrier_position(&barrier_rect));
+    let planned = plan_barriers(&zones.zones, edges)?;
     let barriers_token = unique_token();
     let set_opts = Options::new().insert_str("handle_token", &barriers_token);
     let set_body = (
         session_handle.clone(),
         set_opts.into_body(),
-        vec![barrier_entry],
+        barrier_entries(&planned),
         zones.zone_set,
     );
     let barriers_req: OwnedObjectPath =
@@ -1628,9 +1831,12 @@ async fn rearm_barriers(
     )
     .await?;
     require_success(code, "SetPointerBarriers(rearm)")?;
-    check_failed_barriers(&results, "SetPointerBarriers(rearm)")?;
+    let armed = armed_barriers(planned, &results, "SetPointerBarriers(rearm)")?;
     *current_zone_set.lock().unwrap_or_else(|e| e.into_inner()) = zones.zone_set;
-    *barrier_origin.lock().unwrap_or_else(|e| e.into_inner()) = (barrier_rect.x1, barrier_rect.y1);
+    *barriers.lock().unwrap_or_else(|e| e.into_inner()) = Barriers {
+        armed,
+        crossed: None,
+    };
     // The spec says setting pointer barriers immediately suspends the
     // session and the application must call Enable() after this
     // method; upstream calls enable() in barriersSet for every
@@ -1644,7 +1850,7 @@ async fn rearm_barriers(
     info!(
         zone_set = zones.zone_set,
         event = "shareinputdevices_zones_changed_rearmed",
-        "ZonesChanged: barriers re-armed"
+        "Barriers re-armed"
     );
     Ok(())
 }
@@ -1685,9 +1891,6 @@ mod activated_id_tests {
         OwnedObjectPath::try_from("/org/freedesktop/portal/desktop").expect("session handle")
     }
 
-    /// A missing or mistyped `activation_id` is answered as 0 — the
-    /// signal still has to carry an id — but it used to be
-    /// indistinguishable from a portal that sent one.
     #[test]
     fn test_missing_activation_id_is_reported() {
         let opts = HashMap::new();
@@ -1698,7 +1901,7 @@ mod activated_id_tests {
                 "portal_activation_id_invalid",
                 &handle(),
             );
-            assert_eq!(id, 0, "a missing activation id still answers as 0");
+            assert_eq!(id, None);
         });
         assert!(
             has_event(&lines, "portal_activation_id_invalid"),
@@ -1706,7 +1909,7 @@ mod activated_id_tests {
         );
         assert!(
             lines.iter().any(|line| line
-                .contains("InputCapture Activated carried no usable activation_id; using 0")),
+                .contains("InputCapture Activated carried no usable activation_id")),
             "the report must carry the message: {lines:?}"
         );
     }
@@ -1725,7 +1928,7 @@ mod activated_id_tests {
                 "portal_activation_id_invalid",
                 &handle(),
             );
-            assert_eq!(id, 0, "a mistyped activation id still answers as 0");
+            assert_eq!(id, None);
         });
         assert!(
             has_event(&lines, "portal_activation_id_invalid"),
@@ -1739,7 +1942,7 @@ mod activated_id_tests {
         let opts = HashMap::new();
         let lines = capture_logs(|| {
             let id = activated_u32(&opts, "barrier_id", "portal_barrier_id_invalid", &handle());
-            assert_eq!(id, 0, "a missing barrier id still answers as 0");
+            assert_eq!(id, None);
         });
         assert!(
             has_event(&lines, "portal_barrier_id_invalid"),
@@ -1761,7 +1964,7 @@ mod activated_id_tests {
                 "portal_activation_id_invalid",
                 &handle(),
             );
-            assert_eq!(id, 7, "a usable activation id is kept");
+            assert_eq!(id, Some(7));
         });
         assert!(
             has_event(&lines, "portal_test_marker"),
