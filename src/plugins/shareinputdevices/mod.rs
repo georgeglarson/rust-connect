@@ -1867,9 +1867,6 @@ fn spawn_wire_consumer(
                         // Before they are told, and can give it back.
                         let devices = std::mem::take(&mut capture.devices);
                         capture.devices = owners(Step::Handover, event.activation_id, devices);
-                        if capture.devices.is_empty() {
-                            continue;
-                        }
                         let body =
                             plan_shareinputdevices_request(edge, event.deltax, event.deltay);
                         let packet = Packet::new(
