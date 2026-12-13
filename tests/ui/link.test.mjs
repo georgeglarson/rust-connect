@@ -24,7 +24,7 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
   const el = (id) => (els[id] ??= { textContent: 'old', cleared: 0, style: {}, replaceChildren() { this.cleared++; } });
   const seen = { asked: [], painted: [], resets: [], timers: [] };
   const ctx = vm.createContext({
-    paneResets: 0, linkedNote: null, sftpSeq: 0, sftpShown: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
+    paneResets: 0, linkedNote: null, notesSeq: 0, notesShown: 0, sftpSeq: 0, sftpShown: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
     fetchAPI: (m, p) => { seen.asked.push(p); return fetchAPI(m, p); },
     renderPluginData: (p, d) => { seen.painted.push(p); seen.data = d; },
     renderDevices() {}, logEvent() {},
@@ -219,6 +219,18 @@ test('of two overlapping file server loads the newer one stays', async () => {
       assert.deepEqual([seen.painted.length, el('sftp-info').textContent], pane, `${older} after ${newer}`);
     }
   }
+});
+
+test('a late list of notifications does not replace a newer one', async () => {
+  const answers = [];
+  const { f, seen } = open('notifications', { fetchAPI: () => new Promise((r) => answers.push(r)) });
+  const loads = [f.refreshData('notifications'), f.refreshData('notifications')];
+  answers[1]({ data: 'new' });
+  await loads[1];
+  answers[0]({ data: 'old' });
+  await loads[0];
+  assert.deepEqual(seen.painted, ['notifications']);
+  assert.equal(seen.data, 'new');
 });
 
 test('new contacts give the conversations their names', () => {

@@ -203,13 +203,15 @@ impl NotificationPlugin {
 
     fn pressed_now(&self, popup_id: u32) {
         let mut pressed = self.pressed.lock().unwrap_or_else(|e| e.into_inner());
-        *pressed = Some((popup_id, Instant::now()));
+        pressed.retain(|_, at| at.elapsed() < CLOSES_WITHIN);
+        pressed.insert(popup_id, Instant::now());
     }
 
     /// Whether `popup_id` closed because the user pressed something on it.
     pub(super) fn was_just_pressed(&self, popup_id: u32) -> bool {
         let pressed = self.pressed.lock().unwrap_or_else(|e| e.into_inner());
-        pressed.is_some_and(|(id, at)| id == popup_id && at.elapsed() < CLOSES_WITHIN)
+        let at = pressed.get(&popup_id);
+        at.is_some_and(|at| at.elapsed() < CLOSES_WITHIN)
     }
 }
 
@@ -429,6 +431,11 @@ mod tests {
         s.desktop.press(1, "phone:Mark as read").await;
         s.desktop.dismiss(1).await;
         assert_eq!(s.at_the_phone().await.1["action"], "Mark as read");
+
+        // Two at once: neither is closed by the user.
+        s.plugin.pressed_now(8);
+        s.plugin.pressed_now(9);
+        assert!(s.plugin.was_just_pressed(8) && s.plugin.was_just_pressed(9));
 
         // Something else in it: a popup of its own, and that one is closed.
         let mut body = chat();
