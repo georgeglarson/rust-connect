@@ -3501,6 +3501,34 @@ async fn test_capability_update_re_allows_previously_refused_type() {
     assert_eq!(received.packet_type, "kdeconnect.mousepad.request");
 }
 
+/// A link that was replaced while it said who it is must not speak for the
+/// one that replaced it.
+#[tokio::test]
+async fn test_a_replaced_link_does_not_record_its_capabilities() {
+    let (client_cm, _server_cm, peer_id, _t) = setup_gated_pair().await;
+    let generation = client_cm.connections.read().await[&peer_id].generation;
+    let says = |what: &str| {
+        let what = vec![what.to_string()];
+        Identity::new(
+            peer_id.clone(),
+            "Peer".to_string(),
+            crate::device::types::DeviceType::Phone,
+            what.clone(),
+            what,
+        )
+    };
+    let current = says("kdeconnect.ping");
+    client_cm
+        .record_capabilities_if_current(&current, generation)
+        .await;
+    let old = says("kdeconnect.old");
+    client_cm
+        .record_capabilities_if_current(&old, generation - 1)
+        .await;
+    let recorded = client_cm.peer_incoming_capabilities(&peer_id).await;
+    assert_eq!(recorded.expect("recorded"), ["kdeconnect.ping"]);
+}
+
 /// A subsequent empty-caps identity (legitimate or hostile) must NOT wipe
 /// capabilities already learned — same non-empty-both guard as
 /// `Device::apply_capability_update`.

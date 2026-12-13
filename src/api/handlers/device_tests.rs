@@ -524,6 +524,7 @@ async fn test_pair_accept_unreachable_peer_does_not_mark_paired() {
 async fn test_connecting_by_address_says_which_device_it_is_for() {
     use tokio::io::AsyncBufReadExt;
     let (state, _t) = test_state();
+    state.connection_manager.set_device_identity(OUR_ID, "Us");
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -538,6 +539,7 @@ async fn test_connecting_by_address_says_which_device_it_is_for() {
     let body = crate::api::extractors::ApiJson(serde_json::json!({ "address": address }));
     let result = connect_device(State(state), Path(PEER_ID.to_string()), body).await;
     assert!(result.is_err(), "it hung up");
+    assert!(peer.is_finished(), "dialed");
     let hello = peer.await.expect("peer");
     assert_eq!(hello["body"]["targetDeviceId"], PEER_ID);
     assert_eq!(hello["body"]["targetProtocolVersion"], 8);

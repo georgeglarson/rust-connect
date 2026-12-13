@@ -646,6 +646,25 @@ impl ConnectionManager {
         caps.insert(device_id.clone(), incoming.to_vec());
     }
 
+    /// [`Self::record_peer_capabilities`], unless the link `generation` was
+    /// replaced meanwhile. The newer one's own must stay.
+    pub(crate) async fn record_capabilities_if_current(
+        &self,
+        identity: &Identity,
+        generation: u64,
+    ) {
+        let connections = self.connections.read().await;
+        let link = connections.get(&identity.device_id);
+        if link.is_some_and(|link| link.generation == generation) {
+            self.record_peer_capabilities(
+                &identity.device_id,
+                &identity.incoming_capabilities,
+                &identity.outgoing_capabilities,
+            )
+            .await;
+        }
+    }
+
     /// Read-only access to the recorded incoming-capability list
     /// for `device_id`. Returns `Some(list)` when an entry exists
     /// (post-identity-exchange), `None` otherwise. Used by

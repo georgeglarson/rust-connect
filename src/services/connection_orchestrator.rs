@@ -373,7 +373,10 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
         // (lanlinkprovider.cpp, rateLimitByIp). When both sides dial at once
         // and its own try comes to nothing, there would be no link at all.
         if matches!(result, Some(Err(crate::utils::errors::Error::TlsError(_)))) {
-            tokio::time::sleep(HUNG_UP_RETRY).await;
+            tokio::select! {
+                _ = state.shutdown.cancelled() => return,
+                _ = tokio::time::sleep(HUNG_UP_RETRY) => {}
+            }
             if state.connection_manager.is_connected(&device_id).await {
                 return;
             }

@@ -234,12 +234,8 @@ impl TcpListenerService {
                     return;
                 }
 
-                cm.record_peer_capabilities(
-                    &device_id,
-                    &remote_identity.incoming_capabilities,
-                    &remote_identity.outgoing_capabilities,
-                )
-                .await;
+                cm.record_capabilities_if_current(&remote_identity, generation)
+                    .await;
 
                 if let Err(e) = state
                     .lifecycle
