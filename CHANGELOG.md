@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "This computer" on the web page, takes it away.
 - A detailed log to attach to a report, started and saved while the daemon runs:
   "Help and about" on the web page, or `rust-connect report start` and `save`.
+- Pages, links and pictures from the browser, with the GSConnect extension for
+  Firefox, Chrome and its relatives: `rust-connect computer --browser on`, or
+  "This computer" on the web page.
 - Keyboard shortcuts that ring a device, send it files or the clipboard, browse
   its files, open its messages and run its commands. The desktop asks for the
   keys (Plasma, GNOME, Hyprland): "This computer" on the web page, or

@@ -7,6 +7,7 @@
 
 use std::io::{IsTerminal, Write};
 use std::path::{Component, Path, PathBuf};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -322,7 +323,10 @@ impl Screen for Desktop {
         // Where there is no desktop it knows, this waits for the program it
         // starts, and ends as that does; only these are its own errors.
         const NOT_OPENED: std::ops::RangeInclusive<i32> = 2..=4;
-        let opened = std::process::Command::new("xdg-open").arg(address).status();
+        // Not ours to share: a browser may be at the other end.
+        let mut opener = std::process::Command::new("xdg-open");
+        let opener = opener.stdin(Stdio::null()).stdout(Stdio::null());
+        let opened = opener.arg(address).status();
         match opened.map(|status| status.code()) {
             Ok(code) if !code.is_some_and(|code| NOT_OPENED.contains(&code)) => Ok(()),
             _ => {
@@ -334,7 +338,9 @@ impl Screen for Desktop {
 
     fn start_daemon(&mut self) -> bool {
         let start = ["--user", "start", "rust-connect.service"];
-        let started = std::process::Command::new("systemctl").args(start).status();
+        let mut systemctl = std::process::Command::new("systemctl");
+        let systemctl = systemctl.stdin(Stdio::null()).stdout(Stdio::null());
+        let started = systemctl.args(start).status();
         started.is_ok_and(|status| status.success())
     }
 }

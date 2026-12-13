@@ -85,6 +85,9 @@ pub struct Computer {
     /// Whether there is an icon in the desktop's tray.
     pub tray: bool,
     pub shortcuts: Shortcuts,
+    /// Whether the GSConnect extension of a browser sends pages with this
+    /// daemon.
+    pub browser: bool,
     /// What tells the user of each kind of event.
     pub alerts: Alerts,
     /// The port devices connect to.
@@ -112,6 +115,10 @@ pub struct ComputerChange {
     /// asks which.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts: Option<bool>,
+    /// Have the GSConnect extension of the user's browsers send pages with
+    /// this daemon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub browser: Option<bool>,
     /// The kinds that are left out stay as they are.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alerts: Option<Alerts>,
@@ -210,6 +217,7 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         addresses: settings.addresses,
         tray: settings.tray,
         shortcuts: state.shortcuts.now(),
+        browser: super::browsers::is_on(&state.settings),
         alerts: alerts::all(&settings.alerts),
         port: identity.tcp_port,
         ringing_for: state.plugins.findthisdevice.ringing_for(),
@@ -240,6 +248,9 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
     // In a task of its own: a client that hangs up does not stop it halfway.
     tokio::spawn(async move {
         let _one_at_a_time = state.finding.changing.lock().await;
+        if let Some(browser) = change.browser {
+            super::browsers::set(&state.settings, browser).await?;
+        }
         let announced_as = own_identity(&state).map(|us| us.device_name).ok();
         let renamed = name.clone();
         let [before, now] = state

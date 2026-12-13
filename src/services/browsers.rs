@@ -1,0 +1,239 @@
+//! What lets the GSConnect extension of a browser reach this daemon
+//!
+//! Single Responsibility: the files by which browsers know the program
+//! behind that extension. Firefox and the relatives of Chromium start it and
+//! talk to it ("native messaging"); `cli::commands::browser` is the talking.
+//!
+//! The extension is the one of GSConnect, in the stores of Firefox and
+//! Chrome: it sends a page, link or picture to a device. It is told of one
+//! program by name, so here that is this one.
+//!
+//! The packaged service cannot write there, so the daemon has the command
+//! `rust-connect browser-setup` do it outside its sandbox.
+
+use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use crate::config::settings::AppSettings;
+use crate::utils::errors::{Error, Result};
+use crate::utils::replace_file::replace_file;
+
+/// What runs [`Folders::set`].
+pub const COMMAND: &str = "browser-setup";
+
+/// The program, as the extension asks for it.
+const NAME: &str = "org.gnome.shell.extensions.gsconnect";
+const FIREFOX: &str = "gsconnect@andyholmes.github.io";
+const CHROME: &str = "chrome-extension://jfnifeihccihocjbfcfhicmmgpjicaec/";
+
+/// Below the folder for settings. Those that are not there are no browsers
+/// of this user.
+const CHROMIUMS: [&str; 13] = [
+    "chromium",
+    "google-chrome",
+    "google-chrome-beta",
+    "google-chrome-unstable",
+    "BraveSoftware/Brave-Browser",
+    "BraveSoftware/Brave-Browser-Beta",
+    "BraveSoftware/Brave-Browser-Nightly",
+    "microsoft-edge",
+    "microsoft-edge-beta",
+    "microsoft-edge-dev",
+    "vivaldi",
+    "vivaldi-snapshot",
+    "opera",
+];
+
+/// The user's folders.
+pub struct Folders {
+    pub home: PathBuf,
+    pub config: PathBuf,
+    /// This program's own.
+    pub data: PathBuf,
+}
+
+/// Whether the extension reaches this daemon.
+pub(super) fn is_on(settings: &AppSettings) -> bool {
+    Folders::of_user(settings.data_dir.clone()).is_some_and(|folders| folders.is_on())
+}
+
+/// Have it reach this daemon, or not.
+pub(super) async fn set(settings: &AppSettings, on: bool) -> Result<()> {
+    let (data, url) = (settings.data_dir.clone(), settings.local_url());
+    if cfg!(any(test, feature = "test-helpers")) {
+        if let Some(folders) = Folders::of_user(data) {
+            folders.set(on, Path::new("/usr/bin/rust-connect"), &url)?;
+        }
+    } else {
+        let wanted = if on { "on" } else { "off" };
+        let args = [COMMAND.into(), wanted.into(), data.into(), url.into()];
+        crate::utils::outside::run_this_program(args.into()).await;
+    }
+    if is_on(settings) == on {
+        return Ok(());
+    }
+    let why = if on {
+        "no browser of yours was found that takes it: start the browser once, then turn this on"
+    } else {
+        "the files for the browsers could not be removed"
+    };
+    Err(Error::ServiceUnavailable(why.to_string()))
+}
+
+impl Folders {
+    pub fn of_user(data: PathBuf) -> Option<Self> {
+        // Never the browsers of whoever runs the tests.
+        if cfg!(any(test, feature = "test-helpers")) {
+            let (home, config) = (data.join("home"), data.join("config"));
+            return Some(Self { home, config, data });
+        }
+        Some(Self {
+            home: dirs::home_dir()?,
+            config: dirs::config_dir()?,
+            data,
+        })
+    }
+
+    /// What browsers start. They add arguments that are not ours.
+    fn program(&self) -> PathBuf {
+        self.data.join("browser-host")
+    }
+
+    /// The file for each browser, and who may use it as that browser has it.
+    fn files(&self) -> Vec<(PathBuf, &'static str, &'static str)> {
+        let file = format!("{NAME}.json");
+        let firefoxes = [
+            self.home.join(".mozilla"),
+            self.config.join("mozilla"),
+            self.home.join(".librewolf"),
+        ];
+        let firefoxes = firefoxes.into_iter().filter(|folder| folder.is_dir());
+        let firefoxes = firefoxes.map(|folder| {
+            let path = folder.join("native-messaging-hosts").join(&file);
+            (path, "allowed_extensions", FIREFOX)
+        });
+        let chromiums = CHROMIUMS.iter().map(|name| self.config.join(name));
+        let chromiums = chromiums.filter(|folder| folder.is_dir());
+        let chromiums = chromiums.map(|folder| {
+            let path = folder.join("NativeMessagingHosts").join(&file);
+            (path, "allowed_origins", CHROME)
+        });
+        firefoxes.chain(chromiums).collect()
+    }
+
+    fn is_ours(&self, file: &Path) -> bool {
+        let named = std::fs::read(file).ok();
+        let named = named.and_then(|n| serde_json::from_slice::<serde_json::Value>(&n).ok());
+        named.is_some_and(|named| named["path"].as_str().map(Path::new) == Some(&self.program()))
+    }
+
+    /// Whether the extension reaches this daemon, in one browser at least.
+    pub fn is_on(&self) -> bool {
+        self.files().iter().any(|(file, ..)| self.is_ours(file))
+    }
+
+    /// Have it reach the daemon at `url` by way of `program`, or nothing any
+    /// more. What GSConnect put there is replaced when turned on, and left
+    /// alone when turned off.
+    pub fn set(&self, on: bool, program: &Path, url: &str) -> io::Result<()> {
+        if !on {
+            for (file, ..) in self.files() {
+                if self.is_ours(&file) {
+                    std::fs::remove_file(file)?;
+                }
+            }
+            return match std::fs::remove_file(self.program()) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            };
+        }
+        let quoted = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
+        let script = format!(
+            "#!/bin/sh\n\
+             export RUST_CONNECT_DATA_DIR={}\n\
+             export RUST_CONNECT_API_URL={}\n\
+             exec {} browser-host\n",
+            quoted(&self.data.to_string_lossy()),
+            quoted(url),
+            quoted(&program.to_string_lossy()),
+        );
+        replace_file(&self.program(), &script)?;
+        std::fs::set_permissions(self.program(), PermissionsExt::from_mode(0o700))?;
+        for (file, who, extension) in self.files() {
+            let host = serde_json::json!({
+                "name": NAME,
+                "description": "Rust Connect, for the GSConnect extension",
+                "path": self.program(),
+                "type": "stdio",
+                who: [extension],
+            });
+            replace_file(&file, &format!("{host:#}\n"))?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn the_browsers_there_are_know_the_program_until_it_is_turned_off() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let at = |path: &str| root.join(path);
+        let folders = Folders {
+            home: at("home"),
+            config: at("config"),
+            data: at("data"),
+        };
+        folders
+            .set(true, Path::new("/usr/bin/rust-connect"), "u")
+            .unwrap();
+        assert!(!folders.is_on(), "no browser");
+        std::fs::create_dir_all(at("home/.mozilla")).unwrap();
+        std::fs::create_dir_all(at("config/BraveSoftware/Brave-Browser")).unwrap();
+        folders
+            .set(
+                true,
+                Path::new("/opt/it's/rust-connect"),
+                "http://127.0.0.1:9090",
+            )
+            .unwrap();
+        assert!(folders.is_on());
+        assert!(!at("config/chromium").exists());
+
+        let read = |path: &str| {
+            let text = std::fs::read(at(path)).unwrap();
+            serde_json::from_slice::<serde_json::Value>(&text).unwrap()
+        };
+        let firefox =
+            "home/.mozilla/native-messaging-hosts/org.gnome.shell.extensions.gsconnect.json";
+        let brave = "config/BraveSoftware/Brave-Browser/NativeMessagingHosts/org.gnome.shell.extensions.gsconnect.json";
+        let program = at("data/browser-host");
+        assert_eq!(read(firefox)["allowed_extensions"][0], FIREFOX);
+        assert_eq!(read(firefox)["path"], program.to_str().unwrap());
+        assert_eq!(read(firefox)["type"], "stdio");
+        assert_eq!(read(firefox)["name"], NAME);
+        assert_eq!(read(brave)["allowed_origins"][0], CHROME);
+        assert!(read(brave).get("allowed_extensions").is_none());
+        let script = std::fs::read_to_string(&program).unwrap();
+        let data = at("data");
+        let expected = format!(
+            "#!/bin/sh\nexport RUST_CONNECT_DATA_DIR='{}'\nexport RUST_CONNECT_API_URL='http://127.0.0.1:9090'\nexec '/opt/it'\\''s/rust-connect' browser-host\n",
+            data.display()
+        );
+        assert_eq!(script, expected);
+        let mode = std::fs::metadata(&program).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+
+        // GSConnect came back for one of them.
+        std::fs::write(at(brave), r#"{"path":"/gsconnect"}"#).unwrap();
+        folders.set(false, Path::new("/"), "").unwrap();
+        assert!(!folders.is_on() && !program.exists());
+        assert!(!at(firefox).exists() && at(brave).exists());
+        folders.set(false, Path::new("/"), "").unwrap();
+    }
+}

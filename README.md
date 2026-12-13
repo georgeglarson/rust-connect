@@ -221,6 +221,23 @@ Settings that KDE's programs write to its configuration files do not count
 here: use the web page. One daemon at a time can have the name, so stop
 `kdeconnectd` first; the two cannot share the network port either.
 
+### Links from the browser
+
+The GSConnect extension, for
+[Firefox](https://addons.mozilla.org/firefox/addon/gsconnect/) and for
+[Chrome and its relatives](https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec),
+sends the page, a link or a picture to a device, or starts a text message with
+it. It works with this daemon after:
+
+```bash
+rust-connect computer --browser on
+```
+
+or "Send pages and links from the browser" under "This computer" on the web
+page. Turn it off and on again after installing another browser. GSConnect
+itself then no longer gets what these browsers send. A browser from Flatpak or
+Snap may not be able to start programs outside its sandbox.
+
 ### REST API
 
 ```bash

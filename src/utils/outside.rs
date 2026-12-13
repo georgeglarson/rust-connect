@@ -33,6 +33,11 @@ pub(crate) fn command(program: impl AsRef<OsStr>, args: &[OsString]) -> Command 
     command
 }
 
+/// Where this program is.
+pub(crate) fn this_program() -> std::io::Result<PathBuf> {
+    std::env::current_exe().map(installed)
+}
+
 /// The program's path. Linux adds a word to it once an update has replaced
 /// the program.
 fn installed(program: PathBuf) -> PathBuf {
@@ -47,10 +52,9 @@ fn installed(program: PathBuf) -> PathBuf {
 /// Have one of this program's own commands run, where it may write what the
 /// packaged service may not.
 pub(crate) async fn run_this_program(args: Vec<OsString>) {
-    let Ok(program) = std::env::current_exe() else {
+    let Ok(program) = this_program() else {
         return;
     };
-    let program = installed(program);
     let mut command = tokio::process::Command::from(command(program, &args));
     let ended = command.stdin(std::process::Stdio::null()).output().await;
     if !ended.as_ref().is_ok_and(|output| output.status.success()) {
