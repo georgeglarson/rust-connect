@@ -101,6 +101,8 @@ mod tests {
         let (locked, looked) = (Arc::new(AtomicBool::new(true)), Arc::default());
         let screen = Fake(locked.clone(), Arc::clone(&looked));
         state.plugins.lock.use_screen(Arc::new(screen));
+        let device = Device::new(PEER_ID.to_string(), "It".to_string(), DeviceType::Laptop, 8);
+        state.registry.add(device).await.unwrap();
         let soon = Duration::from_millis(5);
         let following = tokio::spawn({
             let state = state.clone();
@@ -109,14 +111,15 @@ mod tests {
         tokio::time::sleep(soon * 20).await;
         assert!(!looked.load(Ordering::SeqCst), "a phone does not show it");
 
-        let mut device = Device::new(
-            PEER_ID.to_string(),
-            "Laptop".to_string(),
-            DeviceType::Laptop,
-            8,
-        );
-        device.incoming_capabilities = vec![STATE.to_string()];
-        state.registry.add(device).await.unwrap();
+        let shows_it = |device: &mut Device| {
+            device.incoming_capabilities = vec![STATE.to_string()];
+            Ok(())
+        };
+        state
+            .registry
+            .modify(&PEER_ID.to_string(), shows_it)
+            .await
+            .unwrap();
         for expected in [true, false, true] {
             locked.store(expected, Ordering::SeqCst);
             let us = OUR_ID.to_string();
