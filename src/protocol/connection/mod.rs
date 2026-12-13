@@ -75,10 +75,11 @@ impl Drop for HalfSent<'_> {
 
 impl Connection {
     /// Let go of a link that a new one to the same device has replaced. The
-    /// device closes it itself when it takes the new one. Closed here before
-    /// that, it is the only link the device knows: kdeconnect-kde then drops
-    /// a device that is not paired, and has no D-Bus object for the one that
-    /// comes back at once (daemon.cpp, onDeviceStatusChanged).
+    /// device closes it itself when it takes the new one, and is given
+    /// `REPLACED_WITHIN` for that. Closed at once, it would be the only link
+    /// the device knows: kdeconnect-kde then drops a device that is not
+    /// paired, and has no D-Bus object for the one that comes back at once
+    /// (daemon.cpp, onDeviceStatusChanged).
     fn replaced(self: Arc<Self>) {
         self.sending.closing.cancel();
         tokio::spawn(async move {

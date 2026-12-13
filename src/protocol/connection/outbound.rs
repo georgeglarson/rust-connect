@@ -372,12 +372,13 @@ impl ConnectionManager {
             sending: SendState::default(),
         };
 
-        let old_handle = {
-            let connections = self.connections.read().await;
-            connections.get(&device_id).cloned()
+        // In place before the old one is let go: whatever still fails on the
+        // old one then finds that it is no longer the device's link.
+        let evicted = {
+            let mut connections = self.connections.write().await;
+            connections.insert(device_id.clone(), Arc::new(connection))
         };
-
-        if let Some(ref old) = old_handle {
+        if let Some(old) = evicted {
             info!(
                 device_id = %device_id,
                 event = "outgoing_connection_replacing",
@@ -388,12 +389,7 @@ impl ConnectionManager {
             // dead stream until it errors out on its own.
             self.cancel_loop(&device_id).await;
             self.remove_cancel_token(&device_id).await;
-            Arc::clone(old).replaced();
-        }
-
-        {
-            let mut connections = self.connections.write().await;
-            connections.insert(device_id.clone(), Arc::new(connection));
+            old.replaced();
         }
         // Again: the link this one replaced may have recorded its own.
         self.record_capabilities_if_current(&remote_identity, generation)

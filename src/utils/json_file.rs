@@ -51,6 +51,7 @@ mod tests {
         save(&path, &["one"]).await.expect("saved");
         let left_over = dir.path().join("new/settings.json.tmp");
         std::fs::write(&left_over, "half").expect("write");
+        std::fs::set_permissions(&left_over, std::fs::Permissions::from_mode(0o644)).expect("mode");
         save(&path, &["two"]).await.expect("saved again");
         let text = std::fs::read_to_string(&path).expect("read");
         assert_eq!(
