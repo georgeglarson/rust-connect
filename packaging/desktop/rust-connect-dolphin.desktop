@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/allfiles;
+Actions=send;
+X-KDE-Priority=TopLevel
+
+[Desktop Action send]
+Name=Send with Rust Connect
+Icon=rust-connect
+Exec=rust-connect open %F

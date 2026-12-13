@@ -91,6 +91,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/v1/computer/found", post(handlers::computer_found))
         .route("/api/v1/search", post(handlers::search))
+        .route("/api/v1/page", post(handlers::get_page_address))
         .route("/api/v1/ping", post(handlers::send_ping))
         .route("/api/v1/plugins", get(handlers::list_plugins))
         .route(
@@ -333,6 +334,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
 
     let mut router = Router::new()
         .route("/api/v1/health", get(handlers::health))
+        // For a page that has no key yet: the code in its address stands in
+        // for one.
+        .route("/api/v1/page/sign-in", post(handlers::sign_in))
         .merge(api_router)
         .layer(cors)
         .layer(middleware::from_fn(

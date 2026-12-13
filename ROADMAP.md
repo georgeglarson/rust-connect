@@ -154,7 +154,7 @@ working is the last group.
       device's name on the mount.
 - [x] A popup when the phone refuses or the mount fails.
 - [x] Devices in the file manager's side panel.
-- [ ] Devices as `kdeconnect:/`.
+- [x] Devices as `kdeconnect:/`: the list of them, or the files of one.
 
 **Clipboard**
 
@@ -173,7 +173,7 @@ working is the last group.
       address book as a source.
 - [x] A messages window: search, new chats from contacts, unread in bold,
       "sending", links, copying, character count.
-- [ ] `sms:` links.
+- [x] `sms:` links.
 
 **Locking**
 
@@ -224,7 +224,7 @@ working is the last group.
 - [ ] A tray icon: pairing, battery, signal, the device's actions, on and off.
 - [ ] Keyboard shortcuts for a device's actions.
 - [ ] Sound, popup or nothing, per kind of event.
-- [ ] "Send to device" in file managers; `tel:` links and any other link.
+- [x] "Send to device" in file managers; `tel:` links and any other link.
 - [ ] A browser extension that sends pages and links.
 - [ ] A panel widget for Plasma.
 - [ ] The D-Bus interface existing scripts and widgets use.

@@ -418,3 +418,16 @@ test('a link to the commands of a device opens them once', () => {
   ctx.openLinked([{ id: 'a' }, { id: 'b' }]);
   assert.deepEqual(opened, ['/ui/', 'b', 'settings', 'second', 'seen']);
 });
+
+test('a link to a new message passes on who it is for and how it begins', () => {
+  const written = [];
+  const { ctx } = open(async () => settings());
+  Object.assign(ctx, {
+    location: { hash: '#write=b/%2B1555%2C%2B1556/a%2Fb%20%26c', pathname: '/ui/' },
+    history: { replaceState: () => { ctx.location.hash = ''; } },
+    selectDevice: (id) => written.push(id),
+    writeSms: (...message) => written.push(...message),
+  });
+  ctx.openLinked([{ id: 'b' }]);
+  assert.deepEqual(written, ['b', '+1555,+1556', 'a/b &c']);
+});

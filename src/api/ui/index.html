@@ -499,6 +499,25 @@
             }
         }
 
+        // Opened by the computer's own programs, the page gets a code in its
+        // address that stands for the key, once.
+        async function signIn() {
+            const [, place, code] = location.hash.match(/^#(.*?)&?signin=(\w+)$/) || [];
+            if (!code) return;
+            history.replaceState(null, '', location.pathname + (place && `#${place}`));
+            try {
+                const resp = await fetch(`${API_BASE}/page/sign-in`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code }),
+                });
+                // Used already, as after a reload: the key is here then.
+                if (!resp.ok) return;
+                apiKey = (await resp.json()).data.api_key;
+                localStorage.setItem('rust_connect_api_key', apiKey);
+            } catch { /* the page says that the daemon is gone */ }
+        }
+
         async function fetchAPI(method, path, body = null) {
             const opts = {
                 method,
@@ -986,7 +1005,7 @@
         // `#conversation=<device>/<id>` for a popup that was clicked. Once:
         // after that the page is like any other.
         function openLinked(devices) {
-            const link = location.hash.match(/^#(commands|notification|conversation)=([\w-]+)(?:\/(.+))?$/);
+            const link = location.hash.match(/^#(commands|notification|conversation|write)=([\w-]+)(?:\/(.+))?$/);
             if (!link || !devices.some((d) => d.id === link[2])) return;
             const [, what, device, note] = link;
             history.replaceState(null, '', location.pathname);
@@ -994,6 +1013,8 @@
             if (what === 'commands') {
                 openTab('settings');
                 document.getElementById('commands-heading').scrollIntoView();
+            } else if (what === 'write') {
+                writeSms(...(note ?? '').split('/').map(decodeURIComponent));
             } else {
                 const id = decodeURIComponent(note ?? '');
                 if (what === 'conversation') openConversationOf(device, id);
@@ -2137,6 +2158,18 @@
             document.getElementById('sms-to').focus();
         }
 
+        // A message another program wants written: `to`, and how it begins.
+        function writeSms(to = '', text = '') {
+            openTab('sms');
+            newSms();
+            smsRecipients = [...new Set(to.split(/[,;]/).map((number) => number.trim()).filter(Boolean))];
+            renderSmsRecipients();
+            // Over a draft only with something to say.
+            if (text) document.getElementById('sms-msg').value = text;
+            countSms();
+            if (smsRecipients.length) document.getElementById('sms-msg').focus();
+        }
+
         function addSmsRecipient() {
             const field = document.getElementById('sms-to');
             const text = field.value.trim();
@@ -3133,15 +3166,17 @@
 
         // --- Init ---
         
-        if (apiKey) {
-            showMain();
-            loadHealth();
-            loadDevices();
-            setupSSE();
-            setInterval(loadHealth, 15000);
-        } else {
-            showSetup();
-        }
+        signIn().then(() => {
+            if (apiKey) {
+                showMain();
+                loadHealth();
+                loadDevices();
+                setupSSE();
+                setInterval(loadHealth, 15000);
+            } else {
+                showSetup();
+            }
+        });
     </script>
 </body>
 </html>

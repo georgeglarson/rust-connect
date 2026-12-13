@@ -9,6 +9,7 @@
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -2399,4 +2400,195 @@ fn test_outputs_are_shown_and_changed() {
     let huge = serde_json::json!({ "outputs": [{ "name": "x", "volume": 1, "maxVolume": most }] });
     let asked = asks(&["volume", "desk", "100"], huge);
     assert_eq!(asked, format!(r#"{path} {{"name":"x","volume":{most}}}"#));
+}
+
+/// What `rust-connect open` had the user see, and what they answered.
+#[derive(Default)]
+struct FakeScreen {
+    asked: Vec<(String, Vec<String>)>,
+    told: Vec<(String, String)>,
+    opened: Vec<String>,
+    started: usize,
+    chooses: Option<usize>,
+}
+
+impl rust_connect::cli::open::Screen for FakeScreen {
+    fn ask(&mut self, what: &str, devices: &[String]) -> Result<Option<usize>, CliError> {
+        self.asked.push((what.to_string(), devices.to_vec()));
+        Ok(self.chooses)
+    }
+    fn tell(&mut self, summary: &str, body: &str) {
+        self.told.push((summary.to_string(), body.to_string()));
+    }
+    fn open(&mut self, address: &str) -> Result<(), CliError> {
+        self.opened.push(address.to_string());
+        Ok(())
+    }
+    fn start_daemon(&mut self) -> bool {
+        self.started += 1;
+        false
+    }
+}
+
+/// `open` with these devices: the result, the requests that change
+/// something, and what was seen.
+fn open_with(
+    devices: serde_json::Value,
+    items: &[&str],
+    device: Option<&str>,
+    chooses: Option<usize>,
+) -> (Result<(), CliError>, Vec<String>, FakeScreen) {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    let server = MockServer::start(move |line, body| {
+        let line = line.trim_end_matches(" HTTP/1.1");
+        if line.starts_with("GET /api/v1/devices?") {
+            let total = devices.as_array().map_or(0, Vec::len);
+            let list = serde_json::json!({ "total": total, "devices": devices.clone() });
+            return (200, envelope(list));
+        }
+        if line.starts_with("POST") {
+            let mut seen = seen.lock().expect("lock");
+            seen.push(format!("{line} {body}").trim_end().to_string());
+        }
+        let answer = serde_json::json!({ "url": "http://page/#x", "path": "/mnt/phone" });
+        (200, envelope(answer))
+    });
+    let url = server.url();
+    let connect = || {
+        Ok(ApiClient::new(ClientConfig {
+            base_url: url.clone(),
+            api_key: "key".to_string(),
+        }))
+    };
+    let items: Vec<PathBuf> = items.iter().map(PathBuf::from).collect();
+    let mut screen = FakeScreen {
+        chooses,
+        ..FakeScreen::default()
+    };
+    let done =
+        rust_connect::cli::open::open(&connect, &items, device, &mut screen, &mut Vec::new());
+    let asked = asked.lock().expect("lock").clone();
+    (done, asked, screen)
+}
+
+fn available(id: &str, name: &str, kind: &str) -> serde_json::Value {
+    serde_json::json!({ "id": id, "name": name, "device_type": kind, "state": "connected",
+        "paired_at": "2026-07-30T12:34:56Z" })
+}
+
+fn phone_and_desk() -> serde_json::Value {
+    let mut away = available("away", "Tablet", "tablet");
+    away["state"] = "disconnected".into();
+    let mut new = available("new", "New", "phone");
+    new["paired_at"] = serde_json::Value::Null;
+    let phone = available("pixel", "Pixel 8", "phone");
+    serde_json::json!([phone, available("desk", "Desk", "desktop"), away, new])
+}
+
+#[test]
+fn test_open_starts_the_page_signed_in() {
+    for nothing in [&[][..], &["kdeconnect:/"]] {
+        let (done, asked, screen) = open_with(serde_json::json!([]), nothing, None, None);
+        done.expect("opens");
+        assert_eq!(asked, [r#"POST /api/v1/page {"place":""}"#]);
+        assert_eq!(screen.opened, ["http://page/#x"]);
+        assert!(screen.told.is_empty() && screen.started == 0);
+    }
+}
+
+#[test]
+fn test_open_sends_to_the_only_device_or_the_one_chosen() {
+    let link = "https://example.org/a";
+    let sent = |id: &str| {
+        vec![format!(
+            r#"POST /api/v1/devices/{id}/share/url {{"url":"{link}"}}"#
+        )]
+    };
+    let only = serde_json::json!([available("pixel", "Pixel 8", "phone")]);
+    let (done, asked, screen) = open_with(only, &[link], None, None);
+    done.expect("sent");
+    assert_eq!(asked, sent("pixel"));
+    assert!(screen.asked.is_empty());
+    assert_eq!(
+        screen.told,
+        [("Sent to Pixel 8".to_string(), link.to_string())]
+    );
+
+    let (done, asked, screen) = open_with(phone_and_desk(), &[link], None, Some(1));
+    done.expect("sent");
+    assert_eq!(asked, sent("desk"));
+    let names = vec!["Pixel 8".to_string(), "Desk".to_string()];
+    assert_eq!(screen.asked, [(format!("Send {link} to"), names)]);
+
+    let (done, asked, screen) = open_with(phone_and_desk(), &[link], None, None);
+    done.expect("closed is an answer");
+    assert!(asked.is_empty() && screen.told.is_empty());
+
+    let (done, asked, screen) = open_with(phone_and_desk(), &[link], Some("Desk"), None);
+    done.expect("sent");
+    assert_eq!(asked, sent("desk"));
+    assert!(screen.asked.is_empty());
+    // Only a phone calls.
+    let (done, asked, _) = open_with(phone_and_desk(), &["tel:+1555"], None, None);
+    done.expect("sent");
+    assert_eq!(
+        asked,
+        [r#"POST /api/v1/devices/pixel/share/url {"url":"tel:+1555"}"#]
+    );
+}
+
+#[test]
+fn test_open_says_why_it_sent_nothing() {
+    let none = serde_json::json!([]);
+    for (devices, item, device, why) in [
+        (none, "tel:1", None, "no device is connected"),
+        (
+            phone_and_desk(),
+            "tel:1",
+            Some("Tablet"),
+            "Tablet is not connected",
+        ),
+        (
+            phone_and_desk(),
+            "/no/such",
+            Some("Desk"),
+            "cannot read /no/such",
+        ),
+    ] {
+        let (done, asked, screen) = open_with(devices, &[item], device, None);
+        done.expect_err(why);
+        assert!(asked.is_empty(), "{asked:?}");
+        let [(_, told)] = &screen.told[..] else {
+            panic!("told {:?}", screen.told);
+        };
+        assert!(told.starts_with(why), "{told}");
+    }
+}
+
+#[test]
+fn test_open_begins_a_message_and_shows_a_devices_files() {
+    let sms = "sms:+1555?body=on%20my%20way";
+    let (done, asked, _) = open_with(phone_and_desk(), &[sms], None, None);
+    done.expect("opens");
+    assert_eq!(
+        asked,
+        [r#"POST /api/v1/page {"place":"write=pixel/%2B1555/on%20my%20way"}"#]
+    );
+    let folder = "kdeconnect://pixel/DCIM/My%20pictures";
+    let (done, asked, screen) = open_with(phone_and_desk(), &[folder], None, None);
+    done.expect("opens");
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].contains("/devices/pixel/"), "{asked:?}");
+    assert_eq!(screen.opened, ["/mnt/phone/DCIM/My pictures"]);
+}
+
+#[test]
+fn test_open_starts_the_daemon_where_there_is_none() {
+    let mut screen = FakeScreen::default();
+    let connect = || Err(CliError::Unreachable("refused".to_string()));
+    let done = rust_connect::cli::open::open(&connect, &[], None, &mut screen, &mut Vec::new());
+    done.expect_err("it could not be started");
+    assert_eq!(screen.started, 1);
+    assert_eq!(screen.told[0].1, "Rust Connect is not running.");
 }

@@ -17,6 +17,7 @@ use crate::plugins::{
 };
 use crate::protocol::{CertificateManager, ConnectionManager, PacketRouter, PairingHandler};
 use crate::services::finding::Finding;
+use crate::services::web_page::WebPage;
 
 pub struct AppState {
     pub settings: AppSettings,
@@ -33,6 +34,8 @@ pub struct AppState {
     pub device_settings: Arc<DeviceSettingsStore>,
     pub popups: Arc<DesktopPopups>,
     pub finding: Finding,
+    /// The web page, unless it is turned off.
+    pub page: Option<Arc<WebPage>>,
     pub shutdown: CancellationToken,
     pub started_at: Instant,
     pub plugins: PluginAccess,
@@ -129,6 +132,7 @@ impl AppState {
         let started_at = Instant::now();
 
         let popups: Arc<DesktopPopups> = Arc::default();
+        let page = WebPage::new(&settings).map(Arc::new);
         let plugins = crate::plugins::load_default_plugins(
             plugin_events.clone(),
             cert_manager.clone(),
@@ -140,6 +144,7 @@ impl AppState {
             enable_input,
             broadcaster.clone(),
             popups.clone(),
+            page.clone(),
         );
 
         // The commands every device may run, from the config file. Those of
@@ -165,6 +170,7 @@ impl AppState {
             device_settings,
             popups,
             finding,
+            page,
             shutdown,
             started_at,
             plugins,

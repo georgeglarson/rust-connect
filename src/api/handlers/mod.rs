@@ -8,6 +8,7 @@ pub mod plugins;
 pub mod share;
 pub mod transfers;
 mod ui;
+mod web_page;
 
 pub use computer::*;
 pub use device::*;
@@ -15,6 +16,7 @@ pub use plugins::*;
 pub use share::*;
 pub use transfers::*;
 pub use ui::*;
+pub use web_page::*;
 
 #[cfg(test)]
 pub(crate) mod device_tests;

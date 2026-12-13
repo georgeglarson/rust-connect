@@ -24,6 +24,8 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::get_computer,
         handlers::change_computer,
         handlers::computer_found,
+        handlers::get_page_address,
+        handlers::sign_in,
         handlers::choose_folder,
         handlers::search,
         handlers::unpair_device,

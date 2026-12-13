@@ -195,7 +195,8 @@ impl NotificationPlugin {
     /// Open the web page at this notification, or at its conversation.
     async fn open_page(&self, what: &str, note: &NotificationEntry) {
         let Some(page) = &self.page else { return };
-        let address = format!("{page}#{what}={}/{}", note.device_id, escaped(&note.id));
+        let place = format!("{what}={}/{}", note.device_id, escaped(&note.id));
+        let address = page.address(&place);
         if !self.opener.open(&address).await {
             debug!(event = "notification_page_not_opened", "No page was opened");
         }
@@ -345,7 +346,7 @@ mod tests {
                 .await;
             let opened = Arc::new(Opened::default());
             let mut plugin = NotificationPlugin::new_without_desktop(events)
-                .with_page(page.then(|| "http://here/ui/".to_string()))
+                .with_page(page.then(crate::services::web_page::for_tests))
                 .with_clipboard(clipboard)
                 .with_popups(popups);
             plugin.show_desktop = true;
@@ -558,9 +559,14 @@ mod tests {
         until(|| opened().len() == 4).await;
         let chat = "0%7Ccom.signal%7C1%7Cnull%7C10";
         let sms = "0%7Ccom.google.android.apps.messaging%7C1%7Ca%20b%7C10";
-        let at = |what: &str, id: &str| format!("http://here/ui/#{what}={PHONE}/{id}");
+        let at =
+            |what: &str, id: &str| format!("http://127.0.0.1:9090/ui/#{what}={PHONE}/{id}&signin=");
+        let opened = opened().into_iter().map(|address| {
+            let code = address.find("signin=").expect("signs in") + "signin=".len();
+            address[..code].to_string()
+        });
         assert_eq!(
-            opened(),
+            opened.collect::<Vec<_>>(),
             [
                 at("notification", chat),
                 at("notification", chat),

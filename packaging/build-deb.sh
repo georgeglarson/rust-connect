@@ -56,6 +56,8 @@ install -D -m 644 "${COMPLETIONS}/rust-connect.fish" \
 install -D -m 644 "${COMPLETIONS}/_rust-connect" \
     "${DEB_DIR}/usr/share/zsh/vendor-completions/_rust-connect"
 
+"${SCRIPT_DIR}/desktop/install.sh" "${DEB_DIR}/usr/share"
+
 # rust-connect is a USER service (session DBus, $HOME, ~/Downloads — see the
 # unit's own comment), so the unit ships to /usr/lib/systemd/user/, not
 # /lib/systemd/system/. The shipped unit's ExecStart points at ~/.local/bin,

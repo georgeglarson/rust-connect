@@ -22,6 +22,7 @@ use tracing::{debug, info, warn};
 
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
 use crate::protocol::types::Packet;
+use crate::services::web_page::WebPage;
 use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
@@ -146,7 +147,7 @@ pub struct NotificationPlugin {
     /// The popups whose buttons were pressed just now, and when.
     pressed: std::sync::Mutex<HashMap<u32, std::time::Instant>>,
     /// The web page, unless it is turned off.
-    page: Option<String>,
+    page: Option<Arc<WebPage>>,
     opener: Arc<dyn super::share::UrlOpener>,
     clipboard: Option<Arc<super::ClipboardPlugin>>,
     popups: Arc<super::DesktopPopups>,
@@ -297,7 +298,7 @@ impl NotificationPlugin {
     }
 
     /// The web page, where a notification can be answered.
-    pub fn with_page(mut self, page: Option<String>) -> Self {
+    pub fn with_page(mut self, page: Option<Arc<WebPage>>) -> Self {
         self.page = page;
         self
     }

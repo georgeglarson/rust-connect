@@ -20,6 +20,7 @@ pub fn load_default_plugins(
     enable_input: bool,
     device_broadcaster: Arc<EventBroadcaster>,
     popups: Arc<super::DesktopPopups>,
+    page: Option<Arc<crate::services::web_page::WebPage>>,
 ) -> PluginAccess {
     let mousepad = if enable_input {
         super::mousepad::MousepadPlugin::new()
@@ -46,9 +47,6 @@ pub fn load_default_plugins(
         settings.data_dir.join("notifying-apps.json"),
     ));
     let output_mutes: Arc<super::OutputMutes> = Arc::default();
-
-    let page = (settings.api_enabled && settings.ui_enabled)
-        .then(|| format!("{}/ui/", settings.local_url()));
 
     PluginAccess {
         share: Arc::new(

@@ -10,6 +10,7 @@ mod device;
 mod files;
 mod messages;
 mod notifications;
+pub mod open;
 mod share;
 mod sound;
 
@@ -63,11 +64,18 @@ pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), Cli
     if let Command::Completion { shell } = command {
         return Ok(write!(out, "{}", complete::script(*shell))?);
     }
-    let opts = cli.resolve_client_opts()?;
-    let client = ApiClient::new(ClientConfig {
-        base_url: opts.api_url,
-        api_key: opts.api_key,
-    });
+    let connect = || {
+        let opts = cli.resolve_client_opts()?;
+        Ok(ApiClient::new(ClientConfig {
+            base_url: opts.api_url,
+            api_key: opts.api_key,
+        }))
+    };
+    if let Command::Open { items, device } = command {
+        let mut desktop = open::Desktop::default();
+        return open::open(&connect, items, device.as_deref(), &mut desktop, out);
+    }
+    let client = connect()?;
     execute(&client, command, cli.json, out)
 }
 
@@ -135,8 +143,8 @@ pub fn execute(
         Command::Volume { device_id, change } => {
             sound::volume(client, device_id, change, json, out)
         }
-        // They need no daemon's answer (`run`).
-        Command::Completion { .. } | Command::Complete { .. } => Ok(()),
+        // `run` has done them, without a daemon or before there was one.
+        Command::Completion { .. } | Command::Complete { .. } | Command::Open { .. } => Ok(()),
         Command::Ring { device_id } => cmd_ring(client, device_id, json, out),
         Command::Plugins { device_id } => cmd_plugins(client, device_id, json, out),
         Command::Plugin {

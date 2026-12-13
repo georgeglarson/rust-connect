@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
 
-pub use commands::{execute, run};
+pub use commands::{execute, open, run};
 
 use crate::config::settings::AppSettings;
 use crate::plugins::device_settings::{on_off, DeviceSettingsChange, NotifyAppChange};
@@ -312,6 +312,17 @@ pub enum Command {
     Unmount {
         /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
+    },
+    /// Open Rust Connect, or send files and links to a device that is asked
+    /// for on the screen
+    ///
+    /// What the applications menu and the file managers start. `sms:` links
+    /// open a new message, `kdeconnect:` ones a device's files.
+    Open {
+        items: Vec<PathBuf>,
+        /// Send it to this device, without asking
+        #[arg(long, value_name = "DEVICE")]
+        device: Option<String>,
     },
     /// Print what makes a shell complete these commands
     Completion { shell: Shell },
