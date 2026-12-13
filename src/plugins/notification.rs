@@ -962,7 +962,10 @@ impl Plugin for NotificationPlugin {
                             self.dedupe_record_shown_since(
                                 device_id, id, popup_id, signature, epoch,
                             );
-                            self.shown.record_buttons(device_id, id, popup_id, buttons);
+                            // Without any, it gets them when it is sent again.
+                            if watched {
+                                self.shown.record_buttons(device_id, id, popup_id, buttons);
+                            }
                         }
                     }
                     Err(e) => {

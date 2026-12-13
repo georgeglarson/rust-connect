@@ -1280,7 +1280,7 @@
                     // fetchAPI says in the log what went wrong.
                     await run().catch(() => {});
                     // News may have put another in its place.
-                    pressed.get(name).disabled = false;
+                    (pressed.get(name) ?? el).disabled = false;
                     pressed.delete(name);
                 };
                 return el;

@@ -97,16 +97,19 @@ pub use backend::{ClipboardBackend, Copied, WaylandClipboard, X11Clipboard};
 /// by, and the plugin this one's sends name.
 pub const PLUGIN_NAME: &str = "clipboard";
 
+/// More are not copied before the watcher has told of the first.
+const KNOWN_CODES: usize = 8;
+
 #[derive(Default)]
 struct ClipboardState {
     content: Option<String>,
     /// The content was copied here and marked as secret, or is a one-time
     /// code.
     secret: bool,
-    /// The last one-time code we wrote to the session clipboard, where it
-    /// has no mark. The watcher may be behind: what was copied before it can
+    /// The last one-time codes we wrote to the session clipboard, where they
+    /// have no mark. The watcher may be behind: what was copied before it can
     /// come after it.
-    code: Option<String>,
+    codes: std::collections::VecDeque<String>,
     /// ms since epoch of the last accepted change, local or remote.
     timestamp: i64,
 }
@@ -128,9 +131,9 @@ impl ClipboardCore {
         self.state.write().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// What was copied, marked as secret if it is the one-time code.
+    /// What was copied, marked as secret if it is a one-time code.
     fn knowing_codes(&self, mut copied: Copied) -> Copied {
-        copied.secret |= self.read_state().code.as_ref() == Some(&copied.text);
+        copied.secret |= self.read_state().codes.contains(&copied.text);
         copied
     }
 
@@ -194,7 +197,11 @@ impl ClipboardCore {
             state.content = Some(content.clone());
             state.secret = code;
             if code {
-                state.code = Some(content.clone());
+                // One of them may still be on its way back from the watcher.
+                state.codes.push_back(content.clone());
+                if state.codes.len() > KNOWN_CODES {
+                    state.codes.pop_front();
+                }
             }
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
@@ -1368,6 +1375,11 @@ mod tests {
             .await
             .expect("packet");
         assert!(seen("123456").is_some());
+        assert!(plugin.on_connected("phone").is_empty());
+        // Told of only once there is another.
+        assert!(plugin.receive_code("other", "654321").await);
+        assert!(seen("123456").is_some());
+        assert!(plugin.on_connected("phone").is_empty());
     }
 
     #[tokio::test]
