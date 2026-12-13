@@ -464,11 +464,12 @@ mod tests {
         says!(state, "currentCharge": 9, "isCharging": false, "low": true);
         // A battery that was not there has not just been charged.
         says!(state, "currentCharge": -1, "isCharging": false);
-        says!(state, "currentCharge": 100, "isCharging": true);
+        says!(state, "currentCharge": 99, "isCharging": true);
         says!(state, "currentCharge": 98, "isCharging": true);
         says!(state, "currentCharge": 100, "isCharging": true);
         let popup = desktop.popup(1).await;
         assert_eq!(popup.summary, "S21 has charged");
+        assert_eq!(popup.body, "100%");
         assert!(desktop.closed().is_empty(), "nor was it shown before");
         assert_eq!(desktop.count(), 1);
     }
