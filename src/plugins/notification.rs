@@ -914,15 +914,12 @@ impl Plugin for NotificationPlugin {
             };
             // The same words, but the buttons of the popup would not do what
             // they say any more.
-            let popup_id = self.shown.popup_of(device_id, id);
-            let other_buttons = matches!(action, DesktopAction::Suppress)
-                && self
-                    .entry(device_id, id)
-                    .is_some_and(|before| !popup::same_buttons(&before, &note));
-            let action = match popup_id {
-                Some(popup_id) if other_buttons => DesktopAction::Replace(popup_id),
-                _ => action,
+            let buttons = popup::buttons_signature(&note);
+            let outdated = match action {
+                DesktopAction::Suppress => self.shown.other_buttons(device_id, id, buttons),
+                _ => None,
             };
+            let action = outdated.map_or(action, DesktopAction::Replace);
             if matches!(action, DesktopAction::Suppress) {
                 // INFO, not debug: suppression is the observable oracle for
                 // the re-dump shadow — the journal must be readable at the
@@ -949,7 +946,7 @@ impl Plugin for NotificationPlugin {
                     },
                     page: self.page.is_some(),
                     answerable: watched && !id.is_empty(),
-                    quiet: silent || other_buttons,
+                    quiet: silent || outdated.is_some(),
                 };
                 let shown = match bus {
                     Ok((bus, _)) => popup.show(&bus).await,
@@ -965,6 +962,7 @@ impl Plugin for NotificationPlugin {
                             self.dedupe_record_shown_since(
                                 device_id, id, popup_id, signature, epoch,
                             );
+                            self.shown.record_buttons(device_id, id, popup_id, buttons);
                         }
                     }
                     Err(e) => {
@@ -2140,6 +2138,7 @@ mod cancel_semantics_tests {
                     signature: sig,
                     replaces_id: 0,
                     restored: false,
+                    buttons: None,
                     expires: std::time::Instant::now()
                         .checked_sub(std::time::Duration::from_secs(1))
                         .expect("monotonic now is well past 1s after epoch"),
@@ -2170,6 +2169,7 @@ mod cancel_semantics_tests {
                 signature: content_signature("Signal", "t", "y"),
                 replaces_id: 7,
                 restored: false,
+                buttons: None,
                 expires: std::time::Instant::now() + std::time::Duration::from_secs(3600),
             },
         );

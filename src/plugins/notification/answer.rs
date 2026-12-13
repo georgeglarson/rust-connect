@@ -592,11 +592,18 @@ mod tests {
         body["actions"] = serde_json::json!(["Delete"]);
         s.arrives(body.clone()).await;
         assert_eq!(s.desktop.popup(2).await.replaces, 1);
+        // Also when the phone was away meanwhile.
+        s.plugin.on_disconnected("phone").await;
+        s.arrives(body.clone()).await;
+        assert_eq!(s.desktop.count(), 2);
+        body["actions"] = serde_json::json!(["Keep"]);
+        s.arrives(body.clone()).await;
+        assert_eq!(s.desktop.popup(3).await.replaces, 1);
         s.desktop.expire(1).await;
         until(|| s.plugin.shown.find_popup(1).is_none()).await;
         body["actions"] = serde_json::json!(["Read"]);
         s.arrives(body).await;
-        assert_eq!(s.desktop.count(), 2);
+        assert_eq!(s.desktop.count(), 3);
     }
 
     /// Nothing would come of its buttons: which notification it is of is

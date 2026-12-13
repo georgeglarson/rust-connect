@@ -142,12 +142,14 @@ pub(super) fn is_sms(id: &str) -> bool {
     !is_signal && (id.contains("sms") || APPS.iter().any(|app| id.contains(app)))
 }
 
-/// Whether two notifications have the same buttons. The handle of a reply
-/// is another one each time the phone tells of the notification.
-pub(super) fn same_buttons(a: &NotificationEntry, b: &NotificationEntry) -> bool {
-    a.actions == b.actions
-        && a.reply_id.is_some() == b.reply_id.is_some()
-        && one_time_code(a) == one_time_code(b)
+/// Which buttons its popup has. The handle of a reply is another one each
+/// time the phone tells of the notification.
+pub(super) fn buttons_signature(note: &NotificationEntry) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    let buttons = (&note.actions, note.reply_id.is_some(), one_time_code(note));
+    buttons.hash(&mut hash);
+    hash.finish()
 }
 
 /// What the notification server can do.

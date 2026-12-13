@@ -417,20 +417,31 @@ pub(super) async fn watch_once(
     Some(started.elapsed())
 }
 
+/// The most signals that wait while one is handled.
+const MAX_WAITING: usize = 1024;
+
 /// What arrives, read on while one of it is handled. Popups are posted on
 /// this connection too: their answers come through the same queue, and must
 /// not wait until a slow phone has taken a reply.
+///
+/// Ends when too much waits: the watch then starts again.
 fn read_ahead<T>(
     arriving: impl Stream<Item = T>,
 ) -> (
     impl std::future::Future<Output = ()>,
-    tokio::sync::mpsc::UnboundedReceiver<T>,
+    tokio::sync::mpsc::Receiver<T>,
 ) {
-    let (tell, told) = tokio::sync::mpsc::unbounded_channel();
+    let (tell, told) = tokio::sync::mpsc::channel(MAX_WAITING);
     let read = async move {
         tokio::pin!(arriving);
         while let Some(one) = arriving.next().await {
-            let _ = tell.send(one);
+            if tell.try_send(one).is_err() {
+                warn!(
+                    event = "desktop_close_watch_behind",
+                    "Too many desktop signals are waiting; starting over"
+                );
+                break;
+            }
         }
     };
     (read, told)
@@ -537,6 +548,18 @@ mod tests {
         let done = tokio::time::timeout(limit, both).await;
         done.expect("all are read");
         assert_eq!(handled, (0..200).collect::<Vec<_>>());
+    }
+
+    #[tokio::test]
+    async fn test_reading_ends_when_too_many_signals_wait() {
+        let (read, mut arrived) = read_ahead(futures::stream::repeat(1));
+        let limit = Duration::from_secs(10);
+        tokio::time::timeout(limit, read).await.expect("ends");
+        let mut waiting = 0;
+        while arrived.recv().await.is_some() {
+            waiting += 1;
+        }
+        assert_eq!(waiting, MAX_WAITING);
     }
 
     #[tokio::test]

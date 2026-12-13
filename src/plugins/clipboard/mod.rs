@@ -103,9 +103,10 @@ struct ClipboardState {
     /// The content was copied here and marked as secret, or is a one-time
     /// code.
     secret: bool,
-    /// The content is a one-time code we wrote to the session clipboard,
-    /// where it has no mark.
-    code: bool,
+    /// The last one-time code we wrote to the session clipboard, where it
+    /// has no mark. The watcher may be behind: what was copied before it can
+    /// come after it.
+    code: Option<String>,
     /// ms since epoch of the last accepted change, local or remote.
     timestamp: i64,
 }
@@ -125,6 +126,12 @@ impl ClipboardCore {
 
     fn write_state(&self) -> std::sync::RwLockWriteGuard<'_, ClipboardState> {
         self.state.write().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// What was copied, marked as secret if it is the one-time code.
+    fn knowing_codes(&self, mut copied: Copied) -> Copied {
+        copied.secret |= self.read_state().code.as_ref() == Some(&copied.text);
+        copied
     }
 
     /// A local clipboard change observed by the watcher. Returns the
@@ -153,14 +160,10 @@ impl ClipboardCore {
             // buffer (:163-168).
             // The same text with the mark gone is a new copy: it was held
             // back from some devices before.
-            // A one-time code never has the mark: it is our own write.
-            if state.content.as_deref() == Some(content.as_str())
-                && (state.secret == secret || state.code)
-            {
+            if state.content.as_deref() == Some(content.as_str()) && state.secret == secret {
                 return None;
             }
             state.secret = secret;
-            state.code = false;
             state.timestamp = jiff::Timestamp::now().as_millisecond();
             state.content = Some(content.clone());
         }
@@ -190,7 +193,9 @@ impl ClipboardCore {
             state.timestamp = jiff::Timestamp::now().as_millisecond();
             state.content = Some(content.clone());
             state.secret = code;
-            state.code = code;
+            if code {
+                state.code = Some(content.clone());
+            }
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
             device_id: device_id.to_string(),
@@ -237,7 +242,6 @@ impl ClipboardCore {
             state.timestamp = stored_ts;
             state.content = Some(content.clone());
             state.secret = false;
-            state.code = false;
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
             device_id: device_id.to_string(),
@@ -374,6 +378,7 @@ impl ClipboardPlugin {
         let settings = self.device_settings.clone();
         tokio::spawn(async move {
             while let Some(copied) = rx.recv().await {
+                let copied = core.knowing_codes(copied);
                 let secret = copied.secret;
                 let Some(packet) = core.apply_local_change(copied) else {
                     continue;
@@ -481,7 +486,6 @@ impl ClipboardPlugin {
             if ts > state.timestamp || state.content.is_none() {
                 state.content = Some(content.clone());
                 state.secret = false;
-                state.code = false;
                 state.timestamp = ts;
             } else {
                 return;
@@ -1335,10 +1339,8 @@ mod tests {
         let mock = MockClipboard::new();
         plugin.set_backend(mock.clone());
         let seen = |text: &str| {
-            plugin.core.apply_local_change(Copied {
-                text: text.to_string(),
-                secret: false,
-            })
+            let copied = plugin.core.knowing_codes(plain(text));
+            plugin.core.apply_local_change(copied)
         };
         assert!(plugin.receive_code("other", "123456").await);
         for _ in 0..2 {
@@ -1346,17 +1348,13 @@ mod tests {
             assert_eq!(plugin.on_connected("other").len(), 1);
             assert!(seen("123456").is_none(), "our own write");
         }
-        // What is copied next is ordinary, and so is the same text after it.
-        for text in ["hello", "123456"] {
-            assert!(seen(text).is_some());
-            assert_eq!(plugin.on_connected("phone").len(), 1);
-        }
-        let marked = Copied {
-            text: "123456".to_string(),
-            secret: true,
-        };
-        assert!(plugin.core.apply_local_change(marked).is_some());
+        // What else is copied is ordinary. The code stays one, also when the
+        // watcher tells of it after something older.
+        assert!(seen("hello").is_some());
+        assert_eq!(plugin.on_connected("phone").len(), 1);
+        assert!(seen("123456").is_some());
         assert!(plugin.on_connected("phone").is_empty());
+        assert_eq!(plugin.on_connected("other").len(), 1);
         assert!(plugin.receive_code("other", "123456").await);
         plugin
             .handle_packet("other", clipboard_packet("hello"))
