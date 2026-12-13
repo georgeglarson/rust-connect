@@ -1615,3 +1615,67 @@ fn test_encryption_shows_the_key_and_both_fingerprints() {
         assert!(out.contains(expected), "{out}");
     }
 }
+
+fn computer(addresses: &[&str]) -> serde_json::Value {
+    serde_json::json!({
+        "id": "ours", "name": "desk", "device_type": "laptop",
+        "visible": false, "port": 1717, "addresses": addresses
+    })
+}
+
+/// `rust-connect computer` with these arguments, what it sent and printed.
+fn run_computer(args: &[&str]) -> (Result<(), rust_connect::cli::CliError>, Vec<String>, String) {
+    let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = sent.clone();
+    let server = MockServer::start(move |line, body| {
+        let line = line.trim_end_matches(" HTTP/1.1");
+        seen.lock().expect("lock").push(format!("{line} {body}"));
+        (200, envelope(computer(&["192.0.2.7"])))
+    });
+    let args = [&["rust-connect", "computer"], args].concat();
+    let cli = <rust_connect::cli::Cli as clap::Parser>::try_parse_from(args).expect("parses");
+    let mut out = Vec::new();
+    let command = cli.command.expect("a command");
+    let result = execute(&server.client(), &command, false, &mut out);
+    let sent = sent.lock().expect("lock").clone();
+    (result, sent, String::from_utf8(out).expect("utf8"))
+}
+
+#[test]
+fn test_computer_shows_what_is_set() {
+    let (result, sent, out) = run_computer(&[]);
+    result.expect("shown");
+    assert_eq!(sent, ["GET /api/v1/computer "]);
+    for expected in ["desk", "laptop", "ours", "off", "1717", "192.0.2.7"] {
+        assert!(out.contains(expected), "{out}");
+    }
+}
+
+#[test]
+fn test_computer_changes_only_what_is_named() {
+    let (result, sent, _) = run_computer(&["--name", "", "--visible", "on"]);
+    result.expect("changed");
+    assert_eq!(sent, [r#"PUT /api/v1/computer {"name":"","visible":true}"#]);
+
+    let (result, sent, _) = run_computer(&["--add-address", "box"]);
+    result.expect("changed");
+    let put = r#"PUT /api/v1/computer {"addresses":["192.0.2.7","box"]}"#;
+    assert_eq!(sent, ["GET /api/v1/computer ", put]);
+
+    let (result, sent, _) = run_computer(&["--remove-address", "192.0.2.7"]);
+    result.expect("changed");
+    assert_eq!(sent[1], r#"PUT /api/v1/computer {"addresses":[]}"#);
+
+    let (result, sent, _) = run_computer(&["--remove-address", "box"]);
+    result.expect_err("not there");
+    assert_eq!(sent.len(), 1);
+}
+
+#[test]
+fn test_search_says_when_only_paired_devices_are_told() {
+    let (result, out) = run_on_one_device(&Command::Search, |line| {
+        (line == "POST /api/v1/search").then(|| computer(&[]))
+    });
+    result.expect("searched");
+    assert!(out.contains("hidden"), "{out}");
+}

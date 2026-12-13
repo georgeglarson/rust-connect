@@ -372,29 +372,8 @@ impl ConnectionManager {
             sending: SendState::default(),
         };
 
-        let old_handle = {
-            let connections = self.connections.read().await;
-            connections.get(&device_id).cloned()
-        };
-
-        if let Some(ref old) = old_handle {
-            info!(
-                device_id = %device_id,
-                event = "outgoing_connection_replacing",
-                "Replacing existing connection with new outgoing connection"
-            );
-            // Cancel the old packet loop BEFORE removing its token — removing
-            // without cancelling leaves a zombie run_packet_loop reading a
-            // dead stream until it errors out on its own.
-            self.cancel_loop(&device_id).await;
-            self.remove_cancel_token(&device_id).await;
-            old.close().await;
-        }
-
-        {
-            let mut connections = self.connections.write().await;
-            connections.insert(device_id.clone(), Arc::new(connection));
-        }
+        self.put_in_place(&mut *self.connections.write().await, connection, &device_id)
+            .await;
         // Again: the link this one replaced may have recorded its own.
         self.record_capabilities_if_current(&remote_identity, generation)
             .await;

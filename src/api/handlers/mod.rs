@@ -2,11 +2,13 @@
 //!
 //! Single Responsibility: Re-export handler modules and provide shared utilities.
 
+mod computer;
 mod device;
 pub mod plugins;
 pub mod share;
 mod ui;
 
+pub use computer::*;
 pub use device::*;
 pub use plugins::*;
 pub use share::*;

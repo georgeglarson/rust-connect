@@ -16,6 +16,7 @@ use crate::plugins::{
     PluginSwitches,
 };
 use crate::protocol::{CertificateManager, ConnectionManager, PacketRouter, PairingHandler};
+use crate::services::finding::Finding;
 
 pub struct AppState {
     pub settings: AppSettings,
@@ -31,6 +32,7 @@ pub struct AppState {
     pub plugin_switches: Arc<PluginSwitches>,
     pub device_settings: Arc<DeviceSettingsStore>,
     pub popups: Arc<DesktopPopups>,
+    pub finding: Finding,
     pub shutdown: CancellationToken,
     pub started_at: Instant,
     pub plugins: PluginAccess,
@@ -147,6 +149,7 @@ impl AppState {
             .runcommand
             .register_from_config(&settings.runcommand);
 
+        let finding = Finding::new(&settings);
         Ok(Self {
             settings,
             registry,
@@ -161,6 +164,7 @@ impl AppState {
             plugin_switches,
             device_settings,
             popups,
+            finding,
             shutdown,
             started_at,
             plugins,

@@ -207,19 +207,24 @@ Devices never appear even with the firewall open: the network blocks broadcast
 or client-to-client traffic — client-isolated Wi-Fi (guest nets, campus APs),
 VPNs that capture all traffic, or devices on different VLANs/subnets.
 
-If plain host-to-host traffic is allowed, connect manually over TCP. You need
-the phone's IP (shown in the KDE Connect app) and the device must already be
-known to the daemon (previously paired or seen):
+If plain host-to-host traffic is allowed, add the device's IP address (shown in
+the KDE Connect app) under "This computer" on the web page, or with:
 
 ```bash
-curl -X POST -H "X-API-Key: $(cat ~/.local/share/rust-connect/api_key)" \
-    -H "Content-Type: application/json" \
-    -d '{"address": "192.168.1.50:1716"}' \
-    http://127.0.0.1:9090/api/v1/devices/DEVICE_ID/connect
+rust-connect computer --add-address 192.168.1.50
 ```
 
-This dials the device directly and runs the normal TLS/pairing flow — as secure
-as a discovered connection. If client isolation blocks direct connections too,
+This computer then announces itself to that address every 30 seconds until the
+device connects, also after a restart. The device has to listen, so the KDE
+Connect app must be open or running in the background. The link is as secure as
+one that was discovered. A paired device is also looked for at the address it
+had last.
+
+Devices that are not paired and no longer find this computer: check that "New
+devices can find it" is on. It turns itself off, with a popup that offers to
+turn it on again, when four devices that are not paired are connected at once.
+
+If client isolation blocks direct connections too,
 there is no workaround on that network; move both devices to the same
 non-isolated network.
 

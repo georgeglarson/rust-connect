@@ -294,7 +294,7 @@ impl PluginSwitches {
     /// stale map back.
     async fn store(&self, next: Overrides) -> Result<()> {
         if let Some(path) = &self.persist_path {
-            save(path, &next).await?;
+            crate::utils::json_file::save(path, &next).await?;
         }
         self.write().overrides = next;
         Ok(())
@@ -397,21 +397,4 @@ fn set_aside(path: &Path, error: impl std::fmt::Display) -> Loaded {
             }
         }
     }
-}
-
-/// Write settings to `<path>.tmp`, then rename that over `path`, so a
-/// reader never sees a half-written file.
-pub(super) async fn save(path: &Path, settings: &impl Serialize) -> Result<()> {
-    let json = serde_json::to_string_pretty(settings)?;
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
-    // Built from the path itself: `display()` is lossy, and a directory
-    // whose name is not UTF-8 would get its temp file somewhere else.
-    let mut temp = path.as_os_str().to_owned();
-    temp.push(".tmp");
-    let temp_path = PathBuf::from(temp);
-    tokio::fs::write(&temp_path, &json).await?;
-    tokio::fs::rename(&temp_path, path).await?;
-    Ok(())
 }

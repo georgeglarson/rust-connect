@@ -62,7 +62,7 @@ impl NotifyingApps {
         let Some(path) = &self.persist_path else {
             return;
         };
-        if let Err(error) = super::switches::save(path, &names).await {
+        if let Err(error) = crate::utils::json_file::save(path, &names).await {
             warn!(
                 error = %error,
                 event = "notifying_apps_save_failed",

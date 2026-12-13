@@ -39,11 +39,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The key and both certificate fingerprints of a paired device, on the web
   page, with `rust-connect encryption` and in the API. The key is there for
   devices paired from now on.
+- Renaming this computer while it runs, on the web page under "This computer",
+  with `rust-connect computer --name` and in the API.
+- Hiding this computer, so that only paired devices find it or connect. It
+  hides itself, and says so in a popup, when four devices that are not paired
+  are connected at once.
+- Addresses this computer also announces itself to, for a VPN or a network
+  that blocks broadcasts. They are kept.
+- "Search again" on the web page, and `rust-connect search`.
 - A command finds the device that started it in `RUST_CONNECT_DEVICE_ID`,
   `RUST_CONNECT_DEVICE_NAME` and `RUST_CONNECT_DEVICE_TYPE`.
 
 ### Changed
 
+- This computer is called by its host name, without "-RustConnect" after it,
+  and shows up as a laptop or tablet where it is one.
+- A paired device that is away is looked for every 30 seconds at the address it
+  had last.
+- A device that is not paired leaves the list once it is gone.
+- This computer announces itself on every network it is on, not only the one
+  with the default route.
+- When port 1716 is taken the next free one is used, up to 1764.
+- A second daemon on the same data folder refuses to start.
 - Unpairing a device ends the commands it started, and rejects its pairing
   request if one is waiting.
 - Asking a device to pair that is out of reach fails at once, instead of

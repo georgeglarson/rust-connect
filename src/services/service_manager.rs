@@ -9,8 +9,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use crate::app::AppState;
-use crate::protocol::{DiscoveryService, Identity};
-use crate::utils::Result;
+use crate::protocol::DiscoveryService;
+use crate::services::finding;
+use crate::utils::{Error, Result};
 
 /// Handles for all running services.
 pub struct ServiceHandles {
@@ -33,14 +34,16 @@ pub struct DiscoveryHandles {
     /// the gap when mDNS is down and no device is connected. See
     /// `services::broadcast_fallback` module docs for the policy.
     pub fallback_handle: tokio::task::JoinHandle<()>,
+    pub finding_handle: tokio::task::JoinHandle<()>,
 }
 
 /// Starts all services and returns their handles.
 pub async fn start_services(
     state: Arc<AppState>,
-    identity: Identity,
     shutdown: CancellationToken,
 ) -> Result<ServiceHandles> {
+    // Before anything is announced: a daemon that cannot start stays quiet.
+    let api_listener = bind_api(&state).await?;
     let (tcp_listener, actual_port) =
         crate::protocol::listener::TcpListenerService::bind_port(state.settings.tcp_port)
             .await
@@ -53,18 +56,12 @@ pub async fn start_services(
         "TCP listener bound"
     );
 
-    let mut identity = identity;
-    identity.tcp_port = Some(actual_port);
-    // Task 2.3 gap A plumbing: ConnectionManager::get_identity() needs the
-    // REAL bound port (not the DEFAULT_TCP_PORT constant) so the reverse-
-    // connection fallback's UDP identity carries a tcpPort Android will
-    // actually accept when 1716 was taken and we bound elsewhere in
-    // 1716-1764.
+    // What this computer announces carries the port it really listens on.
     state.connection_manager.set_tcp_port(actual_port);
 
-    let discovery = start_discovery(&state, identity.clone(), shutdown.clone()).await?;
-    let tcp = start_tcp_listener(&state, tcp_listener, identity.clone(), shutdown.clone());
-    let api = start_api_server(&state, shutdown.clone()).await?;
+    let discovery = start_discovery(&state, shutdown.clone()).await?;
+    let tcp = start_tcp_listener(&state, tcp_listener, shutdown.clone());
+    let api = api_listener.map(|listener| serve_api(&state, listener, shutdown.clone()));
 
     info!(event = "daemon_ready", "Daemon ready - all systems active");
 
@@ -84,6 +81,7 @@ pub async fn stop_services(handles: ServiceHandles, state: &Arc<AppState>) {
     }
     let _ = tokio::time::timeout(timeout, handles.discovery.network_change_handle).await;
     let _ = tokio::time::timeout(timeout, handles.discovery.fallback_handle).await;
+    let _ = tokio::time::timeout(timeout, handles.discovery.finding_handle).await;
     if let Some(h) = handles.tcp {
         let _ = tokio::time::timeout(timeout, h).await;
     }
@@ -101,9 +99,12 @@ pub async fn stop_services(handles: ServiceHandles, state: &Arc<AppState>) {
 
 async fn start_discovery(
     state: &Arc<AppState>,
-    identity: Identity,
     shutdown: CancellationToken,
 ) -> Result<DiscoveryHandles> {
+    let identity = state
+        .connection_manager
+        .get_identity()
+        .ok_or_else(|| Error::Internal("this computer has no identity yet".into()))?;
     let discovery =
         Arc::new(DiscoveryService::new(identity.clone(), state.settings.udp_port).await?);
 
@@ -133,7 +134,7 @@ async fn start_discovery(
     // handshake a UDP broadcast starts. Failure to start mDNS (no
     // multicast on the host) degrades to UDP-only — never fatal.
     let mdns: Option<Arc<crate::protocol::mdns_discovery::MdnsDiscoveryService>> =
-        match crate::protocol::mdns_discovery::MdnsDiscoveryService::new(&identity) {
+        match crate::protocol::mdns_discovery::MdnsDiscoveryService::new() {
             Ok(mdns) => Some(Arc::new(mdns)),
             Err(e) => {
                 warn!(error = %e, event = "mdns_start_failed", "mDNS discovery unavailable, continuing with UDP broadcast only");
@@ -174,20 +175,13 @@ async fn start_discovery(
         })
     });
 
-    // Announce on start (upstream behavior: kdeconnect-kde
-    // lanlinkprovider.cpp:149; kdeconnect-android LanLinkProvider.java:567).
-    // mDNS's own "announce on start" already happened inside
-    // MdnsDiscoveryService::new above (registers immediately); this is the
-    // UDP leg's counterpart. Best-effort — a failure here doesn't block
-    // startup, matching how every other discovery-channel failure degrades
-    // in this function.
-    if let Err(e) = discovery.broadcast().await {
-        warn!(
-            error = %e,
-            event = "startup_broadcast_failed",
-            "Failed to send the startup UDP broadcast"
-        );
-    }
+    state.finding.announce_with(discovery, mdns);
+    // As upstream on start (kdeconnect-kde lanlinkprovider.cpp:149;
+    // kdeconnect-android LanLinkProvider.java:567). Not waited for: an
+    // address to look up can take a while.
+    let announcing = state.clone();
+    tokio::spawn(async move { finding::announce(&announcing).await });
+    let finding_handle = tokio::spawn(finding::keep_looking(state.clone(), shutdown.clone()));
 
     // Network-change reactor (Task 2.2, vk #994): re-announce (UDP
     // broadcast once + mDNS reannounce) on a debounced network-change
@@ -195,9 +189,7 @@ async fn start_discovery(
     // change" TODO.
     let network_change_handle =
         crate::services::discovery_coordinator::spawn_network_change_reactor(
-            discovery.clone(),
-            mdns,
-            identity,
+            state.clone(),
             shutdown.clone(),
         );
 
@@ -211,9 +203,8 @@ async fn start_discovery(
     // docs for the full policy and its rationale.
     let fallback_handle =
         tokio::spawn(crate::services::broadcast_fallback::run_broadcast_fallback(
-            discovery.clone(),
+            state.clone(),
             mdns_healthy,
-            state.connection_manager.clone(),
             shutdown.clone(),
         ));
 
@@ -222,35 +213,55 @@ async fn start_discovery(
         mdns_handle,
         network_change_handle,
         fallback_handle,
+        finding_handle,
     })
 }
 
 fn start_tcp_listener(
     state: &Arc<AppState>,
     listener: tokio::net::TcpListener,
-    identity: Identity,
     shutdown: CancellationToken,
 ) -> Option<tokio::task::JoinHandle<()>> {
     let state = state.clone();
     Some(tokio::spawn(async move {
-        let svc = crate::protocol::listener::TcpListenerService::new(state, identity);
+        let svc = crate::protocol::listener::TcpListenerService::new(state);
         if let Err(e) = svc.run_from_bound(listener, shutdown).await {
             warn!(error = %e, event = "tcp_listener_error", "TCP listener error");
         }
     }))
 }
 
-async fn start_api_server(
-    state: &Arc<AppState>,
-    shutdown: CancellationToken,
-) -> Result<Option<tokio::task::JoinHandle<()>>> {
+/// The API's port, or an error if it is taken. `None` without an API.
+async fn bind_api(state: &AppState) -> Result<Option<tokio::net::TcpListener>> {
     if !state.settings.api_enabled {
         return Ok(None);
     }
-
-    let api_state = state.clone();
     let api_port = state.settings.api_port;
-    let api_bind = state.settings.api_bind.clone();
+    let api_bind = state.settings.api_bind.as_str();
+    // Tuple form so IPv6 bind addresses ("::1") get correct bracket handling;
+    // format!("{}:{}") would produce invalid "::1:9090".
+    let listener = tokio::net::TcpListener::bind((api_bind, api_port))
+        .await
+        .map_err(|error| {
+            Error::ConnectionError(format!(
+                "failed to bind API port {api_port} on {api_bind}: {error}; another rust-connect instance is already running"
+            ))
+        })?;
+    info!(
+        bind = %api_bind,
+        port = api_port,
+        event = "api_server_starting",
+        "Starting API server"
+    );
+    Ok(Some(listener))
+}
+
+fn serve_api(
+    state: &Arc<AppState>,
+    listener: tokio::net::TcpListener,
+    shutdown: CancellationToken,
+) -> tokio::task::JoinHandle<()> {
+    let api_state = state.clone();
     let router = crate::api::build_router(api_state);
 
     if state.settings.api_keys.is_empty() {
@@ -260,23 +271,7 @@ async fn start_api_server(
         );
     }
 
-    // Tuple form so IPv6 bind addresses ("::1") get correct bracket handling;
-    // format!("{}:{}") would produce invalid "::1:9090".
-    let listener = tokio::net::TcpListener::bind((api_bind.as_str(), api_port))
-        .await
-        .map_err(|error| {
-            crate::utils::errors::Error::ConnectionError(format!(
-                "failed to bind API port {api_port} on {api_bind}: {error}; another rust-connect instance is already running"
-            ))
-        })?;
-
-    info!(
-        bind = %api_bind,
-        port = api_port,
-        event = "api_server_starting",
-        "Starting API server"
-    );
-    Ok(Some(tokio::spawn(async move {
+    tokio::spawn(async move {
         // into_make_service_with_connect_info provides ConnectInfo<SocketAddr>;
         // the rate limiter buckets per client IP and breaks without it.
         // A4 (2026-09-02 audit): without graceful shutdown this task never
@@ -290,7 +285,7 @@ async fn start_api_server(
         {
             tracing::error!(error = %e, event = "api_server_failed", "API server stopped");
         }
-    })))
+    })
 }
 
 #[cfg(test)]
@@ -299,10 +294,8 @@ mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
     use crate::config::settings::AppSettings;
-    use crate::device::DeviceType;
 
     const OUR_ID: &str = "svc-mgr-our-device-aaaaaaaaaaaaaaa";
-    const PEER_ID: &str = "svc-mgr-peer-device-aaaaaaaaaaaaaa";
 
     fn test_state() -> (Arc<AppState>, tempfile::TempDir) {
         let temp_dir = tempfile::TempDir::new().expect("Value expected to be present");
@@ -311,18 +304,6 @@ mod tests {
             Arc::new(AppState::new_without_input(settings).expect("Value expected to be present"));
         state.connection_manager.set_device_identity(OUR_ID, "Us");
         (state, temp_dir)
-    }
-
-    fn peer_identity(tcp_port: u16) -> Identity {
-        let mut identity = Identity::new(
-            PEER_ID.to_string(),
-            "Peer".to_string(),
-            DeviceType::Phone,
-            vec![],
-            vec![],
-        );
-        identity.tcp_port = Some(tcp_port);
-        identity
     }
 
     #[tokio::test]
@@ -346,7 +327,7 @@ mod tests {
         state.connection_manager.set_device_identity(OUR_ID, "Us");
         let shutdown = CancellationToken::new();
 
-        let error = match start_services(state, peer_identity(0), shutdown).await {
+        let error = match start_services(state, shutdown).await {
             Ok(_) => panic!("an enabled API port conflict must be fatal"),
             Err(error) => error,
         };
@@ -374,7 +355,7 @@ mod tests {
         state.connection_manager.set_device_identity(OUR_ID, "Us");
         let shutdown = CancellationToken::new();
 
-        let handles = start_services(state.clone(), peer_identity(0), shutdown.clone())
+        let handles = start_services(state.clone(), shutdown.clone())
             .await
             .expect("services must start on ephemeral ports");
 

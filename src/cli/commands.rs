@@ -15,6 +15,7 @@ use super::client::{self, ApiClient, ClientConfig};
 use super::output::{self, format_uptime, DeviceRow};
 use super::{Cli, CliError, ClipboardAction, Command, CommandsChange};
 use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
+use crate::services::finding::{Computer, ComputerChange};
 
 /// Android closes its pairing window after ~30s; poll a little past it.
 const PAIR_TIMEOUT: Duration = Duration::from_secs(35);
@@ -63,6 +64,20 @@ pub fn execute(
     match command {
         Command::Status => cmd_status(client, json, out),
         Command::Devices => cmd_devices(client, json, out),
+        Command::Search => cmd_search(client, json, out),
+        Command::Computer {
+            name,
+            visible,
+            add_address,
+            remove_address,
+        } => {
+            let change = ComputerChange {
+                name: name.clone(),
+                visible: *visible,
+                addresses: None,
+            };
+            cmd_computer(client, change, add_address, remove_address, json, out)
+        }
         Command::Pair {
             device_id,
             cancel: true,
@@ -213,6 +228,79 @@ fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
     let total = devices.get("total").and_then(|v| v.as_u64()).unwrap_or(0);
     writeln!(out, "Daemon:  ok (up {})", format_uptime(uptime))?;
     writeln!(out, "Devices: {total} known")?;
+    Ok(())
+}
+
+fn cmd_search(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(), CliError> {
+    let body = client.post_empty("/api/v1/search")?;
+    if json {
+        writeln!(out, "{body}")?;
+        return Ok(());
+    }
+    writeln!(
+        out,
+        "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+    )?;
+    if envelope_data(&body)?["visible"] == false {
+        writeln!(
+            out,
+            "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
+        )?;
+    }
+    Ok(())
+}
+
+fn cmd_computer(
+    client: &ApiClient,
+    mut change: ComputerChange,
+    add: &[String],
+    remove: &[String],
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    const PATH: &str = "/api/v1/computer";
+    let computer = |body: &str| -> Result<Computer, CliError> {
+        serde_json::from_value(envelope_data(body)?)
+            .map_err(|e| CliError::Api(format!("unexpected reply from daemon: {e}")))
+    };
+    if !add.is_empty() || !remove.is_empty() {
+        // As they are kept.
+        let remove: Vec<&str> = remove.iter().map(|a| a.trim()).collect();
+        let mut addresses = computer(&client.get(PATH)?)?.addresses;
+        if let Some(missing) = remove
+            .iter()
+            .find(|a| !addresses.iter().any(|kept| kept == *a))
+        {
+            return Err(CliError::Usage(format!(
+                "this computer is not announced to {missing}"
+            )));
+        }
+        addresses.retain(|a| !remove.contains(&a.as_str()));
+        addresses.extend_from_slice(add);
+        change.addresses = Some(addresses);
+    }
+    let body = match json!(change) {
+        nothing if nothing == json!({}) => client.get(PATH)?,
+        change => client.put_json(PATH, &change)?,
+    };
+    if json {
+        writeln!(out, "{body}")?;
+        return Ok(());
+    }
+    let computer = computer(&body)?;
+    writeln!(out, "name       {}", computer.name)?;
+    writeln!(out, "type       {}", computer.device_type)?;
+    writeln!(out, "id         {}", computer.id)?;
+    let visible = if computer.visible { "on" } else { "off" };
+    writeln!(out, "visible    {visible}")?;
+    if let Some(port) = computer.port {
+        writeln!(out, "port       {port}")?;
+    }
+    let addresses = match computer.addresses.as_slice() {
+        [] => "none".to_string(),
+        addresses => addresses.join(", "),
+    };
+    writeln!(out, "addresses  {addresses}")?;
     Ok(())
 }
 

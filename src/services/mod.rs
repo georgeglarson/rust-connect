@@ -3,11 +3,13 @@
 //! Single Responsibility: High-level orchestration of protocol components.
 
 pub mod broadcast_fallback;
+pub mod computer_type;
 pub mod connection_orchestrator;
 pub mod device_removal;
 pub mod device_settings;
 pub mod discovery_coordinator;
 mod discovery_handlers;
+pub mod finding;
 pub mod input_devices;
 pub mod network_watcher;
 pub(crate) mod pairing;

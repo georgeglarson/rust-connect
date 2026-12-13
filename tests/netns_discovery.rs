@@ -370,7 +370,7 @@ fn netns_interface_down_up_triggers_reannounce() {
             // announce-on-start (piece 3) — keeps the flap-triggered
             // broadcast unambiguous from the startup one.
             sender
-                .broadcast()
+                .broadcast(sender.identity())
                 .await
                 .expect("startup broadcast must succeed");
             tokio::time::timeout(Duration::from_secs(3), listener.listen())
@@ -387,7 +387,7 @@ fn netns_interface_down_up_triggers_reannounce() {
             let reactor_sender = sender;
             tokio::spawn(async move {
                 while rx.recv().await.is_some() {
-                    let _ = reactor_sender.broadcast().await;
+                    let _ = reactor_sender.broadcast(reactor_sender.identity()).await;
                 }
             });
 
@@ -469,7 +469,7 @@ fn netns_address_change_triggers_reannounce() {
             // scenario 1's delivery note above.)
 
             sender
-                .broadcast()
+                .broadcast(sender.identity())
                 .await
                 .expect("startup broadcast must succeed");
             tokio::time::timeout(Duration::from_secs(3), listener.listen())
@@ -483,7 +483,7 @@ fn netns_address_change_triggers_reannounce() {
             let reactor_sender = sender;
             tokio::spawn(async move {
                 while rx.recv().await.is_some() {
-                    let _ = reactor_sender.broadcast().await;
+                    let _ = reactor_sender.broadcast(reactor_sender.identity()).await;
                 }
             });
 
@@ -569,7 +569,7 @@ fn netns_mdns_down_fallback_observes_two_backoff_intervals() {
                     move || {
                         let sender = schedule_sender.clone();
                         async move {
-                            let _ = sender.broadcast().await;
+                            let _ = sender.broadcast(sender.identity()).await;
                         }
                     },
                     schedule_shutdown,

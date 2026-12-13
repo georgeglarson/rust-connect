@@ -44,6 +44,34 @@ fn is_message_too_large(error: &std::io::Error) -> bool {
     matches!(error.raw_os_error(), Some(90) | Some(40))
 }
 
+/// This computer's address on each network it is on.
+#[cfg(not(any(test, feature = "test-helpers")))]
+fn broadcast_sources() -> Vec<Ipv4Addr> {
+    let interfaces = if_addrs::get_if_addrs().unwrap_or_else(|e| {
+        warn!(error = %e, event = "interfaces_unknown", "Could not list the network interfaces");
+        Vec::new()
+    });
+    addresses_of(&interfaces)
+}
+
+/// Test builds broadcast on the loopback only.
+#[cfg(any(test, feature = "test-helpers"))]
+fn broadcast_sources() -> Vec<Ipv4Addr> {
+    vec![Ipv4Addr::LOCALHOST]
+}
+
+#[cfg_attr(any(test, feature = "test-helpers"), allow(dead_code))]
+fn addresses_of(interfaces: &[if_addrs::Interface]) -> Vec<Ipv4Addr> {
+    interfaces
+        .iter()
+        .filter(|interface| interface.is_oper_up() && !interface.is_loopback())
+        .filter_map(|interface| match interface.ip() {
+            IpAddr::V4(address) => Some(address),
+            IpAddr::V6(_) => None,
+        })
+        .collect()
+}
+
 /// Discovery service
 ///
 /// Handles broadcasting identity packets and listening for other devices.
@@ -187,9 +215,22 @@ impl DiscoveryService {
             .set_nonblocking(true)
             .map_err(|e| Error::DiscoveryError(format!("Failed to set nonblocking: {}", e)))?;
 
-        socket
-            .bind(&addr.into())
-            .map_err(|e| Error::DiscoveryError(format!("Failed to bind UDP socket: {}", e)))?;
+        let mut bound = socket.bind(&addr.into());
+        if bound
+            .as_ref()
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::AddrInUse)
+        {
+            // Broadcasts of others are missed, but ours still reach them
+            // from any port, and they connect back.
+            warn!(
+                port = udp_port,
+                event = "discovery_port_taken",
+                "Another program has the discovery port to itself: devices are \
+                 found when they answer our announcements, not by their own"
+            );
+            bound = socket.bind(&SocketAddr::new(IpAddr::V4(bind_ip), 0).into());
+        }
+        bound.map_err(|e| Error::DiscoveryError(format!("Failed to bind UDP socket: {}", e)))?;
 
         let std_socket: std::net::UdpSocket = socket.into();
         let socket = UdpSocket::from_std(std_socket)
@@ -238,55 +279,69 @@ impl DiscoveryService {
     /// # Returns
     /// * `Ok(())` - Broadcast successful
     /// * `Err(Error)` - Broadcast failed
-    pub async fn broadcast(&self) -> Result<()> {
-        let packet = self.identity.to_packet()?;
-        let bytes = PacketSerializer::serialize(&packet)?;
-
-        if let Err(e) = self.socket.send_to(&bytes, self.broadcast_addr).await {
-            if !is_message_too_large(&e) {
-                return Err(Error::DiscoveryError(format!(
-                    "Failed to send broadcast: {}",
-                    e
-                )));
+    pub async fn broadcast(&self, identity: &Identity) -> Result<()> {
+        let mut sent = Vec::new();
+        let mut why = "this computer is on none".to_string();
+        for source in broadcast_sources() {
+            match self.broadcast_from(source, identity).await {
+                Ok(()) => sent.push(source),
+                // One network that is going away does not keep the others
+                // from hearing.
+                Err(e) => {
+                    debug!(
+                        source = %source,
+                        error = %e,
+                        event = "identity_broadcast_failed",
+                        "Could not broadcast on one network"
+                    );
+                    why = e.to_string();
+                }
             }
-
-            warn!(
-                error = %e,
-                event = "identity_broadcast_oversized",
-                "Identity packet rejected as too large for a UDP broadcast; \
-                 retrying with capabilities stripped (kde lanlinkprovider.cpp:259-269)"
-            );
-
-            // kde's guard on the RECEIVE side (Task 2.1's
-            // apply_capability_update, device/types.rs) only applies an
-            // identity's capabilities when BOTH lists are non-empty —
-            // that's what makes stripping our OWN capabilities here safe
-            // to receive: a peer that already knows our real capabilities
-            // keeps them instead of having this smaller retry wipe them.
-            let mut stripped = self.identity.clone();
-            stripped.incoming_capabilities.clear();
-            stripped.outgoing_capabilities.clear();
-            let small_packet = stripped.to_packet()?;
-            let small_bytes = PacketSerializer::serialize(&small_packet)?;
-
-            self.socket
-                .send_to(&small_bytes, self.broadcast_addr)
-                .await
-                .map_err(|e| {
-                    Error::DiscoveryError(format!(
-                        "Failed to send broadcast (retry with emptied capabilities): {}",
-                        e
-                    ))
-                })?;
         }
-
+        if sent.is_empty() {
+            return Err(Error::DiscoveryError(format!(
+                "Failed to send broadcast on any network: {why}"
+            )));
+        }
         debug!(
-            device_id = %self.identity.device_id,
-            device_name = %self.identity.device_name,
+            device_id = %identity.device_id,
+            device_name = %identity.device_name,
+            networks = ?sent,
             event = "identity_broadcast",
             "Broadcast identity packet"
         );
+        Ok(())
+    }
 
+    /// Sent from an address, a broadcast goes out on that address's network
+    /// and not only on the one the default route picks (kdeconnect-kde
+    /// lanlinkprovider.cpp, `sendUdpDiscoveryPacket`).
+    async fn broadcast_from(&self, source: Ipv4Addr, identity: &Identity) -> Result<()> {
+        let failed = |e| Error::DiscoveryError(format!("Failed to send broadcast: {e}"));
+        let socket = UdpSocket::bind((source, 0)).await.map_err(failed)?;
+        socket.set_broadcast(true).map_err(failed)?;
+
+        let bytes = PacketSerializer::serialize(&identity.to_packet()?)?;
+        let Err(e) = socket.send_to(&bytes, self.broadcast_addr).await else {
+            return Ok(());
+        };
+        if !is_message_too_large(&e) {
+            return Err(failed(e));
+        }
+        warn!(
+            error = %e,
+            event = "identity_broadcast_oversized",
+            "Identity packet rejected as too large for a UDP broadcast; \
+             retrying with capabilities stripped (kde lanlinkprovider.cpp:259-269)"
+        );
+        let mut stripped = identity.clone();
+        stripped.incoming_capabilities.clear();
+        stripped.outgoing_capabilities.clear();
+        let bytes = PacketSerializer::serialize(&stripped.to_packet()?)?;
+        socket
+            .send_to(&bytes, self.broadcast_addr)
+            .await
+            .map_err(failed)?;
         Ok(())
     }
 
@@ -518,6 +573,75 @@ mod tests {
         })
     }
 
+    #[test]
+    fn a_broadcast_goes_out_on_every_network() {
+        let interface = |address: IpAddr, up: bool| {
+            let addr = match address {
+                IpAddr::V4(ip) => if_addrs::IfAddr::V4(if_addrs::Ifv4Addr {
+                    ip,
+                    netmask: Ipv4Addr::new(255, 255, 255, 0),
+                    prefixlen: 24,
+                    broadcast: None,
+                }),
+                IpAddr::V6(ip) => if_addrs::IfAddr::V6(if_addrs::Ifv6Addr {
+                    ip,
+                    netmask: std::net::Ipv6Addr::UNSPECIFIED,
+                    prefixlen: 64,
+                    broadcast: None,
+                }),
+            };
+            if_addrs::Interface {
+                name: "net".to_string(),
+                addr,
+                index: None,
+                oper_status: match up {
+                    true => if_addrs::IfOperStatus::Up,
+                    false => if_addrs::IfOperStatus::Down,
+                },
+                is_p2p: false,
+            }
+        };
+        let ip = |text: &str| text.parse::<IpAddr>().expect("address");
+        let interfaces = [
+            interface(ip("127.0.0.1"), true),
+            interface(ip("192.168.1.5"), true),
+            interface(ip("fe80::1"), true),
+            interface(ip("10.0.0.5"), false),
+            interface(ip("100.64.0.5"), true),
+        ];
+        let found = addresses_of(&interfaces).into_iter().map(IpAddr::V4);
+        let found: Vec<_> = found.collect();
+        assert_eq!(found, [ip("192.168.1.5"), ip("100.64.0.5")]);
+    }
+
+    /// A program that does not share the port does not keep the daemon from
+    /// starting, or its announcements from going to that port.
+    #[tokio::test]
+    async fn a_discovery_port_that_is_taken_is_still_announced_to() {
+        let other = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind");
+        let port = other.local_addr().expect("address").port();
+        let identity = Identity::new(
+            "us".repeat(16),
+            "Us".to_string(),
+            DeviceType::Desktop,
+            vec![],
+            vec![],
+        );
+        let service = DiscoveryService::new(identity, port).await;
+        let service = service.expect("starts");
+        assert_ne!(service.socket.local_addr().expect("address").port(), port);
+        service.broadcast(service.identity()).await.expect("sent");
+        let wait = std::time::Duration::from_secs(5);
+        other.set_read_timeout(Some(wait)).expect("set");
+        let mut heard = [0; 4096];
+        let length = other.recv(&mut heard).expect("heard");
+        let packet = PacketSerializer::deserialize(&heard[..length]).expect("packet");
+        assert_eq!(
+            Identity::from_packet(packet).expect("identity").device_id,
+            "us".repeat(16)
+        );
+    }
+
     #[tokio::test]
     async fn test_discovery_service_creation() {
         let service = create_test_service("Test Device").await;
@@ -678,7 +802,7 @@ mod tests {
             .expect("Value expected to be present");
 
         // Should not error
-        let result = service.broadcast().await;
+        let result = service.broadcast(service.identity()).await;
         assert!(result.is_ok());
     }
 
@@ -766,7 +890,7 @@ mod tests {
         service.broadcast_addr = capture.local_addr().expect("Value expected to be present");
 
         service
-            .broadcast()
+            .broadcast(service.identity())
             .await
             .expect("broadcast must retry and succeed, not surface the oversized send's error");
 
@@ -818,7 +942,10 @@ mod tests {
         let mut service = service;
         service.broadcast_addr = capture.local_addr().expect("Value expected to be present");
 
-        service.broadcast().await.expect("broadcast must succeed");
+        service
+            .broadcast(service.identity())
+            .await
+            .expect("broadcast must succeed");
 
         let mut buf = vec![0u8; RECV_BUFFER_SIZE];
         let (len, _addr) =
@@ -866,7 +993,7 @@ mod tests {
 
         // Service 1 broadcasts
         service1
-            .broadcast()
+            .broadcast(service1.identity())
             .await
             .expect("Value expected to be present");
 
@@ -890,7 +1017,7 @@ mod tests {
             .await
             .expect("Value expected to be present");
         service
-            .broadcast()
+            .broadcast(service.identity())
             .await
             .expect("Value expected to be present");
 

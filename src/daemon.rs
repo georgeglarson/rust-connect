@@ -10,13 +10,15 @@ use tracing::info;
 
 use crate::app::AppState;
 use crate::bootstrap;
-use crate::device::DeviceType;
-use crate::protocol::Identity;
+use crate::services::computer_type::computer_type;
 use crate::services::service_manager;
+use crate::utils::lock_file::LockFile;
 use crate::utils::Result;
 
 pub struct Daemon {
     state: Arc<AppState>,
+    /// Given up once everything is saved.
+    _lock: LockFile,
 }
 
 impl Daemon {
@@ -46,17 +48,23 @@ impl Daemon {
             idle_timeout_secs,
         )?;
 
+        // Before anything in it but the API key is read, changed or
+        // unmounted.
+        settings.ensure_dirs_exist()?;
+        let lock = LockFile::take(&settings.data_dir)?;
         let state = bootstrap::create_state(settings, deferred).await?;
 
-        Ok(Self { state })
+        if device_name.is_some() {
+            state.finding.keep_default_name();
+        }
+        Ok(Self { state, _lock: lock })
     }
 
     pub async fn run(self) -> Result<()> {
-        let identity = self.load_identity().await?;
+        self.load_identity().await?;
         let shutdown = self.state.shutdown.clone();
 
-        let handles =
-            service_manager::start_services(self.state.clone(), identity, shutdown.clone()).await?;
+        let handles = service_manager::start_services(self.state.clone(), shutdown.clone()).await?;
 
         wait_for_shutdown_signal(&shutdown).await;
 
@@ -87,17 +95,21 @@ impl Daemon {
         Ok(())
     }
 
-    async fn load_identity(&self) -> Result<Identity> {
+    async fn load_identity(&self) -> Result<()> {
+        let name = self.state.finding.name();
         let own = crate::protocol::own_identity::OwnIdentity::load_or_create(
             &self.state.cert_manager,
             &self.state.settings.data_dir,
-            &self.state.settings.device_name,
+            &name,
         )?;
         let device_id = own.device_id.clone();
 
         self.state
             .connection_manager
-            .set_device_identity(&device_id, &self.state.settings.device_name);
+            .set_device_identity(&device_id, &name);
+        self.state
+            .connection_manager
+            .set_device_type(computer_type().await);
         self.state
             .pairing_handler
             .set_own_device_id(device_id.clone())
@@ -116,24 +128,17 @@ impl Daemon {
         outgoing_caps.sort();
         outgoing_caps.dedup();
 
-        self.state
-            .connection_manager
-            .set_capabilities(incoming_caps.clone(), outgoing_caps.clone());
-
         info!(
             incoming_count = incoming_caps.len(),
             outgoing_count = outgoing_caps.len(),
             event = "capabilities_collected",
             "Collected plugin capabilities for identity advertisement"
         );
+        self.state
+            .connection_manager
+            .set_capabilities(incoming_caps, outgoing_caps);
 
-        Ok(Identity::new(
-            device_id,
-            self.state.settings.device_name.clone(),
-            DeviceType::Desktop,
-            incoming_caps,
-            outgoing_caps,
-        ))
+        Ok(())
     }
 }
 
@@ -175,7 +180,31 @@ async fn wait_for_shutdown_signal(shutdown: &CancellationToken) {
 mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
+    use super::{Daemon, LockFile};
+    use crate::device::{Device, DeviceType};
     use crate::services::connection_orchestrator;
+
+    /// A second daemon changes nothing of the first one's.
+    #[tokio::test]
+    async fn a_data_directory_in_use_is_left_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        let _first = LockFile::take(&data).unwrap();
+        // A daemon forgets on start who was last here long ago.
+        let devices = data.join("devices.json");
+        let mut gone = Device::new("a".repeat(32), "Gone".into(), DeviceType::Phone, 8);
+        gone.last_seen = jiff::Timestamp::UNIX_EPOCH;
+        let before = serde_json::json!({ gone.id.clone(): gone }).to_string();
+        std::fs::write(&devices, &before).unwrap();
+        let config = dir.path().join("config.toml");
+        std::fs::write(&config, format!("data_dir = {data:?}\n")).unwrap();
+        let second =
+            Daemon::new_with_overrides(config.to_str(), None, None, None, None, true, None).await;
+        let error = second.err().expect("refused").to_string();
+        assert!(error.contains("already running"), "{error}");
+        assert_eq!(std::fs::read_to_string(&devices).unwrap(), before);
+    }
 
     #[test]
     fn test_backoff_delay_doubles_each_attempt() {

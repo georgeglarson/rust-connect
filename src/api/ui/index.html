@@ -75,8 +75,31 @@
 
         <div class="layout">
             <div class="sidebar">
-                <h2>Devices</h2>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <h2>Devices</h2>
+                    <button class="secondary" onclick="searchAgain()">Search again</button>
+                </div>
+                <p id="search-status" role="status" style="color:#888; font-size:0.8rem;"></p>
                 <div id="device-list">Loading...</div>
+                <details id="computer" style="margin-top:1.5rem;" ontoggle="saveComputer()">
+                    <summary>This computer</summary>
+                    <fieldset id="computer-form" disabled style="border:0; padding:0; margin:1rem 0 0;">
+                        <label for="computer-name">Name other devices show</label>
+                        <div class="row">
+                            <input type="text" id="computer-name" maxlength="32" style="flex:1;">
+                            <button onclick="saveComputer({ name: document.getElementById('computer-name').value.trim() })">Save</button>
+                        </div>
+                        <label><input type="checkbox" id="computer-visible" style="width:auto;" onchange="saveComputer({ visible: this.checked })"> New devices can find it</label>
+                        <p style="color:#888; font-size:0.8rem;">Paired devices find it either way.</p>
+                        <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
+                        <div id="computer-addresses"></div>
+                        <div class="row">
+                            <input type="text" id="new-address" placeholder="IP address or host name" style="flex:1;">
+                            <button onclick="addAddress()">Add</button>
+                        </div>
+                    </fieldset>
+                    <p id="computer-status" role="status"></p>
+                </details>
             </div>
             
             <div class="main">
@@ -425,7 +448,7 @@
                 if (devices.length === 0) {
                     // Static markup only — no peer data, safe to set
                     // innerHTML; the audit log calls this out explicitly.
-                    listEl.innerHTML = '<div style="color:#888; padding:1rem; text-align:center;">No devices paired.</div>';
+                    listEl.innerHTML = '<div style="color:#888; padding:1rem; text-align:center;">No devices here. Is KDE Connect open on the phone, and is it on the same network?</div>';
                     return;
                 }
 
@@ -849,6 +872,74 @@
             renderPairing(d);
 
             document.getElementById('core-state-json').textContent = JSON.stringify(d, null, 2);
+        }
+
+        // --- This computer ---
+
+        let computerSeq = 0;
+        let computerAddresses = [];
+
+        function showComputer(computer) {
+            document.getElementById('computer-name').value = computer.name;
+            document.getElementById('computer-visible').checked = computer.visible;
+            computerAddresses = computer.addresses;
+            document.getElementById('computer-addresses').replaceChildren(...computer.addresses.map((address) => {
+                const row = document.createElement('div');
+                row.className = 'row';
+                const name = document.createElement('span');
+                name.style = 'flex:1; overflow-wrap:anywhere;';
+                name.textContent = address;
+                const remove = document.createElement('button');
+                remove.className = 'secondary';
+                remove.textContent = 'Remove';
+                remove.ariaLabel = `Remove ${address}`;
+                remove.onclick = () => saveComputer({ addresses: computerAddresses.filter((a) => a !== address) });
+                row.append(name, remove);
+                return row;
+            }));
+        }
+
+        // Reads what is set for this computer, or changes it, and shows what
+        // the daemon holds. Resolves to whether that worked.
+        async function saveComputer(change) {
+            if (!change && !document.getElementById('computer').open) return false;
+            const turn = ++computerSeq;
+            const form = document.getElementById('computer-form');
+            const status = document.getElementById('computer-status');
+            form.disabled = true;
+            try {
+                const res = await fetchAPI(change ? 'PUT' : 'GET', '/computer', change);
+                if (turn !== computerSeq) return true;
+                showComputer(res.data);
+                status.textContent = change ? 'Saved' : '';
+                form.disabled = false;
+                return true;
+            } catch (e) {
+                if (turn !== computerSeq) return false;
+                status.textContent = e.message;
+                // What was typed stays, to be corrected; a box goes back.
+                if (change) form.disabled = false;
+                if (change && 'visible' in change) {
+                    document.getElementById('computer-visible').checked = !change.visible;
+                }
+                return false;
+            }
+        }
+
+        async function addAddress() {
+            const field = document.getElementById('new-address');
+            const address = field.value.trim();
+            if (address && await saveComputer({ addresses: [...computerAddresses, address] })) field.value = '';
+        }
+
+        async function searchAgain() {
+            const status = document.getElementById('search-status');
+            try {
+                const res = await fetchAPI('POST', '/search');
+                status.textContent = res.data.visible
+                    ? 'Announced. Devices that hear it appear within seconds.'
+                    : 'Only paired devices and the addresses above were told: this computer is hidden.';
+            } catch (e) { status.textContent = e.message; }
         }
 
         // --- Pairing ---

@@ -12,10 +12,11 @@
 //! after the first announce.
 //!
 //! Policy (brief-specified): while mDNS is DOWN (failed to start, or
-//! its browse/daemon task exited) AND no device is currently connected,
+//! its browse/daemon task exited), no device is currently connected AND
+//! new devices may find this computer,
 //! broadcast on a backoff schedule — 5s initial, doubling, capped at 5
-//! minutes. The moment either condition flips (mDNS healthy again, or
-//! any device connects) the fallback goes quiet and the backoff resets,
+//! minutes. The moment one of these flips (mDNS healthy again, a
+//! device connects, or the computer is hidden) the fallback goes quiet and the backoff resets,
 //! so a healthy host — the overwhelmingly common case — never
 //! broadcasts outside of start/network-change at all.
 //!
@@ -33,9 +34,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
-use tracing::warn;
 
-use crate::protocol::{ConnectionManager, DiscoveryService};
+use crate::app::AppState;
 
 /// First fallback broadcast interval once eligibility begins (brief:
 /// "5s → doubling → capped at 5 min").
@@ -115,8 +115,9 @@ pub async fn run_fallback_schedule<EFut, E, BFut, B>(
 /// `mdns_healthy` reads false (see `service_manager::start_discovery`
 /// for how that flag is maintained — set false at construction if mDNS
 /// failed to start, and false again if its run task exits before
-/// `shutdown` is cancelled) AND no device is connected
-/// (`connection_manager.connected_device_ids()`).
+/// `shutdown` is cancelled), no device is connected
+/// (`connection_manager.connected_device_ids()`) AND the computer is not
+/// hidden.
 ///
 /// Note on "reset by mDNS recovering" (brief wording): nothing in this
 /// codebase currently restarts a died mDNS daemon (piece 2's boundary —
@@ -128,31 +129,27 @@ pub async fn run_fallback_schedule<EFut, E, BFut, B>(
 /// exercised by anything reachable today — worth knowing, not a defect
 /// in this piece.
 pub async fn run_broadcast_fallback(
-    discovery: Arc<DiscoveryService>,
+    state: Arc<AppState>,
     mdns_healthy: Arc<AtomicBool>,
-    connection_manager: Arc<ConnectionManager>,
     shutdown: CancellationToken,
 ) {
     run_fallback_schedule(
         || {
             let mdns_healthy = mdns_healthy.clone();
-            let connection_manager = connection_manager.clone();
+            let state = state.clone();
             async move {
                 !mdns_healthy.load(Ordering::Relaxed)
-                    && connection_manager.connected_device_ids().await.is_empty()
+                    && state.finding.visible()
+                    && state
+                        .connection_manager
+                        .connected_device_ids()
+                        .await
+                        .is_empty()
             }
         },
         || {
-            let discovery = discovery.clone();
-            async move {
-                if let Err(e) = discovery.broadcast().await {
-                    warn!(
-                        error = %e,
-                        event = "fallback_broadcast_failed",
-                        "Failed to send fallback UDP broadcast"
-                    );
-                }
-            }
+            let state = state.clone();
+            async move { super::finding::broadcast(&state).await }
         },
         shutdown,
         FALLBACK_INITIAL_INTERVAL,

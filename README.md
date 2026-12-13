@@ -136,6 +136,11 @@ Reserve the flag for throwaway keys and interactive debugging.
 ```
 rust-connect status             # Daemon health and device count
 rust-connect devices            # Table: ID, name, type, state, paired at
+rust-connect search             # Announce this computer again
+rust-connect computer           # Its name, type, id, and who can find it
+                                # --name "Desk", --visible on|off,
+                                # --add-address / --remove-address: also
+                                # announce it there (VPN, no broadcasts)
 rust-connect pair <device-id>   # Outgoing: shows the SAS, waits for the phone.
                                 # Incoming request pending: shows the SAS and
                                 # asks before accepting (--yes to skip the prompt).
@@ -173,6 +178,9 @@ v2.)
 ## API
 
 ```
+GET    /api/v1/computer                         This computer's name, type, port, whether it can be found, extra addresses
+PUT    /api/v1/computer                         Change name, visible or addresses; announced at once
+POST   /api/v1/search                           Announce this computer again
 GET    /api/v1/devices                          List known devices (discovered, connected, paired)
 GET    /api/v1/devices/:device_id               Get device details
 POST   /api/v1/devices/:device_id/pair           Pair a device

@@ -9,7 +9,7 @@ use tracing::{debug, error, info, trace, warn};
 
 use tokio_util::sync::CancellationToken;
 
-use crate::device::types::DeviceId;
+use crate::device::types::{DeviceId, DeviceType};
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::packet::PacketSerializer;
 use crate::protocol::transcript::{self, Direction};
@@ -74,6 +74,23 @@ impl Drop for HalfSent<'_> {
 }
 
 impl Connection {
+    /// Let go of a link that a new one to the same device has replaced. The
+    /// device closes it itself when it takes the new one, and is given
+    /// `REPLACED_WITHIN` for that. Closed at once, it would be the only link
+    /// the device knows: kdeconnect-kde then drops a device that is not
+    /// paired, and has no D-Bus object for the one that comes back at once
+    /// (daemon.cpp, onDeviceStatusChanged).
+    fn replaced(self: Arc<Self>) {
+        self.sending.closing.cancel();
+        tokio::spawn(async move {
+            // On one that never heard who we are, the device is not yet.
+            if self.greeted.load(Ordering::Relaxed) {
+                tokio::time::sleep(REPLACED_WITHIN).await;
+            }
+            self.close().await;
+        });
+    }
+
     /// Close the sending side. A packet still on its way is cut short.
     async fn close(&self) {
         self.sending.closing.cancel();
@@ -108,6 +125,7 @@ pub struct ConnectionManager {
     pub(crate) cert_manager: Arc<CertificateManager>,
     pub(crate) device_id: Arc<std::sync::RwLock<String>>,
     pub(crate) device_name: Arc<std::sync::RwLock<String>>,
+    device_type: std::sync::OnceLock<DeviceType>,
     pub incoming_caps: Arc<std::sync::RwLock<Vec<String>>>,
     pub outgoing_caps: Arc<std::sync::RwLock<Vec<String>>>,
     pub(crate) generations: Arc<RwLock<HashMap<DeviceId, u64>>>,
@@ -252,6 +270,13 @@ const READ_WAIT: Duration = Duration::from_secs(30);
 /// means the peer is stuck or gone, and other packets wait behind it.
 const WRITE_WAIT: Duration = Duration::from_secs(10);
 
+/// How long a device that connected may take to say who it is.
+pub(crate) const EXCHANGE_WAIT: Duration = Duration::from_secs(15);
+
+/// How long a link outlasts the one that replaced it: longer than that one
+/// may take until it is in use.
+const REPLACED_WITHIN: Duration = Duration::from_secs(EXCHANGE_WAIT.as_secs() + 5);
+
 /// How long closing a link waits for the goodbye to be sent.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
@@ -339,6 +364,7 @@ impl ConnectionManager {
             cert_manager,
             device_id: Arc::new(std::sync::RwLock::new(String::new())),
             device_name: Arc::new(std::sync::RwLock::new("Rust Connect".to_string())),
+            device_type: std::sync::OnceLock::new(),
             incoming_caps: Arc::new(std::sync::RwLock::new(vec![])),
             outgoing_caps: Arc::new(std::sync::RwLock::new(vec![])),
             generations: Arc::new(RwLock::new(HashMap::new())),
@@ -490,6 +516,16 @@ impl ConnectionManager {
         *self.device_name.write().unwrap_or_else(|e| e.into_inner()) = device_name.to_string();
     }
 
+    pub fn set_device_name(&self, device_name: &str) {
+        *self.device_name.write().unwrap_or_else(|e| e.into_inner()) = device_name.to_string();
+    }
+
+    /// What kind of computer this is. Call once at startup; until then it
+    /// is a desktop.
+    pub fn set_device_type(&self, device_type: DeviceType) {
+        let _ = self.device_type.set(device_type);
+    }
+
     /// Hand over the pairing handler's paired devices. Any device on the
     /// network can hold a link here, so from then on one that is not paired
     /// is sent identity and pair packets only. Call once at startup; a
@@ -609,7 +645,10 @@ impl ConnectionManager {
         let mut identity = Identity::new(
             device_id,
             device_name,
-            crate::device::types::DeviceType::Desktop,
+            self.device_type
+                .get()
+                .copied()
+                .unwrap_or(DeviceType::Desktop),
             self.incoming_caps
                 .read()
                 .unwrap_or_else(|e| e.into_inner())
@@ -647,7 +686,8 @@ impl ConnectionManager {
     }
 
     /// [`Self::record_peer_capabilities`], unless the link `generation` was
-    /// replaced meanwhile. The newer one's own must stay. Says which it was.
+    /// replaced meanwhile. The newer one's own must stay.
+    /// Returns whether they were recorded.
     pub(crate) async fn record_capabilities_if_current(
         &self,
         identity: &Identity,
@@ -1438,6 +1478,29 @@ impl ConnectionManager {
             tokens.insert(device_id.clone(), token);
         }
         current
+    }
+
+    /// Make `connection` the link to `device_id`, and let go of the one
+    /// there was. The caller holds the lock of `connections`, so that the
+    /// token taken away is the old link's, never that of a third one; and
+    /// what still fails on the old link finds that it is not the device's
+    /// any more.
+    async fn put_in_place(
+        &self,
+        connections: &mut HashMap<DeviceId, Arc<Connection>>,
+        connection: Connection,
+        device_id: &DeviceId,
+    ) {
+        let Some(old) = connections.insert(device_id.clone(), Arc::new(connection)) else {
+            return;
+        };
+        info!(device_id = %device_id, event = "link_replaced", "A new link replaces the one to this device");
+        // Cancelled, not only forgotten: its loop would go on reading a
+        // dead stream.
+        if let Some(token) = self.cancel_tokens.write().await.remove(device_id) {
+            token.cancel();
+        }
+        old.replaced();
     }
 
     pub async fn cancel_loop(&self, device_id: &DeviceId) {

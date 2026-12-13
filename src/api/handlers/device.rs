@@ -571,6 +571,8 @@ pub async fn connect_device(
         .ok_or_else(|| api_err(Error::Internal("No device identity configured".to_string())))?
         .addressed_to(&device_id, its_version);
 
+    // It may answer by connecting here itself.
+    state.finding.expect_from(addr.ip());
     let (connected_id, generation) =
         crate::services::connection_orchestrator::connect_and_spawn_loop(state, identity, addr)
             .await

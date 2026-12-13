@@ -32,6 +32,18 @@ impl ConnectionManager {
         &self,
         tcp_stream: TcpStream,
     ) -> Result<(DeviceId, Identity, u64)> {
+        self.accept_incoming_if(tcp_stream, |_| std::future::ready(true))
+            .await
+    }
+
+    /// [`Self::accept_incoming`], from a device that `admits` lets in. It is
+    /// asked before TLS: our certificate says who we are, and a link that
+    /// is there already stays as it is.
+    pub(crate) async fn accept_incoming_if<A: std::future::Future<Output = bool>>(
+        &self,
+        tcp_stream: TcpStream,
+        admits: impl FnOnce(DeviceId) -> A,
+    ) -> Result<(DeviceId, Identity, u64)> {
         // Fail closed: a peer address we cannot read means we cannot tell
         // whether the peer is on the LAN, so the LAN-only check below has
         // nothing to judge and the connection is refused outright.
@@ -145,6 +157,12 @@ impl ConnectionManager {
             "Received plaintext identity from device"
         );
 
+        if !admits(device_id.clone()).await {
+            return Err(Error::ConnectionError(format!(
+                "Not letting {device_id} in"
+            )));
+        }
+
         trace!(device_id = %device_id, event = "starting_tls_handshake", "Starting TLS handshake as CLIENT (Android is TLS server)");
 
         let raw_tcp = reader.into_inner();
@@ -199,7 +217,7 @@ impl ConnectionManager {
         // connections write-lock scope so two simultaneous duplicates can't
         // interleave; generations are always locked inside `connections`
         // here, never the reverse.
-        let (generation, evicted) = {
+        let generation = {
             let mut connections = self.connections.write().await;
             if let Some(old) = connections.get(&device_id) {
                 // (None, None) can't reach this branch: on the inbound path
@@ -260,18 +278,10 @@ impl ConnectionManager {
                 sending: SendState::default(),
             };
 
-            let evicted = connections.insert(device_id.clone(), Arc::new(connection));
-            (generation, evicted)
+            self.put_in_place(&mut connections, connection, &device_id)
+                .await;
+            generation
         };
-
-        if let Some(old) = evicted {
-            // Cancel the old packet loop BEFORE removing its token — removing
-            // without cancelling leaves a zombie run_packet_loop reading the
-            // new stream (same ordering as the outbound replace path).
-            self.cancel_loop(&device_id).await;
-            self.remove_cancel_token(&device_id).await;
-            old.close().await;
-        }
 
         trace!(device_id = %device_id, event = "accept_incoming_complete", "accept_incoming completed successfully");
 
