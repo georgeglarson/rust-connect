@@ -191,6 +191,7 @@ v2.)
 ```
 GET    /api/v1/computer                         This computer's name, type, port, whether it can be found, extra addresses
 PUT    /api/v1/computer                         Change name, visible or addresses; announced at once
+POST   /api/v1/computer/found                   Stop the ringing of this computer
 POST   /api/v1/search                           Announce this computer again
 POST   /api/v1/computer/choose-folder           Ask for a folder in a dialog on this computer's screen
 GET    /api/v1/devices                          List known devices (discovered, connected, paired)
@@ -354,6 +355,12 @@ Set on the web page's Settings tab, or with
   it is low (on), `--battery-full on|off` when it is fully charged (off), and
   `--battery-at <percent>` when it has charged that far (0, do not). Each popup
   goes away once it is no longer true.
+- `--ring-until-found on|off`: when the device looks for this computer, it
+  rings until you press Stop in the popup or on the web page, press a key or
+  move the mouse, look for it again on the device, or run `rust-connect found`
+  (on). `off` plays the sound once. The outputs are turned up to 85% for it and
+  back down after. A key or the mouse is noticed on GNOME and on Wayland
+  desktops with `ext-idle-notify-v1` (KDE Plasma, sway, Hyprland).
 - `--ring-sound <file>`: what this computer plays when the device looks for
   it, `""` for the default. A full path, or one that starts with `~/`. That is KDE Connect's own ring if the Oxygen
   sound theme is installed (`oxygen-sounds` on Fedora), and an alarm that

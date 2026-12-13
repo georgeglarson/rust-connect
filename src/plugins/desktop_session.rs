@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures::StreamExt;
 use tokio::sync::OnceCell;
 use zbus::Connection;
 
@@ -64,6 +65,61 @@ pub(crate) trait Screen: Send + Sync {
 pub(crate) trait Presence: Send + Sync {
     /// Nobody is at the computer: it is locked, or was left alone.
     async fn away(&self) -> bool;
+}
+
+/// Keyboard and mouse of this computer, as the compositor or GNOME tells of
+/// them.
+pub(crate) struct Touched;
+
+/// So long without a key or a movement, and the next one counts: whoever
+/// types while it begins has not come to stop it.
+const HANDS_OFF: Duration = Duration::from_secs(1);
+
+#[async_trait::async_trait]
+impl super::findthisdevice::Finder for Touched {
+    async fn touched(&self) {
+        let gnome = async {
+            let told = match zbus::Connection::session().await {
+                Ok(bus) => gnome_is_touched(&bus).await,
+                Err(error) => Err(error),
+            };
+            if told.is_err() {
+                std::future::pending::<()>().await;
+            }
+        };
+        tokio::select! {
+            () = super::wayland_idle::touched(HANDS_OFF) => {}
+            () = gnome => {}
+        }
+    }
+}
+
+#[zbus::proxy(
+    interface = "org.gnome.Mutter.IdleMonitor",
+    default_service = "org.gnome.Mutter.IdleMonitor",
+    default_path = "/org/gnome/Mutter/IdleMonitor/Core"
+)]
+trait IdleMonitor {
+    fn add_idle_watch(&self, interval: u64) -> zbus::Result<u32>;
+    fn add_user_active_watch(&self) -> zbus::Result<u32>;
+    #[zbus(signal)]
+    fn watch_fired(&self, id: u32) -> zbus::Result<()>;
+}
+
+/// Resolves with the first key or movement after a while without any.
+async fn gnome_is_touched(bus: &Connection) -> zbus::Result<()> {
+    let monitor = IdleMonitorProxy::new(bus).await?;
+    let mut fired = monitor.receive_watch_fired().await?;
+    let gone = || zbus::Error::InputOutput(Arc::new(std::io::ErrorKind::UnexpectedEof.into()));
+    let after = u64::try_from(HANDS_OFF.as_millis()).unwrap_or(u64::MAX);
+    let mut watch = monitor.add_idle_watch(after).await?;
+    for next_is_the_last in [false, true] {
+        while fired.next().await.ok_or_else(gone)?.args()?.id != watch {}
+        if !next_is_the_last {
+            watch = monitor.add_user_active_watch().await?;
+        }
+    }
+    Ok(())
 }
 
 /// The session this daemon runs in.

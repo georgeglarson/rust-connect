@@ -71,6 +71,7 @@ pub fn execute(
         Command::Status => cmd_status(client, json, out),
         Command::Devices => cmd_devices(client, json, out),
         Command::Search => cmd_search(client, json, out),
+        Command::Found => cmd_found(client, json, out),
         Command::Computer {
             name,
             visible,
@@ -251,6 +252,16 @@ fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
     let total = devices.get("total").and_then(|v| v.as_u64()).unwrap_or(0);
     writeln!(out, "Daemon:  ok (up {})", format_uptime(uptime))?;
     writeln!(out, "Devices: {total} known")?;
+    Ok(())
+}
+
+fn cmd_found(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(), CliError> {
+    let body = client.post_empty("/api/v1/computer/found")?;
+    if json {
+        writeln!(out, "{body}")?;
+    } else {
+        writeln!(out, "Found. This computer does not ring any more.")?;
+    }
     Ok(())
 }
 

@@ -184,7 +184,7 @@ working is the last group.
 
 **Finding this computer**
 
-- [ ] Ringing until it is found, with a window to stop it and the volume raised.
+- [x] Ringing until it is found, with a popup to stop it and the volume raised.
 
 **Media and volume**
 

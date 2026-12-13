@@ -220,6 +220,9 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // Same gate for desktop popups: pairing requests, pings, shared text.
     state.popups.enable(state.registry.clone());
 
+    // Same gate for the key that stops this computer ringing.
+    state.plugins.findthisdevice.enable_session_backend();
+
     // Same gate for locking this computer, and for noticing that it is.
     state.plugins.lock.enable_session_backend();
     crate::services::own_lock::watch(&state);

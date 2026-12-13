@@ -44,6 +44,7 @@ fn settings_with(changed: Value) -> Value {
         "battery_full": false,
         "battery_at": 0,
         "ring_sound": null,
+        "ring_until_found": true,
         "notify_icon": true,
         "notify_text": true,
         "notify_min_urgency": "low",

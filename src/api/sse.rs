@@ -97,6 +97,7 @@ fn kind(event: &ServerEvent) -> &'static str {
             PluginEvent::Notification { .. } => "plugin.notification",
             PluginEvent::Battery { .. } => "plugin.battery",
             PluginEvent::LockUpdate { .. } => "plugin.lock_update",
+            PluginEvent::Ringing { .. } => "plugin.ringing",
             PluginEvent::ConnectivityUpdate { .. } => "plugin.connectivity_update",
             PluginEvent::MprisUpdate { .. } => "plugin.mpris_update",
             PluginEvent::TelephonyUpdate { .. } => "plugin.telephony_update",
@@ -135,6 +136,7 @@ pub(crate) const ALL_KINDS: &[&str] = &[
     "plugin.notification",
     "plugin.battery",
     "plugin.lock_update",
+    "plugin.ringing",
     "plugin.connectivity_update",
     "plugin.mpris_update",
     "plugin.telephony_update",
@@ -676,7 +678,7 @@ mod tests {
     /// arms in `kind` (28).
     #[test]
     fn test_all_kinds_matches_kind_fn_samples() {
-        assert_eq!(ALL_KINDS.len(), 28);
+        assert_eq!(ALL_KINDS.len(), 29);
         let samples: Vec<(ServerEvent, &str)> = vec![
             (
                 ServerEvent::Device(state_changed("d")),
@@ -726,6 +728,13 @@ mod tests {
                     is_locked: true,
                 })),
                 "plugin.lock_update",
+            ),
+            (
+                ServerEvent::Plugin(Box::new(PluginEvent::Ringing {
+                    device_id: "d".to_string(),
+                    ringing: true,
+                })),
+                "plugin.ringing",
             ),
             (
                 ServerEvent::Plugin(Box::new(PluginEvent::ConnectivityUpdate {

@@ -6,7 +6,7 @@
 //! window. A video that keeps the screen on counts as somebody watching.
 
 use std::io::{Error, ErrorKind, Result};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,12 +32,8 @@ pub(crate) fn start(after: Duration, idle: Arc<AtomicBool>) {
     };
     tokio::spawn(async move {
         loop {
-            let ended = match UnixStream::connect(&socket).await {
-                Ok(compositor) => watch(compositor, after, &idle).await,
-                Err(error) => Err(error),
-            };
+            let Err(error) = connect_and_watch(&socket, after, &idle).await;
             idle.store(false, Ordering::SeqCst);
-            let Err(error) = ended;
             debug!(
                 error = %error,
                 event = "wayland_idle_ended",
@@ -49,6 +45,38 @@ pub(crate) fn start(after: Duration, idle: Arc<AtomicBool>) {
             tokio::time::sleep(AGAIN_AFTER).await;
         }
     });
+}
+
+/// Resolves with the first key or movement after `after` without any. Never
+/// if the compositor cannot tell.
+pub(crate) async fn touched(after: Duration) {
+    match socket() {
+        Some(socket) => touched_at(&socket, after).await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn touched_at(socket: &Path, after: Duration) {
+    let idle = AtomicBool::new(false);
+    let back = async {
+        for wanted in [true, false] {
+            while idle.load(Ordering::SeqCst) != wanted {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+    };
+    tokio::select! {
+        _ = connect_and_watch(socket, after, &idle) => std::future::pending().await,
+        () = back => {}
+    }
+}
+
+async fn connect_and_watch(
+    socket: &Path,
+    after: Duration,
+    idle: &AtomicBool,
+) -> Result<std::convert::Infallible> {
+    watch(UnixStream::connect(socket).await?, after, idle).await
 }
 
 fn socket() -> Option<PathBuf> {
@@ -230,6 +258,42 @@ mod tests {
             let ended = watch(ours, Duration::ZERO, &AtomicBool::new(false)).await;
             assert_eq!(ended.unwrap_err().kind(), ErrorKind::Unsupported);
         }
+    }
+
+    #[tokio::test]
+    async fn a_touch_counts_after_a_while_without_any() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("wayland");
+        // No compositor: nothing can be told.
+        let wait = Duration::from_millis(50);
+        let touched = || touched_at(&socket, Duration::from_secs(1));
+        assert!(tokio::time::timeout(wait, touched()).await.is_err());
+
+        let compositor = tokio::net::UnixListener::bind(&socket).unwrap();
+        let told = async {
+            let (mut ours, _) = compositor.accept().await.unwrap();
+            let mut answer = global_event(1, b"wl_seat\0");
+            answer.extend(global_event(2, b"ext_idle_notifier_v1\0"));
+            answer.extend(request(LISTED, 0, &[0; 4]));
+            // Typing goes on at first.
+            answer.extend(request(NOTIFICATION, 1, &[]));
+            ours.write_all(&answer).await.unwrap();
+            ours
+        };
+        let mut touched = std::pin::pin!(touched());
+        let mut ours = tokio::select! {
+            ours = told => ours,
+            () = &mut touched => panic!("nobody was away yet"),
+        };
+        assert!(tokio::time::timeout(wait * 3, &mut touched).await.is_err());
+        ours.write_all(&request(NOTIFICATION, 0, &[]))
+            .await
+            .unwrap();
+        assert!(tokio::time::timeout(wait * 3, &mut touched).await.is_err());
+        ours.write_all(&request(NOTIFICATION, 1, &[]))
+            .await
+            .unwrap();
+        touched.await;
     }
 
     #[tokio::test]

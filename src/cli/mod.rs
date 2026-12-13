@@ -89,6 +89,8 @@ pub enum Command {
     Devices,
     /// Announce this computer again, for devices that did not show up
     Search,
+    /// Stop this computer ringing for a device that looks for it
+    Found,
     /// Show or change this computer's name, who can find it, and where else
     /// it announces itself
     Computer {

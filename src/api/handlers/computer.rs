@@ -67,6 +67,26 @@ pub async fn search(State(state): State<Arc<AppState>>) -> Answer {
     Ok(Json(ApiResponse::ok(computer)))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/computer/found",
+    tag = "computer",
+    responses(
+        (status = 200, description = "It stops ringing for the device that looks for it, if it does", body = ApiResponse<Computer>),
+        (status = 401, description = "Unauthorized", body = ApiError)
+    ),
+    security(("api_key" = []))
+)]
+pub async fn computer_found(State(state): State<Arc<AppState>>) -> Answer {
+    state.plugins.findthisdevice.stop();
+    let computer = finding::computer(&state).map_err(api_err)?;
+    Ok(Json(ApiResponse::ok(Computer {
+        // The sound ends a moment after it was told to.
+        ringing_for: None,
+        ..computer
+    })))
+}
+
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 pub struct ChosenFolder {
     pub folder: Option<String>,
