@@ -2,22 +2,20 @@
 //!
 //! Single Responsibility: Handle kdeconnect.mousepad.request packets
 //! for remote input (keyboard/mouse) from the phone.
-//! Uses Linux uinput via the evdev crate to inject real keyboard/mouse events.
+//! What is to be done goes to `desktop_input`, which does it.
 
-use std::str::FromStr;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
-use evdev::AttributeSet;
-use evdev::{AbsoluteAxisCode, EventType, InputEvent, KeyCode, RelativeAxisCode};
+use evdev::KeyCode;
 use tracing::{debug, info, warn};
 
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+use super::desktop_input::{DesktopInput, InputAction, Modifiers, Queued, FULL_WIDTH, MAX_WAIT};
 use super::plugin::Plugin;
-
-mod layout;
 
 /// Body of a `kdeconnect.mousepad.request` packet.
 ///
@@ -54,7 +52,7 @@ pub struct MousepadRequest {
     /// (plugins/shareinputdevicesremote/shareinputdevicesremoteplugin.cpp:74),
     /// and it hands the packet to its local mousepad plugin in-process
     /// rather than transmitting it — no wire producer exercises this path.
-    /// See `absolute_position` for the decision and `scale_abs_coord` for
+    /// See `move_to` for the decision and `scale_abs_coord` for
     /// how the values are mapped onto our synthetic absolute-pointer
     /// device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -177,15 +175,6 @@ impl MousepadRequest {
     }
 }
 
-/// Modifier keys held around a key press.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct Modifiers {
-    ctrl: bool,
-    alt: bool,
-    shift: bool,
-    super_key: bool,
-}
-
 impl Modifiers {
     fn from_request(req: &MousepadRequest) -> Self {
         Self {
@@ -195,359 +184,13 @@ impl Modifiers {
             super_key: req.super_key,
         }
     }
-
-    /// Modifier keys in the order kdeconnect-kde presses (and releases)
-    /// them: ctrl, alt, shift, super — x11remoteinput.cpp:151-158 and
-    /// :181-188, mirrored in waylandremoteinput.cpp:486-493 and :511-518.
-    /// The LEFT-hand variant is used for each, as upstream does.
-    fn keys(self) -> Vec<KeyCode> {
-        let mut keys = Vec::new();
-        if self.ctrl {
-            keys.push(KeyCode::KEY_LEFTCTRL);
-        }
-        if self.alt {
-            keys.push(KeyCode::KEY_LEFTALT);
-        }
-        if self.shift {
-            keys.push(KeyCode::KEY_LEFTSHIFT);
-        }
-        if self.super_key {
-            keys.push(KeyCode::KEY_LEFTMETA);
-        }
-        keys
-    }
 }
-
-/// One injectable input event group, decided purely from the packet body.
-///
-/// Keeping this separate from `InputDevice` is what lets every wire-shape
-/// decision be unit-tested without opening `/dev/uinput`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum InputAction {
-    /// Press then release once.
-    Click(KeyCode),
-    /// Press then release twice.
-    DoubleClick(KeyCode),
-    /// Press and hold (drag start).
-    ButtonDown(KeyCode),
-    /// Release a held button (drag end).
-    ButtonUp(KeyCode),
-    /// One wheel notch. `clicks` is signed: +1 is up (or right).
-    Wheel { horizontal: bool, clicks: i32 },
-    /// A key press with modifiers held around it.
-    KeyPress { key: KeyCode, mods: Modifiers },
-    /// Relative pointer motion in whole pixels.
-    Move { dx: i32, dy: i32 },
-}
-
-struct InputDevice {
-    device: evdev::uinput::VirtualDevice,
-}
-
-impl InputDevice {
-    fn new() -> Option<Self> {
-        let keys: AttributeSet<KeyCode> = device_keys().into_iter().collect();
-
-        let device = evdev::uinput::VirtualDevice::builder()
-            .ok()?
-            .name("rust-connect-mousepad")
-            .with_keys(&keys)
-            .ok()?
-            // REL_WHEEL / REL_HWHEEL are required for scroll packets; without
-            // them the kernel drops the wheel events silently.
-            .with_relative_axes(
-                &[
-                    RelativeAxisCode::REL_X,
-                    RelativeAxisCode::REL_Y,
-                    RelativeAxisCode::REL_WHEEL,
-                    RelativeAxisCode::REL_HWHEEL,
-                ]
-                .into_iter()
-                .collect::<AttributeSet<RelativeAxisCode>>(),
-            )
-            .ok()?
-            .build()
-            .ok()?;
-
-        Some(Self { device })
-    }
-
-    /// Executes one planned action. Every action ends with a SYN report so
-    /// the kernel delivers it as a complete event group.
-    fn apply(&mut self, action: InputAction) {
-        match action {
-            InputAction::Click(key) => self.emit(vec![
-                InputEvent::new(EventType::KEY.0, key.0, 1),
-                InputEvent::new(EventType::KEY.0, key.0, 0),
-            ]),
-            InputAction::DoubleClick(key) => self.emit(vec![
-                InputEvent::new(EventType::KEY.0, key.0, 1),
-                InputEvent::new(EventType::KEY.0, key.0, 0),
-                InputEvent::new(EventType::KEY.0, key.0, 1),
-                InputEvent::new(EventType::KEY.0, key.0, 0),
-            ]),
-            InputAction::ButtonDown(key) => {
-                self.emit(vec![InputEvent::new(EventType::KEY.0, key.0, 1)])
-            }
-            InputAction::ButtonUp(key) => {
-                self.emit(vec![InputEvent::new(EventType::KEY.0, key.0, 0)])
-            }
-            InputAction::Wheel { horizontal, clicks } => {
-                let axis = if horizontal {
-                    RelativeAxisCode::REL_HWHEEL
-                } else {
-                    RelativeAxisCode::REL_WHEEL
-                };
-                self.emit(vec![InputEvent::new(EventType::RELATIVE.0, axis.0, clicks)]);
-            }
-            InputAction::KeyPress { key, mods } => {
-                let mod_keys = mods.keys();
-                let mut events = Vec::with_capacity(mod_keys.len() * 2 + 2);
-                for m in &mod_keys {
-                    events.push(InputEvent::new(EventType::KEY.0, m.0, 1));
-                }
-                events.push(InputEvent::new(EventType::KEY.0, key.0, 1));
-                events.push(InputEvent::new(EventType::KEY.0, key.0, 0));
-                for m in &mod_keys {
-                    events.push(InputEvent::new(EventType::KEY.0, m.0, 0));
-                }
-                self.emit(events);
-            }
-            InputAction::Move { dx, dy } => self.emit(vec![
-                InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, dx),
-                InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_Y.0, dy),
-            ]),
-        }
-    }
-
-    fn emit(&mut self, mut events: Vec<InputEvent>) {
-        events.push(InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0));
-        if let Err(e) = self.device.emit(&events) {
-            warn!(error = %e, event = "mousepad_emit_failed", "Failed to emit input event");
-        }
-    }
-}
-
-/// Pause after each key press. The kernel keeps 128 unread events per
-/// reader of this device and throws the backlog away when they overflow; a
-/// shifted character is five events, so a sentence sent in one burst lost
-/// its start (#199 review). At this pace the desktop can stall for 125 ms
-/// before anything is lost.
-const KEY_GAP: std::time::Duration = std::time::Duration::from_millis(5);
-
-/// Pause after each pointer action, at most four events each. Moves that
-/// waited behind typed text would otherwise leave as one burst and
-/// overflow the same buffer. Short enough not to slow a live touchpad.
-const POINTER_GAP: std::time::Duration = std::time::Duration::from_millis(2);
 
 /// Text is refused whole if it would make the queue longer than this.
 /// Pointer input waits its turn behind typed text (a click that overtook
 /// it would send the rest to another window), so this is also how long
 /// text can hold the pointer up.
-const MAX_WAIT_FOR_TEXT: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Anything else is refused past this, so a flood cannot grow the queue
-/// without end. Well over the text limit: input made while a long text is
-/// being typed still gets through.
-const MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
-
-/// How long the writer pauses after `action`.
-fn gap_after(action: &InputAction) -> std::time::Duration {
-    match action {
-        InputAction::KeyPress { .. } => KEY_GAP,
-        _ => POINTER_GAP,
-    }
-}
-
-/// What became of one packet's actions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Queued {
-    Yes,
-    /// Refused: this much was already waiting.
-    Full(std::time::Duration),
-    /// The input thread has stopped.
-    Stopped,
-}
-
-/// Owns the input device on its own thread, so paced typing never holds up
-/// the async workers. One queue keeps keys, clicks and relative moves in
-/// the order the phone sent them. Absolute moves have a device of their
-/// own and do not wait here (`inject_absolute`).
-struct InputWriter {
-    queue: std::sync::mpsc::Sender<Vec<InputAction>>,
-    /// The pauses still ahead of the last queued action, in microseconds.
-    waiting_us: Arc<AtomicU64>,
-}
-
-impl InputWriter {
-    /// `None` if the thread cannot be started.
-    fn spawn(mut device: InputDevice) -> Option<Self> {
-        Self::start(move |action| device.apply(action), std::thread::sleep)
-    }
-
-    /// The queue and its thread over any sink, so tests need no device.
-    fn start(
-        mut apply: impl FnMut(InputAction) + Send + 'static,
-        mut pause: impl FnMut(std::time::Duration) + Send + 'static,
-    ) -> Option<Self> {
-        let (queue, jobs) = std::sync::mpsc::channel::<Vec<InputAction>>();
-        let waiting_us = Arc::new(AtomicU64::new(0));
-        let waiting = waiting_us.clone();
-        std::thread::Builder::new()
-            .name("mousepad-input".to_string())
-            .spawn(move || {
-                for action in jobs.into_iter().flatten() {
-                    let gap = gap_after(&action);
-                    apply(action);
-                    waiting.fetch_sub(gap.as_micros() as u64, Ordering::SeqCst);
-                    pause(gap);
-                }
-            })
-            .map_err(|e| {
-                warn!(error = %e, event = "mousepad_writer_failed", "Could not start the input thread");
-            })
-            .ok()?;
-        Some(Self { queue, waiting_us })
-    }
-
-    /// Queues one packet's actions, all or none. `limit` is the longest
-    /// the queue may be with them in it. A button release is always taken:
-    /// refusing one would leave the desktop dragging.
-    fn send(&self, actions: Vec<InputAction>, limit: std::time::Duration) -> Queued {
-        let cost = actions
-            .iter()
-            .map(gap_after)
-            .sum::<std::time::Duration>()
-            .as_micros() as u64;
-        let must_take = matches!(actions[..], [InputAction::ButtonUp(_)]);
-        // Checked and reserved in one step: two phones may type at once.
-        // `fetch_update` would do this, but it is renamed in newer Rust and
-        // the new name is missing from the oldest version we build with.
-        let mut waiting = self.waiting_us.load(Ordering::SeqCst);
-        loop {
-            let total = waiting + cost;
-            if !must_take && u128::from(total) > limit.as_micros() {
-                return Queued::Full(std::time::Duration::from_micros(waiting));
-            }
-            match self.waiting_us.compare_exchange_weak(
-                waiting,
-                total,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            ) {
-                Ok(_) => break,
-                Err(now) => waiting = now,
-            }
-        }
-        if self.queue.send(actions).is_err() {
-            self.waiting_us.fetch_sub(cost, Ordering::SeqCst);
-            return Queued::Stopped;
-        }
-        Queued::Yes
-    }
-}
-
-/// Every key the virtual keyboard registers. The kernel silently drops an
-/// event for a key code the uinput device did not register, so this must
-/// hold every key `plan_actions` can press (issue #199: punctuation keys
-/// were missing and `.` never arrived).
-fn device_keys() -> Vec<KeyCode> {
-    vec![
-        KeyCode::KEY_A,
-        KeyCode::KEY_B,
-        KeyCode::KEY_C,
-        KeyCode::KEY_D,
-        KeyCode::KEY_E,
-        KeyCode::KEY_F,
-        KeyCode::KEY_G,
-        KeyCode::KEY_H,
-        KeyCode::KEY_I,
-        KeyCode::KEY_J,
-        KeyCode::KEY_K,
-        KeyCode::KEY_L,
-        KeyCode::KEY_M,
-        KeyCode::KEY_N,
-        KeyCode::KEY_O,
-        KeyCode::KEY_P,
-        KeyCode::KEY_Q,
-        KeyCode::KEY_R,
-        KeyCode::KEY_S,
-        KeyCode::KEY_T,
-        KeyCode::KEY_U,
-        KeyCode::KEY_V,
-        KeyCode::KEY_W,
-        KeyCode::KEY_X,
-        KeyCode::KEY_Y,
-        KeyCode::KEY_Z,
-        KeyCode::KEY_0,
-        KeyCode::KEY_1,
-        KeyCode::KEY_2,
-        KeyCode::KEY_3,
-        KeyCode::KEY_4,
-        KeyCode::KEY_5,
-        KeyCode::KEY_6,
-        KeyCode::KEY_7,
-        KeyCode::KEY_8,
-        KeyCode::KEY_9,
-        KeyCode::KEY_ENTER,
-        KeyCode::KEY_ESC,
-        KeyCode::KEY_BACKSPACE,
-        KeyCode::KEY_TAB,
-        KeyCode::KEY_SPACE,
-        // The US layout's punctuation keys (us_key).
-        KeyCode::KEY_GRAVE,
-        KeyCode::KEY_MINUS,
-        KeyCode::KEY_EQUAL,
-        KeyCode::KEY_LEFTBRACE,
-        KeyCode::KEY_RIGHTBRACE,
-        KeyCode::KEY_BACKSLASH,
-        KeyCode::KEY_SEMICOLON,
-        KeyCode::KEY_APOSTROPHE,
-        KeyCode::KEY_COMMA,
-        KeyCode::KEY_DOT,
-        KeyCode::KEY_SLASH,
-        KeyCode::KEY_LEFT,
-        KeyCode::KEY_RIGHT,
-        KeyCode::KEY_UP,
-        KeyCode::KEY_DOWN,
-        KeyCode::KEY_LEFTSHIFT,
-        KeyCode::KEY_RIGHTSHIFT,
-        KeyCode::KEY_LEFTCTRL,
-        KeyCode::KEY_RIGHTCTRL,
-        KeyCode::KEY_LEFTALT,
-        KeyCode::KEY_RIGHTALT,
-        KeyCode::KEY_DELETE,
-        KeyCode::KEY_HOME,
-        KeyCode::KEY_END,
-        KeyCode::KEY_PAGEUP,
-        KeyCode::KEY_PAGEDOWN,
-        KeyCode::KEY_LINEFEED,
-        KeyCode::KEY_SYSRQ,
-        KeyCode::KEY_SCROLLLOCK,
-        KeyCode::KEY_F1,
-        KeyCode::KEY_F2,
-        KeyCode::KEY_F3,
-        KeyCode::KEY_F4,
-        KeyCode::KEY_F5,
-        KeyCode::KEY_F6,
-        KeyCode::KEY_F7,
-        KeyCode::KEY_F8,
-        KeyCode::KEY_F9,
-        KeyCode::KEY_F10,
-        KeyCode::KEY_F11,
-        KeyCode::KEY_F12,
-        KeyCode::KEY_VOLUMEUP,
-        KeyCode::KEY_VOLUMEDOWN,
-        KeyCode::KEY_MUTE,
-        KeyCode::KEY_PLAYPAUSE,
-        KeyCode::KEY_NEXTSONG,
-        KeyCode::KEY_PREVIOUSSONG,
-        KeyCode::KEY_LEFTMETA,
-        KeyCode::BTN_LEFT,
-        KeyCode::BTN_RIGHT,
-        KeyCode::BTN_MIDDLE,
-    ]
-}
+const MAX_WAIT_FOR_TEXT: Duration = Duration::from_secs(10);
 
 /// Maps an Android specialKey integer code to an evdev key.
 ///
@@ -598,71 +241,6 @@ fn special_key_code(code: i32) -> Option<KeyCode> {
         30 => Some(KeyCode::KEY_F10),
         31 => Some(KeyCode::KEY_F11),
         32 => Some(KeyCode::KEY_F12),
-        _ => None,
-    }
-}
-
-/// The key and shift state that type `ch` on a US keyboard layout.
-///
-/// A `key` from the phone is text, never a key name: kdeconnect-android
-/// sends the already-shifted character a key produced
-/// (KeyListenerView.kt:97-114) or a whole string the on-screen keyboard
-/// committed (KeyInputConnection.kt:13-16, MousePadPlugin.kt:182-186), and
-/// names keys only through `specialKey`. kdeconnect-kde types such text one
-/// character at a time through the host keymap and skips what the keymap
-/// lacks (waylandremoteinput.cpp:448-452). uinput sends key codes, which
-/// the compositor reads through its own layout; this table is the US
-/// layout, the layout of the keyboards this runs with. A character
-/// outside it is `None` and is skipped.
-fn us_key(ch: char) -> Option<(KeyCode, bool)> {
-    use KeyCode as K;
-    let plain = |k| Some((k, false));
-    let shifted = |k| Some((k, true));
-    match ch {
-        'a'..='z' | 'A'..='Z' => {
-            let upper = ch.to_ascii_uppercase();
-            KeyCode::from_str(&format!("KEY_{upper}"))
-                .ok()
-                .map(|k| (k, ch.is_ascii_uppercase()))
-        }
-        '1'..='9' | '0' => KeyCode::from_str(&format!("KEY_{ch}"))
-            .ok()
-            .map(|k| (k, false)),
-        ' ' => plain(K::KEY_SPACE),
-        '\n' => plain(K::KEY_ENTER),
-        '\t' => plain(K::KEY_TAB),
-        '`' => plain(K::KEY_GRAVE),
-        '~' => shifted(K::KEY_GRAVE),
-        '!' => shifted(K::KEY_1),
-        '@' => shifted(K::KEY_2),
-        '#' => shifted(K::KEY_3),
-        '$' => shifted(K::KEY_4),
-        '%' => shifted(K::KEY_5),
-        '^' => shifted(K::KEY_6),
-        '&' => shifted(K::KEY_7),
-        '*' => shifted(K::KEY_8),
-        '(' => shifted(K::KEY_9),
-        ')' => shifted(K::KEY_0),
-        '-' => plain(K::KEY_MINUS),
-        '_' => shifted(K::KEY_MINUS),
-        '=' => plain(K::KEY_EQUAL),
-        '+' => shifted(K::KEY_EQUAL),
-        '[' => plain(K::KEY_LEFTBRACE),
-        '{' => shifted(K::KEY_LEFTBRACE),
-        ']' => plain(K::KEY_RIGHTBRACE),
-        '}' => shifted(K::KEY_RIGHTBRACE),
-        '\\' => plain(K::KEY_BACKSLASH),
-        '|' => shifted(K::KEY_BACKSLASH),
-        ';' => plain(K::KEY_SEMICOLON),
-        ':' => shifted(K::KEY_SEMICOLON),
-        '\'' => plain(K::KEY_APOSTROPHE),
-        '"' => shifted(K::KEY_APOSTROPHE),
-        ',' => plain(K::KEY_COMMA),
-        '<' => shifted(K::KEY_COMMA),
-        '.' => plain(K::KEY_DOT),
-        '>' => shifted(K::KEY_DOT),
-        '/' => plain(K::KEY_SLASH),
-        '?' => shifted(K::KEY_SLASH),
         _ => None,
     }
 }
@@ -774,31 +352,30 @@ fn plan_actions(req: &MousepadRequest) -> Vec<InputAction> {
         let dx = req.dx.unwrap_or(0.0) as i32;
         let dy = req.dy.unwrap_or(0.0) as i32;
         if dx == 0 && dy == 0 {
-            vec![]
+            move_to(req)
         } else {
             vec![InputAction::Move { dx, dy }]
         }
     } else {
-        vec![]
+        move_to(req)
     }
 }
 
-/// Fixed logical coordinate range advertised on the absolute-pointer uinput
-/// device (`AbsoluteInputDevice`).
-///
-/// libinput maps a device's declared ABS_X/ABS_Y min/max linearly across
-/// the receiving screen's real pixels — the same mechanism
-/// `src/plugins/digitizer.rs` already relies on, there with a
-/// phone-declared width/height as the range because the digitizer wire
-/// protocol negotiates one first (`kdeconnect.digitizer.session`).
-/// Mousepad has no such negotiation and, per `absolute_position`'s doc, no
-/// live wire producer to observe, so a fixed constant is the only
-/// available choice. 65535 matches the convention used by QEMU's
-/// usb-tablet device, VNC, and RDP absolute pointers (16-bit range,
-/// "0..65535 == 0%..100% of the target screen").
-const ABS_RANGE_MAX: i32 = 65535;
+/// The absolute pointer position, when that is ALL the packet carries: in
+/// upstream's order this comes only after the click/key chain, and only when
+/// dx/dy are zero or absent (x11remoteinput.cpp:191-197,
+/// waylandremoteinput.cpp:521-524).
+fn move_to(req: &MousepadRequest) -> Vec<InputAction> {
+    if req.x.is_none() && req.y.is_none() {
+        return vec![];
+    }
+    vec![InputAction::MoveTo {
+        x: scale_abs_coord(req.x.unwrap_or(0.0)),
+        y: scale_abs_coord(req.y.unwrap_or(0.0)),
+    }]
+}
 
-/// Maps a wire coordinate onto the fixed `ABS_RANGE_MAX` logical range.
+/// Maps a wire coordinate onto the fixed `FULL_WIDTH` logical range.
 ///
 /// DIVERGENCE, documented: upstream's x/y are the *sender's* real screen
 /// pixel coordinates (kdeconnect-kde XWarpPointer takes them verbatim —
@@ -809,89 +386,12 @@ const ABS_RANGE_MAX: i32 = 65535;
 /// (shareinputdevicesremote) and never true for a real network peer. We
 /// have no screen-geometry query in this codebase to scale against even if
 /// a peer did send real pixels, so incoming coordinates are rounded and
-/// clamped directly into `[0, ABS_RANGE_MAX]` with no separate
+/// clamped directly into `[0, FULL_WIDTH]` with no separate
 /// normalization step. A peer that sends coordinates already within that
 /// range lands correctly; no real display exceeds 65535px in either
 /// dimension, so clamping there costs nothing in practice.
 fn scale_abs_coord(v: f64) -> i32 {
-    v.round().clamp(0.0, ABS_RANGE_MAX as f64) as i32
-}
-
-/// Absolute pointer coordinates for a packet, when that is ALL the packet
-/// carries — mirrors upstream's branch order: the absolute arm is reached
-/// only after the click/key chain and only when dx/dy are zero or absent
-/// (x11remoteinput.cpp:191-197, waylandremoteinput.cpp:521-524).
-fn absolute_position(req: &MousepadRequest) -> Option<(i32, i32)> {
-    if (req.x.is_some() || req.y.is_some()) && plan_actions(req).is_empty() {
-        Some((
-            scale_abs_coord(req.x.unwrap_or(0.0)),
-            scale_abs_coord(req.y.unwrap_or(0.0)),
-        ))
-    } else {
-        None
-    }
-}
-
-/// A second, single-purpose uinput device for absolute pointer positioning.
-///
-/// Kept separate from `InputDevice` rather than adding ABS axes onto the
-/// same virtual device: mixing REL and ABS axes on one uinput device makes
-/// kernel/libinput device classification unreliable and version-dependent.
-/// `InputDevice` already carries one hard-won classification lesson of its
-/// own kind — a device with no EV_KEY buttons at all gets no `mouseN`
-/// handler, only a bare `eventN` one, and its motion is silently dropped
-/// (see `src/plugins/presenter.rs`'s `InputDevice::new`, "no mouseN
-/// handler"). A second device sidesteps the ambiguity rather than risking
-/// a second, harder-to-diagnose variant of the same failure mode.
-///
-/// Created lazily, on the first absolute packet a device sends: most
-/// sessions never send one (see `absolute_position`'s doc), so most
-/// daemon runs never need a second virtual input device to exist at all.
-struct AbsoluteInputDevice {
-    device: evdev::uinput::VirtualDevice,
-}
-
-impl AbsoluteInputDevice {
-    fn new() -> Option<Self> {
-        let device = evdev::uinput::VirtualDevice::builder()
-            .ok()?
-            .name("rust-connect-mousepad-absolute")
-            // No click is ever emitted from this device — clicks stay on
-            // the primary REL device above — but at least one EV_KEY is
-            // required for the kernel to attach a mouseN handler (same
-            // finding as InputDevice::new above and presenter.rs).
-            .with_keys(
-                &[KeyCode::BTN_LEFT]
-                    .into_iter()
-                    .collect::<AttributeSet<KeyCode>>(),
-            )
-            .ok()?
-            .with_absolute_axis(&evdev::UinputAbsSetup::new(
-                AbsoluteAxisCode::ABS_X,
-                evdev::AbsInfo::new(0, 0, ABS_RANGE_MAX, 0, 0, 0),
-            ))
-            .ok()?
-            .with_absolute_axis(&evdev::UinputAbsSetup::new(
-                AbsoluteAxisCode::ABS_Y,
-                evdev::AbsInfo::new(0, 0, ABS_RANGE_MAX, 0, 0, 0),
-            ))
-            .ok()?
-            .build()
-            .ok()?;
-
-        Some(Self { device })
-    }
-
-    fn move_to(&mut self, x: i32, y: i32) {
-        let events = [
-            InputEvent::new(EventType::ABSOLUTE.0, AbsoluteAxisCode::ABS_X.0, x),
-            InputEvent::new(EventType::ABSOLUTE.0, AbsoluteAxisCode::ABS_Y.0, y),
-            InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0),
-        ];
-        if let Err(e) = self.device.emit(&events) {
-            warn!(error = %e, event = "mousepad_abs_emit_failed", "Failed to emit absolute pointer event");
-        }
-    }
+    v.round().clamp(0.0, FULL_WIDTH as f64) as i32
 }
 
 /// Key injection with modifiers held around it.
@@ -912,183 +412,37 @@ fn key_actions(req: &MousepadRequest, has_key: bool, special: i32) -> Vec<InputA
 
     if has_key {
         if let Some(ref text) = req.key {
-            let untypable = text.chars().filter(|c| us_key(*c).is_none()).count();
-            if untypable > 0 {
-                // Never the characters: this can be a password.
-                warn!(
-                    count = untypable,
-                    event = "mousepad_untypable",
-                    "Left out characters that a US keyboard layout cannot type"
-                );
-            }
-            // Each character is one press; the packet's modifiers are held
-            // around every one, and shift also when the character needs it.
-            return text
-                .chars()
-                .filter_map(us_key)
-                .map(|(key, needs_shift)| InputAction::KeyPress {
-                    key,
-                    mods: Modifiers {
-                        shift: mods.shift || needs_shift,
-                        ..mods
-                    },
-                })
-                .collect();
+            // A `key` from the phone is text, never a key name:
+            // kdeconnect-android sends the already-shifted character a key
+            // produced (KeyListenerView.kt:97-114) or a whole string the
+            // on-screen keyboard committed (KeyInputConnection.kt:13-16,
+            // MousePadPlugin.kt:182-186), and names keys only through
+            // `specialKey`. kdeconnect-kde types such text one character at
+            // a time too (waylandremoteinput.cpp:448-452).
+            let typed = |ch| InputAction::Type { ch, mods };
+            return text.chars().map(typed).collect();
         }
     }
 
     vec![]
 }
 
-type OpenInput = Box<dyn Fn() -> Option<InputWriter> + Send + Sync>;
-
+#[derive(Default)]
 pub struct MousepadPlugin {
     events_received: AtomicUsize,
-    /// Empty until a uinput device could be opened: see `open_device`.
-    input_writer: OnceLock<InputWriter>,
-    /// How to open it. `None` for `new_without_input()`, which must never
-    /// reach for `/dev/uinput`, the absolute device included.
-    open: Option<OpenInput>,
-    /// Lazily created on the first absolute-positioning packet — see
-    /// `AbsoluteInputDevice`'s doc.
-    abs_input_device: Mutex<Option<AbsoluteInputDevice>>,
-    /// Whether the lazy `abs_input_device` creation has been tried.
-    /// `None` in the cell alone can't distinguish "never tried" from
-    /// "tried and failed", and without the distinction a host with no
-    /// usable `/dev/uinput` re-opens the device and re-warns on EVERY
-    /// absolute packet a peer streams (PR #11 review). One attempt per
-    /// plugin instance, made only once the primary device is open.
-    abs_device_attempted: std::sync::atomic::AtomicBool,
-}
-
-impl Default for MousepadPlugin {
-    fn default() -> Self {
-        Self::new()
-    }
+    input: Arc<DesktopInput>,
 }
 
 impl MousepadPlugin {
-    pub fn new() -> Self {
-        Self::with_opener(Box::new(|| InputDevice::new().and_then(InputWriter::spawn)))
-    }
-
-    fn with_opener(open: OpenInput) -> Self {
-        let plugin = Self {
-            open: Some(open),
-            ..Self::new_without_input()
-        };
-        if !plugin.open_device() {
-            warn!(
-                event = "mousepad_uinput_unavailable",
-                "Could not create uinput device. Mousepad input stays off until /dev/uinput is \
-                 accessible; trying again. Before login that is normal; if it lasts, add the \
-                 user to the 'input' group."
-            );
-        }
-        plugin
-    }
-
-    /// A plugin whose device opens only on try number `nth`.
-    #[cfg(test)]
-    pub(crate) fn opening_on_try(nth: usize) -> Self {
-        let tries = AtomicUsize::new(0);
-        Self::with_opener(Box::new(move || {
-            (tries.fetch_add(1, Ordering::SeqCst) + 1 == nth)
-                .then(|| InputWriter::start(drop, drop))
-                .flatten()
-        }))
-    }
-
-    /// Whether the plugin still waits for a uinput device it may open.
-    pub fn needs_device(&self) -> bool {
-        self.open.is_some() && self.input_writer.get().is_none()
-    }
-
-    /// Opens the uinput device if it is still missing. True when this call
-    /// opened it: phones told there is no keyboard can then be told again.
-    pub fn open_device(&self) -> bool {
-        if !self.needs_device() {
-            return false;
-        }
-        let Some(writer) = self.open.as_ref().and_then(|open| open()) else {
-            return false;
-        };
-        let opened = self.input_writer.set(writer).is_ok();
-        if opened {
-            info!(
-                event = "mousepad_uinput_ready",
-                "uinput device created successfully"
-            );
-        }
-        opened
-    }
-
-    /// Construct the protocol handler without opening `/dev/uinput`.
-    /// Ordinary tests use this explicit seam so fixture packets can never
-    /// become real keyboard or pointer events.
-    pub fn new_without_input() -> Self {
+    pub fn new(input: Arc<DesktopInput>) -> Self {
         Self {
             events_received: AtomicUsize::new(0),
-            input_writer: OnceLock::new(),
-            open: None,
-            abs_input_device: Mutex::new(None),
-            abs_device_attempted: std::sync::atomic::AtomicBool::new(false),
+            input,
         }
     }
 
     pub fn events_received(&self) -> usize {
         self.events_received.load(Ordering::SeqCst)
-    }
-
-    /// Injects an absolute pointer position, creating the second uinput
-    /// device on first use. A creation failure is an environment gap —
-    /// logged and dropped, exactly like the primary `InputDevice`'s own
-    /// unavailable-uinput path in `new()` — not a code gap.
-    fn inject_absolute(&self, device_id: &str, x: i32, y: i32) {
-        // Without the primary device the one attempt would be wasted.
-        if self.open.is_none() || self.input_writer.get().is_none() {
-            return;
-        }
-        let Ok(mut guard) = self.abs_input_device.lock() else {
-            return;
-        };
-        if guard.is_none()
-            && !self
-                .abs_device_attempted
-                .swap(true, std::sync::atomic::Ordering::SeqCst)
-        {
-            *guard = AbsoluteInputDevice::new();
-            if guard.is_some() {
-                info!(
-                    device_id = %device_id,
-                    event = "mousepad_abs_uinput_ready",
-                    "Absolute-pointer uinput device created"
-                );
-            } else {
-                warn!(
-                    device_id = %device_id,
-                    event = "mousepad_abs_uinput_unavailable",
-                    "Could not create the absolute-pointer uinput device; \
-                     packet dropped. Ensure /dev/uinput is accessible \
-                     (add user to 'input' group or run as root)."
-                );
-            }
-        }
-        if let Some(ref mut dev) = *guard {
-            dev.move_to(x, y);
-            // debug!, not info!: continuous motion arrives many times a
-            // second, and the relative path's per-move log
-            // (mousepad_input) is debug-level too. The info-level
-            // lifecycle events (mousepad_abs_uinput_ready/_unavailable)
-            // carry the observability.
-            debug!(
-                device_id = %device_id,
-                x = x,
-                y = y,
-                event = "mousepad_absolute_injected",
-                "Injected absolute pointer position"
-            );
-        }
     }
 }
 
@@ -1117,9 +471,9 @@ impl Plugin for MousepadPlugin {
         //
         // Divergence, deliberate: upstream omits `state` when no backend
         // loaded and Android defaults it to true (MousePadPlugin.kt:27).
-        // We report whether the uinput device actually opened, because a
-        // daemon that cannot reach /dev/uinput cannot type.
-        let state = self.input_writer.get().is_some();
+        // We report whether there is a way to the desktop, because without
+        // one we cannot type.
+        let state = self.input.is_ready();
 
         debug!(
             device_id = %device_id,
@@ -1193,10 +547,6 @@ impl Plugin for MousepadPlugin {
 
         let actions = plan_actions(&req);
 
-        if let Some((x, y)) = absolute_position(&req) {
-            self.inject_absolute(device_id, x, y);
-        }
-
         debug!(
             device_id = %device_id,
             actions = actions.len(),
@@ -1208,20 +558,16 @@ impl Plugin for MousepadPlugin {
             return Ok(None);
         }
 
-        let Some(writer) = self.input_writer.get() else {
-            return Ok(None);
-        };
         let keys = actions
             .iter()
-            .filter(|a| matches!(a, InputAction::KeyPress { .. }))
+            .filter(|a| matches!(a, InputAction::Type { .. }))
             .count();
-        let special = req.special_key.unwrap_or(0) != 0;
-        let (field, limit) = if keys > 0 && !special {
+        let (field, limit) = if keys > 0 {
             ("key", MAX_WAIT_FOR_TEXT)
         } else {
             ("input", MAX_WAIT)
         };
-        match writer.send(actions, limit) {
+        match self.input.send(actions, limit) {
             Queued::Yes => info!(
                 device_id = %device_id,
                 event = "mousepad_queued",
@@ -1242,6 +588,7 @@ impl Plugin for MousepadPlugin {
                 event = "mousepad_writer_gone",
                 "The input thread has stopped; input dropped"
             ),
+            Queued::Nowhere => {}
         }
 
         Ok(None)
@@ -1253,6 +600,8 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+    use crate::plugins::desktop_input::{on_us_keys, registers, Step, KEY_GAP, POINTER_GAP};
+    use std::str::FromStr;
 
     // ---- vk #1040: pointer producer wire shapes ----
 
@@ -1330,7 +679,7 @@ mod tests {
     fn test_producer_adds_no_new_capability() {
         // remotekeyboard already advertises outgoing kdeconnect.mousepad.request
         // and the registry dedups; double-declaring would be the bug.
-        let plugin = MousepadPlugin::new();
+        let plugin = MousepadPlugin::default();
         assert!(!plugin
             .outgoing_capabilities()
             .contains(&"kdeconnect.mousepad.request".to_string()));
@@ -1338,13 +687,13 @@ mod tests {
 
     #[tokio::test]
     async fn test_mousepad_plugin_name() {
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         assert_eq!(plugin.name(), "mousepad");
     }
 
     #[tokio::test]
     async fn test_mousepad_capabilities() {
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         assert!(plugin
             .incoming_capabilities()
             .contains(&"kdeconnect.mousepad.request".to_string()));
@@ -1357,7 +706,7 @@ mod tests {
     async fn test_handle_key_press() {
         // Real Android shape: KeyListenerView.java:142-144 sets a bare
         // "shift": true bool next to "key", not a "modifier" string.
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         let packet = Packet::new(
             "kdeconnect.mousepad.request".to_string(),
             serde_json::json!({
@@ -1371,7 +720,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_handle_mouse_movement() {
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         let packet = Packet::new(
             "kdeconnect.mousepad.request".to_string(),
             serde_json::json!({
@@ -1389,7 +738,7 @@ mod tests {
         // packet carrying it must still parse (serde ignores unknown
         // fields) and must inject nothing — asserted structurally in
         // test_plan_ignores_invented_button_field.
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         let packet = Packet::new(
             "kdeconnect.mousepad.request".to_string(),
             serde_json::json!({
@@ -1406,7 +755,7 @@ mod tests {
         // (kdeconnect-android KeyListenerView.java:154 — np.set("specialKey",
         // specialKey) where specialKey comes from the int SpecialKeysMap).
         // Code 12 = ENTER (KeyListenerView.java:30, x11remoteinput.cpp:42).
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         let packet = Packet::new(
             "kdeconnect.mousepad.request".to_string(),
             serde_json::json!({
@@ -1433,7 +782,7 @@ mod tests {
         .expect("fixture is a JSON array")
         .clone();
 
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         for body in bodies {
             let code = body["specialKey"].as_i64().unwrap();
             let packet = Packet::new("kdeconnect.mousepad.request".to_string(), body);
@@ -1495,7 +844,7 @@ mod tests {
         }
         // An unmapped code refuses the packet (plugins::peer_value): the
         // `key` beside it is not typed instead.
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         let packet = Packet::new(
             "kdeconnect.mousepad.request".to_string(),
             serde_json::json!({ "specialKey": 33, "key": "a" }),
@@ -1510,7 +859,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_handle_ack() {
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         let packet = Packet::new(
             "kdeconnect.mousepad.request".to_string(),
             serde_json::json!({
@@ -1523,7 +872,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_events_counter_increments() {
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         for _ in 0..5 {
             let packet = Packet::new(
                 "kdeconnect.mousepad.request".to_string(),
@@ -1579,54 +928,34 @@ mod tests {
         let cases: Vec<serde_json::Value> = serde_json::from_str(&raw).expect("parses");
         for case in cases {
             let req = request_from(case["body"].clone());
-            let want: Vec<InputAction> = case["keys"]
+            let want: Vec<(KeyCode, Modifiers)> = case["keys"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .map(|k| {
                     let mods = k[1].as_str().unwrap();
-                    InputAction::KeyPress {
-                        key: KeyCode::from_str(k[0].as_str().unwrap()).unwrap(),
-                        mods: Modifiers {
-                            ctrl: mods.contains("ctrl"),
-                            alt: mods.contains("alt"),
-                            shift: mods.contains("shift"),
-                            super_key: mods.contains("super"),
-                        },
-                    }
+                    let mods = Modifiers {
+                        ctrl: mods.contains("ctrl"),
+                        alt: mods.contains("alt"),
+                        shift: mods.contains("shift"),
+                        super_key: mods.contains("super"),
+                    };
+                    (KeyCode::from_str(k[0].as_str().unwrap()).unwrap(), mods)
                 })
                 .collect();
-            assert_eq!(plan_actions(&req), want, "{}", case["why"]);
+            let keys = plan_actions(&req).into_iter().filter_map(on_us_keys);
+            assert_eq!(keys.collect::<Vec<_>>(), want, "{}", case["why"]);
         }
     }
 
-    /// What a recording writer saw: an action applied, or a pause.
-    #[derive(Debug, PartialEq)]
-    enum Step {
-        Did(InputAction),
-        Paused(std::time::Duration),
-    }
-
-    /// A plugin whose writer reports each step. The writer waits at every
-    /// pause until `go` gets a message or is dropped.
+    /// A plugin whose input reports each step.
     fn recording_plugin() -> (
         MousepadPlugin,
         std::sync::mpsc::Receiver<Step>,
         std::sync::mpsc::Sender<()>,
     ) {
-        let (steps, seen) = std::sync::mpsc::channel();
-        let (go, wait) = std::sync::mpsc::channel::<()>();
-        let pauses = steps.clone();
-        let plugin = MousepadPlugin::new_without_input();
-        let writer = InputWriter::start(
-            move |a| drop(steps.send(Step::Did(a))),
-            move |gap| {
-                let _ = pauses.send(Step::Paused(gap));
-                let _ = wait.recv();
-            },
-        );
-        assert!(plugin.input_writer.set(writer.unwrap()).is_ok());
-        (plugin, seen, go)
+        let (input, seen, go) = DesktopInput::recording();
+        (MousepadPlugin::new(Arc::new(input)), seen, go)
     }
 
     fn mousepad_packet(body: serde_json::Value) -> Packet {
@@ -1647,7 +976,7 @@ mod tests {
         let mut want = Vec::new();
         for body in bodies {
             for action in plan_actions(&request_from(body.clone())) {
-                let is_key = matches!(action, InputAction::KeyPress { .. });
+                let is_key = matches!(action, InputAction::Type { .. });
                 want.push(Step::Did(action));
                 want.push(Step::Paused(if is_key { KEY_GAP } else { POINTER_GAP }));
             }
@@ -1699,139 +1028,12 @@ mod tests {
         assert!(plugin.handle_packet("phone", typed(1)).await.is_ok());
     }
 
-    /// A stopped input thread is always reported as that; input it will
-    /// never play out does not add up to a full queue.
+    /// The device registers every special key, or the kernel drops it.
     #[test]
-    fn test_a_stopped_thread_is_never_reported_as_a_full_queue() {
-        let (queue, jobs) = std::sync::mpsc::channel();
-        drop(jobs);
-        let writer = InputWriter {
-            queue,
-            waiting_us: Arc::new(AtomicU64::new(0)),
-        };
-        let step = InputAction::Move { dx: 1, dy: 0 };
-        for _ in 0..3 {
-            let half = vec![step; 6000];
-            assert_eq!(writer.send(half, MAX_WAIT), Queued::Stopped);
-        }
-    }
-
-    /// Pointer input has a limit too, so a flood cannot grow the queue
-    /// without end; a button release is taken even then.
-    #[test]
-    fn test_a_pointer_flood_is_refused_but_a_release_is_not() {
-        let (plugin, seen, _go) = recording_plugin();
-        let writer = plugin.input_writer.get().unwrap();
-        let step = InputAction::Move { dx: 1, dy: 0 };
-        let most = (MAX_WAIT.as_micros() / POINTER_GAP.as_micros()) as usize;
-        assert_eq!(writer.send(vec![step; most], MAX_WAIT), Queued::Yes);
-        assert_eq!(seen.recv().unwrap(), Step::Did(step));
-        assert_eq!(seen.recv().unwrap(), Step::Paused(POINTER_GAP));
-        assert_eq!(writer.send(vec![step], MAX_WAIT), Queued::Yes);
-        assert_eq!(writer.send(vec![step], MAX_WAIT), Queued::Full(MAX_WAIT));
-        let release = InputAction::ButtonUp(KeyCode::BTN_LEFT);
-        assert_eq!(writer.send(vec![release], MAX_WAIT), Queued::Yes);
-    }
-
-    /// A sentence sent in one packet arrives whole on a real uinput device
-    /// whose reader stalls for 60 ms at a time, longer than a slow frame.
-    /// The device is grabbed before anything is typed, so no key reaches
-    /// the desktop.
-    #[test]
-    #[ignore = "Requires read access to /dev/uinput and /dev/input"]
-    fn test_a_long_sentence_survives_a_slow_reader() {
-        use std::os::unix::fs::OpenOptionsExt;
-        use std::time::{Duration, Instant};
-        let mut device = InputDevice::new().expect("uinput");
-        let node = device
-            .device
-            .enumerate_dev_nodes_blocking()
-            .unwrap()
-            .next()
-            .expect("a device node")
-            .unwrap();
-        // udev grants access to the new node a moment after it appears.
-        let start = Instant::now();
-        let mut reader = loop {
-            let opened = std::fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_NONBLOCK)
-                .open(&node)
-                .and_then(evdev::raw_stream::RawDevice::try_from);
-            match opened {
-                Ok(r) => break r,
-                Err(e) => assert!(start.elapsed() < Duration::from_secs(5), "{node:?}: {e}"),
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        };
-        reader.grab().expect("grab, or the keys reach the desktop");
-
-        let registered = reader.supported_keys().expect("keys");
-        for key in device_keys() {
-            assert!(registered.contains(key), "{key:?} is not on the device");
-        }
-
-        let text = "Can You Send Me The Link Before 5:00 PM? ".repeat(4);
-        let req = request_from(serde_json::json!({ "key": text }));
-        let want: Vec<KeyCode> = text.chars().map(|c| us_key(c).unwrap().0).collect();
-        // Held to the end: dropping it removes the device, unread keys and all.
-        let writer = InputWriter::spawn(device).unwrap();
-        assert_eq!(writer.send(plan_actions(&req), MAX_WAIT), Queued::Yes);
-
-        let mut got = Vec::new();
-        let mut dropped = 0;
-        let mut last = Instant::now();
-        while got.len() < want.len() && last.elapsed() < Duration::from_secs(2) {
-            std::thread::sleep(Duration::from_millis(60));
-            // Everything waiting, as a desktop does; one read is 32 events.
-            while let Ok(events) = reader.fetch_events() {
-                for e in events {
-                    last = Instant::now();
-                    if e.event_type() == EventType::SYNCHRONIZATION && e.code() == 3 {
-                        dropped += 1;
-                    }
-                    if e.event_type() == EventType::KEY
-                        && e.value() == 1
-                        && e.code() != KeyCode::KEY_LEFTSHIFT.0
-                    {
-                        got.push(KeyCode(e.code()));
-                    }
-                }
-            }
-        }
-        assert_eq!(
-            (got.len(), dropped),
-            (want.len(), 0),
-            "keys arrived, overflows"
-        );
-        assert_eq!(got, want);
-    }
-
-    /// The device registers every key a packet can press: every special
-    /// key, every character the US table types, and the modifiers.
-    #[test]
-    fn test_the_device_registers_every_key_it_can_press() {
-        let keys = device_keys();
+    fn test_the_device_registers_every_special_key() {
         for code in 1..=32 {
             let k = special_key_code(code).unwrap();
-            assert!(
-                keys.contains(&k),
-                "specialKey {code} ({k:?}) not registered"
-            );
-        }
-        for ch in (0u8..=127).map(char::from) {
-            if let Some((k, _)) = us_key(ch) {
-                assert!(keys.contains(&k), "{ch:?} ({k:?}) not registered");
-            }
-        }
-        let all = Modifiers {
-            ctrl: true,
-            alt: true,
-            shift: true,
-            super_key: true,
-        };
-        for k in all.keys() {
-            assert!(keys.contains(&k), "{k:?} not registered");
+            assert!(registers(k), "specialKey {code} ({k:?}) not registered");
         }
     }
 
@@ -1849,8 +1051,8 @@ mod tests {
         }));
         assert_eq!(
             plan_actions(&req),
-            vec![InputAction::KeyPress {
-                key: KeyCode::KEY_A,
+            vec![InputAction::Type {
+                ch: 'a',
                 mods: Modifiers {
                     ctrl: true,
                     alt: false,
@@ -2074,11 +1276,7 @@ mod tests {
         // (:75), never over the wire — kdeconnect-android never sends x/y
         // at all — but the wire shape is well-defined regardless.
         let req = request_from(serde_json::json!({ "x": 1920.0, "y": 12.0 }));
-        assert!(
-            plan_actions(&req).is_empty(),
-            "an x/y-only packet must not also plan a relative Move"
-        );
-        assert_eq!(absolute_position(&req), Some((1920, 12)));
+        assert_eq!(plan_actions(&req), [InputAction::MoveTo { x: 1920, y: 12 }]);
     }
 
     #[tokio::test]
@@ -2086,11 +1284,12 @@ mod tests {
         // Upstream reaches its absolute branch only when dx/dy are zero or
         // absent (x11remoteinput.cpp:192-197). A normal movement or click
         // packet must not report an absolute position.
-        let req = request_from(serde_json::json!({ "dx": 10.5, "dy": -3.2 }));
-        assert_eq!(absolute_position(&req), None);
+        let req = request_from(serde_json::json!({ "dx": 10.5, "dy": -3.2, "x": 1.0 }));
+        assert_eq!(plan_actions(&req), [InputAction::Move { dx: 10, dy: -3 }]);
 
-        let click = request_from(serde_json::json!({ "singleclick": true }));
-        assert_eq!(absolute_position(&click), None);
+        let click = request_from(serde_json::json!({ "singleclick": true, "x": 1.0 }));
+        let left = InputAction::Click(KeyCode::BTN_LEFT);
+        assert_eq!(plan_actions(&click), [left]);
     }
 
     #[tokio::test]
@@ -2102,27 +1301,26 @@ mod tests {
         // explicit zero delta as no relative motion (see
         // test_plan_scroll_maps_to_wheel_not_movement's sibling coverage
         // of the dx/dy==0 arm), so the same packet's x/y must still reach
-        // absolute_position.
+        // the absolute arm.
         let req = request_from(serde_json::json!({ "dx": 0.0, "dy": 0.0, "x": 500.0, "y": 250.0 }));
-        assert!(plan_actions(&req).is_empty());
-        assert_eq!(absolute_position(&req), Some((500, 250)));
+        assert_eq!(plan_actions(&req), [InputAction::MoveTo { x: 500, y: 250 }]);
     }
 
     #[tokio::test]
     async fn test_scale_abs_coord_rounds_and_clamps() {
         // Pins the fixed-range scaling documented on scale_abs_coord:
-        // round-to-nearest, then clamp into [0, ABS_RANGE_MAX].
+        // round-to-nearest, then clamp into [0, FULL_WIDTH].
         assert_eq!(scale_abs_coord(0.0), 0);
         assert_eq!(scale_abs_coord(1920.0), 1920);
         assert_eq!(scale_abs_coord(1920.4), 1920);
         assert_eq!(scale_abs_coord(1920.5), 1921); // round-half-away-from-zero
         assert_eq!(scale_abs_coord(-5.0), 0, "negative coordinates clamp to 0");
         assert_eq!(
-            scale_abs_coord(f64::from(ABS_RANGE_MAX) + 100.0),
-            ABS_RANGE_MAX,
-            "coordinates beyond the fixed range clamp to ABS_RANGE_MAX"
+            scale_abs_coord(f64::from(FULL_WIDTH) + 100.0),
+            FULL_WIDTH,
+            "coordinates beyond the fixed range clamp to FULL_WIDTH"
         );
-        assert_eq!(scale_abs_coord(f64::MAX), ABS_RANGE_MAX);
+        assert_eq!(scale_abs_coord(f64::MAX), FULL_WIDTH);
         assert_eq!(scale_abs_coord(f64::MIN), 0);
         assert_eq!(
             scale_abs_coord(f64::NAN),
@@ -2140,11 +1338,11 @@ mod tests {
         // kdeconnect-android reads it into isKeyboardEnabled and greys out
         // its keyboard button when false (MousePadPlugin.kt:26-29).
         //
-        // new_without_input() has no uinput device, so it cannot type, so
+        // The default has no way to the desktop, so it cannot type, so
         // it must report state = false. That is a deliberate divergence:
         // upstream omits the field when it has no backend and Android then
         // defaults to true (MousePadPlugin.kt:27).
-        let plugin = MousepadPlugin::new_without_input();
+        let plugin = MousepadPlugin::default();
         let packets = plugin.on_connected("device1");
         assert_eq!(packets.len(), 1);
         assert_eq!(packets[0].packet_type, "kdeconnect.mousepad.keyboardstate");

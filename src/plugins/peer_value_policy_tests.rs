@@ -448,7 +448,7 @@ async fn sms_keeps_a_message_without_its_unusable_field() {
 
 #[tokio::test]
 async fn mousepad_refuses_an_unmapped_special_key() {
-    let plugin = super::mousepad::MousepadPlugin::new_without_input();
+    let plugin = super::mousepad::MousepadPlugin::default();
     assert_refused(
         &plugin,
         "kdeconnect.mousepad.request",
@@ -459,7 +459,7 @@ async fn mousepad_refuses_an_unmapped_special_key() {
 
 #[tokio::test]
 async fn presenter_refuses_a_delta_too_large_to_move() {
-    let plugin = super::presenter::PresenterPlugin::new_without_input();
+    let plugin = super::presenter::PresenterPlugin::default();
     for body in [json!({"dx": 1e300}), json!({"dy": -1e10})] {
         assert_refused(&plugin, "kdeconnect.presenter", body).await;
     }
@@ -487,7 +487,7 @@ async fn share_refuses_transfer_info_that_does_not_parse() {
 
 #[tokio::test]
 async fn typed_bodies_must_be_objects() {
-    let plugin = super::presenter::PresenterPlugin::new_without_input();
+    let plugin = super::presenter::PresenterPlugin::default();
     assert_refused(&plugin, "kdeconnect.presenter", json!([5.0, 5.0, false])).await;
 }
 
@@ -512,7 +512,7 @@ async fn sftp_refuses_port_zero_and_never_logs_a_password() {
 
 #[tokio::test]
 async fn mousepad_refuses_a_move_too_large_for_the_device() {
-    let plugin = super::mousepad::MousepadPlugin::new_without_input();
+    let plugin = super::mousepad::MousepadPlugin::default();
     assert_refused(&plugin, "kdeconnect.mousepad.request", json!({"dx": 1e12})).await;
     // A move of exactly i32::MIN fits the cast.
     let (refused, lines) = drive(
@@ -586,7 +586,7 @@ async fn digitizer_lift_releases_whatever_pressure_says() {
 
 #[tokio::test]
 async fn typed_bodies_read_null_as_absent() {
-    let plugin = super::presenter::PresenterPlugin::new_without_input();
+    let plugin = super::presenter::PresenterPlugin::default();
     let (refused, lines) = drive(&plugin, "kdeconnect.presenter", json!({"stop": null})).await;
     assert!(!refused, "{lines:?}");
 }
@@ -615,7 +615,7 @@ async fn clipboard_refuses_a_negative_timestamp() {
 
 #[tokio::test]
 async fn mousepad_keeps_the_click_when_only_is_ack_is_bad() {
-    let plugin = super::mousepad::MousepadPlugin::new_without_input();
+    let plugin = super::mousepad::MousepadPlugin::default();
     assert_defaulted(
         &plugin,
         "kdeconnect.mousepad.request",

@@ -1,0 +1,98 @@
+//! What the desktop asks its user for a program
+//!
+//! Single Responsibility: make a request of the desktop portal, and wait for
+//! what the user answers.
+
+use std::collections::HashMap;
+
+use futures::StreamExt;
+use zbus::export::serde::Serialize;
+use zbus::wire::{DynamicType, OwnedObjectPath, OwnedVariant};
+
+pub(crate) const PORTAL: &str = "org.freedesktop.portal.Desktop";
+pub(crate) const PATH: &str = "/org/freedesktop/portal/desktop";
+const REQUEST: &str = "org.freedesktop.portal.Request";
+
+/// Whether the user agreed (0), refused (1), or it ended otherwise; and what
+/// they chose.
+pub(crate) type Answer = (u32, HashMap<String, OwnedVariant>);
+
+/// Call a method that answers through a request object. The user may take as
+/// long as they like: it is over without an answer only when the portal is
+/// gone, and the question goes away when this is dropped.
+pub(crate) async fn ask<B>(
+    bus: &zbus::Connection,
+    interface: &str,
+    method: &str,
+    body: &B,
+) -> zbus::Result<Answer>
+where
+    B: Serialize + DynamicType,
+{
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(PORTAL)
+        .interface(REQUEST)
+        .member("Response")
+        .build()?;
+    // Before there is anything to answer.
+    let answers = zbus::MessageStream::for_match_rule(rule, bus, None).await?;
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender("org.freedesktop.DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .arg(0, PORTAL)
+        .build()?;
+    let owners = zbus::MessageStream::for_match_rule(rule, bus, None).await?;
+    let mut heard = futures::stream::select(answers, owners);
+    let reply = bus
+        .call_method(Some(PORTAL), PATH, Some(interface), method, body)
+        .await?;
+    let portal = reply.header().sender().map(|name| name.to_owned());
+    let mut question = Question {
+        request: reply.body().deserialize()?,
+        bus: bus.clone(),
+        is_open: true,
+    };
+    while let Some(answer) = heard.next().await {
+        let answer = answer?;
+        let header = answer.header();
+        if header.member().is_some_and(|m| m == "NameOwnerChanged") {
+            let (_, old, _): (String, String, String) = answer.body().deserialize()?;
+            if portal.as_ref().is_some_and(|name| name.as_str() == old) {
+                break;
+            }
+            continue;
+        }
+        // Any program can send one.
+        if header.sender() != portal.as_ref() || header.path() != Some(&*question.request) {
+            continue;
+        }
+        question.is_open = false;
+        return answer.body().deserialize();
+    }
+    Err(zbus::Error::Failure("the dialog is gone".to_string()))
+}
+
+/// Goes away when nobody waits for its answer any more.
+struct Question {
+    request: OwnedObjectPath,
+    bus: zbus::Connection,
+    is_open: bool,
+}
+
+impl Drop for Question {
+    fn drop(&mut self) {
+        if !self.is_open {
+            return;
+        }
+        let (bus, request) = (self.bus.clone(), self.request.clone());
+        tokio::spawn(async move {
+            let request = request.as_str();
+            let _ = bus
+                .call_method(Some(PORTAL), request, Some(REQUEST), "Close", &())
+                .await;
+        });
+    }
+}

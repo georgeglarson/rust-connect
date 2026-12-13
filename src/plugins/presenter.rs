@@ -2,7 +2,7 @@
 //!
 //! Single Responsibility: Handle kdeconnect.presenter packets from the phone
 //! (laser-pointer style relative movement) by injecting real pointer motion
-//! via Linux uinput, following the mousepad plugin's degradation pattern.
+//! through `desktop_input`, in one queue with that of the mousepad plugin.
 //!
 //! Wire shape (upstream-verified against the Android app, the oracle):
 //! - Pointer: `{"dx": <float>, "dy": <float>}` — fractions of the screen
@@ -33,15 +33,14 @@
 //! We never send presenter packets, so we must not advertise it outgoing.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use evdev::AttributeSet;
-use evdev::{EventType, InputEvent, KeyCode, RelativeAxisCode};
-use tracing::{debug, info, warn};
+use tracing::debug;
 
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+use super::desktop_input::{DesktopInput, InputAction, Queued, MAX_WAIT};
 use super::plugin::Plugin;
 
 /// Pixels of pointer travel per full-screen fraction of dx/dy.
@@ -65,7 +64,7 @@ pub struct PresenterRequest {
 /// rounding away to zero.
 fn scaled_pixels(delta: f64, remainder: &mut f64) -> i32 {
     // B2 (2026-09-02 audit, corrected 09-03): the remainder is shared by
-    // every device on the single uinput handle, so an infinite `total`
+    // every device, so an infinite `total`
     // would turn every later movement from any device into a
     // max-magnitude jump until a `stop`. serde_json never yields a
     // non-finite f64 (`1e400`, `NaN`, `Infinity` are all parse errors),
@@ -80,130 +79,32 @@ fn scaled_pixels(delta: f64, remainder: &mut f64) -> i32 {
     whole
 }
 
-pub(crate) struct InputDevice {
-    device: evdev::uinput::VirtualDevice,
-    x_remainder: f64,
-    y_remainder: f64,
+/// The part of a pixel that is left of the movements so far.
+#[derive(Default)]
+struct Remainder {
+    x: f64,
+    y: f64,
 }
 
-impl InputDevice {
-    fn new() -> Option<Self> {
-        let device = evdev::uinput::VirtualDevice::builder()
-            .ok()?
-            .name("rust-connect-presenter")
-            // Buttons are never emitted, but without them the kernel does not
-            // classify the device as a pointer: no `mouseN` handler is
-            // attached (only the bare `eventN` one), and the desktop session
-            // drops its REL_X/REL_Y motion entirely. Mousepad registers
-            // BTN_LEFT/RIGHT/MIDDLE and gets `mouse5` (live-verified
-            // 2026-07-30 in /proc/bus/input/devices).
-            .with_keys(
-                &[KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT]
-                    .into_iter()
-                    .collect::<AttributeSet<KeyCode>>(),
-            )
-            .ok()?
-            .with_relative_axes(
-                &[RelativeAxisCode::REL_X, RelativeAxisCode::REL_Y]
-                    .into_iter()
-                    .collect::<AttributeSet<RelativeAxisCode>>(),
-            )
-            .ok()?
-            .build()
-            .ok()?;
-
-        Some(Self {
-            device,
-            x_remainder: 0.0,
-            y_remainder: 0.0,
-        })
-    }
-
-    fn move_pointer(&mut self, dx: f64, dy: f64) {
-        let px = scaled_pixels(dx, &mut self.x_remainder);
-        let py = scaled_pixels(dy, &mut self.y_remainder);
-        if px == 0 && py == 0 {
-            return;
-        }
-        let events = [
-            InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, px),
-            InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_Y.0, py),
-            InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0),
-        ];
-        if let Err(e) = self.device.emit(&events) {
-            warn!(error = %e, event = "presenter_emit_failed", "Failed to emit input event");
-        }
-    }
-
-    fn reset(&mut self) {
-        self.x_remainder = 0.0;
-        self.y_remainder = 0.0;
-    }
-}
-
+#[derive(Default)]
 pub struct PresenterPlugin {
     events_received: AtomicUsize,
-    input_device: Mutex<Option<InputDevice>>,
-    /// How to open it; `None` for `new_without_input()`.
-    open: Option<fn() -> Option<InputDevice>>,
-}
-
-impl Default for PresenterPlugin {
-    fn default() -> Self {
-        Self::new()
-    }
+    remainder: Mutex<Remainder>,
+    input: Arc<DesktopInput>,
 }
 
 impl PresenterPlugin {
-    pub fn new() -> Self {
-        Self::with_opener(InputDevice::new)
-    }
-
-    pub(crate) fn with_opener(open: fn() -> Option<InputDevice>) -> Self {
-        let plugin = Self {
-            open: Some(open),
-            ..Self::new_without_input()
-        };
-        plugin.open_device();
-        if plugin.needs_device() {
-            warn!(
-                event = "presenter_uinput_unavailable",
-                "Could not create uinput device. The presenter pointer stays off until \
-                 /dev/uinput is accessible; trying again. Before login that is normal; if it \
-                 lasts, add the user to the 'input' group."
-            );
-        }
-        plugin
-    }
-
-    /// Whether the plugin still waits for a uinput device it may open.
-    pub fn needs_device(&self) -> bool {
-        let device = self.input_device.lock().unwrap_or_else(|e| e.into_inner());
-        self.open.is_some() && device.is_none()
-    }
-
-    /// Opens the uinput device if it is still missing.
-    pub fn open_device(&self) {
-        let mut device = self.input_device.lock().unwrap_or_else(|e| e.into_inner());
-        if device.is_some() {
-            return;
-        }
-        *device = self.open.and_then(|open| open());
-        if device.is_some() {
-            info!(
-                event = "presenter_uinput_ready",
-                "uinput device created successfully"
-            );
-        }
-    }
-
-    /// Construct the packet handler without opening `/dev/uinput`.
-    pub fn new_without_input() -> Self {
+    pub fn new(input: Arc<DesktopInput>) -> Self {
         Self {
-            events_received: AtomicUsize::new(0),
-            input_device: Mutex::new(None),
-            open: None,
+            input,
+            ..Self::default()
         }
+    }
+
+    fn remainder(&self) -> MutexGuard<'_, Remainder> {
+        self.remainder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn events_received(&self) -> usize {
@@ -229,11 +130,7 @@ impl Plugin for PresenterPlugin {
     /// uinput handle; a device that vanishes mid-gesture must not leave
     /// its fraction behind for the next one (2026-09-02 audit, B2).
     async fn on_disconnected(&self, _device_id: &str) {
-        if let Ok(mut guard) = self.input_device.lock() {
-            if let Some(ref mut dev) = *guard {
-                dev.reset();
-            }
-        }
+        *self.remainder() = Remainder::default();
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
@@ -267,11 +164,7 @@ impl Plugin for PresenterPlugin {
                 event = "presenter_stop",
                 "Presenter: pointer mode stopped"
             );
-            if let Ok(mut guard) = self.input_device.lock() {
-                if let Some(ref mut dev) = *guard {
-                    dev.reset();
-                }
-            }
+            *self.remainder() = Remainder::default();
         } else if req.dx.is_some() || req.dy.is_some() {
             let dx = req.dx.unwrap_or(0.0);
             let dy = req.dy.unwrap_or(0.0);
@@ -282,9 +175,18 @@ impl Plugin for PresenterPlugin {
                 event = "presenter_pointer",
                 "Presenter: pointer movement"
             );
-            if let Ok(mut guard) = self.input_device.lock() {
-                if let Some(ref mut dev) = *guard {
-                    dev.move_pointer(dx, dy);
+            let (dx, dy) = {
+                let mut remainder = self.remainder();
+                (
+                    scaled_pixels(dx, &mut remainder.x),
+                    scaled_pixels(dy, &mut remainder.y),
+                )
+            };
+            if (dx, dy) != (0, 0) {
+                let movement = vec![InputAction::Move { dx, dy }];
+                if let Queued::Full(waiting) = self.input.send(movement, MAX_WAIT) {
+                    let waiting = format!("a movement with {waiting:?} of input waiting");
+                    return Err(super::peer_value::refuse(device_id, "dx", &waiting));
                 }
             }
         }
@@ -301,13 +203,13 @@ mod tests {
 
     #[tokio::test]
     async fn test_presenter_plugin_name() {
-        let plugin = PresenterPlugin::new_without_input();
+        let plugin = PresenterPlugin::default();
         assert_eq!(plugin.name(), "presenter");
     }
 
     #[tokio::test]
     async fn test_presenter_capabilities() {
-        let plugin = PresenterPlugin::new_without_input();
+        let plugin = PresenterPlugin::default();
         // Incoming-only, matching kdeconnect-kde (kdeconnect_presenter.json)
         // and GSConnect (presenter.js:15-16): we never send presenter packets.
         assert!(plugin
@@ -321,7 +223,7 @@ mod tests {
         // Upstream wire literal — see fixture provenance
         // tests/fixtures/upstream-wire/provenance.yaml: presenter/pointer.json
         // cited against kdeconnect-android PresenterPlugin.kt:77-82.
-        let plugin = PresenterPlugin::new_without_input();
+        let plugin = PresenterPlugin::default();
         let body: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -340,7 +242,7 @@ mod tests {
         // Upstream wire literal — see fixture provenance
         // tests/fixtures/upstream-wire/provenance.yaml: presenter/stop.json
         // cited against kdeconnect-android PresenterPlugin.kt:84-88.
-        let plugin = PresenterPlugin::new_without_input();
+        let plugin = PresenterPlugin::default();
         let body: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -361,7 +263,7 @@ mod tests {
         // a kdeconnect.presenter packet (slide navigation goes through
         // kdeconnect.mousepad.request specialKey — PresenterPlugin.kt:53-74).
         // Unknown fields must parse cleanly and inject nothing.
-        let plugin = PresenterPlugin::new_without_input();
+        let plugin = PresenterPlugin::default();
         for body in [
             serde_json::json!({ "next": true }),
             serde_json::json!({ "previous": true }),
@@ -383,7 +285,7 @@ mod tests {
     }
 
     /// B2 (2026-09-02 audit, corrected 09-03): the sub-pixel remainder is
-    /// shared by every device on the single uinput handle, so one poisoned
+    /// shared by every device, so one poisoned
     /// value turns every later movement from any device into a
     /// max-magnitude jump until a `stop`. The wire cannot deliver a
     /// non-finite float (serde_json rejects `1e400`, `NaN`, and `Infinity`),

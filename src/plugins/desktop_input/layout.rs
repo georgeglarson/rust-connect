@@ -3,7 +3,7 @@
 //! Single Responsibility: look characters up in a keyboard layout, and make
 //! the layout of a keyboard of our own that has all of them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use evdev::KeyCode;
@@ -27,6 +27,8 @@ pub(super) struct Key {
 /// The characters of a keyboard.
 pub(super) struct Layout {
     keys: HashMap<char, Key>,
+    /// The keys that do anything.
+    used: HashSet<u16>,
     /// There are several, and which is in use is not known.
     pub one_of_several: bool,
 }
@@ -49,6 +51,7 @@ impl Layout {
         US.get_or_init(|| {
             Self::parse(&of_our_own(&[])).unwrap_or(Self {
                 keys: HashMap::new(),
+                used: HashSet::new(),
                 one_of_several: false,
             })
         })
@@ -72,9 +75,14 @@ impl Layout {
         .collect::<HashMap<_, _>>();
         let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
         let codes: Vec<u32> = codes.filter(|c| *c > EVDEV_OFFSET).collect();
-        // A key that types it on its own comes before one that needs help.
-        for level in 0..4 {
-            for &raw in &codes {
+        // A key that types it on its own comes before one that needs help,
+        // and one that not every keyboard has after all others.
+        let rare = u32::from(KeyCode::KEY_102ND.0) + EVDEV_OFFSET;
+        for (is_rare, level) in [false, true]
+            .into_iter()
+            .flat_map(|r| (0..4).map(move |l| (r, l)))
+        {
+            for &raw in codes.iter().filter(|raw| (**raw == rare) == is_rare) {
                 if level >= keymap.num_levels_for_key(raw.into(), 0) {
                     continue;
                 }
@@ -100,10 +108,20 @@ impl Layout {
                 }
             }
         }
+        let used = codes
+            .iter()
+            .filter(|raw| keymap.num_layouts_for_key((**raw).into()) > 0);
+        let used = used.filter_map(|raw| u16::try_from(raw - EVDEV_OFFSET).ok());
         Self {
             keys,
+            used: used.collect(),
             one_of_several: keymap.num_layouts() > 1,
         }
+    }
+
+    /// Whether the key does nothing in this layout.
+    pub fn has_no(&self, key: KeyCode) -> bool {
+        !self.used.contains(&key.0)
     }
 
     pub fn key(&self, ch: char) -> Option<Key> {
@@ -259,6 +277,7 @@ mod tests {
             ('*', K::KEY_8, "shift"),
             ('+', K::KEY_EQUAL, "shift"),
             ('?', K::KEY_SLASH, "shift"),
+            ('<', K::KEY_COMMA, "shift"),
             ('\n', K::KEY_ENTER, ""),
             ('\t', K::KEY_TAB, ""),
             (' ', K::KEY_SPACE, ""),
@@ -277,6 +296,7 @@ mod tests {
             ('/', K::KEY_7, "shift"),
             ('@', K::KEY_Q, "altgr"),
             ('\\', K::KEY_MINUS, "altgr"),
+            ('<', K::KEY_102ND, ""),
         ] {
             assert_eq!(german.key(ch), key(code, held), "{ch:?}");
         }

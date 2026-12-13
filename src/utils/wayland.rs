@@ -8,7 +8,7 @@ use std::io::{Error, ErrorKind, IoSlice, IoSliceMut, Result};
 use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rustix::net::{
@@ -76,6 +76,15 @@ pub(crate) struct Event {
     pub body: Vec<u8>,
 }
 
+impl Event {
+    fn unless_error(self) -> Result<Self> {
+        match (self.object, self.opcode) {
+            (DISPLAY, 0) => Err(Error::other("the compositor reports an error")),
+            _ => Ok(self),
+        }
+    }
+}
+
 /// A connection for a thread that may wait.
 pub(crate) struct Connection {
     socket: UnixStream,
@@ -86,13 +95,9 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
-    /// The compositor of this session, once it has said what it offers.
-    pub fn open() -> Result<Self> {
-        let path = socket().ok_or(ErrorKind::NotFound)?;
-        Self::over(UnixStream::connect(path)?)
-    }
-
-    pub fn over(socket: UnixStream) -> Result<Self> {
+    /// A compositor, once it has said what it offers.
+    pub fn to(path: &Path) -> Result<Self> {
+        let socket = UnixStream::connect(path)?;
         socket.set_read_timeout(Some(STUCK))?;
         socket.set_write_timeout(Some(STUCK))?;
         let mut connection = Self {
@@ -168,16 +173,26 @@ impl Connection {
     pub fn next(&mut self) -> Result<Event> {
         loop {
             if let Some(event) = self.first()? {
-                return Ok(event);
+                return event.unless_error();
             }
             self.receive(RecvFlags::empty())?;
         }
     }
 
+    /// Waits until it has done everything that was asked.
+    pub fn settle(&mut self) -> Result<()> {
+        let done = self.new_object();
+        self.send(DISPLAY, 0, &[done])?;
+        while self.next()?.object != done {}
+        Ok(())
+    }
+
     /// Take what it has said so far, so that it never has to wait for us.
     pub fn catch_up(&mut self) -> Result<()> {
         loop {
-            while self.first()?.is_some() {}
+            while let Some(event) = self.first()? {
+                event.unless_error()?;
+            }
             match self.receive(RecvFlags::DONTWAIT) {
                 Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(()),
                 done => done?,
@@ -224,13 +239,135 @@ impl Connection {
         let body = body.to_vec();
         self.unread.drain(..8 + length);
         let opcode = (size & 0xffff) as u16;
-        if (object, opcode) == (DISPLAY, 0) {
-            return Err(Error::other("the compositor reports an error"));
-        }
         Ok(Some(Event {
             object,
             opcode,
             body,
         }))
+    }
+}
+
+/// A compositor for tests.
+#[cfg(test)]
+pub(crate) mod fake {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use std::collections::HashMap;
+    use std::os::unix::net::UnixListener;
+    use std::sync::mpsc;
+
+    /// What a client asked for: of which object, by its interface, which
+    /// request, with which arguments, and the file that came along.
+    pub(crate) struct Asked {
+        pub of: String,
+        pub opcode: u16,
+        pub arguments: Vec<u32>,
+        pub file: Option<OwnedFd>,
+    }
+
+    pub(crate) struct Compositor {
+        pub path: PathBuf,
+        pub asked: mpsc::Receiver<Asked>,
+        _folder: tempfile::TempDir,
+    }
+
+    /// `serves` one client after the other, each `for_requests` long. A new
+    /// object is of the interface that `makes` says for a request. Keyboards
+    /// have the `keymap`.
+    pub(crate) fn compositor(
+        serves: &'static [&'static str],
+        makes: fn(&str, u16) -> Option<(usize, &'static str)>,
+        for_requests: usize,
+        keymap: &'static str,
+    ) -> Compositor {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("wayland");
+        let listener = UnixListener::bind(&path).unwrap();
+        let (tell, asked) = mpsc::channel();
+        std::thread::spawn(move || {
+            for client in listener.incoming() {
+                let mut client = Connection {
+                    socket: client.unwrap(),
+                    unread: Vec::new(),
+                    files: VecDeque::new(),
+                    globals: Vec::new(),
+                    last_object: 0,
+                };
+                let mut left = for_requests;
+                // Until it goes away.
+                let _ = serve(&mut client, serves, makes, &tell, &mut left, keymap);
+            }
+        });
+        Compositor {
+            path,
+            asked,
+            _folder: folder,
+        }
+    }
+
+    fn serve(
+        client: &mut Connection,
+        serves: &[&str],
+        makes: fn(&str, u16) -> Option<(usize, &'static str)>,
+        tell: &mpsc::Sender<Asked>,
+        left: &mut usize,
+        keymap: &str,
+    ) -> Result<()> {
+        let mut objects: HashMap<u32, String> = HashMap::new();
+        loop {
+            let Some(event) = client.first()? else {
+                client.receive(RecvFlags::empty())?;
+                continue;
+            };
+            let words = event.body.chunks_exact(4);
+            let words: Vec<u32> = words
+                .map(|word| u32::from_ne_bytes(word.try_into().unwrap()))
+                .collect();
+            match (event.object, event.opcode) {
+                (DISPLAY, 0) => client.send(words[0], 0, &[0])?,
+                (DISPLAY, 1) => {
+                    for (name, interface) in (0u32..).zip(serves) {
+                        let mut body = name.to_ne_bytes().to_vec();
+                        let length = interface.len() + 1;
+                        body.extend((length as u32).to_ne_bytes());
+                        body.extend(interface.as_bytes());
+                        body.resize(8 + length.next_multiple_of(4), 0);
+                        body.extend(1u32.to_ne_bytes());
+                        client.write(&request(words[0], 0, &body), &[])?;
+                    }
+                }
+                (REGISTRY, 0) => {
+                    let interface = serves[words[0] as usize];
+                    objects.insert(*words.last().unwrap(), interface.to_string());
+                }
+                (object, opcode) => {
+                    let of = objects[&object].clone();
+                    if (of.as_str(), opcode) == ("wl_seat", 1) {
+                        use std::io::Write;
+                        let mut file = tempfile::tempfile()?;
+                        file.write_all(keymap.as_bytes())?;
+                        let event = [1, keymap.len() as u32];
+                        client.send_with(words[0], 0, &event, &[file.as_fd()])?;
+                    }
+                    if let Some((at, made)) = makes(&of, opcode) {
+                        objects.insert(words[at], made.to_string());
+                    }
+                    // The only one that comes with one.
+                    let has_file = of == "keyboard" && opcode == 0;
+                    let file = has_file.then(|| client.take_file()).flatten();
+                    let asked = Asked {
+                        of,
+                        opcode,
+                        arguments: words,
+                        file,
+                    };
+                    let _ = tell.send(asked);
+                    *left -= 1;
+                    if *left == 0 {
+                        return Ok(());
+                    }
+                }
+            }
+        }
     }
 }

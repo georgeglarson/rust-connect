@@ -16,7 +16,9 @@ pub mod contacts;
 pub(crate) mod desktop_entry;
 pub(crate) mod desktop_popup;
 pub(crate) mod desktop_session;
+pub use desktop_input::DesktopInput;
 pub use desktop_popup::DesktopPopups;
+pub(crate) mod desktop_input;
 pub mod device_settings;
 pub mod digitizer;
 pub mod events;
@@ -107,6 +109,8 @@ pub struct PluginAccess {
     pub pausemusic: Arc<PausemusicPlugin>,
     pub connectivity: Arc<ConnectivityPlugin>,
     pub sftp: Arc<SftpPlugin>,
+    /// The way to the desktop for what types and moves the pointer.
+    pub desktop_input: Arc<DesktopInput>,
     pub mousepad: Arc<crate::plugins::mousepad::MousepadPlugin>,
     pub lock: Arc<LockPlugin>,
     pub systemvolume: Arc<SystemVolumePlugin>,

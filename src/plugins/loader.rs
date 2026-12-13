@@ -22,16 +22,11 @@ pub fn load_default_plugins(
     popups: Arc<super::DesktopPopups>,
     page: Option<Arc<crate::services::web_page::WebPage>>,
 ) -> PluginAccess {
-    let mousepad = if enable_input {
-        super::mousepad::MousepadPlugin::new()
+    let desktop_input = Arc::new(if enable_input {
+        super::DesktopInput::of_this_computer()
     } else {
-        super::mousepad::MousepadPlugin::new_without_input()
-    };
-    let presenter = if enable_input {
-        super::PresenterPlugin::new()
-    } else {
-        super::PresenterPlugin::new_without_input()
-    };
+        super::DesktopInput::default()
+    });
 
     // The connection manager is the fan-out path for local clipboard
     // changes; the session clipboard backend itself is enabled only at
@@ -109,7 +104,8 @@ pub fn load_default_plugins(
             .with_device_settings(device_settings.clone())
             .with_popups(popups.clone()),
         ),
-        mousepad: Arc::new(mousepad),
+        mousepad: Arc::new(super::mousepad::MousepadPlugin::new(desktop_input.clone())),
+        desktop_input: desktop_input.clone(),
         lock: Arc::new(
             super::LockPlugin::new()
                 .with_events(plugin_events.clone())
@@ -132,7 +128,7 @@ pub fn load_default_plugins(
                 .with_device_settings(device_settings.clone())
                 .with_output_mutes(output_mutes),
         ),
-        presenter: Arc::new(presenter),
+        presenter: Arc::new(super::PresenterPlugin::new(desktop_input)),
         contacts: Arc::new(
             super::ContactsPlugin::with_events(plugin_events.clone())
                 .with_folder(settings.data_dir.join("contacts"))
@@ -229,11 +225,11 @@ pub async fn load_all_with_plugins(
         mpris_plugin,
         telephony_plugin,
         std::sync::Arc::new(PausemusicPlugin::new()),
-        std::sync::Arc::new(MousepadPlugin::new_without_input()),
+        std::sync::Arc::new(MousepadPlugin::default()),
         std::sync::Arc::new(LockPlugin::new()),
         std::sync::Arc::new(SystemVolumePlugin::new()),
         std::sync::Arc::new(FindMyPhonePlugin::new()),
-        std::sync::Arc::new(PresenterPlugin::new_without_input()),
+        std::sync::Arc::new(PresenterPlugin::default()),
         std::sync::Arc::new(ContactsPlugin::new()),
         std::sync::Arc::new(RuncommandPlugin::new()),
         std::sync::Arc::new(super::sendnotifications::SendNotificationsPlugin::new(
