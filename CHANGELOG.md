@@ -25,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files keep their date, both ways, and received ones are listed under the
   desktop's recent files.
 - "Open when done": sent with `rust-connect share --open`, on the web page and
-  in the API, and done for files from a device that asks for it. Files that
-  could run something are never opened by themselves.
+  in the API, and done for files from a device that asks for it. Only
+  pictures, sound, video and common documents are opened by themselves.
 - The phone's files in one step: "Browse files" on the web page or
   `rust-connect browse` asks the phone, mounts them and opens the file
   manager. `rust-connect mount` and `unmount` do without it.
@@ -34,8 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   offers under its own name, and in the side panel of the file manager.
 - A setting per device that mounts its files whenever it connects.
 - A popup when the phone refuses to show its files, or mounting them failed.
-  in the API, and done for files from a device that asks for it. Only
-  pictures, sound, video and common documents are opened by themselves.
 - A setting per device that refuses its files.
 - A setting per device for which links from it open by themselves: none, those
   shared as links as before, or also one that a shared text ends with. A
