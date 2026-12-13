@@ -301,6 +301,18 @@ mod tests {
         plugin.on_disconnected("phone-1").await;
         assert!(plugin.get_battery("phone-1").is_none());
         assert_eq!(plugin.seconds_left("phone-1"), None);
+
+        // Its battery is taken out: the time without one is no use of it.
+        let says = |charge: i32| {
+            let body = serde_json::json!({
+                "currentCharge": charge, "isCharging": false, "thresholdEvent": 0
+            });
+            Packet::new("kdeconnect.battery".to_string(), body)
+        };
+        plugin.handle_packet("phone-1", says(48)).await.expect("ok");
+        assert!(plugin.seconds_left("phone-1").is_some());
+        plugin.handle_packet("phone-1", says(-1)).await.expect("ok");
+        assert_eq!(plugin.seconds_left("phone-1"), None);
     }
 
     #[tokio::test]
