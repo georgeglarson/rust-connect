@@ -360,7 +360,9 @@ Set on the web page's Settings tab, or with
   move the mouse, look for it again on the device, or run `rust-connect found`
   (on). `off` plays the sound once. The outputs are turned up to 85% for it and
   back down after. A key or the mouse is noticed on GNOME and on Wayland
-  desktops with `ext-idle-notify-v1` (KDE Plasma, sway, Hyprland).
+  desktops with `ext-idle-notify-v1` (KDE Plasma, sway, Hyprland). With version
+  1 of that, they are not noticed while something keeps the screen on, such as
+  a video.
 - `--ring-sound <file>`: what this computer plays when the device looks for
   it, `""` for the default. A full path, or one that starts with `~/`. That is KDE Connect's own ring if the Oxygen
   sound theme is installed (`oxygen-sounds` on Fedora), and an alarm that

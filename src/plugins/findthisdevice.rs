@@ -31,6 +31,7 @@
 //! with none of them (or no pactl/PA at all) the plugin degrades to a log
 //! event, mousepad/clipboard-style.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock as StdRwLock};
 use std::time::Duration;
@@ -79,6 +80,8 @@ pub struct FindThisDevicePlugin {
     /// The device it rings for, and what stops it: one alarm at a time.
     /// Whoever changes it says so before another can.
     ringing: watch::Sender<Option<(String, CancellationToken)>>,
+    /// How many times each device was unpaired or had this turned off.
+    forgotten: std::sync::Mutex<HashMap<String, u64>>,
     device_settings: Arc<super::DeviceSettingsStore>,
     popups: Arc<DesktopPopups>,
     events: Arc<PluginEventBroadcaster>,
@@ -98,6 +101,7 @@ impl FindThisDevicePlugin {
         Self {
             backend: StdRwLock::new(Some(Arc::new(ProcessRingBackend::new(Arc::default())))),
             ringing: watch::Sender::new(None),
+            forgotten: std::sync::Mutex::default(),
             device_settings: Arc::default(),
             popups: Arc::default(),
             events: Arc::new(PluginEventBroadcaster::new(1, "plugin")),
@@ -149,6 +153,7 @@ impl FindThisDevicePlugin {
     /// Ring as `device_id` is set to, `until_found` or once, without waiting
     /// for the end. False when this computer is ringing already, or cannot.
     pub async fn ring_for(&self, device_id: &str, until_found: bool) -> bool {
+        let forgotten = self.times_forgotten(device_id);
         // What was stopped may still be putting the outputs back.
         let mut ringing = self.ringing.subscribe();
         let _ = ringing.wait_for(|now| now.is_none() || rings(now)).await;
@@ -162,8 +167,12 @@ impl FindThisDevicePlugin {
         };
         let stop = CancellationToken::new();
         let begins = self.ringing.send_if_modified(|ringing| {
-            // Looked at again: the daemon may have ended since.
-            if ringing.is_some() || self.backend().is_none() {
+            // Looked at again: the daemon may have ended since, or the
+            // device been unpaired.
+            if ringing.is_some()
+                || self.backend().is_none()
+                || self.times_forgotten(device_id) != forgotten
+            {
                 return false;
             }
             *ringing = Some((device_id.to_string(), stop.clone()));
@@ -174,7 +183,7 @@ impl FindThisDevicePlugin {
             true
         });
         if !begins {
-            debug!(device_id = %device_id, event = "findthisdevice_already_ringing", "Already ringing");
+            debug!(device_id = %device_id, event = "findthisdevice_not_begun", "Already ringing, or not to ring any more");
             return false;
         }
         info!(
@@ -205,6 +214,11 @@ impl FindThisDevicePlugin {
             }
         });
         true
+    }
+
+    fn times_forgotten(&self, device_id: &str) -> u64 {
+        let forgotten = self.forgotten.lock().unwrap_or_else(|e| e.into_inner());
+        forgotten.get(device_id).copied().unwrap_or(0)
     }
 
     fn stop_when_found(&self, device_id: &str, stop: &CancellationToken) {
@@ -321,6 +335,13 @@ impl Plugin for FindThisDevicePlugin {
 
     /// Nothing rings for a device that is not to ring this computer.
     async fn forget(&self, device_id: &str) {
+        // First, for one that waits to ring.
+        *self
+            .forgotten
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(device_id.to_string())
+            .or_default() += 1;
         if let Some((by, stop)) = self.ringing.borrow().as_ref() {
             if by == device_id {
                 stop.cancel();
@@ -797,6 +818,18 @@ mod tests {
         tokio::join!(again, put_back);
         assert!(wait_until(|| began() == 2).await);
         assert_eq!(plugin.ringing_for().unwrap(), "device1");
+
+        // Not for one that was unpaired while it waited.
+        assert!(plugin.stop());
+        let forgotten = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            plugin.forget("device1").await;
+            rings.put_back.add_permits(1);
+        };
+        let (rang, ()) = tokio::join!(plugin.ring_for("device1", true), forgotten);
+        assert!(!rang);
+        assert!(plugin.ringing_for().is_none());
+        assert!(plugin.ring_for("device1", true).await, "paired again");
     }
 
     #[tokio::test]
