@@ -3227,4 +3227,8 @@ async fn a_paired_device_has_no_failure() {
     stage_test_cert(&handler, &peer).await;
     handler.accept_pairing(&peer).await.expect("paired");
     assert_eq!(handler.failure(&peer), None);
+
+    handler.failed(&peer, PairingFailure::ClocksDiffer);
+    handler.force_accept_pairing(&peer).await.expect("paired");
+    assert_eq!(handler.failure(&peer), None);
 }

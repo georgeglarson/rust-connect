@@ -959,6 +959,7 @@ impl PairingHandler {
                 .store_peer_certificate(device_id, &cert_der)?;
         }
 
+        self.failures.invalidate(device_id);
         let mut paired = self.paired.write().await;
         paired.insert(device_id.clone(), Timestamp::now());
 
