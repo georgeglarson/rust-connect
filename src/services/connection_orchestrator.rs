@@ -374,9 +374,8 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
         // kdeconnect-kde hangs up on a second connection within 500 ms
         // (lanlinkprovider.cpp, rateLimitByIp). When both sides dial at once
         // and its own try comes to nothing, there would be no link at all.
-        // It can also do so once it has seen who is there.
-        use crate::utils::errors::Error::{ConnectionError, TlsError};
-        if matches!(result, Some(Err(TlsError(_) | ConnectionError(_)))) {
+        // Not after any other error: our own limit is one of them.
+        if matches!(result, Some(Err(crate::utils::errors::Error::TlsError(_)))) {
             tokio::select! {
                 _ = state.shutdown.cancelled() => return,
                 _ = tokio::time::sleep(HUNG_UP_RETRY) => {}
@@ -1033,5 +1032,23 @@ mod tests {
             );
             state.shutdown.cancel();
         }
+    }
+
+    /// Announcements under a false name come as fast as their sender likes.
+    /// Those beyond our limit are not dialed later on either.
+    #[tokio::test]
+    async fn what_came_too_soon_after_another_is_not_dialed() {
+        let (state, _t) = test_state();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let attempts = &state.connection_manager.last_connection_attempt;
+        let now = std::time::Instant::now();
+        attempts.write().await.insert(addr.ip().to_string(), now);
+        let mut identity = peer_identity();
+        identity.tcp_port = Some(addr.port());
+        spawn_discovered_connection(state.clone(), identity, addr);
+        let wait = HUNG_UP_RETRY * 2;
+        let dialed = tokio::time::timeout(wait, listener.accept()).await;
+        assert!(dialed.is_err(), "dialed after all");
     }
 }

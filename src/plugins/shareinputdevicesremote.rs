@@ -471,7 +471,7 @@ mod tests {
         here.plugin = here.plugin.with_switches(switches.clone());
         assert_eq!(here.enters(2, 0.0, 100.0).await, None);
         assert_eq!(here.moves(-5.0, 0.0).await, None);
-        let off = switches.set(&DESK.to_string(), "mousepad", false).await;
+        let off = switches.set(DESK, "mousepad", false).await;
         off.unwrap();
         assert_eq!(here.moves(-5.0, 0.0).await, Some((0, 0)));
         assert_eq!(here.moves(-5.0, 0.0).await, None);

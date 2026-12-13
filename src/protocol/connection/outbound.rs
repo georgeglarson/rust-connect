@@ -280,13 +280,12 @@ impl ConnectionManager {
         .map_err(|_| Error::ConnectionTimeout(format!("Timed out reading identity from {}", addr)))?
         .map_err(|e| match e {
             Error::PacketTooLarge { .. } => e,
-            other => {
-                Error::ConnectionError(format!("Failed to read encrypted identity: {}", other))
-            }
+            // It hung up: the dialer tries once more after a `TlsError`.
+            other => Error::TlsError(format!("Failed to read encrypted identity: {}", other)),
         })?;
 
         if len == 0 {
-            return Err(Error::ConnectionError(
+            return Err(Error::TlsError(
                 "Connection closed before sending identity".to_string(),
             ));
         }
