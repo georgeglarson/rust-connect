@@ -12,7 +12,7 @@ use zbus::fdo;
 
 use super::object::{differing, one, Asked, Member, Object, Properties, Said, Value};
 use super::{answered, done, failed, texts, Of};
-use crate::api::extractors::ApiJson;
+use crate::api::extractors::{ApiJson, OptionalApiJson};
 use crate::api::handlers::{self, BrowseRequest};
 use crate::api::types::{SendPingRequest, ShareTextRequest, ShareUrlRequest};
 use crate::plugins::sftp::MountState;
@@ -211,7 +211,7 @@ impl Sftp {
     async fn browse(&self, open: bool) -> fdo::Result<handlers::BrowseResponse> {
         let (state, device) = self.0.at();
         let wanted = BrowseRequest { open, folder: None };
-        answered(handlers::browse_files(state, device, ApiJson(wanted)).await)
+        answered(handlers::browse_files(state, device, OptionalApiJson(wanted)).await)
     }
 }
 
