@@ -258,7 +258,8 @@ mod tests {
                 packet.payload_size = Some(PayloadSize::Known(size));
                 packet.payload_transfer_info = Some(serde_json::to_value(info).unwrap());
                 mpris.handle_packet(PEER_ID, packet).await.unwrap();
-                sending
+                // In a list, so that nobody takes it for this future's end.
+                [sending]
             }
         };
         let mut png = std::io::Cursor::new(Vec::new());
@@ -271,13 +272,13 @@ mod tests {
 
         // Neither what was not asked for, nor what is no picture, nor what
         // is too big for one.
-        let _ = offer("unasked", png.clone(), all).await;
+        let mut unused = Vec::from(offer("unasked", png.clone(), all).await);
         for (url, bytes, size) in [
             ("text", b"<svg onload='x()'/>".to_vec(), 19),
             ("big", png.clone(), 5 * 1024 * 1024 + 1),
         ] {
             says(song(url)).await.unwrap();
-            let _ = offer(url, bytes, size).await;
+            unused.extend(offer(url, bytes, size).await);
         }
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         for url in ["unasked", "text", "big"] {
@@ -288,7 +289,7 @@ mod tests {
 
         says(song("art")).await.unwrap();
         let mut heard = state.plugin_events.subscribe();
-        let sending = offer("art", png.clone(), all).await;
+        let [sending] = offer("art", png.clone(), all).await;
         sending.await.unwrap().unwrap();
         // Told once it is here.
         let told = tokio::time::timeout(std::time::Duration::from_secs(30), heard.recv());
