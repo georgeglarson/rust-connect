@@ -223,6 +223,7 @@ impl ShownMemory {
                         // close somebody else's popup.
                         replaces_id: 0,
                         restored: true,
+                        buttons: None,
                         expires: now + Duration::from_secs(remaining),
                     },
                 );
@@ -302,6 +303,7 @@ mod tests {
                     signature: sig("a"),
                     replaces_id: 42,
                     restored: false,
+                    buttons: None,
                     expires: Instant::now() - Duration::from_secs(1),
                 },
             );
@@ -311,6 +313,7 @@ mod tests {
                     signature: sig("a"),
                     replaces_id: 42,
                     restored: false,
+                    buttons: None,
                     expires: Instant::now() + DEDUPE_SHADOW_TTL,
                 },
             );

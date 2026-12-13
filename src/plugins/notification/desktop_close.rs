@@ -1,8 +1,9 @@
-//! Desktop dismissal: a popup the user closes on the desktop is cleared
-//! on the phone.
+//! What becomes of the popups: one the user closes on the desktop is
+//! cleared on the phone.
 //!
-//! Single Responsibility: turn the notification server's
-//! `NotificationClosed` signals into dismissals on the phone.
+//! Single Responsibility: follow the notification server's signals about our
+//! popups. The user's presses and replies go on to `answer`; a
+//! `NotificationClosed` becomes a dismissal on the phone.
 //!
 //! The freedesktop notification server emits `NotificationClosed` with
 //! the popup's id and why it closed: 1 expired, 2 dismissed by the user,
@@ -22,18 +23,20 @@
 //! watch ended, the ids are used again only if that same server still
 //! owns the name; until then nothing uses them.
 //!
-//! Known limit: a server that sends `NotificationClosed` only to the
-//! client that posted the popup (dunst does) never reaches this watch,
-//! which has its own bus connection. swaync broadcasts it (checked live
-//! 2026-12-08); other servers are not checked.
+//! The popups are posted on the watch's own bus connection: some servers
+//! (dunst) send these signals only to the client that posted the popup.
+//!
+//! A server closes a popup when one of its buttons is pressed, and some give
+//! that reason 2 as well. It is no dismissal (`was_just_pressed`).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use futures::StreamExt;
+use futures::{Stream, StreamExt};
 use tracing::{debug, info, warn};
+use zbus::message::Type;
 
-use super::{NotificationPlugin, PLUGIN_NAME};
+use super::{NotificationEntry, NotificationPlugin, PLUGIN_NAME};
 use crate::protocol::types::Packet;
 
 /// `NotificationClosed` reason: dismissed by the user.
@@ -148,6 +151,16 @@ async fn dispatch(
                 ),
             }
         }
+        (Some(SERVER_NAME), Some("ActionInvoked")) if owner.is_some() && sender == *owner => {
+            if let Ok((popup_id, button)) = message.body().deserialize::<(u32, String)>() {
+                plugin.on_popup_pressed(popup_id, &button).await;
+            }
+        }
+        (Some(SERVER_NAME), Some("NotificationReplied")) if owner.is_some() && sender == *owner => {
+            if let Ok((popup_id, text)) = message.body().deserialize::<(u32, String)>() {
+                plugin.on_popup_replied(popup_id, &text).await;
+            }
+        }
         _ => {}
     }
 }
@@ -161,7 +174,7 @@ impl NotificationPlugin {
         popup_id: u32,
         reason: u32,
     ) -> Option<(String, String)> {
-        if reason != REASON_DISMISSED {
+        if reason != REASON_DISMISSED || self.was_just_pressed(popup_id) {
             return None;
         }
         self.shown.find_popup(popup_id)
@@ -175,10 +188,17 @@ impl NotificationPlugin {
     /// still holds it and re-sends it, and the re-send must suppress
     /// itself rather than post a popup the user already closed.
     pub(super) async fn on_desktop_closed(&self, popup_id: u32, reason: u32) {
-        let Some((device_id, notification_id)) = self.desktop_closed_target(popup_id, reason)
-        else {
+        let target = self.desktop_closed_target(popup_id, reason);
+        // It is not there any more, whatever took it away.
+        self.popup_gone(popup_id);
+        let Some((device_id, notification_id)) = target else {
             return;
         };
+        // The phone would not let go of it.
+        let stays = |note: NotificationEntry| !note.is_clearable;
+        if self.entry(&device_id, &notification_id).is_some_and(stays) {
+            return;
+        }
         if !self.deliver_dismiss(&device_id, &notification_id).await {
             info!(
                 device_id = %device_id,
@@ -201,7 +221,7 @@ impl NotificationPlugin {
     /// Whether the dismissal reached the phone. It does not while the
     /// plugin is turned off for the device: nothing of a plugin that is
     /// off is sent to it.
-    async fn deliver_dismiss(&self, device_id: &str, notification_id: &str) -> bool {
+    pub(super) async fn deliver_dismiss(&self, device_id: &str, notification_id: &str) -> bool {
         let Some(connection_manager) = &self.connection_manager else {
             return false;
         };
@@ -277,6 +297,7 @@ async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
                 None
             }
         };
+        *plugin.bus.lock().unwrap_or_else(|e| e.into_inner()) = None;
         plugin.suspend_popups();
         let wait = retry_wait(pending, ran_for);
         pending = grown(wait);
@@ -305,7 +326,7 @@ async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
 /// One stream carries both signals, so they are handled in the order the
 /// bus sent them: a server change is never handled after a close the new
 /// server sent, or before one the old server sent.
-async fn watch_once(
+pub(super) async fn watch_once(
     plugin: &NotificationPlugin,
     connection: &zbus::Connection,
 ) -> Option<Duration> {
@@ -315,7 +336,6 @@ async fn watch_once(
             .sender(SERVER_NAME)
             .interface(SERVER_NAME)
             .path("/org/freedesktop/Notifications")
-            .member("NotificationClosed")
             .build(),
         zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
@@ -378,21 +398,53 @@ async fn watch_once(
     // that ended) are kept only if they came from the server that owns
     // the name now, and no owner change came while we asked.
     plugin.verify_popup_server(server_to_confirm(&bus_guid, owner.as_deref(), &early).as_deref());
+    *plugin.bus.lock().unwrap_or_else(|e| e.into_inner()) = Some(connection.clone());
     info!(
         event = "desktop_close_watch_started",
         "Watching for desktop notification dismissals"
     );
     let started = Instant::now();
-    for message in &early {
-        dispatch(plugin, &bus_guid, &mut owner, message).await;
-    }
-    drop(early);
-    while let Some(message) = messages.next().await {
-        if let Ok(message) = message {
+    let signals = futures::stream::iter(early)
+        .chain(messages.filter_map(|message| async { message.ok() }))
+        .filter(|message| std::future::ready(message.message_type() == Type::Signal));
+    let (read, mut signals) = read_ahead(signals);
+    let handle = async {
+        while let Some(message) = signals.recv().await {
             dispatch(plugin, &bus_guid, &mut owner, &message).await;
         }
-    }
+    };
+    tokio::join!(read, handle);
     Some(started.elapsed())
+}
+
+/// The most signals that wait while one is handled.
+const MAX_WAITING: usize = 1024;
+
+/// What arrives, read on while one of it is handled. Popups are posted on
+/// this connection too: their answers come through the same queue, and must
+/// not wait until a slow phone has taken a reply.
+///
+/// Ends when too much waits: the watch then starts again.
+fn read_ahead<T>(
+    arriving: impl Stream<Item = T>,
+) -> (
+    impl std::future::Future<Output = ()>,
+    tokio::sync::mpsc::Receiver<T>,
+) {
+    let (tell, told) = tokio::sync::mpsc::channel(MAX_WAITING);
+    let read = async move {
+        tokio::pin!(arriving);
+        while let Some(one) = arriving.next().await {
+            if tell.try_send(one).is_err() {
+                warn!(
+                    event = "desktop_close_watch_behind",
+                    "Too many desktop signals are waiting; starting over"
+                );
+                break;
+            }
+        }
+    };
+    (read, told)
 }
 
 /// The server the watch confirms at start: the queried owner, unless an
@@ -475,6 +527,41 @@ mod tests {
     }
 
     /// Only reason 2 on a popup we posted names a phone notification.
+    #[tokio::test]
+    async fn test_signals_are_read_while_one_is_handled_and_keep_their_order() {
+        let free = tokio::sync::Semaphore::new(0);
+        let arriving = futures::stream::iter(0..200).inspect(|n| {
+            if *n == 199 {
+                free.add_permits(1);
+            }
+        });
+        let mut handled = Vec::new();
+        let (read, mut arrived) = read_ahead(arriving);
+        let handle = async {
+            while let Some(n) = arrived.recv().await {
+                let _permit = free.acquire().await.expect("open");
+                handled.push(n);
+            }
+        };
+        let limit = Duration::from_secs(10);
+        let both = async { tokio::join!(read, handle) };
+        let done = tokio::time::timeout(limit, both).await;
+        done.expect("all are read");
+        assert_eq!(handled, (0..200).collect::<Vec<_>>());
+    }
+
+    #[tokio::test]
+    async fn test_reading_ends_when_too_many_signals_wait() {
+        let (read, mut arrived) = read_ahead(futures::stream::repeat(1));
+        let limit = Duration::from_secs(10);
+        tokio::time::timeout(limit, read).await.expect("ends");
+        let mut waiting = 0;
+        while arrived.recv().await.is_some() {
+            waiting += 1;
+        }
+        assert_eq!(waiting, MAX_WAITING);
+    }
+
     #[tokio::test]
     async fn test_only_a_user_dismissal_of_our_popup_has_a_target() {
         let plugin = make_plugin();
@@ -679,7 +766,10 @@ mod tests {
             .set(device_id, PLUGIN_NAME, true)
             .await
             .expect("Value expected to be present");
-        plugin.on_desktop_closed(7, 2).await;
+        // A popup of it that is closed now.
+        let signature = content_signature("Signal", "Alice", "hi");
+        plugin.dedupe_record_shown(device_id, NOTIF_ID, 8, signature);
+        plugin.on_desktop_closed(8, 2).await;
         let packet = phone
             .recv_packet(&device_id.to_string())
             .await

@@ -1,10 +1,12 @@
 //! Notification plugin
 //!
 //! Single Responsibility: Handle kdeconnect.notification packets, show desktop
-//! notifications via notify-rust, and broadcast notification events.
+//! notifications, and broadcast notification events.
 
+mod answer;
 mod desktop_close;
 mod icons;
+mod popup;
 mod shown_memory;
 mod shown_store;
 
@@ -16,7 +18,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::sync::RwLock;
 
-use notify_rust::Notification;
 use tracing::{debug, info, warn};
 
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
@@ -71,6 +72,9 @@ pub struct NotificationBody {
     pub is_cancel: Option<bool>,
     #[serde(default)]
     pub silent: Option<bool>,
+    /// Whether the user can dismiss it on the phone.
+    #[serde(default)]
+    pub is_clearable: Option<bool>,
     #[serde(default)]
     pub actions: Option<Vec<String>>,
     #[serde(default)]
@@ -100,6 +104,9 @@ pub struct NotificationEntry {
     pub text: String,
     pub is_cancel: bool,
     pub silent: bool,
+    /// Whether it can be dismissed. One that stays, like that of a running
+    /// timer, cannot.
+    pub is_clearable: bool,
     pub actions: Option<Vec<String>>,
     pub conversation: Option<serde_json::Value>,
     pub group_name: Option<String>,
@@ -133,6 +140,16 @@ pub struct NotificationPlugin {
     /// Whether the desktop dismissal watch was started (see
     /// `desktop_close`); it starts at most once.
     desktop_watch_started: AtomicBool,
+    /// The connection of that watch. The popups are shown through it: a
+    /// server may tell only the one who showed a popup what became of it.
+    bus: std::sync::Mutex<Option<zbus::Connection>>,
+    /// The popup whose button was pressed last, and when.
+    pressed: std::sync::Mutex<Option<(u32, std::time::Instant)>>,
+    /// The web page, unless it is turned off.
+    page: Option<String>,
+    opener: Arc<dyn super::share::UrlOpener>,
+    clipboard: Option<Arc<super::ClipboardPlugin>>,
+    popups: Arc<super::DesktopPopups>,
 }
 
 /// Hash of the user-visible content of a notification.
@@ -174,8 +191,17 @@ fn content_signature(app_name: &str, title: &str, text: &str) -> u64 {
 /// SESSION BUS, not to the display env, so the gate told the truth
 /// about nothing: `show_desktop` alone decides, and a suppressed
 /// re-send stays suppressed.
-fn should_show(show_desktop: bool, action: DesktopAction) -> bool {
-    show_desktop && !matches!(action, DesktopAction::Suppress)
+///
+/// A silent one, like those the phone had already when it connected, only
+/// brings a popup that is there up to date (kdeconnect-kde
+/// notification.cpp:56-70).
+fn should_show(show_desktop: bool, action: DesktopAction, silent: bool) -> bool {
+    let wanted = match action {
+        DesktopAction::Suppress => false,
+        DesktopAction::Post => !silent,
+        DesktopAction::Replace(_) => true,
+    };
+    show_desktop && wanted
 }
 
 /// Rate-limits the "desktop notification failed" log line.
@@ -207,34 +233,6 @@ impl DesktopFailureLog {
     }
 }
 
-/// Close a posted desktop notification by server id. notify-rust 4.12 only
-/// exposes close on a consuming handle (xdg/mod.rs:138) and we deliberately
-/// don't keep handles (see the show() site), so call CloseNotification over
-/// our own session connection (zbus is already a dependency for MPRIS).
-/// Log-and-continue: a notification center that already dropped the id is
-/// not an error.
-async fn close_desktop_notification(replaces_id: u32) {
-    let connection = match zbus::Connection::session().await {
-        Ok(connection) => connection,
-        Err(e) => {
-            debug!(error = %e, "No session bus to close a desktop notification");
-            return;
-        }
-    };
-    if let Err(e) = connection
-        .call_method(
-            Some("org.freedesktop.Notifications"),
-            "/org/freedesktop/Notifications",
-            Some("org.freedesktop.Notifications"),
-            "CloseNotification",
-            &(replaces_id,),
-        )
-        .await
-    {
-        debug!(error = %e, replaces_id, "Failed to close desktop notification");
-    }
-}
-
 impl NotificationPlugin {
     pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
         let shown = Arc::new(ShownMemory::new());
@@ -255,31 +253,65 @@ impl NotificationPlugin {
             desktop_failures: DesktopFailureLog {
                 warned: AtomicBool::new(false),
             },
+            bus: std::sync::Mutex::default(),
+            pressed: std::sync::Mutex::default(),
+            page: None,
+            opener: Arc::new(super::share::XdgOpenUrlOpener),
+            clipboard: None,
+            popups: Arc::default(),
+        }
+    }
+
+    /// The bus the popups go to, and whether it is watched: some servers
+    /// tell only the client that posted a popup what was pressed on it.
+    async fn bus(&self) -> zbus::Result<(zbus::Connection, bool)> {
+        let watched = self.bus.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        match watched {
+            Some(bus) => Ok((bus, true)),
+            // Never the desktop of whoever runs the tests.
+            None if cfg!(any(test, feature = "test-helpers")) => {
+                Err(zbus::Error::Failure("no test bus".to_string()))
+            }
+            // Nobody watches yet, or just now: it is shown all the same.
+            None => Ok((zbus::Connection::session().await?, false)),
+        }
+    }
+
+    async fn close_popup(&self, popup_id: u32) {
+        let closed = match self.bus().await {
+            Ok((bus, _)) => popup::close(&bus, popup_id).await,
+            Err(e) => Err(e),
+        };
+        if let Err(e) = closed {
+            debug!(error = %e, popup_id, "Failed to close desktop notification");
         }
     }
 
     /// Creates a notification plugin that records and broadcasts notifications
     /// without forwarding them to the desktop notification server.
     pub fn new_without_desktop(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
-        let shown = Arc::new(ShownMemory::new());
         Self {
-            plugin_events,
             show_desktop: false,
-            history: Arc::new(RwLock::new(VecDeque::with_capacity(
-                MAX_NOTIFICATION_HISTORY,
-            ))),
-            shown: shown.clone(),
-            icons: IconCache::new(
-                std::env::temp_dir().join("rust-connect-notification-icons"),
-                MAX_ICONS_PER_DEVICE,
-            ),
-            cert_manager: None,
-            connection_manager: None,
-            desktop_watch_started: AtomicBool::new(false),
-            desktop_failures: DesktopFailureLog {
-                warned: AtomicBool::new(false),
-            },
+            ..Self::new(plugin_events)
         }
+    }
+
+    /// The web page, where a notification can be answered.
+    pub fn with_page(mut self, page: Option<String>) -> Self {
+        self.page = page;
+        self
+    }
+
+    /// Where a one-time code is copied.
+    pub fn with_clipboard(mut self, clipboard: Arc<super::ClipboardPlugin>) -> Self {
+        self.clipboard = Some(clipboard);
+        self
+    }
+
+    /// What tells the user that an answer was not sent.
+    pub fn with_popups(mut self, popups: Arc<super::DesktopPopups>) -> Self {
+        self.popups = popups;
+        self
     }
 
     /// Production constructor: cache icons under the configured data directory
@@ -545,6 +577,14 @@ impl NotificationPlugin {
         self.shown.save_logged();
     }
 
+    /// A popup is not on screen any more (see `ShownMemory::popup_gone`),
+    /// and save.
+    fn popup_gone(&self, popup_id: u32) {
+        if self.shown.popup_gone(popup_id) {
+            self.shown.save_logged();
+        }
+    }
+
     /// Drop the dedupe entry for a cancelled notification, returning the
     /// server id to close, if any. Also drops the shadow entry: cancel
     /// and dismiss must forget the notification completely across
@@ -568,6 +608,15 @@ impl NotificationPlugin {
         }
         entries.truncate(limit);
         entries
+    }
+
+    /// A notification the device still has.
+    fn entry(&self, device_id: &str, notification_id: &str) -> Option<NotificationEntry> {
+        let history = self.history.read().unwrap_or_else(|e| e.into_inner());
+        let mut newest_first = history.iter().rev();
+        newest_first
+            .find(|e| e.device_id == device_id && e.id == notification_id)
+            .cloned()
     }
 
     /// The reply handle for a notification, if the phone marked it repliable.
@@ -816,7 +865,7 @@ impl Plugin for NotificationPlugin {
                     icon_url: None,
                 });
                 if let Some(replaces_id) = desktop_id.filter(|id| *id != 0) {
-                    close_desktop_notification(replaces_id).await;
+                    self.close_popup(replaces_id).await;
                 }
                 return Ok(None);
             }
@@ -829,21 +878,31 @@ impl Plugin for NotificationPlugin {
                 "Received notification from device"
             );
 
-            let display_title = if title.is_empty() { app_name } else { title };
+            let note = NotificationEntry {
+                device_id: device_id.to_string(),
+                id: id.to_string(),
+                app_name: app_name.to_string(),
+                title: title.to_string(),
+                text: text.to_string(),
+                is_cancel: false,
+                silent,
+                // A device that does not say: it can be tried.
+                is_clearable: body.is_clearable.unwrap_or(true),
+                actions,
+                conversation,
+                group_name,
+                reply_id,
+                icon_hash,
+                icon_url,
+                received_at: jiff::Timestamp::now(),
+            };
+            let words = popup::Words::of(&note, ticker);
 
-            // The handle from `show()` keeps only its id. Its close-event is
-            // not used: notify-rust's `NotificationHandle::on_close` consumes
-            // the handle and blocks (no async variant), a parked thread per
-            // popup, and it fires on timeout expiry too. A popup the user
-            // dismisses reaches the phone through the one watch in
-            // `desktop_close` instead (NotificationClosed, reason 2), and
-            // through POST /api/v1/devices/{id}/notification/{notification_id}/dismiss.
-            //
             // Dedupe (see the field docs): an id we've already posted with
             // unchanged content is suppressed; changed content replaces the
             // existing popup via replaces_id; a new id posts fresh. A
             // notification with no id can't be deduped and always posts.
-            let signature = content_signature(app_name, title, text);
+            let signature = content_signature(app_name, &words.title, &words.plain());
             // Read before the action is chosen: a forget after this point
             // (the server changed) marks whatever this post records as
             // having no id, including a replace chosen from an old id.
@@ -853,6 +912,14 @@ impl Plugin for NotificationPlugin {
             } else {
                 self.dedupe_track(device_id, id, signature)
             };
+            // The same words, but the buttons of the popup would not do what
+            // they say any more.
+            let buttons = popup::buttons_signature(&note);
+            let outdated = match action {
+                DesktopAction::Suppress => self.shown.other_buttons(device_id, id, buttons),
+                _ => None,
+            };
+            let action = outdated.map_or(action, DesktopAction::Replace);
             if matches!(action, DesktopAction::Suppress) {
                 // INFO, not debug: suppression is the observable oracle for
                 // the re-dump shadow — the journal must be readable at the
@@ -864,48 +931,41 @@ impl Plugin for NotificationPlugin {
                     "Identical re-send suppressed (already posted)"
                 );
             }
-            if should_show(self.show_desktop, action) {
-                let mut builder = Notification::new();
-                builder
-                    .appname(app_name)
-                    // The freedesktop spec treats the summary as plain
-                    // text (escaping would show literal &amp;/&lt;);
-                    // only the body carries the markup subset.
-                    .summary(display_title)
-                    .body(&escape_markup(text))
-                    .hint(notify_rust::Hint::Custom(
-                        "x-kdeconnect-source-device".to_string(),
-                        device_id.to_string(),
-                    ))
-                    .timeout(notify_rust::Timeout::Milliseconds(5000));
-                if let Some(path) = icon_path.as_ref().and_then(|path| path.to_str()) {
-                    // KDE sets the downloaded PNG as the notification pixmap
-                    // (notification.cpp:141-146,177-185).
-                    builder.image_path(path);
-                }
-                if let DesktopAction::Replace(replaces_id) = action {
-                    builder.id(replaces_id);
-                }
-                // `show()` does a blocking zbus round trip (the sync xdg
-                // backend spins up its own connection); calling it inline
-                // here blocks the tokio worker thread running this async
-                // handler for the duration of the D-Bus call. `show_async`
-                // does the same round trip over the async zbus connection
-                // instead, so the await point actually yields.
+            if should_show(self.show_desktop, action, silent) {
+                let device = self.popups.device_name(device_id).await;
+                let bus = self.bus().await;
+                let watched = matches!(bus, Ok((_, true)));
+                let popup = popup::Popup {
+                    note: &note,
+                    words: &words,
+                    icon: icon_path.as_ref().and_then(|path| path.to_str()),
+                    device: device.as_deref(),
+                    replaces: match action {
+                        DesktopAction::Replace(popup_id) => popup_id,
+                        _ => 0,
+                    },
+                    page: self.page.is_some(),
+                    answerable: watched && !id.is_empty(),
+                    quiet: silent || outdated.is_some(),
+                };
+                let shown = match bus {
+                    Ok((bus, _)) => popup.show(&bus).await,
+                    Err(e) => Err(e),
+                };
                 // The popup ids may be forgotten while the server answers
                 // (the server changed); the id it hands back is then kept
                 // out of the memory (`epoch`, read above).
-                match builder.show_async().await {
-                    Ok(handle) => {
+                match shown {
+                    Ok(popup_id) => {
                         self.desktop_failures.on_success();
                         if !id.is_empty() {
                             self.dedupe_record_shown_since(
-                                device_id,
-                                id,
-                                handle.id(),
-                                signature,
-                                epoch,
+                                device_id, id, popup_id, signature, epoch,
                             );
+                            // Without any, it gets them when it is sent again.
+                            if watched {
+                                self.shown.record_buttons(device_id, id, popup_id, buttons);
+                            }
                         }
                     }
                     Err(e) => {
@@ -940,12 +1000,12 @@ impl Plugin for NotificationPlugin {
                 },
                 is_cancel: false,
                 silent,
-                actions: actions.clone(),
-                conversation: conversation.clone(),
-                group_name: group_name.clone(),
-                reply_id: reply_id.clone(),
-                icon_hash: icon_hash.clone(),
-                icon_url: icon_url.clone(),
+                actions: note.actions.clone(),
+                conversation: note.conversation.clone(),
+                group_name: note.group_name.clone(),
+                reply_id: note.reply_id.clone(),
+                icon_hash: note.icon_hash.clone(),
+                icon_url: note.icon_url.clone(),
             });
 
             if let Ok(mut history) = self.history.write() {
@@ -956,22 +1016,7 @@ impl Plugin for NotificationPlugin {
                 if !id.is_empty() {
                     history.retain(|entry| !(entry.device_id == device_id && entry.id == id));
                 }
-                history.push_back(NotificationEntry {
-                    device_id: device_id.to_string(),
-                    id: id.to_string(),
-                    app_name: app_name.to_string(),
-                    title: title.to_string(),
-                    text: text.to_string(),
-                    is_cancel: false,
-                    silent,
-                    actions,
-                    conversation,
-                    group_name,
-                    reply_id,
-                    icon_hash,
-                    icon_url,
-                    received_at: jiff::Timestamp::now(),
-                });
+                history.push_back(note);
                 let mut evicted_keys: Vec<(String, String)> = Vec::new();
                 while history.len() > MAX_NOTIFICATION_HISTORY {
                     if let Some(evicted) = history.pop_front() {
@@ -1126,7 +1171,7 @@ mod tests {
     }
 
     /// History and broadcast events keep the raw peer text (they are JSON,
-    /// not markup consumers); only the notify-rust desktop path escapes.
+    /// not markup consumers); only the desktop popup escapes.
     #[tokio::test]
     async fn test_markup_kept_raw_in_history_and_events() {
         let broadcaster = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
@@ -2096,6 +2141,7 @@ mod cancel_semantics_tests {
                     signature: sig,
                     replaces_id: 0,
                     restored: false,
+                    buttons: None,
                     expires: std::time::Instant::now()
                         .checked_sub(std::time::Duration::from_secs(1))
                         .expect("monotonic now is well past 1s after epoch"),
@@ -2126,6 +2172,7 @@ mod cancel_semantics_tests {
                 signature: content_signature("Signal", "t", "y"),
                 replaces_id: 7,
                 restored: false,
+                buttons: None,
                 expires: std::time::Instant::now() + std::time::Duration::from_secs(3600),
             },
         );
@@ -3072,28 +3119,36 @@ mod task_171_desktop_show_tests {
     #[test]
     fn test_should_show_gates_only_on_the_desktop_flag_and_suppression() {
         assert!(
-            should_show(true, DesktopAction::Post),
+            should_show(true, DesktopAction::Post, false),
             "a first-sight notification posts when desktop posting is on"
         );
         assert!(
-            should_show(true, DesktopAction::Replace(7)),
+            should_show(true, DesktopAction::Replace(7), false),
             "a changed re-send replaces when desktop posting is on"
         );
         assert!(
-            !should_show(true, DesktopAction::Suppress),
+            !should_show(true, DesktopAction::Suppress, false),
             "an identical re-send never reaches the desktop"
         );
         assert!(
-            !should_show(false, DesktopAction::Post),
+            !should_show(false, DesktopAction::Post, false),
             "desktop posting turned off posts nothing"
         );
         assert!(
-            !should_show(false, DesktopAction::Replace(7)),
+            !should_show(false, DesktopAction::Replace(7), false),
             "desktop posting turned off replaces nothing"
         );
         assert!(
-            !should_show(false, DesktopAction::Suppress),
+            !should_show(false, DesktopAction::Suppress, false),
             "desktop posting turned off suppresses trivially"
+        );
+        assert!(
+            !should_show(true, DesktopAction::Post, true),
+            "a silent one gets no popup"
+        );
+        assert!(
+            should_show(true, DesktopAction::Replace(7), true),
+            "but the popup there is gets its news"
         );
     }
 

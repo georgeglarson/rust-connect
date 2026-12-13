@@ -368,9 +368,9 @@ test('a link to the commands of a device opens them once', () => {
   });
   ctx.document.querySelectorAll = () => ['first', 'second'];
   ctx.document.getElementById = () => ({ scrollIntoView: () => opened.push('seen') });
-  ctx.openLinkedCommands([{ id: 'a' }]);
+  ctx.openLinked([{ id: 'a' }]);
   assert.deepEqual(opened, [], 'not a device here');
-  ctx.openLinkedCommands([{ id: 'a' }, { id: 'b' }]);
-  ctx.openLinkedCommands([{ id: 'a' }, { id: 'b' }]);
+  ctx.openLinked([{ id: 'a' }, { id: 'b' }]);
+  ctx.openLinked([{ id: 'a' }, { id: 'b' }]);
   assert.deepEqual(opened, ['/ui/', 'b', 'settings', 'second', 'seen']);
 });

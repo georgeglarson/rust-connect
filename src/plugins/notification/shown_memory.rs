@@ -70,6 +70,9 @@ pub(super) struct DedupeEntry {
     /// this run: we showed it before a restart, so an identical re-send
     /// must not pop up again.
     pub(super) restored: bool,
+    /// The popup's buttons (`popup::buttons_signature`), if it is known
+    /// which it has.
+    pub(super) buttons: Option<u64>,
 }
 
 /// A ghost of a past desktop post that survives `on_disconnected`. No
@@ -86,6 +89,8 @@ pub(super) struct ShadowEntry {
     pub(super) replaces_id: u32,
     /// Same meaning as `DedupeEntry::restored`.
     pub(super) restored: bool,
+    /// Same meaning as `DedupeEntry::buttons`.
+    pub(super) buttons: Option<u64>,
     /// Monotonic expiry; expired entries are pruned when encountered.
     pub(super) expires: Instant,
 }
@@ -293,6 +298,24 @@ impl ShownMemory {
         )
     }
 
+    /// The popup of a notification, if it is on screen with other buttons
+    /// than these.
+    pub(super) fn other_buttons(&self, device_id: &str, id: &str, buttons: u64) -> Option<u32> {
+        let key = (device_id.to_string(), id.to_string());
+        let live = self.live.read().unwrap_or_else(|e| e.into_inner());
+        let shown = live.get(&key).filter(|shown| shown.replaces_id != 0)?;
+        (shown.buttons? != buttons).then_some(shown.replaces_id)
+    }
+
+    /// The popup just recorded as shown has these buttons.
+    pub(super) fn record_buttons(&self, device_id: &str, id: &str, popup_id: u32, buttons: u64) {
+        let key = (device_id.to_string(), id.to_string());
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(shown) = live.get_mut(&key) {
+            shown.buttons = (shown.replaces_id == popup_id).then_some(buttons);
+        }
+    }
+
     /// Fill in what a successful post or replace put on screen: the
     /// server's id and the content that is on screen now.
     ///
@@ -368,6 +391,7 @@ impl ShownMemory {
                             signature: v.signature,
                             replaces_id: v.replaces_id,
                             restored: v.restored,
+                            buttons: v.buttons,
                             expires: now + DEDUPE_SHADOW_TTL,
                         },
                     )
@@ -420,6 +444,7 @@ impl ShownMemory {
                         signature: entry.signature,
                         replaces_id: entry.replaces_id,
                         restored: entry.restored,
+                        buttons: entry.buttons,
                         expires: now + DEDUPE_SHADOW_TTL,
                     },
                 ));
@@ -479,6 +504,25 @@ impl ShownMemory {
                     .find(|(_, entry)| entry.replaces_id == popup_id && entry.expires > now)
                     .map(|(key, _)| key.clone())
             })
+    }
+
+    /// The popup is not on screen any more. What it showed still counts as
+    /// shown: the same again shows nothing, and something else a new popup.
+    /// Returns whether it was one of ours.
+    pub(super) fn popup_gone(&self, popup_id: u32) -> bool {
+        if popup_id == 0 {
+            return false;
+        }
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        let mut ours = false;
+        for entry in live.values_mut().filter(|e| e.replaces_id == popup_id) {
+            (entry.replaces_id, entry.restored, ours) = (0, true, true);
+        }
+        for entry in shadow.values_mut().filter(|e| e.replaces_id == popup_id) {
+            (entry.replaces_id, entry.restored, ours) = (0, true, true);
+        }
+        ours
     }
 
     /// The watch learned which server owns the notification name now
@@ -674,6 +718,7 @@ fn fresh_entry(signature: u64) -> DedupeEntry {
         signature,
         replaces_id: 0,
         restored: false,
+        buttons: None,
     }
 }
 
@@ -684,6 +729,7 @@ fn live_entry_of(shadow_entry: &ShadowEntry) -> DedupeEntry {
         signature: shadow_entry.signature,
         replaces_id: shadow_entry.replaces_id,
         restored: shadow_entry.restored,
+        buttons: shadow_entry.buttons,
     }
 }
 

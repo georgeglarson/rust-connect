@@ -24,7 +24,7 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
   const el = (id) => (els[id] ??= { textContent: 'old', cleared: 0, style: {}, replaceChildren() { this.cleared++; } });
   const seen = { asked: [], painted: [], resets: [], timers: [] };
   const ctx = vm.createContext({
-    paneResets: 0, sftpSeq: 0, sftpShown: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
+    paneResets: 0, linkedNote: null, sftpSeq: 0, sftpShown: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
     fetchAPI: (m, p) => { seen.asked.push(p); return fetchAPI(m, p); },
     renderPluginData: (p, d) => { seen.painted.push(p); seen.data = d; },
     renderDevices() {}, logEvent() {},
@@ -141,7 +141,7 @@ test('what was sent before the phone left does not come back', () => {
 test('the notification list drops a phone that leaves, also from a late answer', () => {
   const o = open('notifications');
   const made = () => {
-    const e = { style: {}, kids: [], text: '', replaceChildren() { this.kids = []; }, appendChild(c) { this.kids.push(c); } };
+    const e = { style: {}, kids: [], text: '', replaceChildren(...c) { this.kids = c; }, append(...c) { this.kids.push(...c); } };
     Object.defineProperty(e, 'textContent', { get: () => e.text + e.kids.map(k => k.textContent ?? '').join(''), set: (t) => { e.text = t; } });
     return e;
   };
@@ -150,10 +150,11 @@ test('the notification list drops a phone that leaves, also from a late answer',
     console: { log() {}, warn() {} }, formatTime: (t) => `at ${t}`,
     document: {
       getElementById: (id) => id === 'notifications-list' ? list : o.el(id), createElement: made,
-      createTextNode: (t) => ({ textContent: t }), querySelector: () => ({ id: 'pane-notifications' }),
+      querySelector: () => ({ id: 'pane-notifications' }),
     },
   });
-  vm.runInContext(cut('renderPluginData'), o.ctx);
+  Object.assign(o.ctx, { replyDrafts: new Map(), icons: new Map(), knownDevices: [] });
+  vm.runInContext(['renderPluginData', 'renderNotifications', 'noteKey', 'notificationRow'].map(cut).join('\n'), o.ctx);
   // The names GET /notifications gives these fields.
   const note = (deviceId, more) => ({ deviceId, id: deviceId, appName: 'App', title: `from ${deviceId}`, isCancel: false, receivedAt: '2026-12-12T07:09:56Z', ...more });
   const both = { notifications: [note('a'), note('b'), note('a', { id: 'x', title: 'dismissed', isCancel: true })] };
@@ -167,7 +168,7 @@ test('the notification list drops a phone that leaves, also from a late answer',
   assert.doesNotMatch(list.textContent, /from b/);
   assert.deepEqual(o.seen.asked, []);
   o.linked('b', true);
-  assert.deepEqual(o.seen.asked, ['/notifications']);
+  assert.deepEqual(o.seen.asked, ['/notifications?limit=200']);
 });
 
 test('a load still running when the phone leaves or returns is not painted', async () => {
@@ -191,7 +192,7 @@ test('a tab opened while the daemon still forgets the phone shows nothing old', 
   assert.deepEqual(seen.asked, []);
   await f.refreshData('notifications');
   await f.refreshData('sftp');
-  assert.deepEqual(seen.asked, ['/notifications', '/devices/a/sftp'], "every phone's, and a mount left over");
+  assert.deepEqual(seen.asked, ['/notifications?limit=200', '/devices/a/sftp'], "every phone's, and a mount left over");
 });
 
 test('a mount that is gone leaves the page', async () => {
@@ -256,4 +257,31 @@ test('no button asks for what Android never answers', () => {
   const asked = [...page.matchAll(/requestData\('(\w+)'\)/g)].map(m => m[1]);
   assert.deepEqual(asked, ['sms', 'mpris']);
   assert.match(page, /action\('findmyphone'\)/);
+});
+
+test('the notifications of every phone are kept current', () => {
+  const o = open('notifications');
+  stream(o).event({ type: 'Notification', device_id: 'b' });
+  assert.deepEqual(o.seen.asked, ['/notifications?limit=200']);
+});
+
+test('the snapshot names the devices', () => {
+  const o = open('notifications');
+  stream(o).snapshot({ id: 'b', state: 'connected', name: 'New' });
+  assert.equal(o.ctx.knownDevices[0].name, 'New');
+});
+
+test('a notification that is gone is no longer looked for', async () => {
+  let answer;
+  const o = open('notifications', { fetchAPI: () => new Promise((done) => { answer = done; }) });
+  o.ctx.linkedNote = 'a/gone';
+  let read = o.f.refreshData('notifications');
+  o.ctx.linkedNote = 'a/new';
+  answer({ data: {} });
+  await read;
+  assert.equal(o.ctx.linkedNote, 'a/new', 'asked for before it was');
+  read = o.f.refreshData('notifications');
+  answer({ data: {} });
+  await read;
+  assert.equal(o.ctx.linkedNote, null);
 });

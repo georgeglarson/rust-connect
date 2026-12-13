@@ -97,11 +97,19 @@ pub use backend::{ClipboardBackend, Copied, WaylandClipboard, X11Clipboard};
 /// by, and the plugin this one's sends name.
 pub const PLUGIN_NAME: &str = "clipboard";
 
+/// More are not copied before the watcher has told of the first.
+const KNOWN_CODES: usize = 8;
+
 #[derive(Default)]
 struct ClipboardState {
     content: Option<String>,
-    /// The content was copied here and marked as secret.
+    /// The content was copied here and marked as secret, or is a one-time
+    /// code.
     secret: bool,
+    /// The last one-time codes we wrote to the session clipboard, where they
+    /// have no mark. The watcher may be behind: what was copied before it can
+    /// come after it.
+    codes: std::collections::VecDeque<String>,
     /// ms since epoch of the last accepted change, local or remote.
     timestamp: i64,
 }
@@ -121,6 +129,12 @@ impl ClipboardCore {
 
     fn write_state(&self) -> std::sync::RwLockWriteGuard<'_, ClipboardState> {
         self.state.write().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// What was copied, marked as secret if it is a one-time code.
+    fn knowing_codes(&self, mut copied: Copied) -> Copied {
+        copied.secret |= self.read_state().codes.contains(&copied.text);
+        copied
     }
 
     /// A local clipboard change observed by the watcher. Returns the
@@ -176,12 +190,19 @@ impl ClipboardCore {
     /// State is updated BEFORE the caller writes the session clipboard so the
     /// watcher's echo compares equal and is suppressed
     /// (clipboardlistener.cpp:112-118).
-    fn apply_remote(&self, device_id: &str, content: String) {
+    fn apply_remote(&self, device_id: &str, content: String, code: bool) {
         {
             let mut state = self.write_state();
             state.timestamp = jiff::Timestamp::now().as_millisecond();
             state.content = Some(content.clone());
-            state.secret = false;
+            state.secret = code;
+            if code {
+                // One of them may still be on its way back from the watcher.
+                state.codes.push_back(content.clone());
+                if state.codes.len() > KNOWN_CODES {
+                    state.codes.pop_front();
+                }
+            }
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
             device_id: device_id.to_string(),
@@ -364,6 +385,7 @@ impl ClipboardPlugin {
         let settings = self.device_settings.clone();
         tokio::spawn(async move {
             while let Some(copied) = rx.recv().await {
+                let copied = core.knowing_codes(copied);
                 let secret = copied.secret;
                 let Some(packet) = core.apply_local_change(copied) else {
                     continue;
@@ -445,8 +467,15 @@ impl ClipboardPlugin {
     /// Put text a device shared on the clipboard, like text it copied.
     /// Returns whether it got there.
     pub(crate) async fn receive_shared_text(&self, device_id: &str, text: &str) -> bool {
-        self.core.apply_remote(device_id, text.to_string());
+        self.core.apply_remote(device_id, text.to_string(), false);
         self.write_to_session(text).await
+    }
+
+    /// Put a one-time code of a device's on the clipboard. It goes to
+    /// another device only where passwords do. Returns whether it got there.
+    pub(crate) async fn receive_code(&self, device_id: &str, code: &str) -> bool {
+        self.core.apply_remote(device_id, code.to_string(), true);
+        self.write_to_session(code).await
     }
 
     pub fn get_content(&self) -> Option<String> {
@@ -573,7 +602,8 @@ impl Plugin for ClipboardPlugin {
                     "Received clipboard content"
                 );
 
-                self.core.apply_remote(device_id, content.to_string());
+                self.core
+                    .apply_remote(device_id, content.to_string(), false);
                 self.write_to_session(content).await;
             }
             "kdeconnect.clipboard.connect" => {
@@ -1264,6 +1294,13 @@ mod tests {
         // Copied again without the mark it is an ordinary text.
         mock.inject_change("after");
         assert_eq!(next().await, "after");
+        // A code from another device, seen here after an older copy.
+        assert!(plugin.receive_code("other", "123456").await);
+        for text in ["older", "123456", "newer"] {
+            mock.inject_change(text);
+        }
+        assert_eq!(next().await, "older");
+        assert_eq!(next().await, "newer");
 
         settings
             .change(LINK_PEER_ID, |s| s.clipboard_send = false)
@@ -1300,6 +1337,49 @@ mod tests {
             .await
             .expect("packet");
         assert_eq!(plugin.on_connected("phone").len(), 1);
+    }
+
+    /// A one-time code is held back like a password, also once the watcher
+    /// has seen it without a mark.
+    #[tokio::test]
+    async fn test_a_one_time_code_goes_only_where_passwords_do() {
+        let (plugin, _) = make_plugin();
+        let settings = Arc::new(crate::plugins::DeviceSettingsStore::default());
+        settings
+            .change("phone", |s| s.clipboard_send_passwords = false)
+            .await
+            .expect("set");
+        let plugin = plugin.with_device_settings(settings);
+        let mock = MockClipboard::new();
+        plugin.set_backend(mock.clone());
+        let seen = |text: &str| {
+            let copied = plugin.core.knowing_codes(plain(text));
+            plugin.core.apply_local_change(copied)
+        };
+        assert!(plugin.receive_code("other", "123456").await);
+        for _ in 0..2 {
+            assert!(plugin.on_connected("phone").is_empty());
+            assert_eq!(plugin.on_connected("other").len(), 1);
+            assert!(seen("123456").is_none(), "our own write");
+        }
+        // What else is copied is ordinary. The code stays one, also when the
+        // watcher tells of it after something older.
+        assert!(seen("hello").is_some());
+        assert_eq!(plugin.on_connected("phone").len(), 1);
+        assert!(seen("123456").is_some());
+        assert!(plugin.on_connected("phone").is_empty());
+        assert_eq!(plugin.on_connected("other").len(), 1);
+        assert!(plugin.receive_code("other", "123456").await);
+        plugin
+            .handle_packet("other", clipboard_packet("hello"))
+            .await
+            .expect("packet");
+        assert!(seen("123456").is_some());
+        assert!(plugin.on_connected("phone").is_empty());
+        // Told of only once there is another.
+        assert!(plugin.receive_code("other", "654321").await);
+        assert!(seen("123456").is_some());
+        assert!(plugin.on_connected("phone").is_empty());
     }
 
     #[tokio::test]

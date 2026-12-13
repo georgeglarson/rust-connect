@@ -58,6 +58,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Search again" on the web page, and `rust-connect search`.
 - A command finds the device that started it in `RUST_CONNECT_DEVICE_ID`,
   `RUST_CONNECT_DEVICE_NAME` and `RUST_CONNECT_DEVICE_TYPE`.
+- A phone's notification can be answered from its popup: the application's own
+  buttons, a reply field where the desktop has one (a "Reply" button that opens
+  the web page where it has none), and "Copy" for a one-time code in it.
+- The web page's list of notifications has the same buttons and reply field,
+  with each one's picture and phone, and "Dismiss all".
+- Clicking the popup of an SMS opens its conversation on the web page.
+- `isClearable` in the API's notifications: whether the phone lets go of one.
 
 ### Changed
 
@@ -77,6 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Answering "no" to `rust-connect pair` rejects the request. Before, it was
   left to run out.
 - A pairing request nobody answers is called off on the device too.
+- A chat's popup shows its messages with who wrote each, one without text
+  shows what the phone announces it with, and each says which phone it is
+  from.
+- A notification that is silent on the phone makes no sound here.
+- A notification closed here is cleared on the phone also with desktops that
+  tell only the program that showed it, such as dunst.
 - When a device looks for this computer, it plays KDE Connect's own ring if
   the Oxygen sound theme is installed, and unmutes every output for it, not
   only the default one. Without the theme it is the same alarm as before.

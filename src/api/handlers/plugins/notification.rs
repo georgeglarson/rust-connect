@@ -178,19 +178,6 @@ pub async fn send_notification(
     })))
 }
 
-pub(crate) fn build_notification_reply_packet(
-    reply_handle: &str,
-    message: &str,
-) -> crate::protocol::types::Packet {
-    crate::protocol::types::Packet::new(
-        "kdeconnect.notification.reply".to_string(),
-        serde_json::json!({
-            "requestReplyId": reply_handle,
-            "message": message,
-        }),
-    )
-}
-
 #[utoipa::path(
     post,
     path = "/api/v1/devices/{device_id}/notification/{notification_id}/reply",
@@ -220,30 +207,10 @@ pub async fn reply_notification(
     crate::api::extractors::require_connected(&state, &device_id).await?;
     refuse_if_notification_off(&state, &device_id)?;
 
-    // The phone keys its pendingIntents map by the handle it minted for this
-    // notification, not by the notification id (NotificationsPlugin.kt:261, and
-    // :534-535 for the lookup on the way back). Sending the notification id here
-    // means the phone's lookup misses and the reply is silently dropped.
-    let reply_handle = state
+    state
         .plugins
         .notification
-        .reply_handle(&device_id, &notification_id)
-        .ok_or_else(|| {
-            api_err(Error::InvalidRequest(format!(
-                "Notification {notification_id} is not repliable: the device sent no \
-                 requestReplyId for it, which means it carried no reply action"
-            )))
-        })?;
-
-    let packet = build_notification_reply_packet(&reply_handle, &body.message);
-
-    state
-        .connection_manager
-        .send_packet_from(
-            crate::plugins::notification::PLUGIN_NAME,
-            &device_id,
-            &packet,
-        )
+        .send_reply(&device_id, &notification_id, &body.message)
         .await
         .map_err(api_err)?;
 
@@ -300,19 +267,6 @@ pub async fn get_notification_icon(
     Ok(response)
 }
 
-pub(crate) fn build_notification_action_packet(
-    notification_id: &str,
-    action: &str,
-) -> crate::protocol::types::Packet {
-    crate::protocol::types::Packet::new(
-        "kdeconnect.notification.action".to_string(),
-        serde_json::json!({
-            "key": notification_id,
-            "action": action,
-        }),
-    )
-}
-
 #[utoipa::path(
     post,
     path = "/api/v1/devices/{device_id}/notification/{notification_id}/action",
@@ -344,28 +298,10 @@ pub async fn activate_notification_action(
     crate::api::extractors::require_connected(&state, &device_id).await?;
     refuse_if_notification_off(&state, &device_id)?;
 
-    if !state
+    state
         .plugins
         .notification
-        .has_action(&device_id, &notification_id, &body.action)
-    {
-        return Err(api_err(Error::InvalidRequest(format!(
-            "Notification {notification_id} does not expose action {:?}",
-            body.action
-        ))));
-    }
-
-    // In the notification plugin's name. No plugin declares
-    // `kdeconnect.notification.action`, so a send judged by type would go
-    // out however the plugin's switch is set.
-    let packet = build_notification_action_packet(&notification_id, &body.action);
-    state
-        .connection_manager
-        .send_packet_from(
-            crate::plugins::notification::PLUGIN_NAME,
-            &device_id,
-            &packet,
-        )
+        .send_action(&device_id, &notification_id, &body.action)
         .await
         .map_err(api_err)?;
 
@@ -393,41 +329,6 @@ fn refuse_if_notification_off(
         device_id: device_id.to_string(),
         plugin: plugin.to_string(),
     }))
-}
-
-#[cfg(test)]
-mod task_1_4_wire_tests {
-    use super::*;
-
-    #[test]
-    fn test_notification_action_packet_matches_upstream_fixture() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/upstream-wire/notification/action_request.json");
-        let expected: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(path).expect("read action fixture"))
-                .expect("parse action fixture");
-
-        let packet = build_notification_action_packet(
-            "0|org.thoughtcrime.securesms|42|null|10123",
-            "Mark as read",
-        );
-        assert_eq!(packet.packet_type, "kdeconnect.notification.action");
-        assert_eq!(packet.body, expected);
-    }
-
-    #[test]
-    fn test_notification_reply_packet_matches_upstream_fixture() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/upstream-wire/notification/reply_request.json");
-        let expected: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(path).expect("read reply fixture"))
-                .expect("parse reply fixture");
-
-        let packet =
-            build_notification_reply_packet("11111111-2222-3333-4444-555555555555", "see you soon");
-        assert_eq!(packet.packet_type, "kdeconnect.notification.reply");
-        assert_eq!(packet.body, expected);
-    }
 }
 
 #[utoipa::path(

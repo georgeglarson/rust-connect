@@ -46,6 +46,9 @@ pub fn load_default_plugins(
     ));
     let output_mutes: Arc<super::OutputMutes> = Arc::default();
 
+    let page = (settings.api_enabled && settings.ui_enabled)
+        .then(|| format!("{}/ui/", settings.local_url()));
+
     PluginAccess {
         share: Arc::new(
             super::SharePlugin::new()
@@ -58,7 +61,7 @@ pub fn load_default_plugins(
         ),
         battery: Arc::new(super::BatteryPlugin::new(plugin_events.clone())),
         sms: Arc::new(super::SmsPlugin::with_events(plugin_events.clone())),
-        clipboard,
+        clipboard: clipboard.clone(),
         // Same fan-out wiring as clipboard: local player updates must reach
         // devices outside handle_packet. The session D-Bus backend itself is
         // enabled only at the production entry point (bootstrap.rs).
@@ -76,7 +79,10 @@ pub fn load_default_plugins(
             // Remember what we showed, so a daemon restart does not pop
             // every notification the phone is still holding. The file
             // lives in the runtime directory, so a reboot starts clean.
-            .with_shown_memory(super::notification::shown_memory_path_from_env()),
+            .with_shown_memory(super::notification::shown_memory_path_from_env())
+            .with_page(page.clone())
+            .with_clipboard(clipboard.clone())
+            .with_popups(popups.clone()),
         ),
         telephony: Arc::new(super::TelephonyPlugin::new(plugin_events.clone())),
         // Session D-Bus pause backend is enabled only at the production
@@ -117,10 +123,7 @@ pub fn load_default_plugins(
                 .with_connection_manager(connection_manager.clone())
                 .with_device_settings(device_settings.clone())
                 .with_registry(registry)
-                .with_editor(
-                    (settings.api_enabled && settings.ui_enabled)
-                        .then(|| format!("{}/ui/", settings.local_url())),
-                ),
+                .with_editor(page),
         ),
         sendnotifications: Arc::new(
             super::SendNotificationsPlugin::new(plugin_events.clone(), pairing_handler.clone())

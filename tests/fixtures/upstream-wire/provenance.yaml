@@ -169,7 +169,7 @@ fixtures:
     source_lines: "177-185"
     extraction_date: "2026-08-06"
     note: "Desktop-originated action request — `kdeconnect.notification.action` carrying `key` (the Android notification id) and `action` (the button label)."
-    used_by: "src/api/handlers/plugins/notification.rs::test_notification_action_packet_matches_upstream_fixture"
+    used_by: "src/plugins/notification/answer.rs::test_notification_action_packet_matches_upstream_fixture"
 
   - file: notification/reply_request.json
     kind: upstream-derived
@@ -179,7 +179,7 @@ fixtures:
     source_lines: "169-175"
     extraction_date: "2026-08-06"
     note: "Desktop-originated reply — `kdeconnect.notification.reply` carrying `requestReplyId` and `message`. Pairs with the inbound repliable notification fixture."
-    used_by: "src/api/handlers/plugins/notification.rs::test_notification_reply_packet_matches_upstream_fixture"
+    used_by: "src/plugins/notification/answer.rs::test_notification_reply_packet_matches_upstream_fixture"
 
   - file: notification/cancel.json
     kind: upstream-derived

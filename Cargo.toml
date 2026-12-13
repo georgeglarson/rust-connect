@@ -39,11 +39,8 @@ serde_path_to_error = "0.1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "std", "logging"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
 rustls-pki-types = { version = "1", features = ["alloc"] }
-# Desktop notifications.
-notify-rust = { version = "4.19", default-features = false, features = ["z-with-tokio"] }
 
-# Session D-Bus for the MPRIS plugin (org.mpris.MediaPlayer2.* control).
-# notify-rust uses zbus 6 too, so the tree carries one zbus major. `tokio`
+# D-Bus: the desktop's notifications, media players and more. `tokio`
 # runs its connections on our runtime; the default runtime only runs while
 # something blocks on it.
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service", "object-manager", "tracing", "unixexec"] }

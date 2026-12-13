@@ -324,14 +324,19 @@ pub(crate) mod fake {
         pub(crate) buttons: Vec<String>,
         pub(crate) hints: HashMap<String, OwnedVariant>,
         pub(crate) timeout: i32,
+        pub(crate) app: String,
+        pub(crate) replaces: u32,
+        /// Who asked for it.
+        pub(crate) from: String,
     }
 
-    /// Every popup asked for, its id being its place counted from 1, and
-    /// the ids of those closed by the caller.
+    /// Every popup asked for, its id being its place counted from 1 or that
+    /// of the one it replaces, and the ids of those closed by the caller.
     #[derive(Default)]
     struct Seen {
         notified: Vec<Notified>,
         closed: Vec<u32>,
+        abilities: Vec<String>,
     }
 
     struct Server(Arc<std::sync::Mutex<Seen>>);
@@ -341,8 +346,9 @@ pub(crate) mod fake {
         #[allow(clippy::too_many_arguments)]
         fn notify(
             &self,
-            _app: String,
-            _replaces: u32,
+            #[zbus(header)] header: zbus::message::Header<'_>,
+            app: String,
+            replaces: u32,
             _icon: String,
             summary: String,
             body: String,
@@ -357,8 +363,18 @@ pub(crate) mod fake {
                 buttons,
                 hints,
                 timeout,
+                app,
+                replaces,
+                from: header.sender().expect("a sender").to_string(),
             });
+            if replaces != 0 {
+                return replaces;
+            }
             u32::try_from(seen.notified.len()).expect("few")
+        }
+
+        fn get_capabilities(&self) -> Vec<String> {
+            self.0.lock().expect("lock").abilities.clone()
         }
 
         fn close_notification(&self, id: u32) {
@@ -437,6 +453,22 @@ pub(crate) mod fake {
 
         pub(crate) fn closed(&self) -> Vec<u32> {
             self.seen.lock().expect("lock").closed.clone()
+        }
+
+        /// What this server says it can do.
+        pub(crate) fn can(&self, abilities: &[&str]) {
+            self.seen.lock().expect("lock").abilities =
+                abilities.iter().map(ToString::to_string).collect();
+        }
+
+        /// The user writes in the popup's reply field.
+        pub(crate) async fn reply(&self, id: u32, text: &str) {
+            signal(&self.server, None, "NotificationReplied", &(id, text)).await;
+        }
+
+        /// The popup went by itself.
+        pub(crate) async fn expire(&self, id: u32) {
+            signal(&self.server, None, "NotificationClosed", &(id, 1u32)).await;
         }
 
         pub(crate) async fn press(&self, id: u32, button: &str) {
