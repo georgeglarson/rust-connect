@@ -428,6 +428,19 @@ test('a new conversation opens once the phone has it', async () => {
   assert.match(o.els['sms-thread-messages'].textContent, /hello/);
 });
 
+test('a new conversation does not take the place of what is read meanwhile', async () => {
+  const o = phone();
+  o.ctx.newSms();
+  o.el('sms-to').value = 'Brother';
+  await o.write('hello');
+  await o.ctx.viewSmsThread(6);
+  o.answers.threads = [thread({ date: 200 })];
+  await o.ctx.refreshData('sms');
+  assert.equal(o.ctx.openSmsThreadId, 6);
+  await o.ctx.viewSmsThread(5);
+  assert.match(o.els['sms-thread-messages'].textContent, /hello/);
+});
+
 test('files go along', async () => {
   const o = phone();
   await o.ctx.viewSmsThread(5);
@@ -606,6 +619,20 @@ test('people have their pictures, each read once', async () => {
   await new Promise((r) => setImmediate(r));
   assert.equal(read, 1);
   assert.equal(o.els['sms-threads'].all('img')[0].src, 'blob:p');
+});
+
+test('a picture that comes after another phone was chosen is let go of', async () => {
+  const o = phone();
+  let come;
+  o.ctx.fetch = () => new Promise((r) => { come = () => r({ ok: true, blob: async () => ({ name: 'late' }) }); });
+  o.ctx.smsContacts = [{ ...brother, hasPhoto: true }];
+  o.ctx.renderSmsList();
+  const img = o.els['sms-threads'].all('img')[0];
+  o.run("selectDevice('phone-b')");
+  come();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(plain(o.ctx.revoked), ['blob:late']);
+  assert.equal(img.src, undefined);
 });
 
 test('the people are read once, and again when they change', async () => {
