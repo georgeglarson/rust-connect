@@ -2018,18 +2018,20 @@
             if (inputGoes) return;
             inputGoes = true;
             const status = document.getElementById('control-status');
-            try {
-                while (inputWaiting.length) {
-                    const next = inputWaiting.shift();
+            let failed;
+            while (inputWaiting.length) {
+                const next = inputWaiting.shift();
+                try {
                     await fetchAPI('POST', `/devices/${next.device}/${next.path}`, next.body);
+                } catch (error) {
+                    failed = error;
+                    // Nothing after it goes, but no button stays held there.
+                    inputWaiting = inputWaiting.filter(({ body }) => body.button === 'release');
                 }
-                status.textContent = '';
-            } catch (error) {
-                inputWaiting = [];
-                if (device === currentDeviceId) status.textContent = `That did not arrive: ${error.message}`;
-            } finally {
-                inputGoes = false;
             }
+            inputGoes = false;
+            if (!failed) status.textContent = '';
+            else if (device === currentDeviceId) status.textContent = `That did not arrive: ${failed.message}`;
         }
 
         function pointer(body) {

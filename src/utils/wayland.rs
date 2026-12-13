@@ -349,10 +349,8 @@ pub(crate) mod fake {
                 client.receive(RecvFlags::empty())?;
                 continue;
             };
-            let words = event.body.chunks_exact(4);
-            let words: Vec<u32> = words
-                .map(|word| u32::from_ne_bytes(word.try_into().unwrap()))
-                .collect();
+            let (words, _) = event.body.as_chunks::<4>();
+            let words: Vec<u32> = words.iter().map(|word| u32::from_ne_bytes(*word)).collect();
             match (event.object, event.opcode) {
                 (DISPLAY, 0) => client.send(words[0], 0, &[0])?,
                 (DISPLAY, 1) => {

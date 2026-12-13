@@ -222,6 +222,10 @@ impl Plugin for ShareInputDevicesRemotePlugin {
         self.lock().remove(device_id);
     }
 
+    async fn forget(&self, device_id: &str) {
+        self.lock().remove(device_id);
+    }
+
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         if packet.packet_type == REQUEST {
             let enter: Enter = super::peer_value::action_body(device_id, &packet.body)?;
@@ -326,6 +330,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[tokio::test]
+    async fn one_whose_plugin_is_turned_off_is_not_here_any_more() {
+        let here = here(&TWO);
+        assert_eq!(here.enters(2, 0.0, 100.0).await, None);
+        here.plugin.forget(DESK).await;
+        assert_eq!(here.moves(5000.0, 0.0).await, None);
     }
 
     #[tokio::test]

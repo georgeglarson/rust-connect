@@ -320,3 +320,25 @@ fn only_a_sensible_screen_is_passed_on() {
         assert_eq!(screen(&said).as_deref(), is, "{said}");
     }
 }
+
+#[tokio::test]
+async fn no_monitor_is_left_behind() {
+    let (desktop, mut seen) = fake();
+    let plugin = VirtualMonitorPlugin::new();
+    plugin.use_desktop(Arc::new(desktop));
+    plugin.handle_packet("d", can_show()).await.unwrap();
+    let session = || plugin.peers()["d"].session.clone().unwrap().0;
+
+    // Asked twice at once.
+    plugin.begin("d").unwrap();
+    let first = session();
+    plugin.begin("d").unwrap();
+    assert!(first.is_cancelled() && !session().is_cancelled());
+
+    // The plugin is turned off for the device, and on again.
+    let second = session();
+    plugin.forget("d").await;
+    assert!(second.is_cancelled() && !plugin.status("d").active);
+    plugin.start("d").unwrap();
+    assert!(seen.served.recv().await.is_some());
+}

@@ -184,17 +184,19 @@ impl Portal {
             ch => xkb::utf32_to_keysym(ch.into()).raw(),
         };
         let held: Vec<KeyCode> = held.keys().collect();
+        // All of it also when some fails: no key is to stay down.
+        let mut all = Ok(());
         for key in &held {
-            self.key(&session, *key, true)?;
+            all = all.and(self.key(&session, *key, true));
         }
         for pressed in [1u32, 0] {
             let event = (&session, Options::new(), sym.cast_signed(), pressed);
-            self.notify("NotifyKeyboardKeysym", &event)?;
+            all = all.and(self.notify("NotifyKeyboardKeysym", &event));
         }
         for key in held {
-            self.key(&session, key, false)?;
+            all = all.and(self.key(&session, key, false));
         }
-        Ok(true)
+        all.map(|()| true)
     }
 
     fn key(&self, session: &ObjectPath<'_>, key: KeyCode, pressed: bool) -> Result<()> {
@@ -226,8 +228,11 @@ impl Desktop for Portal {
         let Some(session) = self.session() else {
             return Ok(());
         };
-        let mut keys = keys.iter();
-        keys.try_for_each(|(key, pressed)| self.key(&session, *key, *pressed))
+        let mut all = Ok(());
+        for (key, pressed) in keys {
+            all = all.and(self.key(&session, *key, *pressed));
+        }
+        all
     }
 
     fn wheel(&mut self, horizontal: bool, clicks: i32) -> Result<()> {

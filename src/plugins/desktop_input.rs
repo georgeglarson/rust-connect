@@ -420,6 +420,10 @@ impl DesktopInput {
     }
 
     /// The user can be asked, then.
+    pub(crate) fn has_portal(&self) -> bool {
+        self.portal.get().is_some()
+    }
+
     pub(crate) fn set_portal(&self, portal: Portal) {
         let _ = self.portal.set(portal);
     }

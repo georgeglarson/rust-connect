@@ -172,7 +172,10 @@ impl VirtualMonitorPlugin {
             return Err(missing.join(" "));
         };
         let session = Session(CancellationToken::new(), rand::random());
-        peer.session = Some(session.clone());
+        // Another start may have been faster.
+        if let Some(other) = peer.session.replace(session.clone()) {
+            other.0.cancel();
+        }
         peer.last_error = None;
         let (this, desktop) = (self.clone(), desktop.clone());
         let device_id = device_id.to_string();
@@ -451,7 +454,15 @@ impl Plugin for VirtualMonitorPlugin {
 
     async fn on_disconnected(&self, device_id: &str) {
         self.stop(device_id);
-        self.peers().remove(device_id);
+        // One that was started since ends as well.
+        let gone = self.peers().remove(device_id);
+        if let Some(session) = gone.and_then(|peer| peer.session) {
+            session.0.cancel();
+        }
+    }
+
+    async fn forget(&self, device_id: &str) {
+        self.stop(device_id);
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {

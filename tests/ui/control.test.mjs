@@ -140,6 +140,18 @@ test('a button is let go when the mouse is given back', async () => {
   assert.deepEqual(p.asked, [], 'nothing holds later either');
 });
 
+test('a button is let go also when something did not arrive', async () => {
+  const p = open({ fails: 'too much at once' });
+  p.ctx.slow = true;
+  p.mouse('pointerdown');
+  p.timers.at(-1).f();
+  p.mouse('pointermove', 9, 0);
+  p.mouse('pointerup', 9, 0);
+  for (let i = 0; i < 4; i++) { await settled(); p.held.shift()?.(); }
+  assert.deepEqual(p.asked, [click('hold'), click('release')]);
+  assert.match(p.element('control-status').textContent, /too much at once/);
+});
+
 test('nothing overtakes, and moves that wait become one', async () => {
   const p = open();
   p.ctx.slow = true;

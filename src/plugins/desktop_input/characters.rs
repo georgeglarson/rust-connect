@@ -81,8 +81,7 @@ impl Characters {
         // Without a word from the desktop the US one is as good a guess as
         // any.
         let Some(layout) = &self.layout else {
-            let key = Layout::us().key(ch);
-            return (key, key.is_some());
+            return (Layout::us().key(ch), false);
         };
         let key = layout.key(ch);
         if key.is_some() || ch.is_control() {

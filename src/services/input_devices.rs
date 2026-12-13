@@ -14,10 +14,12 @@ use crate::plugins::Plugin;
 
 /// How long to wait between tries.
 pub const RETRY: Duration = Duration::from_secs(3);
+/// And at most, for what most characters do without.
+const RARELY: Duration = Duration::from_secs(600);
 
 /// A user service can start before the user logs in, and the right to open
 /// `/dev/uinput` usually comes with the login. Tries until there is a way to
-/// the desktop, then returns. A phone that connected in the meantime was
+/// the desktop, then for the desktop's permission prompt. A phone that connected in the meantime was
 /// told there is no keyboard, so it is told again.
 pub async fn wait_for_input_devices(state: Arc<AppState>, retry: Duration) {
     let input = &state.plugins.desktop_input;
@@ -35,21 +37,33 @@ pub async fn wait_for_input_devices(state: Arc<AppState>, retry: Duration) {
             announce_keyboard(&state).await;
         }
     }
+    // What can type the characters no key has may come later, and not every
+    // desktop has it.
+    let mut wait = retry;
+    while !find_portal(&state).await {
+        tokio::select! {
+            () = state.shutdown.cancelled() => return,
+            () = tokio::time::sleep(wait) => {}
+        }
+        wait = (wait * 2).min(RARELY);
+    }
 }
 
-/// Where the desktop asks its user, it can take the input too.
-async fn find_portal(state: &AppState) {
+/// Where the desktop asks its user, it can take the input too. Whether there
+/// is nothing more to look for.
+async fn find_portal(state: &AppState) -> bool {
     // Never the desktop of whoever runs the tests.
-    if cfg!(any(test, feature = "test-helpers")) {
-        return;
+    if cfg!(any(test, feature = "test-helpers")) || state.plugins.desktop_input.has_portal() {
+        return true;
     }
     let Ok(bus) = zbus::Connection::session().await else {
-        return;
+        return false;
     };
     let token = state.settings.data_dir.join("input-permission");
     if let Some(portal) = Portal::find(bus, token).await {
         state.plugins.desktop_input.set_portal(portal);
     }
+    state.plugins.desktop_input.has_portal()
 }
 
 async fn announce_keyboard(state: &AppState) {

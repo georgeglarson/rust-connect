@@ -21,6 +21,7 @@ type Answer = Result<Json<ApiResponse<MonitorStatus>>, (StatusCode, Json<ApiErro
     ),
     responses(
         (status = 200, description = "Whether the device is a monitor of this computer", body = ApiResponse<MonitorStatus>),
+        (status = 400, description = "Invalid device ID", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
     security(("api_key" = []))

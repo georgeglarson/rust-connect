@@ -381,7 +381,9 @@ fn the_keys_of_a_wayland_desktop_are_known() {
     // Asked once for all that is typed in one go.
     assert_eq!(compositor.asked.try_iter().count(), 1);
     let mut unknown = Characters::of(Place::Unknown);
-    assert_eq!(unknown.find('z').0.unwrap().code, KeyCode::KEY_Z);
+    // A guess: the desktop itself is asked first, where it can be.
+    let (key, is_sure) = unknown.find('z');
+    assert_eq!((key.unwrap().code, is_sure), (KeyCode::KEY_Z, false));
     assert_eq!(unknown.find('\u{fc}'), (None, false));
 }
 
@@ -557,8 +559,18 @@ impl RemoteDesktop {
         self.say(format!("key {key} {pressed}"));
     }
 
-    fn notify_keyboard_keysym(&self, _s: OwnedObjectPath, _o: Given, sym: i32, pressed: u32) {
+    fn notify_keyboard_keysym(
+        &self,
+        _s: OwnedObjectPath,
+        _o: Given,
+        sym: i32,
+        pressed: u32,
+    ) -> zbus::fdo::Result<()> {
+        if self.refuses.load(Ordering::SeqCst) {
+            return Err(zbus::fdo::Error::Failed("Invalid session".to_string()));
+        }
         self.say(format!("sym {sym:#x} {pressed}"));
+        Ok(())
     }
 }
 
@@ -641,9 +653,13 @@ async fn the_user_is_asked_once_and_what_comes_then_is_done() {
 
     // The user takes it back, and is not asked at once again.
     portal.refuses.store(true, Ordering::SeqCst);
-    assert!(!act(vec![InputAction::Click(KeyCode::BTN_LEFT)])
-        .await
-        .unwrap());
+    let refused = InputAction::Type {
+        ch: 'a',
+        mods: ctrl,
+    };
+    assert!(!act(vec![refused]).await.unwrap());
+    // No key stays down.
+    assert_eq!(portal.said(), ["key 29 1", "key 29 0"]);
     assert!(act(vec![InputAction::Move { dx: 1, dy: 1 }]).await.unwrap());
     assert!(!found.is_asking());
     found.a_minute_later();
