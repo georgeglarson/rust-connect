@@ -37,6 +37,7 @@ fn settings_with(changed: Value) -> Value {
         "call_talking_microphone": false,
         "call_resume": true,
         "battery_low": true,
+        "mount_files": false,
         "battery_full": false,
         "battery_at": 0,
         "ring_sound": null,

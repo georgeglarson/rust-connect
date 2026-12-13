@@ -344,16 +344,14 @@
                             <h4>Transfers</h4>
                             <div id="transfers" style="margin-top:0.5rem;">None yet.</div>
 
-                            <h4 style="margin-top: 1.5rem;">SFTP Mount</h4>
+                            <h4 style="margin-top: 1.5rem;">The Device's Files</h4>
                             <div class="row">
-                                <button onclick="requestSftp()" class="secondary">Request SFTP</button>
-                                <button onclick="action('sftp/mount')">Mount SFTP</button>
-                                <button onclick="unmountSftp()" class="danger">Unmount SFTP</button>
+                                <button id="browse-files" onclick="browseFiles()">Browse files</button>
+                                <button onclick="unmountFiles()" class="secondary">Unmount</button>
                             </div>
-                            <p style="font-size:0.75rem; color:#888; margin-bottom:0.5rem;">
-                                1) Request SFTP to ask phone for access &nbsp;2) Wait for response &nbsp;3) Mount to access phone's files
-                            </p>
-                            <pre id="sftp-info" style="background:#0a0a15; padding:1rem; border-radius:4px; font-size:0.8rem; overflow-x:auto; margin-top:1rem;"></pre>
+                            <p id="sftp-status" style="font-size:0.8rem; color:#888;">Opens them in this computer's file manager.</p>
+                            <div id="sftp-info"></div>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="mount_files" onchange="saveSettings({ mount_files: this.checked })"> Mount them whenever the device connects</label></p>
                         </div>
                         
                         <!-- System Volume -->
@@ -613,6 +611,8 @@
             document.getElementById('mpris-players').replaceChildren();
             document.getElementById('sftp-info').textContent = '';
             document.getElementById('share-text-status').textContent = '';
+            document.getElementById('sftp-status').textContent = '';
+            document.getElementById('browse-files').disabled = false;
         }
 
         // Phones that are away. Nothing of theirs is shown, also when an
@@ -656,7 +656,7 @@
             if (tabId === 'sms') refreshData('sms');
             if (tabId === 'mpris') refreshData('mpris');
             if (tabId === 'telephony') refreshData('telephony');
-            if (tabId === 'files') { refreshData('sftp'); loadTransfers(); }
+            if (tabId === 'files') { refreshData('sftp'); loadTransfers(); saveSettings(null); }
             if (tabId === 'settings') { saveSettings(null); loadNotifyApps(); loadCommands(); }
         }
 
@@ -1160,11 +1160,6 @@
                 } else if (pathSegment === 'lock') {
                     body = { action: 'lock' };
                 }
-                // sftp/mount is server-determined — the daemon picks the
-                // mount point under <data_dir>/mounts/. The old
-                // `mountPoint` body was an XSS-style caller-controlled
-                // path and is gone.
-                
                 await fetchAPI(method, path, body);
                 logEvent('ACTION', `Triggered ${pathSegment}`);
                 setTimeout(loadDevices, 1000);
@@ -1482,8 +1477,7 @@
             }
             
             if (plugin === 'sftp') {
-                const s = data.sftp || data;
-                document.getElementById('sftp-info').textContent = JSON.stringify(s, null, 2);
+                renderFiles(data);
             }
             if (plugin === 'telephony') {
                 const t = data.telephony || data;
@@ -2077,24 +2071,65 @@
             return row;
         }
 
-        async function requestSftp() {
-            if (!currentDeviceId) return;
+        // --- The device's files ---
+
+        // Asks the device if need be, so the answer can take a while.
+        async function browseFiles(folder = null) {
+            const device = currentDeviceId;
+            if (!device) return;
+            const status = document.getElementById('sftp-status');
+            const button = document.getElementById('browse-files');
+            const say = (text) => { if (currentDeviceId === device) status.textContent = text; };
+            button.disabled = true;
+            say('Asking the device…');
             try {
-                await fetchAPI('POST', `/devices/${currentDeviceId}/sftp/request`);
-                logEvent('ACTION', 'SFTP requested - polling for connection details');
-            } catch(e) { alert(e.message); }
+                const { data } = await fetchAPI('POST', `/devices/${device}/sftp/browse`, { open: true, folder });
+                say(data.opened ? '' : 'No file manager could be started on this computer.');
+                if (currentDeviceId === device) refreshData('sftp');
+            } catch (e) {
+                say(e.message);
+            } finally {
+                if (currentDeviceId === device) button.disabled = false;
+            }
         }
 
-        async function unmountSftp() {
-            if (!currentDeviceId) return;
+        async function unmountFiles() {
+            const device = currentDeviceId;
+            if (!device) return;
+            let text = '';
             try {
-                // Mount point is server-determined; the old
-                // ?mount_point= query was an XSS-style caller-controlled
-                // path and is gone.
-                await fetchAPI('DELETE', `/devices/${currentDeviceId}/sftp/mount`);
-                logEvent('ACTION', `Requested SFTP unmount`);
-                refreshData('sftp');
-            } catch(e) { alert(e.message); }
+                const { data } = await fetchAPI('DELETE', `/devices/${device}/sftp/mount`);
+                if (data.mount_state !== 'unmounted') text = 'Still in use: close what has the files open and try again.';
+            } catch (e) {
+                text = e.message;
+            }
+            if (currentDeviceId !== device) return;
+            document.getElementById('sftp-status').textContent = text;
+            refreshData('sftp');
+        }
+
+        // The names come from the device: text, never markup.
+        function renderFiles(files) {
+            const info = document.getElementById('sftp-info');
+            if (!files.mounted) {
+                info.textContent = '';
+                return;
+            }
+            info.replaceChildren(...(files.folders || []).map((folder) => {
+                const row = document.createElement('div');
+                row.className = 'row';
+                row.style.alignItems = 'center';
+                const name = document.createElement('span');
+                name.style.flex = '1';
+                name.textContent = folder.name;
+                name.title = folder.path;
+                const open = document.createElement('button');
+                open.className = 'secondary';
+                open.textContent = 'Open';
+                open.onclick = () => browseFiles(folder.name);
+                row.append(name, open);
+                return row;
+            }));
         }
 
         async function setVolume() {

@@ -277,6 +277,20 @@ test('the notifications of every phone are kept current', () => {
   assert.deepEqual(o.seen.asked, ['/notifications?limit=200']);
 });
 
+test('the files tab shows its setting, and another device can be asked', () => {
+  const o = open('files');
+  const read = [];
+  Object.assign(o.ctx, { refreshData() {}, loadTransfers() {}, saveSettings: (change) => read.push(change) });
+  o.ctx.document.querySelectorAll = () => [];
+  o.ctx.document.getElementById = (id) => Object.assign(o.el(id), { classList: { add() {} } });
+  vm.runInContext(cut('switchTab'), o.ctx);
+  o.ctx.switchTab('files', { classList: { add() {} } });
+  assert.deepEqual(read, [null]);
+  o.el('browse-files').disabled = true;
+  o.f.resetDevicePanes();
+  assert.equal(o.el('browse-files').disabled, false);
+});
+
 test('the snapshot names the devices', () => {
   const o = open('notifications');
   stream(o).snapshot({ id: 'b', state: 'connected', name: 'New' });

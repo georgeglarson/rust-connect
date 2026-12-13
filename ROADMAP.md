@@ -149,12 +149,13 @@ working is the last group.
 
 **The phone's files**
 
-- [ ] One step from asking to browsing, opened in the file manager; mounted on
+- [x] One step from asking to browsing, opened in the file manager; mounted on
       connect if wanted.
-- [ ] Every storage and folder the phone offers, under its own name, with the
+- [x] Every storage and folder the phone offers, under its own name, with the
       device's name on the mount.
-- [ ] A popup when the phone refuses or the mount fails.
-- [ ] Devices in the file manager's side panel and as `kdeconnect:/`.
+- [x] A popup when the phone refuses or the mount fails.
+- [x] Devices in the file manager's side panel.
+- [ ] Devices as `kdeconnect:/`.
 
 **Clipboard**
 

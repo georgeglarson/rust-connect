@@ -276,15 +276,21 @@ daemon then has your systemd run the mount outside the sandbox with
 
 ### Where the mount appears and why it disappears
 
-The mount point is **server-determined** and lives under your data dir:
+The phone's files are in a folder with its name:
 
 ```
-~/.local/share/rust-connect/mounts/sftp-<device_id>/
+$XDG_RUNTIME_DIR/rust-connect/devices/<name>/
 ```
 
-The desktop does not let you pick the path — caller-controlled paths
-were an XSS-style surface in the old contract and are gone. The
-mount is released automatically on:
+Without `XDG_RUNTIME_DIR` that is `<data_dir>/devices/<name>/`; `<data_dir>` is
+`~/.local/share/rust-connect` unless the config names another.
+
+It holds a link for each storage the phone offers, or is that storage when
+there is only one, and it is in the side panel of GTK's file managers (Files,
+Nemo, Thunar) and KDE's (Dolphin). The links lead to the mount itself,
+`<data_dir>/mounts/sftp-<device_id>/`, which shows the phone's file system
+from the top: Android lets nobody list that, only the storages below it.
+Neither place can be chosen. The mount is released, and the folder goes, on:
 
 - device disconnect (`on_disconnected`)
 - unpair (`DELETE /devices/{id}/unpair`)
@@ -319,9 +325,11 @@ enough to restore access. The password never appears in:
 - the filesystem (no `password` file is written; mounts dir is
   created on demand and the password is dropped on every cleanup leg)
 
-### Mount failures show up in the response, not just the log
+### Why a mount failed
 
-A failed mount returns HTTP 200 with `mount_state: "failed"` and the
+A popup says so, as do `rust-connect browse` and the web page.
+`POST /devices/{id}/sftp/browse`, which they use, answers 503 with the reason.
+The older `POST /devices/{id}/sftp/mount` returns HTTP 200 with `mount_state: "failed"` and the
 sshfs stderr in the `error` field of the response body, e.g.:
 
 ```json

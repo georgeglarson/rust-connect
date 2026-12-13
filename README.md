@@ -155,6 +155,9 @@ rust-connect settings <device-id> # show them; `--help` lists what can be change
                                 # prints the updated row
 rust-connect share <device-id> <file>... [--open]
 rust-connect transfers [--cancel <number>]
+rust-connect browse <device-id> [folder]   # The device's files, in the file manager
+rust-connect mount <device-id>             # The same, and say where they are
+rust-connect unmount <device-id>
 rust-connect clipboard          # Print clipboard (or: clipboard set "text")
 ```
 

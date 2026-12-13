@@ -17,9 +17,11 @@ const MAX_NAME_BYTES: usize = 100;
 /// so it only ever names one folder, and never a hidden one: programs read
 /// and run what is in those.
 pub(crate) fn of_device(folder: &str, name: &str) -> PathBuf {
-    if !folder.contains(DEVICE_NAME) {
-        return PathBuf::from(folder);
-    }
+    PathBuf::from(folder.replace(DEVICE_NAME, &one_name(name)))
+}
+
+/// `name` as the name of a single file or folder.
+pub(crate) fn one_name(name: &str) -> String {
     let name: String = name
         .chars()
         .map(|c| if c == '/' || c.is_control() { '_' } else { c })
@@ -31,7 +33,7 @@ pub(crate) fn of_device(folder: &str, name: &str) -> PathBuf {
     let name = name[..end].trim();
     let name = name.trim_start_matches(|c: char| c == '.' || c.is_whitespace());
     let name = if name.is_empty() { "device" } else { name };
-    PathBuf::from(folder.replace(DEVICE_NAME, name))
+    name.to_string()
 }
 
 /// The part of the folder set for a device that is not named after it.
@@ -105,8 +107,12 @@ mod tests {
             assert_eq!(of_device("/data/%1/in", name), Path::new(expected));
         }
         assert_eq!(of_device("/data/in", "x"), Path::new("/data/in"));
-        let long = of_device("/%1", &"ü".repeat(200));
-        assert_eq!(long.to_str().unwrap().len(), 1 + MAX_NAME_BYTES);
+        let long = of_device("/%1", &format!("a{}", "ü".repeat(200)));
+        assert_eq!(
+            long.to_str().unwrap().len(),
+            MAX_NAME_BYTES,
+            "cut between characters"
+        );
     }
 
     #[tokio::test]

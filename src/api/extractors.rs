@@ -6,6 +6,7 @@ use axum::extract::rejection::{BytesRejection, FailedToBufferBody, JsonRejection
 use axum::extract::{FromRequest, Request};
 use axum::http::StatusCode;
 use axum::Json;
+use serde::de::DeserializeOwned;
 
 use crate::api::types::ApiError;
 use crate::utils::errors::Error;
@@ -40,6 +41,27 @@ where
                 rejection.body_text()
             )))),
         }
+    }
+}
+
+/// [`ApiJson`] for a body that may be left out, and is the default then.
+pub struct OptionalApiJson<T>(pub T);
+
+impl<S, T> FromRequest<S> for OptionalApiJson<T>
+where
+    T: DeserializeOwned + Default,
+    S: Send + Sync,
+{
+    type Rejection = (StatusCode, Json<ApiError>);
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        use axum::body::HttpBody;
+        if req.body().is_end_stream() {
+            return Ok(Self(T::default()));
+        }
+        ApiJson::<T>::from_request(req, state)
+            .await
+            .map(|ApiJson(value)| Self(value))
     }
 }
 
@@ -117,6 +139,24 @@ mod tests {
         let (status, body) = api_err(Error::DeviceNotPaired("zzzz".to_string()));
         assert_eq!(status, StatusCode::CONFLICT, "body was {:?}", body.0.error);
         assert_eq!(body.0.error.code, "DEVICE_NOT_PAIRED");
+    }
+
+    #[tokio::test]
+    async fn a_body_may_be_left_out() {
+        let read = |body: &'static str, json: bool| async move {
+            let mut request = Request::builder();
+            if json {
+                request = request.header("content-type", "application/json");
+            }
+            let request = request.body(body.into()).unwrap();
+            let read = OptionalApiJson::<Vec<u8>>::from_request(request, &()).await;
+            read.map(|value| value.0).map_err(|(status, _)| status)
+        };
+        assert_eq!(read("", false).await, Ok(vec![]));
+        assert_eq!(read("", true).await, Ok(vec![]));
+        assert_eq!(read("[1]", true).await, Ok(vec![1]));
+        assert_eq!(read("[1]", false).await, Err(StatusCode::BAD_REQUEST));
+        assert_eq!(read("{", true).await, Err(StatusCode::BAD_REQUEST));
     }
 
     #[test]

@@ -99,7 +99,10 @@ pub fn load_default_plugins(
                 plugin_events.clone(),
                 settings.data_dir.clone(),
             )
-            .with_connection_manager(connection_manager.clone()),
+            .with_connection_manager(connection_manager.clone())
+            .with_devices(registry.clone())
+            .with_device_settings(device_settings.clone())
+            .with_popups(popups.clone()),
         ),
         mousepad: Arc::new(mousepad),
         lock: Arc::new(super::LockPlugin::new()),

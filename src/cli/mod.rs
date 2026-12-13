@@ -200,6 +200,30 @@ pub enum Command {
         #[arg(long, value_name = "NUMBER")]
         cancel: Option<u64>,
     },
+    /// Open a device's files in the file manager, mounting them if need be
+    Browse {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+        /// The folder to open, by its name, when the device has several
+        folder: Option<String>,
+    },
+    /// Mount a device's files and show where they are
+    Mount {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+    },
+    /// Unmount a device's files
+    Unmount {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+    },
+    /// Keep the devices' folders in the file managers' side panels. The
+    /// daemon uses this.
+    #[command(hide = true)]
+    SidePanel {
+        root: PathBuf,
+        folders: Vec<PathBuf>,
+    },
     /// Add files to the desktop's list of recent files. The daemon uses this.
     #[command(hide = true)]
     RememberFiles { files: Vec<PathBuf> },

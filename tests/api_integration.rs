@@ -918,7 +918,7 @@ async fn test_sftp_tool_availability_matches_backend_probe() {
     );
     assert_eq!(
         sftp_tool["endpoint"],
-        "/api/v1/devices/{device_id}/sftp/mount"
+        "/api/v1/devices/{device_id}/sftp/browse"
     );
 }
 
