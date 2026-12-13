@@ -118,6 +118,10 @@ impl DesktopPopups {
         popup: Popup,
         closed: tokio_util::sync::CancellationToken,
     ) -> Option<String> {
+        // Over before it was shown: it would only flash and ring.
+        if closed.is_cancelled() {
+            return None;
+        }
         let mut shown = self.post(device_id, popup).await?;
         tokio::select! {
             () = closed.cancelled() => {
@@ -504,6 +508,19 @@ mod tests {
             stays: Stays::OnScreen,
             ..Popup::default()
         }
+    }
+
+    #[tokio::test]
+    async fn what_is_over_already_is_not_shown() {
+        let desktop = Desktop::start().await;
+        let popups = DesktopPopups::default();
+        desktop
+            .show(&popups, registry_with("p", "Phone").await)
+            .await;
+        let closed = tokio_util::sync::CancellationToken::new();
+        closed.cancel();
+        let over = popups.ask("p", Popup::default(), closed).await;
+        assert_eq!((over, desktop.count()), (None, 0));
     }
 
     #[tokio::test]

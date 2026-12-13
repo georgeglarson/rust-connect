@@ -34,6 +34,8 @@ struct Held {
     ringing: bool,
     /// The channels of an output that is lowered: before, and since.
     lowered: BTreeMap<String, [Vec<i64>; 2]>,
+    /// A call that ended during the ring leaves them lowered after it.
+    stays_low: bool,
     /// The devices with a call that mutes the microphone, and the one muted
     /// for them.
     silent: BTreeSet<String>,
@@ -96,7 +98,7 @@ impl Held {
     /// Lower the outputs while a call asks for it and nothing rings, and
     /// put them back after. One the user has set since stays as it is.
     async fn level(&mut self, volume: &dyn VolumeBackend) {
-        let lower = !self.ringing && self.any(CallVolume::Lower);
+        let lower = !self.ringing && (self.stays_low || self.any(CallVolume::Lower));
         if !lower && self.lowered.is_empty() {
             return;
         }
@@ -144,6 +146,14 @@ impl Held {
             if !fading.is_empty() && step < FADE_STEPS {
                 tokio::time::sleep(FADE_STEP).await;
             }
+        }
+    }
+
+    /// How loud they are is how loud they stay.
+    fn keep_low(&mut self) {
+        self.stays_low = self.ringing;
+        for [before, since] in self.lowered.values_mut() {
+            before.clone_from(since);
         }
     }
 
@@ -247,9 +257,7 @@ impl OutputMutes {
                 held.before.values_mut().for_each(|muted| *muted = true);
             }
             if change == CallVolume::Lower {
-                held.lowered
-                    .values_mut()
-                    .for_each(|[before, since]| before.clone_from(since));
+                held.keep_low();
             }
         }
         held.settle(volume).await;
@@ -278,6 +286,10 @@ impl OutputMutes {
         held.ringing = false;
         held.settle(volume).await;
         held.level(volume).await;
+        if std::mem::take(&mut held.stays_low) {
+            held.keep_low();
+            held.level(volume).await;
+        }
     }
 
     /// The outputs muted for the call of `device_id`.
@@ -531,6 +543,29 @@ mod tests {
             volume.channel_changes_left.store(usize::MAX, SeqCst);
             mutes.end_call(v, "a", true).await;
             assert_eq!(channels(&volume).await, loud, "after {steps} steps");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_output_left_low_during_a_ring_is_low_after_it() {
+        for undo in [false, true] {
+            let (mutes, volume) = (OutputMutes::default(), levels().await);
+            let v: &dyn VolumeBackend = volume.as_ref();
+            let loud = channels(&volume).await;
+            mutes.call(v, "a", CallVolume::Lower, false).await;
+            let low = channels(&volume).await;
+            mutes.begin_ring(v).await;
+            mutes.end_call(v, "a", undo).await;
+            assert_eq!(channels(&volume).await, loud, "the ring is heard");
+            mutes.end_ring(v).await;
+            let after = if undo { &loud } else { &low };
+            assert_eq!(&channels(&volume).await, after);
+            // It is over: the next ring and call start from there.
+            mutes.begin_ring(v).await;
+            mutes.end_ring(v).await;
+            mutes.call(v, "b", CallVolume::Keep, false).await;
+            mutes.end_call(v, "b", true).await;
+            assert_eq!(&channels(&volume).await, after);
         }
     }
 }

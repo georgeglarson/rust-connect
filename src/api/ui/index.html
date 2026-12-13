@@ -301,7 +301,7 @@
                             <p><label><input type="checkbox" style="width:auto;" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked })"> Tell me when it is low</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked })"> Tell me when it is fully charged</label></p>
                             <p><label>Tell me when it has charged to
-                                <input type="number" min="0" max="99" data-setting="battery_at" onchange="saveSettings({ battery_at: Number(this.value) })" style="width:5rem;"> percent (0: do not)</label></p>
+                                <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) })" style="width:5rem;"> percent (0: do not)</label></p>
                             <h4 style="margin-top: 1.5rem;">Sound when this device looks for this computer</h4>
                             <div class="row">
                                 <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" style="flex:1;">
@@ -646,10 +646,18 @@
                 }
                 const typed = field.value !== field.shown;
                 if (change && typed && !(field.dataset.setting in change)) continue;
-                field.value = field.shown = value ?? '';
+                field.value = field.shown = String(value ?? '');
             }
             const field = (name) => document.querySelector(`[data-setting="${name}"]`);
             field('clipboard_send_passwords').disabled = !settings.clipboard_send;
+        }
+
+        // A field for a number is empty for what is none. It goes back.
+        function isNumber(field) {
+            if (field.value !== '') return true;
+            field.value = '1'; // Emptied first, it keeps the letters on screen.
+            field.value = field.shown;
+            return false;
         }
 
         function resetSettings() {

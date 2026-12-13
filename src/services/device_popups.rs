@@ -206,6 +206,7 @@ struct Battery {
 async fn battery(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About, now: Battery) {
     let settings = state.device_settings.get(device_id);
     let before = about.level.replace(now.level);
+    let before = before.filter(|level| *level >= 0);
     let name = state.popups.device_name(device_id).await;
     let name = name.unwrap_or_default();
     let popup = |summary: String| Popup {
@@ -450,22 +451,25 @@ mod tests {
         assert_eq!(both, [1, 2]);
     }
 
-    /// The last one shows that the others would have been.
+    /// The last popup shows that the others would have been: the events are
+    /// taken in order.
     #[tokio::test]
     async fn what_is_turned_off_is_not_shown() {
-        let (state, desktop, _dir) = rig(|s| (s.battery_low, s.call_popup) = (false, false)).await;
+        let off = |s: &mut DeviceSettings| {
+            (s.battery_low, s.battery_full, s.call_popup) = (false, false, false);
+            s.battery_at = 99;
+        };
+        let (state, desktop, _dir) = rig(off).await;
         says!(state, "event": "ringing", "phoneNumber": "555");
-        says!(state, "currentCharge": 99, "isCharging": true);
-        says!(state, "currentCharge": 100, "isCharging": true);
         says!(state, "currentCharge": 9, "isCharging": false, "low": true);
-        let change = |s: &mut DeviceSettings| s.call_popup = true;
-        // Both events are taken in order, so a battery one after the calls.
-        state
-            .device_settings
-            .change(PEER_ID, change)
-            .await
-            .expect("set");
-        says!(state, "event": "missedCall", "phoneNumber": "556");
-        assert_eq!(desktop.popup(1).await.summary, "556");
+        // A battery that was not there has not just been charged.
+        says!(state, "currentCharge": -1, "isCharging": false);
+        says!(state, "currentCharge": 100, "isCharging": true);
+        says!(state, "currentCharge": 98, "isCharging": true);
+        says!(state, "currentCharge": 100, "isCharging": true);
+        let popup = desktop.popup(1).await;
+        assert_eq!(popup.summary, "S21 has charged");
+        assert!(desktop.closed().is_empty(), "nor was it shown before");
+        assert_eq!(desktop.count(), 1);
     }
 }
