@@ -31,6 +31,7 @@ config.toml
 /build/
 # build-deb.sh staging + output (never commit a built binary or package)
 /packaging/deb/usr/
+/packaging/deb/etc/
 /packaging/*.deb
 
 # Test artifacts

@@ -10,12 +10,15 @@ mod device;
 mod files;
 mod messages;
 mod notifications;
+pub mod open;
+mod report;
 mod share;
 mod sound;
 
 use std::io::Write;
 use std::time::{Duration, Instant};
 
+use clap::ValueEnum;
 use serde_json::json;
 
 use super::client::{self, ApiClient, ClientConfig};
@@ -23,6 +26,7 @@ use super::output::{self, format_uptime, DeviceRow};
 use super::{Cli, CliError, ClipboardAction, Command, CommandsChange, DeviceList};
 use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
 use crate::services::finding::{Computer, ComputerChange};
+use crate::services::shortcuts::ShortcutsState;
 pub(super) use device::special_keys;
 
 /// Android closes its pairing window after ~30s; poll a little past it.
@@ -63,11 +67,18 @@ pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), Cli
     if let Command::Completion { shell } = command {
         return Ok(write!(out, "{}", complete::script(*shell))?);
     }
-    let opts = cli.resolve_client_opts()?;
-    let client = ApiClient::new(ClientConfig {
-        base_url: opts.api_url,
-        api_key: opts.api_key,
-    });
+    let connect = || {
+        let opts = cli.resolve_client_opts()?;
+        Ok(ApiClient::new(ClientConfig {
+            base_url: opts.api_url,
+            api_key: opts.api_key,
+        }))
+    };
+    if let Command::Open { items, device } = command {
+        let mut desktop = open::Desktop::default();
+        return open::open(&connect, items, device.as_deref(), &mut desktop, out);
+    }
+    let client = connect()?;
     execute(&client, command, cli.json, out)
 }
 
@@ -87,6 +98,9 @@ pub fn execute(
         Command::Computer {
             name,
             visible,
+            tray,
+            shortcuts,
+            alert,
             add_address,
             remove_address,
         } => {
@@ -94,6 +108,9 @@ pub fn execute(
                 name: name.clone(),
                 visible: *visible,
                 addresses: None,
+                tray: *tray,
+                shortcuts: *shortcuts,
+                alerts: (!alert.is_empty()).then(|| alert.iter().cloned().collect()),
             };
             cmd_computer(client, change, add_address, remove_address, json, out)
         }
@@ -135,8 +152,8 @@ pub fn execute(
         Command::Volume { device_id, change } => {
             sound::volume(client, device_id, change, json, out)
         }
-        // They need no daemon's answer (`run`).
-        Command::Completion { .. } | Command::Complete { .. } => Ok(()),
+        // `run` has done them, without a daemon or before there was one.
+        Command::Completion { .. } | Command::Complete { .. } | Command::Open { .. } => Ok(()),
         Command::Ring { device_id } => cmd_ring(client, device_id, json, out),
         Command::Plugins { device_id } => cmd_plugins(client, device_id, json, out),
         Command::Plugin {
@@ -179,6 +196,7 @@ pub fn execute(
         Command::SidePanel { root, folders } => {
             Ok(crate::plugins::sftp::side_panel::write(root, folders)?)
         }
+        Command::Report { action } => report::run(client, action, json, out),
         Command::Clipboard { action } => cmd_clipboard(client, action.as_ref(), json, out),
     }
 }
@@ -408,8 +426,20 @@ fn cmd_computer(
     writeln!(out, "name       {}", computer.name)?;
     writeln!(out, "type       {}", computer.device_type)?;
     writeln!(out, "id         {}", computer.id)?;
-    let visible = if computer.visible { "on" } else { "off" };
-    writeln!(out, "visible    {visible}")?;
+    let on_off = |on| if on { "on" } else { "off" };
+    writeln!(out, "visible    {}", on_off(computer.visible))?;
+    writeln!(out, "tray       {}", on_off(computer.tray))?;
+    let shortcuts = match computer.shortcuts.state {
+        ShortcutsState::Off => "off",
+        ShortcutsState::Asked => "on, the desktop may be asking for the keys",
+        ShortcutsState::On => "on",
+        ShortcutsState::Refused => "off, its dialog was closed",
+        ShortcutsState::Unavailable => "this desktop takes none from programs",
+    };
+    writeln!(out, "shortcuts  {shortcuts}")?;
+    for shortcut in &computer.shortcuts.keys {
+        writeln!(out, "           {}: {}", shortcut.keys, shortcut.does)?;
+    }
     if let Some(port) = computer.port {
         writeln!(out, "port       {port}")?;
     }
@@ -418,6 +448,21 @@ fn cmd_computer(
         addresses => addresses.join(", "),
     };
     writeln!(out, "addresses  {addresses}")?;
+    for (occasion, alert) in &computer.alerts {
+        let name = occasion.to_possible_value();
+        let name = name.as_ref().map_or("", |name| name.get_name());
+        let how = match (alert.popup, alert.sound) {
+            (true, true) => "both",
+            (true, false) => "popup",
+            (false, true) => "sound",
+            (false, false) => "nothing",
+        };
+        let file = match alert.sound_file.as_str() {
+            "" => String::new(),
+            file => format!(":{file}"),
+        };
+        writeln!(out, "alert      {name}={how}{file}")?;
+    }
     Ok(())
 }
 

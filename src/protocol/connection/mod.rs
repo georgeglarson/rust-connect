@@ -511,6 +511,12 @@ impl ConnectionManager {
         }
     }
 
+    /// Empty before this computer has an identity.
+    pub(crate) fn our_id(&self) -> String {
+        let id = self.device_id.read();
+        id.unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     pub fn set_device_identity(&self, device_id: &str, device_name: &str) {
         *self.device_id.write().unwrap_or_else(|e| e.into_inner()) = device_id.to_string();
         *self.device_name.write().unwrap_or_else(|e| e.into_inner()) = device_name.to_string();

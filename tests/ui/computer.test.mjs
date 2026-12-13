@@ -9,7 +9,7 @@ const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url
 const start = page.indexOf('// --- This computer ---');
 const section = page.slice(start, page.indexOf('// --- Pairing ---', start));
 
-const desk = { name: 'desk', visible: true, addresses: ['100.64.0.7'] };
+const desk = { name: 'desk', visible: true, tray: true, addresses: ['100.64.0.7'], alerts: {}, shortcuts: { state: 'off', keys: [] } };
 
 function open(answer) {
   const els = {};
@@ -71,6 +71,9 @@ test('a refused change says why; what was typed stays and a box goes back', asyn
   p.el('computer-visible').checked = false;
   await p.ctx.saveComputer({ visible: false });
   assert.ok(p.el('computer-visible').checked);
+  p.el('computer-tray').checked = false;
+  await p.ctx.saveComputer({ tray: false });
+  assert.ok(p.el('computer-tray').checked);
 });
 
 test('an answer that comes late does not replace a newer one', async () => {
@@ -83,6 +86,63 @@ test('an answer that comes late does not replace a newer one', async () => {
   waiting[0](desk);
   await first;
   assert.equal(p.el('computer-name').value, 'new');
+});
+
+test('shortcuts show their keys once the desktop has them', async () => {
+  let shortcuts = { state: 'asked', keys: [] };
+  const p = open(() => ({ ...desk, shortcuts }));
+  await p.ctx.saveComputer({ shortcuts: true });
+  assert.deepEqual(p.asked.at(-1), ['PUT', '/computer', { shortcuts: true }]);
+  assert.ok(p.el('computer-shortcuts').checked);
+  shortcuts = { state: 'on', keys: [{ does: 'Ring S21', keys: 'Meta+R' }] };
+  p.el('computer-name').value = 'being typed';
+  await p.ctx.askShortcuts();
+  const lines = p.el('computer-shortcut-keys').children.map((line) => line.textContent);
+  assert.equal(lines[1], 'Meta+R: Ring S21');
+  assert.equal(p.el('computer-name').value, 'being typed');
+  shortcuts = { state: 'refused', keys: [] };
+  await p.ctx.askShortcuts();
+  assert.equal(p.el('computer-shortcuts').checked, false);
+  p.el('computer').open = false;
+  await p.ctx.askShortcuts();
+  assert.equal(p.asked.length, 3);
+});
+
+test('each kind of event has its popup and its sound', async () => {
+  let refuse = false;
+  const ping = { popup: true, sound: false, sound_file: '/my/own.wav' };
+  const p = open((method, body) => {
+    if (refuse) throw new Error('no such file');
+    return { ...desk, alerts: { ping: { ...ping, ...body?.alerts.ping } } };
+  });
+  await p.ctx.saveComputer();
+  const row = () => p.el('computer-alerts').children[0].children;
+  const [title, popup, , sound, , file] = row();
+  assert.equal(title.textContent, 'Ping');
+  assert.deepEqual([popup.checked, sound.checked, file], [true, false, undefined]);
+  sound.checked = true;
+  await sound.onchange();
+  assert.deepEqual(p.asked.at(-1), ['PUT', '/computer', { alerts: { ping: { ...ping, sound: true } } }]);
+  const set = row()[5];
+  assert.equal(set.value, '/my/own.wav');
+  set.value = ' ~/bell.ogg ';
+  await set.onchange();
+  assert.deepEqual(p.asked.at(-1)[2].alerts.ping, { popup: true, sound: true, sound_file: '~/bell.ogg' });
+  refuse = true;
+  const box = row()[1];
+  box.checked = false;
+  await box.onchange();
+  assert.ok(box.checked);
+});
+
+test('the page has words for every kind of event', () => {
+  const rust = readFileSync(new URL('../../src/config/alerts.rs', import.meta.url), 'utf8');
+  const kinds = rust.slice(rust.indexOf('pub enum Occasion {')).split('}')[0].match(/^    [A-Z]\w+(?=,)/gm);
+  assert.equal(kinds.length, 10);
+  for (const kind of kinds) {
+    const name = kind.trim().replace(/(?<=[a-z])[A-Z]/g, (c) => `_${c}`).toLowerCase();
+    assert.ok(section.includes(`            ${name}: '`), name);
+  }
 });
 
 test('searching says who was told', async () => {

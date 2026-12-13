@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use tracing::{debug, warn};
 
 use super::{popup, NotificationEntry, NotificationPlugin, PLUGIN_NAME};
+use crate::config::alerts::Occasion;
 use crate::protocol::types::Packet;
 use crate::utils::errors::{Error, Result};
 
@@ -165,7 +166,9 @@ impl NotificationPlugin {
         self.pressed_now(popup_id);
         let summary = |name: &str| format!("{name} is not connected");
         let text = "Its notification can be answered once it is back.";
-        self.popups.show(&device_id, summary, text).await;
+        self.popups
+            .show(&device_id, Occasion::Problem, summary, text)
+            .await;
         None
     }
 
@@ -177,7 +180,9 @@ impl NotificationPlugin {
             "An answer to a notification could not be sent"
         );
         let summary = |name: &str| format!("Not sent to {name}");
-        self.popups.show(&note.device_id, summary, message).await;
+        self.popups
+            .show(&note.device_id, Occasion::Problem, summary, message)
+            .await;
     }
 
     /// As GSConnect does it: the code is on the clipboard, and the
@@ -195,7 +200,8 @@ impl NotificationPlugin {
     /// Open the web page at this notification, or at its conversation.
     async fn open_page(&self, what: &str, note: &NotificationEntry) {
         let Some(page) = &self.page else { return };
-        let address = format!("{page}#{what}={}/{}", note.device_id, escaped(&note.id));
+        let place = format!("{what}={}/{}", note.device_id, escaped(&note.id));
+        let address = page.address(&place);
         if !self.opener.open(&address).await {
             debug!(event = "notification_page_not_opened", "No page was opened");
         }
@@ -345,7 +351,7 @@ mod tests {
                 .await;
             let opened = Arc::new(Opened::default());
             let mut plugin = NotificationPlugin::new_without_desktop(events)
-                .with_page(page.then(|| "http://here/ui/".to_string()))
+                .with_page(page.then(crate::services::web_page::for_tests))
                 .with_clipboard(clipboard)
                 .with_popups(popups);
             plugin.show_desktop = true;
@@ -490,6 +496,33 @@ mod tests {
         assert_eq!(s.desktop.popup(3).await.replaces, 0);
     }
 
+    #[tokio::test]
+    async fn what_is_set_for_notifications_is_for_those_of_the_phone() {
+        use crate::config::alerts::{Alert, Alerts};
+        let s = Setup::new(&[], true).await;
+        let set = |popup| {
+            let alert = Alert {
+                popup,
+                sound: true,
+                ..Alert::default()
+            };
+            let alerts = Alerts::from([(Occasion::Notification, alert)]);
+            s.plugin.popups.set_alerts(alerts);
+        };
+        let says = |id: &str, text: &str, silent: bool| {
+            serde_json::json!({
+                "id": id, "appName": "Clock", "title": "Timer", "text": text, "silent": silent,
+            })
+        };
+        s.arrives(says("a", "3", false)).await;
+        set(true);
+        s.arrives(says("a", "2", true)).await;
+        assert_eq!((s.desktop.count(), s.plugin.popups.played().len()), (2, 0));
+        set(false);
+        s.arrives(says("b", "3", false)).await;
+        assert_eq!((s.desktop.count(), s.plugin.popups.played().len()), (2, 1));
+    }
+
     /// What the phone does not let go of is not dismissed there.
     #[tokio::test]
     async fn one_that_stays_on_the_phone_is_only_closed_here() {
@@ -558,9 +591,14 @@ mod tests {
         until(|| opened().len() == 4).await;
         let chat = "0%7Ccom.signal%7C1%7Cnull%7C10";
         let sms = "0%7Ccom.google.android.apps.messaging%7C1%7Ca%20b%7C10";
-        let at = |what: &str, id: &str| format!("http://here/ui/#{what}={PHONE}/{id}");
+        let at =
+            |what: &str, id: &str| format!("http://127.0.0.1:9090/ui/#{what}={PHONE}/{id}&signin=");
+        let opened = opened().into_iter().map(|address| {
+            let code = address.find("signin=").expect("signs in") + "signin=".len();
+            address[..code].to_string()
+        });
         assert_eq!(
-            opened(),
+            opened.collect::<Vec<_>>(),
             [
                 at("notification", chat),
                 at("notification", chat),

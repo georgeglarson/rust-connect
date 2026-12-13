@@ -179,7 +179,7 @@ fn load_settings(
 
 /// Creates and initializes application state from settings.
 pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Result<Arc<AppState>> {
-    init_logging_from_env(&settings.log_level, settings.log_max_files);
+    let recorder = init_logging_from_env(&settings.log_level, settings.log_max_files);
 
     // The warnings raised while the configuration was loaded went nowhere —
     // the subscriber did not exist yet. Replay them now that it does.
@@ -193,7 +193,9 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
         "Rust Connect daemon starting"
     );
 
-    let state = Arc::new(AppState::new(settings.clone())?);
+    let mut state = AppState::new(settings.clone())?;
+    state.recorder = recorder;
+    let state = Arc::new(state);
 
     // Enable the clipboard plugin's session backend (wl-copy/wl-paste) here,
     // at the production entry point only. AppState::new — which the test
@@ -232,6 +234,12 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
 
     // Same gate for this computer's battery.
     crate::services::own_battery::watch(&state);
+
+    // Same gate for the icon in its tray.
+    crate::services::tray::watch(&state);
+
+    // Same gate for its keyboard shortcuts.
+    crate::services::shortcuts::watch(&state);
 
     // Same gate for the desktop's address book.
     let book = Arc::new(crate::plugins::contacts::SessionAddressBook::default());

@@ -7,17 +7,20 @@ First-run and common issues, observed during live validation. Symptom → cause
 ## Phone and computer never see each other
 
 Almost always the firewall: discovery (UDP broadcast) and the link (TCP)
-both need ports 1716–1764.
+both need ports 1716–1764. The `.deb` brings an entry for ufw and firewalld;
+firewalld knows KDE Connect, which uses the same ports, on its own as well:
 
 ```bash
 # ufw
-sudo ufw allow 1716:1764/udp
-sudo ufw allow 1716:1764/tcp
+sudo ufw allow "Rust Connect"
 
-# firewalld
-sudo firewall-cmd --permanent --add-port=1716-1764/udp --add-port=1716-1764/tcp
+# firewalld (after the .deb: rust-connect in place of kdeconnect)
+sudo firewall-cmd --permanent --add-service=kdeconnect
 sudo firewall-cmd --reload
 ```
+
+Installed from source, with ufw: `sudo ufw allow 1714:1764/udp` and the same
+with `/tcp`.
 
 Both devices must be on the same network — see the last section.
 
@@ -136,6 +139,20 @@ config.toml exposes it on the LAN, which turns it into a remote control surface
 for your desktop (clipboard, notifications, input injection, file transfer):
 anyone who reaches port 9090 with the key has full control. Only do this on a
 network you trust, and treat the key as a secret.
+
+## A log for a report
+
+```bash
+rust-connect report start
+# do what does not work
+rust-connect report save
+```
+
+or "Help and about" on the web page. It is detailed whatever `log_level` is,
+is kept in memory until then (the last 8 MB of it) and ends with a restart.
+The names of this computer, its user and the devices are left out. Look
+through it before you give it away: the names of files and of what is played
+can be in it, and so can network addresses.
 
 ## Where are the logs?
 

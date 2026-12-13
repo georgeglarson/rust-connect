@@ -186,6 +186,15 @@ rust-connect clipboard send <device-id> ["text"]   # What is copied here, or thi
 rust-connect clipboard take <device-id>    # Put what it sent last on the clipboard
 ```
 
+`rust-connect open [file or link...]` is for the desktop, which starts it
+from the applications menu and the file managers: questions and outcomes are
+popups. Without `--device <device-id>` it sends to the only device there is, or
+asks which.
+
+"Send to" in Nautilus, Nemo and Caja needs their Python extensions, a package
+called `python3-nautilus` (or `-nemo`, `-caja`; `nautilus-python` on Fedora).
+Restart the file manager after installing.
+
 A `<device-id>` is the device's name, its id, or the start of its id. In a
 name with a space, quote it.
 
@@ -218,6 +227,9 @@ v2.)
 GET    /api/v1/computer                         This computer's name, type, port, whether it can be found, extra addresses
 PUT    /api/v1/computer                         Change name, visible or addresses; announced at once
 POST   /api/v1/computer/found                   Stop the ringing of this computer
+GET    /api/v1/report                           Whether a detailed log is being kept
+PUT    /api/v1/report                           {"recording": bool} starts a new one, or ends it
+GET    /api/v1/report/log                       That log as text, without the names of the devices and this computer
 POST   /api/v1/search                           Announce this computer again
 POST   /api/v1/computer/choose-folder           Ask for a folder in a dialog on this computer's screen
 GET    /api/v1/devices                          List known devices (discovered, connected, paired)
@@ -269,8 +281,10 @@ hang. Device events and plugin events are interleaved on the one stream.
 ## Web UI
 
 The daemon serves a single-page troubleshooting UI from the binary itself,
-no separate build step and no CDN. With the daemon running, open
-<http://localhost:9090/> (which redirects to `/ui`).
+no separate build step and no CDN. Start "Rust Connect" from the applications
+menu, or run `rust-connect open`: the page opens signed in. At
+<http://localhost:9090/> (which redirects to `/ui`) it asks for the API key the
+first time.
 
 It is a technical interface, not a polished product surface: it exposes
 every device endpoint, every plugin action, and the live event stream, so

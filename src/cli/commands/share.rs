@@ -103,7 +103,7 @@ pub(super) fn text(
 
 /// `https://…`, `tel:…` and the like. `file://` is a file, and so is
 /// whatever there is one of here.
-fn is_link(file: &Path) -> bool {
+pub(super) fn is_link(file: &Path) -> bool {
     let text = file.to_string_lossy();
     let Some((scheme, rest)) = text.split_once(':') else {
         return false;
@@ -148,7 +148,7 @@ fn look_at(file: &Path) -> Result<Sending, CliError> {
 
 /// The path a `file://` URL stands for, as file managers pass them.
 /// Anything else is a path already.
-fn from_url(file: &Path) -> PathBuf {
+pub(super) fn from_url(file: &Path) -> PathBuf {
     crate::utils::file_url::path(file.as_os_str().as_bytes()).unwrap_or_else(|| file.to_path_buf())
 }
 

@@ -11,6 +11,7 @@ use std::sync::{Arc, OnceLock};
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
+use crate::config::alerts::Occasion;
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
@@ -122,7 +123,9 @@ impl LockPlugin {
             "It could not be locked."
         };
         let summary = |name: &str| name.to_string();
-        self.popups.show(device_id, summary, body).await;
+        self.popups
+            .show(device_id, Occasion::Lock, summary, body)
+            .await;
     }
 
     /// The device wants this computer locked, or unlocked. Upstream locks and

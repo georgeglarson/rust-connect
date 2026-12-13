@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Phone or other device (Rust Connect)
+Exec=rust-connect open %F
+Icon=rust-connect
+NoDisplay=true

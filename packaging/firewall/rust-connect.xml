@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>Rust Connect</short>
+  <description>Rust Connect connects phones, tablets and other computers on the same network to this one. Open its ports to be found by them.</description>
+  <port port="1714-1764" protocol="tcp"/>
+  <port port="1714-1764" protocol="udp"/>
+</service>

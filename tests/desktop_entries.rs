@@ -1,0 +1,81 @@
+//! The launcher, its icon and the file managers' entries, as installed.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::Command;
+
+fn install(data: &Path, program: &[&str]) {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/desktop/install.sh");
+    let installed = Command::new(script).arg(data).args(program).status();
+    assert!(installed.expect("runs").success());
+}
+
+const ENTRIES: [(&str, &str); 3] = [
+    (
+        "applications/io.github.georgeglarson.RustConnect.desktop",
+        "%U",
+    ),
+    ("Thunar/sendto/rust-connect.desktop", "%F"),
+    ("kio/servicemenus/rust-connect.desktop", "%F"),
+];
+
+#[test]
+fn the_entries_start_the_installed_program() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for (program, starts) in [
+        (&[][..], "rust-connect"),
+        (
+            &["/home/a/bin/rust-connect"][..],
+            "/home/a/bin/rust-connect",
+        ),
+    ] {
+        install(dir.path(), program);
+        for (entry, takes) in ENTRIES {
+            let text = std::fs::read_to_string(dir.path().join(entry)).expect("installed");
+            let exec: Vec<&str> = text.lines().filter(|l| l.starts_with("Exec=")).collect();
+            assert_eq!(exec, [format!("Exec={starts} open {takes}")], "{entry}");
+            assert!(text.contains("\nIcon=rust-connect\n"), "{entry}");
+        }
+    }
+    let icon = "icons/hicolor/scalable/apps/rust-connect.svg";
+    assert!(dir.path().join(icon).exists());
+    let about = "metainfo/io.github.georgeglarson.RustConnect.metainfo.xml";
+    let about = std::fs::read_to_string(dir.path().join(about)).expect("installed");
+    assert!(about
+        .contains("<launchable type=\"desktop-id\">io.github.georgeglarson.RustConnect.desktop<"));
+    let menu = dir.path().join(ENTRIES[2].0);
+    let mode = std::fs::metadata(menu).expect("there").permissions().mode();
+    assert_eq!(mode & 0o111, 0o111, "Plasma ignores it otherwise");
+}
+
+/// What the program opens is what the desktop is told it opens.
+#[test]
+fn the_launcher_takes_the_links_this_program_knows() {
+    let launcher = include_str!("../packaging/desktop/rust-connect.desktop");
+    for scheme in ["tel", "sms", "kdeconnect"] {
+        assert!(launcher.contains(&format!("x-scheme-handler/{scheme};")));
+    }
+}
+
+/// With stand-ins for the file manager and for this program.
+#[test]
+fn the_file_managers_offer_the_devices_that_are_there() {
+    if Command::new("python3").arg("--version").output().is_err() {
+        eprintln!("skipped: no python3");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    install(dir.path(), &[]);
+    for manager in ["Nautilus", "Nemo", "Caja"] {
+        let extension = format!("{}-python/extensions", manager.to_lowercase());
+        let tried = Command::new("python3")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/file_manager_menu.py"))
+            .arg(manager)
+            .arg(dir.path().join(extension))
+            .env("PYTHONDONTWRITEBYTECODE", "1")
+            .output()
+            .expect("runs");
+        let told = String::from_utf8_lossy(&tried.stderr);
+        assert!(tried.status.success(), "{manager}: {told}");
+    }
+}

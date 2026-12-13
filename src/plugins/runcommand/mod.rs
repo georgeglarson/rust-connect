@@ -57,6 +57,7 @@ use tracing::{debug, info, warn};
 
 use crate::config::settings::RuncommandConfig;
 use crate::protocol::types::Packet;
+use crate::services::web_page::WebPage;
 use crate::utils::errors::Result;
 
 use super::device_settings::{CommandEntry, DeviceSettingsStore};
@@ -87,7 +88,7 @@ pub struct RuncommandPlugin {
     /// Who the device is, for the commands it starts.
     registry: Option<Arc<crate::device::DeviceRegistry>>,
     /// The web page, unless it is turned off.
-    editor: Option<String>,
+    editor: Option<Arc<WebPage>>,
     opener: Arc<dyn UrlOpener>,
 }
 
@@ -139,8 +140,8 @@ impl RuncommandPlugin {
         self
     }
 
-    /// `page`: the address of the web page, or `None` when there is none.
-    pub fn with_editor(mut self, page: Option<String>) -> Self {
+    /// `page`: the web page, or `None` when there is none.
+    pub fn with_editor(mut self, page: Option<Arc<WebPage>>) -> Self {
         self.editor = page;
         self
     }
@@ -358,9 +359,8 @@ impl RuncommandPlugin {
             return;
         };
         // An id is letters, digits, `-` and `_`: nothing to escape.
-        self.opener
-            .open(&format!("{page}#commands={device_id}"))
-            .await;
+        let address = page.address(&format!("commands={device_id}"));
+        self.opener.open(&address).await;
     }
 }
 
@@ -584,7 +584,7 @@ mod tests {
         assert_eq!(packet.body["commandList"], upstream_body["commandList"]);
         // Without the web page there is no editor for the phone to open.
         assert_eq!(packet.body["canAddCommand"], false);
-        let plugin = plugin.with_editor(Some("http://127.0.0.1:9090/ui/".to_string()));
+        let plugin = plugin.with_editor(Some(crate::services::web_page::for_tests()));
         assert_eq!(plugin.command_list_packet("device1").body, upstream_body);
     }
 
@@ -638,6 +638,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let mut settings = AppSettings::default().with_data_dir(dir.path().to_path_buf());
             (settings.api_enabled, settings.ui_enabled) = (api, ui);
+            settings.api_keys = vec!["key".to_string()];
             let state = crate::app::AppState::new_without_input(settings).unwrap();
             let list = state.plugins.runcommand.command_list_packet("device1");
             assert_eq!(list.body["canAddCommand"], api && ui);
@@ -682,13 +683,15 @@ mod tests {
         plugin.handle_packet("device1", setup(true)).await.unwrap();
         assert!(opened.0.lock().unwrap().is_empty(), "there is no page");
 
-        let plugin = plugin.with_editor(Some("http://127.0.0.1:9090/ui/".to_string()));
+        let plugin = plugin.with_editor(Some(crate::services::web_page::for_tests()));
         plugin.handle_packet("device1", setup(false)).await.unwrap();
         plugin.handle_packet("device1", setup(true)).await.unwrap();
-        assert_eq!(
-            *opened.0.lock().unwrap(),
-            ["http://127.0.0.1:9090/ui/#commands=device1"]
-        );
+        let opened = opened.0.lock().unwrap();
+        let [address] = &opened[..] else {
+            panic!("opened {opened:?}");
+        };
+        let (place, _code) = address.split_once("&signin=").expect("signs in");
+        assert_eq!(place, "http://127.0.0.1:9090/ui/#commands=device1");
     }
 
     /// The device gets the new list without asking or connecting again.

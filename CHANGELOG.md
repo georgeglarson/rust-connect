@@ -13,6 +13,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- An icon in the desktop's tray, with what can be done with each device: browse
+  its files, send files or the clipboard, its messages, ring it, run its
+  commands, answer its request to pair, and its battery and signal. GNOME shows
+  it with the AppIndicator extension. `rust-connect computer --tray off`, or
+  "This computer" on the web page, takes it away.
+- A detailed log to attach to a report, started and saved while the daemon runs:
+  "Help and about" on the web page, or `rust-connect report start` and `save`.
+- Keyboard shortcuts that ring a device, send it files or the clipboard, browse
+  its files, open its messages and run its commands. The desktop asks for the
+  keys (Plasma, GNOME, Hyprland): "This computer" on the web page, or
+  `rust-connect computer --shortcuts on`. Elsewhere, bind commands like
+  `rust-connect ring NAME` in the desktop's own settings.
+- Popup, sound, both or nothing for each kind of event: calls, pings, batteries,
+  notifications, files and the rest, with a sound file of your own. Under "This
+  computer" on the web page, or `rust-connect computer --alert call=both`.
+- The `.deb` brings entries for firewalld (`rust-connect`) and ufw
+  (`Rust Connect`), and one for software centres.
+- Rust Connect in the applications menu. It opens the web page signed in, so
+  there is no key to look up and type, and starts the service if it is not
+  running. So do the popups that open the page. The address it is opened with
+  holds a code in place of the key, good for one sign-in by the same user
+  within two minutes (`POST /page`, `POST /page/sign-in`).
+- The web page is for daily use, no longer for troubleshooting: what a device
+  and this computer do for each other is switched on its Settings tab, where it
+  took a command before; buttons are there when they can do something; and it
+  has help.
+- "Send to" in Nautilus, Nemo, Caja, Dolphin and Thunar. The first three list
+  the devices that are there; they need their Python extension package
+  (`python3-nautilus` and the like).
+- `rust-connect open [file or link...]`, which those use: it sends to the only
+  device there is, or asks on the screen which. `sms:` links begin a message on
+  the web page, `tel:` links go to the phone, and `kdeconnect://<id>/` opens
+  that device's files.
 - Commands for what only the API or the web page could do: `lock`, `unlock`,
   `battery`, `signal`, `calls`, `contacts`, `notifications` (reply, press a
   button, dismiss), `notify`, `run` (another device's commands), `type`,

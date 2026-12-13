@@ -16,7 +16,6 @@ use crate::{
     },
     app::AppState,
     plugins::remotecommands::RemoteCommand,
-    protocol::types::Packet,
 };
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -102,10 +101,7 @@ pub async fn trigger_remotecommand(
 
     crate::api::extractors::require_connected(&state, &device_id).await?;
 
-    let payload = serde_json::json!({
-        "key": key,
-    });
-    let packet = Packet::new("kdeconnect.runcommand.request".to_string(), payload);
+    let packet = state.plugins.remotecommands.run_request(&key);
 
     state
         .connection_manager
@@ -147,11 +143,7 @@ pub async fn edit_remotecommands(
             "The device does not let its commands be changed from here".to_string(),
         )));
     }
-    // kdeconnect-kde remotecommandsplugin.cpp:60-64.
-    let packet = Packet::new(
-        "kdeconnect.runcommand.request".to_string(),
-        serde_json::json!({ "setup": true }),
-    );
+    let packet = state.plugins.remotecommands.edit_request();
     let sent = state.connection_manager.send_packet(&device_id, &packet);
     sent.await.map_err(api_err)?;
     Ok(Json(ApiResponse::ok(RemoteCommandsEditResponse {
@@ -165,6 +157,7 @@ mod tests {
     use super::*;
     use crate::api::handlers::device_tests::{connect_paired_peer, test_state, OUR_ID, PEER_ID};
     use crate::plugins::plugin::Plugin;
+    use crate::protocol::types::Packet;
 
     #[tokio::test]
     async fn the_editor_is_asked_for_where_there_is_one() {

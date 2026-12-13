@@ -34,7 +34,7 @@ the existing KDE Connect Android app.
   (#102).
 - A CLI client on top of that API, for all it does that fits in a terminal,
   with completion in bash, zsh and fish. It takes a device by its name.
-- An embedded troubleshooting web UI served from the binary at `/ui`.
+- A web page served from the binary at `/ui`, opened from the applications menu.
 - cargo-fuzz targets over the packet deserializer and the UDP identity
   decode path, with a seeded corpus and a CI smoke pass on every PR that
   touches `src/protocol/`.
@@ -154,7 +154,7 @@ working is the last group.
       device's name on the mount.
 - [x] A popup when the phone refuses or the mount fails.
 - [x] Devices in the file manager's side panel.
-- [ ] Devices as `kdeconnect:/`.
+- [x] Devices as `kdeconnect:/`: the list of them, or the files of one.
 
 **Clipboard**
 
@@ -173,7 +173,7 @@ working is the last group.
       address book as a source.
 - [x] A messages window: search, new chats from contacts, unread in bold,
       "sending", links, copying, character count.
-- [ ] `sms:` links.
+- [x] `sms:` links.
 
 **Locking**
 
@@ -219,18 +219,19 @@ working is the last group.
 
 **Ways to reach it**
 
-- [ ] A desktop app with a launcher entry, in place of a troubleshooting page
+- [x] A desktop app with a launcher entry, in place of a troubleshooting page
       that wants a key typed in; plugin switches in it.
-- [ ] A tray icon: pairing, battery, signal, the device's actions, on and off.
-- [ ] Keyboard shortcuts for a device's actions.
-- [ ] Sound, popup or nothing, per kind of event.
-- [ ] "Send to device" in file managers; `tel:` links and any other link.
+- [x] A tray icon: pairing, battery, signal, the device's actions, on and off.
+- [x] Keyboard shortcuts for a device's actions.
+- [x] Sound, popup or nothing, per kind of event.
+- [x] "Send to device" in file managers; `tel:` links and any other link.
 - [ ] A browser extension that sends pages and links.
 - [ ] A panel widget for Plasma.
 - [ ] The D-Bus interface existing scripts and widgets use.
 - [ ] Other languages.
-- [ ] Firewall profiles for firewalld and ufw; an entry in software centres.
-- [ ] Help and about; a log to attach to a report, switched on while it runs.
+- [x] Firewall profiles for firewalld and ufw; an entry in software centres.
+- [x] Help and about.
+- [x] A log to attach to a report, switched on while it runs.
 
 **Seen working**
 

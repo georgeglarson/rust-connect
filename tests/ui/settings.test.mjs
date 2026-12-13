@@ -418,3 +418,56 @@ test('a link to the commands of a device opens them once', () => {
   ctx.openLinked([{ id: 'a' }, { id: 'b' }]);
   assert.deepEqual(opened, ['/ui/', 'b', 'settings', 'second', 'seen']);
 });
+
+test('a link to a new message passes on who it is for and how it begins', () => {
+  const written = [];
+  const { ctx } = open(async () => settings());
+  Object.assign(ctx, {
+    location: { hash: '#write=b/%2B1555%2C%2B1556/a%2Fb%20%26c', pathname: '/ui/' },
+    history: { replaceState: () => { ctx.location.hash = ''; } },
+    selectDevice: (id) => written.push(id),
+    writeSms: (...message) => written.push(...message),
+  });
+  ctx.openLinked([{ id: 'b' }]);
+  assert.deepEqual(written, ['b', '+1555,+1556', 'a/b &c']);
+});
+
+// Enough of the page's elements for a list of switches.
+function withElements(ctx, els) {
+  const element = () => ({ append(...c) { this.kids = c; }, replaceChildren(...c) { this.kids = c; } });
+  ctx.document.createElement = element;
+  els.features = element();
+  ctx.FEATURES = { share: ['Files', 'Send them'], battery: ['Battery', 'Its level'] };
+  return () => els.features.kids.map((row) => [row.kids[1].trim(), row.kids[0]]);
+}
+
+test('what a device and this computer do for each other is switched here', async () => {
+  const asked = [];
+  let answer = async () => ({ data: { plugins: [
+    { name: 'share', enabled: true }, { name: 'unheard-of', enabled: false }, { name: 'battery', enabled: false },
+  ] } });
+  const { ctx, els } = open((...a) => { asked.push(a); return answer(); });
+  const rows = withElements(ctx, els);
+  await ctx.loadFeatures();
+  assert.deepEqual(rows().map(([label, box]) => [label, box.checked]),
+    [['Battery', false], ['Files', true], ['unheard-of', false]]);
+  const box = rows()[0][1];
+  box.checked = true;
+  answer = async () => ({});
+  await box.onchange();
+  assert.deepEqual(JSON.parse(JSON.stringify(asked.at(-1))), ['PUT', '/devices/a/plugins/battery', { enabled: true }]);
+  assert.deepEqual([box.checked, els['features-status'].textContent], [true, 'Saved']);
+  answer = async () => { throw new Error('read-only'); };
+  box.checked = false;
+  await box.onchange();
+  assert.deepEqual([box.checked, els['features-status'].textContent], [true, 'read-only']);
+  assert.equal(box.disabled, false);
+});
+
+test('the switches of a device that is not selected any more are not shown', async () => {
+  const { ctx, els } = open(async () => { ctx.currentDeviceId = 'b'; return { data: { plugins: [] } }; });
+  withElements(ctx, els);
+  els.features.kids = 'as it was';
+  await ctx.loadFeatures();
+  assert.equal(els.features.kids, 'as it was');
+});

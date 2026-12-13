@@ -62,7 +62,7 @@ fn recorder(buffer: Arc<Mutex<Vec<u8>>>) -> impl tracing::Subscriber + Send + Sy
 /// test that captures nothing has none: its "no" then held for the test
 /// that was capturing, which missed the line. With two alive there is no
 /// short cut, and all of them are asked.
-fn keep_lines_on() {
+pub(super) fn keep_lines_on() {
     static ALIVE: std::sync::OnceLock<[tracing::Dispatch; 2]> = std::sync::OnceLock::new();
     ALIVE.get_or_init(|| [(), ()].map(|()| tracing::Dispatch::new(tracing_subscriber::registry())));
 }

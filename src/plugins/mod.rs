@@ -7,6 +7,7 @@
 //! - loader: Create and register all built-in plugins
 //! - switches: Per-device plugin on/off state and its defaults
 
+mod alert_sound;
 pub mod battery;
 mod battery_estimate;
 pub mod clipboard;

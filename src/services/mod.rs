@@ -20,4 +20,8 @@ pub(crate) mod pairing;
 pub(crate) mod phone_players;
 pub mod plugin_init;
 pub mod plugin_switch;
+pub mod report;
 pub mod service_manager;
+pub mod shortcuts;
+pub(crate) mod tray;
+pub mod web_page;

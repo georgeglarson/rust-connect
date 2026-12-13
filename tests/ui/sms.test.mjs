@@ -705,3 +705,14 @@ test('messages are read also while the phone is away', async () => {
   await o.ctx.viewSmsThread(5);
   assert.deepEqual(o.sent, [], 'nobody to ask');
 });
+
+test('a message another program wants written is begun here', () => {
+  const o = smsPage(async () => ({ data: { sims: [] } }), { opened: [] });
+  o.ctx.openTab = (tab) => o.ctx.opened.push(tab);
+  o.ctx.writeSms('+1 555, +1556;+1 555,', 'see you');
+  assert.deepEqual(plain([o.ctx.opened, o.ctx.smsRecipients]), [['sms'], ['+1 555', '+1556']]);
+  assert.equal(o.el('sms-msg').value, 'see you');
+  o.ctx.writeSms('+1557');
+  assert.deepEqual(plain(o.ctx.smsRecipients), ['+1557']);
+  assert.equal(o.el('sms-msg').value, 'see you', 'what was being written is not lost');
+});

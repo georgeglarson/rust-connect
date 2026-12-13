@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>rust-connect troubleshooting</title>
+    <title>Rust Connect</title>
     <style>
+        :root { color-scheme: dark; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1a1a2e; color: #eee; height: 100vh; display: flex; flex-direction: column; }
         header { padding: 1rem 2rem; background: #16213e; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center; }
@@ -22,8 +23,8 @@
         .device-item h3 { font-size: 1rem; margin-bottom: 0.25rem; }
         .device-item .meta { font-size: 0.75rem; color: #888; }
         
-        .tabs { display: flex; gap: 0.5rem; border-bottom: 1px solid #333; margin-bottom: 1.5rem; overflow-x: auto; padding-bottom: 0.5rem; }
-        .tab { background: none; border: none; color: #888; padding: 0.5rem 1rem; cursor: pointer; border-radius: 4px; font-size: 0.9rem; white-space: nowrap; }
+        .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid #333; margin-bottom: 1.5rem; padding-bottom: 0.5rem; }
+        .tab { background: none; border: none; color: #aaa; padding: 0.5rem 0.75rem; cursor: pointer; border-radius: 4px; font-size: 0.9rem; white-space: nowrap; }
         .tab:hover { color: #eee; background: #333; }
         .tab.active { color: #00d4ff; background: rgba(0, 212, 255, 0.1); }
         .tab-pane { display: none; }
@@ -48,6 +49,7 @@
         .log-entry:last-child { border-bottom: none; }
         .log-time { color: #888; margin-right: 0.5rem; }
         
+        a { color: #00d4ff; }
         .badge { display: inline-block; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.7rem; background: #333; color: #eee; margin-right: 0.25rem; }
         .badge.paired { background: rgba(0, 255, 136, 0.2); color: #00ff88; }
         .badge.connected { background: rgba(0, 212, 255, 0.2); color: #00d4ff; }
@@ -61,15 +63,16 @@
 </head>
 <body>
     <div id="setup-screen" class="setup" style="display: none;">
-        <h2 style="color:#00d4ff; text-transform:none; letter-spacing:0;">API Key Required</h2>
-        <p>Your API key is stored in: <br><code>~/.local/share/rust-connect/api_key</code></p>
-        <input type="text" id="api-key-input" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
-        <button onclick="submitApiKey()">Connect</button>
+        <h2 style="color:#00d4ff; text-transform:none; letter-spacing:0;">Sign in</h2>
+        <p>Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in.</p>
+        <p>Or paste the key from <code>~/.local/share/rust-connect/api_key</code></p>
+        <input type="password" id="api-key-input" aria-label="API key" placeholder="API key" onkeydown="if (event.key === 'Enter') submitApiKey()">
+        <button onclick="submitApiKey()">Sign in</button>
     </div>
 
     <div id="main-screen" style="display: none; height: 100%; display: flex; flex-direction: column;">
         <header>
-            <h1>rust-connect API Troubleshooting</h1>
+            <h1>Rust Connect</h1>
             <span id="daemon-status" class="status">Connecting...</span>
         </header>
 
@@ -96,20 +99,45 @@
                         </div>
                         <label><input type="checkbox" id="computer-visible" style="width:auto;" onchange="saveComputer({ visible: this.checked })"> New devices can find it</label>
                         <p style="color:#888; font-size:0.8rem;">Paired devices find it either way.</p>
+                        <label><input type="checkbox" id="computer-tray" style="width:auto;" onchange="saveComputer({ tray: this.checked })"> Icon in the desktop's tray</label>
+                        <label><input type="checkbox" id="computer-shortcuts" style="width:auto;" onchange="saveComputer({ shortcuts: this.checked })"> Keyboard shortcuts</label>
+                        <div id="computer-shortcut-keys" style="color:#888; font-size:0.8rem;"></div>
                         <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
                         <div id="computer-addresses"></div>
                         <div class="row">
                             <input type="text" id="new-address" placeholder="IP address or host name" style="flex:1;">
                             <button onclick="addAddress()">Add</button>
                         </div>
+                        <details style="margin-top:1rem;">
+                            <summary>What tells you of events</summary>
+                            <div id="computer-alerts"></div>
+                            <p style="color:#888; font-size:0.8rem;">Without a file it is the desktop's own sound. "Do not disturb" keeps all of them quiet.</p>
+                        </details>
                     </fieldset>
                     <p id="computer-status" role="status"></p>
+                </details>
+                <details style="margin-top:1.5rem; font-size:0.875rem; line-height:1.6;" ontoggle="showAbout()">
+                    <summary>Help and about</summary>
+                    <h4 style="margin-top:1rem;">A phone does not appear</h4>
+                    <ol style="padding-left:1.2rem;">
+                        <li>Install KDE Connect on it and keep it open the first time.</li>
+                        <li>Have it on the same network as this computer. Guest networks usually keep devices apart.</li>
+                        <li>Let ports 1714 to 1764, TCP and UDP, through this computer's firewall.</li>
+                        <li>Across a VPN, add its address under "This computer".</li>
+                    </ol>
+                    <h4 style="margin-top:1rem;">Something does not work</h4>
+                    <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/blob/main/docs/troubleshooting.md">Known problems and what to do</a></p>
+                    <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/issues">Report one, or ask for something</a></p>
+                    <p>For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it.</p>
+                    <p><button id="report-log" onclick="reportLog()">Start a log</button> <span id="report-status" role="status"></span></p>
+                    <p id="about" style="margin-top:1rem; color:#888;"></p>
+                    <p style="color:#888;">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
                 </details>
             </div>
             
             <div class="main">
                 <div id="no-device-selected" class="card" style="text-align:center; color:#888;">
-                    Select a device from the sidebar to view capabilities.
+                    Choose a device on the left.
                 </div>
                 
                 <div id="device-details" style="display: none;">
@@ -124,16 +152,16 @@
                         
                         <!-- Core / Management -->
                         <div id="pane-core" class="tab-pane active card">
-                            <h3>Device Management</h3>
+                            <h3>This device</h3>
                             <div class="row">
                                 <button id="pair-button" onclick="action('pair')">Pair</button>
                                 <button id="pair-cancel" onclick="cancelPairing()" class="danger" style="display:none;">Cancel</button>
-                                <button onclick="action('unpair')" class="danger">Unpair</button>
-                                <button onclick="action('connect')" class="secondary">Connect</button>
-                                <button onclick="action('disconnect')" class="secondary">Disconnect</button>
-                                <button onclick="action('ping')" class="secondary">Ping</button>
-                                <button onclick="action('findmyphone')" class="secondary">Find My Phone</button>
+                                <button id="ping-device" onclick="action('ping')">Ping</button>
+                                <button id="ring-device" onclick="action('findmyphone')">Ring it</button>
+                                <button id="connect-device" onclick="action('connect')" class="secondary">Connect</button>
+                                <button id="disconnect-device" onclick="action('disconnect')" class="secondary">Disconnect</button>
                                 <button id="lock-device" onclick="lockDevice(!deviceLocked)" class="secondary" style="display:none;"></button>
+                                <button id="unpair-device" onclick="action('unpair')" class="danger">Unpair</button>
                             </div>
                             <div id="sas-display" style="display:none; margin:1rem 0; padding:1rem; background:rgba(255,200,0,0.1); border-left:4px solid #ffc800; border-radius:4px;">
                                 <h4 style="margin:0 0 0.5rem 0; color:#ffc800;">Pairing Request Pending</h4>
@@ -147,22 +175,24 @@
                                 <summary>Encryption</summary>
                                 <pre id="encryption-text" style="white-space:pre-wrap; overflow-wrap:anywhere;"></pre>
                             </details>
-                            <h3>State Output</h3>
-                            <pre id="core-state-json" style="background:#0a0a15; padding:1rem; border-radius:4px; font-size:0.8rem; overflow-x:auto;"></pre>
+                            <details style="margin:1rem 0;">
+                                <summary>Technical details</summary>
+                                <pre id="core-state-json" style="background:#0a0a15; padding:1rem; border-radius:4px; font-size:0.8rem; overflow-x:auto;"></pre>
+                            </details>
                         </div>
                         
                         <!-- Notifications -->
                         <div id="pane-notifications" class="tab-pane card">
                             <h3>Notifications</h3>
-                            <button onclick="refreshData('notifications')" class="secondary" style="margin-bottom:1rem;">Refresh View</button>
+                            <button onclick="refreshData('notifications')" class="secondary" style="margin-bottom:1rem;">Refresh</button>
                             <button id="dismiss-all" onclick="dismissAllNotifications()" class="secondary" style="margin-bottom:1rem;" disabled>Dismiss all</button>
                             <div id="notifications-list" class="log-box"></div>
                             
-                            <h3 style="margin-top: 1.5rem;">Send Test Notification to Device</h3>
-                            <p style="font-size:0.8rem; color:#888; margin-bottom:0.5rem;">Needs the sendnotifications plugin turned on for this device (<code>rust-connect plugin &lt;device&gt; sendnotifications on</code>), which also forwards this desktop's notifications to it.</p>
+                            <h3 style="margin-top: 1.5rem;">Show a notification on the device</h3>
+                            <p style="font-size:0.8rem; color:#888; margin-bottom:0.5rem;">This needs "Notifications from this computer" turned on in Settings, which also sends it those shown here.</p>
                             <input type="text" id="notif-title" placeholder="Title">
                             <textarea id="notif-body" placeholder="Body" rows="3"></textarea>
-                            <button onclick="sendNotification()">Send Notification</button>
+                            <button onclick="sendNotification()">Show it there</button>
                         </div>
                         
                         <!-- Battery -->
@@ -255,26 +285,26 @@
                         
                         <!-- Media (MPRIS) -->
                         <div id="pane-mpris" class="tab-pane card">
-                            <h3>Media Controls</h3>
-                            <button onclick="requestData('mpris')" class="secondary" style="margin-bottom:1rem;">Request Update</button>
+                            <h3>Media</h3>
+                            <button onclick="requestData('mpris')" class="secondary" style="margin-bottom:1rem;">Ask again</button>
                             <div id="mpris-players" class="log-box" style="height:auto; min-height:150px;"></div>
                         </div>
 
                         <!-- Telephony -->
                         <div id="pane-telephony" class="tab-pane card">
-                            <h3>Telephony Events</h3>
-                            <p style="font-size:0.8rem; color:#888; margin-bottom:1rem;">
-                                Incoming call and SMS events from your phone. This is a read-only event log - events are recorded automatically when your phone notifies KDE Connect.
-                            </p>
+                            <h3>Calls</h3>
                             <div id="telephony-state" class="log-box" style="height:400px;"></div>
-                            <p style="font-size:0.75rem; color:#666; margin-top:0.5rem;">
-                                Empty? Make sure KDE Connect app on your phone is running and notifications are enabled.
+                            <p style="font-size:0.75rem; color:#888; margin-top:0.5rem;">
+                                Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls.
                             </p>
                         </div>
                         
                         <!-- Per-device settings -->
                         <div id="pane-settings" class="tab-pane card">
-                            <h3>Settings for this device</h3>
+                            <h3>What this device and this computer do for each other</h3>
+                            <div id="features"></div>
+                            <p id="features-status" role="status"></p>
+                            <h3 style="margin-top:1.5rem;">Settings for this device</h3>
                             <fieldset id="settings-form" disabled style="border:0; padding:0; margin:0;">
                             <h4>Folder for received files</h4>
                             <div class="row">
@@ -298,7 +328,7 @@
                                 <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) })" style="width:6rem;"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
                             <p style="font-size:0.75rem; color:#888;">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
                             <h4 style="margin-top: 1.5rem;">Notifications this computer sends to the device</h4>
-                            <p style="font-size:0.75rem; color:#888;">They are sent once the plugin is on: <code>rust-connect plugin &lt;device&gt; sendnotifications on</code></p>
+                            <p style="font-size:0.75rem; color:#888;">They are sent once "Notifications from this computer" is on, above.</p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked })"> With their picture</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked })"> With their text, not only the title</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked })"> None that go away after a time of their own</label></p>
@@ -323,7 +353,7 @@
                             <h4 style="margin-top: 1.5rem;">Locking</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="unlock_computer" onchange="saveSettings({ unlock_computer: this.checked })"> This device may unlock this computer, not only lock it</label></p>
                             <h4 style="margin-top: 1.5rem;">Mouse and keyboard</h4>
-                            <p style="font-size:0.75rem; color:#888;">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once the plugin is on: <code>rust-connect plugin &lt;device&gt; shareinputdevices on</code></p>
+                            <p style="font-size:0.75rem; color:#888;">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once "Use it with this computer's mouse and keyboard" is on, above.</p>
                             <p><label>This device is behind the
                                 <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value })" style="width:auto;">
                                     <option value="left">left edge</option>
@@ -378,8 +408,8 @@
 
                         <!-- SFTP & Share -->
                         <div id="pane-files" class="tab-pane card">
-                            <h3>File Transfer</h3>
-                            <h4>Send Files to Device</h4>
+                            <h3>Files</h3>
+                            <h4>Send files to the device</h4>
                             <div id="share-drop" class="card" style="border:2px dashed #333; text-align:center;"
                                 ondragover="dragFiles(event, true)" ondragleave="dragFiles(event, false)" ondrop="dropFiles(event)">
                                 <p style="margin-bottom:0.75rem;">Drop files, text or links here, or</p>
@@ -387,7 +417,7 @@
                                 <button onclick="document.getElementById('share-file-input').click()">Choose files</button>
                                 <p style="margin-top:0.75rem;"><label><input type="checkbox" id="share-open" style="width:auto;"> Open them on the device</label></p>
                             </div>
-                            <h4>Send a Text or Link</h4>
+                            <h4>Send a text or link</h4>
                             <div class="row">
                                 <textarea id="share-text" rows="2" aria-label="Text or link to send" placeholder="A link opens on the device, a text goes on its clipboard" style="flex:1;"></textarea>
                                 <button onclick="sendText()">Send</button>
@@ -396,7 +426,7 @@
                             <h4>Transfers</h4>
                             <div id="transfers" style="margin-top:0.5rem;">None yet.</div>
 
-                            <h4 style="margin-top: 1.5rem;">The Device's Files</h4>
+                            <h4 style="margin-top: 1.5rem;">The device's files</h4>
                             <div class="row">
                                 <button id="browse-files" onclick="browseFiles()">Browse files</button>
                                 <button onclick="unmountFiles()" class="secondary">Unmount</button>
@@ -421,7 +451,7 @@
                         
                         <!-- Live Event Stream -->
                         <div id="pane-events" class="tab-pane card">
-                            <h3>Live Event Stream (SSE)</h3>
+                            <h3>What happened since this page was opened</h3>
                             <div id="event-log" class="log-box" style="height: 500px;"></div>
                         </div>
                     </div>
@@ -466,19 +496,48 @@
         let eventSource = null;
 
         const TABS = [
-            { id: 'core', label: 'Management' },
-            { id: 'battery', label: 'Battery & signal' },
-            { id: 'clipboard', label: 'Clipboard' },
+            { id: 'core', label: 'Device' },
             { id: 'notifications', label: 'Notifications' },
             { id: 'sms', label: 'Messages' },
+            { id: 'telephony', label: 'Calls' },
+            { id: 'files', label: 'Files' },
+            { id: 'clipboard', label: 'Clipboard' },
             { id: 'mpris', label: 'Media' },
-            { id: 'telephony', label: 'Telephony' },
             { id: 'volume', label: 'Volume' },
             { id: 'remotecommands', label: 'Commands' },
-            { id: 'files', label: 'Files & SFTP' },
+            { id: 'battery', label: 'Battery & signal' },
             { id: 'settings', label: 'Settings' },
-            { id: 'events', label: 'Live Events' }
+            { id: 'events', label: 'Log' }
         ];
+
+        // The plugins, as whoever uses them would say it.
+        const FEATURES = {
+            battery: ['Battery', 'Its level here, and that of this computer there'],
+            clipboard: ['Clipboard', 'What is copied on one can be pasted on the other'],
+            connectivity: ['Mobile signal', "The phone's signal and network"],
+            contacts: ['Contacts', 'Names and pictures for calls and messages'],
+            digitizer: ['Drawing tablet', 'Draw here on the screen of a tablet'],
+            findmyphone: ['Ring the device', 'Find it by its sound'],
+            findthisdevice: ['Ring this computer', 'The device can have it ring'],
+            lock: ['Lock the screen', 'Between computers, in both directions'],
+            mousepad: ['Touchpad and keyboard', 'The device moves the pointer and types here'],
+            mpris: ['Media', 'Each controls what plays on the other'],
+            notification: ["The device's notifications", 'They are shown here, and can be answered'],
+            pausemusic: ['Quiet during calls', 'Pauses what plays here while the phone is in use'],
+            ping: ['Ping', 'A short hello, to see that the connection works'],
+            presenter: ['Slide remote', 'The device points at and turns slides'],
+            remotecommands: ["The device's commands", 'Run here what another computer offers'],
+            remotekeyboard: ["The device's keyboard", 'Type on the phone with this keyboard'],
+            runcommand: ['Commands on this computer', 'The device runs those you allow it'],
+            'screensaver-inhibit': ['Keep the screen on', 'None is blanked while the device is connected'],
+            sendnotifications: ['Notifications from this computer', 'They are shown on the device too'],
+            sftp: ["The device's files", 'Browse them in the file manager'],
+            share: ['Files, links and text', 'Send them to each other'],
+            shareinputdevices: ["Use it with this computer's mouse and keyboard", 'Through an edge of the screen'],
+            sms: ['Messages', "Read and write the phone's SMS here"],
+            systemvolume: ['Volume', 'The device changes the volume here'],
+            telephony: ['Calls', 'Who is calling is shown here'],
+        };
 
         function showSetup() {
             document.getElementById('setup-screen').style.display = 'block';
@@ -497,6 +556,25 @@
                 localStorage.setItem('rust_connect_api_key', key);
                 location.reload();
             }
+        }
+
+        // Opened by the computer's own programs, the page gets a code in its
+        // address that stands for the key, once.
+        async function signIn() {
+            const [, place, code] = location.hash.match(/^#(.*?)&?signin=(\w+)$/) || [];
+            if (!code) return;
+            history.replaceState(null, '', location.pathname + (place && `#${place}`));
+            try {
+                const resp = await fetch(`${API_BASE}/page/sign-in`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code }),
+                });
+                // Used already, as after a reload: the key is here then.
+                if (!resp.ok) return;
+                apiKey = (await resp.json()).data.api_key;
+                localStorage.setItem('rust_connect_api_key', apiKey);
+            } catch { /* the page says that the daemon is gone */ }
         }
 
         async function fetchAPI(method, path, body = null) {
@@ -529,13 +607,48 @@
             try {
                 await fetchAPI('GET', '/health');
                 const el = document.getElementById('daemon-status');
-                el.textContent = 'Daemon Running';
+                el.textContent = 'Running';
                 el.className = 'status connected';
             } catch (e) {
                 const el = document.getElementById('daemon-status');
-                el.textContent = 'Daemon Offline';
+                el.textContent = 'Not running';
                 el.className = 'status disconnected';
             }
+        }
+
+        // --- Report ---
+        let recording = false;
+        function showRecording(report) {
+            recording = report.recording;
+            document.getElementById('report-log').textContent = recording ? 'Save the log' : 'Start a log';
+            document.getElementById('report-status').textContent = recording ? 'Everything is logged in detail now.' : '';
+        }
+
+        async function reportLog() {
+            const button = document.getElementById('report-log');
+            button.disabled = true;
+            try {
+                const saving = recording;
+                const { data } = await fetchAPI('PUT', '/report', { recording: !saving });
+                if (saving) {
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(await fileFrom('/report/log'));
+                    link.download = 'rust-connect-log.txt';
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+                }
+                showRecording(data);
+            } catch (e) {
+                document.getElementById('report-status').textContent = e.message;
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function showAbout() {
+            fetchAPI('GET', '/report').then(({ data }) => showRecording(data)).catch(() => {});
+            const res = await fetchAPI('GET', '/health').catch(() => null);
+            if (res) document.getElementById('about').textContent = `Rust Connect ${res.build.version} (${res.build.git_sha.slice(0, 7)})`;
         }
 
         async function loadDevices() {
@@ -735,7 +848,7 @@
             if (tabId === 'remotecommands') loadRemoteCommands();
             if (tabId === 'telephony') refreshData('telephony');
             if (tabId === 'files') { refreshData('sftp'); loadTransfers(); saveSettings(null); }
-            if (tabId === 'settings') { saveSettings(null); loadNotifyApps(); loadCommands(); }
+            if (tabId === 'settings') { loadFeatures(); saveSettings(null); loadNotifyApps(); loadCommands(); }
         }
 
         // Another phone was selected: the last one's settings must not be
@@ -769,6 +882,8 @@
         function resetSettings() {
             settingsSeq++;
             document.getElementById('settings-form').disabled = true;
+            document.getElementById('features').textContent = '';
+            document.getElementById('features-status').textContent = '';
             showSettings({});
             document.getElementById('notify-apps').textContent = '';
             document.getElementById('offered-commands').textContent = '';
@@ -814,6 +929,51 @@
                     if (res) show(res);
                 }
                 return false;
+            }
+        }
+
+        // Which plugins are on for the selected phone.
+        let featuresSeq = 0;
+        async function loadFeatures() {
+            const device = currentDeviceId;
+            if (!device) return;
+            const turn = ++featuresSeq;
+            const res = await fetchAPI('GET', `/devices/${device}/plugins`).catch(() => null);
+            if (res && turn === featuresSeq && currentDeviceId === device) showFeatures(res.data.plugins);
+        }
+
+        function showFeatures(plugins) {
+            const row = ({ name, enabled }) => {
+                const [label, what] = FEATURES[name] || [name, ''];
+                const row = document.createElement('label');
+                row.style = 'display:block; padding:0.25rem 0;';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.style = 'width:auto;';
+                box.checked = enabled;
+                box.onchange = () => switchFeature(name, box);
+                const about = document.createElement('span');
+                about.style = 'color:#888; font-size:0.8rem;';
+                about.textContent = ` ${what}`;
+                row.append(box, ` ${label}`, about);
+                return [label, row];
+            };
+            const rows = plugins.map(row).sort(([a], [b]) => a.localeCompare(b));
+            document.getElementById('features').replaceChildren(...rows.map(([, row]) => row));
+        }
+
+        async function switchFeature(name, box) {
+            const device = currentDeviceId;
+            const status = document.getElementById('features-status');
+            box.disabled = true;
+            try {
+                await fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked });
+                if (currentDeviceId === device) status.textContent = 'Saved';
+            } catch (e) {
+                box.checked = !box.checked;
+                if (currentDeviceId === device) status.textContent = e.message;
+            } finally {
+                box.disabled = false;
             }
         }
 
@@ -986,7 +1146,7 @@
         // `#conversation=<device>/<id>` for a popup that was clicked. Once:
         // after that the page is like any other.
         function openLinked(devices) {
-            const link = location.hash.match(/^#(commands|notification|conversation)=([\w-]+)(?:\/(.+))?$/);
+            const link = location.hash.match(/^#(commands|messages|notification|conversation|write)=([\w-]+)(?:\/(.+))?$/);
             if (!link || !devices.some((d) => d.id === link[2])) return;
             const [, what, device, note] = link;
             history.replaceState(null, '', location.pathname);
@@ -994,6 +1154,10 @@
             if (what === 'commands') {
                 openTab('settings');
                 document.getElementById('commands-heading').scrollIntoView();
+            } else if (what === 'messages') {
+                openTab('sms');
+            } else if (what === 'write') {
+                writeSms(...(note ?? '').split('/').map(decodeURIComponent));
             } else {
                 const id = decodeURIComponent(note ?? '');
                 if (what === 'conversation') openConversationOf(device, id);
@@ -1077,6 +1241,14 @@
 
             renderPairing(d);
             offerLock(d);
+            // Only what can be done now.
+            const there = d.state === 'connected';
+            const paired = d.pair_state === 'paired';
+            const offers = {
+                'ping-device': there && paired, 'ring-device': there && paired, 'connect-device': !there,
+                'disconnect-device': there, 'unpair-device': paired,
+            };
+            for (const [id, now] of Object.entries(offers)) document.getElementById(id).style.display = now ? '' : 'none';
 
             document.getElementById('core-state-json').textContent = JSON.stringify(d, null, 2);
         }
@@ -1124,12 +1296,55 @@
 
         // --- This computer ---
 
+        const SHORTCUTS = {
+            off: 'Keys that ring a device, send it the clipboard, run its commands and more.',
+            asked: 'Your desktop may be asking you for the keys now.',
+            on: "Change the keys in your desktop's settings, under this program's shortcuts.",
+            refused: 'Turned off, as the dialog for the keys was closed.',
+            unavailable: 'This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME',
+        };
+
+        function showShortcuts({ state, keys }) {
+            document.getElementById('computer-shortcuts').checked = state !== 'off' && state !== 'refused';
+            const lines = [SHORTCUTS[state], ...keys.map((s) => `${s.keys}: ${s.does}`)];
+            document.getElementById('computer-shortcut-keys').replaceChildren(...lines.map((line) => {
+                const row = document.createElement('div');
+                row.textContent = line;
+                return row;
+            }));
+        }
+
+        // The desktop's dialog is answered outside of the page.
+        async function askShortcuts() {
+            if (!document.getElementById('computer').open) return;
+            const turn = computerSeq;
+            const { data } = await fetchAPI('GET', '/computer');
+            if (turn === computerSeq) showShortcuts(data.shortcuts);
+        }
+
+        const EVENTS = {
+            pairing: 'A device wants to pair',
+            call: 'Incoming call',
+            missed_call: 'Missed call',
+            battery: 'Battery low or charged',
+            ping: 'Ping',
+            notification: 'Notification from a device',
+            files: 'Files sent and received',
+            text: 'Text or link received',
+            lock: 'Device locked from here',
+            problem: 'Something did not work',
+        };
+
         let computerSeq = 0;
         let computerAddresses = [];
 
         function showComputer(computer) {
             document.getElementById('computer-name').value = computer.name;
             document.getElementById('computer-visible').checked = computer.visible;
+            document.getElementById('computer-tray').checked = computer.tray;
+            showShortcuts(computer.shortcuts);
+            document.getElementById('computer-alerts').replaceChildren(
+                ...Object.entries(computer.alerts).map(([kind, alert]) => alertRow(kind, alert)));
             computerAddresses = computer.addresses;
             document.getElementById('computer-addresses').replaceChildren(...computer.addresses.map((address) => {
                 const row = document.createElement('div');
@@ -1145,6 +1360,27 @@
                 row.append(name, remove);
                 return row;
             }));
+        }
+
+        function alertRow(kind, alert) {
+            const make = (tag, look) => Object.assign(document.createElement(tag), look);
+            const save = (change) => saveComputer({ alerts: { [kind]: { ...alert, ...change } } });
+            const label = EVENTS[kind] || kind;
+            const row = make('div', { style: 'padding:0.3rem 0;' });
+            row.append(make('div', { textContent: label }));
+            for (const [name, text] of [['popup', 'Popup'], ['sound', 'Sound']]) {
+                const box = make('input', { type: 'checkbox', checked: alert[name], ariaLabel: `${label}: ${text}` });
+                box.style = 'width:auto;';
+                // What was refused goes back.
+                box.onchange = async () => { box.checked = await save({ [name]: box.checked }) ? box.checked : alert[name]; };
+                row.append(box, make('span', { textContent: ` ${text} `, style: 'margin-right:0.8rem;' }));
+            }
+            if (alert.sound) {
+                const file = make('input', { type: 'text', value: alert.sound_file, placeholder: 'Sound file', ariaLabel: `${label}: sound file` });
+                file.onchange = () => save({ sound_file: file.value.trim() });
+                row.append(file);
+            }
+            return row;
         }
 
         // Reads what is set for this computer, or changes it, and shows what
@@ -1167,8 +1403,8 @@
                 status.textContent = e.message;
                 // What was typed stays, to be corrected; a box goes back.
                 if (change) form.disabled = false;
-                if (change && 'visible' in change) {
-                    document.getElementById('computer-visible').checked = !change.visible;
+                for (const box of ['visible', 'tray', 'shortcuts']) {
+                    if (change && box in change) document.getElementById(`computer-${box}`).checked = !change[box];
                 }
                 return false;
             }
@@ -1234,7 +1470,7 @@
             const asked = d.pair_state === 'requested_by_peer';
             const pairButton = document.getElementById('pair-button');
             pairButton.textContent = asked ? 'Accept' : 'Pair';
-            pairButton.style.display = d.pair_state === 'requested' ? 'none' : '';
+            pairButton.style.display = ['requested', 'paired'].includes(d.pair_state) ? 'none' : '';
             const cancel = document.getElementById('pair-cancel');
             cancel.textContent = asked ? 'Reject' : 'Cancel';
             cancel.style.display = isPairing(d) ? '' : 'none';
@@ -1806,7 +2042,7 @@
         }
 
         // A file behind the key, as an address an element can show.
-        async function smsBlob(path) {
+        async function fileFrom(path) {
             const resp = await fetch(API_BASE + path, { headers: { 'X-API-Key': apiKey } });
             if (resp.ok) return resp.blob();
             const said = await resp.json().catch(() => null);
@@ -1817,7 +2053,7 @@
             const photos = smsPhotos;
             const device = currentDeviceId;
             if (!photos.has(contact.uid)) {
-                photos.set(contact.uid, smsBlob(`/devices/${device}/contacts/${encodeURIComponent(contact.uid)}/photo`)
+                photos.set(contact.uid, fileFrom(`/devices/${device}/contacts/${encodeURIComponent(contact.uid)}/photo`)
                     .then((blob) => {
                         const url = URL.createObjectURL(blob);
                         // Another phone was chosen: nobody would let go of it.
@@ -2008,7 +2244,7 @@
             button.disabled = true;
             setSmsStatus('Getting it from the phone…');
             try {
-                const blob = await smsBlob(`/devices/${device}/sms/attachments/${encodeURIComponent(a.part_id)}`);
+                const blob = await fileFrom(`/devices/${device}/sms/attachments/${encodeURIComponent(a.part_id)}`);
                 if (currentDeviceId !== device || openSmsThreadId !== thread) return;
                 setSmsStatus('');
                 closeSmsFile();
@@ -2135,6 +2371,18 @@
             renderSmsRecipients();
             document.getElementById('sms-thread-detail').style.display = 'block';
             document.getElementById('sms-to').focus();
+        }
+
+        // A message another program wants written: `to`, and how it begins.
+        function writeSms(to = '', text = '') {
+            openTab('sms');
+            newSms();
+            smsRecipients = [...new Set(to.split(/[,;]/).map((number) => number.trim()).filter(Boolean))];
+            renderSmsRecipients();
+            // Over a draft only with something to say.
+            if (text) document.getElementById('sms-msg').value = text;
+            countSms();
+            if (smsRecipients.length) document.getElementById('sms-msg').focus();
         }
 
         function addSmsRecipient() {
@@ -2632,7 +2880,7 @@
             card.picture = card.pictureOf = null;
             card.art.hidden = true;
             if (!albumArtUrl) return;
-            const blob = await smsBlob(`/devices/${currentDeviceId}/mpris/${encodeURIComponent(player)}/album-art`).catch(() => null);
+            const blob = await fileFrom(`/devices/${currentDeviceId}/mpris/${encodeURIComponent(player)}/album-art`).catch(() => null);
             if (!blob || card.now.albumArtUrl !== albumArtUrl || card.picture || players.get(player) !== card) return;
             card.picture = URL.createObjectURL(blob);
             card.pictureOf = albumArtUrl;
@@ -3064,6 +3312,10 @@
                         else if (payload.old_state === 'connected') phoneLinkChanged(payload.device_id, false);
                     }
 
+                    // Switched elsewhere, as on the command line.
+                    if (eventType === 'plugin_settings_changed' && payload.device_id === currentDeviceId
+                        && document.querySelector('.tab-pane.active')?.id === 'pane-settings') loadFeatures();
+
                     // The list is of every phone.
                     if (eventType === 'Notification') refreshData('notifications');
 
@@ -3132,16 +3384,20 @@
         }
 
         // --- Init ---
+
+        addEventListener('focus', () => { if (apiKey) askShortcuts().catch(() => {}); });
         
-        if (apiKey) {
-            showMain();
-            loadHealth();
-            loadDevices();
-            setupSSE();
-            setInterval(loadHealth, 15000);
-        } else {
-            showSetup();
-        }
+        signIn().then(() => {
+            if (apiKey) {
+                showMain();
+                loadHealth();
+                loadDevices();
+                setupSSE();
+                setInterval(loadHealth, 15000);
+            } else {
+                showSetup();
+            }
+        });
     </script>
 </body>
 </html>

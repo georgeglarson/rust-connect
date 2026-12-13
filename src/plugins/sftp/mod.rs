@@ -22,6 +22,7 @@ use std::sync::{Arc, RwLock};
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
 
+use crate::config::alerts::Occasion;
 use crate::device::DeviceRegistry;
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
 use crate::plugins::sftp::mounter::{MountOutcome, MountRequest, Mounter, UnmountOutcome};
@@ -812,7 +813,7 @@ impl SftpPlugin {
         // The desktop may take its time; a mount must not wait for it.
         tokio::spawn(async move {
             let summary = |name: &str| format!("Cannot show the files of {name}");
-            popups.show(&device, summary, &why).await;
+            popups.show(&device, Occasion::Problem, summary, &why).await;
         });
     }
 

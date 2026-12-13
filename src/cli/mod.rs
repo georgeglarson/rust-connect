@@ -11,10 +11,11 @@ pub mod output;
 
 use std::path::{Path, PathBuf};
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 
-pub use commands::{execute, run};
+pub use commands::{execute, open, run};
 
+use crate::config::alerts::{Alert, Occasion};
 use crate::config::settings::AppSettings;
 use crate::plugins::device_settings::{on_off, DeviceSettingsChange, NotifyAppChange};
 
@@ -107,6 +108,28 @@ pub enum Command {
             value_parser = on_off()
         )]
         visible: Option<bool>,
+        /// Show an icon in the desktop's tray
+        #[arg(
+            long,
+            value_name = "on|off",
+            action = clap::ArgAction::Set,
+            value_parser = on_off()
+        )]
+        tray: Option<bool>,
+        /// Have the desktop ask you for keys that ring a device, send it the
+        /// clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind
+        /// commands like `rust-connect ring NAME` in the desktop's settings
+        #[arg(
+            long,
+            value_name = "on|off",
+            action = clap::ArgAction::Set,
+            value_parser = on_off()
+        )]
+        shortcuts: Option<bool>,
+        /// What tells you of a kind of event: popup, sound, both or
+        /// nothing, and a sound file if you like (call=both:/path/ring.ogg)
+        #[arg(long, value_name = "KIND=HOW", value_parser = alert)]
+        alert: Vec<(Occasion, Alert)>,
         /// Announce it to this IP address or host name too, for a device
         /// on a VPN or a network that blocks broadcasts
         #[arg(long, value_name = "ADDRESS")]
@@ -313,6 +336,23 @@ pub enum Command {
         /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
     },
+    /// Open Rust Connect, or send files and links to a device that is asked
+    /// for on the screen
+    ///
+    /// What the applications menu and the file managers start. `sms:` links
+    /// open a new message, `kdeconnect:` ones a device's files.
+    Open {
+        items: Vec<PathBuf>,
+        /// Send it to this device, without asking
+        #[arg(long, value_name = "DEVICE")]
+        device: Option<String>,
+    },
+    /// Keep a detailed log, to attach to a report of something that does not
+    /// work
+    Report {
+        #[command(subcommand)]
+        action: ReportAction,
+    },
     /// Print what makes a shell complete these commands
     Completion { shell: Shell },
     /// What a command line can go on with. The shells use this.
@@ -510,6 +550,21 @@ pub enum MessagesAction {
 }
 
 #[derive(Subcommand, Debug)]
+pub enum ReportAction {
+    /// Start it. Then do what does not work
+    Start,
+    /// End it and write it to a file
+    ///
+    /// The names of this computer, its user and the devices are left out.
+    /// Look through it before you give it away: the names of files and of
+    /// what is played can be in it.
+    Save {
+        #[arg(default_value = "rust-connect-log.txt")]
+        file: PathBuf,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 pub enum ClipboardAction {
     /// Print the current clipboard content
     Get,
@@ -670,6 +725,31 @@ fn read_api_key_file(data_dir: &Path) -> Result<Option<String>, CliError> {
         )));
     }
     Ok(Some(key.to_string()))
+}
+
+/// `ping=sound`, `call=both:/path/ring.ogg`.
+fn alert(text: &str) -> Result<(Occasion, Alert), String> {
+    let (kind, how) = text.split_once('=').ok_or("there is no = in it")?;
+    let occasion = Occasion::from_str(kind, true).map_err(|_| {
+        let kinds = Occasion::value_variants().iter();
+        let kinds = kinds.filter_map(|kind| Some(kind.to_possible_value()?.get_name().to_string()));
+        format!("the kinds are {}", kinds.collect::<Vec<_>>().join(", "))
+    })?;
+    let (how, sound_file) = how.split_once(':').unwrap_or((how, ""));
+    let (popup, sound) = match how {
+        "popup" => (true, false),
+        "sound" => (false, true),
+        "both" => (true, true),
+        "nothing" => (false, false),
+        _ => return Err("it is popup, sound, both or nothing".to_string()),
+    };
+    let sound_file = sound_file.to_string();
+    let alert = Alert {
+        popup,
+        sound,
+        sound_file,
+    };
+    Ok((occasion, alert))
 }
 
 #[cfg(test)]

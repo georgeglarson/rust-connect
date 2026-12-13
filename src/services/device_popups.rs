@@ -12,6 +12,7 @@ use tokio_util::sync::DropGuard;
 use tracing::warn;
 
 use crate::app::AppState;
+use crate::config::alerts::Occasion;
 use crate::device::types::{DeviceEvent, DeviceId, DeviceState};
 use crate::plugins::desktop_popup::{Popup, Stays};
 use crate::plugins::events::PluginEvent;
@@ -191,6 +192,11 @@ async fn call(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About, in
         buttons,
         picture: picture.await.ok().flatten(),
         stays,
+        about: Some(match info.event.as_str() {
+            "missedCall" => Occasion::MissedCall,
+            _ => Occasion::Call,
+        }),
+        silent: info.event == "talking",
     };
     let shown = show(state, device_id, popup);
     if info.event == "missedCall" {
@@ -220,6 +226,7 @@ async fn battery(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About,
         body: format!("{}%", now.level),
         buttons: vec![(RING, "Make it ring")],
         stays: Stays::UntilClosed,
+        about: Some(Occasion::Battery),
         ..Popup::default()
     };
     let reached = |level| now.charging && now.level >= level;

@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use tracing::info;
 
+use crate::config::alerts::Occasion;
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
@@ -55,7 +56,9 @@ impl Plugin for PingPlugin {
         let message = peer_value::display(device_id, &packet.body, "message", read);
         let message = message.unwrap_or("Ping!");
         let summary = |name: &str| name.to_string();
-        self.popups.show(device_id, summary, message).await;
+        self.popups
+            .show(device_id, Occasion::Ping, summary, message)
+            .await;
         Ok(None)
     }
 

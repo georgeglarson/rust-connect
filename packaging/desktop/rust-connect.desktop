@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rust Connect
+GenericName=Phone and tablet connection
+Comment=Use your phone, tablet and other computers from this one
+Exec=rust-connect open %U
+Icon=rust-connect
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=phone;android;tablet;sms;notifications;kdeconnect;
+MimeType=x-scheme-handler/tel;x-scheme-handler/sms;x-scheme-handler/kdeconnect;

@@ -40,6 +40,9 @@ install -D -m 0644 "${COMPLETIONS}/rust-connect.fish" \
 install -D -m 0644 "${COMPLETIONS}/_rust-connect" \
     "${DATA_DIR}/zsh/site-functions/_rust-connect"
 
+echo "==> Installing the launcher and the file managers' entries"
+"${REPO_ROOT}/packaging/desktop/install.sh" "${DATA_DIR}" "${BIN_DIR}/rust-connect"
+
 echo "==> Installing unit to ${UNIT_DIR}/rust-connect.service"
 mkdir -p "${UNIT_DIR}"
 install -m 0644 "${REPO_ROOT}/packaging/rust-connect.service" \

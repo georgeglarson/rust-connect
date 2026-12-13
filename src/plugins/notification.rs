@@ -20,8 +20,10 @@ use std::sync::RwLock;
 
 use tracing::{debug, info, warn};
 
+use crate::config::alerts::Occasion;
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
 use crate::protocol::types::Packet;
+use crate::services::web_page::WebPage;
 use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
@@ -48,7 +50,7 @@ const ICON_DIR_NAME: &str = "notification-icons";
 /// body is a limited HTML subset: unescaped title/text would let a paired
 /// device inject markup and links into the local notification UI (phishing).
 /// GSConnect escapes the same way; kdeconnect-kde renders plain text.
-pub(super) fn escape_markup(text: &str) -> String {
+pub(crate) fn escape_markup(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -146,7 +148,7 @@ pub struct NotificationPlugin {
     /// The popups whose buttons were pressed just now, and when.
     pressed: std::sync::Mutex<HashMap<u32, std::time::Instant>>,
     /// The web page, unless it is turned off.
-    page: Option<String>,
+    page: Option<Arc<WebPage>>,
     opener: Arc<dyn super::share::UrlOpener>,
     clipboard: Option<Arc<super::ClipboardPlugin>>,
     popups: Arc<super::DesktopPopups>,
@@ -297,7 +299,7 @@ impl NotificationPlugin {
     }
 
     /// The web page, where a notification can be answered.
-    pub fn with_page(mut self, page: Option<String>) -> Self {
+    pub fn with_page(mut self, page: Option<Arc<WebPage>>) -> Self {
         self.page = page;
         self
     }
@@ -931,7 +933,11 @@ impl Plugin for NotificationPlugin {
                     "Identical re-send suppressed (already posted)"
                 );
             }
-            if should_show(self.show_desktop, action, silent) {
+            let wanted = should_show(self.show_desktop, action, silent);
+            if wanted && !silent && outdated.is_none() {
+                self.popups.sound(device_id, Occasion::Notification).await;
+            }
+            if wanted && self.popups.alert(Occasion::Notification).popup {
                 let device = self.popups.device_name(device_id).await;
                 let bus = self.bus().await;
                 let watched = matches!(bus, Ok((_, true)));

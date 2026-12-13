@@ -145,7 +145,7 @@ fn kept(path: PathBuf) -> Result<String> {
 }
 
 /// `file` as it is kept, once it was opened.
-async fn readable_file(file: &str) -> Result<String> {
+pub(super) async fn readable_file(file: &str) -> Result<String> {
     let path = full_path(file)?;
     let refused = |why: &dyn std::fmt::Display| {
         Error::InvalidRequest(format!("cannot read {}: {why}", path.display()))

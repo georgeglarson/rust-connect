@@ -1,0 +1,4 @@
+[Rust Connect]
+title=Rust Connect
+description=Connects phones, tablets and other computers on the same network to this one
+ports=1714:1764/tcp|1714:1764/udp

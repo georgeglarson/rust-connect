@@ -12,6 +12,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tracing::{info, warn};
 
 use crate::app::AppState;
+use crate::config::alerts::Occasion;
 use crate::device::types::{DeviceEvent, DeviceId, PairingFailure};
 use crate::plugins::desktop_popup::{Popup, Stays};
 use crate::protocol::pairing::Asked;
@@ -49,6 +50,16 @@ async fn asked_now(state: &AppState, device_id: &DeviceId) -> Option<Asked> {
         stage_certificate(state, device_id).await;
     }
     state.pairing_handler.asked(device_id).await
+}
+
+/// Accept the request if it is still the one that was shown.
+pub(crate) async fn accept_shown(
+    state: &Arc<AppState>,
+    device_id: &DeviceId,
+    shown: &Asked,
+) -> Result<()> {
+    let _answering = state.pairing_handler.one_answer_at_a_time().await;
+    accept(state, device_id, shown).await
 }
 
 /// Accept the request as it was shown. The caller holds
@@ -156,7 +167,7 @@ pub(crate) async fn end(state: &AppState, device_id: &DeviceId) -> Result<()> {
 }
 
 /// Say no to the request that was shown.
-async fn reject(state: &AppState, device_id: &DeviceId, shown: &Asked) -> Result<()> {
+pub(crate) async fn reject(state: &AppState, device_id: &DeviceId, shown: &Asked) -> Result<()> {
     let _step = state.pairing_handler.one_step_at_a_time(device_id).await;
     if state.pairing_handler.asked(device_id).await.as_ref() != Some(shown) {
         return Err(Error::NoPendingPairRequest(device_id.clone()));
@@ -277,7 +288,10 @@ pub(crate) fn watch(state: &Arc<AppState>) {
                         let summary = |name: &str| format!("{name} could not pair");
                         let body =
                             "Its clock and this computer's are more than half an hour apart.";
-                        state.popups.show(&device_id, summary, body).await;
+                        state
+                            .popups
+                            .show(&device_id, Occasion::Pairing, summary, body)
+                            .await;
                     });
                 }
                 Ok(_) | Err(RecvError::Lagged(_)) => {}
@@ -308,6 +322,7 @@ async fn show_request(
         body,
         buttons: vec![(ACCEPT, "Accept"), (REJECT, "Reject")],
         stays: Stays::OnScreen,
+        about: Some(Occasion::Pairing),
         ..Popup::default()
     };
     let Some(mut popup) = state.popups.post(&device_id, popup).await else {
@@ -324,10 +339,7 @@ async fn show_request(
             () = state.shutdown.cancelled() => return popup.close().await,
             button = popup.answer() => {
                 let answered = match button.as_deref() {
-                    Some(ACCEPT) => {
-                        let _answering = state.pairing_handler.one_answer_at_a_time().await;
-                        accept(&state, &device_id, &asked).await
-                    }
+                    Some(ACCEPT) => accept_shown(&state, &device_id, &asked).await,
                     Some(REJECT) => reject(&state, &device_id, &asked).await,
                     // Closed without an answer: it can still be answered
                     // elsewhere, until its time is up.

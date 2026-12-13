@@ -493,6 +493,12 @@ async fn play_first(sounds: &[PathBuf], players: &[Player]) -> bool {
     false
 }
 
+/// Play the first of `sounds` that can be, with whatever is installed.
+pub(super) async fn play_one(sounds: Vec<PathBuf>) -> bool {
+    let players = tokio::task::spawn_blocking(ProcessRingBackend::players).await;
+    play_first(&sounds, &players.unwrap_or_default()).await
+}
+
 /// Play the first of `sounds` that can be, `again` and again if so. False
 /// as soon as none can.
 async fn play_until(sounds: &[PathBuf], players: &[Player], again: bool) -> bool {
