@@ -65,8 +65,9 @@
 //! `kdeconnect.clipboard` + `kdeconnect.clipboard.connect`, matching upstream
 //! (kdeconnect-kde kdeconnect_clipboard.json X-KdeConnect-SupportedPacketType
 //! / X-KdeConnect-OutgoingPacketType; ClipboardPlugin.kt:111-113; gsconnect
-//! clipboard.js:15-22). `kdeconnect.clipboard.file` is deliberately NOT
-//! advertised: we don't transfer file/image payloads.
+//! clipboard.js:15-22), and `kdeconnect.clipboard.file`, which only
+//! kdeconnect-kde has: `{"filename": "<name>"}` with the file, or the copied
+//! picture, as its payload (clipboardplugin.cpp:84-128, 156-183).
 //!
 //! Degradation (mousepad.rs pattern): if no usable session clipboard exists
 //! (no Wayland env, wl-clipboard not installed) the plugin logs
@@ -76,22 +77,31 @@
 //! production entry point (bootstrap.rs `create_state`); AppState::new, which
 //! the test suite exercises, never touches the real session clipboard.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
 use crate::protocol::types::Packet;
-use crate::utils::errors::Result;
+use crate::utils::errors::{Error, Result};
 
 use super::plugin::Plugin;
 use super::tool::Tool;
 
 mod backend;
+mod content;
+mod files;
+#[cfg(test)]
+mod files_tests;
 
 use backend::DisplayServer;
 pub use backend::{ClipboardBackend, Copied, WaylandClipboard, X11Clipboard};
+pub use content::{Content, Picture};
+use files::Offer;
 
 /// The name `Plugin::name` returns — what the per-device switch is keyed
 /// by, and the plugin this one's sends name.
@@ -102,7 +112,7 @@ const KNOWN_CODES: usize = 8;
 
 #[derive(Default)]
 struct ClipboardState {
-    content: Option<String>,
+    content: Option<Content>,
     /// The content was copied here and marked as secret, or is a one-time
     /// code.
     secret: bool,
@@ -112,6 +122,33 @@ struct ClipboardState {
     codes: std::collections::VecDeque<String>,
     /// ms since epoch of the last accepted change, local or remote.
     timestamp: i64,
+    /// Goes up with every change, and when a file that will be one begins
+    /// to arrive: it is let go if something newer came meanwhile.
+    turn: u64,
+    /// The last text each device sent, also one that was not let in.
+    received: HashMap<String, String>,
+}
+
+impl ClipboardState {
+    fn set(&mut self, content: Content, secret: bool, timestamp: i64) {
+        self.content = Some(content);
+        self.secret = secret;
+        self.timestamp = timestamp;
+        self.turn += 1;
+    }
+}
+
+fn now() -> i64 {
+    jiff::Timestamp::now().as_millisecond()
+}
+
+/// The packet for a text: its content only, no timestamp
+/// (ClipboardPlugin.kt:77-81).
+fn text_packet(text: &str) -> Packet {
+    Packet::new(
+        "kdeconnect.clipboard".to_string(),
+        serde_json::json!({ "content": text }),
+    )
 }
 
 /// Shared decision core: state + event broadcast + the suppress/send rules.
@@ -133,24 +170,37 @@ impl ClipboardCore {
 
     /// What was copied, marked as secret if it is a one-time code.
     fn knowing_codes(&self, mut copied: Copied) -> Copied {
-        copied.secret |= self.read_state().codes.contains(&copied.text);
+        let state = self.read_state();
+        let is = |code: &String| copied.content.text() == Some(code.as_str());
+        copied.secret |= state.codes.iter().any(is);
+        drop(state);
         copied
     }
 
-    /// A local clipboard change observed by the watcher. Returns the
-    /// `kdeconnect.clipboard` packet to fan out, or None when the change must
-    /// be suppressed.
-    fn apply_local_change(&self, copied: Copied) -> Option<Packet> {
-        let Copied {
-            text: content,
-            secret,
-        } = copied;
+    fn announce(&self, device_id: &str, content: &Content) {
+        let device_id = device_id.to_string();
+        self.plugin_events.broadcast(match content {
+            Content::Text(text) => PluginEvent::ClipboardUpdate {
+                device_id,
+                content: text.clone(),
+            },
+            Content::File(_) | Content::Picture(_) => PluginEvent::ClipboardFile {
+                device_id,
+                filename: content.filename().unwrap_or_default(),
+            },
+        });
+    }
+
+    /// A local clipboard change observed by the watcher. Returns whether it
+    /// is one to pass on.
+    fn apply_local_change(&self, copied: &Copied) -> bool {
+        let Copied { content, secret } = copied;
         // Empty selections are never propagated: GSConnect neither clears the
-        // remote nor sends non-text content (gsconnect
+        // remote nor sends them (gsconnect
         // src/service/plugins/clipboard.js:149-156); kdeconnect-kde ignores
         // empty changes (clipboardlistener.cpp:103).
-        if content.is_empty() {
-            return None;
+        if content.text().is_some_and(str::is_empty) {
+            return false;
         }
 
         {
@@ -163,25 +213,13 @@ impl ClipboardCore {
             // buffer (:163-168).
             // The same text with the mark gone is a new copy: it was held
             // back from some devices before.
-            if state.content.as_deref() == Some(content.as_str()) && state.secret == secret {
-                return None;
+            if state.content.as_ref() == Some(content) && state.secret == *secret {
+                return false;
             }
-            state.secret = secret;
-            state.timestamp = jiff::Timestamp::now().as_millisecond();
-            state.content = Some(content.clone());
+            state.set(content.clone(), *secret, now());
         }
-
-        self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
-            device_id: "local".to_string(),
-            content: content.clone(),
-        });
-
-        // Wire shape: {"content": ...} only, no timestamp —
-        // kdeconnect-android ClipboardPlugin.kt:77-81.
-        Some(Packet::new(
-            "kdeconnect.clipboard".to_string(),
-            serde_json::json!({ "content": content }),
-        ))
+        self.announce("local", content);
+        true
     }
 
     /// Remote `kdeconnect.clipboard` content. Applied unconditionally — the
@@ -193,9 +231,6 @@ impl ClipboardCore {
     fn apply_remote(&self, device_id: &str, content: String, code: bool) {
         {
             let mut state = self.write_state();
-            state.timestamp = jiff::Timestamp::now().as_millisecond();
-            state.content = Some(content.clone());
-            state.secret = code;
             if code {
                 // One of them may still be on its way back from the watcher.
                 state.codes.push_back(content.clone());
@@ -203,11 +238,25 @@ impl ClipboardCore {
                     state.codes.pop_front();
                 }
             }
+            state.set(Content::Text(content.clone()), code, now());
         }
-        self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
-            device_id: device_id.to_string(),
-            content,
-        });
+        let content = Content::Text(content);
+        self.announce(device_id, &content);
+    }
+
+    /// A file that began to arrive at `turn` is here. Returns false when
+    /// something newer is on the clipboard.
+    fn apply_remote_file(&self, device_id: &str, path: PathBuf, turn: u64) -> bool {
+        let content = Content::File(path);
+        {
+            let mut state = self.write_state();
+            if state.turn != turn {
+                return false;
+            }
+            state.set(content.clone(), false, now());
+        }
+        self.announce(device_id, &content);
+        true
     }
 
     /// Remote `kdeconnect.clipboard.connect` content. Returns true when the
@@ -235,8 +284,7 @@ impl ClipboardCore {
             // newer than the stored one) until a local copy or a plain
             // clipboard packet replaces it. Clamp to now; the content is
             // still accepted.
-            let now = jiff::Timestamp::now().as_millisecond();
-            let stored_ts = timestamp.min(now);
+            let stored_ts = timestamp.min(now());
             if stored_ts != timestamp {
                 debug!(
                     device_id = %device_id,
@@ -246,14 +294,9 @@ impl ClipboardCore {
                     "Clamped a future clipboard timestamp to now"
                 );
             }
-            state.timestamp = stored_ts;
-            state.content = Some(content.clone());
-            state.secret = false;
+            state.set(Content::Text(content.clone()), false, stored_ts);
         }
-        self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
-            device_id: device_id.to_string(),
-            content,
-        });
+        self.announce(device_id, &Content::Text(content));
         true
     }
 }
@@ -264,6 +307,8 @@ pub struct ClipboardPlugin {
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
     device_settings: Arc<super::DeviceSettingsStore>,
     watcher_started: AtomicBool,
+    /// Where received files are kept; without it they are refused.
+    files: Option<PathBuf>,
 }
 
 impl ClipboardPlugin {
@@ -277,7 +322,14 @@ impl ClipboardPlugin {
             connection_manager: None,
             device_settings: Arc::default(),
             watcher_started: AtomicBool::new(false),
+            files: None,
         }
+    }
+
+    /// Keep the files that arrive for the clipboard in `folder`.
+    pub fn with_files(mut self, folder: PathBuf) -> Self {
+        self.files = Some(folder);
+        self
     }
 
     /// Which devices get what is copied here. Without it, all of them. Wire
@@ -384,26 +436,28 @@ impl ClipboardPlugin {
         let core = self.core.clone();
         let settings = self.device_settings.clone();
         tokio::spawn(async move {
+            // Ends the files still on their way once something newer is
+            // copied: they would replace it there.
+            let mut sending = CancellationToken::new();
             while let Some(copied) = rx.recv().await {
                 let copied = core.knowing_codes(copied);
-                let secret = copied.secret;
-                let Some(packet) = core.apply_local_change(copied) else {
+                if !core.apply_local_change(&copied) {
                     continue;
-                };
+                }
+                sending.cancel();
+                sending = CancellationToken::new();
+                let Copied { content, secret } = copied;
                 info!(
                     event = "clipboard_local_change",
-                    len = packet
-                        .body
-                        .get("content")
-                        .and_then(|v| v.as_str())
-                        .map_or(0, str::len),
+                    content = ?content,
                     "Local clipboard changed, syncing to connected devices"
                 );
                 // Fan out to every connected device the plugin is on for,
                 // in the plugin's name: the switch set for it is the one
                 // that decides, not who else sends the packet type.
                 for device_id in cm.connected_device_ids_with(PLUGIN_NAME).await {
-                    if !settings.get(&device_id).sends_copy(secret) {
+                    let settings = settings.get(&device_id);
+                    if !settings.sends_copy(secret) {
                         debug!(
                             device_id = %device_id,
                             secret,
@@ -412,15 +466,126 @@ impl ClipboardPlugin {
                         );
                         continue;
                     }
+                    if content.text().is_none() {
+                        // Android has no clipboard for files.
+                        if !cm.peer_takes(&device_id, files::PACKET_TYPE).await {
+                            continue;
+                        }
+                        let (cm, content) = (cm.clone(), content.clone());
+                        let cancel = sending.clone();
+                        let limit = settings.clipboard_limit();
+                        tokio::spawn(async move {
+                            let sent = files::send(&cm, &device_id, &content, limit, cancel);
+                            if let Err(e) = sent.await {
+                                warn_not_sent(&device_id, &e);
+                            }
+                        });
+                        continue;
+                    }
+                    let Some(text) = content.text() else { continue };
+                    let packet = text_packet(text);
                     if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &device_id, &packet).await {
-                        warn!(
-                            device_id = %device_id,
-                            error = %e,
-                            event = "clipboard_send_failed",
-                            "Failed to send clipboard packet"
-                        );
+                        warn_not_sent(&device_id, &e);
                     }
                 }
+            }
+        });
+    }
+
+    /// Send `text`, or else what is on the clipboard here, to one device
+    /// because the user says so: neither its settings nor the mark of a
+    /// password hold it back (ClipboardPlugin.kt:137-150). Returns when the
+    /// device has it.
+    pub async fn send_to(&self, device_id: &str, text: Option<&str>) -> Result<()> {
+        let connections = self.connection_manager.as_ref();
+        let connections = connections
+            .ok_or_else(|| Error::ServiceUnavailable("no connections to send over".to_string()))?;
+        let content = match text {
+            Some(text) => Some(Content::Text(text.to_string())),
+            None => self.core.read_state().content.clone(),
+        };
+        let content =
+            content.ok_or_else(|| Error::NotFound("Nothing has been copied yet".to_string()))?;
+        if let Some(text) = content.text() {
+            let packet = text_packet(text);
+            return connections
+                .send_packet_from(PLUGIN_NAME, &device_id.to_string(), &packet)
+                .await;
+        }
+        let limit = self.device_settings.get(device_id).clipboard_limit();
+        files::send(
+            connections,
+            device_id,
+            &content,
+            limit,
+            CancellationToken::new(),
+        )
+        .await
+    }
+
+    /// Put the last text the device sent on the clipboard, like GSConnect's
+    /// "Clipboard Pull" (clipboard.js:163-170): what its settings kept off
+    /// it, or what another copy has replaced. Returns the text and whether
+    /// it is there.
+    pub async fn take_from(&self, device_id: &str) -> Result<(String, bool)> {
+        let text = self.core.read_state().received.get(device_id).cloned();
+        let text = text.ok_or_else(|| {
+            Error::NotFound(format!("{device_id} has not sent its clipboard yet"))
+        })?;
+        let written = self.receive_shared_text(device_id, &text).await;
+        Ok((text, written))
+    }
+
+    /// Keep the text for [`Self::take_from`]. Returns whether it may also
+    /// go on the clipboard now.
+    fn let_in(&self, device_id: &str, text: &str) -> bool {
+        let mut state = self.core.write_state();
+        state
+            .received
+            .insert(device_id.to_string(), text.to_string());
+        drop(state);
+        self.device_settings.get(device_id).clipboard_receive
+    }
+
+    /// A file for the clipboard. It arrives on its own.
+    async fn receive_file(&self, device_id: &str, offer: Offer) {
+        let Some(connections) = self.connection_manager.clone() else {
+            return;
+        };
+        let settings = self.device_settings.get(device_id);
+        let wanted = settings.clipboard_receive && offer.fits(settings.clipboard_limit());
+        let device_id = device_id.to_string();
+        let (Some(folder), true) = (self.files.clone(), wanted) else {
+            info!(
+                device_id = %device_id,
+                event = "clipboard_file_refused",
+                "Not taking a file for the clipboard: this device's settings, or its size"
+            );
+            tokio::spawn(async move { files::refuse(&connections, &device_id, offer).await });
+            return;
+        };
+        let turn = {
+            let mut state = self.core.write_state();
+            state.turn += 1;
+            state.turn
+        };
+        let (core, backend) = (self.core.clone(), self.backend());
+        tokio::spawn(async move {
+            let path = match files::receive(&connections, &device_id, offer, &folder).await {
+                Ok(path) => path,
+                Err(e) => {
+                    warn!(
+                        device_id = %device_id,
+                        error = %e,
+                        event = "clipboard_file_failed",
+                        "A file for the clipboard did not arrive"
+                    );
+                    return;
+                }
+            };
+            files::forget_old(&folder).await;
+            if core.apply_remote_file(&device_id, path.clone(), turn) {
+                write_with(backend, move |backend| backend.set_file(&path)).await;
             }
         });
     }
@@ -433,35 +598,8 @@ impl ClipboardPlugin {
     /// test mocks stay trivial.)
     /// Returns whether the content is on the clipboard.
     async fn write_to_session(&self, content: &str) -> bool {
-        let Some(backend) = self.backend() else {
-            debug!(
-                event = "clipboard_no_backend",
-                "No session clipboard backend; content stored but not written to desktop"
-            );
-            return false;
-        };
-        let backend_name = backend.name().to_string();
         let content = content.to_string();
-        match tokio::task::spawn_blocking(move || backend.set(&content)).await {
-            Ok(Ok(())) => return true,
-            Ok(Err(e)) => {
-                warn!(
-                    error = %e,
-                    backend = backend_name,
-                    event = "clipboard_write_failed",
-                    "Failed to write received content to the session clipboard"
-                );
-            }
-            Err(e) => {
-                warn!(
-                    error = %e,
-                    backend = backend_name,
-                    event = "clipboard_write_join_failed",
-                    "Clipboard backend write task failed to complete"
-                );
-            }
-        }
-        false
+        write_with(self.backend(), move |backend| backend.set(&content)).await
     }
 
     /// Put text a device shared on the clipboard, like text it copied.
@@ -479,21 +617,25 @@ impl ClipboardPlugin {
     }
 
     pub fn get_content(&self) -> Option<String> {
-        self.core.read_state().content.clone()
+        let state = self.core.read_state();
+        Some(state.content.as_ref()?.text()?.to_string())
+    }
+
+    /// The name of the file or picture on the clipboard, when it is one.
+    pub fn get_filename(&self) -> Option<String> {
+        self.core.read_state().content.as_ref()?.filename()
     }
 
     /// Local-originated update used by the REST API after it has already
     /// pushed the packet to devices itself
     /// (api/handlers/plugins/clipboard.rs:72-75). Newer timestamps win.
     pub fn update_content(&self, device_id: Option<&str>, content: String, timestamp: Option<i64>) {
-        let ts = timestamp.unwrap_or_else(|| jiff::Timestamp::now().as_millisecond());
+        let ts = timestamp.unwrap_or_else(now);
 
         {
             let mut state = self.core.write_state();
             if ts > state.timestamp || state.content.is_none() {
-                state.content = Some(content.clone());
-                state.secret = false;
-                state.timestamp = ts;
+                state.set(Content::Text(content.clone()), false, ts);
             } else {
                 return;
             }
@@ -508,6 +650,49 @@ impl ClipboardPlugin {
     }
 }
 
+fn warn_not_sent(device_id: &str, error: &Error) {
+    warn!(
+        device_id = %device_id,
+        error = %error,
+        event = "clipboard_send_failed",
+        "Failed to send the clipboard"
+    );
+}
+
+async fn write_with(
+    backend: Option<Arc<dyn ClipboardBackend>>,
+    write: impl FnOnce(&dyn ClipboardBackend) -> Result<()> + Send + 'static,
+) -> bool {
+    let Some(backend) = backend else {
+        debug!(
+            event = "clipboard_no_backend",
+            "No session clipboard backend; content stored but not written to desktop"
+        );
+        return false;
+    };
+    let backend_name = backend.name().to_string();
+    match tokio::task::spawn_blocking(move || write(&*backend)).await {
+        Ok(Ok(())) => return true,
+        Ok(Err(e)) => {
+            warn!(
+                error = %e,
+                backend = backend_name,
+                event = "clipboard_write_failed",
+                "Failed to write received content to the session clipboard"
+            );
+        }
+        Err(e) => {
+            warn!(
+                error = %e,
+                backend = backend_name,
+                event = "clipboard_write_join_failed",
+                "Clipboard backend write task failed to complete"
+            );
+        }
+    }
+    false
+}
+
 #[async_trait::async_trait]
 impl Plugin for ClipboardPlugin {
     fn name(&self) -> &str {
@@ -518,6 +703,7 @@ impl Plugin for ClipboardPlugin {
         vec![
             "kdeconnect.clipboard".to_string(),
             "kdeconnect.clipboard.connect".to_string(),
+            files::PACKET_TYPE.to_string(),
         ]
     }
 
@@ -531,6 +717,7 @@ impl Plugin for ClipboardPlugin {
         vec![
             "kdeconnect.clipboard".to_string(),
             "kdeconnect.clipboard.connect".to_string(),
+            files::PACKET_TYPE.to_string(),
         ]
     }
 
@@ -565,12 +752,15 @@ impl Plugin for ClipboardPlugin {
             return vec![];
         }
         match (&state.content, state.timestamp) {
-            (Some(content), ts) if !content.is_empty() && ts > 0 => vec![Packet::new(
-                "kdeconnect.clipboard.connect".to_string(),
-                // Wire shape: {"content", "timestamp"} — kdeconnect-android
-                // ClipboardPlugin.kt:93-97 and :162-177.
-                serde_json::json!({ "content": content, "timestamp": ts }),
-            )],
+            // Only text: the packet has no place for a file.
+            (Some(Content::Text(content)), ts) if !content.is_empty() && ts > 0 => {
+                vec![Packet::new(
+                    "kdeconnect.clipboard.connect".to_string(),
+                    // Wire shape: {"content", "timestamp"} — kdeconnect-android
+                    // ClipboardPlugin.kt:93-97 and :162-177.
+                    serde_json::json!({ "content": content, "timestamp": ts }),
+                )]
+            }
             _ => vec![],
         }
     }
@@ -602,9 +792,9 @@ impl Plugin for ClipboardPlugin {
                     "Received clipboard content"
                 );
 
-                self.core
-                    .apply_remote(device_id, content.to_string(), false);
-                self.write_to_session(content).await;
+                if self.let_in(device_id, content) {
+                    self.receive_shared_text(device_id, content).await;
+                }
             }
             "kdeconnect.clipboard.connect" => {
                 // The timestamp gates acceptance; content is optional —
@@ -645,11 +835,34 @@ impl Plugin for ClipboardPlugin {
                     "Received clipboard connect packet"
                 );
 
-                if self
-                    .core
-                    .apply_remote_connect(device_id, content.to_string(), timestamp)
+                if self.let_in(device_id, content)
+                    && self
+                        .core
+                        .apply_remote_connect(device_id, content.to_string(), timestamp)
                 {
                     self.write_to_session(content).await;
+                }
+            }
+            files::PACKET_TYPE => {
+                // Both decide what is dialled and written: an unusable one
+                // refuses the packet (plugins::peer_value).
+                let filename =
+                    super::peer_value::action(device_id, &packet.body, "filename", |v| {
+                        super::SharePlugin::sanitize_filename(v.as_str()?)
+                    })?;
+                let info = packet.payload_transfer_info.map(serde_json::from_value);
+                let info = info.transpose().map_err(|_| {
+                    let what = "not the expected type or range";
+                    super::peer_value::refuse(device_id, "payloadTransferInfo", what)
+                })?;
+                if let (Some(filename), Some(info)) = (filename, info) {
+                    let size = packet.payload_size;
+                    let offer = Offer {
+                        filename,
+                        info,
+                        size,
+                    };
+                    self.receive_file(device_id, offer).await;
                 }
             }
             _ => {}
@@ -663,7 +876,6 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use crate::utils::errors::Error;
     use std::sync::Mutex;
     use tokio::sync::mpsc::UnboundedSender;
 
@@ -671,22 +883,22 @@ mod tests {
     // Mock session-clipboard backend: records writes, hands the watcher's
     // channel to the test so it can inject "local" clipboard changes.
     // -----------------------------------------------------------------
-    struct MockClipboard {
+    pub(super) struct MockClipboard {
         content: Mutex<Option<String>>,
         writes: Mutex<Vec<String>>,
         watcher_tx: Mutex<Option<UnboundedSender<Copied>>>,
         fail_spawns: Mutex<usize>,
     }
 
-    fn plain(text: &str) -> Copied {
+    pub(super) fn plain(text: &str) -> Copied {
         Copied {
-            text: text.to_string(),
+            content: Content::Text(text.to_string()),
             secret: false,
         }
     }
 
     impl MockClipboard {
-        fn new() -> Arc<Self> {
+        pub(super) fn new() -> Arc<Self> {
             Arc::new(Self {
                 content: Mutex::new(None),
                 writes: Mutex::new(Vec::new()),
@@ -695,18 +907,18 @@ mod tests {
             })
         }
 
-        fn writes(&self) -> Vec<String> {
+        pub(super) fn writes(&self) -> Vec<String> {
             self.writes
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .clone()
         }
 
-        fn inject_change(&self, content: &str) {
+        pub(super) fn inject_change(&self, content: &str) {
             self.inject(plain(content));
         }
 
-        fn inject(&self, copied: Copied) {
+        pub(super) fn inject(&self, copied: Copied) {
             self.watcher_tx
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -740,6 +952,10 @@ mod tests {
                 .unwrap_or_else(|e| e.into_inner())
                 .push(content.to_string());
             Ok(())
+        }
+
+        fn set_file(&self, path: &std::path::Path) -> Result<()> {
+            self.set(&crate::utils::file_url::of(path))
         }
 
         fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
@@ -800,11 +1016,7 @@ mod tests {
         .expect("parse fixture")["body"]
             .clone();
 
-        let (plugin, _) = make_plugin();
-        let packet = plugin
-            .core
-            .apply_local_change(plain("copied text"))
-            .expect("new local content must produce a packet");
+        let packet = text_packet("copied text");
         // kdeconnect.clipboard body is exactly {"content": ...} — no
         // timestamp, no extra keys (kdeconnect-android ClipboardPlugin.kt:77-81,
         // :151-160; kdeconnect-kde clipboardplugin.cpp:131-138).
@@ -827,7 +1039,7 @@ mod tests {
         // the upstream-derived shape field-for-field.
         plugin
             .core
-            .apply_local_change(plain(upstream_body["content"].as_str().unwrap()));
+            .apply_local_change(&plain(upstream_body["content"].as_str().unwrap()));
 
         let packets = plugin.on_connected("dev-1");
         assert_eq!(packets.len(), 1);
@@ -851,16 +1063,15 @@ mod tests {
 
     #[tokio::test]
     async fn test_capabilities_honest_both_directions() {
-        // Both packet types both ways, matching kdeconnect-kde
-        // kdeconnect_clipboard.json and ClipboardPlugin.kt:111-113.
-        // kdeconnect.clipboard.file must NOT appear (no payload transfers).
+        // Every packet type both ways, as kdeconnect-kde
+        // (kdeconnect_clipboard.json).
         let (plugin, _) = make_plugin();
         let incoming = plugin.incoming_capabilities();
         let outgoing = plugin.outgoing_capabilities();
         for caps in [&incoming, &outgoing] {
             assert!(caps.contains(&"kdeconnect.clipboard".to_string()));
             assert!(caps.contains(&"kdeconnect.clipboard.connect".to_string()));
-            assert!(!caps.contains(&"kdeconnect.clipboard.file".to_string()));
+            assert!(caps.contains(&"kdeconnect.clipboard.file".to_string()));
         }
     }
 
@@ -1038,10 +1249,7 @@ mod tests {
             .unwrap();
 
         assert!(
-            plugin
-                .core
-                .apply_local_change(plain("phone text"))
-                .is_none(),
+            !plugin.core.apply_local_change(&plain("phone text")),
             "our own write echoed by the watcher must not be re-sent"
         );
     }
@@ -1049,9 +1257,9 @@ mod tests {
     #[tokio::test]
     async fn test_duplicate_local_change_suppressed() {
         let (plugin, _) = make_plugin();
-        assert!(plugin.core.apply_local_change(plain("a")).is_some());
-        assert!(plugin.core.apply_local_change(plain("a")).is_none());
-        assert!(plugin.core.apply_local_change(plain("b")).is_some());
+        assert!(plugin.core.apply_local_change(&plain("a")));
+        assert!(!plugin.core.apply_local_change(&plain("a")));
+        assert!(plugin.core.apply_local_change(&plain("b")));
     }
 
     #[tokio::test]
@@ -1060,7 +1268,7 @@ mod tests {
         // (clipboard.js:149-156); kdeconnect-kde ignores empty changes
         // (clipboardlistener.cpp:103).
         let (plugin, _) = make_plugin();
-        assert!(plugin.core.apply_local_change(plain("")).is_none());
+        assert!(!plugin.core.apply_local_change(&plain("")));
     }
 
     #[tokio::test]
@@ -1071,21 +1279,16 @@ mod tests {
             .await
             .unwrap();
 
-        let packet = plugin
+        assert!(plugin
             .core
-            .apply_local_change(plain("user copied something else"))
-            .expect("genuinely new local content must be sent");
-        assert_eq!(
-            packet.body,
-            serde_json::json!({ "content": "user copied something else" })
-        );
+            .apply_local_change(&plain("user copied something else")));
     }
 
     #[tokio::test]
     async fn test_local_change_broadcasts_event() {
         let (plugin, broadcaster) = make_plugin();
         let mut rx = broadcaster.subscribe();
-        plugin.core.apply_local_change(plain("local copy"));
+        plugin.core.apply_local_change(&plain("local copy"));
         let event = rx.try_recv().expect("event expected");
         match event {
             PluginEvent::ClipboardUpdate { device_id, content } => {
@@ -1288,7 +1491,7 @@ mod tests {
         mock.inject_change("before");
         assert_eq!(next().await, "before");
         mock.inject(Copied {
-            text: "hunter2".to_string(),
+            content: Content::Text("hunter2".to_string()),
             secret: true,
         });
         // Copied again without the mark it is an ordinary text.
@@ -1325,8 +1528,8 @@ mod tests {
             .await
             .expect("set");
         let plugin = plugin.with_device_settings(settings);
-        plugin.core.apply_local_change(Copied {
-            text: "hunter2".to_string(),
+        plugin.core.apply_local_change(&Copied {
+            content: Content::Text("hunter2".to_string()),
             secret: true,
         });
         assert!(plugin.on_connected("phone").is_empty());
@@ -1354,19 +1557,19 @@ mod tests {
         plugin.set_backend(mock.clone());
         let seen = |text: &str| {
             let copied = plugin.core.knowing_codes(plain(text));
-            plugin.core.apply_local_change(copied)
+            plugin.core.apply_local_change(&copied)
         };
         assert!(plugin.receive_code("other", "123456").await);
         for _ in 0..2 {
             assert!(plugin.on_connected("phone").is_empty());
             assert_eq!(plugin.on_connected("other").len(), 1);
-            assert!(seen("123456").is_none(), "our own write");
+            assert!(!seen("123456"), "our own write");
         }
         // What else is copied is ordinary. The code stays one, also when the
         // watcher tells of it after something older.
-        assert!(seen("hello").is_some());
+        assert!(seen("hello"));
         assert_eq!(plugin.on_connected("phone").len(), 1);
-        assert!(seen("123456").is_some());
+        assert!(seen("123456"));
         assert!(plugin.on_connected("phone").is_empty());
         assert_eq!(plugin.on_connected("other").len(), 1);
         assert!(plugin.receive_code("other", "123456").await);
@@ -1374,11 +1577,11 @@ mod tests {
             .handle_packet("other", clipboard_packet("hello"))
             .await
             .expect("packet");
-        assert!(seen("123456").is_some());
+        assert!(seen("123456"));
         assert!(plugin.on_connected("phone").is_empty());
         // Told of only once there is another.
         assert!(plugin.receive_code("other", "654321").await);
-        assert!(seen("123456").is_some());
+        assert!(seen("123456"));
         assert!(plugin.on_connected("phone").is_empty());
     }
 

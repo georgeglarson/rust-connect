@@ -775,8 +775,8 @@ fn send_routes() -> Vec<SendRoute> {
         ),
         json(
             "post",
-            "/api/v1/devices/{device_id}/clipboard/request",
-            None,
+            "/api/v1/devices/{device_id}/clipboard",
+            Some(r#"{"content": "hi"}"#.to_string()),
         ),
         json("post", "/api/v1/devices/{device_id}/mpris/request", None),
         json(
@@ -942,7 +942,7 @@ fn owner_of(route: &SendRoute) -> &'static str {
         "/api/v1/ping" => "ping",
         "/api/v1/devices/{device_id}/battery/request" => "battery",
         "/api/v1/devices/{device_id}/sms/request" | "/api/v1/devices/{device_id}/sms/send" => "sms",
-        "/api/v1/devices/{device_id}/clipboard/request" => "clipboard",
+        "/api/v1/devices/{device_id}/clipboard" => "clipboard",
         "/api/v1/devices/{device_id}/mpris/request"
         | "/api/v1/devices/{device_id}/mpris/{player}/action" => "mpris",
         "/api/v1/devices/{device_id}/telephony/mute" => "telephony",

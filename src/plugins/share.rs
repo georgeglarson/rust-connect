@@ -815,6 +815,10 @@ mod tests {
                 *self.text.lock().expect("lock") = content.to_string();
                 Ok(())
             }
+            fn set_file(&self, _: &std::path::Path) -> crate::utils::errors::Result<()> {
+                Ok(())
+            }
+
             fn spawn_watcher(
                 &self,
                 _tx: tokio::sync::mpsc::UnboundedSender<crate::plugins::clipboard::Copied>,

@@ -209,9 +209,13 @@
                                 <textarea id="clipboard-content" rows="4" placeholder="Clipboard content will appear here..."></textarea>
                             </div>
                             <div class="row">
-                                <button onclick="setClipboard()">Push to Phone</button>
+                                <button onclick="setClipboard()">Send this text to every device</button>
                             </div>
-                            <p style="font-size: 0.75rem; color: #888; margin-top: 0.5rem;">
+                            <div class="row" style="margin-top: 0.5rem;">
+                                <button class="secondary" onclick="sendClipboard()">Send what I copied to this device</button>
+                                <button class="secondary" onclick="takeClipboard()">Take what this device copied</button>
+                            </div>
+                            <p id="clipboard-result" role="status" style="font-size: 0.75rem; color: #888; margin-top: 0.5rem;">
                                 Text copied on the phone appears here when the phone sends it.
                             </p>
                         </div>
@@ -256,6 +260,9 @@
                             <h4 style="margin-top: 1.5rem;">Clipboard</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_send" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked })"> Put what this device copies on my clipboard</label></p>
+                            <p><label>Copied files and pictures, up to
+                                <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="saveSettings({ clipboard_max_mb: Number(this.value) })" style="width:6rem;"> MB (computers only; phones take text)</label></p>
                             <p style="font-size:0.75rem; color:#888;">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
                             <h4 style="margin-top: 1.5rem;">Notifications this computer sends to the device</h4>
                             <p style="font-size:0.75rem; color:#888;">They are sent once the plugin is on: <code>rust-connect plugin &lt;device&gt; sendnotifications on</code></p>
@@ -1463,8 +1470,7 @@
             }
             
             if (plugin === 'clipboard') {
-                const content = payload.content ?? payload.data?.content ?? (typeof payload === 'string' ? payload : '');
-                console.log(`[UI] Clipboard parsed -> len: ${content?.length}, val: ${content}`);
+                const content = payload.content ?? '';
                 const el = document.getElementById('clipboard-content');
                 if (el) {
                     el.value = content;
@@ -1473,7 +1479,9 @@
                     setTimeout(() => { el.style.backgroundColor = '#0a0a15'; }, 500);
                 }
                 const statusEl = document.getElementById('clipboard-status');
-                if (statusEl) statusEl.textContent = `Last synced: ${new Date().toLocaleTimeString()}`;
+                const time = new Date().toLocaleTimeString();
+                if (statusEl) statusEl.textContent = payload.filename
+                    ? `On the clipboard: ${payload.filename}` : `Last synced: ${time}`;
             }
             
             if (plugin === 'sftp') {
@@ -1662,6 +1670,28 @@
                 logEvent('ACTION', 'Sent text to clipboard');
             } catch(e) { alert(e.message); }
         }
+
+        // `work` answers what to say about it.
+        async function reportClipboard(work) {
+            const result = document.getElementById('clipboard-result');
+            const device = currentDeviceId;
+            if (!device) return;
+            let said;
+            try {
+                said = await work(device);
+            } catch(e) { said = e.message; }
+            if (currentDeviceId === device) result.textContent = said;
+        }
+
+        const sendClipboard = () => reportClipboard(async (device) => {
+            await fetchAPI('POST', `/devices/${device}/clipboard`, {});
+            return 'Sent to this device.';
+        });
+
+        const takeClipboard = () => reportClipboard(async (device) => {
+            const res = await fetchAPI('POST', `/devices/${device}/clipboard/take`);
+            return res.data.on_clipboard ? 'It is on your clipboard.' : 'This computer has no clipboard to put it on.';
+        });
 
         async function sendNotification() {
             if (!currentDeviceId) return;
@@ -2153,7 +2183,7 @@
             if (eventType === 'ConnectivityUpdate') {
                 renderPluginData('connectivity', payload);
             }
-            if (eventType === 'ClipboardUpdate') {
+            if (eventType === 'ClipboardUpdate' || eventType === 'ClipboardFile') {
                 renderPluginData('clipboard', payload);
             }
             if (eventType === 'MprisUpdate') {

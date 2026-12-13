@@ -263,6 +263,18 @@ pub enum ClipboardAction {
         /// Text to put on the clipboard
         text: String,
     },
+    /// Send the clipboard, text or a file, to one device
+    Send {
+        /// Device id or name
+        device_id: String,
+        /// Send this text instead
+        text: Option<String>,
+    },
+    /// Put the last text a device sent on the clipboard here
+    Take {
+        /// Device id or name
+        device_id: String,
+    },
 }
 
 /// Client-mode failure, classified by exit code.

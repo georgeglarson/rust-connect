@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files keep their date, both ways, and received ones are listed under the
   desktop's recent files.
 - "Open when done": sent with `rust-connect share --open`, on the web page and
+  in the API, and done for files from a device that asks for it. Files that
+  could run something are never opened by themselves.
+- A copied file or picture goes to other computers and comes from them, as
+  between KDE Connect desktops, up to a size you set per device.
+- Sending the clipboard to one device, and taking what one device copied: on
+  the web page, with `rust-connect clipboard send` and `take`, and in the API.
+- A setting per device that keeps what it copies off this clipboard.
   in the API, and done for files from a device that asks for it. Only
   pictures, sound, video and common documents are opened by themselves.
 - The phone's files in one step: "Browse files" on the web page or
@@ -106,6 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `POST /devices/{id}/clipboard/request` is gone: it asked the device for its
+  clipboard in a way no device answers. `POST /devices/{id}/clipboard/take`
+  puts what the device sent last on the clipboard.
 - The event `plugin.share_progress` is gone; `plugin.transfer_update` says
   more.
 - This computer is called by its host name, without "-RustConnect" after it,

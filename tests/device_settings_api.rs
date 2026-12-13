@@ -38,6 +38,8 @@ fn settings_with(changed: Value) -> Value {
         "call_resume": true,
         "battery_low": true,
         "mount_files": false,
+        "clipboard_receive": true,
+        "clipboard_max_mb": 50,
         "battery_full": false,
         "battery_at": 0,
         "ring_sound": null,
@@ -163,6 +165,8 @@ async fn a_bad_change_is_refused_and_changes_nothing() {
         json!({ "clipboard_send": "off" }),
         json!({ "clipboard": false }),
         json!({ "battery_at": 100, "clipboard_send": false }),
+        json!({ "clipboard_max_mb": 0, "clipboard_send": false }),
+        json!({ "clipboard_max_mb": 100001, "clipboard_send": false }),
     ] {
         let (status, body) = call(&app, "PUT", &settings, Some(bad.clone())).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {body}");

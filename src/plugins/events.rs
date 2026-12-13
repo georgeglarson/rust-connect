@@ -51,6 +51,11 @@ pub enum PluginEvent {
         device_id: String,
         content: String,
     },
+    /// A file or picture, instead of text, is on the clipboard.
+    ClipboardFile {
+        device_id: String,
+        filename: String,
+    },
     SftpUpdate {
         device_id: String,
         ip: String,

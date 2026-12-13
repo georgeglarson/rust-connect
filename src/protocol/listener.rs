@@ -873,6 +873,10 @@ mod handle_connection_tests {
         fn set(&self, _content: &str) -> crate::utils::Result<()> {
             Ok(())
         }
+        fn set_file(&self, _: &std::path::Path) -> crate::utils::errors::Result<()> {
+            Ok(())
+        }
+
         fn spawn_watcher(
             &self,
             tx: tokio::sync::mpsc::UnboundedSender<crate::plugins::clipboard::Copied>,
@@ -892,7 +896,7 @@ mod handle_connection_tests {
         let copy = |text: &str| {
             let tx = clipboard.0.lock().expect("lock").clone().expect("watching");
             tx.send(crate::plugins::clipboard::Copied {
-                text: text.to_string(),
+                content: crate::plugins::clipboard::Content::Text(text.to_string()),
                 secret: false,
             })
             .expect("send");

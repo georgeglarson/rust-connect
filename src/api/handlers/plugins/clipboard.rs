@@ -16,6 +16,23 @@ pub struct ClipboardContentResponse {
     /// process); the pre-typed literal emitted `\"content\": null` and
     /// consumers branch on it.
     pub content: Option<String>,
+    /// The file on the clipboard, or the name a copied picture is sent
+    /// under. Then there is no `content`.
+    pub filename: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct SendClipboardRequest {
+    /// Send this instead of what is on the clipboard.
+    pub content: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ClipboardTakenResponse {
+    pub device_id: String,
+    pub content: String,
+    /// False when this computer has no clipboard to put it on.
+    pub on_clipboard: bool,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -44,8 +61,10 @@ pub struct ClipboardSetResponse {
 pub async fn get_clipboard(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<ApiResponse<ClipboardContentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
-    let content = state.plugins.clipboard.get_content();
-    Ok(Json(ApiResponse::ok(ClipboardContentResponse { content })))
+    Ok(Json(ApiResponse::ok(ClipboardContentResponse {
+        content: state.plugins.clipboard.get_content(),
+        filename: state.plugins.clipboard.get_filename(),
+    })))
 }
 
 #[utoipa::path(
@@ -124,45 +143,63 @@ pub async fn set_clipboard(
 
 #[utoipa::path(
     post,
-    path = "/api/v1/devices/{device_id}/clipboard/request",
+    path = "/api/v1/devices/{device_id}/clipboard",
+    tag = "clipboard",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier")
+    ),
+    request_body = SendClipboardRequest,
+    responses(
+        (status = 200, description = "The device has the given text, or what is on the clipboard here", body = ApiResponse<SentResponse>),
+        (status = 400, description = "Device is not connected, takes no files for its clipboard, or the file is larger than its settings allow", body = ApiError),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found, or nothing to send", body = ApiError),
+        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn send_clipboard(
+    State(state): State<Arc<AppState>>,
+    Path(device_id): Path<String>,
+    ApiJson(request): ApiJson<SendClipboardRequest>,
+) -> Result<Json<ApiResponse<SentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+    require_connected(&state, &device_id).await?;
+    let clipboard = &state.plugins.clipboard;
+    let sent = clipboard.send_to(&device_id, request.content.as_deref());
+    sent.await.map_err(api_err)?;
+    Ok(Json(ApiResponse::ok(SentResponse {
+        device_id,
+        sent: true,
+    })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/devices/{device_id}/clipboard/take",
     tag = "clipboard",
     params(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "Clipboard sync request sent", body = ApiResponse<SentResponse>),
-        (status = 400, description = "Device is not connected", body = ApiError),
+        (status = 200, description = "The last text the device sent is on the clipboard here", body = ApiResponse<ClipboardTakenResponse>),
+        (status = 400, description = "Invalid device ID", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
-        (status = 404, description = "Device not found", body = ApiError),
-        (status = 409, description = "The plugin is turned off for this device", body = ApiError),
+        (status = 404, description = "The device has not sent its clipboard yet", body = ApiError),
     ),
     security(("api_key" = []))
 )]
-pub async fn request_clipboard(
+pub async fn take_clipboard(
     State(state): State<Arc<AppState>>,
     Path(device_id): Path<String>,
-) -> Result<Json<ApiResponse<SentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
+) -> Result<Json<ApiResponse<ClipboardTakenResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
-    require_connected(&state, &device_id).await?;
-
-    // timestamp=1 (epoch + 1ms) is a deliberate protocol hack: the phone
-    // pushes its clipboard whenever the request's timestamp is NEWER than
-    // its last-sent one, and 1 is newer than nothing. This forces a push
-    // without knowing the phone's current timestamp.
-    let packet = crate::protocol::types::Packet::new(
-        "kdeconnect.clipboard.connect".to_string(),
-        serde_json::json!({ "timestamp": 1 }),
-    );
-
-    state
-        .connection_manager
-        .send_packet(&device_id, &packet)
-        .await
-        .map_err(api_err)?;
-
-    Ok(Json(ApiResponse::ok(SentResponse {
+    let taken = state.plugins.clipboard.take_from(&device_id).await;
+    let (content, on_clipboard) = taken.map_err(api_err)?;
+    Ok(Json(ApiResponse::ok(ClipboardTakenResponse {
         device_id,
-        sent: true,
+        content,
+        on_clipboard,
     })))
 }
 
@@ -175,9 +212,10 @@ mod tests {
     fn test_clipboard_content_response_matches_legacy_shape() {
         let resp = ClipboardContentResponse {
             content: Some("remember the milk".to_string()),
+            filename: None,
         };
         let typed = serde_json::to_value(&resp).expect("typed serialization");
-        let legacy = serde_json::json!({ "content": "remember the milk" });
+        let legacy = serde_json::json!({ "content": "remember the milk", "filename": null });
         assert_eq!(typed, legacy);
     }
 

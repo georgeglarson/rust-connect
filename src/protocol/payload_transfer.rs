@@ -53,6 +53,44 @@ pub(crate) fn cancelled() -> Error {
     Error::ConnectionError("The transfer was cancelled".to_string())
 }
 
+impl super::ConnectionManager {
+    /// Send `packet` in the name of `plugin`, with the first `size` bytes
+    /// of `content` as its payload. Returns when the device has them all.
+    pub(crate) async fn send_packet_with_payload(
+        &self,
+        plugin: &str,
+        device_id: &str,
+        packet: super::types::Packet,
+        size: u64,
+        content: impl AsyncRead + Send + Unpin + 'static,
+        watch: Watch,
+    ) -> Result<()> {
+        let device_id = device_id.to_string();
+        let local = self.get_local_addr(&device_id).await.ok_or_else(|| {
+            Error::ConnectionError(format!("No live link to {device_id} to send the file over"))
+        })?;
+        let transfer =
+            PayloadTransfer::new(self.cert_manager.clone(), device_id.clone()).with_watch(watch);
+        let (info, sent) = transfer.send_from(content, size, local.ip()).await?;
+        // payloadSize and payloadTransferInfo are fields of the packet, not
+        // of its body (NetworkPacket.kt).
+        let packet = packet
+            .with_payload_size(size)
+            .with_payload_transfer_info(serde_json::json!({
+                "ip": info.ip,
+                "port": info.port,
+                "availableStreams": info.available_streams,
+                "totalStreams": info.total_streams,
+            }));
+        if let Err(e) = self.send_packet_from(plugin, &device_id, &packet).await {
+            sent.abort();
+            return Err(e);
+        }
+        sent.await
+            .map_err(|e| Error::Internal(format!("File transfer task failed: {e}")))?
+    }
+}
+
 /// Copy until the end of `reader`. One that takes hours is fine as long as
 /// it moves: only a side that does nothing for `idle_timeout` ends it.
 async fn copy_with_idle_timeout<R, W>(

@@ -1466,6 +1466,51 @@ fn test_clipboard_set_without_a_device_count_is_an_error() {
     );
 }
 
+/// The clipboard of one device, both ways.
+#[test]
+fn test_clipboard_goes_to_one_device_and_comes_from_it() {
+    use clap::Parser;
+    let server = MockServer::start(|request_line, body| {
+        let path = format!("/api/v1/devices/{FULL_ID}/clipboard");
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else if request_line == format!("POST {path} HTTP/1.1") {
+            (200, envelope(serde_json::json!({ "sent": true })))
+        } else if request_line == format!("POST {path}/take HTTP/1.1") {
+            assert_eq!(body, "{}");
+            let taken = serde_json::json!({ "content": "from there", "on_clipboard": false });
+            (200, envelope(taken))
+        } else {
+            not_found()
+        }
+    });
+    let run = |options: &[&str]| {
+        let args = ["rust-connect", "clipboard"];
+        let cli =
+            rust_connect::cli::Cli::try_parse_from(args.iter().chain(options)).expect("parse");
+        let mut out = Vec::new();
+        let command = cli.command.expect("command");
+        let done = execute(&server.client(), &command, false, &mut out);
+        (done, String::from_utf8(out).expect("utf8"))
+    };
+    let sent = format!("Clipboard sent to {FULL_ID}.\n");
+    for (options, body) in [
+        (&["send", "01234567"][..], r#"{"content":null}"#),
+        (&["send", "01234567", "hi"], r#"{"content":"hi"}"#),
+    ] {
+        let (done, out) = run(options);
+        done.expect("sent");
+        assert_eq!(out, sent);
+        let last = server.recorded().pop().expect("request");
+        assert!(last.ends_with(body), "{last}");
+    }
+    // Printed all the same; what did not happen is an error.
+    let (done, out) = run(&["take", "01234567"]);
+    assert_eq!(out, "from there\n");
+    let error = done.expect_err("nowhere to put it").to_string();
+    assert!(error.contains("no clipboard"), "{error}");
+}
+
 /// `mount` says where the files are, `browse` opens them too, `unmount` says
 /// when something still uses them.
 #[test]
