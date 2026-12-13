@@ -200,7 +200,7 @@ impl Pair {
         let Some(near) = self.plugin.attachments.connections() else {
             return;
         };
-        if !content.is_empty() {
+        if !content.is_empty() || !says_size {
             let phone = self.phone.clone();
             let sent = packet.clone();
             tokio::spawn(async move {
@@ -334,6 +334,11 @@ async fn a_file_that_does_not_come_is_said_so() {
         p.answers(11, "").await;
     });
     assert!(empty.unwrap_err().to_string().contains("no longer has"));
+    let (nothing, _) = tokio::join!(p.plugin.attachment(PHONE, 11), async {
+        p.phone.recv_packet(&PHONE.to_string()).await.unwrap();
+        p.sends_sized("a b.jpg", "", false).await;
+    });
+    assert!(nothing.unwrap_err().to_string().contains("no longer has"));
     let (wanted, _) = tokio::join!(p.plugin.attachment(PHONE, 11), async {
         p.phone.recv_packet(&PHONE.to_string()).await.unwrap();
         p.sends("another.jpg", "").await;
