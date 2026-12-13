@@ -48,7 +48,8 @@ impl Daemon {
             idle_timeout_secs,
         )?;
 
-        // Before anything in it is read, changed or unmounted.
+        // Before anything in it but the API key is read, changed or
+        // unmounted.
         settings.ensure_dirs_exist()?;
         let lock = LockFile::take(&settings.data_dir)?;
         let state = bootstrap::create_state(settings, deferred).await?;

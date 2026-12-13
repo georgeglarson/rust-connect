@@ -3,6 +3,7 @@
 //! Single Responsibility: write them so that a reader never sees a
 //! half-written file, nor anyone else the settings.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -28,6 +29,9 @@ pub(crate) async fn save(path: &Path, settings: &impl Serialize) -> Result<()> {
         .mode(0o600)
         .open(&temp_path)
         .await?;
+    // One left over keeps the mode it has.
+    temp.set_permissions(std::fs::Permissions::from_mode(0o600))
+        .await?;
     temp.write_all(json.as_bytes()).await?;
     // Or a power cut can leave the renamed file empty.
     temp.sync_all().await?;
@@ -39,13 +43,14 @@ pub(crate) async fn save(path: &Path, settings: &impl Serialize) -> Result<()> {
 mod tests {
     #![allow(clippy::expect_used)]
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[tokio::test]
     async fn settings_are_their_owners_only() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("new/settings.json");
         save(&path, &["one"]).await.expect("saved");
+        let left_over = dir.path().join("new/settings.json.tmp");
+        std::fs::write(&left_over, "half").expect("write");
         save(&path, &["two"]).await.expect("saved again");
         let text = std::fs::read_to_string(&path).expect("read");
         assert_eq!(
