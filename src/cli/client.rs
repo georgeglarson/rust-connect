@@ -108,9 +108,8 @@ impl ApiClient {
         self.post_json_within(path, payload, REQUEST_TIMEOUT)
     }
 
-    /// For what the daemon answers only once a device has. Without a limit
-    /// for a file, which takes as long as it takes: the daemon gives up
-    /// when nothing moves.
+    /// For what the daemon answers only once a device has. `None` sets no
+    /// limit, for a file: the daemon ends a transfer in which nothing moves.
     pub fn post_json_within(
         &self,
         path: &str,

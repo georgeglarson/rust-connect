@@ -116,13 +116,12 @@ impl Form {
         }
         match self {
             Self::Text => Some(Content::Text(String::from_utf8_lossy(&bytes).into_owned())),
-            // Upstream takes the first too (clipboardlistener.cpp:88-94):
-            // a clipboard packet carries one file.
+            // One, as upstream (clipboardlistener.cpp:88-94): a clipboard
+            // packet carries one file.
             Self::Files => bytes
                 .split(|b| *b == b'\n')
                 .map(<[u8]>::trim_ascii)
-                .find(|line| !line.is_empty() && !line.starts_with(b"#"))
-                .and_then(file_url::path)
+                .find_map(file_url::path)
                 .map(Content::File),
             Self::Picture { extension, .. } => Some(Content::Picture(Picture {
                 extension,
@@ -174,6 +173,7 @@ mod tests {
         );
         assert_eq!(of("file:///last"), file("/last"));
         assert_eq!(of("smb://server/share/a"), None);
+        assert_eq!(of("smb://server/a\nfile:///b"), file("/b"));
         assert_eq!(of(""), None);
     }
 

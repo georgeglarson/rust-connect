@@ -161,7 +161,7 @@ working is the last group.
 
 - [x] Copied files and images, with a size limit. Desktops only; the Android app
       takes text.
-- [x] Sending to one chosen device; not receiving from a device.
+- [x] Sending to one chosen device; a setting not to receive from a device.
 
 **Messages and contacts**
 

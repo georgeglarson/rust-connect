@@ -685,7 +685,8 @@ impl ConnectionManager {
         caps.insert(device_id.clone(), incoming.to_vec());
     }
 
-    /// Whether the device has said that it takes this type of packet.
+    /// Whether the device has said that it takes this type of packet. Until
+    /// it has said what it takes, it has not.
     pub(crate) async fn peer_takes(&self, device_id: &str, packet_type: &str) -> bool {
         let caps = self.peer_capabilities.read().await;
         let incoming = caps.get(device_id);

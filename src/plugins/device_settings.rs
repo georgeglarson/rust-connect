@@ -262,6 +262,7 @@ pub struct DeviceSettingsChange {
         help = "Largest copied file or picture to send or take"
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1, maximum = 100000)]
     pub clipboard_max_mb: Option<u32>,
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send what is copied here to the device")]
     #[serde(skip_serializing_if = "Option::is_none")]

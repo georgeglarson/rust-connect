@@ -265,14 +265,14 @@ pub enum ClipboardAction {
     },
     /// Send the clipboard, text or a file, to one device
     Send {
-        /// Device id or name
+        /// Device id or a unique prefix of it
         device_id: String,
         /// Send this text instead
         text: Option<String>,
     },
     /// Put the last text a device sent on the clipboard here
     Take {
-        /// Device id or name
+        /// Device id or a unique prefix of it
         device_id: String,
     },
 }

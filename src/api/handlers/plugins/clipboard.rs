@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
-use crate::api::extractors::ApiJson;
 use crate::api::extractors::{api_err, require_connected, validate_device_id};
+use crate::api::extractors::{ApiJson, OptionalApiJson};
 use crate::api::types::*;
 use crate::app::AppState;
 use crate::utils::errors::Error;
@@ -162,7 +162,7 @@ pub async fn set_clipboard(
 pub async fn send_clipboard(
     State(state): State<Arc<AppState>>,
     Path(device_id): Path<String>,
-    ApiJson(request): ApiJson<SendClipboardRequest>,
+    OptionalApiJson(request): OptionalApiJson<SendClipboardRequest>,
 ) -> Result<Json<ApiResponse<SentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
     require_connected(&state, &device_id).await?;

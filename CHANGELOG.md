@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the API, and done for files from a device that asks for it. Only
   pictures, sound, video and common documents are opened by themselves.
 - A copied file or picture goes to other computers and comes from them, as
-  between KDE Connect desktops, up to a size you set per device.
+  between KDE Connect desktops, up to 50 MB, or a size you set per device.
 - Sending the clipboard to one device, and taking what one device copied: on
   the web page, with `rust-connect clipboard send` and `take`, and in the API.
 - A setting per device that keeps what it copies off this clipboard.

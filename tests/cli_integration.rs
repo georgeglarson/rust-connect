@@ -1512,7 +1512,11 @@ fn test_clipboard_goes_to_one_device_and_comes_from_it() {
     assert!(error.contains("no clipboard"), "{error}");
     let (done, out) = run_as(true, &["take", "01234567"]);
     done.expect_err("a script is told too");
-    assert!(out.contains("from there"), "{out}");
+    let out: serde_json::Value = serde_json::from_str(&out).expect("json");
+    assert!(
+        out.to_string().contains(r#""content":"from there""#),
+        "{out}"
+    );
 }
 
 /// `mount` says where the files are, `browse` opens them too, `unmount` says

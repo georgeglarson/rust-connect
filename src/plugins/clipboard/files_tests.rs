@@ -165,9 +165,7 @@ async fn a_device_without_a_clipboard_for_files_gets_none() {
 
     let file = dir.path().join("a");
     here.copy(Content::File(file));
-    while here.plugin.current().is_none() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    until(|| here.plugin.current().is_some()).await;
     let refused = here.plugin.send_to(PEER, None).await.unwrap_err();
     assert!(matches!(refused, Error::CapabilityNotSupported { .. }));
 }
@@ -202,9 +200,7 @@ async fn files_stay_here_for_a_device_that_gets_no_copies() {
     let file = dir.path().join("a");
     std::fs::write(&file, "a").unwrap();
     here.copy(Content::File(file));
-    while here.plugin.current().is_none() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    until(|| here.plugin.current().is_some()).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     here.set(|s| s.clipboard_send = true).await;
     here.clipboard.inject(plain("words"));
@@ -241,9 +237,7 @@ async fn a_file_takes_its_turn_when_it_is_announced() {
     let ended = tokio::io::AsyncReadExt::read_to_end(&mut connection, &mut hello);
     let ended = tokio::time::timeout(Duration::from_secs(5), ended).await;
     let _ = ended.expect("still waiting for it");
-    while files() > 0 {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    until(|| files() == 0).await;
 
     let first = here.plugin.core.expect_file(PEER);
     let second = here.plugin.core.expect_file(PEER);
@@ -304,6 +298,12 @@ async fn only_the_last_of_two_is_written() {
     let [first, second] = ["first", "second"].map(|t| core.apply_remote(PEER, t.into(), false));
     assert!(here.plugin.write_to_session("second", second).await);
     assert!(!here.plugin.write_to_session("first", first).await);
+    assert_eq!(here.clipboard.writes(), ["second"]);
+
+    // Nor is what was copied here meanwhile.
+    let late = core.apply_remote(PEER, "late".into(), false);
+    assert!(core.apply_local_change(&plain("mine")));
+    assert!(!here.plugin.write_to_session("late", late).await);
     assert_eq!(here.clipboard.writes(), ["second"]);
 }
 
@@ -410,9 +410,7 @@ async fn one_device_is_sent_the_clipboard_or_a_text() {
         assert_eq!(packet.body, serde_json::json!({ "content": wanted }));
     }
     // A password manager takes its password away again after a while.
-    while here.plugin.current().is_none() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    until(|| here.plugin.current().is_some()).await;
     here.clipboard.clear();
     let nothing = here.plugin.send_to(PEER, None).await.unwrap_err();
     assert!(matches!(nothing, Error::NotFound(_)), "{nothing}");

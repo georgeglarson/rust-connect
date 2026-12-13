@@ -122,8 +122,8 @@ struct ClipboardState {
     codes: std::collections::VecDeque<String>,
     /// ms since epoch of the last accepted change, local or remote.
     timestamp: i64,
-    /// Goes up with everything a device puts here: of two on their way to
-    /// the session's clipboard, only the last is written.
+    /// Goes up with everything that is put here: what is on its way to the
+    /// session's clipboard is written only while it is the last.
     turn: u64,
     /// Ends the file that is on its way, once something newer is here.
     arriving: CancellationToken,
@@ -134,16 +134,12 @@ struct ClipboardState {
 }
 
 impl ClipboardState {
-    fn set(&mut self, content: Content, secret: bool, timestamp: i64) {
+    /// Returns whose turn it is to be written.
+    fn set(&mut self, content: Content, secret: bool, timestamp: i64) -> u64 {
         self.content = Some(content);
         self.secret = secret;
         self.timestamp = timestamp;
         self.arriving.cancel();
-    }
-
-    /// [`Self::set`], from a device. Returns whose turn it is to be written.
-    fn set_remote(&mut self, content: Content, secret: bool, timestamp: i64) -> u64 {
-        self.set(content, secret, timestamp);
         self.turn += 1;
         self.turn
     }
@@ -251,7 +247,7 @@ impl ClipboardCore {
                     state.codes.pop_front();
                 }
             }
-            state.set_remote(Content::Text(content.clone()), code, now())
+            state.set(Content::Text(content.clone()), code, now())
         };
         let content = Content::Text(content);
         self.announce(device_id, &content);
@@ -288,7 +284,7 @@ impl ClipboardCore {
             if arriving.is_cancelled() {
                 return None;
             }
-            state.set_remote(content.clone(), false, now())
+            state.set(content.clone(), false, now())
         };
         self.announce(device_id, &content);
         Some(turn)
@@ -352,7 +348,7 @@ impl ClipboardCore {
                     "Clamped a future clipboard timestamp to now"
                 );
             }
-            state.set_remote(Content::Text(content.clone()), false, stored_ts)
+            state.set(Content::Text(content.clone()), false, stored_ts)
         };
         self.announce(device_id, &Content::Text(content));
         Some(turn)
@@ -699,7 +695,10 @@ impl ClipboardPlugin {
                 return;
             }
             let applied = core.apply_remote_file(&device_id, path.clone(), &arriving);
-            let Some(turn) = applied else { return };
+            let Some(turn) = applied else {
+                files::forget(&path).await;
+                return;
+            };
             let file = path.clone();
             core.write(backend, turn, move |backend| backend.set_file(&file))
                 .await;
