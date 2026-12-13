@@ -281,7 +281,7 @@ impl DiscoveryService {
     /// * `Err(Error)` - Broadcast failed
     pub async fn broadcast(&self, identity: &Identity) -> Result<()> {
         let mut sent = Vec::new();
-        let mut why = "there is none".to_string();
+        let mut why = "this computer is on none".to_string();
         for source in broadcast_sources() {
             match self.broadcast_from(source, identity).await {
                 Ok(()) => sent.push(source),

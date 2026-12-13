@@ -282,13 +282,14 @@ pub async fn announce(state: &AppState) {
 }
 
 async fn announce_everywhere(state: &AppState) {
-    if let (Ok(identity), Some(announcers)) = (own_identity(state), state.finding.announcers.get())
-    {
+    if let Some(announcers) = state.finding.announcers.get() {
         if let Some(mdns) = &announcers.mdns {
+            // What is announced is read once it is our turn: of two at
+            // once, the last says what is set now.
             let _one_at_a_time = state.finding.announcing.lock().await;
             if !state.finding.visible() {
                 mdns.stop_announcing();
-            } else if let Err(e) = mdns.announce(&identity) {
+            } else if let Err(e) = own_identity(state).and_then(|us| mdns.announce(&us)) {
                 warn!(error = %e, event = "mdns_announce_failed", "Could not announce this computer over mDNS");
             }
         }
@@ -488,6 +489,8 @@ async fn hide_among_strangers(state: &Arc<AppState>, strangers: usize) {
         ..ComputerChange::default()
     };
     if let Err(e) = change(state, visible(false)).await {
+        // The next stranger is another chance.
+        state.finding.crowded.store(false, Ordering::Relaxed);
         warn!(error = %e, event = "hiding_failed", "Could not hide this computer from a network of strangers");
         return;
     }
@@ -781,7 +784,7 @@ mod tests {
 
     #[tokio::test]
     async fn many_strangers_hide_this_computer_until_someone_shows_it() {
-        let (state, _dir) = with_identity();
+        let (state, dir) = with_identity();
         let (_peer, server, _peer_dir) = connect_peer(&state).await;
         assert_eq!(strangers(&state).await, 1);
         pair(&state, PEER_ID).await;
@@ -792,6 +795,11 @@ mod tests {
         desktop.show(&state.popups, state.registry.clone()).await;
         hide_among_strangers(&state, 3).await;
         assert!(state.finding.visible());
+        let in_the_way = dir.path().join("computer.json.tmp");
+        std::fs::create_dir(&in_the_way).expect("made");
+        hide_among_strangers(&state, 4).await;
+        assert!(state.finding.visible(), "could not be saved");
+        std::fs::remove_dir(&in_the_way).expect("gone");
         // The fifth may have come before the fourth was counted.
         hide_among_strangers(&state, 5).await;
         assert!(!state.finding.visible());

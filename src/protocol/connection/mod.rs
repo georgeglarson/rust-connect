@@ -83,7 +83,10 @@ impl Connection {
     fn replaced(self: Arc<Self>) {
         self.sending.closing.cancel();
         tokio::spawn(async move {
-            tokio::time::sleep(REPLACED_WITHIN).await;
+            // On one that never heard who we are, the device is not yet.
+            if self.greeted.load(Ordering::Relaxed) {
+                tokio::time::sleep(REPLACED_WITHIN).await;
+            }
             self.close().await;
         });
     }
@@ -267,8 +270,12 @@ const READ_WAIT: Duration = Duration::from_secs(30);
 /// means the peer is stuck or gone, and other packets wait behind it.
 const WRITE_WAIT: Duration = Duration::from_secs(10);
 
-/// How long a device may take to use the link that replaced another.
-const REPLACED_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+/// How long a device that connected may take to say who it is.
+pub(crate) const EXCHANGE_WAIT: Duration = Duration::from_secs(15);
+
+/// How long a link outlasts the one that replaced it: longer than that one
+/// may take until it is in use.
+const REPLACED_WITHIN: Duration = Duration::from_secs(EXCHANGE_WAIT.as_secs() + 5);
 
 /// How long closing a link waits for the goodbye to be sent.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);

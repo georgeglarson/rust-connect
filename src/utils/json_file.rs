@@ -1,7 +1,7 @@
 //! Settings kept as JSON
 //!
 //! Single Responsibility: write them so that a reader never sees a
-//! half-written file, nor anyone else the settings.
+//! half-written file, and nobody but their owner can read them.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

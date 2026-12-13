@@ -189,7 +189,7 @@ impl TcpListenerService {
                 trace!(device_id = %device_id, event = "starting_identity_exchange", "Starting encrypted identity exchange");
 
                 let exchange_result = tokio::time::timeout(
-                    std::time::Duration::from_secs(15),
+                    crate::protocol::connection::EXCHANGE_WAIT,
                     Self::identity_exchange(
                         cm,
                         &our_identity,
@@ -955,8 +955,13 @@ mod handle_connection_tests {
         let mut end = std::pin::pin!(tokio::io::AsyncReadExt::read_to_end(&mut old, &mut rest));
         let moment = std::time::Duration::from_millis(500);
         let closed = tokio::time::timeout(moment, &mut end).await;
-        assert!(closed.is_err(), "closed before the new link was in use");
+        assert!(closed.is_err(), "closed at once");
         peer_complete_exchange(&mut new).await;
+        // As long as the new link may take until it is in use.
+        tokio::time::pause();
+        let closed = tokio::time::timeout(crate::protocol::connection::EXCHANGE_WAIT, &mut end);
+        assert!(closed.await.is_err(), "closed too early");
+        tokio::time::resume();
         let wait = std::time::Duration::from_secs(10);
         let closed = tokio::time::timeout(wait, &mut end).await;
         assert!(closed.is_ok(), "still open");
