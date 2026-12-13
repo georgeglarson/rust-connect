@@ -498,6 +498,8 @@ mod tests {
     #[derive(Default)]
     struct Asked {
         registered: Vec<String>,
+        /// Who, last.
+        from: String,
         sessions: Vec<OwnedObjectPath>,
         /// Ids and descriptions, of each time.
         bound: Vec<Vec<(String, String)>>,
@@ -518,8 +520,15 @@ mod tests {
 
     #[zbus::interface(name = "org.freedesktop.host.portal.Registry")]
     impl Registry {
-        fn register(&self, app_id: String, _options: Results) {
-            self.0.asked().registered.push(app_id);
+        fn register(
+            &self,
+            #[zbus(header)] header: zbus::message::Header<'_>,
+            app_id: String,
+            _options: Results,
+        ) {
+            let mut asked = self.0.asked();
+            asked.registered.push(app_id);
+            asked.from = header.sender().unwrap().to_string();
         }
     }
 
@@ -677,13 +686,18 @@ mod tests {
         let session = fake.asked().sessions[0].clone();
         let empty = HashMap::<&str, Variant<'_>>::new();
         let other = OwnedObjectPath::try_from(format!("{PATH}/session/1_1/x")).unwrap();
-        let clipboard = format!("clipboard/{PEER_ID}");
-        // Of another session, and from another program.
-        let pressed = (&other, &clipboard, 1u64, &empty);
+        // Of another session, and from another program, which tells us alone.
+        let pressed = (&other, &ring, 1u64, &empty);
         says(desktop.server(), PATH, SHORTCUTS, "Activated", &pressed).await;
-        let stranger = desktop.connect().await;
-        let pressed = (&session, &clipboard, 1u64, &empty);
-        says(&stranger, PATH, SHORTCUTS, "Activated", &pressed).await;
+        let (stranger, to) = (desktop.connect().await, fake.asked().from.clone());
+        let pressed = (&session, &ring, 1u64, &empty);
+        let forged =
+            stranger.emit_signal(Some(to.as_str()), PATH, SHORTCUTS, "Activated", &pressed);
+        forged.await.unwrap();
+        let id = OUR_ID.to_string();
+        let comes = peer.recv_packet(&id);
+        let comes = tokio::time::timeout(Duration::from_millis(200), comes).await;
+        assert!(comes.is_err(), "nobody pressed it");
         let pressed = (&session, &ring, 1u64, &empty);
         says(desktop.server(), PATH, SHORTCUTS, "Activated", &pressed).await;
         let packet = peer.recv_packet(&OUR_ID.to_string()).await.unwrap();
