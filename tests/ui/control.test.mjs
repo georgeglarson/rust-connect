@@ -57,7 +57,8 @@ test('text goes as it appears, other keys as keys', async () => {
   // An input method: only what it ends with.
   p.field.heard.input({ type: 'input', data: 'ni', isComposing: true });
   p.field.heard.compositionend({ type: 'compositionend', data: '你' });
-  p.field.heard.input({ type: 'input', data: 'pasted text', inputType: 'insertFromPaste' });
+  p.field.heard.paste({ clipboardData: { getData: (kind) => (kind === 'text/plain' ? 'pasted\r\ntext\n' : '') } });
+  for (const data of [null, 'pasted text']) p.field.heard.input({ type: 'input', data, inputType: 'insertFromPaste' });
   p.field.heard.input({ type: 'input', data: null, inputType: 'deleteContentBackward' });
   assert.ok(p.key('Backspace'));
   assert.ok(!p.key('Tab'));

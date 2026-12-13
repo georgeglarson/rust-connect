@@ -2066,8 +2066,13 @@
             if (!['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) event.preventDefault();
         }
         function textThere(event) {
-            if (event.type === 'input' && (event.isComposing || event.inputType === 'insertCompositionText')) return;
+            if (event.type === 'input' && (event.isComposing || ['insertCompositionText', 'insertFromPaste'].includes(event.inputType))) return;
             if (event.data) typeThere(event.data);
+        }
+        // Not every browser says in its input event what was pasted.
+        function pasteThere(event) {
+            const text = event.clipboardData.getData('text/plain').replace(/[\r\n]+/g, ' ').trim();
+            if (text) typeThere(text);
         }
 
         // A short press is a click. One that is held, or that moves with the
@@ -2168,6 +2173,7 @@
             field.addEventListener('keydown', keyDownThere);
             field.addEventListener('input', textThere);
             field.addEventListener('compositionend', textThere);
+            field.addEventListener('paste', pasteThere);
         }
 
         // --- Custom Forms ---

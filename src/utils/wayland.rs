@@ -390,6 +390,10 @@ pub(crate) mod fake {
                         client.send(words[0], 0, &[(-1280i32) as u32, 10])?;
                         client.send(words[0], 1, &[1280, 720])?;
                     }
+                    // What is over everything may be so large.
+                    if (of.as_str(), opcode) == ("layer", 1) {
+                        client.send(object, 0, &[7, 800, 600])?;
+                    }
                     if let Some((at, made)) = makes(&of, opcode) {
                         objects.insert(words[at], made.to_string());
                     }

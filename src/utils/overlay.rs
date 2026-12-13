@@ -43,6 +43,8 @@ struct Layer {
     screen: (i32, i32),
     /// How large it has been asked to be.
     size: u16,
+    /// The picture that is shown.
+    buffer: Option<u32>,
 }
 
 // Which sides it stays with.
@@ -73,6 +75,7 @@ impl Layer {
             layer,
             screen: (0, 0),
             size: 0,
+            buffer: None,
         };
         // As large as the screen at first, to hear how large that is.
         let (width, height) = this.resize(0, ALL_SIDES)?;
@@ -142,7 +145,12 @@ impl Overlay for Layer {
         to.send(pool, 1, &[])?;
         to.send(self.surface, 1, &[buffer, 0, 0])?;
         to.send(self.surface, 2, &[0, 0, side, side])?;
-        to.send(self.surface, 6, &[])
+        to.send(self.surface, 6, &[])?;
+        // The compositor holds its pixels until it is told.
+        match self.buffer.replace(buffer) {
+            Some(before) => to.send(before, 0, &[]),
+            None => Ok(()),
+        }
     }
 
     fn place(&mut self, x: i32, y: i32) -> Result<()> {
@@ -198,6 +206,38 @@ impl Overlay for Window {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn a_compositor_keeps_one_picture() {
+        const SERVES: [&str; 3] = ["wl_compositor", "wl_shm", "zwlr_layer_shell_v1"];
+        let makes = |of: &str, opcode| match (of, opcode) {
+            ("wl_compositor", 0) => Some((0, "surface")),
+            ("wl_compositor", 1) => Some((0, "region")),
+            ("zwlr_layer_shell_v1", 0) => Some((0, "layer")),
+            ("wl_shm", 0) => Some((0, "pool")),
+            ("pool", 0) => Some((0, "buffer")),
+            _ => None,
+        };
+        let compositor = wayland::fake::compositor(&SERVES, makes, usize::MAX, "");
+        let mut layer = Layer::on(&compositor.path).unwrap();
+        assert_eq!(layer.screen_size(), (800, 600));
+        for _ in 0..3 {
+            layer.show(&[u32::MAX; 64], 8, 10, 10).unwrap();
+        }
+        layer.place(1, 1).unwrap();
+        drop(layer);
+        let wait = std::time::Duration::from_secs(10);
+        let (mut shown, mut let_go) = (0, 0);
+        while (shown, let_go) != (3, 2) {
+            let asked = compositor.asked.recv_timeout(wait).unwrap();
+            match (asked.of.as_str(), asked.opcode) {
+                ("surface", 1) => shown += 1,
+                ("buffer", 0) => let_go += 1,
+                _ => {}
+            }
+            assert!(let_go < shown.max(1), "not the one that is shown");
+        }
+    }
 
     #[test]
     fn a_window_of_x11_is_placed_on_the_main_screen() {
