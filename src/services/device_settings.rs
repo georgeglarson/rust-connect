@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId};
-use crate::plugins::plugin::Plugin;
 use crate::plugins::mpris::PLUGIN_NAME as MPRIS;
+use crate::plugins::plugin::Plugin;
 use crate::plugins::share::folder;
 use crate::plugins::shareinputdevices::PLUGIN_NAME as SHARE_INPUT;
 use crate::plugins::{CommandEntry, DeviceSettings, DeviceSettingsChange};
