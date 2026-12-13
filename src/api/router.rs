@@ -190,6 +190,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(handlers::mpris_action),
         )
         .route(
+            "/api/v1/devices/{device_id}/mpris/{player}/album-art",
+            get(handlers::get_album_art),
+        )
+        .route(
             "/api/v1/devices/{device_id}/telephony",
             get(handlers::get_device_telephony),
         )

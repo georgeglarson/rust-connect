@@ -73,7 +73,9 @@ pub fn load_default_plugins(
         // enabled only at the production entry point (bootstrap.rs).
         mpris: Arc::new(
             super::MprisPlugin::new(plugin_events.clone())
-                .with_connection_manager(connection_manager.clone()),
+                .with_connection_manager(connection_manager.clone())
+                .with_device_settings(device_settings.clone())
+                .with_album_art(settings.data_dir.join("album-art")),
         ),
         notification: Arc::new(
             super::NotificationPlugin::with_storage(

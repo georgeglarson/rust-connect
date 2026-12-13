@@ -362,6 +362,9 @@
                             <p><label><input type="checkbox" style="width:auto;" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked })"> Tell me when it is fully charged</label></p>
                             <p><label>Tell me when it has charged to
                                 <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) })" style="width:5rem;"> percent (0: do not)</label></p>
+                            <h4 style="margin-top: 1.5rem;">Media</h4>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="show_players" onchange="saveSettings({ show_players: this.checked })"> What plays on this device is a player of this desktop: media keys, panel, lock screen</label></p>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="share_players" onchange="saveSettings({ share_players: this.checked })"> This device sees and controls what plays on this computer</label></p>
                             <h4 style="margin-top: 1.5rem;">Sound when this device looks for this computer</h4>
                             <div class="row">
                                 <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" style="flex:1;">
@@ -1664,73 +1667,7 @@
                 openSentConversation();
             }
             if (plugin === 'mpris') {
-                // security-audit-2026-08-20 P1: `p.player` is peer-controlled
-                // (the paired phone's MPRIS player name). The old code
-                // interpolated it unescaped into single-quoted inline
-                // handlers, so a name containing `'` could break out and
-                // run JS in the API origin, stealing the X-API-Key from
-                // localStorage. Build via createElement + addEventListener
-                // and never assemble peer data into HTML strings.
-                const players = data.players || [];
-                const container = document.getElementById('mpris-players');
-                container.replaceChildren();
-                if (!players.length) {
-                    const empty = document.createElement('div');
-                    empty.className = 'empty';
-                    empty.textContent = 'No media playing';
-                    container.appendChild(empty);
-                    return;
-                }
-                players.forEach(p => {
-                    const card = document.createElement('div');
-                    card.style.borderBottom = '1px solid #333';
-                    card.style.paddingBottom = '1rem';
-                    card.style.marginBottom = '1rem';
-
-                    const titleEl = document.createElement('h4');
-                    titleEl.style.color = '#00d4ff';
-                    titleEl.style.marginBottom = '0.5rem';
-                    titleEl.textContent = p.player;
-                    card.appendChild(titleEl);
-
-                    const meta = document.createElement('div');
-                    meta.style.marginBottom = '0.5rem';
-                    meta.style.color = '#eee';
-                    const strongEl = document.createElement('strong');
-                    strongEl.textContent = p.title || 'Unknown Title';
-                    meta.appendChild(strongEl);
-                    meta.appendChild(document.createElement('br'));
-                    const artistEl = document.createElement('span');
-                    artistEl.style.color = '#888';
-                    artistEl.textContent = p.artist || 'Unknown Artist';
-                    meta.appendChild(artistEl);
-                    card.appendChild(meta);
-
-                    const btnRow = document.createElement('div');
-                    btnRow.style.display = 'flex';
-                    btnRow.style.gap = '0.5rem';
-                    btnRow.style.flexWrap = 'wrap';
-
-                    const mkBtn = (label, action, extraClass, disabled) => {
-                        const b = document.createElement('button');
-                        b.className = extraClass || '';
-                        if (disabled) b.disabled = true;
-                        b.textContent = label;
-                        // `player` closes over the per-player string; the
-                        // browser's textContent path keeps the closure
-                        // value out of any HTML parser.
-                        b.addEventListener('click', () => mprisAction(p.player, action));
-                        return b;
-                    };
-
-                    btnRow.appendChild(mkBtn('⏮ Prev', 'Previous', 'secondary', !p.canGoPrevious));
-                    btnRow.appendChild(mkBtn(p.isPlaying ? '⏸ Playing' : '▶ Play', 'PlayPause', p.isPlaying ? 'playing' : 'secondary', false));
-                    btnRow.appendChild(mkBtn('⏹ Stop', 'Stop', 'secondary', !p.canPlay));
-                    btnRow.appendChild(mkBtn('⏭ Next', 'Next', 'secondary', !p.canGoNext));
-
-                    card.appendChild(btnRow);
-                    container.appendChild(card);
-                });
+                showPlayers(data.players || []);
             }
         }
 
@@ -2527,14 +2464,167 @@
 
         // --- Media ---
 
-        async function mprisAction(player, action) {
+        // What plays on the device that is shown, by the player's name. A
+        // card is changed, not made again: it may be in use.
+        // Names and titles are the device's own words: never HTML.
+        let players = new Map();
+        let playersOf = null;
+
+        async function askPlayer(player, command) {
             if (!currentDeviceId) return;
             try {
-                await fetchAPI('POST', `/devices/${currentDeviceId}/mpris/${encodeURIComponent(player)}/action`, { action });
-                logEvent('ACTION', `MPRIS ${action} on ${player}`);
+                await fetchAPI('POST', `/devices/${currentDeviceId}/mpris/${encodeURIComponent(player)}/action`, command);
+                logEvent('ACTION', `${Object.values(command)[0]} on ${player}`);
             } catch(e) { alert(e.message); }
         }
-        
+
+        function showPlayers(now) {
+            const pane = document.getElementById('mpris-players');
+            const names = new Set(now.map((p) => p.player));
+            for (const [name, card] of players) {
+                if (playersOf === currentDeviceId && names.has(name)) continue;
+                if (card.picture) URL.revokeObjectURL(card.picture);
+                players.delete(name);
+            }
+            playersOf = currentDeviceId;
+            for (const p of now) {
+                if (!players.has(p.player)) players.set(p.player, playerCard(p.player));
+                const card = players.get(p.player);
+                card.now = p;
+                card.since = Date.now();
+                showPlayer(card);
+            }
+            const cards = now.map((p) => players.get(p.player).box);
+            if (!cards.length) {
+                const empty = document.createElement('div');
+                empty.className = 'empty';
+                empty.textContent = 'No media playing';
+                cards.push(empty);
+            }
+            // Put in again, a slider would lose the pointer that holds it.
+            if (cards.length !== pane.children.length || cards.some((c, i) => c !== pane.children[i])) {
+                pane.replaceChildren(...cards);
+            }
+        }
+
+        function playerCard(name) {
+            const card = { held: null };
+            const add = (parent, tag, set = {}) => {
+                const el = Object.assign(document.createElement(tag), set);
+                parent.append(el);
+                return el;
+            };
+            card.box = document.createElement('div');
+            card.box.style.cssText = 'border-bottom:1px solid #333; padding-bottom:1rem; margin-bottom:1rem;';
+            add(card.box, 'h4', { textContent: name }).style.cssText = 'color:#00d4ff; margin-bottom:0.5rem;';
+            card.art = add(card.box, 'img', { alt: '', hidden: true });
+            card.art.style.cssText = 'max-width:10rem; max-height:10rem; margin-bottom:0.5rem;';
+            card.title = add(card.box, 'div');
+            card.title.style.fontWeight = 'bold';
+            card.by = add(card.box, 'div');
+            card.by.style.cssText = 'color:#888; margin-bottom:0.5rem;';
+            const row = add(card.box, 'div');
+            row.style.cssText = 'display:flex; gap:0.5rem; flex-wrap:wrap;';
+            const button = (textContent, action) => add(row, 'button', {
+                textContent, className: 'secondary', onclick: () => askPlayer(name, { action }),
+            });
+            card.previous = button('⏮ Previous', 'Previous');
+            card.rewind = button('⏪ Back', 'Rewind');
+            card.play = button('▶ Play', 'PlayPause');
+            card.stop = button('⏹ Stop', 'Stop');
+            card.forward = button('⏩ Forward', 'FastForward');
+            card.next = button('⏭ Next', 'Next');
+            // While it is held it shows where it is, not how things are.
+            const slider = (label, send) => {
+                const line = add(card.box, 'label');
+                line.style.cssText = 'display:flex; gap:0.5rem; align-items:center; margin-top:0.5rem;';
+                add(line, 'span', { textContent: label });
+                const input = add(line, 'input', {
+                    type: 'range', min: 0,
+                    oninput: () => { card.held = input; },
+                    onchange: () => { card.held = null; askPlayer(name, send(Number(input.value))); },
+                });
+                input.style.flex = '1';
+                return { line, input, said: add(line, 'span') };
+            };
+            card.position = slider('Position', (position_ms) => ({ position_ms }));
+            card.volume = slider('Volume', (volume) => ({ volume }));
+            card.volume.input.max = 100;
+            card.loop = add(add(card.box, 'label', { textContent: 'Repeat ' }), 'select', {
+                onchange: () => askPlayer(name, { loop_status: card.loop.value }),
+            });
+            card.loop.style.width = 'auto';
+            for (const [value, textContent] of [['None', 'nothing'], ['Track', 'this song'], ['Playlist', 'the list']]) {
+                add(card.loop, 'option', { value, textContent });
+            }
+            const shuffle = add(card.box, 'label');
+            card.shuffle = add(shuffle, 'input', {
+                type: 'checkbox',
+                onchange: () => askPlayer(name, { shuffle: card.shuffle.checked }),
+            });
+            card.shuffle.style.width = 'auto';
+            add(shuffle, 'span', { textContent: ' Shuffle' });
+            return card;
+        }
+
+        function showPlayer(card) {
+            const p = card.now;
+            const there = (el, is) => { el.style.display = is ? '' : 'none'; };
+            card.title.textContent = p.title || 'Unknown Title';
+            card.by.textContent = [p.artist, p.album].filter(Boolean).join(' · ') || 'Unknown Artist';
+            card.play.textContent = p.isPlaying ? '⏸ Pause' : '▶ Play';
+            card.play.disabled = !(p.isPlaying ? p.canPause : p.canPlay);
+            card.previous.disabled = !p.canGoPrevious;
+            card.next.disabled = !p.canGoNext;
+            there(card.rewind, !p.canSeek && p.canRewind);
+            there(card.forward, !p.canSeek && p.canFastForward);
+            there(card.position.line, p.canSeek && p.length > 0);
+            there(card.volume.line, p.volume != null);
+            if (card.held !== card.volume.input) card.volume.input.value = p.volume ?? 0;
+            card.volume.said.textContent = `${Math.round(p.volume ?? 0)}%`;
+            there(card.loop.parentElement, p.loopStatus != null);
+            card.loop.value = p.loopStatus ?? 'None';
+            there(card.shuffle.parentElement, p.shuffle != null);
+            card.shuffle.checked = !!p.shuffle;
+            showPosition(card);
+            showAlbumArt(card);
+        }
+
+        // What plays goes on between two reports.
+        function showPosition(card) {
+            const { pos, length, rate, isPlaying } = card.now;
+            const gone = isPlaying ? (Date.now() - card.since) * (rate ?? 1) : 0;
+            const at = Math.min((pos ?? 0) + gone, length ?? 0);
+            card.position.input.max = length ?? 0;
+            if (card.held !== card.position.input) card.position.input.value = at;
+            card.position.said.textContent = `${minutes(at)} / ${minutes(length ?? 0)}`;
+        }
+        setInterval(() => {
+            for (const card of players.values()) showPosition(card);
+        }, 1000);
+
+        function minutes(ms) {
+            const seconds = Math.floor(ms / 1000);
+            return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        }
+
+        // It comes after the song does, and is asked for with each report
+        // until it is there.
+        async function showAlbumArt(card) {
+            const { player, albumArtUrl } = card.now;
+            if (card.pictureOf === albumArtUrl) return;
+            if (card.picture) URL.revokeObjectURL(card.picture);
+            card.picture = card.pictureOf = null;
+            card.art.hidden = true;
+            if (!albumArtUrl) return;
+            const blob = await smsBlob(`/devices/${currentDeviceId}/mpris/${encodeURIComponent(player)}/album-art`).catch(() => null);
+            if (!blob || card.now.albumArtUrl !== albumArtUrl || card.picture || players.get(player) !== card) return;
+            card.picture = URL.createObjectURL(blob);
+            card.pictureOf = albumArtUrl;
+            card.art.src = card.picture;
+            card.art.hidden = false;
+        }
+
         // --- Files ---
 
         // Sent one after the other, and shown as one transfer.

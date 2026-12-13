@@ -227,6 +227,9 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     state.plugins.lock.enable_session_backend();
     crate::services::own_lock::watch(&state);
 
+    // Same gate for what plays on the devices.
+    crate::services::phone_players::watch(&state);
+
     // Same gate for this computer's battery.
     crate::services::own_battery::watch(&state);
 

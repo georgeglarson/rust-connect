@@ -9,6 +9,7 @@ use std::sync::Arc;
 use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId};
 use crate::plugins::plugin::Plugin;
+use crate::plugins::mpris::PLUGIN_NAME as MPRIS;
 use crate::plugins::share::folder;
 use crate::plugins::shareinputdevices::PLUGIN_NAME as SHARE_INPUT;
 use crate::plugins::{CommandEntry, DeviceSettings, DeviceSettingsChange};
@@ -95,15 +96,24 @@ pub async fn change_device_settings(
                     .await;
             }
         }
-        if settings.screen_edge != before.screen_edge {
-            // The plugin looks at its devices again, as when it is switched.
-            state
-                .broadcaster
-                .broadcast(DeviceEvent::PluginSettingsChanged {
-                    enabled: state.plugin_switches.is_enabled(SHARE_INPUT, &device_id),
-                    plugin: SHARE_INPUT.to_string(),
-                    device_id,
-                });
+        if settings.share_players != before.share_players {
+            state.plugins.mpris.send_player_list(&device_id).await;
+        }
+        for (plugin, changed) in [
+            (SHARE_INPUT, settings.screen_edge != before.screen_edge),
+            (MPRIS, settings.show_players != before.show_players),
+        ] {
+            if changed {
+                // The plugin looks at its devices again, as when it is
+                // switched.
+                state
+                    .broadcaster
+                    .broadcast(DeviceEvent::PluginSettingsChanged {
+                        enabled: state.plugin_switches.is_enabled(plugin, &device_id),
+                        plugin: plugin.to_string(),
+                        device_id: device_id.clone(),
+                    });
+            }
         }
         Ok(settings)
     })

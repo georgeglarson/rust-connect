@@ -1,4 +1,5 @@
 use axum::extract::{Path, State};
+use axum::response::IntoResponse;
 use axum::Json;
 use serde::Serialize;
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use crate::api::extractors::ApiJson;
 use crate::api::extractors::{api_err, require_connected, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
-use crate::plugins::mpris::{LocalPlayerState, MprisInfo};
+use crate::plugins::mpris::{LocalPlayerState, MprisInfo, PlayerCommand};
 use crate::utils::errors::Error;
 
 /// GET /devices/{id}/mpris — phone-as-player-host snapshot list.
@@ -26,13 +27,14 @@ pub struct MprisLocalPlayersResponse {
 }
 
 /// POST /devices/{id}/mpris/{player}/action — echoes back the action
-/// the desktop asked the phone to perform, so the caller can log the
-/// {device_id, player, action} tuple against the side effect.
+/// the desktop asked the phone to perform, if it did, so the caller can log
+/// the {device_id, player, action} tuple against the side effect.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MprisActionResponse {
     pub device_id: String,
     pub player: String,
-    pub action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
     pub sent: bool,
 }
 
@@ -130,7 +132,7 @@ pub async fn request_mpris(
         ("device_id" = String, Path, description = "Device unique identifier"),
         ("player" = String, Path, description = "MPRIS player name")
     ),
-    request_body = serde_json::Value,
+    request_body = PlayerCommand,
     responses(
         (status = 200, description = "MPRIS action sent", body = ApiResponse<MprisActionResponse>),
         (status = 400, description = "Invalid request, or the device is not connected", body = ApiError),
@@ -143,39 +145,58 @@ pub async fn request_mpris(
 pub async fn mpris_action(
     State(state): State<Arc<AppState>>,
     axum::extract::Path((device_id, player)): axum::extract::Path<(String, String)>,
-    ApiJson(body): ApiJson<serde_json::Value>,
+    ApiJson(command): ApiJson<PlayerCommand>,
 ) -> Result<Json<ApiResponse<MprisActionResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
     require_connected(&state, &device_id).await?;
 
-    let action = body
-        .get("action")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| api_err(Error::InvalidRequest("action field required".to_string())))?
-        .to_string();
-
-    // MPRIS actions travel as kdeconnect.mpris.request with {player, action}
-    // in the body — there is no kdeconnect.mpris.action packet type (the old
-    // code invented one; the phone silently dropped it).
-    let packet = crate::protocol::types::Packet::new(
-        "kdeconnect.mpris.request".to_string(),
-        serde_json::json!({
-            "player": player,
-            "action": action,
-        }),
-    );
-    state
-        .connection_manager
-        .send_packet(&device_id, &packet)
+    let mpris = &state.plugins.mpris;
+    mpris
+        .command(&device_id, &player, &command)
         .await
         .map_err(api_err)?;
 
     Ok(Json(ApiResponse::ok(MprisActionResponse {
         device_id,
         player,
-        action,
+        action: command.action,
         sent: true,
     })))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/devices/{device_id}/mpris/{player}/album-art",
+    tag = "mpris",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier"),
+        ("player" = String, Path, description = "MPRIS player name")
+    ),
+    responses(
+        (status = 200, description = "The picture of what plays: JPEG, PNG, GIF or WebP", body = Vec<u8>, content_type = "image/jpeg"),
+        (status = 400, description = "Invalid device id", body = ApiError),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "No such player, or no picture of what it plays has come yet", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn get_album_art(
+    State(state): State<Arc<AppState>>,
+    Path((device_id, player)): Path<(String, String)>,
+) -> Result<axum::response::Response, (axum::http::StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+    let missing = || api_err(Error::not_found("album art", Some(player.clone())));
+    let file = state.plugins.mpris.album_art(&device_id, &player);
+    let file = file.ok_or_else(missing)?;
+    let kind = match file.extension().and_then(|kind| kind.to_str()) {
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        _ => "image/jpeg",
+    };
+    // It may have made room for another since.
+    let picture = tokio::fs::read(&file).await.map_err(|_| missing())?;
+    Ok(([(axum::http::header::CONTENT_TYPE, kind)], picture).into_response())
 }
 
 #[cfg(test)]
@@ -202,6 +223,90 @@ mod tests {
             .and_then(|v| v.as_array())
             .expect("players array must be present");
         assert!(players.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_picture_of_what_plays_is_fetched_and_shown() {
+        use crate::api::handlers::device_tests::{
+            connect_paired_peer, test_state, OUR_ID, PEER_ID,
+        };
+        use crate::plugins::plugin::Plugin;
+        use crate::protocol::payload_transfer::PayloadTransfer;
+        use crate::protocol::types::{Packet, PayloadSize};
+
+        let (state, _dir) = test_state();
+        let (peer, server, _peer_dir) = connect_paired_peer(&state).await;
+        let files = tempfile::tempdir().unwrap();
+        let says = |body| {
+            let packet = Packet::new("kdeconnect.mpris".to_string(), body);
+            state.plugins.mpris.handle_packet(PEER_ID, packet)
+        };
+        let shown = || {
+            let which = (PEER_ID.to_string(), "Music".to_string());
+            get_album_art(State(state.clone()), Path(which))
+        };
+        let offer = |url: &'static str, bytes: Vec<u8>, size| {
+            let (peer, file) = (peer.clone(), files.path().join(url));
+            let mpris = &state.plugins.mpris;
+            async move {
+                std::fs::write(&file, &bytes).unwrap();
+                let transfer = PayloadTransfer::new(peer.cert_manager.clone(), OUR_ID.to_string());
+                let here = "127.0.0.1".parse().unwrap();
+                let (info, sending) = transfer.send_file(&file, here).await.unwrap();
+                let body = serde_json::json!({ "player": "Music", "transferringAlbumArt": true, "albumArtUrl": url });
+                let mut packet = Packet::new("kdeconnect.mpris".to_string(), body);
+                packet.payload_size = Some(PayloadSize::Known(size));
+                packet.payload_transfer_info = Some(serde_json::to_value(info).unwrap());
+                mpris.handle_packet(PEER_ID, packet).await.unwrap();
+                sending
+            }
+        };
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(2, 2)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let png = png.into_inner();
+        let all = png.len() as u64;
+        let song = |url: &str| serde_json::json!({ "player": "Music", "title": "Song", "albumArtUrl": url });
+
+        // Neither what was not asked for, nor what is no picture, nor what
+        // is too big for one.
+        let _ = offer("unasked", png.clone(), all).await;
+        for (url, bytes, size) in [
+            ("text", b"<svg onload='x()'/>".to_vec(), 19),
+            ("big", png.clone(), 5 * 1024 * 1024 + 1),
+        ] {
+            says(song(url)).await.unwrap();
+            let _ = offer(url, bytes, size).await;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        for url in ["unasked", "text", "big"] {
+            says(song(url)).await.unwrap();
+            let (status, _) = shown().await.expect_err("no picture");
+            assert_eq!(status, axum::http::StatusCode::NOT_FOUND, "{url}");
+        }
+
+        says(song("art")).await.unwrap();
+        let mut heard = state.plugin_events.subscribe();
+        let sending = offer("art", png.clone(), all).await;
+        sending.await.unwrap().unwrap();
+        // Told once it is here.
+        let told = tokio::time::timeout(std::time::Duration::from_secs(30), heard.recv());
+        let told = told.await.unwrap().unwrap();
+        let crate::plugins::events::PluginEvent::MprisUpdate { info, .. } = told else {
+            panic!("{told:?}");
+        };
+        assert_eq!(info.title.as_deref(), Some("Song"));
+        let picture = shown().await.expect("the picture");
+        assert_eq!(picture.headers()["content-type"], "image/png");
+        let bytes = axum::body::to_bytes(picture.into_body(), usize::MAX).await;
+        assert_eq!(bytes.unwrap(), png);
+        // Only what is shown is left lying about.
+        let folder = state.settings.data_dir.join("album-art").join(PEER_ID);
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        state.plugins.mpris.on_disconnected(PEER_ID).await;
+        assert!(!folder.exists());
+        server.abort();
     }
 
     #[test]
@@ -233,7 +338,7 @@ mod tests {
         let response = MprisActionResponse {
             device_id: "phone-1".to_string(),
             player: "spotify".to_string(),
-            action: "PlayPause".to_string(),
+            action: Some("PlayPause".to_string()),
             sent: true,
         };
         let typed = serde_json::to_value(&response).expect("typed serialization");
