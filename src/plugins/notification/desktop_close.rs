@@ -32,8 +32,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use futures::StreamExt;
+use futures::{Stream, StreamExt};
 use tracing::{debug, info, warn};
+use zbus::message::Type;
 
 use super::{NotificationEntry, NotificationPlugin, PLUGIN_NAME};
 use crate::protocol::types::Packet;
@@ -403,16 +404,36 @@ pub(super) async fn watch_once(
         "Watching for desktop notification dismissals"
     );
     let started = Instant::now();
-    for message in &early {
-        dispatch(plugin, &bus_guid, &mut owner, message).await;
-    }
-    drop(early);
-    while let Some(message) = messages.next().await {
-        if let Ok(message) = message {
+    let signals = futures::stream::iter(early)
+        .chain(messages.filter_map(|message| async { message.ok() }))
+        .filter(|message| std::future::ready(message.message_type() == Type::Signal));
+    let (read, mut signals) = read_ahead(signals);
+    let handle = async {
+        while let Some(message) = signals.recv().await {
             dispatch(plugin, &bus_guid, &mut owner, &message).await;
         }
-    }
+    };
+    tokio::join!(read, handle);
     Some(started.elapsed())
+}
+
+/// What arrives, read on while one of it is handled. Popups are posted on
+/// this connection too: their answers come through the same queue, and must
+/// not wait until a slow phone has taken a reply.
+fn read_ahead<T>(
+    arriving: impl Stream<Item = T>,
+) -> (
+    impl std::future::Future<Output = ()>,
+    tokio::sync::mpsc::UnboundedReceiver<T>,
+) {
+    let (tell, told) = tokio::sync::mpsc::unbounded_channel();
+    let read = async move {
+        tokio::pin!(arriving);
+        while let Some(one) = arriving.next().await {
+            let _ = tell.send(one);
+        }
+    };
+    (read, told)
 }
 
 /// The server the watch confirms at start: the queried owner, unless an
@@ -495,6 +516,29 @@ mod tests {
     }
 
     /// Only reason 2 on a popup we posted names a phone notification.
+    #[tokio::test]
+    async fn test_signals_are_read_while_one_is_handled_and_keep_their_order() {
+        let free = tokio::sync::Semaphore::new(0);
+        let arriving = futures::stream::iter(0..200).inspect(|n| {
+            if *n == 199 {
+                free.add_permits(1);
+            }
+        });
+        let mut handled = Vec::new();
+        let (read, mut arrived) = read_ahead(arriving);
+        let handle = async {
+            while let Some(n) = arrived.recv().await {
+                let _permit = free.acquire().await.expect("open");
+                handled.push(n);
+            }
+        };
+        let limit = Duration::from_secs(10);
+        let both = async { tokio::join!(read, handle) };
+        let done = tokio::time::timeout(limit, both).await;
+        done.expect("all are read");
+        assert_eq!(handled, (0..200).collect::<Vec<_>>());
+    }
+
     #[tokio::test]
     async fn test_only_a_user_dismissal_of_our_popup_has_a_target() {
         let plugin = make_plugin();

@@ -100,7 +100,7 @@ function callsPage({ fetchAPI, device = 'a', open = 'pane-telephony' } = {}) {
   const painted = [];
   const timers = [];
   const ctx = { awayDevices: new Set(),
-    currentDeviceId: device, awayDevices: new Set(), paneResets: 0, callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
+    currentDeviceId: device, awayDevices: new Set(), paneResets: 0, linkedNote: null, callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
     smsListSeq: 0, smsListShown: 0, openSmsThreadId: null,
     fetchAPI,
     renderPluginData: (p, d) => painted.push(JSON.parse(JSON.stringify(d))),

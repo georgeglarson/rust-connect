@@ -894,19 +894,21 @@
         async function openConversationOf(device, id) {
             openTab('sms');
             const digits = (text) => String(text ?? '').replace(/\D/g, '');
+            // Either may lack the country's code.
+            const sameEnd = (a, b) => a.length >= 7 && b.length >= 7 && (a.endsWith(b) || b.endsWith(a));
             let found;
             try {
                 const res = await fetchAPI('GET', `/notifications?device_id=${device}&limit=200`);
                 const title = res.data.notifications.find((n) => n.id === id)?.title;
                 const { threads } = await loadAllSmsThreads(device);
                 const number = digits(title);
-                const isNumber = number.length >= 7 && /^[\d\s()+.-]+$/.test(title);
+                const isNumber = /^[\d\s()+.-]+$/.test(title);
                 const address = (t) => (t.addresses?.length === 1 ? t.addresses[0].address : '');
                 // Two that fit as well as each other: it is not known which.
                 const fits = [
                     (t) => address(t) === title,
                     (t) => t.name === title,
-                    (t) => isNumber && digits(address(t)).endsWith(number),
+                    (t) => isNumber && sameEnd(digits(address(t)), number),
                 ].map((fit) => threads.filter(fit)).find((all) => all.length);
                 if (title && fits?.length === 1) found = fits[0];
             } catch { /* fetchAPI has said so */ }
@@ -1141,6 +1143,7 @@
             // had told it. Its mount can outlast it, and is ours to show.
             if (awayDevices.has(currentDeviceId) && !everyPhone && plugin !== 'sftp') return;
             const resets = paneResets;
+            const linked = linkedNote;
             const sftpTurn = plugin === 'sftp' ? ++sftpSeq : 0;
             // The pane was emptied meanwhile, or shows something newer.
             const tooLate = () => resets !== paneResets || (plugin === 'sftp' && sftpTurn <= sftpShown);
@@ -1176,6 +1179,8 @@
                 if (!everyPhone && tooLate()) return;
                 if (plugin === 'sftp') sftpShown = sftpTurn;
                 renderPluginData(plugin, res.data || res);
+                // It is gone. Another may take its id.
+                if (plugin === 'notifications' && linkedNote === linked) linkedNote = null;
             } catch(e) {
                 // Neither a file server nor a mount is left to show.
                 if (plugin === 'sftp' && !tooLate()) {
@@ -1262,10 +1267,9 @@
 
             const key = noteKey(n);
             const id = encodeURIComponent(n.id);
-            const button = (text, run) => {
+            const button = (text, run, name = `${key} own:${text}`) => {
                 const el = make('button', text, { margin: '0.3rem 0.3rem 0 0' });
                 el.className = 'secondary';
-                const name = `${key} ${text}`;
                 if (pressed.has(name)) {
                     el.disabled = true;
                     pressed.set(name, el);
@@ -1302,8 +1306,10 @@
                 reply.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && !send.disabled) send.onclick(); };
                 entry.append(reply, send);
             }
-            for (const action of n.actions || []) {
-                if (action) entry.append(button(action, () => fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/action`, { action })));
+            // The phone knows a button by its words alone.
+            for (const action of new Set(n.actions)) {
+                const press = () => fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/action`, { action });
+                if (action) entry.append(button(action, press, `${key} phone:${action}`));
             }
             if (n.isClearable) entry.append(button('Dismiss', () => fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/dismiss`)));
             return { entry, reply };
@@ -1319,10 +1325,11 @@
         // An icon is read with the key, which an <img> would not send.
         async function showIcon(img, url) {
             if (!icons.has(url)) {
-                icons.set(url, fetch(url, { headers: apiKey ? { 'X-API-Key': apiKey } : {} })
+                const icon = fetch(url, { headers: apiKey ? { 'X-API-Key': apiKey } : {} })
                     .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(res.status))))
                     .then((blob) => URL.createObjectURL(blob))
-                    .catch(() => { icons.delete(url); return null; }));
+                    .catch(() => { if (icons.get(url) === icon) icons.delete(url); return null; });
+                icons.set(url, icon);
             }
             const src = await icons.get(url);
             if (src) img.src = src;
@@ -1925,9 +1932,6 @@
             if (eventType === 'MprisUpdate') {
                 refreshData('mpris');
             }
-            if (eventType === 'Notification') {
-                refreshData('notifications');
-            }
             // Conversations are named from the phone's contacts.
             if (eventType === 'SmsThreadsUpdate' || eventType === 'ContactsUpdate') {
                 scheduleSmsRefresh();
@@ -1964,6 +1968,9 @@
                         else if (payload.old_state === 'connected') phoneLinkChanged(payload.device_id, false);
                     }
 
+                    // The list is of every phone.
+                    if (eventType === 'Notification') refreshData('notifications');
+
                     // Target updates to the active UI
                     if (currentDeviceId && (payload.device_id === currentDeviceId || !payload.device_id)) {
                         routePluginEvent(eventType, payload);
@@ -1983,6 +1990,7 @@
                 try {
                     const snapshot = JSON.parse(e.data);
                     if (snapshot && Array.isArray(snapshot.devices)) {
+                        knownDevices = snapshot.devices;
                         renderDevices(snapshot.devices);
                         // Whatever happened while this page was cut off.
                         snapshot.devices.forEach(d => phoneLinkChanged(d.id, d.state === 'connected'));

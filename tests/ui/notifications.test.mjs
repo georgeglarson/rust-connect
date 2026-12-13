@@ -189,6 +189,8 @@ test('an SMS link leads to its conversation', async () => {
     { thread_id: 6, name: '5550102', addresses: [{ address: '22000' }] },
     { thread_id: 7, name: '22000', addresses: [{ address: '+14125550107' }] },
     { thread_id: 8, name: null, addresses: [{ address: '+17245550100' }] },
+    { thread_id: 9, name: null, addresses: [{ address: '7245550109' }] },
+    { thread_id: 10, name: null, addresses: [{ address: '0110' }] },
   ];
   const linked = async (title) => {
     const o = open({
@@ -201,10 +203,42 @@ test('an SMS link leads to its conversation', async () => {
   };
   assert.deepEqual(await linked('Ann'), [['sms'], [3]]);
   assert.deepEqual(await linked('(412) 555-0100'), [['sms'], [2]]);
+  assert.deepEqual(await linked('+1 (724) 555-0109'), [['sms'], [9]]);
   const unsure = [['sms', 'notifications'], []];
   assert.deepEqual(await linked('Bob'), unsure, 'there are two');
   assert.deepEqual(await linked('555-0100'), unsure, 'in two areas');
   assert.deepEqual(await linked('22000'), [['sms'], [6]], 'the number itself first');
   assert.deepEqual(await linked('Room 5550100'), [['sms', 'notifications'], []], 'a name with a number in it');
+  assert.deepEqual(await linked('724-555-0110'), unsure, 'a short number is another');
   assert.deepEqual(await linked('Bank'), [['sms', 'notifications'], []]);
+});
+
+test('a phone\'s own "Dismiss" button is not the page\'s', async () => {
+  const answers = [];
+  const { list, show } = open({ answer: () => new Promise((done) => answers.push(done)) });
+  const both = note({ actions: ['Dismiss', 'Dismiss'] });
+  show(both);
+  let [send, phones, ours] = list.all('button');
+  assert.deepEqual([send, phones, ours].map((b) => b.text), ['Send', 'Dismiss', 'Dismiss'], 'the same one is there once');
+  const first = phones.onclick();
+  show(both);
+  [send, phones, ours] = list.all('button');
+  assert.deepEqual([phones.disabled, !!ours.disabled], [true, false]);
+  const second = ours.onclick();
+  answers.forEach((done) => done({}));
+  await Promise.all([first, second]);
+  assert.deepEqual([phones.disabled, ours.disabled], [false, false]);
+});
+
+test('an icon that failed late leaves the one read since', async () => {
+  const reads = [];
+  const { ctx, show } = open({ fetch: () => new Promise((done, failed) => reads.push({ done, failed })) });
+  const withIcon = note({ iconUrl: '/icon' });
+  show(withIcon);
+  show();
+  show(withIcon);
+  reads[0].failed(new Error('gone'));
+  await new Promise((done) => setTimeout(done));
+  show(withIcon);
+  assert.equal(reads.length, 2, 'it is not read again');
 });

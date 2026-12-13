@@ -113,7 +113,7 @@ function smsPage(fetchAPI) {
   };
   const ctx = {
     document: { getElementById: id => (els[id] ??= mk()), createElement: () => mk(), createTextNode: t => ({ textContent: t }) },
-    fetchAPI, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0, openSmsThreadId: null, smsThreadNames: {},
+    fetchAPI, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0, linkedNote: null, openSmsThreadId: null, smsThreadNames: {},
     smsRefreshTimer: null, smsListSeq: 0, smsThreadSeq: 0, smsListShown: 0, smsThreadShown: 0, smsThreadShownId: null, console: { warn() {} }, clearTimeout() {}, setTimeout() {},
     renderPluginData(plugin, data) { ctx.rendered = data; },
   };

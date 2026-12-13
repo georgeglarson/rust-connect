@@ -24,7 +24,7 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
   const el = (id) => (els[id] ??= { textContent: 'old', cleared: 0, style: {}, replaceChildren() { this.cleared++; } });
   const seen = { asked: [], painted: [], resets: [], timers: [] };
   const ctx = vm.createContext({
-    paneResets: 0, sftpSeq: 0, sftpShown: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
+    paneResets: 0, linkedNote: null, sftpSeq: 0, sftpShown: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
     fetchAPI: (m, p) => { seen.asked.push(p); return fetchAPI(m, p); },
     renderPluginData: (p, d) => { seen.painted.push(p); seen.data = d; },
     renderDevices() {}, logEvent() {},
@@ -153,7 +153,7 @@ test('the notification list drops a phone that leaves, also from a late answer',
       querySelector: () => ({ id: 'pane-notifications' }),
     },
   });
-  Object.assign(o.ctx, { replyDrafts: new Map(), icons: new Map(), linkedNote: null, knownDevices: [] });
+  Object.assign(o.ctx, { replyDrafts: new Map(), icons: new Map(), knownDevices: [] });
   vm.runInContext(['renderPluginData', 'renderNotifications', 'noteKey', 'notificationRow'].map(cut).join('\n'), o.ctx);
   // The names GET /notifications gives these fields.
   const note = (deviceId, more) => ({ deviceId, id: deviceId, appName: 'App', title: `from ${deviceId}`, isCancel: false, receivedAt: '2026-12-12T07:09:56Z', ...more });
@@ -257,4 +257,31 @@ test('no button asks for what Android never answers', () => {
   const asked = [...page.matchAll(/requestData\('(\w+)'\)/g)].map(m => m[1]);
   assert.deepEqual(asked, ['sms', 'mpris']);
   assert.match(page, /action\('findmyphone'\)/);
+});
+
+test('the notifications of every phone are kept current', () => {
+  const o = open('notifications');
+  stream(o).event({ type: 'Notification', device_id: 'b' });
+  assert.deepEqual(o.seen.asked, ['/notifications?limit=200']);
+});
+
+test('the snapshot names the devices', () => {
+  const o = open('notifications');
+  stream(o).snapshot({ id: 'b', state: 'connected', name: 'New' });
+  assert.equal(o.ctx.knownDevices[0].name, 'New');
+});
+
+test('a notification that is gone is no longer looked for', async () => {
+  let answer;
+  const o = open('notifications', { fetchAPI: () => new Promise((done) => { answer = done; }) });
+  o.ctx.linkedNote = 'a/gone';
+  let read = o.f.refreshData('notifications');
+  o.ctx.linkedNote = 'a/new';
+  answer({ data: {} });
+  await read;
+  assert.equal(o.ctx.linkedNote, 'a/new', 'asked for before it was');
+  read = o.f.refreshData('notifications');
+  answer({ data: {} });
+  await read;
+  assert.equal(o.ctx.linkedNote, null);
 });
