@@ -125,8 +125,7 @@ struct Hidden(Vec<(String, String)>);
 
 impl Hidden {
     fn hide(&mut self, what: &str, behind: &str) {
-        // Shorter ones are in half of the words.
-        if what.chars().count() > 2 {
+        if !what.is_empty() {
             self.0.push((what.to_string(), behind.to_string()));
         }
     }
@@ -142,10 +141,31 @@ impl Hidden {
             .sort_by_key(|(what, _)| std::cmp::Reverse(what.len()));
         let mut text = text.to_string();
         for (what, behind) in &self.0 {
-            text = text.replace(what, behind);
+            text = if what.chars().count() > 2 {
+                text.replace(what, behind)
+            } else {
+                replace_word(&text, what, behind)
+            };
         }
         text
     }
+}
+
+/// Only where it is a word: a short name is in half of the others.
+fn replace_word(text: &str, word: &str, with: &str) -> String {
+    let is_letter = |c: char| c.is_alphanumeric() || c == '_';
+    let mut replaced = String::with_capacity(text.len());
+    let mut from = 0;
+    for (at, _) in text.match_indices(word) {
+        let after = at + word.len();
+        let is_word = !text[..at].ends_with(is_letter) && !text[after..].starts_with(is_letter);
+        if is_word {
+            replaced.push_str(&text[from..at]);
+            replaced.push_str(with);
+            from = after;
+        }
+    }
+    replaced + &text[from..]
 }
 
 #[cfg(test)]
@@ -177,7 +197,7 @@ mod tests {
             "{OUR_ID} sent Phone of Ann {}/a.jpg, not {PEER_ID}",
             home.display()
         );
-        tracing::debug!(device_id = "c0c0", device_name = %"Bo", "Bo is away");
+        tracing::debug!(device_id = "c0c0", device_name = %"Bo", "Bo is away with a Bobsled");
         tracing::debug!(device_id = %PEER_ID, device_name = %"Old name", "Old name is here");
         assert!(!change(&state, &recording(false)).unwrap().recording);
 
@@ -185,9 +205,10 @@ mod tests {
         let says = "<this computer> sent <device";
         let line = log.lines().find(|line| line.contains(says)).unwrap();
         assert!(line.contains("> ~/a.jpg, not <device"), "{line}");
-        for hidden in [OUR_ID, PEER_ID, "Ann", "c0c0", "=Bo", "Old name"] {
+        for hidden in [OUR_ID, PEER_ID, "Ann", "c0c0", "Bo ", "Old name"] {
             assert!(!log.contains(hidden), "{hidden} in {log}");
         }
+        assert!(log.contains("a Bobsled"), "{log}");
         assert!(log.starts_with("Rust Connect "), "{log}");
         assert!(log.contains("<device 1>: Phone, protocol 8, "), "{log}");
     }
