@@ -200,7 +200,7 @@ impl Messages {
         if at < end {
             self.fetch(thread).await;
             (_, known) = tell(at);
-        } else if known - at < FEW_LEFT {
+        } else if known.saturating_sub(at) < FEW_LEFT {
             let oldest = self.known(thread).first().and_then(|message| message.date);
             let _ = self.ask_for(thread, oldest).await;
         }

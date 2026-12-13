@@ -317,6 +317,12 @@ async fn conversations_are_read_and_answered() {
     }
     assert_eq!(heard[3].0, "conversationLoaded");
 
+    // Nothing of what is past the end, but there may be more to fetch.
+    p.asks("", interface, "requestConversation", &(7i64, 9, 9))
+        .await;
+    let asked = p.gets("sms.request_conversation").await;
+    assert_eq!(asked["threadID"], 7);
+
     let none: Vec<Variant<'_>> = Vec::new();
     p.asks("", interface, "replyToConversation", &(7i64, "Yes", &none))
         .await;
