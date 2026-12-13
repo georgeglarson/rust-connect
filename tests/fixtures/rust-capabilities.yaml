@@ -57,6 +57,11 @@ plugins:
     outgoing_capabilities:
       - kdeconnect.lock
       - kdeconnect.lock.request
+  - name: mmtelephony
+    incoming_capabilities:
+      - kdeconnect.telephony.request_mute
+    outgoing_capabilities:
+      - kdeconnect.telephony
   - name: mousepad
     incoming_capabilities:
       - kdeconnect.mousepad.request

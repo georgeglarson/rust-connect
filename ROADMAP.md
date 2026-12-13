@@ -104,7 +104,7 @@ working is the last group.
       photo and a mute button.
 - [x] Lowering the volume instead of muting; muting the microphone once
       answered; separate choices for ringing and talking.
-- [ ] Calls on the computer's own mobile modem (`mmtelephony`).
+- [x] Calls on the computer's own mobile modem (`mmtelephony`).
 
 **Battery and signal**
 

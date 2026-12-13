@@ -487,6 +487,22 @@ feature_ledger:
     reason: "The messages and what is done with them are tested; KRDP itself and KRDC have not been run with it, as they are not on the machine it was built on."
     owner: "vk #1041"
 
+  - feature: mmtelephony
+    rust_impl: true
+    upstream:
+    upstream_ref: "kdeconnect-kde plugins/mmtelephony/ (no android or gsconnect equivalent: between desktops)"
+    desktop_effect: UNVERIFIED
+    api_surface: NOT-APPLICABLE
+    lifecycle: PASS
+    hostile_input: NOT-APPLICABLE
+    fixture_provenance: UNVERIFIED
+    live_device: NOT-APPLICABLE
+    environment: UNVERIFIED
+    status: UNVERIFIED
+    cite: "src/services/own_calls.rs::a_computer_hears_of_a_call_and_may_ask_for_quiet, against a ModemManager of the test's own (mmtelephonyplugin.cpp:33-124)"
+    reason: "Not tried with a real modem. A call upstream reports as the event Unknown (dialing, held) is not sent. Asking for quiet works; upstream left that to do."
+    owner: "vk #1041"
+
   - feature: sms
     rust_impl: true
     upstream:
@@ -786,16 +802,16 @@ feature_ledger:
     rust_impl: false
     upstream: kdeconnect-kde
     upstream_ref: "kdeconnect-kde plugins/mmtelephony/kdeconnect_mmtelephony.json"
-    desktop_effect: UNVERIFIED
-    api_surface: UNVERIFIED
-    lifecycle: UNVERIFIED
-    hostile_input: UNVERIFIED
-    fixture_provenance: UNVERIFIED
+    desktop_effect: NOT-APPLICABLE
+    api_surface: NOT-APPLICABLE
+    lifecycle: NOT-APPLICABLE
+    hostile_input: NOT-APPLICABLE
+    fixture_provenance: NOT-APPLICABLE
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
-    status: FAIL
-    cite:
-    reason: "Not built (was filed as deferred until 2026-12-12; see ROADMAP.md). ModemManager WWAN voice backend producing kdeconnect.telephony from a desktop modem (mmtelephonyplugin.cpp:33-124; its own request_mute handling is an upstream TODO stub). Requires WWAN hardware essentially no host has; only consumers are other desktops. Rust `telephony` already consumes the packet type it produces."
+    environment: NOT-APPLICABLE
+    status: NOT-APPLICABLE
+    cite: "row satisfied as the rust plugin `mmtelephony`"
+    reason: "rolled-up to rust plugin `mmtelephony`"
     owner: "Task 3.1 (classified 2026-08-14)"
 
   - feature: kdeconnect-kde/mpriscontrol

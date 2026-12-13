@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with KDE Connect: "Use it as an extra monitor" on the web page, or
   `rust-connect monitor NAME`. The computer with the desktop needs KRDP, the one
   that shows it a program for remote desktops, such as KRDC.
+- Calls on this computer's own mobile modem are shown on other computers, which
+  can ask for quiet. KDE Connect's phone application does not show them.
 - A pointer on the slides when the phone points at them: a red dot, an electric
   one, or the mouse as before (`rust-connect settings NAME --presenter-pointer`).
 - A popup when the drawing tablet of a device cannot be used here.

@@ -59,6 +59,7 @@ pub(super) const KINDS: &[Kind] = &[
     kind("findmyphone", "edit-find", "findmyphone", &[], &["findmyphone.request"]),
     kind("findthisdevice", "edit-find", "findthisdevice", &["findmyphone.request"], &[]),
     kind("lockdevice", "lock", "lock", &["lock.request", "lock"], &["lock.request", "lock"]),
+    kind("mmtelephony", "call-start", "mmtelephony", &["telephony", "telephony.request_mute"], &["telephony"]),
     kind("mousepad", "edit-select", "mousepad", &["mousepad.request"], &["mousepad.keyboardstate"]),
     kind("mpriscontrol", "media-playback-start", "mpris", &["mpris.request"], &["mpris"]),
     kind("mprisremote", "applications-multimedia", "mpris", &["mpris"], &["mpris.request"]),
