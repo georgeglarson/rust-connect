@@ -212,6 +212,15 @@ Exit codes:
 - `2` the daemon could not be reached, or the command line did not parse
   (an unknown command, or `on|off` given anything else)
 
+### Programs made for KDE Connect
+
+The daemon answers on the session bus as `org.kde.kdeconnect`, with the objects
+and methods of KDE Connect's own daemon. Its Plasma widget, its messages app
+and main app, `kdeconnect-cli` and your scripts work with it as they are.
+Settings that KDE's programs write to its configuration files do not count
+here: use the web page. One daemon at a time can have the name, so stop
+`kdeconnectd` first; the two cannot share the network port either.
+
 ### REST API
 
 ```bash

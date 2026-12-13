@@ -104,6 +104,8 @@ pub struct NotificationEntry {
     pub app_name: String,
     pub title: String,
     pub text: String,
+    /// All of it in one line, as older phones showed it.
+    pub ticker: Option<String>,
     pub is_cancel: bool,
     pub silent: bool,
     /// Whether it can be dismissed. One that stays, like that of a running
@@ -886,6 +888,7 @@ impl Plugin for NotificationPlugin {
                 app_name: app_name.to_string(),
                 title: title.to_string(),
                 text: text.to_string(),
+                ticker: (!ticker.is_empty()).then(|| ticker.to_string()),
                 is_cancel: false,
                 silent,
                 // A device that does not say: it can be tried.

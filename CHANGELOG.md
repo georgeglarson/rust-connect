@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The D-Bus interface of KDE Connect, so programs made for it work with this
+  daemon: KDE's Plasma widget, its messages app and main app, `kdeconnect-cli`,
+  and scripts that call `org.kde.kdeconnect`.
 - An icon in the desktop's tray, with what can be done with each device: browse
   its files, send files or the clipboard, its messages, ring it, run its
   commands, answer its request to pair, and its battery and signal. GNOME shows

@@ -92,3 +92,9 @@ API key is the only barrier, and it is weak against a local reader. If
 the API is rebound to a LAN address, weak key handling turns it into a
 remote control surface: generate a fresh key and treat it as a secret.
 systemd hardening limits post-compromise damage, not compromise.
+
+The D-Bus interface of KDE Connect has no key: whoever is on the user's
+session bus can do with the devices what its methods do, as with
+kdeconnect-kde. That is the same user's programs, which can read the API key
+too. A sandboxed one (Flatpak, Snap) reaches it only if it was given
+`org.kde.kdeconnect`, or the whole bus.

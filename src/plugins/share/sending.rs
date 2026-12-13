@@ -4,8 +4,9 @@
 //! a time, and say what came of them.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde_json::json;
 use tokio::io::AsyncRead;
@@ -34,6 +35,31 @@ pub struct FileToSend {
     /// Ask the device to open it.
     pub open: bool,
     pub batch: Option<BatchOf>,
+}
+
+impl FileToSend {
+    /// The file at `path`, and what is in it.
+    pub(crate) async fn at(path: &Path, open: bool) -> std::io::Result<(Self, tokio::fs::File)> {
+        // Before it is opened: that of a pipe would not end.
+        let metadata = tokio::fs::metadata(path).await?;
+        if !metadata.is_file() {
+            return Err(std::io::Error::other("it is not a regular file"));
+        }
+        let since = |time: std::io::Result<SystemTime>| {
+            let since = time.ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+            u64::try_from(since.as_millis()).ok()
+        };
+        let name = path.file_name().unwrap_or_default();
+        let file = Self {
+            filename: name.to_string_lossy().into_owned(),
+            size: metadata.len(),
+            modified: since(metadata.modified()),
+            created: since(metadata.created()),
+            open,
+            batch: None,
+        };
+        Ok((file, tokio::fs::File::open(path).await?))
+    }
 }
 
 /// The files it goes together with.

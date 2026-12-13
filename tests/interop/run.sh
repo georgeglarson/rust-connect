@@ -11,7 +11,7 @@
 #                                       # mpris fake-player helper)
 #   tests/interop/run.sh m5             # kdeconnectd-only restart (the SAN
 #                                       # fix's live oracle, vk #1045)
-#   tests/interop/run.sh all            # serial M1 → M2 → M3 → M4 → M5
+#   tests/interop/run.sh all            # serial M1 → M2 → M3 → M4 → M5 → M6
 #   sudo tests/interop/run.sh m2        # also fine: hands back to $SUDO_USER
 #   RC_M2_SABOTAGE=skip-kde-accept tests/interop/run.sh m2
 #
@@ -41,15 +41,16 @@ case "$MILESTONE" in
     m3) SABOTAGE_ENV="RC_M3_SABOTAGE" ; BIN_ENV="RC_M3_BIN" ;;
     m4) SABOTAGE_ENV="RC_M4_SABOTAGE" ; BIN_ENV="RC_M4_BIN" ;;
     m5) SABOTAGE_ENV="RC_M5_SABOTAGE" ; BIN_ENV="RC_M5_BIN" ;;
+    m6) SABOTAGE_ENV="RC_M6_SABOTAGE" ; BIN_ENV="RC_M6_BIN" ;;
     all)
-        # One-command runner: serial M1 → M2 → M3 → M4 → M5. Each is its own
+        # One-command runner: serial M1 → M2 → M3 → M4 → M5 → M6. Each is its own
         # PASS/FAIL gate; we always attempt every milestone so a single
         # failure doesn't blind subsequent lanes, then exit non-zero if
         # any of them failed. The ZERO-LEAK invariant gates every
         # milestone independently inside lib.sh.
-        echo "[run.sh] all: serial M1 → M2 → M3 → M4 → M5 (each is its own PASS/FAIL gate)"
+        echo "[run.sh] all: serial M1 → M2 → M3 → M4 → M5 → M6 (each is its own PASS/FAIL gate)"
         any_fail=0
-        for ms in m1 m2 m3 m4 m5; do
+        for ms in m1 m2 m3 m4 m5 m6; do
             echo "[run.sh] === running $ms ==="
             if ! "${0}" "$ms"; then
                 echo "[run.sh] === $ms FAILED ===" >&2
@@ -65,7 +66,7 @@ case "$MILESTONE" in
         exit 0
         ;;
     *)
-        echo "[run.sh] FAIL: unknown milestone: $MILESTONE (allowed: m1 | m2 | m3 | m4 | m5 | all)" >&2
+        echo "[run.sh] FAIL: unknown milestone: $MILESTONE (allowed: m1 | m2 | m3 | m4 | m5 | m6 | all)" >&2
         exit 1
         ;;
 esac

@@ -5,10 +5,12 @@
 //! - router: Route mapping only
 //! - handlers: Request processing only
 //! - sse: Server-Sent Events streaming only
+//! - dbus: the same for programs made for KDE Connect, over D-Bus
 //! - auth: Authentication only
 //! - middleware: Request/response middleware only
 
 pub mod auth;
+pub(crate) mod dbus;
 pub mod extractors;
 pub mod handlers;
 pub mod middleware;
