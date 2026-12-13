@@ -4,7 +4,9 @@
 //! over everything else that nothing can be done with.
 
 use std::io::{Error, ErrorKind, Read, Result, Write};
-use std::os::unix::net::UnixStream;
+use std::os::linux::net::SocketAddrExt;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::{SocketAddr, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -15,9 +17,18 @@ const STUCK: Duration = Duration::from_secs(2);
 
 const COOKIE: &[u8] = b"MIT-MAGIC-COOKIE-1";
 
-/// The size of all screens together, or of the first one if there are some.
-pub(crate) fn screen() -> Result<Screen> {
-    Ok(Server::of_this_session()?.monitors()?[0])
+/// Those of this session, the main one first.
+pub(crate) fn screens() -> Result<Vec<Screen>> {
+    Server::of_this_session()?.monitors()
+}
+
+/// A service with a `/tmp` of its own does not see the file, but a server
+/// also has the same name without one.
+fn connect(path: &Path) -> Result<UnixStream> {
+    UnixStream::connect(path).or_else(|_| {
+        let name = SocketAddr::from_abstract_name(path.as_os_str().as_bytes())?;
+        UnixStream::connect_addr(&name)
+    })
 }
 
 pub(crate) struct Server {
@@ -42,7 +53,7 @@ impl Server {
     }
 
     pub fn to(path: &Path, cookie: &[u8]) -> Result<Self> {
-        let mut socket = UnixStream::connect(path)?;
+        let mut socket = connect(path)?;
         socket.set_read_timeout(Some(STUCK))?;
         socket.set_write_timeout(Some(STUCK))?;
         let name = if cookie.is_empty() { &[][..] } else { COOKIE };
@@ -408,6 +419,15 @@ pub(crate) mod tests {
         server.settle().unwrap();
         assert_eq!(server.pixel(110, 60), 0);
         assert_eq!(server.pixel(9, 20), 0x12_3456);
+    }
+
+    #[test]
+    fn a_server_is_found_by_its_name_without_its_file() {
+        let path = std::env::temp_dir().join(format!("rc-x11-{}", uuid::Uuid::new_v4()));
+        assert!(connect(&path).is_err());
+        let name = SocketAddr::from_abstract_name(path.as_os_str().as_bytes()).unwrap();
+        let _server = std::os::unix::net::UnixListener::bind_addr(&name).unwrap();
+        connect(&path).unwrap();
     }
 
     #[test]

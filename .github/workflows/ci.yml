@@ -28,7 +28,9 @@ jobs:
         # libdbus-1-dev is needed for zbus (MPRIS, notifications).
         # libxkbcommon-dev is linked at build time by the xkbcommon crate
         # (shareinputdevices M3 keysym/modifier lookup, raw FFI, no pkg-config).
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev
+        # The last three are for tests against an X server without a screen,
+        # which pass without testing anything where they are missing.
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev xvfb x11-xkb-utils x11-xserver-utils
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable

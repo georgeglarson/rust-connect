@@ -29,7 +29,7 @@ function open({ device = { device_type: 'phone' }, ready = true, fails } = {}) {
     },
     setTimeout: (f, after) => timers.push({ f, after }),
     clearTimeout: (id) => { if (id) timers[id - 1].f = () => {}; },
-    document: { getElementById: element, pointerLockElement: null },
+    document: { getElementById: element, pointerLockElement: null, addEventListener(name, f) { this[name] = f; } },
   });
   vm.runInContext(section, ctx);
   const pad = element('touchpad');
@@ -57,12 +57,16 @@ test('text goes as it appears, other keys as keys', async () => {
   // An input method: only what it ends with.
   p.field.heard.input({ type: 'input', data: 'ni', isComposing: true });
   p.field.heard.compositionend({ type: 'compositionend', data: '你' });
+  p.field.heard.input({ type: 'input', data: '你', inputType: 'insertFromComposition' });
   p.field.heard.paste({ clipboardData: { getData: (kind) => (kind === 'text/plain' ? 'pasted\r\ntext\n' : '') } });
   for (const data of [null, 'pasted text']) p.field.heard.input({ type: 'input', data, inputType: 'insertFromPaste' });
   p.field.heard.input({ type: 'input', data: null, inputType: 'deleteContentBackward' });
   assert.ok(p.key('Backspace'));
   assert.ok(!p.key('Tab'));
   assert.ok(p.key('Tab', { shiftKey: true }), 'leaves the field');
+  // AltGr, which some browsers say is Ctrl and Alt.
+  const isAltGr = { ctrlKey: true, altKey: true, getModifierState: (name) => name === 'AltGraph' };
+  assert.ok(p.key('ę', isAltGr));
   assert.ok(!p.key('F5'));
   assert.ok(!p.key('A', { ctrlKey: true, shiftKey: true }));
   p.field.value = 'sent';
@@ -114,6 +118,26 @@ test('the whole mouse moves without a press, and drags with one', async () => {
   assert.deepEqual(p.asked, [
     { action: 'move', dx: 7, dy: -2 }, click('hold'), { action: 'move', dx: 9, dy: 0 }, click('release'),
   ]);
+});
+
+test('a button is let go when the mouse is given back', async () => {
+  const p = open();
+  p.ctx.document.pointerLockElement = p.pad;
+  p.ctx.document.pointerlockchange();
+  p.mouse('pointerdown');
+  p.mouse('pointermove', 9, 0);
+  p.ctx.document.pointerLockElement = null;
+  p.ctx.document.pointerlockchange();
+  await settled();
+  assert.deepEqual(p.asked.splice(0), [click('hold'), { action: 'move', dx: 9, dy: 0 }, click('release')]);
+
+  p.ctx.document.pointerLockElement = p.pad;
+  p.mouse('pointerdown');
+  p.ctx.document.pointerLockElement = null;
+  p.ctx.document.pointerlockchange();
+  p.timers.at(-1).f();
+  await settled();
+  assert.deepEqual(p.asked, [], 'nothing holds later either');
 });
 
 test('nothing overtakes, and moves that wait become one', async () => {

@@ -2056,7 +2056,8 @@
         // input methods and pasting work. The rest goes as keys.
         function keyDownThere(event) {
             if (event.isComposing || (event.key === 'Tab' && event.shiftKey)) return;
-            const isShortcut = event.ctrlKey || event.altKey || event.metaKey;
+            // AltGr is for characters, and some browsers say it is Ctrl and Alt.
+            const isShortcut = (event.ctrlKey || event.altKey || event.metaKey) && !event.getModifierState?.('AltGraph');
             const isCharacter = [...event.key].length === 1;
             if (isShortcut && isCharacter && event.key.toLowerCase() === 'v' && event.ctrlKey) return;
             if (!SPECIAL_KEYS[event.key] && !(isShortcut && isCharacter)) return;
@@ -2066,7 +2067,7 @@
             if (!['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) event.preventDefault();
         }
         function textThere(event) {
-            if (event.type === 'input' && (event.isComposing || ['insertCompositionText', 'insertFromPaste'].includes(event.inputType))) return;
+            if (event.type === 'input' && (event.isComposing || ['insertCompositionText', 'insertFromComposition', 'insertFromPaste'].includes(event.inputType))) return;
             if (event.data) typeThere(event.data);
         }
         // Not every browser says in its input event what was pasted.
@@ -2167,6 +2168,8 @@
             pad.addEventListener('pointermove', padMove);
             pad.addEventListener('pointerup', padUp);
             pad.addEventListener('pointercancel', endPress);
+            // Where a button is let go after that is not heard here.
+            document.addEventListener('pointerlockchange', () => { if (!isLocked()) endPress(); });
             pad.addEventListener('contextmenu', (event) => event.preventDefault());
             pad.addEventListener('wheel', padWheel, { passive: false });
             const field = document.getElementById('typed-there');

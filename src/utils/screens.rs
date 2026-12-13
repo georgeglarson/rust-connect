@@ -67,7 +67,7 @@ impl Screen {
 pub(crate) fn of_this_computer() -> Result<Vec<Screen>> {
     match wayland::socket() {
         Some(socket) => of_wayland(&socket),
-        None => Ok(vec![crate::utils::x11::screen()?]),
+        None => crate::utils::x11::screens(),
     }
 }
 
