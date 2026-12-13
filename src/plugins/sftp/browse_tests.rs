@@ -86,7 +86,8 @@ impl Browsed {
 
     async fn logs_in(&self) {
         self.says(serde_json::json!({
-            "port": 1740, "user": "kdeconnect", "password": "secret", "path": "/",
+            "port": 1740, "user": "kdeconnect", "password": "secret",
+            "path": "/storage/emulated/0",
             "multiPaths": ["/storage/emulated/0", "/storage/1-2"],
             "pathNames": ["Internal storage", "SD card"],
         }))

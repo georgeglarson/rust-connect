@@ -1466,6 +1466,69 @@ fn test_clipboard_set_without_a_device_count_is_an_error() {
     );
 }
 
+/// `mount` says where the files are, `browse` opens them too, `unmount` says
+/// when something still uses them.
+#[test]
+fn test_the_files_of_a_device_are_mounted_shown_and_let_go() {
+    use clap::Parser;
+    let server = MockServer::start(|request_line, body| {
+        let path = format!("/api/v1/devices/{FULL_ID}/sftp");
+        if request_line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else if request_line == format!("POST {path}/browse HTTP/1.1") {
+            let files = serde_json::json!({
+                "path": "/run/devices/S21",
+                "folders": [{ "name": "DCIM", "path": "/run/devices/S21/DCIM" }],
+                // A file manager starts only for the folder that is there.
+                "opened": body.contains("DCIM"),
+            });
+            (200, envelope(files))
+        } else if request_line == format!("DELETE {path}/mount HTTP/1.1") {
+            (
+                200,
+                envelope(serde_json::json!({ "mount_state": "mounted" })),
+            )
+        } else {
+            not_found()
+        }
+    });
+    let run = |options: &[&str]| {
+        let cli = rust_connect::cli::Cli::try_parse_from(["rust-connect"].iter().chain(options))
+            .expect("parse");
+        let mut out = Vec::new();
+        let command = cli.command.expect("command");
+        let done = execute(&server.client(), &command, false, &mut out);
+        (done, String::from_utf8(out).expect("utf8"))
+    };
+    let where_they_are = "/run/devices/S21\n  DCIM\n";
+    for (options, sent, said) in [
+        (
+            &["mount", "01234567"][..],
+            r#"{"folder":null,"open":false}"#,
+            "",
+        ),
+        (
+            &["browse", "01234567", "DCIM"],
+            r#"{"folder":"DCIM","open":true}"#,
+            "",
+        ),
+        (
+            &["browse", "01234567"],
+            r#"{"folder":null,"open":true}"#,
+            "No file manager could be started.\n",
+        ),
+    ] {
+        let (done, out) = run(options);
+        done.expect("runs");
+        assert_eq!(out, format!("{where_they_are}{said}"));
+        let last = server.recorded().pop().expect("request");
+        assert!(last.ends_with(sent), "{last}");
+    }
+    let (done, _) = run(&["unmount", "01234567"]);
+    let error = done.expect_err("still mounted").to_string();
+    assert!(error.contains("still in use"), "{error}");
+}
+
 /// `notify-apps` lists the applications, and changes the one it is given.
 #[test]
 fn test_notify_apps_lists_and_changes() {
