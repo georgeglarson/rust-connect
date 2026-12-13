@@ -60,6 +60,10 @@ async fn change_switch(
     // same answer from another source is nothing to bring it in line with.
     if was_enabled != now_enabled {
         bring_a_connected_device_in_line(state, device_id, plugin_name, now_enabled).await;
+        if !now_enabled {
+            let plugins = &state.plugin_registry;
+            plugins.forget_for_plugin(plugin_name, device_id).await;
+        }
     }
 
     if (was_enabled, was_source) == (now_enabled, now_source) {

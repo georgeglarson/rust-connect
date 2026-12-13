@@ -236,8 +236,21 @@ mod tests {
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SendSmsRequest {
-    pub phone_number: String,
+    /// Who it goes to: this number, all of `addresses`, or everybody in the
+    /// conversation `threadId`. One of the three.
+    pub phone_number: Option<String>,
+    pub addresses: Option<Vec<String>>,
+    pub thread_id: Option<i64>,
+    /// Can be left out when there are `attachments`.
+    #[serde(default)]
     pub message_body: String,
+    /// At most 20 MB together.
+    #[serde(default)]
+    pub attachments: Vec<crate::plugins::sms::sending::SmsFile>,
+    /// The SIM to use, as the phone numbers them (`subscription_id` of a
+    /// conversation). Default: the one `threadId` uses, or the phone's
+    /// choice.
+    pub sub_id: Option<i32>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

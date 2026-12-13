@@ -136,7 +136,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/v1/devices/{device_id}/sms/threads/{thread_id}",
-            get(handlers::get_sms_thread),
+            get(handlers::get_sms_thread).delete(handlers::forget_sms_thread),
         )
         .route(
             "/api/v1/devices/{device_id}/sms/threads/{thread_id}/request",
@@ -148,7 +148,13 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/v1/devices/{device_id}/sms/send",
-            post(handlers::send_sms),
+            // Room for the attached files, which grow by a third.
+            post(handlers::send_sms)
+                .route_layer(axum::extract::DefaultBodyLimit::max(32 * 1024 * 1024)),
+        )
+        .route(
+            "/api/v1/devices/{device_id}/sms/attachments/{part_id}",
+            get(handlers::get_sms_attachment),
         )
         .route(
             "/api/v1/mpris/local-players",

@@ -1,6 +1,8 @@
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
+use axum::http::{header, StatusCode};
+use axum::response::IntoResponse;
 use axum::Json;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
@@ -8,7 +10,9 @@ use crate::api::extractors::ApiJson;
 use crate::api::extractors::{api_err, require_connected, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
+use crate::plugins::sms::sending::Outgoing;
 use crate::plugins::sms::{SmsMessage, SmsThread};
+use crate::utils::errors::Error;
 
 /// GET /devices/{id}/sms/threads — paginated thread list.
 #[derive(Debug, Serialize, ToSchema)]
@@ -36,8 +40,11 @@ pub struct SmsThreadResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SmsSentResponse {
     pub device_id: String,
+    /// The first of `addresses`.
     #[serde(rename = "phoneNumber")]
     pub phone_number: String,
+    /// Everybody it goes to.
+    pub addresses: Vec<String>,
     #[serde(rename = "messageBody")]
     pub message_body: String,
     pub sent: bool,
@@ -170,10 +177,11 @@ mod conversations_request_tests {
     tag = "sms",
     params(
         ("device_id" = String, Path, description = "Device unique identifier"),
-        ("thread_id" = i64, Path, description = "SMS thread ID")
+        ("thread_id" = i64, Path, description = "SMS thread ID"),
+        ("before" = Option<i64>, Query, description = "Ask for older messages: the newest up to this time, in milliseconds since the epoch")
     ),
     responses(
-        (status = 200, description = "Asked the phone for this conversation's newest messages; they arrive as a plugin.sms_threads_update event", body = ApiResponse<SentResponse>),
+        (status = 200, description = "Asked the phone for up to 500 messages of this conversation; they arrive as a plugin.sms_threads_update event, also when there are none that were not here", body = ApiResponse<SentResponse>),
         (status = 400, description = "Device is not connected", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
@@ -183,12 +191,14 @@ mod conversations_request_tests {
 )]
 pub async fn request_sms_thread(
     State(state): State<Arc<AppState>>,
-    axum::extract::Path((device_id, thread_id)): axum::extract::Path<(String, i64)>,
+    Path((device_id, thread_id)): Path<(String, i64)>,
+    Query(history): Query<History>,
 ) -> Result<Json<ApiResponse<SentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
     require_connected(&state, &device_id).await?;
 
-    let packet = crate::plugins::sms::conversation_request_packet(thread_id);
+    let sms = &state.plugins.sms;
+    let packet = sms.request_thread(&device_id, thread_id, history.before);
     state
         .connection_manager
         .send_packet(&device_id, &packet)
@@ -257,14 +267,25 @@ pub async fn send_sms(
 
     crate::api::extractors::require_connected(&state, &device_id).await?;
 
-    let packet = crate::protocol::types::Packet::new(
-        "kdeconnect.sms.request".to_string(),
-        serde_json::json!({
-            "version": 2,
-            "addresses": [{"address": body.phone_number}],
-            "messageBody": body.message_body
-        }),
-    );
+    let (addresses, sim) = match (body.phone_number, body.addresses, body.thread_id) {
+        (Some(number), None, None) => (vec![number], None),
+        (None, Some(addresses), None) => (addresses, None),
+        (None, None, Some(thread_id)) => {
+            let sms = &state.plugins.sms;
+            sms.reply_to(&device_id, thread_id).map_err(api_err)?
+        }
+        _ => {
+            let why = "Give one of phoneNumber, addresses and threadId";
+            return Err(api_err(Error::InvalidRequest(why.to_string())));
+        }
+    };
+    let message = Outgoing {
+        addresses,
+        text: body.message_body,
+        files: body.attachments,
+        sim: body.sub_id.or(sim),
+    };
+    let packet = message.packet().map_err(api_err)?;
 
     state
         .connection_manager
@@ -274,10 +295,115 @@ pub async fn send_sms(
 
     Ok(Json(ApiResponse::ok(SmsSentResponse {
         device_id,
-        phone_number: body.phone_number,
-        message_body: body.message_body,
+        phone_number: message.addresses[0].clone(),
+        addresses: message.addresses,
+        message_body: message.text,
         sent: true,
     })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct History {
+    before: Option<i64>,
+}
+
+/// Forget a conversation on this computer. The phone keeps it, and sends
+/// it again when something new is written in it or when it connects.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/devices/{device_id}/sms/threads/{thread_id}",
+    tag = "sms",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier"),
+        ("thread_id" = i64, Path, description = "SMS thread ID")
+    ),
+    responses(
+        (status = 204, description = "The conversation is no longer on this computer; the phone keeps it"),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "No such conversation", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn forget_sms_thread(
+    State(state): State<Arc<AppState>>,
+    Path((device_id, thread_id)): Path<(String, i64)>,
+) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+    if state.plugins.sms.forget_thread(&device_id, thread_id) {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let thread = Some(thread_id.to_string());
+    Err(api_err(Error::not_found("conversation", thread)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/devices/{device_id}/sms/attachments/{part_id}",
+    tag = "sms",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier"),
+        ("part_id" = i64, Path, description = "The `part_id` in a message's `attachments`")
+    ),
+    responses(
+        (status = 200, description = "The file in full, fetched from the phone unless it was before", body = Vec<u8>, content_type = "application/octet-stream"),
+        (status = 400, description = "Device is not connected, and the file is not here", body = ApiError),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "No message here has such a file", body = ApiError),
+        (status = 503, description = "The device did not send the file", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn get_sms_attachment(
+    State(state): State<Arc<AppState>>,
+    Path((device_id, part_id)): Path<(String, i64)>,
+) -> Result<axum::response::Response, (StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+    let file = state.plugins.sms.attachment(&device_id, part_id).await;
+    let file = file.map_err(api_err)?;
+    let content = tokio::fs::File::open(&file.path).await;
+    let content = content.map_err(|e| api_err(e.into()))?;
+    let size = content.metadata().await.map_err(|e| api_err(e.into()))?;
+    // The name and the type are the phone's word, and a browser may act on
+    // them: never a page, and always a file to save.
+    let headers = [
+        (
+            header::CONTENT_TYPE,
+            shown_type(&file.mime_type).to_string(),
+        ),
+        (header::CONTENT_LENGTH, size.len().to_string()),
+        (header::CONTENT_DISPOSITION, disposition(&file.name)),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+    ];
+    let stream = tokio_util::io::ReaderStream::new(content);
+    Ok((headers, axum::body::Body::from_stream(stream)).into_response())
+}
+
+/// Pictures, sound and film as what they are; all else is only bytes. An
+/// SVG picture can hold a script.
+fn shown_type(mime_type: &str) -> &str {
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || "/+-.".contains(c);
+    let is_media = ["image/", "audio/", "video/"]
+        .iter()
+        .any(|kind| mime_type.starts_with(kind));
+    if is_media && !mime_type.contains("svg") && mime_type.chars().all(is_plain) {
+        mime_type
+    } else {
+        "application/octet-stream"
+    }
+}
+
+/// RFC 6266 with the name percent-encoded (RFC 8187).
+fn disposition(name: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = "attachment; filename*=UTF-8''".to_string();
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._".contains(&byte) {
+            out.push(byte.into());
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -324,10 +450,29 @@ mod tests {
     }
 
     #[test]
+    fn a_browser_is_told_of_nothing_it_would_run() {
+        assert_eq!(shown_type("image/jpeg"), "image/jpeg");
+        assert_eq!(shown_type("video/3gpp"), "video/3gpp");
+        for other in [
+            "text/html",
+            "image/svg+xml",
+            "image/png\nX: y",
+            "",
+            "image/a;b",
+        ] {
+            assert_eq!(shown_type(other), "application/octet-stream", "{other}");
+        }
+        let name = "a \"é\n.jpg";
+        let said = "attachment; filename*=UTF-8''a%20%22%C3%A9%0A.jpg";
+        assert_eq!(disposition(name), said);
+    }
+
+    #[test]
     fn test_sms_sent_response_uses_camel_case_to_match_wire() {
         let response = SmsSentResponse {
             device_id: "phone-1".to_string(),
             phone_number: "+15551234567".to_string(),
+            addresses: vec!["+15551234567".to_string()],
             message_body: "hi".to_string(),
             sent: true,
         };
@@ -335,6 +480,7 @@ mod tests {
         let legacy = serde_json::json!({
             "device_id": "phone-1",
             "phoneNumber": "+15551234567",
+            "addresses": ["+15551234567"],
             "messageBody": "hi",
             "sent": true
         });

@@ -311,6 +311,26 @@ impl PluginRegistry {
         self.dispatch_connected(name, &plugin, device_id)
     }
 
+    /// Have every plugin drop what it keeps of a device, whatever its
+    /// switch says.
+    pub async fn forget_device(&self, device_id: &str) {
+        for name in self.list().await {
+            self.forget_for_plugin(&name, device_id).await;
+        }
+    }
+
+    /// Have one plugin drop what it keeps of a device. Unknown name:
+    /// nothing.
+    pub async fn forget_for_plugin(&self, name: &str, device_id: &str) {
+        let Some(plugin) = self.get(name).await else {
+            return;
+        };
+        let forgotten = AssertUnwindSafe(plugin.forget(device_id)).catch_unwind();
+        if let Err(panic) = forgotten.await {
+            log_hook_panic(name, device_id, "forget", panic);
+        }
+    }
+
     /// Run one plugin's `on_disconnected` for a device and forget that it
     /// connected. Used when a plugin is turned off for a device that is
     /// still connected. Unknown name: nothing.

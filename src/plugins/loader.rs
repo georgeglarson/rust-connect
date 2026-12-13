@@ -62,7 +62,11 @@ pub fn load_default_plugins(
                 .with_device_settings(device_settings.clone()),
         ),
         battery: Arc::new(super::BatteryPlugin::new(plugin_events.clone())),
-        sms: Arc::new(super::SmsPlugin::with_events(plugin_events.clone())),
+        sms: Arc::new(
+            super::SmsPlugin::with_events(plugin_events.clone())
+                .with_folder(settings.data_dir.join("messages"))
+                .with_connection_manager(connection_manager.clone()),
+        ),
         clipboard: clipboard.clone(),
         // Same fan-out wiring as clipboard: local player updates must reach
         // devices outside handle_packet. The session D-Bus backend itself is

@@ -177,16 +177,18 @@ impl AppState {
         warn_about_unknown_config_names(&self.plugin_switches, &registered);
         self.index_outgoing_packet_types().await;
         self.wire_packet_router().await;
-        self.end_commands_of_unpaired_devices();
+        self.drop_what_unpaired_devices_had();
         crate::services::pairing::watch(self);
         crate::services::device_popups::watch(self);
     }
 
-    fn end_commands_of_unpaired_devices(&self) {
+    /// The commands they started, and what the plugins keep of them.
+    fn drop_what_unpaired_devices_had(&self) {
         use tokio::sync::broadcast::error::RecvError;
         let mut events = self.broadcaster.subscribe();
         let runcommand = self.plugins.runcommand.clone();
         let pairing_handler = self.pairing_handler.clone();
+        let plugins = self.plugin_registry.clone();
         let shutdown = self.shutdown.clone();
         tokio::spawn(async move {
             loop {
@@ -195,7 +197,10 @@ impl AppState {
                     event = events.recv() => event,
                 };
                 match event {
-                    Ok(DeviceEvent::Unpaired { device_id }) => runcommand.end_for(&device_id),
+                    Ok(DeviceEvent::Unpaired { device_id }) => {
+                        runcommand.end_for(&device_id);
+                        plugins.forget_device(&device_id).await;
+                    }
                     // The one missed may have been an unpairing.
                     Err(RecvError::Lagged(_)) => {
                         runcommand.end_for_unpaired(&pairing_handler).await;

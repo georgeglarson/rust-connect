@@ -74,6 +74,8 @@ pub(crate) async fn remove_device(
             );
         }
     }
+    // Unpairing says so too, but this one may not have been paired.
+    state.plugin_registry.forget_device(device_id).await;
     let _ = state.registry.remove(device_id).await;
     state.plugins.clipboard.forget_device(device_id);
     state.lifecycle.remove(device_id).await;
