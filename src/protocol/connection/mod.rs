@@ -1480,6 +1480,29 @@ impl ConnectionManager {
         current
     }
 
+    /// Make `connection` the link to `device_id`, and let go of the one
+    /// there was. The caller holds the lock of `connections`, so that the
+    /// token taken away is the old link's, never that of a third one; and
+    /// what still fails on the old link finds that it is not the device's
+    /// any more.
+    async fn put_in_place(
+        &self,
+        connections: &mut HashMap<DeviceId, Arc<Connection>>,
+        connection: Connection,
+        device_id: &DeviceId,
+    ) {
+        let Some(old) = connections.insert(device_id.clone(), Arc::new(connection)) else {
+            return;
+        };
+        info!(device_id = %device_id, event = "connection_replaced", "A new link replaces the one to this device");
+        // Cancelled, not only forgotten: its loop would go on reading a
+        // dead stream.
+        if let Some(token) = self.cancel_tokens.write().await.remove(device_id) {
+            token.cancel();
+        }
+        old.replaced();
+    }
+
     pub async fn cancel_loop(&self, device_id: &DeviceId) {
         let tokens = self.cancel_tokens.read().await;
         if let Some(token) = tokens.get(device_id) {

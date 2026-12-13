@@ -217,7 +217,7 @@ impl ConnectionManager {
         // connections write-lock scope so two simultaneous duplicates can't
         // interleave; generations are always locked inside `connections`
         // here, never the reverse.
-        let (generation, evicted) = {
+        let generation = {
             let mut connections = self.connections.write().await;
             if let Some(old) = connections.get(&device_id) {
                 // (None, None) can't reach this branch: on the inbound path
@@ -278,18 +278,10 @@ impl ConnectionManager {
                 sending: SendState::default(),
             };
 
-            let evicted = connections.insert(device_id.clone(), Arc::new(connection));
-            (generation, evicted)
+            self.put_in_place(&mut connections, connection, &device_id)
+                .await;
+            generation
         };
-
-        if let Some(old) = evicted {
-            // Cancel the old packet loop BEFORE removing its token — removing
-            // without cancelling leaves a zombie run_packet_loop reading the
-            // new stream (same ordering as the outbound replace path).
-            self.cancel_loop(&device_id).await;
-            self.remove_cancel_token(&device_id).await;
-            old.replaced();
-        }
 
         trace!(device_id = %device_id, event = "accept_incoming_complete", "accept_incoming completed successfully");
 
