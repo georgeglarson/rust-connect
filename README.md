@@ -153,7 +153,8 @@ rust-connect plugins <device-id>  # NAME  ON/OFF  SOURCE rows
 rust-connect plugin <device-id> <name> on|off
 rust-connect settings <device-id> # show them; `--help` lists what can be changed
                                 # prints the updated row
-rust-connect share <device-id> <file>
+rust-connect share <device-id> <file>... [--open]
+rust-connect transfers [--cancel <number>]
 rust-connect clipboard          # Print clipboard (or: clipboard set "text")
 ```
 

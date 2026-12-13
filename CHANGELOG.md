@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Files of any size, both ways, also empty ones. Until now 100 MB was the
+  most, and an upload had to be through in 5 minutes.
+- How far each file is, and a button to cancel: in a desktop popup, on the web
+  page, with `rust-connect transfers` and in the API (`GET /transfers`,
+  `DELETE /transfers/{id}`, the event `plugin.transfer_update`).
+- A popup when files arrived, with buttons to open them or show them in their
+  folder, and when one did not.
+- Several files at once, on the command line and on the web page, where they
+  can be dropped too.
+- Files keep their date, both ways, and received ones are listed under the
+  desktop's recent files.
+- "Open when done": sent with `rust-connect share --open`, on the web page and
+  in the API, and done for files from a device that asks for it. Files that
+  could run something are never opened by themselves.
 - Settings per device for what happens here during a call: pause what plays,
   lower or mute the sound, mute the microphone, and whether it is all put back
   afterwards. Ringing and talking have choices of their own.
@@ -75,6 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The event `plugin.share_progress` is gone; `plugin.transfer_update` says
+  more.
 - This computer is called by its host name, without "-RustConnect" after it,
   and shows up as a laptop or tablet where it is one.
 - A paired device that is away is looked for every 30 seconds at the address it
@@ -127,6 +143,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Several files from a desktop arrived only in part when one took longer than
+  30 seconds: the next one was fetched too early and lost.
 - A packet that needs longer than 100 ms to send no longer ends the
   connection, as long as the phone keeps taking it. Copying a very long text,
   or a slow network, could drop the link.
