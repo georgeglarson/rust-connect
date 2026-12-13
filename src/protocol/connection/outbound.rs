@@ -315,6 +315,12 @@ impl ConnectionManager {
                 )));
             }
         }
+        // A peer that does not read whom we addressed would stay otherwise.
+        if addressed.target_device_id.is_some_and(|id| id != device_id) {
+            return Err(Error::InvalidPacket(format!(
+                "Another device answered at {addr}: '{device_id}'"
+            )));
+        }
 
         if let Some(ref cert_der) = peer_cert_der {
             let cert_cn = crate::protocol::crypto::extract_cn_from_der(cert_der)?;
@@ -389,6 +395,9 @@ impl ConnectionManager {
             let mut connections = self.connections.write().await;
             connections.insert(device_id.clone(), Arc::new(connection));
         }
+        // Again: the link this one replaced may have recorded its own.
+        self.record_capabilities_if_current(&remote_identity, generation)
+            .await;
 
         self.cleanup_stale_generations().await;
 

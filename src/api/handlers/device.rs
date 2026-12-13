@@ -561,11 +561,15 @@ pub async fn connect_device(
         )))
     })?;
 
+    let its_version = match state.registry.get(&device_id).await {
+        Ok(known) => known.protocol_version,
+        Err(_) => crate::protocol::types::PROTOCOL_VERSION,
+    };
     let identity = state
         .connection_manager
         .get_identity()
         .ok_or_else(|| api_err(Error::Internal("No device identity configured".to_string())))?
-        .addressed_to(&device_id, crate::protocol::types::PROTOCOL_VERSION);
+        .addressed_to(&device_id, its_version);
 
     let (connected_id, generation) =
         crate::services::connection_orchestrator::connect_and_spawn_loop(state, identity, addr)
