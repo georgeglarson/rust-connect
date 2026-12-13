@@ -76,9 +76,16 @@ fn add_to(list: &Path, files: &[PathBuf], now: Timestamp) -> std::io::Result<()>
     Ok(())
 }
 
-/// The list with this file in it, or `None` if it is not one.
+/// The list with this file in it, or `None` if it is not one, or has no
+/// names for what goes in.
 fn with(list: &str, file: &Path, now: Timestamp) -> Option<String> {
-    let list = without(list, file);
+    if !["xmlns:bookmark=", "xmlns:mime="]
+        .iter()
+        .all(|name| list.contains(name))
+    {
+        return None;
+    }
+    let (list, others) = without(list, file);
     let (before, after) = list.rsplit_once(END)?;
     let url = super::opening::url_of(file);
     let mime = mime_guess::from_path(file).first_or_octet_stream();
@@ -89,7 +96,7 @@ fn with(list: &str, file: &Path, now: Timestamp) -> Option<String> {
       <metadata owner="http://freedesktop.org">
         <mime:mime-type type="{mime}"/>
         <bookmark:applications>
-          <bookmark:application name="Rust Connect" exec="&apos;xdg-open %u&apos;" modified="{now}" count="1"/>
+{others}          <bookmark:application name="Rust Connect" exec="&apos;xdg-open %u&apos;" modified="{now}" count="1"/>
         </bookmark:applications>
       </metadata>
     </info>
@@ -98,18 +105,26 @@ fn with(list: &str, file: &Path, now: Timestamp) -> Option<String> {
     ))
 }
 
-/// An earlier file of that name may be in it.
-fn without(list: &str, file: &Path) -> String {
+/// An earlier file of that name may be in it. Returns the list without it,
+/// and the other programs that opened it.
+fn without(list: &str, file: &Path) -> (String, String) {
     const CLOSE: &str = "</bookmark>\n";
     let open = format!("  <bookmark href=\"{}\"", super::opening::url_of(file));
-    let Some(start) = list.find(&open) else {
-        return list.to_string();
+    let found = list.find(&open).and_then(|start| {
+        let length = list[start..].find(CLOSE)?;
+        Some((start, start + length + CLOSE.len()))
+    });
+    let Some((start, end)) = found else {
+        return (list.to_string(), String::new());
     };
-    let Some(length) = list[start..].find(CLOSE) else {
-        return list.to_string();
-    };
-    let end = start + length + CLOSE.len();
-    format!("{}{}", &list[..start], &list[end..])
+    let others = list[start..end].split_inclusive('\n').filter(|line| {
+        let line = line.trim();
+        line.starts_with("<bookmark:application ")
+            && line.ends_with("/>")
+            && !line.contains(r#"name="Rust Connect""#)
+    });
+    let rest = format!("{}{}", &list[..start], &list[end..]);
+    (rest, others.collect())
 }
 
 #[cfg(test)]
@@ -144,8 +159,23 @@ mod tests {
     fn what_is_no_such_list_is_left_alone() {
         let temp = tempfile::TempDir::new().unwrap();
         let list = temp.path().join("recently-used.xbel");
-        std::fs::write(&list, "something else").unwrap();
-        assert!(add_to(&list, &["/a".into()], Timestamp::now()).is_err());
-        assert_eq!(std::fs::read_to_string(&list).unwrap(), "something else");
+        for other in ["something else", "<xbel version=\"1.0\"></xbel>"] {
+            std::fs::write(&list, other).unwrap();
+            assert!(add_to(&list, &["/a".into()], Timestamp::now()).is_err());
+            assert_eq!(std::fs::read_to_string(&list).unwrap(), other);
+        }
+    }
+
+    #[test]
+    fn who_else_opened_the_file_stays_known() {
+        let editor = r#"<bookmark:application name="Editor" exec="x" count="3"/>"#;
+        let at = |second| Timestamp::from_second(second).unwrap();
+        let file = Path::new("/a");
+        let list = with(EMPTY, file, at(0)).unwrap();
+        let ours = "<bookmark:application name";
+        let list = list.replacen(ours, &format!("{editor}\n          {ours}"), 1);
+        let list = with(&list, file, at(60)).unwrap();
+        assert_eq!(list.matches(editor).count(), 1, "{list}");
+        assert_eq!(list.matches(ours).count(), 2, "{list}");
     }
 }

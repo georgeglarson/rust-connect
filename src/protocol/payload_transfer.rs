@@ -846,7 +846,8 @@ mod tests {
         }
         assert!(!copy.is_finished());
         cancel.cancel();
-        assert!(copy.await.expect("join").is_err());
+        let ended = copy.await.expect("join").expect_err("cancelled");
+        assert_eq!(ended.to_string(), cancelled().to_string());
     }
 }
 

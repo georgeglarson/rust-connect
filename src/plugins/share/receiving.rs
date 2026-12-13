@@ -248,6 +248,7 @@ impl Receiver {
         let mut opened = 0;
         let cancelled = loop {
             let offer = tokio::select! {
+                biased;
                 () = ongoing.cancel.cancelled() => break true,
                 offer = self.next(device_id, more, NEXT_WITHIN) => offer,
             };

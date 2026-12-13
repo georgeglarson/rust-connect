@@ -118,8 +118,14 @@ pub(super) fn is_only_shown(file: &Path) -> bool {
         "vcf", "xlsx",
     ];
     let extension = file.extension().map(|e| e.to_string_lossy().to_lowercase());
-    if extension.is_some_and(|e| DOCUMENTS.contains(&e.as_str())) {
+    // Their player goes to whatever address is in them.
+    const PLAYLISTS: &[&str] = &["asx", "m3u", "m3u8", "pls", "ram", "wax", "wmx", "wvx"];
+    let is_one_of = |kinds: &[&str]| extension.as_deref().is_some_and(|e| kinds.contains(&e));
+    if is_one_of(DOCUMENTS) {
         return true;
+    }
+    if is_one_of(PLAYLISTS) {
+        return false;
     }
     // A drawing may hold a script, which a browser runs.
     let mime = mime_guess::from_path(file).first();
@@ -170,6 +176,8 @@ mod tests {
             "a.svg",
             "a.py",
             "a.docm",
+            "a.m3u",
+            "a.PLS",
             "a.unknown",
             "pdf",
         ] {

@@ -175,7 +175,11 @@ impl Sender {
                 drop(batches);
                 return self.finish(&ongoing);
             }
-            (batch.ongoing.clone(), batch.seen, batch.turn.clone())
+            (
+                batch.ongoing.clone(),
+                batch.seen,
+                Arc::downgrade(&batch.turn),
+            )
         };
         let this = self.clone();
         // None is left when the daemon ends.
@@ -190,11 +194,12 @@ impl Sender {
                 // Nothing more of it goes there, and the next one may.
                 () = ongoing.cancel.cancelled() => {
                     this.finish(&ongoing);
-                    turn.lock().await.take();
+                    if let Some(turn) = turn.upgrade() {
+                        turn.lock().await.take();
+                    }
                     too_late.await;
                 }
             }
-            drop(turn);
             let mut batches = this.batches();
             // Another may have the name by now.
             let is_it = |b: &Batch| Arc::ptr_eq(&b.ongoing, &ongoing) && b.seen == seen;
@@ -556,6 +561,20 @@ mod tests {
             phone.get(&packet).await.unwrap();
             sent.await.unwrap().unwrap();
         }
+    }
+
+    /// Whole although its files came one after another, like an upload's.
+    #[tokio::test]
+    async fn a_whole_batch_lets_the_next_one_go_at_once() {
+        let phone = Phone::new().await;
+        for name in ["a", "b"] {
+            let sent = phone.send(in_batch(name, 0, 2, 0), b"");
+            phone.packet().await;
+            sent.await.unwrap().unwrap();
+        }
+        let alone = phone.send(named("alone", 0), b"");
+        let alone = tokio::time::timeout(NEXT_WITHIN / 2, alone).await;
+        alone.expect("it waits for the batch").unwrap().unwrap();
     }
 
     #[tokio::test]
