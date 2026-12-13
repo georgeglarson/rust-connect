@@ -89,18 +89,22 @@ test('an answer that comes late does not replace a newer one', async () => {
 });
 
 test('what no browser takes goes back to off', async () => {
+  let found = false;
   let on = false;
-  const p = open((method) => {
-    if (method === 'PUT' && !on) throw new Error('no browser of yours was found');
+  const p = open((method, body) => {
+    if (method === 'PUT' && !found) throw new Error('no browser of yours was found');
+    if (method === 'PUT') on = body.browser;
     return { ...desk, browser: on };
   });
   p.el('computer-browser').checked = true;
   await p.ctx.saveComputer({ browser: true });
   assert.equal(p.el('computer-browser').checked, false);
   assert.match(p.el('computer-status').textContent, /no browser/);
-  on = true;
+  found = true;
   await p.ctx.saveComputer({ browser: true });
   assert.ok(p.el('computer-browser').checked);
+  await p.ctx.saveComputer({ browser: false });
+  assert.equal(p.el('computer-browser').checked, false);
 });
 
 test('shortcuts show their keys once the desktop has them', async () => {

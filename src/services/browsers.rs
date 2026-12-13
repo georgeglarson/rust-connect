@@ -54,14 +54,21 @@ pub struct Folders {
     pub data: PathBuf,
 }
 
+/// A browser starts the program from a folder of its own, so this is the whole
+/// path.
+fn data_of(settings: &AppSettings) -> PathBuf {
+    let data = &settings.data_dir;
+    std::path::absolute(data).unwrap_or_else(|_| data.clone())
+}
+
 /// Whether the extension reaches this daemon.
 pub(super) fn is_on(settings: &AppSettings) -> bool {
-    Folders::of_user(settings.data_dir.clone()).is_some_and(|folders| folders.is_on())
+    Folders::of_user(data_of(settings)).is_some_and(|folders| folders.is_on())
 }
 
 /// Have it reach this daemon, or not.
 pub(super) async fn set(settings: &AppSettings, on: bool) -> Result<()> {
-    let data = settings.data_dir.clone();
+    let data = data_of(settings);
     if on {
         write_program(settings)?;
     }
@@ -102,7 +109,7 @@ pub(crate) fn keep_current(settings: &AppSettings) {
 }
 
 fn write_program(settings: &AppSettings) -> Result<()> {
-    let data = &settings.data_dir;
+    let data = &data_of(settings);
     let at = program(data);
     let this = crate::utils::outside::this_program()?;
     // It finds the key that the daemon made itself.
@@ -123,15 +130,20 @@ fn remove_program(settings: &AppSettings) -> Result<()> {
 
 fn script(data: &Path, url: &str, key: Option<&str>, this: &Path) -> String {
     let quoted = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
-    let key = key.map(|key| format!("export RUST_CONNECT_API_KEY={}\n", quoted(key)));
+    let key = match key {
+        Some(key) => format!("export RUST_CONNECT_API_KEY={}", quoted(key)),
+        // One that the browser was started with may be for something else.
+        None => "unset RUST_CONNECT_API_KEY".to_string(),
+    };
     format!(
         "#!/bin/sh\n\
          export RUST_CONNECT_DATA_DIR={}\n\
          export RUST_CONNECT_API_URL={}\n\
-         {}exec {} browser-host\n",
+         {}\n\
+         exec {} browser-host\n",
         quoted(&data.to_string_lossy()),
         quoted(url),
-        key.unwrap_or_default(),
+        key,
         quoted(&this.to_string_lossy()),
     )
 }
@@ -189,15 +201,15 @@ impl Folders {
     /// there is replaced when turned on, and left alone when turned off. A
     /// browser that cannot be told does not keep the others from it.
     pub fn set(&self, on: bool) -> io::Result<()> {
+        let mut all = Ok(());
         if !on {
             for (file, ..) in self.files() {
                 if self.is_ours(&file) {
-                    std::fs::remove_file(file)?;
+                    all = all.and(std::fs::remove_file(file));
                 }
             }
-            return Ok(());
+            return all;
         }
-        let mut all = Ok(());
         for (file, who, extension) in self.files() {
             let host = serde_json::json!({
                 "name": NAME,
@@ -261,6 +273,13 @@ mod tests {
         }
         folders.set(true).unwrap_err();
         assert!(at(firefox).exists() && at(brave).exists());
+        // Nor does one whose file cannot be removed.
+        let hosts = at(firefox).parent().unwrap().to_path_buf();
+        let may = |mode| std::fs::set_permissions(&hosts, PermissionsExt::from_mode(mode)).unwrap();
+        may(0o500);
+        folders.set(false).unwrap_err();
+        may(0o700);
+        assert!(at(firefox).exists() && !at(brave).exists());
         // GSConnect came back for one of them.
         std::fs::write(at(brave), r#"{"path":"/gsconnect"}"#).unwrap();
         folders.set(false).unwrap();
@@ -281,7 +300,8 @@ mod tests {
         settings.api_keys.clear();
         settings.ensure_api_key();
         write_program(&settings).unwrap();
-        assert!(!read().unwrap().contains("API_KEY"));
+        // One that the browser was started with is not for this daemon.
+        assert!(read().unwrap().contains("\nunset RUST_CONNECT_API_KEY\n"));
         let mode = std::fs::metadata(program(&data))
             .unwrap()
             .permissions()
@@ -302,5 +322,12 @@ mod tests {
         remove_program(&settings).unwrap();
         remove_program(&settings).unwrap();
         assert_eq!(read(), None);
+    }
+
+    #[test]
+    fn browsers_are_told_whole_paths() {
+        let settings = AppSettings::default().with_data_dir("some/data".into());
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(data_of(&settings), here.join("some/data"));
     }
 }
