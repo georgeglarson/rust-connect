@@ -105,6 +105,8 @@ fn progress(transfer: &Transfer, device: &str) -> Popup {
     let mut body = Vec::new();
     if let Some(percent) = transfer.percent() {
         body.push(format!("{percent}%"));
+    } else if transfer.bytes_done > 0 {
+        body.push(format!("{:.1} MB", transfer.bytes_done as f64 / 1e6));
     }
     if transfer.files > 1 {
         let number = (transfer.files_done + transfer.files_failed + 1).min(transfer.files);

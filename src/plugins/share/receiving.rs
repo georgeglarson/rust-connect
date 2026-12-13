@@ -111,7 +111,9 @@ pub(super) struct Receiver {
 impl Receiver {
     pub(super) fn new(events: Arc<PluginEventBroadcaster>) -> Self {
         Self {
+            // Desktops without a setting for it have none.
             download_dir: dirs::download_dir()
+                .or_else(|| Some(dirs::home_dir()?.join("Downloads")))
                 .unwrap_or_else(|| PathBuf::from("/tmp/rust-connect-downloads")),
             device_settings: Arc::default(),
             certs: None,

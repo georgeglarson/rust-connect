@@ -212,7 +212,7 @@ impl Shown {
             .build()?;
         // Before the popup is there to be answered.
         let signals = zbus::MessageStream::for_match_rule(rule, bus, None).await?;
-        let reply = Self::notify(bus, device_id, popup, 0).await?;
+        let reply = Self::notify(bus, SERVER, device_id, popup, 0).await?;
         Ok(Self {
             id: reply.body().deserialize()?,
             server: reply.header().sender().map(|name| name.to_owned().into()),
@@ -223,13 +223,21 @@ impl Shown {
 
     /// Show this in its place.
     pub(crate) async fn change(&self, device_id: &str, popup: &Popup) {
-        if let Err(e) = Self::notify(&self.bus, device_id, popup, self.id).await {
+        let shown = Self::notify(&self.bus, self.server(), device_id, popup, self.id);
+        if let Err(e) = shown.await {
             debug!(error = %e, event = "desktop_popup_not_changed", "Could not change a popup");
         }
     }
 
+    /// The one that showed it. After a restart the same number is another
+    /// popup, or none.
+    fn server(&self) -> &str {
+        self.server.as_ref().map_or(SERVER, |name| name.as_str())
+    }
+
     async fn notify(
         bus: &zbus::Connection,
+        server: &str,
         device_id: &str,
         popup: &Popup,
         replaces: u32,
@@ -251,7 +259,7 @@ impl Shown {
             Stays::OnScreen | Stays::Quietly | Stays::UntilClosed => 0,
         };
         bus.call_method(
-            Some(SERVER),
+            Some(server),
             PATH,
             Some(SERVER),
             "Notify",
@@ -299,7 +307,7 @@ impl Shown {
         let closed = self
             .bus
             .call_method(
-                Some(SERVER),
+                Some(self.server()),
                 PATH,
                 Some(SERVER),
                 "CloseNotification",
@@ -642,6 +650,25 @@ mod tests {
         assert!(!popup.hints.contains_key("urgency"));
         let source = popup.hints["x-kdeconnect-source-device"].clone();
         assert_eq!(String::try_from(source).expect("text"), "phone");
+    }
+
+    /// Its number is another popup's after a restart.
+    #[tokio::test]
+    async fn another_server_is_not_asked_to_change_the_popup() {
+        let desktop = Desktop::start().await;
+        let popups = shown_on(&desktop).await;
+        let popup = Popup {
+            summary: "Receiving".to_string(),
+            ..Popup::default()
+        };
+        let shown = popups.post("phone", popup.clone()).await.expect("shown");
+        desktop.server().release_name(SERVER).await.expect("gone");
+        let next = desktop.connect().await;
+        let seen = Desktop::serve_on(&next).await;
+        next.request_name(SERVER).await.expect("name");
+        shown.change("phone", &popup).await;
+        shown.close().await;
+        assert_eq!(seen.count(), 0);
     }
 
     #[tokio::test]

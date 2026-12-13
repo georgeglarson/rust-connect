@@ -20,7 +20,7 @@
 //! unit's sandbox prevents that: in a user unit every hardening option
 //! brings either a private user namespace or no-new-privileges, and each
 //! alone ends in "mount failed: Operation not permitted" (2026-12-11). So
-//! the unit sets [`OUTSIDE_ENV`], and both commands are then run by the
+//! the unit sets [`crate::utils::outside::OUTSIDE_ENV`], and both commands are then run by the
 //! user's systemd, outside the unit's sandbox ([`crate::utils::outside`]). Nothing
 //! leaves a sandbox that did not ask for it.
 

@@ -16,8 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files of any size, both ways, also empty ones. Until now 100 MB was the
   most, and an upload had to be through in 5 minutes.
 - How far each file is, and a button to cancel: in a desktop popup, on the web
-  page, with `rust-connect transfers` and in the API (`GET /transfers`,
-  `DELETE /transfers/{id}`, the event `plugin.transfer_update`).
+  page, with `rust-connect transfers` and in the API
+  (`GET /api/v1/transfers`, `DELETE /api/v1/transfers/{id}`, the event `plugin.transfer_update`).
 - A popup when files arrived, with buttons to open them or show them in their
   folder, and when one did not.
 - Several files at once, on the command line and on the web page, where they
@@ -119,6 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Several files from a desktop arrived only in part when one took longer than
+  30 seconds: the next one was fetched too early and lost.
 - Connecting to the KDE Connect that is now in development (27.04). It says
   less about itself before the connection is encrypted, which was refused,
   and refuses connections that do not say which device they are for.
@@ -143,8 +145,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Several files from a desktop arrived only in part when one took longer than
-  30 seconds: the next one was fetched too early and lost.
 - A packet that needs longer than 100 ms to send no longer ends the
   connection, as long as the phone keeps taking it. Copying a very long text,
   or a slow network, could drop the link.

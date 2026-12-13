@@ -56,7 +56,7 @@ advertised capabilities for, plus payload (file) transfers.
 **Mitigations.**
 
 - Received files one at a time per device, cancellable, and payload transfers
-  bounded to the declared `payloadSize`, over TLS.
+  bounded to the `payloadSize` where the device declares one, over TLS.
 - Packet size caps (512 KiB pre-auth identity reads, 32 MiB steady-state)
   and per-connection rate limits bound resource exhaustion.
 - Plugins only honor capabilities negotiated at handshake; runcommand

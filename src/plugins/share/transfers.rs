@@ -203,8 +203,12 @@ impl Ongoing {
     }
 
     fn moved(&self, bytes: u64) {
-        self.transfer.send_modify(|t| t.bytes_done += bytes);
-        let due = {
+        let runs = self.transfer.send_if_modified(|t| {
+            let runs = t.state == TransferState::Running;
+            t.bytes_done += if runs { bytes } else { 0 };
+            runs
+        });
+        let due = runs && {
             let told = self.told.lock().unwrap_or_else(|e| e.into_inner());
             told.elapsed() >= TOLD_EVERY
         };

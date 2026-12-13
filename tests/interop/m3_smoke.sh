@@ -172,11 +172,9 @@ check "kde→rust ping: rust log shows event: \"ping\"" \
 log "=== Phase 2: share kde→rust ==="
 SHARE_OK=1
 SHARE_STAGE="$KDE_HOME/home/Downloads/m3-staged-content.txt"
-# The rust plugin writes under dirs::download_dir() OR
-# /tmp/rust-connect-downloads (the documented fallback when dirs returns
-# None — the rust harness HOME has no $HOME/Downloads so dirs returns
-# None). The rust log shows the actual path used; we check the fallback.
-SHARE_EXPECT="/tmp/rust-connect-downloads/m3-staged-content.txt"
+# The rust harness HOME sets no download folder, so the rust plugin falls
+# back to $HOME/Downloads.
+SHARE_EXPECT="$WORK/rust-home/Downloads/m3-staged-content.txt"
 mkdir -p "$(dirname "$SHARE_STAGE")" "$(dirname "$SHARE_EXPECT")"
 # Known content: 64 bytes deterministic + size + name so we can assert
 # both content equality AND that the file isn't a default placeholder.
@@ -234,7 +232,7 @@ for name in big empty small; do
 done
 touch -d "2020-02-03 04:05:06" "$FILES_STAGE"/*.bin
 KDE_DOWNLOADS="$KDE_HOME/home/Downloads"
-RUST_DOWNLOADS=/tmp/rust-connect-downloads
+RUST_DOWNLOADS="$WORK/rust-home/Downloads"
 rm -f "$RUST_DOWNLOADS"/m3-kde-*.bin "$KDE_DOWNLOADS"/m3-rust-*.bin
 
 env "${KDE_ENV[@]}" gdbus call --session --dest org.kde.kdeconnect \

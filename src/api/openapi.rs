@@ -169,6 +169,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::plugins::volume::VolumeControlSentResponse,
         handlers::share::ShareFilesResponse,
         handlers::transfers::TransfersResponse,
+        handlers::transfers::CancelledTransfer,
         crate::plugins::share::Transfer,
         crate::plugins::share::TransferState,
         crate::plugins::share::Direction,

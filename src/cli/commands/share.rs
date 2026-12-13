@@ -89,7 +89,9 @@ fn look_at(file: &Path) -> Result<Sending, CliError> {
     }
     let mut content = std::fs::File::open(&path).map_err(|e| unreadable(&path, &e))?;
     // As everything below /proc.
-    if metadata.len() == 0 && content.read(&mut [0]).is_ok_and(|read| read > 0) {
+    let hides =
+        metadata.len() == 0 && content.read(&mut [0]).map_err(|e| unreadable(&path, &e))? > 0;
+    if hides {
         let path = path.display();
         let why = "does not say how large it is; send a copy of it";
         return Err(CliError::Usage(format!("{path} {why}")));
@@ -205,7 +207,8 @@ pub(super) fn transfers(
 
 fn line(t: &Transfer) -> String {
     let what = match t.files {
-        1 => t.filename.clone(),
+        // The other side names it, and this is a terminal.
+        1 => t.filename.escape_debug().to_string(),
         files => format!("{files} files"),
     };
     let way = match t.direction {
@@ -344,12 +347,12 @@ mod tests {
     fn a_transfer_is_a_line() {
         let one = Transfer {
             id: 3,
-            filename: "a.jpg".to_string(),
+            filename: "a\u{1b}.jpg".to_string(),
             bytes: Some(10),
             bytes_done: 5,
             ..Transfer::new("phone", Direction::Sending)
         };
-        assert_eq!(line(&one), "   3  a.jpg to phone: 50%");
+        assert_eq!(line(&one), "   3  a\\u{1b}.jpg to phone: 50%");
         let failed = Transfer {
             state: TransferState::Failed,
             files: 3,

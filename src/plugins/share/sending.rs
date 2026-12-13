@@ -12,7 +12,7 @@ use tokio::io::AsyncRead;
 use tokio::sync::OwnedMutexGuard;
 
 use super::showing;
-use super::transfers::{Direction, Ongoing, Transfer, Transfers};
+use super::transfers::{Direction, Ongoing, Transfer, TransferState, Transfers};
 use crate::plugins::desktop_popup::DesktopPopups;
 use crate::protocol::payload_transfer::{cancelled, PayloadTransfer};
 use crate::protocol::types::Packet;
@@ -189,6 +189,7 @@ impl Sender {
                 () = &mut too_late => {}
                 // Nothing more of it goes there, and the next one may.
                 () = ongoing.cancel.cancelled() => {
+                    this.finish(&ongoing);
                     turn.lock().await.take();
                     too_late.await;
                 }
@@ -208,6 +209,9 @@ impl Sender {
     }
 
     fn finish(&self, ongoing: &Ongoing) {
+        if ongoing.now().state != TransferState::Running {
+            return;
+        }
         ongoing.finish();
         showing::sent(&self.popups, ongoing);
     }
@@ -524,6 +528,10 @@ mod tests {
         assert!(transfers.cancel(phone.transfers()[0].id));
         assert!(first.await.unwrap().is_err());
         assert!(second.await.unwrap().is_err());
+        // It is over at once, and no longer says that it runs.
+        let asked = std::time::Instant::now();
+        until(|| phone.transfers()[0].state == TransferState::Cancelled).await;
+        assert!(asked.elapsed() < NEXT_WITHIN / 2);
         let third = phone.send(in_batch("c", 1, 3, 3), b"c");
         let error = third.await.unwrap().unwrap_err().to_string();
         assert!(error.contains("cancelled"), "{error}");

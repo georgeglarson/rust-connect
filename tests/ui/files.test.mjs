@@ -143,6 +143,18 @@ test('a transfer that comes and goes while the list is loaded stays in it', asyn
   assert.deepEqual(p.rows().map((row) => row.text), ['From the device: x.jpg, done'], 'the first is of an earlier daemon');
 });
 
+test('a transfer that moves on keeps its cancel button', () => {
+  const p = open();
+  const moves = (over) => { p.ctx.transferChanged(transfer(over)); p.ctx.renderTransfers(); return p.rows(); };
+  const [{ cancel }] = moves({ bytes_done: 1 });
+  const [later] = moves({ bytes_done: 7 });
+  assert.equal(later.cancel, cancel);
+  assert.equal(later.bar.value, 7);
+  const [over] = moves({ bytes_done: 10, state: 'done', files_done: 1 });
+  assert.ok(!over.cancel);
+  assert.equal(over.text, 'From the device: x.jpg, done');
+});
+
 test('one of unknown size has a bar without a value', async () => {
   const p = open({ transfers: [transfer({ bytes: undefined, bytes_done: 99 })] });
   await p.ctx.loadTransfers();

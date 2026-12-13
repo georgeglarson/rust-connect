@@ -40,13 +40,19 @@ pub async fn list_transfers(
     Json(ApiResponse::ok(TransfersResponse { transfers }))
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CancelledTransfer {
+    /// Its `id`.
+    pub cancelled: u64,
+}
+
 #[utoipa::path(
     delete,
     path = "/api/v1/transfers/{id}",
     tag = "share",
     params(("id" = u64, Path, description = "The transfer's `id`")),
     responses(
-        (status = 200, description = "It is being cancelled, the files still to come included"),
+        (status = 200, description = "It is being cancelled, the files still to come included", body = ApiResponse<CancelledTransfer>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "No such transfer is running", body = ApiError),
     ),
@@ -55,11 +61,9 @@ pub async fn list_transfers(
 pub async fn cancel_transfer(
     State(state): State<Arc<AppState>>,
     Path(id): Path<u64>,
-) -> Result<Json<ApiResponse<serde_json::Value>>, (StatusCode, Json<ApiError>)> {
+) -> Result<Json<ApiResponse<CancelledTransfer>>, (StatusCode, Json<ApiError>)> {
     if !state.plugins.share.transfers().cancel(id) {
         return Err(api_err(Error::NotFound(format!("running transfer {id}"))));
     }
-    Ok(Json(ApiResponse::ok(
-        serde_json::json!({ "cancelled": id }),
-    )))
+    Ok(Json(ApiResponse::ok(CancelledTransfer { cancelled: id })))
 }

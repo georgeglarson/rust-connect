@@ -1913,7 +1913,7 @@
         // knows better why.
         async function sendingFailed(batch, name, message) {
             const mine = (await loadTransfers()).find((t) => t.batch === batch);
-            if (mine?.state === 'cancelled') return;
+            if (mine?.state === 'cancelled' || mine?.state === 'done') return;
             if (mine?.state === 'running') cancelTransfer(mine.id).catch(() => {});
             alert(`${name} was not sent: ${mine?.error || message}`);
         }
@@ -1968,7 +1968,13 @@
         function renderTransfers() {
             const list = document.getElementById('transfers');
             const mine = [...transfers.values()].filter((t) => t.device_id === currentDeviceId);
-            list.replaceChildren(...mine.sort((a, b) => b.id - a.id).map(transferRow));
+            const rows = mine.sort((a, b) => b.id - a.id).map((t) => {
+                const row = list.rows?.get(t.id);
+                // One that only moves on keeps its button: a click would miss a new one.
+                return row?.moves(t) ? row : transferRow(t);
+            });
+            list.rows = new Map(rows.map((row, i) => [mine[i].id, row]));
+            if (rows.length !== list.children.length || rows.some((row, i) => row !== list.children[i])) list.replaceChildren(...rows);
             if (!mine.length) list.textContent = 'None yet.';
         }
 
@@ -1981,9 +1987,13 @@
             const way = t.direction === 'sending' ? 'To the device' : 'From the device';
             const what = t.files > 1 ? `${t.files} files` : t.filename;
             const states = { done: 'done', cancelled: 'cancelled', failed: t.files > 1 ? `failed, ${t.files_done} of ${t.files} done` : 'failed' };
-            const now = t.files > 1 ? `file ${Math.min(t.files_done + t.files_failed + 1, t.files)}, ${t.filename}` : '';
-            text.textContent = [`${way}: ${what}`, states[t.state] ?? now, t.state === 'failed' && t.error].filter(Boolean).join(', ');
+            const say = (t) => {
+                const now = t.files > 1 ? `file ${Math.min(t.files_done + t.files_failed + 1, t.files)}, ${t.filename}` : '';
+                text.textContent = [`${way}: ${what}`, states[t.state] ?? now, t.state === 'failed' && t.error].filter(Boolean).join(', ');
+            };
+            say(t);
             row.append(text);
+            row.moves = () => false;
             if (t.state === 'running') {
                 const bar = document.createElement('progress');
                 bar.max = t.bytes || 1;
@@ -1994,6 +2004,14 @@
                 cancel.textContent = 'Cancel';
                 cancel.onclick = () => cancelTransfer(t.id).catch((e) => alert(e.message));
                 row.append(bar, cancel);
+                const about = ({ device_id, direction, state, files, filename, bytes }) =>
+                    JSON.stringify([device_id, direction, state, files, files > 1 || filename, bytes]);
+                row.moves = (next) => {
+                    if (about(next) !== about(t)) return false;
+                    say(next);
+                    if (next.bytes) bar.value = next.bytes_done;
+                    return true;
+                };
             }
             return row;
         }
@@ -2112,6 +2130,7 @@
                         renderDevices(snapshot.devices);
                         // Whatever happened while this page was cut off.
                         snapshot.devices.forEach(d => phoneLinkChanged(d.id, d.state === 'connected'));
+                        if (currentDeviceId) loadTransfers();
                         logEvent('SSE', `Snapshot: ${snapshot.devices.length} device(s)`);
                     }
                 } catch (err) {}
