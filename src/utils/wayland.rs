@@ -57,6 +57,17 @@ pub(crate) fn bind(name: u32, interface: &[u8], version: u32, object: u32) -> Ve
     request(REGISTRY, 0, &arguments)
 }
 
+/// Text as an argument. It ends in a 0 too.
+pub(crate) fn string(text: &str) -> Vec<u32> {
+    let length = u32::try_from(text.len() + 1).unwrap_or(u32::MAX);
+    let mut bytes = text.as_bytes().to_vec();
+    bytes.resize((text.len() + 1).next_multiple_of(4), 0);
+    let words = bytes.as_chunks().0.iter().copied();
+    std::iter::once(length)
+        .chain(words.map(u32::from_ne_bytes))
+        .collect()
+}
+
 /// The number, the interface and the version of a `wl_registry.global`.
 pub(crate) fn global(body: &[u8]) -> Option<(u32, &[u8], u32)> {
     let (name, rest) = body.split_first_chunk()?;
@@ -123,11 +134,30 @@ impl Connection {
 
     /// Version 1 of the first global with this interface, as a new object.
     pub fn bind(&mut self, interface: &str) -> Result<u32> {
-        let wanted = interface.as_bytes();
-        let found = self.globals.iter().find(|(_, offered)| offered == wanted);
-        let name = found.ok_or(ErrorKind::Unsupported)?.0;
+        let found = self.named(interface).next();
+        self.bind_one(found.ok_or(ErrorKind::Unsupported)?, interface)
+    }
+
+    /// The same with each of them.
+    pub fn bind_all(&mut self, interface: &str) -> Result<Vec<u32>> {
+        let found: Vec<u32> = self.named(interface).collect();
+        let mut found = found.into_iter();
+        found.try_fold(Vec::new(), |mut all, name| {
+            all.push(self.bind_one(name, interface)?);
+            Ok(all)
+        })
+    }
+
+    fn named<'a>(&'a self, interface: &'a str) -> impl Iterator<Item = u32> + 'a {
+        let globals = self.globals.iter();
+        globals
+            .filter_map(move |(name, offered)| (offered == interface.as_bytes()).then_some(*name))
+    }
+
+    fn bind_one(&mut self, name: u32, interface: &str) -> Result<u32> {
         let object = self.new_object();
-        self.write(&bind(name, &[wanted, b"\0"].concat(), 1, object), &[])?;
+        let interface = [interface.as_bytes(), b"\0"].concat();
+        self.write(&bind(name, &interface, 1, object), &[])?;
         Ok(object)
     }
 

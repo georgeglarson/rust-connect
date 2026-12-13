@@ -19,6 +19,7 @@ use zbus::wire::{DynamicType, ObjectPath, OwnedVariant, Variant};
 use super::compositor::is_button;
 use super::{Desktop, Modifiers};
 use crate::utils::portal::{ask, PATH, PORTAL};
+use crate::utils::screens::Screen;
 
 const REMOTE_DESKTOP: &str = "org.freedesktop.portal.RemoteDesktop";
 
@@ -247,9 +248,17 @@ impl Desktop for Portal {
         self.notify("NotifyPointerMotion", &event)
     }
 
-    /// It needs a screen that is being watched.
-    fn move_to(&mut self, _x: i32, _y: i32) -> Result<()> {
-        Err(ErrorKind::Unsupported.into())
+    /// The portal has a call for this only while a screen is shared. So
+    /// into the corner, which is as far as it goes, and on from there.
+    fn move_to(&mut self, x: i32, y: i32) -> Result<()> {
+        const FAR: i32 = 1 << 16;
+        let screens = crate::utils::screens::of_this_computer()?;
+        let all = Screen::around(&screens).ok_or(ErrorKind::NotFound)?;
+        let way = |at: i32, size: i32| {
+            (i64::from(at) * i64::from(size) / i64::from(super::FULL_WIDTH)) as i32
+        };
+        self.move_by(-FAR, -FAR)?;
+        self.move_by(way(x, all.width), way(y, all.height))
     }
 
     fn character(&mut self, ch: char, held: Modifiers) -> Result<bool> {

@@ -48,6 +48,7 @@ pub mod sendnotifications;
 pub mod sftp;
 pub mod share;
 pub mod shareinputdevices;
+pub mod shareinputdevicesremote;
 pub mod sms;
 pub mod switches;
 #[cfg(test)]
@@ -65,7 +66,7 @@ pub use connectivity::ConnectivityPlugin;
 pub use contacts::ContactsPlugin;
 pub use device_settings::{
     CallVolume, CommandEntry, DeviceSettings, DeviceSettingsChange, DeviceSettingsStore, NotifyApp,
-    NotifyAppChange, OpenLinks, ScreenEdge, Urgency,
+    NotifyAppChange, OpenLinks, PresenterPointer, ScreenEdge, Urgency,
 };
 pub use digitizer::DigitizerPlugin;
 pub use events::{PluginEvent, PluginEventBroadcaster};
@@ -90,6 +91,7 @@ pub use sendnotifications::SendNotificationsPlugin;
 pub use sftp::SftpPlugin;
 pub use share::SharePlugin;
 pub use shareinputdevices::ShareInputDevicesPlugin;
+pub use shareinputdevicesremote::ShareInputDevicesRemotePlugin;
 pub use sms::SmsPlugin;
 pub use switches::{PluginSwitches, SwitchSource, DEFAULT_OFF};
 pub use systemvolume::SystemVolumePlugin;
@@ -126,6 +128,7 @@ pub struct PluginAccess {
     pub screensaver_inhibit: Arc<ScreensaverInhibitPlugin>,
     pub remotecommands: Arc<RemoteCommandsPlugin>,
     pub shareinputdevices: Arc<ShareInputDevicesPlugin>,
+    pub shareinputdevicesremote: Arc<ShareInputDevicesRemotePlugin>,
 }
 
 impl PluginAccess {
@@ -157,6 +160,7 @@ impl PluginAccess {
             self.screensaver_inhibit.clone(),
             self.remotecommands.clone(),
             self.shareinputdevices.clone(),
+            self.shareinputdevicesremote.clone(),
         ]
     }
 }

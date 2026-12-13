@@ -18,7 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other layouts some of it as another character.
 - A touchpad, a keyboard and a slide remote for the device: "Control" on the web
   page, "Control it" in the tray, or a keyboard shortcut. It says when the
-  phone's keyboard is not ready, as does `GET /devices/{id}/remotekeyboard`.
+  phone's keyboard is not ready, as does `GET /api/v1/devices/{id}/remotekeyboard`.
+- This computer used with the mouse and keyboard of another one: push its pointer
+  through the edge of its screen. That works from KDE Connect and Rust Connect.
+- A pointer on the slides when the phone points at them: a red dot, an electric
+  one, or the mouse as before (`rust-connect settings NAME --presenter-pointer`).
+- A popup when the drawing tablet of a device cannot be used here.
 - Keys typed from a device are confirmed to it if it asks for that, as GSConnect
   does.
 - The phone's mouse and keyboard without setting anything up: through the

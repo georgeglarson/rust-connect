@@ -134,6 +134,12 @@ plugins:
       - kdeconnect.shareinputdevices
     outgoing_capabilities:
       []
+  - name: shareinputdevicesremote
+    incoming_capabilities:
+      - kdeconnect.mousepad.request
+      - kdeconnect.shareinputdevices.request
+    outgoing_capabilities:
+      - kdeconnect.shareinputdevices
   - name: sms
     incoming_capabilities:
       - kdeconnect.sms.messages

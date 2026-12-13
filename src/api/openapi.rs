@@ -123,6 +123,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         crate::plugins::NotifyApp,
         crate::plugins::NotifyAppChange,
         crate::plugins::ScreenEdge,
+        crate::plugins::PresenterPointer,
         crate::plugins::CallVolume,
         crate::plugins::Urgency,
         handlers::plugins::settings::NotifyingApp,

@@ -1,8 +1,9 @@
 //! Presenter plugin
 //!
 //! Single Responsibility: Handle kdeconnect.presenter packets from the phone
-//! (laser-pointer style relative movement) by injecting real pointer motion
-//! through `desktop_input`, in one queue with that of the mousepad plugin.
+//! (laser-pointer style relative movement): as a pointer drawn over the
+//! screen (`pointer`), or as motion of the mouse through `desktop_input`, in
+//! one queue with that of the mousepad plugin.
 //!
 //! Wire shape (upstream-verified against the Android app, the oracle):
 //! - Pointer: `{"dx": <float>, "dy": <float>}` — fractions of the screen
@@ -21,27 +22,31 @@
 //! - dx/dy: GSConnect moves the real pointer by (dx*1000, dy*1000)
 //!   (gsconnect src/service/plugins/presenter.js:40-44); kdeconnect-kde
 //!   accumulates them into a 0..1 overlay position
-//!   (kdeconnect-kde plugins/presenter/presenterplugin.cpp:92-93). We move
-//!   the real pointer like GSConnect.
+//!   (kdeconnect-kde plugins/presenter/presenterplugin.cpp:92-93). Which of
+//!   the two it is here is a setting of each device.
 //! - stop: kdeconnect-kde destroys its overlay (presenterplugin.cpp:69-73);
-//!   GSConnect ignores it (presenter.js:45-48). We have no overlay, so stop
-//!   only resets movement state.
+//!   GSConnect ignores it (presenter.js:45-48).
 //!
 //! Capability honesty: incoming-only. kdeconnect-kde declares
 //! SupportedPacketType=["kdeconnect.presenter"], OutgoingPacketType=[]
 //! (kdeconnect_presenter.json); GSConnect likewise (presenter.js:15-16).
 //! We never send presenter packets, so we must not advertise it outgoing.
 
+mod pointer;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
+use crate::utils::overlay;
 
 use super::desktop_input::{DesktopInput, InputAction, Queued, MAX_WAIT};
 use super::plugin::Plugin;
+use super::{DeviceSettingsStore, PresenterPointer};
+use pointer::{Look, Pointer, Told};
 
 /// Pixels of pointer travel per full-screen fraction of dx/dy.
 /// GSConnect uses dx*1000 (gsconnect src/service/plugins/presenter.js:42-43).
@@ -86,25 +91,97 @@ struct Remainder {
     y: f64,
 }
 
+/// The mouse, moved by parts of the screen.
+#[derive(Default)]
+struct Mouse {
+    remainder: Mutex<Remainder>,
+    input: Arc<DesktopInput>,
+}
+
+impl Mouse {
+    fn remainder(&self) -> MutexGuard<'_, Remainder> {
+        self.remainder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn moves(&self, dx: f64, dy: f64) -> Queued {
+        let (dx, dy) = {
+            let mut remainder = self.remainder();
+            (
+                scaled_pixels(dx, &mut remainder.x),
+                scaled_pixels(dy, &mut remainder.y),
+            )
+        };
+        if (dx, dy) == (0, 0) {
+            return Queued::Yes;
+        }
+        let movement = vec![InputAction::Move { dx, dy }];
+        self.input.send(movement, MAX_WAIT)
+    }
+}
+
 #[derive(Default)]
 pub struct PresenterPlugin {
     events_received: AtomicUsize,
-    remainder: Mutex<Remainder>,
-    input: Arc<DesktopInput>,
+    mouse: Arc<Mouse>,
+    device_settings: Arc<DeviceSettingsStore>,
+    /// `None` where nothing may be drawn over the screen.
+    pointer: Option<Pointer>,
 }
 
 impl PresenterPlugin {
     pub fn new(input: Arc<DesktopInput>) -> Self {
         Self {
-            input,
+            mouse: Arc::new(Mouse {
+                input,
+                ..Mouse::default()
+            }),
             ..Self::default()
         }
     }
 
-    fn remainder(&self) -> MutexGuard<'_, Remainder> {
-        self.remainder
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+    pub fn with_device_settings(mut self, settings: Arc<DeviceSettingsStore>) -> Self {
+        self.device_settings = settings;
+        self
+    }
+
+    /// Draw over the screen of this computer. Never over that of whoever
+    /// runs the tests.
+    pub fn with_pointer_on_screen(self) -> Self {
+        if cfg!(any(test, feature = "test-helpers")) {
+            return self;
+        }
+        self.with_pointer(Box::new(overlay::on_this_screen))
+    }
+
+    fn with_pointer(mut self, open: Box<pointer::Open>) -> Self {
+        let mouse = self.mouse.clone();
+        let instead = move |dx, dy| {
+            let _ = mouse.moves(dx, dy);
+        };
+        self.pointer = Pointer::new(open, Box::new(instead))
+            .inspect_err(|e| warn!(error = %e, event = "presenter_pointer_unavailable", "Could not start the thread of the pointer"))
+            .ok();
+        self
+    }
+
+    /// What the device moves, if not the mouse.
+    fn pointer_of(&self, device_id: &str) -> Option<(&Pointer, Look)> {
+        let look = match self.device_settings.get(device_id).presenter_pointer {
+            PresenterPointer::RedDot => Look::RedDot,
+            PresenterPointer::Electric => Look::Electric,
+            PresenterPointer::Mouse => return None,
+        };
+        Some((self.pointer.as_ref()?, look))
+    }
+
+    fn stop(&self, device_id: &str) {
+        *self.mouse.remainder() = Remainder::default();
+        if let Some(pointer) = &self.pointer {
+            let device_id = device_id.to_string();
+            pointer.tell(Told::Stop { device_id });
+        }
     }
 
     pub fn events_received(&self) -> usize {
@@ -129,8 +206,8 @@ impl Plugin for PresenterPlugin {
     /// The sub-pixel remainder is shared by every device on the single
     /// uinput handle; a device that vanishes mid-gesture must not leave
     /// its fraction behind for the next one (2026-09-02 audit, B2).
-    async fn on_disconnected(&self, _device_id: &str) {
-        *self.remainder() = Remainder::default();
+    async fn on_disconnected(&self, device_id: &str) {
+        self.stop(device_id);
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
@@ -156,15 +233,12 @@ impl Plugin for PresenterPlugin {
         self.events_received.fetch_add(1, Ordering::SeqCst);
 
         if req.stop {
-            // kdeconnect-kde hides its pointer overlay here
-            // (presenterplugin.cpp:69-73); GSConnect ignores stop
-            // (presenter.js:45-48). We have no overlay — just reset state.
             debug!(
                 device_id = %device_id,
                 event = "presenter_stop",
                 "Presenter: pointer mode stopped"
             );
-            *self.remainder() = Remainder::default();
+            self.stop(device_id);
         } else if req.dx.is_some() || req.dy.is_some() {
             let dx = req.dx.unwrap_or(0.0);
             let dy = req.dy.unwrap_or(0.0);
@@ -175,19 +249,16 @@ impl Plugin for PresenterPlugin {
                 event = "presenter_pointer",
                 "Presenter: pointer movement"
             );
-            let (dx, dy) = {
-                let mut remainder = self.remainder();
-                (
-                    scaled_pixels(dx, &mut remainder.x),
-                    scaled_pixels(dy, &mut remainder.y),
-                )
-            };
-            if (dx, dy) != (0, 0) {
-                let movement = vec![InputAction::Move { dx, dy }];
-                if let Queued::Full(waiting) = self.input.send(movement, MAX_WAIT) {
-                    let waiting = format!("a movement with {waiting:?} of input waiting");
-                    return Err(super::peer_value::refuse(device_id, "dx", &waiting));
-                }
+            if let Some((pointer, look)) = self.pointer_of(device_id) {
+                pointer.tell(Told::Move {
+                    device_id: device_id.to_string(),
+                    look,
+                    dx,
+                    dy,
+                });
+            } else if let Queued::Full(waiting) = self.mouse.moves(dx, dy) {
+                let waiting = format!("a movement with {waiting:?} of input waiting");
+                return Err(super::peer_value::refuse(device_id, "dx", &waiting));
             }
         }
 
@@ -199,6 +270,7 @@ impl Plugin for PresenterPlugin {
 mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
+    use super::super::desktop_input::Step;
     use super::*;
 
     #[tokio::test]
@@ -254,6 +326,38 @@ mod tests {
         let packet = Packet::new("kdeconnect.presenter".to_string(), body);
         assert!(plugin.handle_packet("device1", packet).await.is_ok());
         assert_eq!(plugin.events_received(), 1);
+    }
+
+    /// Each device has its own pointer, which is the mouse if that is set.
+    #[tokio::test]
+    async fn a_device_moves_what_is_set_for_it() {
+        let (input, steps, _) = DesktopInput::recording();
+        let (tell, seen) = std::sync::mpsc::channel();
+        let settings = Arc::new(DeviceSettingsStore::default());
+        let mouse = PresenterPointer::Mouse;
+        let set = settings.change("b", |s| s.presenter_pointer = mouse);
+        set.await.expect("set");
+        let plugin = PresenterPlugin::new(Arc::new(input))
+            .with_device_settings(settings)
+            .with_pointer(Box::new(move || {
+                tell.send(()).expect("told");
+                Err(std::io::ErrorKind::Unsupported.into())
+            }));
+        let second = std::time::Duration::from_secs(5);
+        for (device_id, is_drawn) in [("b", false), ("a", true), ("b", false)] {
+            let body = serde_json::json!({ "dx": 0.01, "dy": 0.0 });
+            let packet = Packet::new("kdeconnect.presenter".to_string(), body);
+            plugin.handle_packet(device_id, packet).await.expect("ok");
+            // Here both end up as the mouse: nothing can be drawn.
+            let step = loop {
+                match steps.recv_timeout(second).expect("moved") {
+                    Step::Did(action) => break action,
+                    Step::Paused(_) => {}
+                }
+            };
+            assert_eq!(step, InputAction::Move { dx: 10, dy: 0 });
+            assert_eq!(seen.try_recv().is_ok(), is_drawn, "{device_id}");
+        }
     }
 
     #[tokio::test]

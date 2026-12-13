@@ -87,6 +87,8 @@ pub struct DeviceSettings {
     pub unlock_computer: bool,
     // Where the pointer leaves this screen for the device.
     pub screen_edge: ScreenEdge,
+    // What the device moves when it presents.
+    pub presenter_pointer: PresenterPointer,
 }
 
 // None, what was shared as a link, or also one that a shared text ends with.
@@ -193,6 +195,28 @@ pub enum ScreenEdge {
     Bottom,
 }
 
+// KDE Connect's two pointers, and the mouse, which GSConnect moves.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "snake_case")]
+#[value(rename_all = "snake_case")]
+pub enum PresenterPointer {
+    #[default]
+    RedDot,
+    Electric,
+    Mouse,
+}
+
 // A command as the device lists it and as the shell gets it, the two fields
 // KDE Connect sends (kdeconnect-kde runcommandplugin.cpp:78-87).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -255,6 +279,7 @@ impl Default for DeviceSettings {
             commands: BTreeMap::new(),
             unlock_computer: false,
             screen_edge: ScreenEdge::Left,
+            presenter_pointer: PresenterPointer::RedDot,
         }
     }
 }
@@ -410,6 +435,13 @@ pub struct DeviceSettingsChange {
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub screen_edge: Option<ScreenEdge>,
+    #[arg(
+        long,
+        value_enum,
+        help = "What the device moves when it points at slides"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presenter_pointer: Option<PresenterPointer>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, utoipa::ToSchema, clap::Args)]
@@ -507,6 +539,7 @@ impl DeviceSettingsChange {
         }
         set(&mut settings.unlock_computer, self.unlock_computer);
         set(&mut settings.screen_edge, self.screen_edge);
+        set(&mut settings.presenter_pointer, self.presenter_pointer);
         for (key, command) in self.commands {
             match command {
                 Some(command) => settings.commands.insert(key, command),

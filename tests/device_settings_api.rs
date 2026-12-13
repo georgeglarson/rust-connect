@@ -56,6 +56,7 @@ fn settings_with(changed: Value) -> Value {
         "commands": {},
         "unlock_computer": false,
         "screen_edge": "left",
+        "presenter_pointer": "red_dot",
     });
     let changed = changed.as_object().unwrap().clone();
     settings.as_object_mut().unwrap().extend(changed);
@@ -141,6 +142,7 @@ async fn each_setting_changes_alone() {
             _ if name == "open_links" => (json!("never"), default.clone()),
             _ if name == "contacts_from" => (json!("computer"), default.clone()),
             _ if name == "screen_edge" => (json!("top"), default.clone()),
+            _ if name == "presenter_pointer" => (json!("mouse"), default.clone()),
             _ if name == "notify_apps" => (
                 json!({ "Signal": { "send": false, "except": null } }),
                 json!({ "Signal": { "send": true } }),

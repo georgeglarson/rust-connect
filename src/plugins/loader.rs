@@ -15,6 +15,7 @@ pub fn load_default_plugins(
     connection_manager: Arc<crate::protocol::ConnectionManager>,
     pairing_handler: Arc<crate::protocol::pairing::PairingHandler>,
     device_settings: Arc<super::DeviceSettingsStore>,
+    plugin_switches: Arc<super::PluginSwitches>,
     registry: Arc<crate::device::DeviceRegistry>,
     settings: &crate::config::settings::AppSettings,
     enable_input: bool,
@@ -128,7 +129,18 @@ pub fn load_default_plugins(
                 .with_device_settings(device_settings.clone())
                 .with_output_mutes(output_mutes),
         ),
-        presenter: Arc::new(super::PresenterPlugin::new(desktop_input)),
+        presenter: {
+            let presenter = super::PresenterPlugin::new(desktop_input.clone())
+                .with_device_settings(device_settings.clone());
+            Arc::new(if enable_input {
+                presenter.with_pointer_on_screen()
+            } else {
+                presenter
+            })
+        },
+        shareinputdevicesremote: Arc::new(
+            super::ShareInputDevicesRemotePlugin::new(desktop_input).with_switches(plugin_switches),
+        ),
         contacts: Arc::new(
             super::ContactsPlugin::with_events(plugin_events.clone())
                 .with_folder(settings.data_dir.join("contacts"))
@@ -148,7 +160,7 @@ pub fn load_default_plugins(
                 .with_notifying_apps(notifying_apps),
         ),
         remotekeyboard: Arc::new(super::RemoteKeyboardPlugin::new(plugin_events.clone())),
-        digitizer: Arc::new(super::DigitizerPlugin::new()),
+        digitizer: Arc::new(super::DigitizerPlugin::new().with_popups(popups.clone())),
         // Session D-Bus screensaver backend is enabled only at the
         // production entry point (bootstrap.rs create_state).
         screensaver_inhibit: Arc::new(super::ScreensaverInhibitPlugin::new()),

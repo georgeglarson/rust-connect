@@ -211,11 +211,11 @@ working is the last group.
 - [x] A touchpad, keyboard and slide remote on screen for controlling the phone,
       which says whether the phone's keyboard is ready.
 - [x] Confirming keys to a device that asks for it.
-- [ ] The presenter's on-screen pointer.
-- [ ] Being controlled by another device's mouse and keyboard across a screen
+- [x] The presenter's on-screen pointer.
+- [x] Being controlled by another device's mouse and keyboard across a screen
       edge (`shareinputdevicesremote`).
 - [ ] Using a device as an extra monitor (`virtualmonitor`).
-- [ ] A popup when the drawing tablet cannot be used.
+- [x] A popup when the drawing tablet cannot be used.
 
 **Ways to reach it**
 

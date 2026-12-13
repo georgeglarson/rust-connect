@@ -3,15 +3,18 @@
 //! Single Responsibility: Handle incoming KDE Connect digitizer packets and inject
 //! them as absolute input events using Linux uinput.
 
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 use evdev::{
-    uinput::VirtualDevice, AbsoluteAxisCode, AttributeSet, EventType, InputEvent, KeyCode,
+    uinput::{VirtualDevice, VirtualDeviceBuilder},
+    AbsoluteAxisCode, AttributeSet, EventType, InputEvent, KeyCode,
 };
 use serde::{Deserialize, Serialize};
 use tracing::{error, info};
 
+use crate::config::alerts::Occasion;
 use crate::plugins::plugin::Plugin;
+use crate::plugins::DesktopPopups;
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
@@ -50,6 +53,9 @@ struct DigitizerSession {
 
 pub struct DigitizerPlugin {
     sessions: RwLock<std::collections::HashMap<String, DigitizerSession>>,
+    popups: Arc<DesktopPopups>,
+    /// Where a tablet comes from.
+    builder: fn() -> std::io::Result<VirtualDeviceBuilder<'static>>,
 }
 
 impl Default for DigitizerPlugin {
@@ -62,7 +68,24 @@ impl DigitizerPlugin {
     pub fn new() -> Self {
         Self {
             sessions: RwLock::new(std::collections::HashMap::new()),
+            popups: Arc::default(),
+            builder: VirtualDevice::builder,
         }
+    }
+
+    pub fn with_popups(mut self, popups: Arc<DesktopPopups>) -> Self {
+        self.popups = popups;
+        self
+    }
+
+    /// Whoever draws looks at the tablet, and would wonder.
+    async fn say_it_failed(&self, device_id: &str) {
+        let summary = |name: &str| format!("Cannot draw here with {name}");
+        let body = "This program may not make a drawing tablet. See \"The phone's mouse and \
+                    keyboard do nothing\" in docs/troubleshooting.md.";
+        self.popups
+            .show(device_id, Occasion::Problem, summary, body)
+            .await;
     }
 
     fn start_session(
@@ -83,7 +106,7 @@ impl DigitizerPlugin {
         abs_axes.insert(AbsoluteAxisCode::ABS_Y);
         abs_axes.insert(AbsoluteAxisCode::ABS_PRESSURE);
 
-        let mut builder = evdev::uinput::VirtualDevice::builder()?;
+        let mut builder = (self.builder)()?;
         let dev_name = format!("rust-connect digitizer ({})", device_id);
         builder = builder.name(&dev_name);
         builder = builder.with_keys(&keys)?;
@@ -133,6 +156,19 @@ impl DigitizerPlugin {
 
         info!(device_id = %device_id, "Started digitizer session");
         Ok(())
+    }
+
+    /// Nothing without a session.
+    fn draws(&self, device_id: &str, body: &serde_json::Value) -> Result<std::io::Result<()>> {
+        let mut sessions = self.sessions.write().unwrap_or_else(|e| e.into_inner());
+        let Some(session) = sessions.get_mut(device_id) else {
+            return Ok(Ok(()));
+        };
+        let events = build_digitizer_events(device_id, body, session.width, session.height)?;
+        if events.is_empty() {
+            return Ok(Ok(()));
+        }
+        Ok(session.device.emit(&events))
     }
 
     fn end_session(&self, device_id: &str) {
@@ -320,6 +356,7 @@ impl Plugin for DigitizerPlugin {
                             self.start_session(device_id, width, height, resolution_x, resolution_y)
                         {
                             error!(device_id = %device_id, error = %e, "Failed to start digitizer session");
+                            self.say_it_failed(device_id).await;
                         }
                     }
                 } else if action == "end" {
@@ -327,15 +364,12 @@ impl Plugin for DigitizerPlugin {
                 }
             }
         } else if packet.packet_type == "kdeconnect.digitizer" {
-            let mut sessions = self.sessions.write().unwrap_or_else(|e| e.into_inner());
-            if let Some(session) = sessions.get_mut(device_id) {
-                let events =
-                    build_digitizer_events(device_id, body, session.width, session.height)?;
-                if !events.is_empty() {
-                    if let Err(e) = session.device.emit(&events) {
-                        error!(device_id = %device_id, error = %e, "Failed to emit digitizer events");
-                    }
-                }
+            if let Err(e) = self.draws(device_id, body)? {
+                error!(device_id = %device_id, error = %e, "Failed to emit digitizer events");
+                // As upstream (linuxdigitizerimpl.cpp:163-173): one popup,
+                // not one for each movement.
+                self.end_session(device_id);
+                self.say_it_failed(device_id).await;
             }
         }
 
@@ -348,6 +382,25 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+
+    #[tokio::test]
+    async fn a_tablet_that_cannot_be_made_is_said_so() {
+        use crate::plugins::desktop_popup::registry_with;
+        let mut plugin = DigitizerPlugin::new();
+        plugin.builder = || Err(std::io::ErrorKind::PermissionDenied.into());
+        plugin.popups.enable(registry_with("phone", "Tablet").await);
+        let start = serde_json::json!({
+            "action": "start", "width": 100, "height": 100, "resolutionX": 1, "resolutionY": 1,
+        });
+        let start = Packet::new("kdeconnect.digitizer.session".to_string(), start);
+        plugin.handle_packet("phone", start).await.expect("heard");
+        let draw = serde_json::json!({ "active": true, "x": 1, "y": 1 });
+        let draw = Packet::new("kdeconnect.digitizer".to_string(), draw);
+        plugin.handle_packet("phone", draw).await.expect("heard");
+        let shown = plugin.popups.shown.lock().unwrap().clone();
+        assert_eq!(shown.len(), 1, "once, not for each movement");
+        assert_eq!(shown[0].0, "Cannot draw here with Tablet");
+    }
 
     /// Value of a KEY event with this code, or None when the batch omits it.
     fn key_value(events: &[InputEvent], code: u16) -> Option<i32> {

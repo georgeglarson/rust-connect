@@ -323,7 +323,7 @@ feature_ledger:
     environment: UNVERIFIED
     status: UNVERIFIED
     cite: "tests/fixtures/upstream-wire/presenter/{pointer,stop}.json (kdeconnect-android PresenterPlugin.kt:77-82,84-88 — dx/dy floats for relative pointer, stop:true to end the stroke). Task 2.5 (merged 2026-08-10) hostile-input evidence: test_bogus_legacy_fields_are_ignored (src/plugins/presenter.rs:295)"
-    reason: "Slice 0B follow-up: fixture_provenance now PASS via the two upstream-derived pointer fixtures. The bogus-legacy-fields test (src/plugins/presenter.rs:282) is a behavioral negative test — kept inline. hostile_input promoted to PASS via Task 2.5 (merged 2026-08-10) on that bogus-legacy-fields evidence (bogus legacy fields are ignored). Remaining cells (desktop_effect, api_surface, lifecycle, live_device, environment) owned by Sprint 3 / Task 3.1 alignment."
+    reason: "Slice 0B follow-up: fixture_provenance now PASS via the two upstream-derived pointer fixtures. The bogus-legacy-fields test (src/plugins/presenter.rs:282) is a behavioral negative test — kept inline. hostile_input promoted to PASS via Task 2.5 (merged 2026-08-10) on that bogus-legacy-fields evidence (bogus legacy fields are ignored). The pointer is drawn over the screen (src/plugins/presenter/pointer.rs, seen in a private headless sway and, as a window, in Xvfb), or is the mouse. Remaining cells (desktop_effect, api_surface, lifecycle, live_device, environment) owned by Sprint 3 / Task 3.1 alignment."
     owner: "Task 3.1"
 
   - feature: remotecommands
@@ -454,6 +454,22 @@ feature_ledger:
     cite: "tests/fixtures/upstream-wire/shareinputdevices/ (8 fixtures transcribed from shareinputdevicesplugin.cpp:71-138 + InputDevicesReceiver.kt:60-118, provenance.yaml); M1 wire-shape planners + M2 portal lifecycle (PRs #24/#25, vk #1042). Producer is armed at boot only when BOTH a passed probe AND a capability-gated consumer is connected: enable_session_backend probes the InputCapture portal AND wires the M4 EI receiver AND spawns the capability gate, but the gate is what fires the v1 sequence (CreateSession → ConnectToEIS → GetZones → SetPointerBarriers → Enable) when the first capable consumer lands — and tears it back down on the last disconnect. The capability goes advertised once activation completes (gated outgoing_capabilities). M4 panel round 1 closed the boot-path ordering (store(true) before watcher spawn), bounded the pump-delivery awaits with a timeout (silent EIS peer no longer hangs the daemon), and replayed the Enable-before-populate Activated id onto the receiver once populate_ei_receiver lands. M4 panel round 2 (this lane) closed the slot/pending race, wired the EI-disconnect watcher + portal Disabled signal back to do_deactivate, fixed the Lagged re-eval + post-activate consumer re-check edge cases, moved subscribe before eager snapshot, AND-matched consumer capabilities instead of OR, retained pending activation events when populate lands before start, deleted the dead is_capable_consumer/has_incoming_capability_any helpers, and narrowed the fake_connected hook in is_connected — see src/plugins/shareinputdevices/mod.rs:592-1658 + src/plugins/shareinputdevices/ei.rs + src/protocol/connection/mod.rs for the post-fix wiring."
     reason: "M1+M2+M3+M4-wiring landed 2026-08-22 (PRs #24/#25/#30, vk #1042): wire shapes, plugin skeleton, portal probe + v1 session lifecycle, EI transport + receiver, boot-time activation with bounded awaits + drain-before-relay ordering + race-free watcher. Capability honesty: plugin loader-registered and advertises once the v1 sequence passes; arming an InputCapture barrier with no event consumer is no longer reachable because the EI receiver is wired in the same boot sequence. Remaining cells still need M5 (interop + live leg on GNOME/KDE Wayland + Android peer)."
     owner: "vk #1042"
+
+  - feature: shareinputdevicesremote
+    rust_impl: true
+    upstream:
+    upstream_ref: "kdeconnect-kde plugins/shareinputdevicesremote/ / kdeconnect-android InputDevicesReceiver.kt"
+    desktop_effect: UNVERIFIED
+    api_surface: NOT-APPLICABLE
+    lifecycle: PASS
+    hostile_input: UNVERIFIED
+    fixture_provenance: UNVERIFIED
+    live_device: NOT-APPLICABLE
+    environment: UNVERIFIED
+    status: UNVERIFIED
+    cite: "src/plugins/shareinputdevicesremote.rs tests: it_comes_in_on_the_other_side_and_goes_back_over_it, it_stops_where_the_screens_end, it_goes_back_at_once_where_it_can_do_nothing, one_that_left_is_not_here_any_more (shareinputdevicesremoteplugin.cpp:31-101)"
+    reason: "Where the pointer comes in and when it goes back, worked out from the sizes of the screens (src/utils/screens.rs). Not tried with a KDE desktop on the other side."
+    owner: "vk #1041"
 
   - feature: sms
     rust_impl: true
@@ -1010,16 +1026,16 @@ feature_ledger:
     rust_impl: false
     upstream: kdeconnect-kde
     upstream_ref: "kdeconnect-kde plugins/shareinputdevicesremote/kdeconnect_shareinputdevicesremote.json"
-    desktop_effect: UNVERIFIED
-    api_surface: UNVERIFIED
-    lifecycle: UNVERIFIED
-    hostile_input: UNVERIFIED
-    fixture_provenance: UNVERIFIED
+    desktop_effect: NOT-APPLICABLE
+    api_surface: NOT-APPLICABLE
+    lifecycle: NOT-APPLICABLE
+    hostile_input: NOT-APPLICABLE
+    fixture_provenance: NOT-APPLICABLE
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
-    status: FAIL
-    cite:
-    reason: "Not built. target-side barrier tracking — the SAME role as kdeconnect-android/inputdevicesreceiver on the other upstream. Implementation task (M): consume kdeconnect.shareinputdevices.request (enter: exitEdge/deltax/y), feed absolute mousepad.request into the existing local mousepad receiver, track cursor position, emit kdeconnect.shareinputdevices (releaseDeltax/y) on cursor exit — mirror shareinputdevicesremoteplugin.cpp:31-101 and InputDevicesReceiver.kt:70-118. Depends on the Task 3.2 kdeconnectd harness for end-to-end validation (only kde desktops produce shareinputdevices.request; the 2026 Android inputdevicesreceiver plugin is also a consumer). Without this, a kde peer sharing input into rust-connect gets its cursor trapped."
+    environment: NOT-APPLICABLE
+    status: NOT-APPLICABLE
+    cite: "row satisfied as the rust plugin `shareinputdevicesremote`"
+    reason: "rolled-up to rust plugin `shareinputdevicesremote`"
     owner: "vk #1041"
 
   - feature: kdeconnect-kde/sms
@@ -1091,16 +1107,16 @@ feature_ledger:
     rust_impl: false
     upstream: kdeconnect-android
     upstream_ref: "kdeconnect-android src/main/java/.../inputdevicesreceiver/InputDevicesReceiver.kt"
-    desktop_effect: UNVERIFIED
-    api_surface: UNVERIFIED
-    lifecycle: UNVERIFIED
-    hostile_input: UNVERIFIED
-    fixture_provenance: UNVERIFIED
-    live_device: UNVERIFIED
-    environment: UNVERIFIED
-    status: FAIL
-    cite:
-    reason: "Not built. target-side barrier tracking — the SAME role as kdeconnect-kde/shareinputdevicesremote on the other upstream. Implementation task (M): consume kdeconnect.shareinputdevices.request (enter: exitEdge/deltax/y), feed absolute mousepad.request into the existing local mousepad receiver, track cursor position, emit kdeconnect.shareinputdevices (releaseDeltax/y) on cursor exit — mirror InputDevicesReceiver.kt:70-118 and shareinputdevicesremoteplugin.cpp:31-101. Depends on the Task 3.2 kdeconnectd harness for end-to-end validation (only kde desktops produce shareinputdevices.request; this 2026 Android plugin is also a consumer). Without this, a kde peer sharing input into rust-connect gets its cursor trapped. (The prior 'no packet types declared' note was an extraction artifact — InputDevicesReceiver.kt:120-121 declares in [mousepad.request, shareinputdevices.request] / out [shareinputdevices] as private companion-object consts; fixture corrected 2026-08-14.)"
+    desktop_effect: NOT-APPLICABLE
+    api_surface: NOT-APPLICABLE
+    lifecycle: NOT-APPLICABLE
+    hostile_input: NOT-APPLICABLE
+    fixture_provenance: NOT-APPLICABLE
+    live_device: NOT-APPLICABLE
+    environment: NOT-APPLICABLE
+    status: NOT-APPLICABLE
+    cite: "row satisfied as the rust plugin `shareinputdevicesremote`"
+    reason: "rolled-up to rust plugin `shareinputdevicesremote`"
     owner: "vk #1041"
 
   - feature: kdeconnect-android/mousereceiver

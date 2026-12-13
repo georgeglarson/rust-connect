@@ -451,6 +451,8 @@ Set on the web page's Settings tab, or with
   goes through to use the device with this computer's mouse and keyboard
   (left), once its `shareinputdevices` plugin is on. Give each device an edge
   of its own: two behind the same one both get what is typed.
+- `--presenter-pointer red_dot|electric|mouse`: what the device moves here when
+  it points at slides (a red dot).
 
 `rust-connect notify-apps <device-id>` lists the applications that have shown
 a notification here. With a name from that list, `--send off` keeps that
@@ -516,7 +518,7 @@ src/
   cli/               clap CLI and the client-mode subcommands
   device/            Device registry, lifecycle, event broadcasting
   protocol/          KDE Connect protocol (discovery, connection, pairing, packet, router, crypto, connection_loop, listener, payload_transfer)
-  plugins/           Plugin system, 25 plugins (ping, battery, notification, sms, clipboard, share, mpris, telephony, pausemusic, connectivity, sftp, mousepad, lock, systemvolume, findmyphone, findthisdevice, presenter, contacts, runcommand, sendnotifications, remotekeyboard, digitizer, screensaver_inhibit, remotecommands, shareinputdevices)
+  plugins/           Plugin system, 26 plugins (ping, battery, notification, sms, clipboard, share, mpris, telephony, pausemusic, connectivity, sftp, mousepad, lock, systemvolume, findmyphone, findthisdevice, presenter, contacts, runcommand, sendnotifications, remotekeyboard, digitizer, screensaver_inhibit, remotecommands, shareinputdevices, shareinputdevicesremote)
   services/          Service manager and connection orchestration
   config/            Settings
   utils/             Errors, logging

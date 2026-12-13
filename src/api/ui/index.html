@@ -364,6 +364,12 @@
                                     <option value="top">top edge</option>
                                     <option value="bottom">bottom edge</option>
                                 </select></label></p>
+                            <p><label>When it points at slides, it moves
+                                <select data-setting="presenter_pointer" onchange="saveSettings({ presenter_pointer: this.value })" style="width:auto;">
+                                    <option value="red_dot">a red dot</option>
+                                    <option value="electric">an electric spark</option>
+                                    <option value="mouse">the mouse pointer</option>
+                                </select></label></p>
                             <h4 style="margin-top: 1.5rem;">During a call on this device</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_popup" onchange="saveSettings({ call_popup: this.checked })"> Show who is calling</label></p>
                             <p>While it rings:</p>
@@ -561,6 +567,7 @@
             sendnotifications: ['Notifications from this computer', 'They are shown on the device too'],
             sftp: ["The device's files", 'Browse them in the file manager'],
             share: ['Files, links and text', 'Send them to each other'],
+            shareinputdevicesremote: ["Its mouse and keyboard on this computer", 'Through an edge of its screen'],
             shareinputdevices: ["Use it with this computer's mouse and keyboard", 'Through an edge of the screen'],
             sms: ['Messages', "Read and write the phone's SMS here"],
             systemvolume: ['Volume', 'The device changes the volume here'],

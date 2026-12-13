@@ -9,12 +9,15 @@ pub(crate) mod lock_file;
 pub mod log_recorder;
 pub mod logging;
 pub(crate) mod outside;
+pub(crate) mod overlay;
 pub(crate) mod portal;
 pub(crate) mod replace_file;
+pub(crate) mod screens;
 #[cfg(test)]
 pub mod test_support;
 pub(crate) mod unique_file;
 pub(crate) mod wayland;
+pub(crate) mod x11;
 
 /// Render a panic's payload as a message.
 pub mod panic;
