@@ -197,6 +197,13 @@ test('a text that was not sent stays', async () => {
   assert.equal(p.el('share-text-status').textContent, 'Not sent: not connected');
 });
 
+test('what is typed while a text goes out stays', async () => {
+  const p = open({ answer: () => { p.el('share-text').value = 'next'; return {}; } });
+  p.el('share-text').value = 'first';
+  await p.ctx.sendText();
+  assert.equal(p.el('share-text').value, 'next');
+});
+
 test('dropped text waits to be sent', () => {
   const p = open();
   p.ctx.dropFiles({ preventDefault() {}, dataTransfer: { items: [], files: [], getData: () => 'https://kde.org/' } });
