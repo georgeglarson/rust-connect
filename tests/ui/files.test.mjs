@@ -125,6 +125,14 @@ test('an answer that comes late does not undo an event', async () => {
   assert.equal(all.rows()[0].text, 'From the device: x.jpg, done');
 });
 
+test('a late answer about an earlier file of several does not undo the end', async () => {
+  const several = (fields) => transfer({ files: 2, ...fields });
+  const p = open({ transfers: [several({ filename: 'first.jpg', bytes_done: 2 })] });
+  p.ctx.transferChanged(several({ filename: 'second.jpg', bytes_done: 10, state: 'done', files_done: 2 }));
+  await p.ctx.loadTransfers();
+  assert.equal(p.rows()[0].text, 'From the device: 2 files, done');
+});
+
 test('a transfer that comes and goes while the list is loaded stays in it', async () => {
   const p = open({ transfers: () => {
     p.ctx.transferChanged(transfer({ id: 2, state: 'done', files_done: 1 }));

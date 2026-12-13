@@ -44,6 +44,9 @@ pub(super) fn follow(popups: &Arc<DesktopPopups>, ongoing: &Ongoing) {
                 answer = shown.answer(), if is_open => {
                     if answer.as_deref() == Some(CANCEL) {
                         cancel.cancel();
+                        // Some desktops leave it open.
+                        shown.close().await;
+                        return;
                     }
                     // Closed, it stays away; the transfer goes on.
                     is_open = false;
@@ -194,6 +197,7 @@ mod tests {
         assert_eq!((popup.replaces, popup.body.as_str()), (1, "25%"));
         desktop.press(1, "cancel").await;
         until(|| ongoing.cancel.is_cancelled()).await;
+        until(|| desktop.closed() == [1]).await;
         ongoing.finish();
         assert_eq!(desktop.count(), 2, "none for the quick one");
     }

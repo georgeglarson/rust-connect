@@ -63,7 +63,7 @@ pub(super) fn send(
             why(client, &batch, &file.name, done, files.len(), e)
         })?;
         progress.start(&file.name);
-        let sent = client.post_file(&path, file.size, progress.of(content));
+        let sent = client.post_file(&path, file.size, progress.of(content, file.size));
         progress.clear();
         let body = sent.map_err(|e| why(client, &batch, &file.name, done, files.len(), e))?;
         if json {
@@ -87,7 +87,13 @@ fn look_at(file: &Path) -> Result<Sending, CliError> {
         let path = path.display();
         return Err(CliError::Usage(format!("{path} is not a regular file")));
     }
-    std::fs::File::open(&path).map_err(|e| unreadable(&path, &e))?;
+    let mut content = std::fs::File::open(&path).map_err(|e| unreadable(&path, &e))?;
+    // As everything below /proc.
+    if metadata.len() == 0 && content.read(&mut [0]).is_ok_and(|read| read > 0) {
+        let path = path.display();
+        let why = "does not say how large it is; send a copy of it";
+        return Err(CliError::Usage(format!("{path} {why}")));
+    }
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     Ok(Sending {
         name: name.into_owned(),
@@ -250,9 +256,10 @@ impl Progress {
         self.name = name.to_string();
     }
 
-    fn of<R: Read>(&mut self, content: R) -> Counted<'_, R> {
+    /// `size` bytes of it, as was announced.
+    fn of<R: Read>(&mut self, content: R, size: u64) -> Counted<'_, R> {
         Counted {
-            content,
+            content: content.take(size),
             progress: self,
         }
     }
@@ -281,13 +288,17 @@ impl Progress {
 }
 
 struct Counted<'a, R> {
-    content: R,
+    content: std::io::Take<R>,
     progress: &'a mut Progress,
 }
 
 impl<R: Read> Read for Counted<'_, R> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let bytes = self.content.read(buffer)?;
+        if bytes == 0 && self.content.limit() > 0 && !buffer.is_empty() {
+            // The rest would be waited for without end.
+            return Err(std::io::Error::other("the file became shorter"));
+        }
         self.progress.moved(bytes);
         Ok(bytes)
     }
@@ -295,6 +306,7 @@ impl<R: Read> Read for Counted<'_, R> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used)]
     use super::*;
 
     #[test]
@@ -308,6 +320,24 @@ mod tests {
         ] {
             assert_eq!(from_url(Path::new(given)), Path::new(path), "{given}");
         }
+    }
+
+    #[test]
+    fn what_is_sent_is_as_long_as_was_announced() {
+        let mut read = Vec::new();
+        let mut progress = Progress::new(3);
+        let longer = progress.of(&b"abcd"[..], 3).read_to_end(&mut read);
+        assert_eq!((longer.unwrap(), read.as_slice()), (3, &b"abc"[..]));
+        let shorter = progress.of(&b"ab"[..], 3).read_to_end(&mut read);
+        assert_eq!(shorter.unwrap_err().to_string(), "the file became shorter");
+    }
+
+    #[test]
+    fn a_file_that_hides_its_size_is_not_sent_as_an_empty_one() {
+        let error = look_at(Path::new("/proc/self/status")).err().unwrap();
+        assert!(error.to_string().contains("does not say how large"));
+        let empty = tempfile::NamedTempFile::new().unwrap();
+        assert_eq!(look_at(empty.path()).ok().unwrap().size, 0);
     }
 
     #[test]

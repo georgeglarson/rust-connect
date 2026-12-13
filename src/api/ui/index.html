@@ -1954,8 +1954,12 @@
         // An answer may be older than the event that came before it.
         function transferChanged(transfer, loaded) {
             const now = transfers.get(transfer.id);
-            const same = now?.device_id === transfer.device_id && now.filename === transfer.filename;
-            if (loaded && same && (now.state !== 'running' || now.bytes_done > transfer.bytes_done)) return;
+            // A restarted daemon counts from one again: the number is not enough.
+            const what = (t) => JSON.stringify([t.device_id, t.direction, t.batch, t.files, t.bytes, t.files > 1 || t.filename]);
+            const same = now && what(now) === what(transfer);
+            const files = (t) => t.files_done + t.files_failed;
+            const older = same && (now.state !== 'running' || files(now) > files(transfer) || now.bytes_done > transfer.bytes_done);
+            if (loaded && older) return;
             transfers.set(transfer.id, transfer);
         }
 
