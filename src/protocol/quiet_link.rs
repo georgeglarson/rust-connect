@@ -10,7 +10,7 @@
 //! open, the phone neither reads nor writes it, and both ends wait. A
 //! phone that is really there sends its first packets within a second.
 
-use std::net::IpAddr;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -66,7 +66,7 @@ pub(crate) async fn gone_quiet(
 
 /// Tell the phone at `address` that we are here, which makes it connect.
 /// For links the phone made; one that we made, we make again.
-pub(crate) fn ask_again(state: Arc<AppState>, device_id: DeviceId, address: IpAddr) {
+pub(crate) fn ask_again(state: Arc<AppState>, device_id: DeviceId, address: SocketAddr) {
     tokio::spawn(async move {
         for wait in ASK_AFTER {
             tokio::time::sleep(wait).await;

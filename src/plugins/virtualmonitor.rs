@@ -321,10 +321,12 @@ impl VirtualMonitorPlugin {
                 .await;
             return Ok(Some("It has no program for remote desktops."));
         }
-        let host = std::net::SocketAddr::new(address.ip().to_canonical(), port);
+        let host = crate::protocol::address::with_port(address, port);
         let encoded = crate::utils::file_url::encode;
         let (user, password) = (encoded(user.as_bytes()), encoded(password.as_bytes()));
-        let url = format!("{protocol}://{user}:{password}@{host}");
+        // The sign before the network card's number has a meaning in a link.
+        let at = host.to_string().replace('%', "%25");
+        let url = format!("{protocol}://{user}:{password}@{at}");
         info!(device_id = %device_id, %host, event = "virtual_monitor_shown", "Showing a monitor of the device");
         let opened = desktop.open(&url).await;
         Ok((!opened).then_some("It could not open the program for remote desktops."))

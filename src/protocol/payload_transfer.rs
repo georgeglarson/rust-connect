@@ -22,6 +22,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tracing::{debug, info, warn};
 
+use crate::protocol::address::{listen, with_port};
 use crate::protocol::connection::tls;
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::types::PayloadSize;
@@ -163,18 +164,6 @@ pub struct PayloadTransferInfo {
     pub total_streams: usize,
 }
 
-/// The address a receive dials: the link's peer IP, with its scope id, and
-/// the port the transfer announced. A link-local IPv6 peer is reachable
-/// only through the interface its scope id names.
-fn dial_target(link_peer: SocketAddr, port: u16) -> SocketAddr {
-    match link_peer {
-        SocketAddr::V6(v6) if v6.ip().to_ipv4_mapped().is_none() => SocketAddr::V6(
-            std::net::SocketAddrV6::new(*v6.ip(), port, 0, v6.scope_id()),
-        ),
-        other => SocketAddr::new(other.ip().to_canonical(), port),
-    }
-}
-
 pub struct PayloadTransfer {
     cert_manager: std::sync::Arc<CertificateManager>,
     device_id: String,
@@ -267,17 +256,9 @@ impl PayloadTransfer {
                 return Err(self.refuse_address(ip, format!("Invalid transfer address: {e}")));
             }
         };
-        // The peer names the address, so it is the peer's choice — not
-        // ours. Apply the same LAN-only rule the inbound link applies
-        // (Android tcpPacketReceived) before dialling it.
-        if !crate::protocol::is_private_address(&ip) {
-            return Err(self.refuse_address(
-                &ip.to_string(),
-                format!("Refusing payload transfer to a non-local IP: {ip}"),
-            ));
-        }
-        // And only the phone itself: the address must be the one its
-        // established link comes from.
+        // The peer names the address, so it is the peer's choice, not ours.
+        // Only the phone itself will do: the address its link comes from,
+        // and that one was checked when the link was made.
         let Some(link_peer) = self.link_peer.filter(|link| link.ip().to_canonical() == ip) else {
             return Err(self.refuse_address(
                 &ip.to_string(),
@@ -287,7 +268,7 @@ impl PayloadTransfer {
                 ),
             ));
         };
-        let addr = dial_target(link_peer, transfer_info.port);
+        let addr = with_port(link_peer, transfer_info.port);
 
         tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
             .await
@@ -531,7 +512,7 @@ impl PayloadTransfer {
 
     async fn find_free_port(&self) -> Result<TcpListener> {
         for port in TRANSFER_MIN_PORT..=TRANSFER_MAX_PORT {
-            match TcpListener::bind(format!("0.0.0.0:{}", port)).await {
+            match listen(port).await {
                 Ok(listener) => {
                     debug!(
                         port = port,
@@ -739,10 +720,8 @@ mod tests {
         assert!(result.is_err());
     }
 
-    /// protocol-c2: the payload leg dials the address the PEER names, so
-    /// it needs the same LAN-only rule the inbound link applies. Without
-    /// it a paired phone could point the transfer at any host on the
-    /// internet and have the daemon connect to it.
+    /// The phone names the address, and without this it could have the daemon
+    /// connect to any host on the internet.
     #[tokio::test]
     async fn test_receive_file_refuses_a_non_local_transfer_address() {
         let (transfer, temp) = setup();
@@ -759,7 +738,7 @@ mod tests {
             .await
             .expect_err("a non-local transfer address must be refused");
         assert!(
-            err.to_string().contains("non-local"),
+            err.to_string().contains("not the address of"),
             "unexpected error: {err}"
         );
         assert!(
@@ -1083,6 +1062,39 @@ mod tls_tests {
         );
     }
 
+    /// Over a link of either kind, as both ends see it.
+    #[tokio::test]
+    async fn a_file_crosses_on_the_kind_of_address_its_link_has() {
+        for address in ["127.0.0.1", "::1"] {
+            let address: std::net::IpAddr = address.parse().expect("address");
+            if std::net::UdpSocket::bind((address, 0)).is_err() {
+                continue;
+            }
+            let (near, far, dir) =
+                crate::utils::test_support::live_link_pair_at(SENDER_ID, RECEIVER_ID, address)
+                    .await;
+            let id = RECEIVER_ID.to_string();
+            let peer = far.get_peer_addr(&id).await.expect("linked");
+            assert_eq!(peer.ip(), address);
+            let packet = crate::protocol::types::Packet::new("test".into(), serde_json::json!({}));
+            let watch = Watch::default();
+            let send = near.send_packet_with_payload("share", &id, packet, 5, &b"hello"[..], watch);
+            let receive = async {
+                let packet = far.recv_packet(&id).await.expect("announced");
+                let info = packet.payload_transfer_info.expect("where");
+                let info: PayloadTransferInfo = serde_json::from_value(info).expect("read");
+                assert_eq!(info.ip, Some(address.to_string()));
+                PayloadTransfer::new(far.cert_manager.clone(), id.clone())
+                    .with_link_peer(Some(peer))
+                    .receive_file(&info, 5, &dir.path().join("got"))
+                    .await
+            };
+            let (sent, received) = tokio::join!(send, receive);
+            sent.expect("sent");
+            assert_eq!(received.expect("received"), 5);
+        }
+    }
+
     #[tokio::test]
     async fn test_tls_payload_roundtrip_exact_bytes() {
         let content: Vec<u8> = (0..10_000u32).map(|i| (i % 251) as u8).collect();
@@ -1159,36 +1171,5 @@ mod tls_tests {
             got, content,
             "endless-stream payload must arrive byte-identical on clean EOF"
         );
-    }
-
-    /// A link-local link peer keeps its scope id in the dial: without it
-    /// the kernel cannot tell which interface fe80:: is on.
-    #[test]
-    fn test_a_link_local_peer_is_dialled_with_its_scope_id() {
-        let link: SocketAddr = "[fe80::1%3]:1716".parse().expect("addr");
-        match dial_target(link, 4000) {
-            SocketAddr::V6(v6) => {
-                assert_eq!(
-                    v6.ip(),
-                    &"fe80::1".parse::<std::net::Ipv6Addr>().expect("ip")
-                );
-                assert_eq!(v6.port(), 4000);
-                assert_eq!(v6.scope_id(), 3);
-            }
-            other => panic!("dialled {other}"),
-        }
-    }
-
-    /// An IPv4 link, or one written as IPv4-mapped IPv6, is dialled as
-    /// IPv4.
-    #[test]
-    fn test_an_ipv4_link_peer_is_dialled_as_ipv4() {
-        for link in ["192.168.1.5:1716", "[::ffff:192.168.1.5]:1716"] {
-            let link: SocketAddr = link.parse().expect("addr");
-            assert_eq!(
-                dial_target(link, 4000),
-                "192.168.1.5:4000".parse::<SocketAddr>().expect("addr")
-            );
-        }
     }
 }

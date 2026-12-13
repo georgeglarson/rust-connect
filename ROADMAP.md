@@ -95,7 +95,7 @@ working is the last group.
 - [x] Trying a paired device again for as long as it is away.
 - [x] Unpaired devices leave the list once they are out of reach.
 - [ ] Bluetooth.
-- [ ] Addresses of the newer kind (IPv6).
+- [x] Addresses of the newer kind (IPv6).
 - [ ] Turning each way to connect on and off.
 
 **Calls**

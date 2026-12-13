@@ -13,6 +13,7 @@ use tracing::{debug, info, warn};
 
 use crate::app::AppState;
 use crate::device::DeviceState;
+use crate::protocol::address::with_port;
 use crate::protocol::connection_loop::{self, LoopResult};
 use crate::protocol::types::Identity;
 
@@ -308,10 +309,7 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
     }
 
     let tcp_port = identity.tcp_port.unwrap_or(1716);
-    // SocketAddr::new, not "ip:port" interpolation: a bare IPv6 literal is
-    // not valid SocketAddr text, and the old parse-fallback chain ended in
-    // an expect() — a live panic on IPv6 discovery.
-    let connect_addr = SocketAddr::new(addr.ip(), tcp_port);
+    let connect_addr = with_port(addr, tcp_port);
 
     tokio::spawn(async move {
         if state.connection_manager.is_connected(&device_id).await {
@@ -637,7 +635,7 @@ mod tests {
 
     #[test]
     fn test_only_a_kept_link_is_made_again_after_it_worked() {
-        let quiet = LoopResult::Quiet(std::net::Ipv4Addr::LOCALHOST.into());
+        let quiet = LoopResult::Quiet((std::net::Ipv4Addr::LOCALHOST, 1).into());
         for (result, keep, again) in [
             (&quiet, true, true),
             (&quiet, false, true),

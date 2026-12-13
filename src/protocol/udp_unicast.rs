@@ -15,8 +15,9 @@
 //! Callers own their log vocabulary: this function reports which stage
 //! failed and logs nothing itself.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
+use crate::protocol::address::with_port;
 use crate::protocol::packet::PacketSerializer;
 use crate::protocol::types::Identity;
 use crate::utils::errors::Error;
@@ -44,26 +45,26 @@ impl std::fmt::Display for UnicastError {
 
 /// Send `our_identity` as a UDP identity packet (the broadcast shape, with
 /// `tcpPort` present — Android silently drops an identity whose tcpPort is
-/// outside 1716-1764, live-proven 2026-07-29) to `peer_ip:udp_port`.
+/// outside 1716-1764, live-proven 2026-07-29) to `udp_port` of the device at `peer`.
 ///
 /// Binds an ephemeral socket in the peer's address family: a `0.0.0.0`
 /// socket cannot `send_to` an IPv6 target (bot round, PR #14). Returns the
 /// target on success so the caller can log it.
 pub(crate) async fn unicast_identity(
     our_identity: &Identity,
-    peer_ip: IpAddr,
+    peer: SocketAddr,
     udp_port: u16,
 ) -> std::result::Result<SocketAddr, UnicastError> {
     let packet = our_identity.to_packet().map_err(UnicastError::Build)?;
     let bytes = PacketSerializer::serialize(&packet).map_err(UnicastError::Serialize)?;
-    let bind_addr: SocketAddr = match peer_ip {
-        IpAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
-        IpAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
+    let target = with_port(peer, udp_port);
+    let bind_addr: SocketAddr = match target {
+        SocketAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
+        SocketAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
     };
     let socket = tokio::net::UdpSocket::bind(bind_addr)
         .await
         .map_err(UnicastError::Bind)?;
-    let target = SocketAddr::new(peer_ip, udp_port);
     socket
         .send_to(&bytes, target)
         .await
@@ -97,7 +98,7 @@ mod tests {
             .expect("bind capture");
         let port = capture.local_addr().expect("local_addr").port();
 
-        let target = unicast_identity(&identity(), Ipv4Addr::LOCALHOST.into(), port)
+        let target = unicast_identity(&identity(), (Ipv4Addr::LOCALHOST, 0).into(), port)
             .await
             .expect("a loopback unicast must succeed");
         assert_eq!(target, SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port));
@@ -135,7 +136,7 @@ mod tests {
         id.incoming_capabilities = vec!["kdeconnect.ping".to_string()];
         id.outgoing_capabilities = vec!["kdeconnect.battery".to_string()];
 
-        unicast_identity(&id, Ipv4Addr::LOCALHOST.into(), port)
+        unicast_identity(&id, (Ipv4Addr::LOCALHOST, 0).into(), port)
             .await
             .expect("unicast");
         let mut buf = vec![0u8; 65536];
@@ -172,7 +173,7 @@ mod tests {
             Err(_) => return,
         };
         let port = capture.local_addr().expect("local_addr").port();
-        unicast_identity(&identity(), Ipv6Addr::LOCALHOST.into(), port)
+        unicast_identity(&identity(), (Ipv6Addr::LOCALHOST, 0).into(), port)
             .await
             .expect("a v6 loopback unicast must succeed");
         let mut buf = vec![0u8; 65536];

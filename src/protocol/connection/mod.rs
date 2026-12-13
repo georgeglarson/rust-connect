@@ -10,6 +10,7 @@ use tracing::{debug, error, info, trace, warn};
 use tokio_util::sync::CancellationToken;
 
 use crate::device::types::{DeviceId, DeviceType};
+use crate::protocol::address::Asked;
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::packet::PacketSerializer;
 use crate::protocol::transcript::{self, Direction};
@@ -118,6 +119,7 @@ pub struct ConnectionManager {
     /// map would let a failing dial loop suppress the very unicast that
     /// recovers the peer, which is the case vk #1101 exists to fix.
     pub(crate) last_mdns_unicast: Arc<RwLock<HashMap<String, Instant>>>,
+    pub(crate) asked: Arc<Asked>,
     pub pending_connections: Arc<std::sync::Mutex<std::collections::HashSet<DeviceId>>>,
     /// Phones whose last link was dropped for saying nothing, and that
     /// have not been heard from since (`protocol::quiet_link`).
@@ -361,6 +363,7 @@ impl ConnectionManager {
             cancel_tokens: Arc::new(RwLock::new(HashMap::new())),
             last_connection_attempt: Arc::new(RwLock::new(HashMap::new())),
             last_mdns_unicast: Arc::new(RwLock::new(HashMap::new())),
+            asked: Arc::default(),
             pending_connections: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
             quiet_links: std::sync::Mutex::new(std::collections::HashSet::new()),
             cert_manager,

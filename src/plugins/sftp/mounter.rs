@@ -263,7 +263,12 @@ pub(super) const CONNECT_TIMEOUT_SECS: u64 = 8;
 ///   correct by inheritance; setting them opens a TOCTOU window
 ///   (mounter.cpp:101-102 is kdeconnect-kde's only protection).
 pub fn build_sshfs_args(req: &MountRequest) -> Vec<OsString> {
-    let user_host_path = format!("{}@{}:{}", req.user, req.ip, req.path);
+    // In one with colons of its own, sshfs sees where it ends by brackets.
+    let host = match req.ip.contains(':') {
+        true => format!("[{}]", req.ip),
+        false => req.ip.clone(),
+    };
+    let user_host_path = format!("{}@{host}:{}", req.user, req.path);
     vec![
         OsString::from(user_host_path),
         OsString::from(req.mount_point.as_os_str()),
@@ -676,6 +681,14 @@ mod tests {
         // not embed the password in the path component either.
         let user_host = format!("{}@{}:{}", req.user, req.ip, req.path);
         assert_eq!(argv_str[0], user_host);
+    }
+
+    #[test]
+    fn an_address_with_colons_is_set_apart_from_the_path() {
+        let mut req = make_request();
+        req.ip = "fe80::7%3".into();
+        let args = build_sshfs_args(&req);
+        assert_eq!(args[0], "kdeconnect@[fe80::7%3]:/storage/emulated/0");
     }
 
     #[test]

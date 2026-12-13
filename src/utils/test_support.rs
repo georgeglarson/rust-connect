@@ -103,6 +103,19 @@ pub(crate) async fn live_link_pair(
     std::sync::Arc<crate::protocol::ConnectionManager>,
     tempfile::TempDir,
 ) {
+    live_link_pair_at(our_id, peer_id, std::net::Ipv4Addr::LOCALHOST.into()).await
+}
+
+/// The same with the far end at `address`, listening as the daemon does.
+pub(crate) async fn live_link_pair_at(
+    our_id: &str,
+    peer_id: &str,
+    address: std::net::IpAddr,
+) -> (
+    std::sync::Arc<crate::protocol::ConnectionManager>,
+    std::sync::Arc<crate::protocol::ConnectionManager>,
+    tempfile::TempDir,
+) {
     use crate::protocol::{CertificateManager, ConnectionManager};
     use std::sync::Arc;
 
@@ -113,10 +126,9 @@ pub(crate) async fn live_link_pair(
     far_end.set_device_identity(our_id, "Us");
     let near_end = Arc::new(ConnectionManager::new(certs).expect("near-end cm"));
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind loopback");
-    let addr = listener.local_addr().expect("listener addr");
+    let listener = crate::protocol::address::listen(0).await.expect("listen");
+    let port = listener.local_addr().expect("listener addr").port();
+    let addr = (address, port).into();
     let peer = peer_id.to_string();
     let accept = async {
         let (stream, _) = listener.accept().await.expect("accept the link");

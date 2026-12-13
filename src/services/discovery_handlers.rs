@@ -75,13 +75,12 @@ fn on_mdns_device_resolved_with_udp_ports(
             device_id = %peer.device_id,
             device_name = %peer.device_name,
             address = %peer.address,
-            srv_port = peer.srv_port,
             protocol_version = peer.protocol_version,
             event = "mdns_device_resolved",
             "Discovered device via mDNS"
         );
 
-        if crate::protocol::is_split_brain(&peer.address, &our_id, &device_id) {
+        if crate::protocol::is_split_brain(&peer.address.ip(), &our_id, &device_id) {
             warn!(
                 device_id = %device_id,
                 device_name = %peer.device_name,
@@ -101,7 +100,7 @@ fn on_mdns_device_resolved_with_udp_ports(
         // Already linked: nothing to tell them (Android MdnsDiscovery.kt
         // onServiceFound: visibleDevices guard).
         if state.connection_manager.is_connected(&device_id).await
-            || !super::finding::admits(&state, &device_id, peer.address).await
+            || !super::finding::admits(&state, &device_id, peer.address.ip()).await
         {
             return;
         }
@@ -114,7 +113,7 @@ fn on_mdns_device_resolved_with_udp_ports(
         // window.
         if !state
             .connection_manager
-            .allow_mdns_unicast(&peer.address)
+            .allow_mdns_unicast(&peer.address.ip())
             .await
         {
             debug!(
@@ -262,8 +261,7 @@ mod tests {
             device_name: "Peer".to_string(),
             device_type: "phone".to_string(),
             protocol_version: 8,
-            address,
-            srv_port,
+            address: std::net::SocketAddr::new(address, srv_port),
         }
     }
 

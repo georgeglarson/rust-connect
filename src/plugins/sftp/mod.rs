@@ -1611,7 +1611,7 @@ impl SftpPlugin {
 
         let ip = match &self.connection_manager {
             Some(cm) => match cm.get_peer_addr(&device_id.to_string()).await {
-                Some(addr) => addr.ip().to_string(),
+                Some(addr) => crate::protocol::address::host(addr),
                 None => {
                     warn!(
                         device_id = %device_id,

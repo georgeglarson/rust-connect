@@ -14,6 +14,7 @@ use tracing::debug;
 use tracing::{error, info, trace, warn};
 
 use crate::device::types::DeviceId;
+use crate::protocol::address::{own_of, peer_of};
 use crate::protocol::keepalive::configure_keepalive;
 use crate::protocol::packet::PacketSerializer;
 use crate::protocol::types::Identity;
@@ -48,12 +49,12 @@ impl ConnectionManager {
         // Fail closed: a peer address we cannot read means we cannot tell
         // whether the peer is on the LAN, so the LAN-only check below has
         // nothing to judge and the connection is refused outright.
-        let peer_addr = tcp_stream.peer_addr().map_err(|e| {
+        let peer_addr = peer_of(&tcp_stream).map_err(|e| {
             Error::ConnectionError(format!(
                 "Cannot read the peer address ({e}); refusing the connection"
             ))
         })?;
-        let local_addr = tcp_stream.local_addr().ok();
+        let local_addr = own_of(&tcp_stream).ok();
         trace!(peer = ?peer_addr, event = "accept_incoming_start", "Starting accept_incoming");
 
         // Same keepalive as the outbound path (30s idle / 10s interval /
@@ -62,8 +63,8 @@ impl ConnectionManager {
         configure_keepalive(&tcp_stream);
 
         // Android tcpPacketReceived (LanLinkProvider.java:138-141): refuse
-        // connections from non-local (non-private) IPs.
-        if !crate::protocol::is_private_address(&peer_addr.ip()) {
+        // connections from non-local (non-private) IPs, but for those set by hand.
+        if !self.asked.admits(peer_addr.ip()) {
             return Err(Error::ConnectionError(format!(
                 "Discarding connection from a non-local IP: {}",
                 peer_addr.ip()
@@ -297,8 +298,8 @@ impl ConnectionManager {
         device_id: DeviceId,
         tcp_stream: TcpStream,
     ) -> Result<u64> {
-        let peer_addr = tcp_stream.peer_addr().ok();
-        let local_addr = tcp_stream.local_addr().ok();
+        let peer_addr = peer_of(&tcp_stream).ok();
+        let local_addr = own_of(&tcp_stream).ok();
         let (tls_stream, peer_cert_der) =
             tls::tls_connect(self.cert_manager.clone(), &device_id, tcp_stream).await?;
 
@@ -353,8 +354,8 @@ impl ConnectionManager {
 
     #[cfg(any(test, feature = "test-helpers"))]
     pub async fn accept_test(&self, device_id: DeviceId, tcp_stream: TcpStream) -> Result<u64> {
-        let peer_addr = tcp_stream.peer_addr().ok();
-        let local_addr = tcp_stream.local_addr().ok();
+        let peer_addr = peer_of(&tcp_stream).ok();
+        let local_addr = own_of(&tcp_stream).ok();
         let our_id = {
             let guard = self.device_id.read().unwrap_or_else(|e| e.into_inner());
             guard.clone()
@@ -402,8 +403,8 @@ impl ConnectionManager {
         tcp_stream: TcpStream,
         tcp_port: u16,
     ) -> Result<u64> {
-        let peer_addr = tcp_stream.peer_addr().ok();
-        let local_addr = tcp_stream.local_addr().ok();
+        let peer_addr = peer_of(&tcp_stream).ok();
+        let local_addr = own_of(&tcp_stream).ok();
         let our_id = {
             let guard = self.device_id.read().unwrap_or_else(|e| e.into_inner());
             guard.clone()
@@ -520,8 +521,8 @@ impl ConnectionManager {
         tcp_stream: TcpStream,
         tcp_port: u16,
     ) -> Result<u64> {
-        let peer_addr = tcp_stream.peer_addr().ok();
-        let local_addr = tcp_stream.local_addr().ok();
+        let peer_addr = peer_of(&tcp_stream).ok();
+        let local_addr = own_of(&tcp_stream).ok();
         let our_id = {
             let guard = self.device_id.read().unwrap_or_else(|e| e.into_inner());
             guard.clone()
