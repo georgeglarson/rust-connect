@@ -435,6 +435,32 @@ mod tests {
         assert_eq!(phone.transfers()[0].files_failed, 1);
     }
 
+    /// A file that takes long keeps its batch, whether it was handed over
+    /// before or after the one ahead of it was through.
+    #[tokio::test]
+    async fn a_slow_file_is_not_a_missing_one() {
+        let phone = Phone::new().await;
+        let first = phone.send(in_batch("a", 1, 4, 4), b"a");
+        let a = phone.packet().await;
+        let second = phone.send(in_batch("b", 1, 4, 4), b"b");
+        let sender = phone.state.plugins.share.sender().clone();
+        until(|| sender.batches().values().any(|b| b.running == 2)).await;
+        phone.get(&a).await.unwrap();
+        first.await.unwrap().unwrap();
+        let b = phone.packet().await;
+        tokio::time::sleep(NEXT_WITHIN * 2).await;
+        assert_eq!(phone.transfers()[0].state, TransferState::Running);
+        phone.get(&b).await.unwrap();
+        second.await.unwrap().unwrap();
+        let third = phone.send(in_batch("c", 1, 4, 4), b"c");
+        let c = phone.packet().await;
+        tokio::time::sleep(NEXT_WITHIN * 2).await;
+        assert_eq!(phone.transfers()[0].state, TransferState::Running);
+        phone.get(&c).await.unwrap();
+        third.await.unwrap().unwrap();
+        assert_eq!(phone.transfers().len(), 1);
+    }
+
     #[tokio::test]
     async fn a_cancelled_batch_sends_nothing_more() {
         let phone = Phone::new().await;

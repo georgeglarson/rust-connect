@@ -118,6 +118,11 @@ test('an answer that comes late does not undo an event', async () => {
   p.ctx.transferChanged(transfer({ bytes_done: 10, state: 'done', files_done: 1 }));
   await p.ctx.loadTransfers();
   assert.equal(p.rows()[0].text, 'From the device: x.jpg, done');
+  // Also when all of it had come already.
+  const all = open({ transfers: [transfer({ bytes_done: 10 })] });
+  all.ctx.transferChanged(transfer({ bytes_done: 10, state: 'done', files_done: 1 }));
+  await all.ctx.loadTransfers();
+  assert.equal(all.rows()[0].text, 'From the device: x.jpg, done');
 });
 
 test('one of unknown size has a bar without a value', async () => {

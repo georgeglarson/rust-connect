@@ -632,4 +632,17 @@ mod tests {
         assert_eq!(opened.len(), 1, "{opened:?}");
         assert!(opened[0].ends_with("/got/a.pdf"));
     }
+
+    #[tokio::test]
+    async fn a_batch_does_not_fill_the_screen() {
+        let phone = Phone::new().await;
+        for i in 0..=MAX_OPENED {
+            let files = MAX_OPENED + 1;
+            let body =
+                json!({"filename": format!("{i}.pdf"), "open": true, "numberOfFiles": files});
+            phone.share(body, 1, &b"x"[..]).await;
+        }
+        assert_eq!(phone.over(0).await.files_done as usize, MAX_OPENED + 1);
+        assert_eq!(phone.opened.0.lock().unwrap().len(), MAX_OPENED);
+    }
 }

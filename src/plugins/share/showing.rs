@@ -226,6 +226,21 @@ mod tests {
         assert!(!ongoing.cancel.is_cancelled());
     }
 
+    #[tokio::test]
+    async fn sending_that_was_quick_and_went_well_is_not_told() {
+        let (desktop, popups) = shown().await;
+        let quick = start(1);
+        quick.file_done();
+        quick.finish();
+        sent(&popups, &quick);
+        // Ends with nothing done.
+        let failed = start(1);
+        failed.finish();
+        sent(&popups, &failed);
+        assert!(desktop.popup(1).await.summary.contains("not"));
+        assert_eq!(desktop.count(), 1);
+    }
+
     #[test]
     fn the_ending_says_what_came_of_it() {
         let end = |direction, state, files, files_done| {
