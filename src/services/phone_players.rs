@@ -101,11 +101,12 @@ async fn players(state: &AppState) -> HashMap<Which, Now> {
             let Some(player) = info.player.clone() else {
                 continue;
             };
-            let art = mpris.album_art(&device_id, &player);
+            let art = mpris.art_of(&device_id, &info);
             let now = Now {
                 identity: format!("{player} - {}", device.name),
                 art: art.map(|file| file_url(&file)),
                 info,
+                track: 0,
                 at: Instant::now(),
             };
             players.insert((device_id.clone(), player), now);
@@ -146,7 +147,7 @@ where
 }
 
 /// Have the player say what changed.
-async fn update(bus: &zbus::Connection, now: Now) -> zbus::Result<()> {
+async fn update(bus: &zbus::Connection, mut now: Now) -> zbus::Result<()> {
     let server = bus.object_server();
     let root = server.interface::<_, Root>(PATH).await?;
     if root.get().await.0 != now.identity {
@@ -158,7 +159,11 @@ async fn update(bus: &zbus::Connection, now: Now) -> zbus::Result<()> {
     }
     let player = server.interface::<_, Player>(PATH).await?;
     let to = player.signal_emitter();
-    let before = std::mem::replace(&mut player.get_mut().await.now, now);
+    let before = {
+        let known = &mut player.get_mut().await.now;
+        now.track = known.track + u64::from(!known.is_same_track(&now));
+        std::mem::replace(known, now)
+    };
     let player = player.get().await;
     let (was, is) = (&before.info, &player.now.info);
     if before.metadata() != player.now.metadata() {
@@ -204,6 +209,8 @@ async fn update(bus: &zbus::Connection, now: Now) -> zbus::Result<()> {
 /// A player as it was at that time.
 struct Now {
     info: MprisInfo,
+    /// Counts what has played.
+    track: u64,
     identity: String,
     /// Where the picture of what plays is.
     art: Option<String>,
@@ -211,6 +218,19 @@ struct Now {
 }
 
 impl Now {
+    fn is_same_track(&self, other: &Self) -> bool {
+        let names = |now: &Self| {
+            let info = &now.info;
+            [&info.title, &info.artist, &info.album].map(Clone::clone)
+        };
+        names(self) == names(other)
+    }
+
+    fn track_id(&self) -> ObjectPath<'static> {
+        let id = format!("/org/rust_connect/track/{}", self.track);
+        ObjectPath::from_string_unchecked(id)
+    }
+
     /// Where it is by now, as far as was known then.
     fn position(&self) -> i64 {
         let position = self.info.position.unwrap_or(0);
@@ -222,8 +242,7 @@ impl Now {
     }
 
     fn metadata(&self) -> HashMap<&'static str, Variant<'static>> {
-        let track = ObjectPath::from_static_str_unchecked("/org/rust_connect/track");
-        let mut metadata = HashMap::from([("mpris:trackid", Variant::from(track))]);
+        let mut metadata = HashMap::from([("mpris:trackid", Variant::from(self.track_id()))]);
         let info = &self.info;
         if let Some(length) = info.length.filter(|length| *length > 0) {
             metadata.insert("mpris:length", length.saturating_mul(1000).into());
@@ -297,6 +316,13 @@ impl Player {
     }
 }
 
+/// A device that does not say how it is cannot change it (Android's has
+/// neither), and would not say so.
+fn told_of<T>(what: &Option<T>) -> zbus::fdo::Result<()> {
+    let cannot = || zbus::fdo::Error::NotSupported("The device's player cannot do that".into());
+    what.as_ref().map(|_| ()).ok_or_else(cannot)
+}
+
 /// Positions and lengths are in microseconds here, and in milliseconds on
 /// the way to the device.
 #[zbus::interface(name = "org.mpris.MediaPlayer2.Player")]
@@ -326,7 +352,11 @@ impl Player {
         })
         .await
     }
-    async fn set_position(&self, _track: ObjectPath<'_>, position: i64) -> zbus::fdo::Result<()> {
+    /// For `track` only: by now another one may play.
+    async fn set_position(&self, track: ObjectPath<'_>, position: i64) -> zbus::fdo::Result<()> {
+        if track != self.now.track_id() {
+            return Ok(());
+        }
         self.ask(PlayerCommand {
             position_ms: Some(position / 1000),
             ..PlayerCommand::default()
@@ -388,6 +418,7 @@ impl Player {
     }
     #[zbus(property)]
     async fn set_loop_status(&self, status: String) -> zbus::fdo::Result<()> {
+        told_of(&self.now.info.loop_status)?;
         self.ask(PlayerCommand {
             loop_status: Some(status),
             ..PlayerCommand::default()
@@ -400,6 +431,7 @@ impl Player {
     }
     #[zbus(property)]
     async fn set_shuffle(&self, shuffle: bool) -> zbus::fdo::Result<()> {
+        told_of(&self.now.info.shuffle)?;
         self.ask(PlayerCommand {
             shuffle: Some(shuffle),
             ..PlayerCommand::default()
@@ -559,15 +591,33 @@ mod tests {
         }
         player.call_method("Seek", &5_000_000i64).await.unwrap();
         assert_eq!(asked().await, serde_json::json!({ "SetPosition": 15_000 }));
-        let track = ObjectPath::try_from("/track").unwrap();
-        player
-            .call_method("SetPosition", &(track, 20_000_000i64))
-            .await
-            .unwrap();
+        let track = || async {
+            let metadata: HashMap<String, zbus::wire::OwnedVariant> =
+                player.get_property("Metadata").await.unwrap();
+            let track = metadata["mpris:trackid"].try_clone().unwrap();
+            zbus::wire::OwnedObjectPath::try_from(track).unwrap()
+        };
+        let first = track().await;
+        let other = zbus::wire::OwnedObjectPath::try_from("/track").unwrap();
+        for track in [&other, &first] {
+            player
+                .call_method("SetPosition", &(track, 20_000_000i64))
+                .await
+                .unwrap();
+        }
         assert_eq!(asked().await, serde_json::json!({ "SetPosition": 20_000 }));
         player.set_property("Volume", 0.55).await.unwrap();
         assert_eq!(asked().await, serde_json::json!({ "setVolume": 55 }));
-        player.set_property("LoopStatus", "Track").await.unwrap();
+        assert!(player.set_property("LoopStatus", "Track").await.is_err());
+        assert!(player.set_property("Shuffle", true).await.is_err());
+        says(
+            &state,
+            serde_json::json!({ "player": "Music", "loopStatus": "None", "shuffle": false }),
+        )
+        .await;
+        while player.set_property("LoopStatus", "Track").await.is_err() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         assert_eq!(
             asked().await,
             serde_json::json!({ "setLoopStatus": "Track" })
@@ -602,6 +652,17 @@ mod tests {
         let jump = tokio::time::timeout(Duration::from_secs(30), jumps.next());
         let to: i64 = jump.await.unwrap().unwrap().body().deserialize().unwrap();
         assert!((50_000_000..60_000_000).contains(&to), "{to}");
+
+        // The next song is another track.
+        assert_eq!(track().await, first);
+        says(
+            &state,
+            serde_json::json!({ "player": "Music", "title": "Next" }),
+        )
+        .await;
+        while track().await == first {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
 
         // Renamed, turned off and on again, and gone.
         let renamed = |device: &mut Device| {

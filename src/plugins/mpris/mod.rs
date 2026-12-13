@@ -843,8 +843,14 @@ impl MprisPlugin {
 
     /// The picture of what this player of a device plays, once it is here.
     pub fn album_art(&self, device_id: &str, player: &str) -> Option<PathBuf> {
-        let url = self.player(device_id, player)?.album_art_url?;
-        self.remote.art.file(device_id, &url)
+        self.art_of(device_id, &self.player(device_id, player)?)
+    }
+
+    /// The same, of a player as it was told of.
+    pub(crate) fn art_of(&self, device_id: &str, info: &MprisInfo) -> Option<PathBuf> {
+        self.remote
+            .art
+            .file(device_id, info.album_art_url.as_deref()?)
     }
 
     /// Have a player of a device do something.
@@ -2014,6 +2020,14 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         let before = at().expect("a position");
         assert!((21_000..50_000_000).contains(&before), "{before}");
+        // No player plays at such a rate.
+        for rate in [0.0, -1.0] {
+            let odd = serde_json::json!({ "player": "Music", "rate": rate });
+            says(&plugin, odd).await;
+            let rate = plugin.player("phone", "Music").expect("known").rate;
+            assert_eq!(rate, Some(1000.0));
+        }
+        let before = at().expect("a position").max(before);
         // It stops where it has come to.
         says(
             &plugin,
@@ -2060,6 +2074,14 @@ mod tests {
         assert_eq!(says(&plugin, song("content://1")).await.len(), 1);
         plugin.on_disconnected("phone").await;
         assert_eq!(says(&plugin, song("content://41")).await.len(), 1);
+
+        // One that is not shown needs none.
+        for i in 0..=MAX_PLAYERS_PER_DEVICE {
+            let player = format!("P{i}");
+            let body = serde_json::json!({ "player": player, "albumArtUrl": player });
+            let shown = i < MAX_PLAYERS_PER_DEVICE - 1;
+            assert_eq!(says(&plugin, body).await.len(), usize::from(shown), "{i}");
+        }
     }
 
     #[test]

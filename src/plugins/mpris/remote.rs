@@ -49,7 +49,12 @@ impl Known {
     fn then(&self, body: &serde_json::Value, device_id: &str) -> Result<MprisInfo> {
         let mut all = serde_json::to_value(self.now())?;
         if let (Some(all), Some(new)) = (all.as_object_mut(), body.as_object()) {
-            all.extend(new.iter().map(|(key, value)| (key.clone(), value.clone())));
+            // A rate that is none is what there was.
+            let says = |(key, value): &(&String, &serde_json::Value)| {
+                key.as_str() != "rate" || value.as_f64().is_some_and(|rate| rate > 0.0)
+            };
+            let new = new.iter().filter(says);
+            all.extend(new.map(|(key, value)| (key.clone(), value.clone())));
             all.remove("playerList");
         }
         crate::plugins::peer_value::display_body(device_id, &all)
@@ -169,7 +174,6 @@ impl RemoteMprisStore {
         // (plugins::peer_value).
         let mut info: MprisInfo =
             crate::plugins::peer_value::display_body(device_id, &packet.body)?;
-        // A rate that is none is what there was.
         info.rate = info.rate.filter(|rate| *rate > 0.0);
         let mut capped = cap_player_fields(&mut info);
         if info.transferring_album_art {
@@ -296,6 +300,8 @@ impl RemoteMprisStore {
                         event = "mpris_player_cap",
                         "Refusing a new player past the per-device cap"
                     );
+                    // Nobody shows it, so nobody needs its picture.
+                    info.album_art_url = None;
                 }
             }
         }
