@@ -141,11 +141,11 @@ working is the last group.
 - [x] File dates kept, both ways.
 - [x] "Open when done", sent and obeyed.
 - [x] Received files under "recent files".
-- [ ] Refusing files from a device while still sending to it.
-- [ ] Choosing whether links open by themselves; shared text that can be
+- [x] Refusing files from a device while still sending to it.
+- [x] Choosing whether links open by themselves; shared text that can be
       selected, edited and followed.
-- [ ] The device's name in its folder's path (`%1`); a folder picker.
-- [ ] Sending a text or link from the web page.
+- [x] The device's name in its folder's path (`%1`); a folder picker.
+- [x] Sending a text or link from the web page.
 
 **The phone's files**
 

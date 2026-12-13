@@ -63,7 +63,7 @@ session:
   folder (`$XDG_RUNTIME_DIR/rust-connect/`).
 - The identity and paired-device state live in `~/.local/share/rust-connect`
   (`own.crt`, `own.key`, `device_id`, `paired.json`, `plugin-settings.json`, `device-settings.json`).
-- Received files land in `~/Downloads`.
+- Received files land in `~/Downloads`, or in the folder set for the device.
 
 A system unit with `ProtectHome=yes` cannot see any of that, so it would mint a
 fresh identity on every start and silently drop every pairing.
@@ -182,6 +182,7 @@ v2.)
 GET    /api/v1/computer                         This computer's name, type, port, whether it can be found, extra addresses
 PUT    /api/v1/computer                         Change name, visible or addresses; announced at once
 POST   /api/v1/search                           Announce this computer again
+POST   /api/v1/computer/choose-folder           Ask for a folder in a dialog on this computer's screen
 GET    /api/v1/devices                          List known devices (discovered, connected, paired)
 GET    /api/v1/devices/:device_id               Get device details
 POST   /api/v1/devices/:device_id/pair           Pair a device
