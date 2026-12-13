@@ -152,11 +152,16 @@ impl Screen for DesktopSession {
                 return true;
             }
         }
-        match self.session().await {
-            // One that took the call and is on has locked.
-            Some(bus) => ask_a_screen_saver_to_lock(bus).await && soon(|| self.locked()).await,
-            None => false,
+        let Some(bus) = self.session().await else {
+            return false;
+        };
+        for (name, path) in screen_savers(bus).await {
+            // One that was asked and is on has locked.
+            if ask_to_lock(bus, name, path).await.is_ok() && soon(|| self.locked()).await {
+                return true;
+            }
         }
+        false
     }
 
     async fn unlock(&self) -> bool {
@@ -241,24 +246,16 @@ async fn a_screen_saver_is_on(session: &Connection) -> bool {
     false
 }
 
-/// Whether one took the call.
-async fn ask_a_screen_saver_to_lock(session: &Connection) -> bool {
-    for (name, path) in screen_savers(session).await {
-        // Cinnamon's takes a message to show, the others nothing.
-        let lock = if name == "org.cinnamon.ScreenSaver" {
-            session
-                .call_method(Some(name), path, Some(name), "Lock", &"")
-                .await
-        } else {
-            session
-                .call_method(Some(name), path, Some(name), "Lock", &())
-                .await
-        };
-        if lock.is_ok() {
-            return true;
-        }
+/// MATE's does not answer (gs-listener-dbus.c, `Lock`), so nobody is waited
+/// for: whether it is locked is seen after.
+async fn ask_to_lock(session: &Connection, name: &str, path: &str) -> zbus::Result<()> {
+    let saver = zbus::Proxy::new(session, name, path, name).await?;
+    // Cinnamon's takes a message to show, the others nothing.
+    if name == "org.cinnamon.ScreenSaver" {
+        saver.call_noreply("Lock", &"").await
+    } else {
+        saver.call_noreply("Lock", &()).await
     }
-    false
 }
 
 /// `WAYLAND_DISPLAY=…`, or `DISPLAY=…` on X11.
@@ -269,14 +266,13 @@ fn our_display() -> Option<String> {
     })
 }
 
-/// Whether the process is known to be on another display than `ours`.
-fn is_elsewhere(process: &Path, ours: &Option<String>) -> bool {
+/// Whether the process is on display `ours`. One that does not say so may
+/// lock another: better to lock twice than to believe it.
+fn is_here(process: &Path, ours: &Option<String>) -> bool {
+    let Some(ours) = ours else { return true };
     let environ = std::fs::read(process.join("environ")).unwrap_or_default();
     let environ = String::from_utf8_lossy(&environ);
-    let Some(ours) = ours else { return false };
-    let name = &ours[..=ours.find('=').unwrap_or(0)];
-    let mut theirs = environ.split('\0').filter(|var| var.starts_with(name));
-    theirs.next().is_some_and(|theirs| theirs != ours)
+    environ.split('\0').any(|var| var == ours)
 }
 
 /// Whether this user runs one on this display. Another's desktop is not
@@ -292,7 +288,7 @@ fn runs_one_of(proc: &Path, programs: &[&str], display: &Option<String>) -> bool
             let name = std::fs::read_to_string(process.path().join("comm"));
             name.is_ok_and(|name| programs.contains(&name.trim_end()))
         })
-        .any(|process| !is_elsewhere(&process.path(), display))
+        .any(|process| is_here(&process.path(), display))
 }
 
 #[cfg(test)]
@@ -301,6 +297,7 @@ mod tests {
     use super::*;
     use crate::plugins::desktop_popup::fake::Desktop;
 
+    /// As MATE's: `Lock` is done, and not answered.
     struct Saver(Arc<AtomicBool>);
 
     #[zbus::interface(name = "org.mate.ScreenSaver")]
@@ -308,8 +305,9 @@ mod tests {
         fn get_active(&self) -> bool {
             self.0.load(Ordering::SeqCst)
         }
-        fn lock(&self) {
+        async fn lock(&self) {
             self.0.store(true, Ordering::SeqCst);
+            std::future::pending::<()>().await;
         }
     }
 
@@ -450,7 +448,7 @@ mod tests {
         for (display, here) in [
             ("WAYLAND_DISPLAY=wayland-1", true),
             ("WAYLAND_DISPLAY=wayland-2", false),
-            ("DISPLAY=:0", true),
+            ("DISPLAY=:0", false),
         ] {
             let display = Some(display.to_string());
             assert_eq!(runs_one_of(proc.path(), &LOCKERS, &display), here);

@@ -79,6 +79,15 @@ test('what is known of one computer is not done to the next', async () => {
   assert.match(p.button.textContent, /^Unlock/);
 });
 
+test('the button goes with the device it is about', async () => {
+  const page_ = page.slice(page.indexOf('function selectDevice('));
+  assert.match(page_.slice(0, 200), /withdrawLock\(\);/);
+  const p = open(() => ({ is_locked: true }));
+  await p.ctx.offerLock(laptop);
+  p.ctx.withdrawLock();
+  assert.equal(p.button.style.display, 'none');
+});
+
 test('the newest of two answers counts', async () => {
   const replies = [];
   const p = open(() => new Promise((resolve) => replies.push(resolve)));
@@ -99,7 +108,9 @@ test('what was known before it went away is not known when it is back', async ()
   const before = p.ctx.offerLock(laptop);
   await p.ctx.offerLock({ ...laptop, state: 'disconnected' });
   late({ is_locked: true });
+  vm.runInContext('deviceLocked = false', p.ctx);
   await before;
+  assert.equal(p.isLocked(), false);
   answer = () => { throw new Error('no answer'); };
   await p.ctx.offerLock(laptop);
   assert.match(p.button.textContent, /^Lock/);

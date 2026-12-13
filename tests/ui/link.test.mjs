@@ -257,7 +257,9 @@ test('the badges follow the device as the API describes it', () => {
     ctx.renderPairing = ctx.offerLock = () => {};
     vm.runInContext(cut('renderDeviceDetails'), ctx);
     ctx.d = d;
-    vm.runInContext('renderDeviceDetails(d)', ctx);
+    ctx.late = { ...d, id: 'b', name: 'another' };
+    vm.runInContext('renderDeviceDetails(d); renderDeviceDetails(late)', ctx);
+    assert.equal(el('selected-device-name').textContent, 'a', 'an answer about another one is late');
     return [...el('selected-device-badges').innerHTML.matchAll(/>([^<]+)</g)].map(m => m[1]);
   };
   assert.deepEqual(badges({ id: 'a', state: 'connected', pair_state: 'paired' }), ['Paired', 'Connected']);

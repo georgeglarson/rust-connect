@@ -628,6 +628,7 @@
 
         function selectDevice(id) {
             currentDeviceId = id;
+            withdrawLock();
             document.getElementById('no-device-selected').style.display = 'none';
             document.getElementById('device-details').style.display = 'block';
             resetDevicePanes();
@@ -1041,7 +1042,8 @@
         }
 
         function renderDeviceDetails(d) {
-            if (!d) return;
+            // An answer about the one that was shown before is late.
+            if (!d || d.id !== currentDeviceId) return;
             document.getElementById('selected-device-name').textContent = d.name || d.id;
 
             let badges = '';
@@ -1068,12 +1070,18 @@
             document.getElementById('lock-device').textContent = deviceLocked ? 'Unlock its screen' : 'Lock its screen';
         }
 
+        function withdrawLock() {
+            lockedSeq++;
+            lockedDevice = null;
+            document.getElementById('lock-device').style.display = 'none';
+        }
+
         // Only another computer can be locked: no phone knows how.
         async function offerLock(device) {
             const can = device.state === 'connected' && device.pair_state === 'paired'
                 && (device.incoming_capabilities || []).includes('kdeconnect.lock.request');
-            document.getElementById('lock-device').style.display = can ? '' : 'none';
-            if (!can) { lockedDevice = null; return; }
+            if (!can) { withdrawLock(); return; }
+            document.getElementById('lock-device').style.display = '';
             if (lockedDevice !== device.id) showLocked(false);
             lockedDevice = device.id;
             const seq = ++lockedSeq;
