@@ -205,7 +205,7 @@ fn test_ui_endpoints_are_wired() {
     for known in [
         "/devices",
         "/events",
-        "/devices/${currentDeviceId}/share/send",
+        "/devices/${device}/share/send",
         "/devices/${id}/lock",
         "/devices/${id}/battery",
         "/devices/${id}/mpris/request",
