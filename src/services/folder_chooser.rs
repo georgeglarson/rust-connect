@@ -33,6 +33,9 @@ fn unavailable(why: &dyn std::fmt::Display) -> Error {
     ))
 }
 
+/// The answer of a dialog that the user closed.
+const CANCELLED: u32 = 1;
+
 async fn choose_on(bus: zbus::Connection) -> Result<Option<PathBuf>> {
     ask(bus).await.map_err(|e| unavailable(&e))
 }
@@ -87,8 +90,15 @@ async fn ask(bus: zbus::Connection) -> zbus::Result<Option<PathBuf>> {
         }
         dialog.is_open = false;
         let body = answer.body();
-        let (_, mut chosen): (u32, HashMap<String, OwnedVariant>) = body.deserialize()?;
-        // Closed, there is none.
+        let (code, mut chosen): (u32, HashMap<String, OwnedVariant>) = body.deserialize()?;
+        match code {
+            0 => {}
+            CANCELLED => return Ok(None),
+            _ => {
+                let why = "the dialog did not work".to_string();
+                return Err(zbus::Error::Failure(why));
+            }
+        }
         let uris = chosen.remove("uris").map(Vec::<String>::try_from);
         let uris = uris.transpose()?.unwrap_or_default();
         return Ok(uris.first().and_then(|uri| file_url::path(uri.as_bytes())));
@@ -192,6 +202,7 @@ mod tests {
         for (code, uris, chosen) in [
             (0, vec!["file:///data/my%20phone"], Some("/data/my phone")),
             (1, vec![], None),
+            (1, vec!["file:///data"], None),
         ] {
             portal.0.lock().unwrap().clear();
             let bus = desktop.connect().await;
@@ -209,6 +220,18 @@ mod tests {
             assert_eq!(got, chosen.map(PathBuf::from));
             assert_eq!(*portal.0.lock().unwrap(), ["folders: true"]);
         }
+    }
+
+    /// It is not the user who chose nothing.
+    #[tokio::test]
+    async fn a_dialog_that_did_not_work_is_an_error() {
+        let desktop = Desktop::start().await;
+        let portal = portal(&desktop).await;
+        let asking = tokio::spawn(choose_on(desktop.connect().await));
+        until(|| !portal.0.lock().unwrap().is_empty()).await;
+        answer(&desktop, DIALOG, 2, &["file:///data"]).await;
+        let refused = asking.await.unwrap();
+        assert!(matches!(refused, Err(Error::ServiceUnavailable(_))));
     }
 
     #[tokio::test]

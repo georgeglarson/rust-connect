@@ -182,6 +182,17 @@ test('a folder chosen for another phone is not saved', async () => {
   assert.deepEqual(calls, ['POST']);
 });
 
+test('why no folder was chosen is not said of another phone', async () => {
+  for (const other of [false, true]) {
+    const { ctx, els } = open(async () => {
+      if (other) ctx.currentDeviceId = 'b';
+      throw new Error('no dialog');
+    });
+    await ctx.chooseFolder();
+    assert.equal(els['settings-status']?.textContent || '', other ? '' : 'no dialog');
+  }
+});
+
 test('the sound can be tried', async () => {
   const { ctx, els } = open(async (method, path) => {
     assert.deepEqual([method, path], ['POST', '/devices/a/settings/ring-sound/play']);

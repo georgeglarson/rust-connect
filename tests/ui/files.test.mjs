@@ -222,6 +222,13 @@ test('a dropped link may come without any text', () => {
   assert.equal(p.el('share-text').value, 'https://kde.org/');
 });
 
+test('a dropped link is the link, not the words on it', () => {
+  const p = open();
+  const getData = (type) => (type === 'text/uri-list' ? 'https://kde.org/' : 'The KDE page');
+  p.ctx.dropFiles({ preventDefault() {}, dataTransfer: { items: [], files: [], getData } });
+  assert.equal(p.el('share-text').value, 'https://kde.org/');
+});
+
 test('what became of a text is not said of another device', async () => {
   for (const fails of [false, true]) {
     const p = open({ answer: () => { p.ctx.currentDeviceId = 'b'; if (fails) throw new Error('no'); return {}; } });

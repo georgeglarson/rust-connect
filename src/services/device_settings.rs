@@ -140,21 +140,22 @@ async fn usable_folder(folder: &str, name: &str) -> Result<String> {
     };
     writable.await.map_err(|e| {
         let path = folder::of_device(&set, name);
-        Error::InvalidRequest(not_writable(&path, &e))
+        Error::InvalidRequest(not_writable(&path, folder::set_up(&set), &e))
     })?;
     Ok(set)
 }
 
-/// Why the folder was refused, and for the packaged service, which may
-/// write to few places, how to allow it.
-fn not_writable(path: &Path, error: &std::io::Error) -> String {
+/// Why the folder at `path` was refused, and for the packaged service, which
+/// may write to few places, how to allow it: with all of `set_up`, as the
+/// device's name in it may change.
+fn not_writable(path: &Path, set_up: &Path, error: &std::io::Error) -> String {
     let refused = format!("cannot write to {path:?}: {error}");
     if error.kind() == std::io::ErrorKind::ReadOnlyFilesystem {
         format!(
-            "{refused}. The rust-connect service may only write in the home directory. To allow this \
-             folder, create it, run `systemctl --user edit rust-connect`, add the lines \
+            "{refused}. The rust-connect service may only write in the home directory. To allow \
+             {set_up:?}, create it, run `systemctl --user edit rust-connect`, add the lines \
              [Service] and ReadWritePaths=\"-{}\", and restart rust-connect",
-            systemd_quoted(path)
+            systemd_quoted(set_up)
         )
     } else {
         refused
@@ -338,9 +339,16 @@ mod tests {
     #[test]
     fn a_folder_the_service_may_not_write_to_says_how_to_allow_it() {
         let error = std::io::Error::from(std::io::ErrorKind::ReadOnlyFilesystem);
-        let said = not_writable(Path::new("/data/my 100% phone"), &error);
+        let (path, set_up) = (Path::new("/data/my 100%/phone"), Path::new("/data/my 100%"));
+        let said = not_writable(path, set_up, &error);
         assert!(
-            said.contains("ReadWritePaths=\"-/data/my 100%% phone\""),
+            said.contains("cannot write to \"/data/my 100%/phone\""),
+            "{said}"
+        );
+        // What is in it is named after the device, which may change.
+        assert!(said.contains("To allow \"/data/my 100%\""), "{said}");
+        assert!(
+            said.contains("ReadWritePaths=\"-/data/my 100%%\""),
             "{said}"
         );
         assert_eq!(systemd_quoted(Path::new(r#"/a "b" \c"#)), r#"/a \"b\" \\c"#);

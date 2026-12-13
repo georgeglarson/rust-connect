@@ -751,7 +751,7 @@
                 const { data } = await fetchAPI('POST', '/computer/choose-folder');
                 if (data.folder && currentDeviceId === device) await saveSettings({ receive_folder: data.folder });
             } catch (e) {
-                document.getElementById('settings-status').textContent = e.message;
+                if (currentDeviceId === device) document.getElementById('settings-status').textContent = e.message;
             } finally {
                 button.disabled = false;
             }
@@ -1982,8 +1982,8 @@
                 return;
             }
             const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/);
-            const dropped = event.dataTransfer.getData('text/plain')
-                || links.filter((line) => line && !line.startsWith('#')).join('\n');
+            const dropped = links.filter((line) => line && !line.startsWith('#')).join('\n')
+                || event.dataTransfer.getData('text/plain');
             if (!event.dataTransfer.files.length && dropped) {
                 document.getElementById('share-text').value = dropped;
                 return;
