@@ -12,6 +12,7 @@
 mod opening;
 mod receiving;
 pub mod recent;
+mod sending;
 mod showing;
 mod transfers;
 
@@ -24,6 +25,7 @@ use tracing::{error, info, warn};
 pub use opening::{UrlOpener, XdgOpenUrlOpener};
 pub use receiving::ReceivedFile;
 use receiving::{Offer, Receiver};
+pub use sending::{BatchOf, FileToSend, Sender};
 pub use transfers::{Direction, Transfer, TransferState, Transfers};
 
 use crate::protocol::payload_transfer::PayloadTransferInfo;
@@ -130,6 +132,7 @@ pub(crate) async fn check_writable(folder: &Path) -> std::io::Result<()> {
 
 pub struct SharePlugin {
     receiver: Receiver,
+    sender: Arc<Sender>,
     plugin_events: Arc<PluginEventBroadcaster>,
     clipboard: Option<Arc<super::ClipboardPlugin>>,
 }
@@ -143,8 +146,13 @@ impl Default for SharePlugin {
 impl SharePlugin {
     pub fn new() -> Self {
         let plugin_events = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
+        let receiver = Receiver::new(plugin_events.clone());
         Self {
-            receiver: Receiver::new(plugin_events.clone()),
+            sender: Arc::new(Sender::new(
+                receiver.transfers.clone(),
+                receiver.popups.clone(),
+            )),
+            receiver,
             plugin_events,
             clipboard: None,
         }
@@ -175,6 +183,7 @@ impl SharePlugin {
     /// still works; its events just go to a broadcaster nobody subscribed to.
     pub fn with_events(mut self, plugin_events: Arc<PluginEventBroadcaster>) -> Self {
         self.receiver.transfers = Arc::new(Transfers::new(plugin_events.clone()));
+        self.renew_sender();
         self.plugin_events = plugin_events;
         self
     }
@@ -195,7 +204,19 @@ impl SharePlugin {
     /// Show on the desktop what arrives.
     pub fn with_popups(mut self, popups: Arc<super::desktop_popup::DesktopPopups>) -> Self {
         self.receiver.popups = popups;
+        self.renew_sender();
         self
+    }
+
+    /// It shares the transfers and popups with the receiving side.
+    fn renew_sender(&mut self) {
+        let (transfers, popups) = (&self.receiver.transfers, &self.receiver.popups);
+        self.sender = Arc::new(Sender::new(transfers.clone(), popups.clone()));
+    }
+
+    /// What sends files to the devices.
+    pub fn sender(&self) -> &Arc<Sender> {
+        &self.sender
     }
 
     /// Replace the URL opener. Production uses `XdgOpenUrlOpener`; tests

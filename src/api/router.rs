@@ -106,6 +106,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/v1/tools", get(handlers::list_tools))
         .route("/api/v1/share/files", get(handlers::list_share_files))
+        .route("/api/v1/transfers", get(handlers::list_transfers))
+        .route("/api/v1/transfers/{id}", delete(handlers::cancel_transfer))
         .route("/api/v1/clipboard", get(handlers::get_clipboard))
         .route("/api/v1/clipboard", post(handlers::set_clipboard))
         .route(
@@ -255,12 +257,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/v1/devices/{device_id}/share/send",
-            // The handler's 100 MiB upload cap is dead code without this:
-            // axum's default 2 MiB DefaultBodyLimit rejects larger bodies
-            // (413) before parse_upload runs. +1 MiB slack: multipart
-            // framing inflates the body beyond the file bytes.
+            // Files of any size: none of it is held in memory.
             post(handlers::send_file_to_device)
-                .route_layer(axum::extract::DefaultBodyLimit::max(101 * 1024 * 1024)),
+                .route_layer(axum::extract::DefaultBodyLimit::disable()),
         )
         .route(
             "/api/v1/devices/{device_id}/share/text",

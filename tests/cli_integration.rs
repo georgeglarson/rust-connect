@@ -786,7 +786,8 @@ fn test_share_resolves_prefix_and_streams_file_body() {
         &server.client(),
         &Command::Share {
             device_id: "01234567".to_string(),
-            file: file_path,
+            files: vec![file_path],
+            open: true,
         },
         false,
         &mut out,
@@ -799,15 +800,77 @@ fn test_share_resolves_prefix_and_streams_file_body() {
     let request = &requests[1];
     assert!(
         request.starts_with(
-            "POST /api/v1/devices/0123456789abcdef0123456789abcdef/share/send?filename=hello%20world.txt HTTP/1.1"
+            "POST /api/v1/devices/0123456789abcdef0123456789abcdef/share/send?filename=hello%20world.txt&open=true&batch="
         ),
         "prefix resolved to the full id, filename encoded: {request}"
+    );
+    let line = request.lines().next().expect("a line");
+    assert!(
+        line.contains("&files=1&total_size=13&last_modified=1"),
+        "{line}"
     );
     let body = request.split_once("\r\n\r\n").expect("headers").1;
     assert_eq!(body, "file contents", "streamed file body: {request}");
     assert!(
         output.contains("Sent hello world.txt (13 bytes) to 0123456789abcdef0123456789abcdef."),
         "{output}"
+    );
+}
+
+/// Files that go together are one transfer, and a failure ends it with the
+/// reason the daemon has.
+#[test]
+fn test_share_sends_several_files_until_one_fails() {
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let files: Vec<_> = ["a", "b", "c"].map(|name| temp.path().join(name)).into();
+    for file in &files {
+        std::fs::write(file, b"x").expect("write file");
+    }
+    let batch = Arc::new(Mutex::new(String::new()));
+    let seen = batch.clone();
+    let server = MockServer::start(move |line, _| {
+        if line.starts_with("GET /api/v1/devices?") {
+            (200, one_device_envelope())
+        } else if line.contains("filename=a&") {
+            let id = line.split("batch=").nth(1).expect("a batch");
+            *seen.lock().expect("lock") = id[..36].to_string();
+            (200, envelope(serde_json::json!({ "size": 1 })))
+        } else if line.starts_with("GET /api/v1/transfers") {
+            let transfers = serde_json::json!({ "transfers": [{
+                "id": 7, "device_id": FULL_ID, "direction": "sending", "state": "running",
+                "batch": *seen.lock().expect("lock"), "filename": "b", "files": 3,
+                "files_done": 1, "files_failed": 1, "bytes_done": 1, "error": "gone"
+            }]});
+            (200, envelope(transfers))
+        } else {
+            let error = r#"{"status":"error","error":{"code":"X","message":"no"}}"#;
+            (500, error.to_string())
+        }
+    });
+    let mut out = Vec::new();
+    let share = Command::Share {
+        device_id: FULL_ID.to_string(),
+        files,
+        open: false,
+    };
+    let error = execute(&server.client(), &share, false, &mut out).expect_err("b fails");
+    let error = error.to_string();
+    assert!(
+        error.contains("b was not sent (after 1 of 3 files)"),
+        "{error}"
+    );
+    let out = String::from_utf8(out).expect("utf8");
+    assert!(out.starts_with("Sent a (1 bytes)"), "{out}");
+    let requests = server.recorded();
+    let batch = batch.lock().expect("lock").clone();
+    assert!(requests[2].contains(&format!("batch={batch}&files=3&total_size=3")));
+    assert!(requests
+        .last()
+        .expect("requests")
+        .starts_with("DELETE /api/v1/transfers/7 "));
+    assert!(
+        !requests.iter().any(|r| r.contains("filename=c")),
+        "{requests:?}"
     );
 }
 
@@ -820,7 +883,8 @@ fn test_share_rejects_unreadable_file_before_any_request() {
         &server.client(),
         &Command::Share {
             device_id: "any".to_string(),
-            file: std::path::PathBuf::from("/nonexistent/definitely-missing.bin"),
+            files: vec!["/nonexistent/definitely-missing.bin".into()],
+            open: false,
         },
         false,
         &mut out,

@@ -1120,6 +1120,34 @@ async fn a_large_share_refused_by_the_switch_still_gets_its_409_over_a_socket() 
     server.abort();
 }
 
+/// The command line asks first, so it gets that answer whatever the size.
+#[tokio::test]
+async fn the_command_line_is_told_that_share_is_off() {
+    let (app, api_key, _phone, temp) = app_with_every_plugin_off_for_the_phone().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+    // Larger than what the daemon reads of a refused upload.
+    let file = temp.path().join("big");
+    std::fs::File::create(&file)
+        .unwrap()
+        .set_len(1 << 30)
+        .unwrap();
+    let asked = tokio::task::spawn_blocking(move || {
+        use rust_connect::cli::{client, execute, Command};
+        let client = client::ApiClient::new(client::ClientConfig { base_url, api_key });
+        let share = Command::Share {
+            device_id: DEVICE.to_string(),
+            files: vec![file],
+            open: false,
+        };
+        execute(&client, &share, false, &mut Vec::new())
+    });
+    let error = asked.await.unwrap().unwrap_err().to_string();
+    assert!(error.contains("turned off"), "{error}");
+    server.abort();
+}
+
 /// The spec lists that 409 on each of those routes, with the error
 /// envelope as its body: what is not in the spec does not exist
 /// (docs/constitution.md). Every route uses the shared wording except

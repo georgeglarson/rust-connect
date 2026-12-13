@@ -5,8 +5,9 @@
 //! write. The clap surface, the error type and the client-option
 //! resolution stay in `super`.
 
+mod share;
+
 use std::io::Write;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
@@ -20,10 +21,6 @@ use crate::services::finding::{Computer, ComputerChange};
 /// Android closes its pairing window after ~30s; poll a little past it.
 const PAIR_TIMEOUT: Duration = Duration::from_secs(35);
 const PAIR_POLL_INTERVAL: Duration = Duration::from_secs(1);
-
-/// The daemon's upload cap (MAX_UPLOAD_BYTES in api/handlers/share.rs);
-/// files larger than this are rejected client-side before reading.
-const MAX_SHARE_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
 /// A daemon reply that does not carry the device list is a MALFORMED
 /// reply, not an empty device list — the two must not look the same to
@@ -46,6 +43,10 @@ const MALFORMED_PLUGIN_SWITCH: &str =
 /// Entry point for client mode: resolve settings, build the HTTP client,
 /// dispatch the subcommand. Output goes to `out` so tests can capture it.
 pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), CliError> {
+    if let Command::RememberFiles { files } = command {
+        // Nothing for the daemon, which is the one that asks.
+        return Ok(crate::plugins::share::recent::add(files)?);
+    }
     let opts = cli.resolve_client_opts()?;
     let client = ApiClient::new(ClientConfig {
         base_url: opts.api_url,
@@ -105,7 +106,13 @@ pub fn execute(
         Command::Commands { device_id, change } => {
             cmd_commands(client, device_id, change.as_ref(), json, out)
         }
-        Command::Share { device_id, file } => cmd_share(client, device_id, file, json, out),
+        Command::Share {
+            device_id,
+            files,
+            open,
+        } => share::send(client, device_id, files, *open, json, out),
+        Command::Transfers { cancel } => share::transfers(client, *cancel, json, out),
+        Command::RememberFiles { files } => Ok(crate::plugins::share::recent::add(files)?),
         Command::Clipboard { action } => cmd_clipboard(client, action.as_ref(), json, out),
     }
 }
@@ -924,63 +931,6 @@ fn cmd_commands(
             text("name"),
             text("command")
         )?;
-    }
-    Ok(())
-}
-
-fn cmd_share(
-    client: &ApiClient,
-    device_id: &str,
-    file: &Path,
-    json: bool,
-    out: &mut impl Write,
-) -> Result<(), CliError> {
-    // Fail before any network I/O: the daemon rejects uploads over its
-    // 100 MiB cap, and unreadable files are local usage errors.
-    let metadata = std::fs::metadata(file)
-        .map_err(|e| CliError::Usage(format!("cannot read {}: {e}", file.display())))?;
-    if !metadata.is_file() {
-        return Err(CliError::Usage(format!(
-            "{} is not a regular file",
-            file.display()
-        )));
-    }
-    if metadata.len() > MAX_SHARE_FILE_BYTES {
-        return Err(CliError::Usage(format!(
-            "{} is {} bytes — over the daemon's 100 MiB upload cap",
-            file.display(),
-            metadata.len()
-        )));
-    }
-    if metadata.len() == 0 {
-        return Err(CliError::Usage(format!(
-            "refusing to send empty file {}",
-            file.display()
-        )));
-    }
-    let handle = std::fs::File::open(file)
-        .map_err(|e| CliError::Usage(format!("cannot read {}: {e}", file.display())))?;
-    let device_id = resolve_device_id(client, device_id)?;
-    let filename = file
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "shared_file".to_string());
-
-    let path = format!(
-        "{}/share/send?filename={}",
-        device_path(&device_id),
-        client::percent_encode(&filename)
-    );
-    let body = client.post_file(&path, "application/octet-stream", handle)?;
-
-    if json {
-        writeln!(out, "{body}")?;
-    } else {
-        let size = envelope_data(&body)
-            .ok()
-            .and_then(|d| d.get("size").and_then(|v| v.as_u64()))
-            .unwrap_or(metadata.len());
-        writeln!(out, "Sent {filename} ({size} bytes) to {device_id}.")?;
     }
     Ok(())
 }

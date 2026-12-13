@@ -159,6 +159,7 @@ impl Transfers {
             transfers: self.clone(),
             transfer,
             cancel,
+            started: Instant::now(),
             told: Mutex::new(Instant::now()),
         };
         ongoing.tell();
@@ -171,6 +172,7 @@ pub(crate) struct Ongoing {
     transfers: Arc<Transfers>,
     transfer: watch::Sender<Transfer>,
     pub(crate) cancel: CancellationToken,
+    pub(crate) started: Instant,
     told: Mutex<Instant>,
 }
 

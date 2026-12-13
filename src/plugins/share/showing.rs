@@ -64,6 +64,25 @@ pub(super) fn follow(popups: &Arc<DesktopPopups>, ongoing: &Ongoing) {
     });
 }
 
+/// Say how sending ended. When it was quick and went well, whoever sent it
+/// knows already.
+pub(super) fn sent(popups: &Arc<DesktopPopups>, ongoing: &Ongoing) {
+    let transfer = ongoing.now();
+    if transfer.state == TransferState::Done && ongoing.started.elapsed() < SHOWN_AFTER {
+        return;
+    }
+    let popups = popups.clone();
+    tokio::spawn(async move {
+        let device_id = &transfer.device_id;
+        let Some(name) = popups.device_name(device_id).await else {
+            return;
+        };
+        if let Some(popup) = ending(&transfer, &name) {
+            popups.post(device_id, popup).await;
+        }
+    });
+}
+
 async fn over(changes: &mut watch::Receiver<Transfer>) {
     // Nobody left to change it: over as well.
     let _ = changes

@@ -2,11 +2,11 @@
 //!
 //! Single Responsibility: Handle file sharing operations.
 
-use axum::extract::{FromRequest, Path, State};
+use axum::extract::{FromRequest, Path, Query, State};
 use axum::Json;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::api::extractors::ApiJson;
 use crate::api::extractors::{api_err, validate_device_id};
@@ -100,13 +100,36 @@ pub struct FileForm {
     file: Vec<u8>,
 }
 
+/// What is known of a file beside its content.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[serde(default)]
+#[into_params(parameter_in = Query)]
+pub struct SendFileParams {
+    /// The file's name. Goes before the one in a form.
+    filename: Option<String>,
+    /// When it was last changed, in milliseconds since 1970.
+    last_modified: Option<u64>,
+    /// When it was created, in milliseconds since 1970.
+    creation_time: Option<u64>,
+    /// Ask the device to open the file once it has it.
+    open: bool,
+    /// Any name, the same for each of several files sent one after the
+    /// other: they are shown, and cancelled, as one transfer.
+    batch: Option<String>,
+    /// With `batch`: how many files there are.
+    files: Option<u32>,
+    /// With `batch`: their size together, in bytes.
+    total_size: Option<u64>,
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/devices/{device_id}/share/send",
     tag = "share",
+    description = "Send a file to the device. A raw body with a Content-Length goes straight to the device as it comes in; anything else is stored first. There is no size limit. The answer comes when the device has the file: `GET /api/v1/transfers` tells how far it is.",
     params(
         ("device_id" = String, Path, description = "Device unique identifier"),
-        ("filename" = Option<String>, Query, description = "Filename to send (overrides the multipart part name)")
+        SendFileParams,
     ),
     request_body(description = "Raw file bytes, or multipart/form-data with a single file part", content(
         (inline(FileBytes) = "application/octet-stream"),
@@ -118,173 +141,121 @@ pub struct FileForm {
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "The plugin is turned off for this device", body = ApiError),
-        (status = 500, description = "The file transfer could not be set up, or failed once the phone was told of it", body = ApiError),
-        (status = 503, description = "Too many transfers are running, the upload timed out, or there is no live link to send over", body = ApiError),
+        (status = 500, description = "The file could not be stored, or the transfer failed", body = ApiError),
+        (status = 503, description = "The connection to the device broke, or the transfer was cancelled", body = ApiError),
     ),
     security(("api_key" = []))
 )]
 pub async fn send_file_to_device(
     State(state): State<Arc<AppState>>,
     Path(device_id): Path<String>,
-    axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
+    Query(params): Query<SendFileParams>,
     request: axum::extract::Request,
 ) -> Result<Json<ApiResponse<ShareFileSentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
-
     crate::api::extractors::require_connected(&state, &device_id).await?;
 
-    // A share the switch already refuses takes no transfer slot and no
-    // temp file. The body is read to its end and dropped first: a client
-    // still uploading would otherwise see a broken pipe, not the 409. The
-    // send below checks again for a switch turned off mid-upload.
+    // Refused before any of it is stored. What a client is already sending
+    // is read first: it would otherwise see a broken pipe, not the 409. The
+    // send below checks again for a switch turned off since.
     let share = crate::plugins::share::PLUGIN_NAME;
     if !state.connection_manager.plugin_enabled(share, &device_id) {
-        let _ = tokio::time::timeout(UPLOAD_READ_TIMEOUT, drain_body(request)).await;
+        drain_body(request).await;
         return Err(api_err(Error::PluginDisabled {
             device_id,
             plugin: share.to_string(),
         }));
     }
 
-    // Each send spawns a payload-transfer server; cap in-flight sends so a
-    // burst of API calls cannot spawn unbounded servers (mirrors the
-    // receive-side MAX_TRANSFERS_GLOBAL in plugins/share.rs). Held until the
-    // transfer completes.
-    let _send_permit = SEND_TRANSFER_PERMITS.try_acquire().map_err(|_| {
-        api_err(Error::ConnectionError(
-            "Too many concurrent file transfers; try again later".to_string(),
-        ))
-    })?;
+    // A client that goes away drops this handler. The transfer is told by
+    // its content ending too early, and still has to say so.
+    let sent = tokio::spawn(send_upload(state, device_id, params, request)).await;
+    sent.map_err(|e| api_err(Error::Internal(format!("File transfer task failed: {e}"))))?
+}
 
-    // ?filename= wins over the multipart part name. The body streams
-    // straight to a private temp file with the cap enforced on the write
-    // path — no full-file buffering in RAM (a 100 MiB upload × 8 send
-    // permits must not OOM the daemon). The temp dir's random name avoids
-    // same-name request races and makes pre-planted /tmp symlinks
-    // irrelevant; keep it alive until the transfer task finishes.
-    let temp_dir = tempfile::Builder::new()
+async fn send_upload(
+    state: Arc<AppState>,
+    device_id: String,
+    params: SendFileParams,
+    request: axum::extract::Request,
+) -> Result<Json<ApiResponse<ShareFileSentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
+    use axum::body::HttpBody;
+    let sender = state.plugins.share.sender();
+    let connections = &state.connection_manager;
+
+    let size = request.body().size_hint().exact();
+    if let Some(size) = size.filter(|_| !is_form(&request)) {
+        let file = file_to_send(params, None, size)?;
+        let response = sent_response(&device_id, &file);
+        let content = request.into_body().into_data_stream();
+        let content = futures::TryStreamExt::map_err(content, std::io::Error::other);
+        let content = tokio_util::io::StreamReader::new(content);
+        let sent = sender.send(connections, &device_id, file, content).await;
+        return sent.map(|()| response).map_err(api_err);
+    }
+
+    // The device is told the size first, so this one is stored until it is
+    // known. Not where files are kept in memory, as /tmp often is.
+    let dir = tempfile::Builder::new()
         .prefix("rust-connect-share-")
-        .tempdir()
+        .tempdir_in("/var/tmp")
+        .or_else(|_| tempfile::tempdir())
         .map_err(|e| {
             api_err(Error::io(
-                format!("Failed to create temp directory: {}", e),
+                format!("Failed to create temp directory: {e}"),
                 None,
             ))
         })?;
-    let temp_path = temp_dir.path().join("payload");
-    // A slow-or-stalled client must not hold a send permit forever: the
-    // whole upload read gets a 5-minute budget (the phone-side transfer
-    // has its own deadline downstream).
-    let upload = tokio::time::timeout(
-        UPLOAD_READ_TIMEOUT,
-        stream_upload_to_file(request, &temp_path),
-    )
-    .await
-    .map_err(|_| api_err(Error::ConnectionError("Upload timed out".to_string())))??;
-
-    let filename = params
-        .get("filename")
-        .cloned()
-        .or(upload.name)
-        .unwrap_or_else(|| "shared_file".to_string());
-
-    let safe_filename = crate::plugins::share::SharePlugin::sanitize_filename(&filename)
-        .ok_or_else(|| api_err(Error::InvalidRequest("Invalid filename".to_string())))?;
-
-    if upload.size == 0 {
-        return Err(api_err(Error::InvalidRequest(
-            "Request body is empty".to_string(),
-        )));
-    }
-
-    let cert_manager = state.cert_manager.clone();
-    let transfer =
-        crate::protocol::payload_transfer::PayloadTransfer::new(cert_manager, device_id.clone());
-
-    let Some(local_addr) = state.connection_manager.get_local_addr(&device_id).await else {
-        return Err(api_err(Error::ConnectionError(format!(
-            "No live link to {} to send the file over",
-            device_id
-        ))));
-    };
-    let (transfer_info, handle) = match transfer.send_file(&temp_path, local_addr.ip()).await {
-        Ok(result) => result,
-        Err(e) => {
-            return Err(api_err(Error::Internal(format!(
-                "Failed to initiate file transfer: {}",
-                e
-            ))));
-        }
-    };
-
-    // payloadSize / payloadTransferInfo are TOP-LEVEL packet fields
-    // (NetworkPacket.kt), not body keys.
-    let share_packet = Packet::new(
-        "kdeconnect.share.request".to_string(),
-        serde_json::json!({
-            "filename": safe_filename,
-        }),
-    )
-    .with_payload_size(upload.size)
-    .with_payload_transfer_info(serde_json::json!({
-        "ip": transfer_info.ip,
-        "port": transfer_info.port,
-        "availableStreams": transfer_info.available_streams,
-        "totalStreams": transfer_info.total_streams,
-    }));
-
-    // The send's own error reaches the caller, as it does on the text and
-    // url routes: a plugin turned off for the device is a 409 with its
-    // code, not an internal error.
-    if let Err(e) = state
-        .connection_manager
-        .send_packet(&device_id, &share_packet)
+    let path = dir.path().join("payload");
+    let upload = stream_upload_to_file(request, &path).await?;
+    let file = file_to_send(params, upload.name, upload.size)?;
+    let response = sent_response(&device_id, &file);
+    let content = tokio::fs::File::open(&path)
         .await
-    {
-        handle.abort();
-        return Err(api_err(e));
-    }
-
-    let result = handle.await;
-    match result {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => {
-            return Err(api_err(Error::Internal(format!(
-                "File transfer failed: {}",
-                e
-            ))));
-        }
-        Err(e) => {
-            return Err(api_err(Error::Internal(format!(
-                "File transfer task failed: {}",
-                e
-            ))));
-        }
-    }
-
-    Ok(Json(ApiResponse::ok(ShareFileSentResponse {
-        device_id,
-        filename: safe_filename,
-        size: upload.size,
-        sent: true,
-    })))
+        .map_err(|e| api_err(Error::from(e)))?;
+    let sent = sender.send(connections, &device_id, file, content).await;
+    sent.map(|()| response).map_err(api_err)
 }
 
-/// Explicit upload cap (matches the receive-side default file cap); the raw
-/// path previously inherited axum's 2 MiB DefaultBodyLimit, silently
-/// rejecting larger sends.
-const MAX_UPLOAD_BYTES: usize = 100 * 1024 * 1024;
+fn sent_response(
+    device_id: &str,
+    file: &crate::plugins::share::FileToSend,
+) -> Json<ApiResponse<ShareFileSentResponse>> {
+    Json(ApiResponse::ok(ShareFileSentResponse {
+        device_id: device_id.to_string(),
+        filename: file.filename.clone(),
+        size: file.size,
+        sent: true,
+    }))
+}
 
-/// A burst of concurrent share sends each spawns a payload-transfer server;
-/// cap in-flight sends (same bound as the receive-side MAX_TRANSFERS_GLOBAL).
-const MAX_SEND_TRANSFERS: usize = 8;
+fn file_to_send(
+    params: SendFileParams,
+    name: Option<String>,
+    size: u64,
+) -> Result<crate::plugins::share::FileToSend, (axum::http::StatusCode, Json<ApiError>)> {
+    use crate::plugins::share::{BatchOf, FileToSend, SharePlugin};
+    let filename = params.filename.or(name);
+    let filename = filename.as_deref().unwrap_or("shared_file");
+    let filename = SharePlugin::sanitize_filename(filename)
+        .ok_or_else(|| api_err(Error::InvalidRequest("Invalid filename".to_string())))?;
+    Ok(FileToSend {
+        filename,
+        size,
+        modified: params.last_modified,
+        created: params.creation_time,
+        open: params.open,
+        batch: params.batch.map(|name| BatchOf {
+            name,
+            files: params.files.unwrap_or(1),
+            bytes: params.total_size.unwrap_or(size),
+        }),
+    })
+}
 
-/// Total budget for reading one upload body to disk; a stalled client must
-/// not hold a send permit (and its temp staging) indefinitely.
-const UPLOAD_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
-
-static SEND_TRANSFER_PERMITS: tokio::sync::Semaphore =
-    tokio::sync::Semaphore::const_new(MAX_SEND_TRANSFERS);
+/// How much is read of an upload that is refused, so that its client gets
+/// to read why.
+const MAX_DRAINED_BYTES: u64 = 100 * 1024 * 1024;
 
 /// Result of streaming an upload to disk: the multipart part filename
 /// (raw bodies: None — the caller falls back to ?filename= or a default)
@@ -295,23 +266,33 @@ pub struct UploadMeta {
     pub size: u64,
 }
 
-/// Read a request body to its end and drop it, stopping past the upload
-/// cap or at the first read error.
+/// Read a request body and drop it, unless the client asked before sending
+/// it: reading would be the go-ahead.
 async fn drain_body(request: axum::extract::Request) {
+    if request.headers().contains_key(axum::http::header::EXPECT) {
+        return;
+    }
     use futures::StreamExt;
     let mut stream = request.into_body().into_data_stream();
     let mut read: u64 = 0;
     while let Some(Ok(chunk)) = stream.next().await {
         read += chunk.len() as u64;
-        if read > MAX_UPLOAD_BYTES as u64 {
+        if read > MAX_DRAINED_BYTES {
             break;
         }
     }
 }
 
-/// Stream an upload body straight to `dest`, enforcing the cap on the
-/// write path — no full-file buffering in RAM (a 100 MiB upload x 8 send
-/// permits must not OOM the daemon). Two shapes: raw bytes and
+/// RFC 2045 media types are case-insensitive.
+fn is_form(request: &axum::extract::Request) -> bool {
+    request
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| s.to_ascii_lowercase().starts_with("multipart/form-data"))
+}
+
+/// Stream an upload body straight to `dest`. Two shapes: raw bytes and
 /// multipart/form-data (curl -F / browser forms). For multipart, the
 /// first part WITH a filename wins: browser forms often lead with plain
 /// text fields, and sending the boundary framing as file content is the
@@ -322,12 +303,7 @@ pub async fn stream_upload_to_file(
 ) -> Result<UploadMeta, (axum::http::StatusCode, Json<ApiError>)> {
     use tokio::io::AsyncWriteExt;
 
-    // RFC 2045 media types are case-insensitive.
-    let is_multipart = request
-        .headers()
-        .get(axum::http::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|s| s.to_ascii_lowercase().starts_with("multipart/form-data"));
+    let is_multipart = is_form(&request);
 
     let mut file = tokio::fs::File::create(dest).await.map_err(|e| {
         api_err(Error::io(
@@ -369,11 +345,6 @@ pub async fn stream_upload_to_file(
             match field.chunk().await {
                 Ok(Some(chunk)) => {
                     written += chunk.len() as u64;
-                    if written > MAX_UPLOAD_BYTES as u64 {
-                        return Err(api_err(Error::InvalidRequest(
-                            "File exceeds 100 MiB upload cap".to_string(),
-                        )));
-                    }
                     file.write_all(&chunk).await.map_err(|e| {
                         api_err(Error::io(format!("Failed to write temp file: {}", e), None))
                     })?;
@@ -399,11 +370,6 @@ pub async fn stream_upload_to_file(
                 api_err(Error::InvalidRequest(format!("Failed to read body: {}", e)))
             })?;
             written += chunk.len() as u64;
-            if written > MAX_UPLOAD_BYTES as u64 {
-                return Err(api_err(Error::InvalidRequest(
-                    "File exceeds 100 MiB upload cap".to_string(),
-                )));
-            }
             file.write_all(&chunk).await.map_err(|e| {
                 api_err(Error::io(format!("Failed to write temp file: {}", e), None))
             })?;
@@ -612,23 +578,6 @@ mod tests {
         let (meta, bytes, _dir) = run_upload(request).await;
         assert_eq!(meta.name, None);
         assert_eq!(bytes, b"raw bytes");
-    }
-
-    #[tokio::test]
-    async fn test_stream_upload_enforces_100mib_cap() {
-        // One byte past the cap: the write path must stop at the limit.
-        let oversized = vec![0u8; MAX_UPLOAD_BYTES + 1];
-        let request = axum::http::Request::builder()
-            .header(axum::http::header::CONTENT_TYPE, "application/octet-stream")
-            .body(axum::body::Body::from(oversized))
-            .expect("build request");
-        let dir = tempfile::TempDir::new().expect("create temp dir");
-        let dest = dir.path().join("payload");
-        let err = stream_upload_to_file(request, &dest)
-            .await
-            .expect_err("over-cap upload must be rejected");
-        let message = format!("{:?}", err.1);
-        assert!(message.contains("100 MiB"), "{message}");
     }
 
     #[tokio::test]

@@ -183,13 +183,26 @@ pub enum Command {
         #[command(subcommand)]
         change: Option<CommandsChange>,
     },
-    /// Send a file to a device
+    /// Send files to a device
     Share {
         /// Device ID or unique prefix (see `rust-connect devices`)
         device_id: String,
-        /// Path to the file to send
-        file: PathBuf,
+        /// The files, as paths or file:// URLs
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        /// Ask the device to open the file once it has it
+        #[arg(long)]
+        open: bool,
     },
+    /// Show the files being sent and received, or cancel a transfer
+    Transfers {
+        /// The number of the transfer to cancel
+        #[arg(long, value_name = "NUMBER")]
+        cancel: Option<u64>,
+    },
+    /// Add files to the desktop's list of recent files. The daemon uses this.
+    #[command(hide = true)]
+    RememberFiles { files: Vec<PathBuf> },
     /// Get or set the shared clipboard (default: get)
     Clipboard {
         #[command(subcommand)]
@@ -423,9 +436,14 @@ mod tests {
 
         let cli = parse(&["rust-connect", "share", "abc123", "/tmp/f.pdf"]).expect("parse");
         match cli.command {
-            Some(Command::Share { device_id, file }) => {
+            Some(Command::Share {
+                device_id,
+                files,
+                open,
+            }) => {
                 assert_eq!(device_id, "abc123");
-                assert_eq!(file, PathBuf::from("/tmp/f.pdf"));
+                assert_eq!(files, [PathBuf::from("/tmp/f.pdf")]);
+                assert!(!open);
             }
             other => panic!("expected share, got {other:?}"),
         }

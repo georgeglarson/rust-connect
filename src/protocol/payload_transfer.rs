@@ -49,7 +49,7 @@ pub struct Watch {
     pub cancel: tokio_util::sync::CancellationToken,
 }
 
-fn cancelled() -> Error {
+pub(crate) fn cancelled() -> Error {
     Error::ConnectionError("The transfer was cancelled".to_string())
 }
 
