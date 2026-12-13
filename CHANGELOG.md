@@ -25,15 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files keep their date, both ways, and received ones are listed under the
   desktop's recent files.
 - "Open when done": sent with `rust-connect share --open`, on the web page and
-  in the API, and done for files from a device that asks for it. Files that
-  could run something are never opened by themselves.
+  in the API, and done for files from a device that asks for it. Only
+  pictures, sound, video and common documents are opened by themselves.
 - A copied file or picture goes to other computers and comes from them, as
   between KDE Connect desktops, up to a size you set per device.
 - Sending the clipboard to one device, and taking what one device copied: on
   the web page, with `rust-connect clipboard send` and `take`, and in the API.
 - A setting per device that keeps what it copies off this clipboard.
-  in the API, and done for files from a device that asks for it. Only
-  pictures, sound, video and common documents are opened by themselves.
 - The phone's files in one step: "Browse files" on the web page or
   `rust-connect browse` asks the phone, mounts them and opens the file
   manager. `rust-connect mount` and `unmount` do without it.
