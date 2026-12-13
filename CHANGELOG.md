@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running. So do the popups that open the page. The address it is opened with
   holds a code in place of the key, good for one sign-in by the same user
   within two minutes (`POST /page`, `POST /page/sign-in`).
+- The web page is for daily use, no longer for troubleshooting: what a device
+  and this computer do for each other is switched on its Settings tab, where it
+  took a command before; buttons are there when they can do something; and it
+  has help.
 - "Send to" in Nautilus, Nemo, Caja, Dolphin and Thunar. The first three list
   the devices that are there; they need their Python extension package
   (`python3-nautilus` and the like).

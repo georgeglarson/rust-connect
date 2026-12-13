@@ -118,3 +118,23 @@ async fn there_is_no_address_of_a_page_that_is_off() {
     assert_eq!(status, 404);
     assert_eq!(daemon.sign_in("x").await.0, 401);
 }
+
+/// The page names each plugin as its users would.
+#[tokio::test]
+async fn the_page_has_words_for_every_plugin() {
+    let data = tempfile::tempdir().expect("tempdir");
+    let settings = AppSettings::new_with_data_dir(data.path().to_path_buf());
+    let state = Arc::new(AppState::new_without_input(settings).expect("state"));
+    state.init_plugins().await;
+    let page = include_str!("../src/api/ui/index.html");
+    let named = page.split_once("const FEATURES = {").expect("there").1;
+    let named = named.split_once("};").expect("its end").0;
+    let plugins = state.plugin_registry.list().await;
+    let has = |name: &String| {
+        let plain = format!("\n            {name}: [");
+        named.contains(&plain) || named.contains(&format!("'{name}': ["))
+    };
+    let missing: Vec<&String> = plugins.iter().filter(|name| !has(name)).collect();
+    assert!(missing.is_empty(), "{missing:?}");
+    assert_eq!(named.matches(": [").count(), plugins.len(), "no others");
+}

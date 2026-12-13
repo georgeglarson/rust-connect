@@ -34,7 +34,7 @@ the existing KDE Connect Android app.
   (#102).
 - A CLI client on top of that API, for all it does that fits in a terminal,
   with completion in bash, zsh and fish. It takes a device by its name.
-- An embedded troubleshooting web UI served from the binary at `/ui`.
+- A web page served from the binary at `/ui`, opened from the applications menu.
 - cargo-fuzz targets over the packet deserializer and the UDP identity
   decode path, with a seeded corpus and a CI smoke pass on every PR that
   touches `src/protocol/`.
@@ -219,7 +219,7 @@ working is the last group.
 
 **Ways to reach it**
 
-- [ ] A desktop app with a launcher entry, in place of a troubleshooting page
+- [x] A desktop app with a launcher entry, in place of a troubleshooting page
       that wants a key typed in; plugin switches in it.
 - [ ] A tray icon: pairing, battery, signal, the device's actions, on and off.
 - [ ] Keyboard shortcuts for a device's actions.
@@ -230,7 +230,8 @@ working is the last group.
 - [ ] The D-Bus interface existing scripts and widgets use.
 - [ ] Other languages.
 - [ ] Firewall profiles for firewalld and ufw; an entry in software centres.
-- [ ] Help and about; a log to attach to a report, switched on while it runs.
+- [x] Help and about.
+- [ ] A log to attach to a report, switched on while it runs.
 
 **Seen working**
 
