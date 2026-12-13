@@ -1,0 +1,198 @@
+//! The desktop's own dialog for choosing a folder
+//!
+//! Single Responsibility: show it, through the desktop portal, and hear
+//! what was chosen.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use futures::StreamExt;
+use zbus::wire::{OwnedObjectPath, OwnedVariant, Variant};
+
+use crate::utils::errors::{Error, Result};
+use crate::utils::file_url;
+
+const PORTAL: &str = "org.freedesktop.portal.Desktop";
+const PATH: &str = "/org/freedesktop/portal/desktop";
+const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
+const REQUEST: &str = "org.freedesktop.portal.Request";
+
+/// The folder the user chose, or `None` when they closed the dialog.
+pub async fn choose_folder() -> Result<Option<PathBuf>> {
+    // Never the desktop of whoever runs the tests.
+    if cfg!(any(test, feature = "test-helpers")) {
+        return Err(unavailable(&"a test"));
+    }
+    let bus = zbus::Connection::session().await;
+    choose_on(bus.map_err(|e| unavailable(&e))?).await
+}
+
+fn unavailable(why: &dyn std::fmt::Display) -> Error {
+    Error::ServiceUnavailable(format!(
+        "this desktop shows no dialog for choosing a folder; type its path instead ({why})"
+    ))
+}
+
+async fn choose_on(bus: zbus::Connection) -> Result<Option<PathBuf>> {
+    ask(bus).await.map_err(|e| unavailable(&e))
+}
+
+async fn ask(bus: zbus::Connection) -> zbus::Result<Option<PathBuf>> {
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender(PORTAL)
+        .interface(REQUEST)
+        .member("Response")
+        .build()?;
+    // Before there is anything to answer.
+    let mut answers = zbus::MessageStream::for_match_rule(rule, &bus, None).await?;
+    let options = HashMap::from([("directory", Variant::Bool(true))]);
+    let reply = bus
+        .call_method(
+            Some(PORTAL),
+            PATH,
+            Some(CHOOSER),
+            "OpenFile",
+            &("", "Folder for received files", options),
+        )
+        .await?;
+    let mut dialog = Dialog {
+        request: reply.body().deserialize()?,
+        bus,
+        is_open: true,
+    };
+    while let Some(answer) = answers.next().await {
+        let answer = answer?;
+        if answer.header().path() != Some(&*dialog.request) {
+            continue;
+        }
+        dialog.is_open = false;
+        let body = answer.body();
+        let (_, mut chosen): (u32, HashMap<String, OwnedVariant>) = body.deserialize()?;
+        // Closed, there is none.
+        let uris = chosen.remove("uris").map(Vec::<String>::try_from);
+        let uris = uris.transpose()?.unwrap_or_default();
+        return Ok(uris.first().and_then(|uri| file_url::path(uri.as_bytes())));
+    }
+    Err(zbus::Error::Failure("the desktop is gone".to_string()))
+}
+
+/// Goes away when nobody waits for its answer any more.
+struct Dialog {
+    request: OwnedObjectPath,
+    bus: zbus::Connection,
+    is_open: bool,
+}
+
+impl Drop for Dialog {
+    fn drop(&mut self) {
+        if !self.is_open {
+            return;
+        }
+        let (bus, request) = (self.bus.clone(), self.request.clone());
+        tokio::spawn(async move {
+            let request = request.as_str();
+            let _ = bus
+                .call_method(Some(PORTAL), request, Some(REQUEST), "Close", &())
+                .await;
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use crate::plugins::desktop_popup::fake::{until, Desktop};
+    use std::sync::{Arc, Mutex};
+
+    const DIALOG: &str = "/org/freedesktop/portal/desktop/request/1_1/t";
+
+    /// What happens to the dialog, in order.
+    #[derive(Clone, Default)]
+    struct Portal(Arc<Mutex<Vec<String>>>);
+
+    #[zbus::interface(name = "org.freedesktop.portal.FileChooser")]
+    impl Portal {
+        fn open_file(
+            &self,
+            _parent: &str,
+            _title: &str,
+            options: HashMap<String, OwnedVariant>,
+        ) -> OwnedObjectPath {
+            let folders = options.get("directory").cloned();
+            let folders = folders.is_some_and(|v| bool::try_from(v).unwrap());
+            self.0.lock().unwrap().push(format!("folders: {folders}"));
+            OwnedObjectPath::try_from(DIALOG).unwrap()
+        }
+    }
+
+    struct Request(Portal);
+
+    #[zbus::interface(name = "org.freedesktop.portal.Request")]
+    impl Request {
+        fn close(&self) {
+            self.0 .0.lock().unwrap().push("closed".to_string());
+        }
+    }
+
+    async fn portal(desktop: &Desktop) -> Portal {
+        let portal = Portal::default();
+        let server = desktop.server();
+        let objects = server.object_server();
+        objects.at(PATH, portal.clone()).await.unwrap();
+        objects.at(DIALOG, Request(portal.clone())).await.unwrap();
+        server.request_name(PORTAL).await.unwrap();
+        portal
+    }
+
+    async fn answer(desktop: &Desktop, path: &str, code: u32, uris: &[&str]) {
+        let mut results = HashMap::new();
+        if !uris.is_empty() {
+            results.insert("uris", Variant::from(uris.to_vec()));
+        }
+        let server = desktop.server();
+        server
+            .emit_signal(None::<&str>, path, REQUEST, "Response", &(code, results))
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_chosen_folder_comes_back() {
+        let desktop = Desktop::start().await;
+        let portal = portal(&desktop).await;
+        for (code, uris, chosen) in [
+            (0, vec!["file:///data/my%20phone"], Some("/data/my phone")),
+            (1, vec![], None),
+        ] {
+            portal.0.lock().unwrap().clear();
+            let asking = tokio::spawn(choose_on(desktop.connect().await));
+            until(|| !portal.0.lock().unwrap().is_empty()).await;
+            answer(&desktop, &format!("{DIALOG}2"), 0, &["file:///other"]).await;
+            answer(&desktop, DIALOG, code, &uris).await;
+            let got = asking.await.unwrap().unwrap();
+            assert_eq!(got, chosen.map(PathBuf::from));
+            assert_eq!(*portal.0.lock().unwrap(), ["folders: true"]);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_dialog_closes_with_whoever_asked() {
+        let desktop = Desktop::start().await;
+        let portal = portal(&desktop).await;
+        let asking = tokio::spawn(choose_on(desktop.connect().await));
+        until(|| !portal.0.lock().unwrap().is_empty()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        asking.abort();
+        until(|| portal.0.lock().unwrap().len() == 2).await;
+        assert_eq!(portal.0.lock().unwrap()[1], "closed");
+    }
+
+    #[tokio::test]
+    async fn without_a_portal_it_says_to_type_the_path() {
+        let desktop = Desktop::start().await;
+        let refused = choose_on(desktop.connect().await).await;
+        assert!(matches!(refused, Err(Error::ServiceUnavailable(_))));
+    }
+}

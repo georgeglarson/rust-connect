@@ -279,29 +279,9 @@ fn file_for(name: &str, data_dirs: &[PathBuf]) -> Option<PathBuf> {
         return Some(PathBuf::from(name));
     }
     if name.contains('/') {
-        let path = name.strip_prefix("file://")?;
-        let path = path.strip_prefix("localhost").unwrap_or(path);
-        return path
-            .starts_with('/')
-            .then(|| percent_decoded(path))
-            .flatten();
+        return crate::utils::file_url::path(name.as_bytes());
     }
     themed(name, data_dirs)
-}
-
-fn percent_decoded(path: &str) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStringExt;
-    let mut bytes = path.bytes();
-    let mut decoded = Vec::with_capacity(path.len());
-    while let Some(byte) = bytes.next() {
-        if byte == b'%' {
-            let digits = [bytes.next()?, bytes.next()?];
-            decoded.push(u8::from_str_radix(std::str::from_utf8(&digits).ok()?, 16).ok()?);
-        } else {
-            decoded.push(byte);
-        }
-    }
-    Some(std::ffi::OsString::from_vec(decoded).into())
 }
 
 /// The largest PNG called `name` in the `hicolor` theme, where applications

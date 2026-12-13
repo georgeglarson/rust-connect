@@ -10,12 +10,13 @@ const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url
 // The form's fields, as the page has them.
 const fields = [...page.matchAll(/<(?:input type="(\w+)"|select)[^>]*? data-setting="(\w+)"/g)];
 
-function open(fetchAPI) {
+function open(fetchAPI, hostname = 'localhost') {
   const els = {};
   const set = Object.fromEntries(fields.map(([, type, name]) => [name, { type, dataset: { setting: name } }]));
   const ctx = vm.createContext({
     currentDeviceId: 'a',
     fetchAPI,
+    location: { hostname },
     document: {
       getElementById: (id) => (els[id] ??= {}),
       querySelectorAll: () => Object.values(set),
@@ -149,6 +150,36 @@ test('settings that cannot be read cannot be edited', async () => {
   await save(null);
   assert.equal(els['settings-form'].disabled, true);
   assert.equal(els['settings-status'].textContent, 'no answer');
+});
+
+test('the folder can be chosen on the screen of this computer only', async () => {
+  const calls = [];
+  let chosen = '/data/new';
+  const { ctx, els } = open(async (method, path, change) => {
+    calls.push([method, path]);
+    if (path === '/computer/choose-folder') return { data: { folder: chosen } };
+    assert.equal(change.receive_folder, '/data/new');
+    return settings(change);
+  });
+  assert.equal(els['choose-folder'].hidden, false);
+  await ctx.chooseFolder();
+  assert.deepEqual(calls, [['POST', '/computer/choose-folder'], ['PUT', '/devices/a/settings']]);
+  chosen = null;
+  await ctx.chooseFolder();
+  assert.equal(calls.length, 3, 'a closed dialog changes nothing');
+  assert.equal(els['choose-folder'].disabled, false);
+  assert.equal(open(async () => {}, '192.168.1.2').els['choose-folder'].hidden, true);
+});
+
+test('a folder chosen for another phone is not saved', async () => {
+  const calls = [];
+  const { ctx } = open(async (method) => {
+    calls.push(method);
+    ctx.currentDeviceId = 'b';
+    return { data: { folder: '/data/new' } };
+  });
+  await ctx.chooseFolder();
+  assert.deepEqual(calls, ['POST']);
 });
 
 test('the sound can be tried', async () => {

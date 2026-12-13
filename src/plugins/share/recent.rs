@@ -87,7 +87,7 @@ fn with(list: &str, file: &Path, now: Timestamp) -> Option<String> {
     }
     let (list, others) = without(list, file);
     let (before, after) = list.rsplit_once(END)?;
-    let url = super::opening::url_of(file);
+    let url = crate::utils::file_url::of(file);
     let mime = mime_guess::from_path(file).first_or_octet_stream();
     let now = now.strftime("%Y-%m-%dT%H:%M:%SZ");
     Some(format!(
@@ -109,7 +109,7 @@ fn with(list: &str, file: &Path, now: Timestamp) -> Option<String> {
 /// and the other programs that opened it.
 fn without(list: &str, file: &Path) -> (String, String) {
     const CLOSE: &str = "</bookmark>\n";
-    let open = format!("  <bookmark href=\"{}\"", super::opening::url_of(file));
+    let open = format!("  <bookmark href=\"{}\"", crate::utils::file_url::of(file));
     let found = list.find(&open).and_then(|start| {
         let length = list[start..].find(CLOSE)?;
         Some((start, start + length + CLOSE.len()))

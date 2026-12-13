@@ -66,3 +66,33 @@ pub async fn search(State(state): State<Arc<AppState>>) -> Answer {
     tokio::spawn(async move { finding::announce(&state).await });
     Ok(Json(ApiResponse::ok(computer)))
 }
+
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct ChosenFolder {
+    pub folder: Option<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/computer/choose-folder",
+    tag = "computer",
+    responses(
+        (status = 200, description = "The folder chosen in a dialog on this computer's screen, or null when it was closed; answers once it was", body = ApiResponse<ChosenFolder>),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 503, description = "The desktop has no such dialog", body = ApiError)
+    ),
+    security(("api_key" = []))
+)]
+pub async fn choose_folder() -> Result<Json<ApiResponse<ChosenFolder>>, (StatusCode, Json<ApiError>)>
+{
+    let folder = crate::services::folder_chooser::choose_folder().await;
+    let folder = folder.map_err(api_err)?.map(|folder| {
+        // A path that is not UTF-8 could not be set either.
+        folder.into_os_string().into_string().map_err(|_| {
+            let error = "the folder's name is not UTF-8".to_string();
+            api_err(crate::Error::InvalidRequest(error))
+        })
+    });
+    let folder = folder.transpose()?;
+    Ok(Json(ApiResponse::ok(ChosenFolder { folder })))
+}

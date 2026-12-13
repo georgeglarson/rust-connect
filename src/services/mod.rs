@@ -11,6 +11,7 @@ pub mod device_settings;
 pub mod discovery_coordinator;
 mod discovery_handlers;
 pub mod finding;
+pub mod folder_chooser;
 pub mod input_devices;
 pub mod network_watcher;
 pub(crate) mod own_battery;

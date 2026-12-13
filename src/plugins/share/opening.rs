@@ -82,7 +82,7 @@ impl UrlOpener for XdgOpenUrlOpener {
 /// The freedesktop file manager interface, which most file managers have.
 async fn select_in_file_manager(file: &Path) -> zbus::Result<()> {
     let bus = zbus::Connection::session().await?;
-    let url = url_of(file);
+    let url = crate::utils::file_url::of(file);
     bus.call_method(
         Some("org.freedesktop.FileManager1"),
         "/org/freedesktop/FileManager1",
@@ -94,19 +94,13 @@ async fn select_in_file_manager(file: &Path) -> zbus::Result<()> {
     .map(drop)
 }
 
-/// The `file://` URL of an absolute path.
-pub(crate) fn url_of(path: &Path) -> String {
-    use std::os::unix::ffi::OsStrExt;
-    let mut url = "file://".to_string();
-    for &byte in path.as_os_str().as_bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
-                url.push(char::from(byte));
-            }
-            _ => url.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    url
+/// The link a text ends with, as when a page is shared with its title
+/// (shareplugin.cpp, isWebUrl).
+pub(super) fn link_at_the_end(text: &str) -> Option<&str> {
+    let line = text.lines().map(str::trim).rfind(|line| !line.is_empty())?;
+    let scheme = super::allowed_url_scheme(line)?;
+    let is_link = matches!(scheme.as_str(), "http" | "https" | "mailto");
+    (is_link && !line.contains(char::is_whitespace)).then_some(line)
 }
 
 /// Whether the file is of a kind that is only looked at or listened to. No
@@ -186,8 +180,18 @@ mod tests {
     }
 
     #[test]
-    fn a_path_is_a_url() {
-        let url = url_of(Path::new("/home/a b/100% ü#1.txt"));
-        assert_eq!(url, "file:///home/a%20b/100%25%20%C3%BC%231.txt");
+    fn a_text_may_end_with_a_link() {
+        for (text, link) in [
+            ("https://kde.org", Some("https://kde.org")),
+            ("KDE\n  https://kde.org \n\n", Some("https://kde.org")),
+            ("MAILTO:a@kde.org", Some("MAILTO:a@kde.org")),
+            ("https://kde.org\nKDE", None),
+            ("see https://kde.org", None),
+            ("https: is safer", None),
+            ("ftp://kde.org", None),
+            ("\n", None),
+        ] {
+            assert_eq!(link_at_the_end(text), link, "{text:?}");
+        }
     }
 }

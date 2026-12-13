@@ -52,6 +52,7 @@ pub fn load_default_plugins(
     PluginAccess {
         share: Arc::new(
             super::SharePlugin::new()
+                .with_devices(registry.clone())
                 .with_popups(popups.clone())
                 .with_cert_manager(cert_manager.clone())
                 .with_connection_manager(connection_manager.clone())
@@ -122,7 +123,7 @@ pub fn load_default_plugins(
             super::RuncommandPlugin::new()
                 .with_connection_manager(connection_manager.clone())
                 .with_device_settings(device_settings.clone())
-                .with_registry(registry)
+                .with_registry(registry.clone())
                 .with_editor(page),
         ),
         sendnotifications: Arc::new(

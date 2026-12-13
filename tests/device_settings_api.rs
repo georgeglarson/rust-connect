@@ -25,6 +25,8 @@ const KEY: &str = "test-api-key";
 fn settings_with(changed: Value) -> Value {
     let mut settings = json!({
         "receive_folder": null,
+        "receive_files": true,
+        "open_links": "links",
         "clipboard_send": true,
         "clipboard_send_passwords": true,
         "call_popup": true,

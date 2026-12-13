@@ -2,6 +2,7 @@
 
 pub mod deferred_logs;
 pub mod errors;
+pub(crate) mod file_url;
 pub(crate) mod json_file;
 pub(crate) mod lock_file;
 pub mod logging;

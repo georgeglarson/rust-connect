@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId};
+use crate::plugins::share::folder;
 use crate::plugins::shareinputdevices::PLUGIN_NAME as SHARE_INPUT;
 use crate::plugins::{CommandEntry, DeviceSettings, DeviceSettingsChange};
 use crate::utils::errors::{Error, Result};
@@ -53,7 +54,8 @@ pub async fn change_device_settings(
     let commands_changed = !change.commands.is_empty();
     // Last: it creates the folder.
     if let Some(folder) = change.receive_folder.as_mut().filter(|f| !f.is_empty()) {
-        *folder = usable_folder(folder).await?;
+        let name = state.registry.get(device_id).await?.name;
+        *folder = usable_folder(folder, &name).await?;
     }
     // In a task of its own, like a switch change: a client that hangs up
     // does not stop it halfway.
@@ -128,17 +130,19 @@ async fn readable_file(file: &str) -> Result<String> {
     kept(path)
 }
 
-/// `folder` as it is kept, once a file could be written there.
-async fn usable_folder(folder: &str) -> Result<String> {
-    let path = full_path(folder)?;
+/// `folder` as it is kept, once a file could be written there. The device's
+/// name is filled in anew for every file, as it may change.
+async fn usable_folder(folder: &str, name: &str) -> Result<String> {
+    let set = kept(full_path(folder)?)?;
+    let path = folder::of_device(&set, name);
     let writable = async {
         tokio::fs::create_dir_all(&path).await?;
-        crate::plugins::share::check_writable(&path).await
+        folder::check_writable(&path).await
     };
     writable
         .await
         .map_err(|e| Error::InvalidRequest(not_writable(&path, &e)))?;
-    kept(path)
+    Ok(set)
 }
 
 /// Why the folder was refused, and for the packaged service, which may
@@ -174,12 +178,13 @@ mod tests {
     #[tokio::test]
     async fn a_folder_is_created_and_kept_in_full() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let new = dir.path().join("phones/s21");
-        let kept = usable_folder(new.to_str().expect("utf-8"))
+        let new = dir.path().join("phones/%1");
+        let kept = usable_folder(new.to_str().expect("utf-8"), "S21")
             .await
             .expect("usable");
         assert_eq!(Path::new(&kept), new);
-        assert_eq!(std::fs::read_dir(&new).expect("created").count(), 0);
+        let created = dir.path().join("phones/S21");
+        assert_eq!(std::fs::read_dir(&created).expect("created").count(), 0);
     }
 
     #[tokio::test]
@@ -193,7 +198,7 @@ mod tests {
             "~other/x",
             file.to_str().expect("utf-8"),
         ] {
-            let refused = usable_folder(folder).await;
+            let refused = usable_folder(folder, "S21").await;
             assert!(
                 matches!(refused, Err(Error::InvalidRequest(_))),
                 "{folder}: {refused:?}"

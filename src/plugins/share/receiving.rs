@@ -17,9 +17,10 @@ use tokio::sync::{Notify, RwLock};
 use tracing::{info, warn};
 
 use super::transfers::{Direction, Ongoing, Transfer, TransferState, Transfers};
-use super::{opening, showing, BatchTotals, UrlOpener};
-use crate::plugins::desktop_popup::DesktopPopups;
-use crate::plugins::{DeviceSettingsStore, PluginEventBroadcaster};
+use super::{folder, opening, showing, BatchTotals, UrlOpener};
+use crate::device::DeviceRegistry;
+use crate::plugins::desktop_popup::{DesktopPopups, Popup, Stays};
+use crate::plugins::{DeviceSettings, DeviceSettingsStore, PluginEventBroadcaster};
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::payload_transfer::{PayloadTransfer, PayloadTransferInfo};
 use crate::protocol::types::PayloadSize;
@@ -35,6 +36,8 @@ const MAX_OPENED: usize = 10;
 const NEXT_WITHIN: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 10_000 });
 /// How long files of a cancelled batch are still refused.
 const REFUSED_FOR: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 2_000 });
+/// Why a file was refused.
+const TURNED_OFF: &str = "receiving files is turned off for this device";
 /// How many received files are remembered.
 const MAX_RECEIVED_FILES: usize = 100;
 
@@ -110,6 +113,7 @@ pub(super) struct Receiver {
     pub(super) device_settings: Arc<DeviceSettingsStore>,
     pub(super) certs: Option<Arc<CertificateManager>>,
     pub(super) connections: Option<Arc<ConnectionManager>>,
+    pub(super) devices: Option<Arc<DeviceRegistry>>,
     pub(super) popups: Arc<DesktopPopups>,
     pub(super) opener: Arc<dyn UrlOpener>,
     pub(super) transfers: Arc<Transfers>,
@@ -128,6 +132,7 @@ impl Receiver {
             device_settings: Arc::default(),
             certs: None,
             connections: None,
+            devices: None,
             popups: Arc::default(),
             opener: Arc::new(opening::XdgOpenUrlOpener),
             transfers: Arc::new(Transfers::new(events)),
@@ -156,12 +161,16 @@ impl Receiver {
     /// download dir when there is none or it cannot be written to (a drive
     /// that is not plugged in), so that nothing is lost.
     pub(super) async fn folder_for(&self, device_id: &str) -> PathBuf {
-        let Some(folder) = self.device_settings.get(device_id).receive_folder else {
+        let Some(folder) = self.settings(device_id).receive_folder else {
             return self.download_dir.clone();
         };
-        let folder = PathBuf::from(folder);
-        match super::check_writable(&folder).await {
-            Ok(()) => folder,
+        let device = match &self.devices {
+            Some(devices) => devices.get(&device_id.to_string()).await.ok(),
+            None => None,
+        };
+        let name = device.map_or_else(String::new, |device| device.name);
+        match folder::usable(&folder, &name).await {
+            Ok(folder) => folder,
             Err(e) => {
                 warn!(
                     device_id = %device_id,
@@ -173,6 +182,10 @@ impl Receiver {
                 self.download_dir.clone()
             }
         }
+    }
+
+    pub(super) fn settings(&self, device_id: &str) -> DeviceSettings {
+        self.device_settings.get(device_id)
     }
 
     /// The batch on its way got larger.
@@ -266,6 +279,11 @@ impl Receiver {
                 offer = self.next(device_id, more, NEXT_WITHIN) => offer,
             };
             let Some(offer) = offer else { break false };
+            if !self.settings(device_id).receive_files {
+                ongoing.file_failed(TURNED_OFF.to_string());
+                self.refuse(device_id, offer).await;
+                break true;
+            }
             ongoing.update(|t| t.filename.clone_from(&offer.filename));
             match self.receive(device_id, &offer, ongoing).await {
                 Ok(path) => {
@@ -300,12 +318,54 @@ impl Receiver {
     /// Tell the device that its other files are not wanted either.
     async fn refuse_rest(&self, device_id: &str, more: &Notify) {
         while let Some(offer) = self.next(device_id, more, REFUSED_FOR).await {
-            if let (Some((info, _)), Ok(transfer)) = (offer.payload, self.transfer(device_id).await)
-            {
-                // It may be gone already, which is as good.
-                let _ = transfer.refuse(&transfer.with_address(info)).await;
-            }
+            self.refuse(device_id, offer).await;
         }
+    }
+
+    async fn refuse(&self, device_id: &str, offer: Offer) {
+        if let (Some((info, _)), Ok(transfer)) = (offer.payload, self.transfer(device_id).await) {
+            // It may be gone already, which is as good.
+            let _ = transfer.refuse(&transfer.with_address(info)).await;
+        }
+    }
+
+    /// A popup whose buttons open what they stand for. A button for nothing
+    /// is left out.
+    pub(super) fn say_with_buttons<const N: usize>(
+        &self,
+        device_id: &str,
+        summary: impl FnOnce(&str) -> String + Send + 'static,
+        body: &str,
+        buttons: [(Option<String>, &'static str); N],
+    ) {
+        let (popups, opener) = (self.popups.clone(), self.opener.clone());
+        let (device_id, body) = (device_id.to_string(), body.to_string());
+        tokio::spawn(async move {
+            let Some(name) = popups.device_name(&device_id).await else {
+                return;
+            };
+            let popup = Popup {
+                summary: summary(&name),
+                body,
+                buttons: buttons
+                    .iter()
+                    .filter(|(what, _)| what.is_some())
+                    .map(|(_, label)| (*label, *label))
+                    .collect(),
+                stays: Stays::AsUsual,
+                ..Popup::default()
+            };
+            let Some(mut shown) = popups.post(&device_id, popup).await else {
+                return;
+            };
+            let pressed = shown.answer().await;
+            let what = buttons
+                .into_iter()
+                .find(|(_, label)| pressed.as_deref() == Some(label));
+            if let Some((Some(what), _)) = what {
+                opener.open(&what).await;
+            }
+        });
     }
 
     /// A popup with what came of it, and buttons to look at it.
@@ -404,7 +464,7 @@ mod tests {
     use super::*;
     use crate::plugins::desktop_popup::fake::{until, Desktop};
     use crate::plugins::desktop_popup::registry_with;
-    use crate::plugins::Plugin;
+    use crate::plugins::{OpenLinks, Plugin};
     use crate::protocol::types::Packet;
     use serde_json::{json, Value};
     use tokio::io::AsyncWriteExt;
@@ -665,5 +725,118 @@ mod tests {
         }
         assert_eq!(phone.over(0).await.files_done as usize, MAX_OPENED + 1);
         assert_eq!(phone.opened.0.lock().unwrap().len(), MAX_OPENED);
+    }
+
+    impl Phone {
+        async fn set(&self, change: impl FnOnce(&mut DeviceSettings)) {
+            let settings = &self.plugin.receiver.device_settings;
+            settings.change(PHONE, change).await.unwrap();
+        }
+
+        fn opened(&self) -> Vec<String> {
+            self.opened.0.lock().unwrap().clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn files_are_refused_when_they_are_not_wanted() {
+        let phone = Phone::new().await;
+        phone.set(|s| s.receive_files = false).await;
+        let mut sending = Vec::new();
+        for name in ["a", "b"] {
+            let body = json!({"filename": name, "numberOfFiles": 2});
+            sending.push(phone.share(body, 1, &b"x"[..]).await);
+        }
+        for told in sending {
+            let told = tokio::time::timeout(Duration::from_secs(5), told).await;
+            assert!(told.unwrap().unwrap().is_err());
+        }
+        assert_eq!(phone.over(0).await.state, TransferState::Failed);
+        assert!(phone.got("a").is_none() && phone.got("b").is_none());
+        let popup = phone.desktop.popup(1).await;
+        assert_eq!(popup.summary, "Received 0 of 2 files from Phone");
+        assert_eq!(popup.body, TURNED_OFF);
+
+        tokio::time::sleep(REFUSED_FOR * 2).await;
+        phone.set(|s| s.receive_files = true).await;
+        phone.share(json!({"filename": "c"}), 1, &b"c"[..]).await;
+        assert_eq!(phone.over(1).await.state, TransferState::Done);
+    }
+
+    #[tokio::test]
+    async fn a_folder_may_have_the_devices_name() {
+        let mut phone = Phone::new().await;
+        phone.plugin =
+            std::mem::take(&mut phone.plugin).with_devices(registry_with(PHONE, "My phone").await);
+        let folder = phone.dir.path().join("%1").to_str().unwrap().to_string();
+        phone.set(|s| s.receive_folder = Some(folder)).await;
+        phone.share(json!({"filename": "a"}), 1, &b"a"[..]).await;
+        assert_eq!(phone.over(0).await.state, TransferState::Done);
+        let path = phone.dir.path().join("My phone/a");
+        assert_eq!(std::fs::read(path).unwrap(), b"a");
+    }
+
+    #[tokio::test]
+    async fn a_shared_text_can_be_edited_and_its_link_opened() {
+        let phone = Phone::new().await;
+        let share = |text| phone.say("kdeconnect.share.request", json!({"text": text}), None);
+        share("KDE\nhttps://kde.org/").await;
+        let popup = phone.desktop.popup(1).await;
+        assert_eq!(popup.summary, "Text from Phone");
+        let (edit, link) = ("Open in text editor", "Open link");
+        assert_eq!(popup.buttons, [edit, edit, link, link]);
+        phone.desktop.press(1, link).await;
+        until(|| phone.opened() == ["https://kde.org/"]).await;
+
+        share("only words").await;
+        assert_eq!(phone.desktop.popup(2).await.buttons, [edit, edit]);
+        phone.desktop.press(2, edit).await;
+        until(|| phone.opened().len() == 2).await;
+        let file = phone.opened()[1].clone();
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "only words");
+    }
+
+    #[tokio::test]
+    async fn links_open_by_themselves_as_set() {
+        use crate::plugins::OpenLinks::{Links, Never, Text};
+        let link = "https://kde.org/";
+        for (open, for_text, for_link) in [
+            (Never, false, false),
+            (Links, false, true),
+            (Text, true, true),
+        ] {
+            let phone = Phone::new().await;
+            phone.set(|s| s.open_links = open).await;
+            let share = |body| phone.say("kdeconnect.share.request", body, None);
+            share(json!({"text": format!("KDE {link}")})).await;
+            assert!(phone.opened().is_empty(), "not a link of its own");
+            share(json!({"text": format!("KDE\n{link}")})).await;
+            assert_eq!(phone.opened().len(), usize::from(for_text), "{open:?}");
+            share(json!({"url": link})).await;
+            let opened = usize::from(for_text) + usize::from(for_link);
+            assert_eq!(phone.opened().len(), opened, "{open:?}");
+        }
+    }
+
+    /// Nothing the device shares goes by unseen.
+    #[tokio::test]
+    async fn a_link_that_is_not_opened_is_shown() {
+        let phone = Phone::new().await;
+        phone.set(|s| s.open_links = OpenLinks::Never).await;
+        for (id, link, buttons) in [
+            (1, "https://kde.org/", vec!["Open link", "Open link"]),
+            (2, "file:///etc/passwd", vec![]),
+        ] {
+            let body = json!({ "url": link });
+            phone.say("kdeconnect.share.request", body, None).await;
+            let popup = phone.desktop.popup(id).await;
+            assert_eq!(popup.summary, "Link from Phone");
+            assert_eq!(
+                (popup.body.as_str(), popup.buttons),
+                (link, buttons.iter().map(ToString::to_string).collect())
+            );
+        }
+        phone.desktop.press(1, "Open link").await;
+        until(|| phone.opened() == ["https://kde.org/"]).await;
     }
 }
