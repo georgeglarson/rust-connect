@@ -166,7 +166,11 @@ test('a dropped folder is refused, dropped files are sent', async () => {
   const p = open();
   const drop = (isDirectory) => ({
     preventDefault() {},
-    dataTransfer: { getData: () => '', items: [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory }) }], files: [file('a')] },
+    dataTransfer: {
+      getData: (kind) => kind === 'text/uri-list' ? 'file:///home/a' : '',
+      items: [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory }) }],
+      files: isDirectory ? [] : [file('a')],
+    },
   });
   p.ctx.dropFiles(drop(true));
   assert.equal(p.seen.posts.length, 0);

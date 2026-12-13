@@ -1976,16 +1976,16 @@
         function dropFiles(event) {
             event.preventDefault();
             dragFiles(event, false);
+            const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
+            if (entries.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
+                alert('A folder cannot be sent. Open it and choose its files.');
+                return;
+            }
             const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/);
             const dropped = event.dataTransfer.getData('text/plain')
                 || links.filter((line) => line && !line.startsWith('#')).join('\n');
             if (!event.dataTransfer.files.length && dropped) {
                 document.getElementById('share-text').value = dropped;
-                return;
-            }
-            const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
-            if (entries.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
-                alert('A folder cannot be sent. Open it and choose its files.');
                 return;
             }
             sendFiles(event.dataTransfer.files);
