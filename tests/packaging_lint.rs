@@ -149,3 +149,25 @@ fn test_the_deb_unit_matches_the_main_unit() {
     let deb = read("packaging/deb/usr/lib/systemd/user/rust-connect.service");
     assert!(deb == expected, "copy packaging/rust-connect.service over");
 }
+
+/// A port outside of what the firewalls are told to open is one nobody can
+/// connect to.
+#[test]
+fn test_firewall_entries_open_every_port_this_program_uses() {
+    use rust_connect::protocol::types::{MAX_PORT, MIN_PORT};
+    let used = [MIN_PORT, MAX_PORT];
+    assert!(used.iter().all(|port| (1714..=1764).contains(port)));
+    let firewalld = read("packaging/firewall/rust-connect.xml");
+    let ufw = read("packaging/firewall/ufw");
+    for protocol in ["tcp", "udp"] {
+        assert!(firewalld.contains(&format!(r#"port="1714-1764" protocol="{protocol}""#)));
+        assert!(ufw.contains(&format!("1714:1764/{protocol}")));
+    }
+    // A file in /etc that dpkg is not told of is overwritten by each update.
+    let build = read("packaging/build-deb.sh");
+    let conffiles = read("packaging/deb/DEBIAN/conffiles");
+    for file in conffiles.lines() {
+        assert!(build.contains(&format!("${{DEB_DIR}}{file}")), "{file}");
+    }
+    assert!(conffiles.contains("/etc/ufw/applications.d/rust-connect"));
+}

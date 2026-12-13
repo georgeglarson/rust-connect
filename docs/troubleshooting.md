@@ -7,17 +7,20 @@ First-run and common issues, observed during live validation. Symptom → cause
 ## Phone and computer never see each other
 
 Almost always the firewall: discovery (UDP broadcast) and the link (TCP)
-both need ports 1716–1764.
+both need ports 1716–1764. The `.deb` brings an entry for ufw and firewalld;
+firewalld knows KDE Connect, which uses the same ports, on its own as well:
 
 ```bash
 # ufw
-sudo ufw allow 1716:1764/udp
-sudo ufw allow 1716:1764/tcp
+sudo ufw allow "Rust Connect"
 
-# firewalld
-sudo firewall-cmd --permanent --add-port=1716-1764/udp --add-port=1716-1764/tcp
+# firewalld (after the .deb: rust-connect in place of kdeconnect)
+sudo firewall-cmd --permanent --add-service=kdeconnect
 sudo firewall-cmd --reload
 ```
+
+Installed from source, with ufw: `sudo ufw allow 1714:1764/udp` and the same
+with `/tcp`.
 
 Both devices must be on the same network — see the last section.
 

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.georgeglarson.RustConnect</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-or-later</project_license>
+  <name>Rust Connect</name>
+  <summary>Use your phone, tablet and other computers from this one</summary>
+  <developer id="io.github.georgeglarson">
+    <name>George Larson</name>
+  </developer>
+  <description>
+    <p>Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted.</p>
+    <ul>
+      <li>See and answer the phone's notifications, and read and write its messages</li>
+      <li>Send files, links, text and the clipboard in both directions</li>
+      <li>Browse the phone's files in the file manager</li>
+      <li>Use the phone as a touchpad, keyboard and slide remote</li>
+      <li>Control what plays here from there, and the other way round</li>
+      <li>Find the phone by having it ring</li>
+    </ul>
+    <p>It runs in the background on any desktop, with a web page, an icon in the tray and a command line.</p>
+  </description>
+  <categories>
+    <category>Network</category>
+    <category>RemoteAccess</category>
+  </categories>
+  <launchable type="desktop-id">rust-connect.desktop</launchable>
+  <icon type="stock">rust-connect</icon>
+  <url type="homepage">https://github.com/georgeglarson/rust-connect</url>
+  <url type="bugtracker">https://github.com/georgeglarson/rust-connect/issues</url>
+  <url type="help">https://github.com/georgeglarson/rust-connect/blob/main/docs/troubleshooting.md</url>
+  <provides>
+    <binary>rust-connect</binary>
+  </provides>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-contacts">intense</content_attribute>
+  </content_rating>
+</component>

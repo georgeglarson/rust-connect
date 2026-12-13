@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   commands, answer its request to pair, and its battery and signal. GNOME shows
   it with the AppIndicator extension. `rust-connect computer --tray off`, or
   "This computer" on the web page, takes it away.
+- The `.deb` brings entries for firewalld (`rust-connect`) and ufw
+  (`Rust Connect`), and one for software centres.
 - Rust Connect in the applications menu. It opens the web page signed in, so
   there is no key to look up and type, and starts the service if it is not
   running. So do the popups that open the page. The address it is opened with

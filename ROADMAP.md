@@ -229,7 +229,7 @@ working is the last group.
 - [ ] A panel widget for Plasma.
 - [ ] The D-Bus interface existing scripts and widgets use.
 - [ ] Other languages.
-- [ ] Firewall profiles for firewalld and ufw; an entry in software centres.
+- [x] Firewall profiles for firewalld and ufw; an entry in software centres.
 - [x] Help and about.
 - [ ] A log to attach to a report, switched on while it runs.
 

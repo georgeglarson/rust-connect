@@ -18,6 +18,8 @@ entry rust-connect-send.desktop Thunar/sendto/rust-connect.desktop 644
 # Plasma runs one of the user's own only when it is executable.
 entry rust-connect-dolphin.desktop kio/servicemenus/rust-connect.desktop 755
 
+install -D -m 644 "${HERE}/rust-connect.metainfo.xml" \
+    "${DATA}/metainfo/io.github.georgeglarson.RustConnect.metainfo.xml"
 install -D -m 644 "${HERE}/rust-connect.svg" \
     "${DATA}/icons/hicolor/scalable/apps/rust-connect.svg"
 for manager in nautilus nemo caja; do

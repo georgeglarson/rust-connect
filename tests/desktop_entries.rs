@@ -36,6 +36,9 @@ fn the_entries_start_the_installed_program() {
     }
     let icon = "icons/hicolor/scalable/apps/rust-connect.svg";
     assert!(dir.path().join(icon).exists());
+    let about = "metainfo/io.github.georgeglarson.RustConnect.metainfo.xml";
+    let about = std::fs::read_to_string(dir.path().join(about)).expect("installed");
+    assert!(about.contains("<launchable type=\"desktop-id\">rust-connect.desktop<"));
     let menu = dir.path().join(ENTRIES[2].0);
     let mode = std::fs::metadata(menu).expect("there").permissions().mode();
     assert_eq!(mode & 0o111, 0o111, "Plasma ignores it otherwise");

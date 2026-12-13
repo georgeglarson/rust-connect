@@ -41,7 +41,7 @@ cargo build --release --target "$TARGET"
 
 echo "==> Assembling .deb package..."
 
-rm -rf "${DEB_DIR:?}/usr" "${DEB_DIR:?}/lib"
+rm -rf "${DEB_DIR:?}/usr" "${DEB_DIR:?}/lib" "${DEB_DIR:?}/etc"
 mkdir -p "${DEB_DIR}/usr/bin"
 mkdir -p "${DEB_DIR}/usr/lib/systemd/user"
 
@@ -57,6 +57,11 @@ install -D -m 644 "${COMPLETIONS}/_rust-connect" \
     "${DEB_DIR}/usr/share/zsh/vendor-completions/_rust-connect"
 
 "${SCRIPT_DIR}/desktop/install.sh" "${DEB_DIR}/usr/share"
+
+install -D -m 644 "${SCRIPT_DIR}/firewall/rust-connect.xml" \
+    "${DEB_DIR}/usr/lib/firewalld/services/rust-connect.xml"
+install -D -m 644 "${SCRIPT_DIR}/firewall/ufw" \
+    "${DEB_DIR}/etc/ufw/applications.d/rust-connect"
 
 # rust-connect is a USER service (session DBus, $HOME, ~/Downloads — see the
 # unit's own comment), so the unit ships to /usr/lib/systemd/user/, not
