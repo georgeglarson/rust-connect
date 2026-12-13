@@ -473,7 +473,8 @@ pub async fn connect_and_spawn_loop(
 
 /// Run the packet loop of a link made for the API. If the phone never says
 /// anything on it, dial `addr` again: that may be the only way to it. A link
-/// that ends otherwise stays down, as the API's caller may have ended it.
+/// that ends otherwise stays down, as the API's caller may have ended it,
+/// unless the device was paired on one that was made again.
 async fn run_dialed_link(
     state: Arc<AppState>,
     conn_cancel: CancellationToken,
