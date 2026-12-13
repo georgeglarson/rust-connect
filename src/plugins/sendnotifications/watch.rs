@@ -30,7 +30,7 @@ const GTK_PATH: &str = "/org/gtk/Notifications";
 
 /// Asked for and not answered yet. A server answers at once; the oldest of
 /// more than this never will be.
-const MOST_WAITING: usize = 100;
+const MOST_WAITING: usize = 1000;
 
 /// Why a notification was closed, as the specification numbers it. One that
 /// has only run out may still be in the desktop's list, unread.
@@ -225,7 +225,7 @@ impl Watcher {
         if !self.is_for_the_server(&header) {
             return;
         }
-        let Some(notice) = read_notify(message, &self.data_dirs).await else {
+        let Some((replaces, notice)) = read_notify(message, &self.data_dirs).await else {
             return;
         };
         // One that rust-connect or KDE Connect shows for a device goes back
@@ -239,7 +239,9 @@ impl Watcher {
             .contains(zbus::message::Flags::NO_REPLY_EXPECTED)
         {
             let app_id = notice.app_id.clone();
-            self.show(None, notice, app_id.as_deref()).await;
+            // One that is changed keeps its number.
+            let here = (replaces != 0).then_some(OnDesktop::Server(replaces));
+            self.show(here, notice, app_id.as_deref()).await;
             return;
         }
         if self.waiting.len() == MOST_WAITING {
@@ -312,8 +314,9 @@ async fn installed(app_id: Option<String>, data_dirs: &[PathBuf]) -> DesktopEntr
     found.ok().flatten().unwrap_or_default()
 }
 
-/// The call to `Notify` in `message`.
-async fn read_notify(message: &zbus::Message, data_dirs: &[PathBuf]) -> Option<Notice> {
+/// The call to `Notify` in `message`: the notification it is in place of, or
+/// 0, and what it says.
+async fn read_notify(message: &zbus::Message, data_dirs: &[PathBuf]) -> Option<(u32, Notice)> {
     let body = message.body();
     // D-Bus signature: (susssasa{sv}i)
     type Arguments<'a> = (
@@ -326,7 +329,7 @@ async fn read_notify(message: &zbus::Message, data_dirs: &[PathBuf]) -> Option<N
         HashMap<String, Variant<'a>>,
         i32,
     );
-    let (mut app, _, app_icon, summary, text, _, hints, expire_timeout) =
+    let (mut app, replaces, app_icon, summary, text, _, hints, expire_timeout) =
         body.deserialize::<Arguments<'_>>().ok()?;
     let app_id = match hints.get("desktop-entry") {
         Some(Variant::Str(id)) if !id.is_empty() => Some(id.to_string()),
@@ -342,15 +345,18 @@ async fn read_notify(message: &zbus::Message, data_dirs: &[PathBuf]) -> Option<N
         _ => 1,
     };
     let from_a_device = hints.contains_key("x-kdeconnect-source-device");
-    let icons = notification_icon::candidates(&app_icon, &hints);
+    let mut icons = notification_icon::candidates(&app_icon, &hints);
     drop(hints);
-    if app.is_empty() {
-        app = installed(app_id.clone(), data_dirs)
-            .await
-            .name
-            .unwrap_or_default();
+    if app.is_empty() || icons.is_empty() {
+        let entry = installed(app_id.clone(), data_dirs).await;
+        if app.is_empty() {
+            app = entry.name.unwrap_or_default();
+        }
+        if icons.is_empty() {
+            icons.extend(entry.icon.map(Icon::Named));
+        }
     }
-    Some(Notice {
+    let notice = Notice {
         app,
         app_id,
         from_a_device,
@@ -359,7 +365,8 @@ async fn read_notify(message: &zbus::Message, data_dirs: &[PathBuf]) -> Option<N
         summary,
         text,
         expire_timeout,
-    })
+    };
+    Some((replaces, notice))
 }
 
 /// The application, the id and the notification of a call to
@@ -696,8 +703,16 @@ mod tests {
         // Some do not wait for the answer.
         let proxy = zbus::Proxy::new(&s.program, SERVER, PATH, SERVER).await;
         let body = arguments("Script", 0, "no answer", &[]);
-        proxy.unwrap().call_noreply("Notify", &body).await.unwrap();
+        let proxy = proxy.unwrap();
+        proxy.call_noreply("Notify", &body).await.unwrap();
         assert_eq!(s.at_both().await["title"], "no answer");
+        // What they change is changed there too, and goes when it goes here.
+        let here = s.notify("Script", 0, "10%", &[]).await;
+        let first = s.at_both().await["id"].clone();
+        let body = arguments("Script", here, "20%", &[]);
+        proxy.call_noreply("Notify", &body).await.unwrap();
+        let changed = s.at_both().await;
+        assert_eq!((&changed["title"], &changed["id"]), (&"20%".into(), &first));
         assert!(!s.names().contains("KDE Connect"));
     }
 
@@ -806,7 +821,11 @@ mod tests {
                     5000i32,
                 ))
                 .unwrap();
-            async move { read_notify(&call, &[]).await.unwrap() }
+            async move {
+                let (replaces, notice) = read_notify(&call, &[]).await.unwrap();
+                assert_eq!(replaces, 7);
+                notice
+            }
         };
         let plain = read(&[]).await;
         assert_eq!((&*plain.summary, &*plain.text), ("Camille", "hi"));
@@ -846,6 +865,13 @@ mod tests {
             let data_dirs = data_dirs.clone();
             async move { read_gtk(&call, &data_dirs).await.unwrap() }
         };
+        // Those of one that says neither come from there as well.
+        let hints = [("desktop-entry", "org.x.Mail".into())];
+        let call = zbus::Message::method_call(PATH, "Notify");
+        let call = call.build(&arguments("", 0, "hi", &hints)).unwrap();
+        let (_, bare) = read_notify(&call, &data_dirs).await.unwrap();
+        assert_eq!(bare.app, "Mail");
+        assert_eq!(bare.icons, [Icon::Named("mail-app".to_string())]);
         let (app, id, notice) = read("high").await;
         assert_eq!((&*app, &*id), ("org.x.Mail", "7"));
         assert_eq!((&*notice.app, &*notice.summary), ("Mail", "Camille"));
@@ -860,7 +886,7 @@ mod tests {
         let hints = [("desktop-entry", "org.x.Mail".into())];
         let call = zbus::Message::method_call(PATH, "Notify");
         let call = call.build(&arguments("", 0, "Camille", &hints)).unwrap();
-        assert_eq!(read_notify(&call, &data_dirs).await.unwrap().app, "Mail");
+        assert_eq!(read_notify(&call, &data_dirs).await.unwrap().1.app, "Mail");
     }
 
     #[tokio::test]

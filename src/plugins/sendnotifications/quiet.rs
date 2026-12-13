@@ -13,6 +13,9 @@ use zbus::Connection;
 const SERVER: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 
+/// It answers within milliseconds.
+const UNANSWERED: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub(super) struct Quiet {
     bus: Connection,
     /// The program that reads the settings of GNOME and its relatives.
@@ -110,7 +113,12 @@ impl Quiet {
 
     async fn setting(&self, schema: &str, key: &str) -> Option<String> {
         let mut gsettings = tokio::process::Command::new(&self.gsettings);
-        let output = gsettings.args(["get", schema, key]).output().await.ok()?;
+        let output = gsettings
+            .args(["get", schema, key])
+            .kill_on_drop(true)
+            .output();
+        // One that hangs must not keep every later notification waiting.
+        let output = tokio::time::timeout(UNANSWERED, output).await.ok()?.ok()?;
         let value = String::from_utf8(output.stdout).ok()?;
         output.status.success().then(|| value.trim().to_string())
     }
