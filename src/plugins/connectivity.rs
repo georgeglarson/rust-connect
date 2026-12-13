@@ -47,10 +47,10 @@ impl ConnectivityPlugin {
         }
     }
 
-    /// The device's SIMs. Empty until it reports, and if it has none.
-    pub fn sims(&self, device_id: &str) -> Vec<Sim> {
+    /// The device's SIMs. `None` until it reports.
+    pub fn sims(&self, device_id: &str) -> Option<Vec<Sim>> {
         let reports = self.reports.read().unwrap_or_else(|e| e.into_inner());
-        reports.get(device_id).cloned().unwrap_or_default()
+        reports.get(device_id).cloned()
     }
 }
 
@@ -222,7 +222,7 @@ mod tests {
                 assert!(plugin.handle_packet("device1", packet).await.is_ok());
             })
             .await;
-            let sims = plugin.sims("device1");
+            let sims = plugin.sims("device1").unwrap();
             assert_eq!(sims[0].signal_strength, 0, "signalStrength = {value}");
             assert_eq!(sims[0].network_type, "LTE");
             assert!(
@@ -251,10 +251,10 @@ mod tests {
             .handle_packet("device1", packet)
             .await
             .expect("Value expected to be present");
-        assert_eq!(plugin.sims("device1").len(), 1);
+        assert_eq!(plugin.sims("device1").unwrap().len(), 1);
 
         plugin.on_disconnected("device1").await;
-        assert!(plugin.sims("device1").is_empty());
+        assert_eq!(plugin.sims("device1"), None);
     }
 
     /// Every SIM in the order of the slots, and one that was taken out is
@@ -282,7 +282,7 @@ mod tests {
         }));
         plugin.handle_packet("device1", both).await.unwrap();
         let expected = [sim(Some("Home"), 1, "LTE"), sim(Some("Work"), 4, "5G")];
-        assert_eq!(plugin.sims("device1"), expected);
+        assert_eq!(plugin.sims("device1"), Some(expected.to_vec()));
         match heard.recv().await.unwrap() {
             PluginEvent::ConnectivityUpdate { device_id, sims } => {
                 assert_eq!((device_id.as_str(), &sims[..]), ("device1", &expected[..]));
@@ -297,12 +297,12 @@ mod tests {
         }));
         plugin.handle_packet("device1", older).await.unwrap();
         let expected = [sim(None, 2, "LTE"), sim(None, 3, "HSPA")];
-        assert_eq!(plugin.sims("device1"), expected);
+        assert_eq!(plugin.sims("device1"), Some(expected.to_vec()));
         plugin
             .handle_packet("device1", report(serde_json::json!({})))
             .await
             .unwrap();
-        assert!(plugin.sims("device1").is_empty());
+        assert_eq!(plugin.sims("device1"), Some(vec![]), "none, and it said so");
     }
 
     /// Connect must send NOTHING. `kdeconnect.connectivity_report.request` is

@@ -393,6 +393,49 @@ impl DeviceSettings {
 
 type Devices = BTreeMap<String, DeviceSettings>;
 
+fn read(bytes: &[u8]) -> serde_json::Result<Devices> {
+    let devices: BTreeMap<String, serde_json::Value> = serde_json::from_slice(bytes)?;
+    let devices = devices.into_iter().map(|(device, mut settings)| {
+        translate_call_settings(&mut settings);
+        Ok((device, serde_json::from_value(settings)?))
+    });
+    devices.collect()
+}
+
+/// Up to 0.4.0 one setting each said whether a call pauses and mutes, and a
+/// third that it does so only once it is answered.
+fn translate_call_settings(settings: &mut serde_json::Value) {
+    let Some(settings) = settings.as_object_mut() else {
+        return;
+    };
+    let mut old = |name: &str| settings.remove(name).and_then(|value| value.as_bool());
+    let (pause, mute) = (old("call_pause_media"), old("call_mute"));
+    let only_talking = old("call_only_when_answered");
+    if (pause, mute, only_talking) == (None, None, None) {
+        return;
+    }
+    let volume = |mute| {
+        if mute {
+            CallVolume::Mute
+        } else {
+            CallVolume::Keep
+        }
+    };
+    let (pause, mute) = (pause.unwrap_or(true), mute.unwrap_or(false));
+    let ringing = !only_talking.unwrap_or(false);
+    for (name, value) in [
+        ("call_ringing_pause", serde_json::json!(pause && ringing)),
+        (
+            "call_ringing_volume",
+            serde_json::json!(volume(mute && ringing)),
+        ),
+        ("call_talking_pause", serde_json::json!(pause)),
+        ("call_talking_volume", serde_json::json!(volume(mute))),
+    ] {
+        settings.entry(name).or_insert(value);
+    }
+}
+
 #[derive(Default)]
 pub struct DeviceSettingsStore {
     devices: RwLock<Devices>,
@@ -408,7 +451,7 @@ impl DeviceSettingsStore {
     /// The settings kept at `persist_path`. A missing file is empty.
     pub fn new(persist_path: PathBuf) -> Self {
         let read = match std::fs::read(&persist_path) {
-            Ok(bytes) => serde_json::from_slice::<Devices>(&bytes).map_err(|e| e.to_string()),
+            Ok(bytes) => read(&bytes).map_err(|e| e.to_string()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Devices::default()),
             Err(e) => Err(e.to_string()),
         };
@@ -552,6 +595,33 @@ mod tests {
             DeviceSettingsStore::new(path).get("a"),
             DeviceSettings::default()
         );
+    }
+
+    #[tokio::test]
+    async fn what_a_call_did_up_to_0_4_0_it_does_still() {
+        use CallVolume::{Keep, Mute};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("device-settings.json");
+        for (old, ringing, talking) in [
+            ((true, false, false), (true, Keep), (true, Keep)),
+            ((false, true, false), (false, Mute), (false, Mute)),
+            ((true, true, true), (false, Keep), (true, Mute)),
+        ] {
+            let file = serde_json::json!({ "a": {
+                "call_pause_media": old.0, "call_mute": old.1, "call_only_when_answered": old.2,
+                "call_resume": false, "clipboard_send": false,
+            }});
+            std::fs::write(&path, file.to_string()).expect("write");
+            let store = DeviceSettingsStore::new(path.clone());
+            let now = store.get("a");
+            assert_eq!((now.call_ringing_pause, now.call_ringing_volume), ringing);
+            assert_eq!((now.call_talking_pause, now.call_talking_volume), talking);
+            assert!(!now.call_resume && !now.clipboard_send);
+            // Saved as it is now, it is read as that.
+            let saved = store.change("a", |s| s.call_talking_pause = false).await;
+            let again = DeviceSettingsStore::new(path.clone());
+            assert_eq!(again.get("a"), saved.expect("saved"));
+        }
     }
 
     #[tokio::test]

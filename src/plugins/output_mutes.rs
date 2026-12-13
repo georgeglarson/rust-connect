@@ -38,6 +38,8 @@ struct Held {
     /// for them.
     silent: BTreeSet<String>,
     microphone: Option<String>,
+    /// A call that ended while another needed it muted leaves it so.
+    microphone_stays: bool,
 }
 
 impl Held {
@@ -133,14 +135,15 @@ impl Held {
                 let now: Vec<i64> = std::iter::zip(before, target)
                     .map(|(from, to)| from + (to - from) * step / FADE_STEPS)
                     .collect();
-                set_channels(volume, sink, &now).await;
+                // What was not carried out is not what it is put back from.
+                if set_channels(volume, sink, &now).await {
+                    let since = [before.clone(), now];
+                    self.lowered.insert(sink.clone(), since);
+                }
             }
             if !fading.is_empty() && step < FADE_STEPS {
                 tokio::time::sleep(FADE_STEP).await;
             }
-        }
-        for (sink, before, target) in fading {
-            self.lowered.insert(sink, [before, target]);
         }
     }
 
@@ -151,13 +154,16 @@ impl Held {
             (false, None) => volume.mute_microphone().await.map(|muted| {
                 self.microphone = muted;
             }),
-            (true, Some(microphone)) if undo => volume.unmute_microphone(&microphone).await,
+            (true, Some(microphone)) if undo && !self.microphone_stays => {
+                volume.unmute_microphone(&microphone).await
+            }
             (true, _) => Ok(()),
             (false, muted) => {
                 self.microphone = muted;
                 Ok(())
             }
         };
+        self.microphone_stays = !self.silent.is_empty() && (self.microphone_stays || !undo);
         if let Err(error) = done {
             warn!(
                 error = %error,
@@ -168,8 +174,9 @@ impl Held {
     }
 }
 
-async fn set_channels(volume: &dyn VolumeBackend, sink: &str, channels: &[i64]) {
-    if let Err(error) = volume.set_channels(sink, channels).await {
+async fn set_channels(volume: &dyn VolumeBackend, sink: &str, channels: &[i64]) -> bool {
+    let set = volume.set_channels(sink, channels).await;
+    if let Err(error) = &set {
         warn!(
             sink = %sink,
             error = %error,
@@ -177,6 +184,7 @@ async fn set_channels(volume: &dyn VolumeBackend, sink: &str, channels: &[i64]) 
             "Could not change how loud an output is"
         );
     }
+    set.is_ok()
 }
 
 async fn set(volume: &dyn VolumeBackend, sink: &str, muted: bool) -> bool {
@@ -491,5 +499,38 @@ mod tests {
         mutes.call(v, "a", CallVolume::Keep, true).await;
         mutes.end_call(v, "a", false).await;
         assert!(volume.microphone_muted.load(SeqCst));
+    }
+
+    #[tokio::test]
+    async fn a_microphone_one_call_leaves_muted_stays_so_after_the_others() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (mutes, volume) = (OutputMutes::default(), outputs());
+        let v: &dyn VolumeBackend = volume.as_ref();
+        for (undo_a, undo_b) in [(false, true), (true, false), (true, true)] {
+            volume.microphone_muted.store(false, SeqCst);
+            for phone in ["a", "b"] {
+                mutes.call(v, phone, CallVolume::Keep, true).await;
+            }
+            mutes.end_call(v, "a", undo_a).await;
+            mutes.end_call(v, "b", undo_b).await;
+            let stays = !(undo_a && undo_b);
+            assert_eq!(volume.microphone_muted.load(SeqCst), stays);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_output_lowered_only_halfway_gets_its_volume_back_too() {
+        use std::sync::atomic::Ordering::SeqCst;
+        for steps in [0, 1, 3] {
+            let (mutes, volume) = (OutputMutes::default(), levels().await);
+            let v: &dyn VolumeBackend = volume.as_ref();
+            let loud = channels(&volume).await;
+            volume.channel_changes_left.store(steps, SeqCst);
+            mutes.call(v, "a", CallVolume::Lower, false).await;
+            assert_eq!(channels(&volume).await == loud, steps == 0);
+            volume.channel_changes_left.store(usize::MAX, SeqCst);
+            mutes.end_call(v, "a", true).await;
+            assert_eq!(channels(&volume).await, loud, "after {steps} steps");
+        }
     }
 }

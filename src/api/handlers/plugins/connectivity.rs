@@ -13,7 +13,7 @@ use crate::utils::errors::Error;
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ConnectivityResponse {
     pub device_id: String,
-    /// Of the SIM with the best signal.
+    /// Of the SIM with the best signal; -1 without any.
     pub signal_strength: i32,
     pub network_type: String,
     /// All of them, in the order of their slots.
@@ -21,16 +21,15 @@ pub struct ConnectivityResponse {
 }
 
 impl ConnectivityResponse {
-    /// `None` without a SIM.
-    fn new(device_id: &str, sims: Vec<Sim>) -> Option<Self> {
+    fn new(device_id: &str, sims: Vec<Sim>) -> Self {
         // Of two that are as good, the first.
-        let best = sims.iter().rev().max_by_key(|sim| sim.signal_strength)?;
-        Some(Self {
+        let best = sims.iter().rev().max_by_key(|sim| sim.signal_strength);
+        Self {
             device_id: device_id.to_string(),
-            signal_strength: best.signal_strength,
-            network_type: best.network_type.clone(),
+            signal_strength: best.map_or(-1, |best| best.signal_strength),
+            network_type: best.map_or("Unknown".to_string(), |best| best.network_type.clone()),
             sims,
-        })
+        }
     }
 }
 
@@ -54,9 +53,11 @@ pub async fn get_device_connectivity(
 ) -> Result<Json<ApiResponse<ConnectivityResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    let sims = state.plugins.connectivity.sims(&device_id);
-    match ConnectivityResponse::new(&device_id, sims) {
-        Some(response) => Ok(Json(ApiResponse::ok(response))),
+    match state.plugins.connectivity.sims(&device_id) {
+        Some(sims) => {
+            let response = ConnectivityResponse::new(&device_id, sims);
+            Ok(Json(ApiResponse::ok(response)))
+        }
         None => Err(api_err(Error::not_found(
             "connectivity_report",
             Some(device_id),
@@ -91,6 +92,7 @@ mod tests {
                 ],
             })
         );
-        assert!(ConnectivityResponse::new("phone-1", vec![]).is_none());
+        let none = ConnectivityResponse::new("phone-1", vec![]);
+        assert_eq!(none.signal_strength, -1, "it has no SIM, and says so");
     }
 }

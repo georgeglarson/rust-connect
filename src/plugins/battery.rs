@@ -65,6 +65,17 @@ impl BatteryPlugin {
         Some(Packet::new("kdeconnect.battery".to_string(), body))
     }
 
+    /// What tells a device that this computer has no battery, or none any
+    /// more, as KDE Connect says it.
+    pub(crate) fn no_battery_packet() -> Packet {
+        let none = BatteryInfo {
+            current_charge: -1,
+            is_charging: false,
+            threshold_event: 0,
+        };
+        Packet::new("kdeconnect.battery".to_string(), serde_json::json!(none))
+    }
+
     /// Seconds until the device's battery is empty, or full if it charges.
     pub fn seconds_left(&self, device_id: &str) -> Option<u64> {
         let estimates = self.estimates.read().unwrap_or_else(|e| e.into_inner());
@@ -142,9 +153,8 @@ impl Plugin for BatteryPlugin {
         let info: BatteryInfo = super::peer_value::display_body(device_id, &packet.body)?;
         // What a desktop without a battery sends: there is no charge to show.
         if info.current_charge == -1 {
-            if let Ok(mut batteries) = self.batteries.write() {
-                batteries.remove(device_id);
-            }
+            // Nor does the time without one count for the next.
+            self.on_disconnected(device_id).await;
             self.plugin_events.broadcast(PluginEvent::Battery {
                 device_id: device_id.to_string(),
                 current_charge: info.current_charge,

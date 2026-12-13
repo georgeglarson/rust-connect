@@ -9,10 +9,13 @@ use futures::StreamExt;
 use tracing::{debug, info};
 
 use crate::app::AppState;
-use crate::plugins::battery::{BatteryInfo, PLUGIN_NAME};
+use crate::plugins::battery::{BatteryInfo, BatteryPlugin, PLUGIN_NAME};
 
 /// At this much it is low (batteryplugin.cpp:78).
 const LOW: i32 = 15;
+
+/// UPower is asked again after this long when it does not answer.
+const AGAIN: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// UPower's device for all of this computer's batteries together.
 #[zbus::proxy(
@@ -43,15 +46,29 @@ pub(crate) fn watch(state: &Arc<AppState>) {
         };
         tokio::select! {
             () = state.shutdown.cancelled() => {}
-            ended = follow(&state, &bus) => {
-                info!(error = ?ended.err(), event = "own_battery_unknown", "UPower does not say how this computer's battery is");
-            }
+            () = keep_following(&state, &bus, AGAIN) => {}
         }
     });
 }
 
+/// Until UPower is there, or there again. What it said last is not true for
+/// long.
+async fn keep_following(state: &AppState, bus: &zbus::Connection, again: std::time::Duration) {
+    let mut said = false;
+    loop {
+        let ended = follow(state, bus).await;
+        if !std::mem::replace(&mut said, true) {
+            info!(error = ?ended.err(), event = "own_battery_unknown", "UPower does not say how this computer's battery is");
+        }
+        now_is(state, None).await;
+        tokio::time::sleep(again).await;
+    }
+}
+
 async fn follow(state: &AppState, bus: &zbus::Connection) -> zbus::Result<()> {
     let battery = BatteryProxy::new(bus).await?;
+    // One that starts again does not say how the battery is now.
+    let mut gone = battery.inner().receive_owner_changed().await?;
     let mut present = battery.receive_is_present_changed().await;
     let mut percentage = battery.receive_percentage_changed().await;
     let mut charging = battery.receive_state_changed().await;
@@ -60,6 +77,7 @@ async fn follow(state: &AppState, bus: &zbus::Connection) -> zbus::Result<()> {
         next = present.next() => next.is_some(),
         next = percentage.next() => next.is_some(),
         next = charging.next() => next.is_some(),
+        _ = gone.next() => false,
     } {
         let now = if battery.is_present().await? {
             let (percentage, state) = (battery.percentage().await?, battery.state().await?);
@@ -67,11 +85,15 @@ async fn follow(state: &AppState, bus: &zbus::Connection) -> zbus::Result<()> {
         } else {
             None
         };
-        if state.plugins.battery.set_own(now) {
-            tell(state).await;
-        }
+        now_is(state, now).await;
     }
     Ok(())
+}
+
+async fn now_is(state: &AppState, battery: Option<BatteryInfo>) {
+    if state.plugins.battery.set_own(battery) {
+        tell(state).await;
+    }
 }
 
 /// `state`: 1 charging, 2 in use, 3 empty, 4 full, 5 and 6 waiting to charge
@@ -87,9 +109,8 @@ fn reading(percentage: f64, state: u32) -> BatteryInfo {
 }
 
 async fn tell(state: &AppState) {
-    let Some(packet) = state.plugins.battery.own_packet() else {
-        return;
-    };
+    let packet = state.plugins.battery.own_packet();
+    let packet = packet.unwrap_or_else(BatteryPlugin::no_battery_packet);
     let cm = &state.connection_manager;
     for device in cm.connected_device_ids_with(PLUGIN_NAME).await {
         if let Err(e) = cm.send_packet_from(PLUGIN_NAME, &device, &packet).await {
@@ -101,17 +122,20 @@ async fn tell(state: &AppState) {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used)]
+    use std::time::Duration;
+
     use super::*;
     use crate::api::handlers::device_tests::{connect_paired_peer, test_state, OUR_ID, PEER_ID};
     use crate::plugins::desktop_popup::fake::Desktop;
 
-    struct Upower(f64, u32);
+    /// The level, the state, and whether there is a battery.
+    struct Upower(f64, u32, bool);
 
     #[zbus::interface(name = "org.freedesktop.UPower.Device")]
     impl Upower {
         #[zbus(property)]
         fn is_present(&self) -> bool {
-            true
+            self.2
         }
         #[zbus(property)]
         fn percentage(&self) -> f64 {
@@ -146,12 +170,12 @@ mod tests {
         let (upower, bus) = (desktop.connect().await, desktop.connect().await);
         let path = "/org/freedesktop/UPower/devices/DisplayDevice";
         let there = upower.object_server();
-        there.at(path, Upower(41.6, 2)).await.expect("served");
+        there.at(path, Upower(41.6, 2, true)).await.expect("served");
         let name = "org.freedesktop.UPower";
         upower.request_name(name).await.expect("name");
         let following = tokio::spawn({
             let state = state.clone();
-            async move { follow(&state, &bus).await }
+            async move { keep_following(&state, &bus, Duration::from_millis(10)).await }
         });
 
         let hears = |charge: i32, charging: bool| {
@@ -189,7 +213,27 @@ mod tests {
         let answer = battery.handle_packet(PEER_ID, asks).await.expect("taken");
         assert_eq!(answer.expect("an answer")[0].body["currentCharge"], 42);
         assert!(state.plugins.battery.get_battery(PEER_ID).is_none());
-        assert!(!following.is_finished());
+
+        // It is taken out, put back, and UPower starts again.
+        let mut upower_now = there.get_mut().await;
+        upower_now.2 = false;
+        upower_now
+            .is_present_changed(there.signal_emitter())
+            .await
+            .expect("said");
+        hears(-1, false).await;
+        assert_eq!(battery.on_connected(PEER_ID).len(), 1);
+        upower_now.2 = true;
+        upower_now
+            .is_present_changed(there.signal_emitter())
+            .await
+            .expect("said");
+        drop(upower_now);
+        hears(42, true).await;
+        upower.release_name(name).await.expect("gone");
+        hears(-1, false).await;
+        upower.request_name(name).await.expect("back");
+        hears(42, true).await;
         following.abort();
         server.abort();
     }

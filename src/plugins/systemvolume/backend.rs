@@ -633,6 +633,8 @@ pub struct MockBackend {
     pub available: AtomicBool,
     pub force_subscribe_error: AtomicBool,
     pub microphone_muted: AtomicBool,
+    /// After so many more, changing the channels fails.
+    pub channel_changes_left: std::sync::atomic::AtomicUsize,
     pub event_tx: Mutex<Option<UnboundedSender<SubscribeEvent>>>,
     pub name: &'static str,
 }
@@ -646,6 +648,7 @@ impl MockBackend {
             available: AtomicBool::new(true),
             force_subscribe_error: AtomicBool::new(false),
             microphone_muted: AtomicBool::new(false),
+            channel_changes_left: usize::MAX.into(),
             event_tx: Mutex::new(None),
             name: "mock",
         })
@@ -741,6 +744,15 @@ impl VolumeBackend for MockBackend {
     }
 
     async fn set_channels(&self, name: &str, channels: &[i64]) -> Result<()> {
+        let one_less = |left: usize| left.checked_sub(1);
+        let left = &self.channel_changes_left;
+        if left
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, one_less)
+            .is_err()
+        {
+            let failed = "mock backend refuses".to_string();
+            return Err(crate::utils::errors::Error::io(failed, None::<String>));
+        }
         let mut sinks = self.sinks.lock().unwrap_or_else(|e| e.into_inner());
         for sink in sinks.iter_mut().filter(|sink| sink.name == name) {
             sink.channels = channels.to_vec();

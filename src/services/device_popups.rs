@@ -60,7 +60,8 @@ pub(crate) fn watch(state: &Arc<AppState>) {
                         let now = Battery { level: current_charge, charging: is_charging, low: is_low };
                         battery(&state, &device_id, about, now).await;
                     }
-                    Ok(_) | Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Lagged(_)) => catch_up(&state, &mut about).await,
+                    Ok(_) => {}
                     Err(RecvError::Closed) => return,
                 },
                 event = devices.recv() => match event {
@@ -74,7 +75,8 @@ pub(crate) fn watch(state: &Arc<AppState>) {
                     Ok(DeviceEvent::Unpaired { device_id } | DeviceEvent::Removed { device_id }) => {
                         about.remove(&device_id);
                     }
-                    Ok(_) | Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Lagged(_)) => catch_up(&state, &mut about).await,
+                    Ok(_) => {}
                     Err(RecvError::Closed) => return,
                 },
             }
@@ -91,8 +93,10 @@ fn show(state: &Arc<AppState>, device_id: &DeviceId, popup: Popup) -> DropGuard 
         match state.popups.ask(&device_id, popup, closed).await.as_deref() {
             Some(MUTE) => {
                 let mute = TelephonyPlugin::mute_request_packet();
-                send(&state, "telephony", &device_id, mute).await;
-                state.plugins.pausemusic.call_over(&device_id).await;
+                // It goes on ringing where this did not arrive.
+                if send(&state, "telephony", &device_id, mute).await {
+                    state.plugins.pausemusic.call_over(&device_id).await;
+                }
             }
             Some(RING) => {
                 let ring = state.plugins.findmyphone.ring_request();
@@ -104,10 +108,35 @@ fn show(state: &Arc<AppState>, device_id: &DeviceId, popup: Popup) -> DropGuard 
     guard
 }
 
-async fn send(state: &AppState, plugin: &str, device_id: &DeviceId, packet: Packet) {
+async fn send(state: &AppState, plugin: &str, device_id: &DeviceId, packet: Packet) -> bool {
     let cm = &state.connection_manager;
-    if let Err(e) = cm.send_packet_from(plugin, device_id, &packet).await {
+    let sent = cm.send_packet_from(plugin, device_id, &packet).await;
+    if let Err(e) = &sent {
         warn!(device_id = %device_id, plugin, error = %e, event = "popup_button_failed", "Could not do what a popup's button is for");
+    }
+    sent.is_ok()
+}
+
+/// Events were missed, so a call may be over and a device gone. A popup of
+/// a call that does go on is the lesser loss.
+async fn catch_up(state: &Arc<AppState>, about: &mut HashMap<DeviceId, About>) {
+    for device_id in about.keys().cloned().collect::<Vec<_>>() {
+        if !state.pairing_handler.is_paired(&device_id).await {
+            about.remove(&device_id);
+            continue;
+        }
+        let Some(about) = about.get_mut(&device_id) else {
+            continue;
+        };
+        about.call = None;
+        if let Some(now) = state.plugins.battery.get_battery(&device_id) {
+            let now = Battery {
+                level: now.current_charge,
+                charging: now.is_charging,
+                low: now.is_low(),
+            };
+            battery(state, &device_id, about, now).await;
+        }
     }
 }
 
@@ -328,6 +357,14 @@ mod tests {
             .change_volume(PEER_ID, CallVolume::Keep, true)
             .await;
         assert!(volume.microphone_muted.load(SeqCst));
+        // What does not reach the phone ends nothing here.
+        says!(state, "event": "ringing");
+        desktop.popup(1).await;
+        desktop.press(1, "mute").await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(volume.microphone_muted.load(SeqCst));
+        says!(state, "event": "ringing", "isCancel": "true");
+
         let (peer, server, _peer_dir) = connect_paired_peer(&state).await;
         let us = OUR_ID.to_string();
         for (event, button, sent) in [
@@ -348,6 +385,30 @@ mod tests {
             assert_eq!(packet.packet_type, sent);
         }
         until(|| !volume.microphone_muted.load(SeqCst)).await;
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn after_missed_events_no_call_is_left_and_the_battery_is_as_it_is() {
+        let (state, desktop, _dir) = rig(|_| {}).await;
+        let (_peer, server, _peer_dir) = connect_paired_peer(&state).await;
+        let id = PEER_ID.to_string();
+        let mut about = HashMap::from([
+            (id.clone(), About::default()),
+            ("gone".to_string(), About::default()),
+        ]);
+        for about in about.values_mut() {
+            about.call = Some((
+                [None, None, None],
+                state.shutdown.child_token().drop_guard(),
+            ));
+        }
+        says!(state, "currentCharge": 9, "isCharging": false, "low": true);
+        desktop.popup(1).await;
+        catch_up(&state, &mut about).await;
+        assert_eq!(about.keys().collect::<Vec<_>>(), [&id]);
+        assert!(about[&id].call.is_none());
+        assert_eq!(about[&id].level, Some(9));
         server.abort();
     }
 
