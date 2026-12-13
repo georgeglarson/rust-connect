@@ -1,11 +1,12 @@
 //! Settings kept as JSON
 //!
 //! Single Responsibility: write them so that a reader never sees a
-//! half-written file.
+//! half-written file, nor anyone else the settings.
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use tokio::io::AsyncWriteExt;
 
 use crate::utils::errors::Result;
 
@@ -20,7 +21,41 @@ pub(crate) async fn save(path: &Path, settings: &impl Serialize) -> Result<()> {
     let mut temp = path.as_os_str().to_owned();
     temp.push(".tmp");
     let temp_path = PathBuf::from(temp);
-    tokio::fs::write(&temp_path, &json).await?;
+    let mut temp = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&temp_path)
+        .await?;
+    temp.write_all(json.as_bytes()).await?;
+    // Or a power cut can leave the renamed file empty.
+    temp.sync_all().await?;
     tokio::fs::rename(&temp_path, path).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[tokio::test]
+    async fn settings_are_their_owners_only() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("new/settings.json");
+        save(&path, &["one"]).await.expect("saved");
+        save(&path, &["two"]).await.expect("saved again");
+        let text = std::fs::read_to_string(&path).expect("read");
+        assert_eq!(
+            serde_json::from_str::<Vec<String>>(&text).expect("json"),
+            ["two"]
+        );
+        let mode = std::fs::metadata(&path)
+            .expect("there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
 }

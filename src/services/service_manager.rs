@@ -11,7 +11,6 @@ use tracing::{info, warn};
 use crate::app::AppState;
 use crate::protocol::DiscoveryService;
 use crate::services::finding;
-use crate::utils::lock_file::LockFile;
 use crate::utils::{Error, Result};
 
 /// Handles for all running services.
@@ -19,8 +18,6 @@ pub struct ServiceHandles {
     pub discovery: DiscoveryHandles,
     pub tcp: Option<tokio::task::JoinHandle<()>>,
     pub api: Option<tokio::task::JoinHandle<()>>,
-    /// Given up once everything is saved.
-    _lock: LockFile,
 }
 
 /// Handles for the discovery service.
@@ -45,7 +42,6 @@ pub async fn start_services(
     state: Arc<AppState>,
     shutdown: CancellationToken,
 ) -> Result<ServiceHandles> {
-    let lock = LockFile::take(&state.settings.data_dir)?;
     // Before anything is announced: a daemon that cannot start stays quiet.
     let api_listener = bind_api(&state).await?;
     let (tcp_listener, actual_port) =
@@ -73,7 +69,6 @@ pub async fn start_services(
         discovery,
         tcp,
         api,
-        _lock: lock,
     })
 }
 

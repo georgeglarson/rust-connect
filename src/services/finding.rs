@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
@@ -30,6 +30,11 @@ use crate::utils::errors::{Error, Result};
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
 /// How long a device that announced itself has to connect.
 const TIME_TO_CONNECT: i64 = 10;
+/// How long an address that was asked to connect may do so. A set address is
+/// asked again before that.
+const TIME_TO_ANSWER: Duration = Duration::from_secs(90);
+/// A name server that cannot be reached does not answer at all.
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 /// Strangers connected at once that make a network one to hide on, as in
 /// GSConnect (manager.js, `_ensureDevice`).
 const TOO_MANY_STRANGERS: usize = 4;
@@ -41,9 +46,16 @@ pub struct Finding {
     /// The default name is from the command line and goes first, for this
     /// run.
     name_given: AtomicBool,
-    /// Where this computer asked for a connection: what answers from there
-    /// may connect while nobody else can.
-    asked: Mutex<HashSet<IpAddr>>,
+    /// Where this computer asked for a connection, and when last: what
+    /// answers from there may connect while nobody else can.
+    asked: Mutex<HashMap<IpAddr, Instant>>,
+    /// The strangers that are here were too many already.
+    crowded: AtomicBool,
+    /// Held through a change, so that what is announced is what was saved
+    /// last.
+    changing: tokio::sync::Mutex<()>,
+    /// Held while mDNS is told to announce this computer or to stop.
+    announcing: tokio::sync::Mutex<()>,
     announcers: OnceLock<Announcers>,
 }
 
@@ -92,6 +104,9 @@ impl Finding {
             default_name,
             name_given: AtomicBool::new(false),
             asked: Mutex::default(),
+            crowded: AtomicBool::new(false),
+            changing: tokio::sync::Mutex::default(),
+            announcing: tokio::sync::Mutex::default(),
             announcers: OnceLock::new(),
         }
     }
@@ -125,8 +140,14 @@ impl Finding {
         // Looked at under the lock: a change clears this after it is set.
         let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
         if wanted() {
-            asked.insert(address.to_canonical());
+            asked.insert(address.to_canonical(), Instant::now());
         }
+    }
+
+    fn asked_from(&self, address: IpAddr) -> bool {
+        let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
+        asked.retain(|_, since| since.elapsed() < TIME_TO_ANSWER);
+        asked.contains_key(&address.to_canonical())
     }
 
     pub fn announce_with(
@@ -169,6 +190,8 @@ pub async fn change(state: &Arc<AppState>, change: ComputerChange) -> Result<Com
     let state = Arc::clone(state);
     // In a task of its own: a client that hangs up does not stop it halfway.
     tokio::spawn(async move {
+        let _one_at_a_time = state.finding.changing.lock().await;
+        let announced_as = own_identity(&state).map(|us| us.device_name).ok();
         let renamed = name.clone();
         let [before, now] = state
             .finding
@@ -198,15 +221,16 @@ pub async fn change(state: &Arc<AppState>, change: ComputerChange) -> Result<Com
                 .unwrap_or_else(|e| e.into_inner());
             asked.clear();
         }
-        let changed = before != now;
+        let computer = computer(&state)?;
+        let changed = before != now || announced_as.as_ref() != Some(&computer.name);
         info!(
             changed,
             visible = now.visible,
             event = "computer_settings_changed",
             "What is set for this computer was changed"
         );
-        let computer = computer(&state)?;
         if changed {
+            let state = state.clone();
             tokio::spawn(async move { announce(&state).await });
         }
         Ok(computer)
@@ -251,9 +275,17 @@ fn host_and_port(address: &str) -> Result<(&str, Option<u16>)> {
 /// Tell every device that may find this computer that it is here: on start,
 /// when the network or what is set here changes, and when someone searches.
 pub async fn announce(state: &AppState) {
+    tokio::select! {
+        () = state.shutdown.cancelled() => {}
+        () = announce_everywhere(state) => {}
+    }
+}
+
+async fn announce_everywhere(state: &AppState) {
     if let (Ok(identity), Some(announcers)) = (own_identity(state), state.finding.announcers.get())
     {
         if let Some(mdns) = &announcers.mdns {
+            let _one_at_a_time = state.finding.announcing.lock().await;
             if !state.finding.visible() {
                 mdns.stop_announcing();
             } else if let Err(e) = mdns.announce(&identity) {
@@ -296,25 +328,13 @@ async fn reach(state: &AppState, connected: bool) {
     }
 
     let mut targets: Vec<(IpAddr, Vec<u16>)> = Vec::new();
-    for address in state.finding.settings.get().addresses {
-        // Checked when it was set; the file may have been edited since.
-        let Ok((host, port)) = host_and_port(&address) else {
-            warn!(
-                address,
-                event = "address_unusable",
-                "Not an address a device can be at"
-            );
-            continue;
-        };
-        match tokio::net::lookup_host((host, 0)).await {
-            Ok(found) => {
-                let ports = port.map_or_else(|| usual_ports.clone(), |port| vec![port]);
-                for ip in found.map(|a| a.ip()).filter(IpAddr::is_ipv4) {
-                    state.finding.expect_at(&address, ip);
-                    targets.push((ip, ports.clone()));
-                }
-            }
-            Err(e) => debug!(address, error = %e, event = "address_not_found", "No such host now"),
+    let set = state.finding.settings.get().addresses;
+    let found = futures::future::join_all(set.iter().map(|address| look_up(address))).await;
+    for (address, (found, port)) in set.iter().zip(found) {
+        let ports = port.map_or_else(|| usual_ports.clone(), |port| vec![port]);
+        for ip in found {
+            state.finding.expect_at(address, ip);
+            targets.push((ip, ports.clone()));
         }
     }
     for id in state.pairing_handler.paired_devices().await {
@@ -345,22 +365,42 @@ async fn reach(state: &AppState, connected: bool) {
     }
 }
 
+/// Where a set address is now, and its port if it has one.
+async fn look_up(address: &str) -> (Vec<IpAddr>, Option<u16>) {
+    // Checked when it was set; the file may have been edited since.
+    let Ok((host, port)) = host_and_port(address) else {
+        warn!(
+            address,
+            event = "address_unusable",
+            "Not an address a device can be at"
+        );
+        return (Vec::new(), None);
+    };
+    let lookup = tokio::time::timeout(LOOKUP_TIMEOUT, tokio::net::lookup_host((host, 0)));
+    let found = match lookup.await {
+        Ok(Ok(found)) => found.map(|a| a.ip()).filter(IpAddr::is_ipv4).collect(),
+        not_found => {
+            let why = not_found.map(|found| found.map(drop));
+            debug!(
+                address,
+                ?why,
+                event = "address_not_found",
+                "No such host now"
+            );
+            Vec::new()
+        }
+    };
+    (found, port)
+}
+
 /// Whether this device may connect. Hidden, this computer talks to paired
 /// devices, to one it is pairing with, and to what it asked itself.
 pub(crate) async fn admits(state: &AppState, device_id: &DeviceId, address: IpAddr) -> bool {
     if state.finding.visible() || state.pairing_handler.is_paired(device_id).await {
         return true;
     }
-    let asked = {
-        let asked = state
-            .finding
-            .asked
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        asked.contains(&address.to_canonical())
-    };
-    let admitted =
-        asked || state.pairing_handler.pair_state(device_id).await != PairState::NotPaired;
+    let admitted = state.finding.asked_from(address)
+        || state.pairing_handler.pair_state(device_id).await != PairState::NotPaired;
     if !admitted {
         debug!(device_id = %device_id, address = %address, event = "stranger_ignored", "This computer is hidden; not talking to a device that is not paired");
     }
@@ -379,8 +419,16 @@ pub(crate) async fn keep_looking(state: Arc<AppState>, shutdown: CancellationTok
         tokio::select! {
             () = shutdown.cancelled() => return,
             _ = look.tick() => {
-                reach(&state, false).await;
+                tokio::select! {
+                    () = shutdown.cancelled() => return,
+                    () = reach(&state, false) => {}
+                }
                 forget_the_gone(&state).await;
+                // One that moved to another network without leaving this
+                // one first did not connect anew.
+                for device_id in state.connection_manager.connected_device_ids().await {
+                    remember_address(&state, &device_id).await;
+                }
             }
             event = events.recv() => match event {
                 Ok(DeviceEvent::StateChanged { device_id, new_state: DeviceState::Connected, .. }) => {
@@ -428,9 +476,11 @@ async fn strangers(state: &AppState) -> usize {
 /// On a network full of strangers, stop being found by more of them.
 async fn hide_among_strangers(state: &Arc<AppState>, strangers: usize) {
     const SHOW: &str = "show";
-    // Not `>=`: once someone shows this computer again, more strangers do
-    // not hide it again.
-    if strangers != TOO_MANY_STRANGERS || !state.finding.visible() {
+    // Once someone shows this computer again, more of the same crowd do not
+    // hide it again.
+    let crowded = strangers >= TOO_MANY_STRANGERS;
+    let was_crowded = state.finding.crowded.swap(crowded, Ordering::Relaxed);
+    if !crowded || was_crowded || !state.finding.visible() {
         return;
     }
     let visible = |visible| ComputerChange {
@@ -606,6 +656,11 @@ mod tests {
         given.keep_default_name();
         assert_eq!(given.name(), "giventoday");
 
+        // Started under another name, the one that is saved is news.
+        state.connection_manager.set_device_name("given today");
+        change(&state, named("Desk 2")).await.expect("same");
+        assert_eq!(heard(&ear).await, ["Desk 2"]);
+
         change(&state, named("")).await.expect("reset");
         assert_eq!(heard(&ear).await, [first]);
     }
@@ -704,6 +759,20 @@ mod tests {
         change(&state, set(None, Some(&[]))).await.expect("set");
         assert!(!admits(&state, &id, there).await);
 
+        // So it is once it had time to answer.
+        state.finding.expect_from(there);
+        let long_ago = Instant::now()
+            .checked_sub(TIME_TO_ANSWER)
+            .expect("up for long");
+        *state
+            .finding
+            .asked
+            .lock()
+            .expect("lock")
+            .get_mut(&there)
+            .expect("asked") = long_ago;
+        assert!(!admits(&state, &id, there).await);
+
         let elsewhere = "192.0.2.10".parse().expect("address");
         assert!(!admits(&state, &id, elsewhere).await);
         pair(&state, AWAY).await;
@@ -723,7 +792,8 @@ mod tests {
         desktop.show(&state.popups, state.registry.clone()).await;
         hide_among_strangers(&state, 3).await;
         assert!(state.finding.visible());
-        hide_among_strangers(&state, 4).await;
+        // The fifth may have come before the fourth was counted.
+        hide_among_strangers(&state, 5).await;
         assert!(!state.finding.visible());
         let popup = desktop.popup(1).await;
         assert!(
@@ -733,9 +803,13 @@ mod tests {
         );
         desktop.press(1, "show").await;
         until(|| state.finding.visible()).await;
-        hide_among_strangers(&state, 5).await;
+        hide_among_strangers(&state, 6).await;
         assert!(state.finding.visible());
         assert_eq!(desktop.count(), 1);
+        // Another network, another crowd.
+        hide_among_strangers(&state, 0).await;
+        hide_among_strangers(&state, 4).await;
+        assert!(!state.finding.visible());
     }
 
     /// As KDE Connect: a device that is neither paired nor here is not

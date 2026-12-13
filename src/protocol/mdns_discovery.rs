@@ -251,10 +251,10 @@ impl MdnsDiscoveryService {
     /// The instance name is our device id and the port our TCP listener
     /// port, what the references announce (module docs).
     pub fn announce(&self, identity: &Identity) -> Result<()> {
-        self.stop_announcing();
         let service_info = build_service_info(identity)?;
         let fullname = service_info.get_fullname().to_string();
         let mut announced = self.fullname.lock().unwrap_or_else(|e| e.into_inner());
+        self.unregister(announced.take());
         self.daemon.register(service_info).map_err(|e| {
             Error::DiscoveryError(format!("Failed to register mDNS service: {}", e))
         })?;
@@ -359,12 +359,14 @@ impl MdnsDiscoveryService {
     /// Unregister our announcement, if there is one (sends mDNS goodbye
     /// packets).
     pub fn stop_announcing(&self) {
-        let announced = self
-            .fullname
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
-        let Some(fullname) = announced else { return };
+        let mut announced = self.fullname.lock().unwrap_or_else(|e| e.into_inner());
+        self.unregister(announced.take());
+    }
+
+    /// Called with `fullname` locked: after it, this could take back an
+    /// announcement that another caller has just made.
+    fn unregister(&self, fullname: Option<String>) {
+        let Some(fullname) = fullname else { return };
         if let Err(e) = self.daemon.unregister(&fullname) {
             warn!(error = %e, event = "mdns_unregister_failed", "Failed to unregister mDNS service");
         }

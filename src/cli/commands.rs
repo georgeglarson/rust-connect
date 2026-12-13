@@ -244,7 +244,7 @@ fn cmd_search(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
     if envelope_data(&body)?["visible"] == false {
         writeln!(
             out,
-            "Only paired devices were told: this computer is hidden (`rust-connect computer --visible on`)."
+            "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
         )?;
     }
     Ok(())
@@ -264,13 +264,18 @@ fn cmd_computer(
             .map_err(|e| CliError::Api(format!("unexpected reply from daemon: {e}")))
     };
     if !add.is_empty() || !remove.is_empty() {
+        // As they are kept.
+        let remove: Vec<&str> = remove.iter().map(|a| a.trim()).collect();
         let mut addresses = computer(&client.get(PATH)?)?.addresses;
-        if let Some(missing) = remove.iter().find(|a| !addresses.contains(a)) {
+        if let Some(missing) = remove
+            .iter()
+            .find(|a| !addresses.iter().any(|kept| kept == *a))
+        {
             return Err(CliError::Usage(format!(
                 "this computer is not announced to {missing}"
             )));
         }
-        addresses.retain(|a| !remove.contains(a));
+        addresses.retain(|a| !remove.contains(&a.as_str()));
         addresses.extend_from_slice(add);
         change.addresses = Some(addresses);
     }

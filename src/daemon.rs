@@ -12,10 +12,13 @@ use crate::app::AppState;
 use crate::bootstrap;
 use crate::services::computer_type::computer_type;
 use crate::services::service_manager;
+use crate::utils::lock_file::LockFile;
 use crate::utils::Result;
 
 pub struct Daemon {
     state: Arc<AppState>,
+    /// Given up once everything is saved.
+    _lock: LockFile,
 }
 
 impl Daemon {
@@ -45,12 +48,15 @@ impl Daemon {
             idle_timeout_secs,
         )?;
 
+        // Before anything in it is read, changed or unmounted.
+        settings.ensure_dirs_exist()?;
+        let lock = LockFile::take(&settings.data_dir)?;
         let state = bootstrap::create_state(settings, deferred).await?;
 
         if device_name.is_some() {
             state.finding.keep_default_name();
         }
-        Ok(Self { state })
+        Ok(Self { state, _lock: lock })
     }
 
     pub async fn run(self) -> Result<()> {
@@ -173,7 +179,27 @@ async fn wait_for_shutdown_signal(shutdown: &CancellationToken) {
 mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
+    use super::{Daemon, LockFile};
     use crate::services::connection_orchestrator;
+
+    /// A second daemon changes nothing of the first one's.
+    #[tokio::test]
+    async fn a_data_directory_in_use_is_left_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        let _first = LockFile::take(&data).unwrap();
+        // A mount that went stale is what a daemon removes on start.
+        let mount = data.join("mounts/sftp-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        std::fs::create_dir_all(&mount).unwrap();
+        let config = dir.path().join("config.toml");
+        std::fs::write(&config, format!("data_dir = {data:?}\n")).unwrap();
+        let second =
+            Daemon::new_with_overrides(config.to_str(), None, None, None, None, true, None).await;
+        let error = second.err().expect("refused").to_string();
+        assert!(error.contains("already running"), "{error}");
+        assert!(mount.exists());
+    }
 
     #[test]
     fn test_backoff_delay_doubles_each_attempt() {

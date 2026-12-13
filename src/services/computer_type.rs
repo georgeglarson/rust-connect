@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::device::DeviceType;
 
 const HOSTNAMED: &str = "org.freedesktop.hostname1";
-/// systemd-hostnamed starts when it is asked; without one there is no reply.
+/// systemd-hostnamed starts when it is asked. A bus that does not answer is not waited for.
 const ANSWER: Duration = Duration::from_secs(2);
 
 pub async fn computer_type() -> DeviceType {
@@ -23,7 +23,13 @@ pub async fn computer_type() -> DeviceType {
             tracing::debug!(error = %e, event = "chassis_unknown", "Could not ask what kind of computer this is");
             String::new()
         }
-        Err(_) => String::new(),
+        Err(_) => {
+            tracing::debug!(
+                event = "chassis_unknown",
+                "No answer to what kind of computer this is"
+            );
+            String::new()
+        }
     };
     chassis_type(&chassis)
 }

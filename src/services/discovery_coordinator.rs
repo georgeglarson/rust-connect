@@ -1,8 +1,8 @@
 //! Discovery coordinator (Task 2.2, vk #994)
 //!
 //! Single Responsibility: react to a debounced `NetworkChanged` event
-//! (`network_watcher.rs`) by re-announcing — UDP broadcast once + mDNS
-//! reannounce — matching both reference implementations, which do the
+//! (`network_watcher.rs`) by announcing this computer again
+//! (`finding::announce`) — matching both reference implementations, which do the
 //! same on start AND on network change
 //! (kdeconnect-kde `lanlinkprovider.cpp:149,192`; kdeconnect-android
 //! `LanLinkProvider.java:567,572-584`).

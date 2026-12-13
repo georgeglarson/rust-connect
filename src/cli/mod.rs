@@ -92,7 +92,7 @@ pub enum Command {
     /// Show or change this computer's name, who can find it, and where else
     /// it announces itself
     Computer {
-        /// The name other devices show; "" for the one it had before
+        /// The name other devices show; "" for this computer's own
         #[arg(long)]
         name: Option<String>,
         /// Let devices that are not paired find this computer

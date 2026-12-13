@@ -164,7 +164,10 @@ impl TcpListenerService {
 
         match tokio::time::timeout(
             std::time::Duration::from_secs(30),
-            cm.accept_incoming(stream),
+            cm.accept_incoming_if(stream, |device_id| {
+                let state = state.clone();
+                async move { crate::services::finding::admits(&state, &device_id, addr.ip()).await }
+            }),
         )
         .await
         {
@@ -179,14 +182,9 @@ impl TcpListenerService {
 
                 // As it is now: the name can change while the daemon runs.
                 let Some(our_identity) = cm.get_identity() else {
+                    let _ = cm.disconnect(&device_id, generation).await;
                     return;
                 };
-                if !crate::services::finding::admits(&state, &device_id, addr.ip()).await {
-                    if let Err(e) = cm.disconnect(&device_id, generation).await {
-                        debug!(device_id = %device_id, error = %e, event = "disconnect_failed", "Could not close a stranger's connection");
-                    }
-                    return;
-                }
 
                 trace!(device_id = %device_id, event = "starting_identity_exchange", "Starting encrypted identity exchange");
 
@@ -937,8 +935,8 @@ mod handle_connection_tests {
         assert!(line.contains("for a paired phone"), "{line}");
     }
 
-    /// A hidden computer closes a stranger's link before it says who it is;
-    /// a paired device gets in.
+    /// A hidden computer closes a stranger's link before TLS, whose
+    /// certificate says who it is; a paired device gets in.
     #[tokio::test]
     async fn a_hidden_computer_turns_a_stranger_away() {
         let (state, _t) = test_state();
@@ -954,11 +952,14 @@ mod handle_connection_tests {
         let addr = listener.local_addr().expect("addr");
 
         let handler = spawn_handler(&state, &listener);
-        let mut peer = peer_connect(addr, peer_certs.clone()).await;
+        let hello = make_identity().to_tcp_packet().expect("packet");
+        let hello = PacketSerializer::serialize(&hello).expect("serialize");
+        let mut stranger = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        stranger.write_all(&hello).await.expect("sent");
         handler.await.expect("turned away");
-        let mut line = String::new();
-        let _ = BufReader::new(&mut peer).read_line(&mut line).await;
-        assert_eq!(line, "");
+        let mut heard = Vec::new();
+        let _ = tokio::io::AsyncReadExt::read_to_end(&mut stranger, &mut heard).await;
+        assert!(heard.is_empty(), "{heard:?}");
         let id = PEER_ID.to_string();
         assert!(!state.connection_manager.is_connected(&id).await);
         assert!(!state.registry.contains(&id).await);

@@ -938,7 +938,7 @@
                 const res = await fetchAPI('POST', '/search');
                 status.textContent = res.data.visible
                     ? 'Announced. Devices that hear it appear within seconds.'
-                    : 'Only paired devices were told: this computer is hidden.';
+                    : 'Only paired devices and the addresses above were told: this computer is hidden.';
             } catch (e) { status.textContent = e.message; }
         }
 

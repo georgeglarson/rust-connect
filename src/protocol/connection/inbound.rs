@@ -32,6 +32,18 @@ impl ConnectionManager {
         &self,
         tcp_stream: TcpStream,
     ) -> Result<(DeviceId, Identity, u64)> {
+        self.accept_incoming_if(tcp_stream, |_| std::future::ready(true))
+            .await
+    }
+
+    /// [`Self::accept_incoming`], from a device that `admits` lets in. It is
+    /// asked before TLS: our certificate says who we are, and a link that
+    /// is there already stays as it is.
+    pub(crate) async fn accept_incoming_if<A: std::future::Future<Output = bool>>(
+        &self,
+        tcp_stream: TcpStream,
+        admits: impl FnOnce(DeviceId) -> A,
+    ) -> Result<(DeviceId, Identity, u64)> {
         // Fail closed: a peer address we cannot read means we cannot tell
         // whether the peer is on the LAN, so the LAN-only check below has
         // nothing to judge and the connection is refused outright.
@@ -144,6 +156,12 @@ impl ConnectionManager {
             event = "plaintext_identity_received",
             "Received plaintext identity from device"
         );
+
+        if !admits(device_id.clone()).await {
+            return Err(Error::ConnectionError(format!(
+                "Not letting {device_id} in"
+            )));
+        }
 
         trace!(device_id = %device_id, event = "starting_tls_handshake", "Starting TLS handshake as CLIENT (Android is TLS server)");
 

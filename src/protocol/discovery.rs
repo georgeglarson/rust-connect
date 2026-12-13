@@ -281,23 +281,27 @@ impl DiscoveryService {
     /// * `Err(Error)` - Broadcast failed
     pub async fn broadcast(&self, identity: &Identity) -> Result<()> {
         let mut sent = Vec::new();
+        let mut why = "there is none".to_string();
         for source in broadcast_sources() {
             match self.broadcast_from(source, identity).await {
                 Ok(()) => sent.push(source),
                 // One network that is going away does not keep the others
                 // from hearing.
-                Err(e) => debug!(
-                    source = %source,
-                    error = %e,
-                    event = "identity_broadcast_failed",
-                    "Could not broadcast on one network"
-                ),
+                Err(e) => {
+                    debug!(
+                        source = %source,
+                        error = %e,
+                        event = "identity_broadcast_failed",
+                        "Could not broadcast on one network"
+                    );
+                    why = e.to_string();
+                }
             }
         }
         if sent.is_empty() {
-            return Err(Error::DiscoveryError(
-                "Failed to send broadcast on any network".to_string(),
-            ));
+            return Err(Error::DiscoveryError(format!(
+                "Failed to send broadcast on any network: {why}"
+            )));
         }
         debug!(
             device_id = %identity.device_id,
@@ -617,7 +621,7 @@ mod tests {
         let other = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind");
         let port = other.local_addr().expect("address").port();
         let identity = Identity::new(
-            "us".to_string(),
+            "us".repeat(16),
             "Us".to_string(),
             DeviceType::Desktop,
             vec![],
@@ -629,7 +633,13 @@ mod tests {
         service.broadcast(service.identity()).await.expect("sent");
         let wait = std::time::Duration::from_secs(5);
         other.set_read_timeout(Some(wait)).expect("set");
-        assert!(other.recv(&mut [0; 4096]).expect("heard") > 0);
+        let mut heard = [0; 4096];
+        let length = other.recv(&mut heard).expect("heard");
+        let packet = PacketSerializer::deserialize(&heard[..length]).expect("packet");
+        assert_eq!(
+            Identity::from_packet(packet).expect("identity").device_id,
+            "us".repeat(16)
+        );
     }
 
     #[tokio::test]

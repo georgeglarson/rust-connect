@@ -137,6 +137,7 @@ pub async fn run_broadcast_fallback(
             let state = state.clone();
             async move {
                 !mdns_healthy.load(Ordering::Relaxed)
+                    && state.finding.visible()
                     && state
                         .connection_manager
                         .connected_device_ids()

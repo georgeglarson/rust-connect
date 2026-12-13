@@ -69,7 +69,7 @@ pub fn usable_name(name: &str) -> Result<String> {
     }
     if shown_name(name) != name {
         return Err(Error::InvalidRequest(
-            "KDE Connect does not allow these in a name: \" ' , ; : . ! ? ( ) [ ] < >".into(),
+            "KDE Connect does not allow line breaks or these in a name: \" ' , ; : . ! ? ( ) [ ] < >".into(),
         ));
     }
     Ok(name.to_string())
@@ -80,7 +80,7 @@ pub struct ComputerStore {
     path: PathBuf,
     save_lock: tokio::sync::Mutex<()>,
     /// The file is there and cannot be used. It may say that nobody is to
-    /// find this computer, so until it is fixed nobody does, and no change
+    /// find this computer, so until it is fixed only paired devices do, and no change
     /// is saved over it.
     unusable: bool,
 }
