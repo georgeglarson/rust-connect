@@ -159,20 +159,17 @@ impl Held {
         }
     }
 
-    /// An output the user sets while it is faded is the user's.
-    async fn leave_what_was_set(&mut self, volume: &dyn VolumeBackend, fading: &mut Vec<Fade>) {
+    /// An output the user sets while it is faded is the user's: it stays in
+    /// `lowered`, so that a second call does not lower it again.
+    async fn leave_what_was_set(&self, volume: &dyn VolumeBackend, fading: &mut Vec<Fade>) {
         let Ok(sinks) = volume.list_sinks().await else {
             return;
         };
         fading.retain(|(name, before, _)| {
             let ours = self.lowered.get(name).map_or(before, |[_, since]| since);
-            let set = sinks
+            !sinks
                 .iter()
-                .any(|sink| sink.name == *name && sink.channels != *ours);
-            if set {
-                self.lowered.remove(name);
-            }
-            !set
+                .any(|sink| sink.name == *name && sink.channels != *ours)
         });
     }
 
@@ -611,6 +608,9 @@ mod tests {
         };
         tokio::join!(mutes.call(v, "a", CallVolume::Lower, false), user);
         assert_eq!(channels(&volume).await[0], [50_000, 1]);
+        mutes.call(v, "b", CallVolume::Lower, false).await;
+        assert_eq!(channels(&volume).await[0], [50_000, 1]);
+        mutes.end_call(v, "b", true).await;
         mutes.end_call(v, "a", true).await;
         assert_eq!(channels(&volume).await[0], [50_000, 1]);
     }

@@ -755,12 +755,10 @@ impl VolumeBackend for MockBackend {
     }
 
     async fn set_channels(&self, name: &str, channels: &[i64]) -> Result<()> {
-        let one_less = |left: usize| left.checked_sub(1);
-        let left = &self.channel_changes_left;
-        if left
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, one_less)
-            .is_err()
-        {
+        let left = self.channel_changes_left.load(Ordering::SeqCst);
+        self.channel_changes_left
+            .store(left.saturating_sub(1), Ordering::SeqCst);
+        if left == 0 {
             let failed = "mock backend refuses".to_string();
             return Err(crate::utils::errors::Error::io(failed, None::<String>));
         }
