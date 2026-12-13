@@ -327,8 +327,9 @@ Set on the web page's Settings tab, or with
 - During a call on the device, with a choice for while it rings and another for
   once it is answered: `--call-ringing-pause on|off` and
   `--call-talking-pause on|off` pause what plays here (on), and
-  `--call-ringing-volume` and `--call-talking-volume` `keep` this computer's
-  volume, `lower` it or `mute` it (keep). `--call-talking-microphone on|off`
+  `--call-ringing-volume keep|lower|mute` and
+  `--call-talking-volume keep|lower|mute` keep this computer's volume, lower it
+  or mute it (keep). `--call-talking-microphone on|off`
   mutes this computer's microphone (off). `--call-resume on|off` puts it all
   back afterwards (on). If the device disconnects during the call, the sound
   comes back under the same setting, and what was paused stays paused.

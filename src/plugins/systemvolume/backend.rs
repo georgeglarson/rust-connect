@@ -635,6 +635,8 @@ pub struct MockBackend {
     pub microphone_muted: AtomicBool,
     /// After so many more, changing the channels fails.
     pub channel_changes_left: std::sync::atomic::AtomicUsize,
+    /// Muting and unmuting fail.
+    pub keeps_mutes: AtomicBool,
     pub event_tx: Mutex<Option<UnboundedSender<SubscribeEvent>>>,
     pub name: &'static str,
 }
@@ -649,9 +651,18 @@ impl MockBackend {
             force_subscribe_error: AtomicBool::new(false),
             microphone_muted: AtomicBool::new(false),
             channel_changes_left: usize::MAX.into(),
+            keeps_mutes: AtomicBool::new(false),
             event_tx: Mutex::new(None),
             name: "mock",
         })
+    }
+
+    fn may_mute(&self) -> Result<()> {
+        if self.keeps_mutes.load(Ordering::SeqCst) {
+            let failed = "mock backend refuses".to_string();
+            return Err(crate::utils::errors::Error::io(failed, None::<String>));
+        }
+        Ok(())
     }
 
     pub fn with_sinks(self: &Arc<Self>, sinks: Vec<LocalSinkState>) -> Arc<Self> {
@@ -767,11 +778,13 @@ impl VolumeBackend for MockBackend {
     }
 
     async fn unmute_microphone(&self, _name: &str) -> Result<()> {
+        self.may_mute()?;
         self.microphone_muted.store(false, Ordering::SeqCst);
         Ok(())
     }
 
     async fn set_muted(&self, name: &str, muted: bool) -> Result<()> {
+        self.may_mute()?;
         let mut sinks = self.sinks.lock().unwrap_or_else(|e| e.into_inner());
         let mut found = false;
         for s in sinks.iter_mut() {

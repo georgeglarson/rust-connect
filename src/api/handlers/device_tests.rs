@@ -109,9 +109,15 @@ pub(crate) async fn connect_paired_peer(
     let paired = state.pairing_handler.paired_handle();
     let now = jiff::Timestamp::now();
     paired.write().await.insert(PEER_ID.to_string(), now);
-    while !linked.0.is_connected(&OUR_ID.to_string()).await {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
+    let us = OUR_ID.to_string();
+    let connected = async {
+        while !linked.0.is_connected(&us).await {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(30), connected)
+        .await
+        .expect("the peer never became connected");
     linked
 }
 

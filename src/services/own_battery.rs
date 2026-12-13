@@ -3,6 +3,7 @@
 //! Single Responsibility: follow it in UPower, and tell the devices when it
 //! changes.
 
+use std::future::Future;
 use std::sync::Arc;
 
 use futures::StreamExt;
@@ -37,26 +38,28 @@ trait Battery {
 pub(crate) fn watch(state: &Arc<AppState>) {
     let state = state.clone();
     tokio::spawn(async move {
-        let bus = match zbus::Connection::system().await {
-            Ok(bus) => bus,
-            Err(e) => {
-                info!(error = %e, event = "own_battery_unknown", "No system bus; devices are not told about this computer's battery");
-                return;
-            }
-        };
         tokio::select! {
             () = state.shutdown.cancelled() => {}
-            () = keep_following(&state, &bus, AGAIN) => {}
+            () = keep_following(&state, zbus::Connection::system, AGAIN) => {}
         }
     });
 }
 
 /// Until UPower is there, or there again. What it said last is not true for
 /// long.
-async fn keep_following(state: &AppState, bus: &zbus::Connection, again: std::time::Duration) {
+async fn keep_following<Bus>(
+    state: &AppState,
+    connect: impl Fn() -> Bus,
+    again: std::time::Duration,
+) where
+    Bus: Future<Output = zbus::Result<zbus::Connection>>,
+{
     let mut said = false;
     loop {
-        let ended = follow(state, bus).await;
+        let ended = match connect().await {
+            Ok(bus) => follow(state, &bus).await,
+            Err(error) => Err(error),
+        };
         if !std::mem::replace(&mut said, true) {
             info!(error = ?ended.err(), event = "own_battery_unknown", "UPower does not say how this computer's battery is");
         }
@@ -175,7 +178,21 @@ mod tests {
         upower.request_name(name).await.expect("name");
         let following = tokio::spawn({
             let state = state.clone();
-            async move { keep_following(&state, &bus, Duration::from_millis(10)).await }
+            // The bus is not there the first time either.
+            let asked = std::sync::atomic::AtomicBool::new(false);
+            async move {
+                let connect = || {
+                    let first = !asked.swap(true, std::sync::atomic::Ordering::SeqCst);
+                    let bus = bus.clone();
+                    async move {
+                        if first {
+                            return Err(zbus::Error::InvalidReply);
+                        }
+                        Ok(bus)
+                    }
+                };
+                keep_following(&state, connect, Duration::from_millis(10)).await;
+            }
         });
 
         let hears = |charge: i32, charging: bool| {
@@ -205,7 +222,10 @@ mod tests {
 
         // A device that connects or asks is told at once.
         let battery = state.plugins.battery.clone() as Arc<dyn crate::plugins::Plugin>;
-        assert_eq!(battery.on_connected(PEER_ID).len(), 2);
+        let told = battery.on_connected(PEER_ID);
+        assert_eq!(told.len(), 2);
+        assert_eq!(told[1].packet_type, "kdeconnect.battery");
+        assert_eq!(told[1].body["currentCharge"], 42);
         let asks = crate::protocol::types::Packet::new(
             "kdeconnect.battery.request".to_string(),
             serde_json::json!({ "request": true }),

@@ -20,6 +20,9 @@ use crate::utils::errors::Result;
 use super::events::{PluginEvent, PluginEventBroadcaster};
 use super::plugin::Plugin;
 
+/// No device has more; a longer report is cut off.
+const MAX_SIMS: usize = 16;
+
 /// One SIM of the device, or one modem.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Sim {
@@ -100,7 +103,7 @@ impl Plugin for ConnectivityPlugin {
             return Ok(None);
         };
         let mut sims = Vec::new();
-        for (sub_id, info) in entries {
+        for (sub_id, info) in entries.iter().take(MAX_SIMS) {
             // An entry that is not an object has nothing to show; a report
             // made of defaults would be invented.
             if !info.is_object() {
@@ -163,6 +166,20 @@ mod tests {
 
     fn plugin() -> ConnectivityPlugin {
         ConnectivityPlugin::new(Arc::new(PluginEventBroadcaster::new(16, "plugin")))
+    }
+
+    #[tokio::test]
+    async fn a_report_of_thousands_of_sims_is_cut_off() {
+        let plugin = plugin();
+        let sims: serde_json::Map<_, _> = (0..5_000)
+            .map(|id| (id.to_string(), serde_json::json!({ "signalStrength": 1 })))
+            .collect();
+        let packet = Packet::new(
+            "kdeconnect.connectivity_report".to_string(),
+            serde_json::json!({ "signalStrengths": sims }),
+        );
+        plugin.handle_packet("phone", packet).await.unwrap();
+        assert_eq!(plugin.sims("phone").unwrap().len(), MAX_SIMS);
     }
 
     #[tokio::test]

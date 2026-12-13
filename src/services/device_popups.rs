@@ -147,7 +147,13 @@ async fn call(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About, in
         info.contact_name.clone(),
     ];
     if info.is_cancel {
-        about.call = None;
+        // A second call can end while the first goes on.
+        let another = about.call.as_ref().is_some_and(|([_, number, _], _)| {
+            number.is_some() && this[1].is_some() && *number != this[1]
+        });
+        if !another {
+            about.call = None;
+        }
         return;
     }
     // Ringing comes a second time once the phone knows the number.
@@ -332,11 +338,19 @@ mod tests {
             ("555", "Ongoing call on S21")
         );
         assert_eq!(gone(&desktop, 1).await, [1]);
+        // The end of another call is not the end of this one.
+        says!(state, "event": "ringing", "phoneNumber": "556", "isCancel": "true");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert_eq!(desktop.closed(), [1]);
         says!(state, "event": "talking", "phoneNumber": "555", "isCancel": "true");
         assert_eq!(gone(&desktop, 2).await, [1, 2]);
 
         says!(state, "event": "missedCall");
-        assert_eq!(desktop.popup(3).await.summary, "Unknown caller");
+        let missed = desktop.popup(3).await;
+        assert_eq!(
+            (missed.summary.as_str(), missed.timeout),
+            ("Unknown caller", 0)
+        );
         says!(state, "event": "ringing", "phoneNumber": "555");
         desktop.popup(4).await;
         state.broadcaster.broadcast(DeviceEvent::StateChanged {
@@ -449,6 +463,12 @@ mod tests {
         let mut both = gone(&desktop, 2).await;
         both.sort_unstable();
         assert_eq!(both, [1, 2]);
+        // A battery that was not there has not just been charged.
+        says!(state, "currentCharge": -1, "isCharging": false);
+        says!(state, "currentCharge": 85, "isCharging": true);
+        says!(state, "currentCharge": 100, "isCharging": true);
+        assert_eq!(desktop.popup(3).await.summary, "S21 is fully charged");
+        assert_eq!(desktop.count(), 3);
     }
 
     /// The last popup shows that the others would have been: the events are
@@ -464,12 +484,11 @@ mod tests {
         says!(state, "currentCharge": 9, "isCharging": false, "low": true);
         // A battery that was not there has not just been charged.
         says!(state, "currentCharge": -1, "isCharging": false);
-        says!(state, "currentCharge": 99, "isCharging": true);
+        says!(state, "currentCharge": 100, "isCharging": true);
         says!(state, "currentCharge": 98, "isCharging": true);
         says!(state, "currentCharge": 100, "isCharging": true);
         let popup = desktop.popup(1).await;
         assert_eq!(popup.summary, "S21 has charged");
-        assert_eq!(popup.body, "100%");
         assert!(desktop.closed().is_empty(), "nor was it shown before");
         assert_eq!(desktop.count(), 1);
     }

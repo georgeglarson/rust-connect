@@ -44,6 +44,9 @@ struct Held {
     microphone_stays: bool,
 }
 
+/// An output, its channels before, and what they are lowered to.
+type Fade = (String, Vec<i64>, Vec<i64>);
+
 impl Held {
     fn any(&self, change: CallVolume) -> bool {
         self.calls.values().any(|call| *call == change)
@@ -87,11 +90,12 @@ impl Held {
             (false, true) => Some(true),
             (false, false) => None,
         };
-        for (sink, before) in &self.before {
-            set(volume, sink, kept.unwrap_or(*before)).await;
-        }
-        if kept.is_none() {
-            self.before.clear();
+        for (sink, before) in std::mem::take(&mut self.before) {
+            let done = set(volume, &sink, kept.unwrap_or(before)).await;
+            // One that could not be put back is tried again after the next.
+            if kept.is_some() || !done {
+                self.before.insert(sink, before);
+            }
         }
     }
 
@@ -115,13 +119,16 @@ impl Held {
         };
         if !lower {
             for (sink, [before, since]) in std::mem::take(&mut self.lowered) {
-                if sinks.iter().any(|s| s.name == sink && s.channels == since) {
-                    set_channels(volume, &sink, &before).await;
+                if sinks.iter().any(|s| s.name == sink && s.channels == since)
+                    && !set_channels(volume, &sink, &before).await
+                {
+                    // Tried again after the next call or ring.
+                    self.lowered.insert(sink, [before, since]);
                 }
             }
             return;
         }
-        let mut fading = Vec::new();
+        let mut fading: Vec<Fade> = Vec::new();
         for sink in sinks {
             let Some(loudest) = sink.volume.filter(|volume| *volume > 0) else {
                 continue;
@@ -133,6 +140,9 @@ impl Held {
             }
         }
         for step in 1..=FADE_STEPS {
+            if step > 1 {
+                self.leave_what_was_set(volume, &mut fading).await;
+            }
             for (sink, before, target) in &fading {
                 let now: Vec<i64> = std::iter::zip(before, target)
                     .map(|(from, to)| from + (to - from) * step / FADE_STEPS)
@@ -147,6 +157,23 @@ impl Held {
                 tokio::time::sleep(FADE_STEP).await;
             }
         }
+    }
+
+    /// An output the user sets while it is faded is the user's.
+    async fn leave_what_was_set(&mut self, volume: &dyn VolumeBackend, fading: &mut Vec<Fade>) {
+        let Ok(sinks) = volume.list_sinks().await else {
+            return;
+        };
+        fading.retain(|(name, before, _)| {
+            let ours = self.lowered.get(name).map_or(before, |[_, since]| since);
+            let set = sinks
+                .iter()
+                .any(|sink| sink.name == *name && sink.channels != *ours);
+            if set {
+                self.lowered.remove(name);
+            }
+            !set
+        });
     }
 
     /// How loud they are is how loud they stay.
@@ -165,7 +192,12 @@ impl Held {
                 self.microphone = muted;
             }),
             (true, Some(microphone)) if undo && !self.microphone_stays => {
-                volume.unmute_microphone(&microphone).await
+                let done = volume.unmute_microphone(&microphone).await;
+                if done.is_err() {
+                    // Tried again after the next call.
+                    self.microphone = Some(microphone);
+                }
+                done
             }
             (true, _) => Ok(()),
             (false, muted) => {
@@ -566,6 +598,46 @@ mod tests {
             mutes.call(v, "b", CallVolume::Keep, false).await;
             mutes.end_call(v, "b", true).await;
             assert_eq!(&channels(&volume).await, after);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_volume_the_user_sets_while_it_is_lowered_stays() {
+        let (mutes, volume) = (OutputMutes::default(), levels().await);
+        let v: &dyn VolumeBackend = volume.as_ref();
+        let user = async {
+            tokio::time::sleep(FADE_STEP * 5 / 2).await;
+            volume.set_channels("desk", &[50_000, 1]).await.unwrap();
+        };
+        tokio::join!(mutes.call(v, "a", CallVolume::Lower, false), user);
+        assert_eq!(channels(&volume).await[0], [50_000, 1]);
+        mutes.end_call(v, "a", true).await;
+        assert_eq!(channels(&volume).await[0], [50_000, 1]);
+    }
+
+    #[tokio::test]
+    async fn what_could_not_be_put_back_is_after_the_next_call() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let (mutes, volume) = (OutputMutes::default(), levels().await);
+        let v: &dyn VolumeBackend = volume.as_ref();
+        let loud = channels(&volume).await;
+        for change in [CallVolume::Lower, CallVolume::Mute] {
+            mutes.call(v, "a", change, true).await;
+            volume.channel_changes_left.store(0, SeqCst);
+            volume.keeps_mutes.store(true, SeqCst);
+            mutes.end_call(v, "a", true).await;
+            assert!(volume.microphone_muted.load(SeqCst));
+            match change {
+                CallVolume::Lower => assert_ne!(channels(&volume).await, loud),
+                _ => assert_eq!(muted(&volume).await, ["tv", "desk"]),
+            }
+            volume.channel_changes_left.store(usize::MAX, SeqCst);
+            volume.keeps_mutes.store(false, SeqCst);
+            mutes.call(v, "a", CallVolume::Keep, true).await;
+            mutes.end_call(v, "a", true).await;
+            assert!(!volume.microphone_muted.load(SeqCst));
+            assert_eq!(channels(&volume).await, loud);
+            assert_eq!(muted(&volume).await, ["tv"]);
         }
     }
 }
