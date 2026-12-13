@@ -142,6 +142,14 @@ pub(super) fn is_sms(id: &str) -> bool {
     !is_signal && (id.contains("sms") || APPS.iter().any(|app| id.contains(app)))
 }
 
+/// Whether two notifications have the same buttons. The handle of a reply
+/// is another one each time the phone tells of the notification.
+pub(super) fn same_buttons(a: &NotificationEntry, b: &NotificationEntry) -> bool {
+    a.actions == b.actions
+        && a.reply_id.is_some() == b.reply_id.is_some()
+        && one_time_code(a) == one_time_code(b)
+}
+
 /// What the notification server can do.
 #[derive(Debug, Default)]
 pub(super) struct Abilities(Vec<String>);
@@ -207,6 +215,10 @@ pub(super) struct Popup<'a> {
     /// The popup it takes the place of, or 0.
     pub(super) replaces: u32,
     pub(super) page: bool,
+    /// What is pressed on it reaches us, and we know which notification it
+    /// is of.
+    pub(super) answerable: bool,
+    pub(super) quiet: bool,
 }
 
 impl Popup<'_> {
@@ -214,7 +226,11 @@ impl Popup<'_> {
     pub(super) async fn show(&self, bus: &zbus::Connection) -> zbus::Result<u32> {
         let note = self.note;
         let abilities = Abilities::of(bus).await?;
-        let buttons = buttons(note, &abilities, self.page);
+        let buttons = if self.answerable {
+            buttons(note, &abilities, self.page)
+        } else {
+            Vec::new()
+        };
         let body = if abilities.has("body-markup") {
             self.words.markup()
         } else {
@@ -228,7 +244,7 @@ impl Popup<'_> {
         if let Some(icon) = self.icon {
             hints.insert("image-path", Variant::from(icon));
         }
-        if note.silent {
+        if self.quiet {
             hints.insert("suppress-sound", Variant::from(true));
         }
         // Which phone it came from: Plasma has a place for that, the

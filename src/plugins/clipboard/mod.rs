@@ -100,8 +100,12 @@ pub const PLUGIN_NAME: &str = "clipboard";
 #[derive(Default)]
 struct ClipboardState {
     content: Option<String>,
-    /// The content was copied here and marked as secret.
+    /// The content was copied here and marked as secret, or is a one-time
+    /// code.
     secret: bool,
+    /// The content is a one-time code we wrote to the session clipboard,
+    /// where it has no mark.
+    code: bool,
     /// ms since epoch of the last accepted change, local or remote.
     timestamp: i64,
 }
@@ -149,10 +153,14 @@ impl ClipboardCore {
             // buffer (:163-168).
             // The same text with the mark gone is a new copy: it was held
             // back from some devices before.
-            if state.content.as_deref() == Some(content.as_str()) && state.secret == secret {
+            // A one-time code never has the mark: it is our own write.
+            if state.content.as_deref() == Some(content.as_str())
+                && (state.secret == secret || state.code)
+            {
                 return None;
             }
             state.secret = secret;
+            state.code = false;
             state.timestamp = jiff::Timestamp::now().as_millisecond();
             state.content = Some(content.clone());
         }
@@ -176,12 +184,13 @@ impl ClipboardCore {
     /// State is updated BEFORE the caller writes the session clipboard so the
     /// watcher's echo compares equal and is suppressed
     /// (clipboardlistener.cpp:112-118).
-    fn apply_remote(&self, device_id: &str, content: String) {
+    fn apply_remote(&self, device_id: &str, content: String, code: bool) {
         {
             let mut state = self.write_state();
             state.timestamp = jiff::Timestamp::now().as_millisecond();
             state.content = Some(content.clone());
-            state.secret = false;
+            state.secret = code;
+            state.code = code;
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
             device_id: device_id.to_string(),
@@ -228,6 +237,7 @@ impl ClipboardCore {
             state.timestamp = stored_ts;
             state.content = Some(content.clone());
             state.secret = false;
+            state.code = false;
         }
         self.plugin_events.broadcast(PluginEvent::ClipboardUpdate {
             device_id: device_id.to_string(),
@@ -445,8 +455,15 @@ impl ClipboardPlugin {
     /// Put text a device shared on the clipboard, like text it copied.
     /// Returns whether it got there.
     pub(crate) async fn receive_shared_text(&self, device_id: &str, text: &str) -> bool {
-        self.core.apply_remote(device_id, text.to_string());
+        self.core.apply_remote(device_id, text.to_string(), false);
         self.write_to_session(text).await
+    }
+
+    /// Put a one-time code of a device's on the clipboard. It goes to
+    /// another device only where passwords do. Returns whether it got there.
+    pub(crate) async fn receive_code(&self, device_id: &str, code: &str) -> bool {
+        self.core.apply_remote(device_id, code.to_string(), true);
+        self.write_to_session(code).await
     }
 
     pub fn get_content(&self) -> Option<String> {
@@ -464,6 +481,7 @@ impl ClipboardPlugin {
             if ts > state.timestamp || state.content.is_none() {
                 state.content = Some(content.clone());
                 state.secret = false;
+                state.code = false;
                 state.timestamp = ts;
             } else {
                 return;
@@ -573,7 +591,8 @@ impl Plugin for ClipboardPlugin {
                     "Received clipboard content"
                 );
 
-                self.core.apply_remote(device_id, content.to_string());
+                self.core
+                    .apply_remote(device_id, content.to_string(), false);
                 self.write_to_session(content).await;
             }
             "kdeconnect.clipboard.connect" => {
@@ -1300,6 +1319,44 @@ mod tests {
             .await
             .expect("packet");
         assert_eq!(plugin.on_connected("phone").len(), 1);
+    }
+
+    /// A one-time code is held back like a password, also once the watcher
+    /// has seen it without a mark.
+    #[tokio::test]
+    async fn test_a_one_time_code_goes_only_where_passwords_do() {
+        let (plugin, _) = make_plugin();
+        let settings = Arc::new(crate::plugins::DeviceSettingsStore::default());
+        settings
+            .change("phone", |s| s.clipboard_send_passwords = false)
+            .await
+            .expect("set");
+        let plugin = plugin.with_device_settings(settings);
+        let mock = MockClipboard::new();
+        plugin.set_backend(mock.clone());
+        let seen = |text: &str| {
+            plugin.core.apply_local_change(Copied {
+                text: text.to_string(),
+                secret: false,
+            })
+        };
+        assert!(plugin.receive_code("other", "123456").await);
+        for _ in 0..2 {
+            assert!(plugin.on_connected("phone").is_empty());
+            assert_eq!(plugin.on_connected("other").len(), 1);
+            assert!(seen("123456").is_none(), "our own write");
+        }
+        // What is copied next is ordinary, and so is the same text after it.
+        for text in ["hello", "123456"] {
+            assert!(seen(text).is_some());
+            assert_eq!(plugin.on_connected("phone").len(), 1);
+        }
+        assert!(plugin.receive_code("other", "123456").await);
+        plugin
+            .handle_packet("other", clipboard_packet("hello"))
+            .await
+            .expect("packet");
+        assert!(seen("123456").is_some());
     }
 
     #[tokio::test]

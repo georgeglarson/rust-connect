@@ -293,6 +293,14 @@ impl ShownMemory {
         )
     }
 
+    /// The popup of a notification that is on screen.
+    pub(super) fn popup_of(&self, device_id: &str, id: &str) -> Option<u32> {
+        let key = (device_id.to_string(), id.to_string());
+        let live = self.live.read().unwrap_or_else(|e| e.into_inner());
+        let popup_id = live.get(&key)?.replaces_id;
+        (popup_id != 0).then_some(popup_id)
+    }
+
     /// Fill in what a successful post or replace put on screen: the
     /// server's id and the content that is on screen now.
     ///

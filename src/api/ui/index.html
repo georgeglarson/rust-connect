@@ -900,9 +900,15 @@
                 const title = res.data.notifications.find((n) => n.id === id)?.title;
                 const { threads } = await loadAllSmsThreads(device);
                 const number = digits(title);
-                found = title && threads.find((t) => t.name === title || (t.addresses?.length === 1
-                    && (t.addresses[0].address === title
-                        || number.length >= 7 && /^[\d\s()+.-]+$/.test(title) && digits(t.addresses[0].address).endsWith(number))));
+                const isNumber = number.length >= 7 && /^[\d\s()+.-]+$/.test(title);
+                const address = (t) => (t.addresses?.length === 1 ? t.addresses[0].address : '');
+                // Two that fit as well as each other: it is not known which.
+                const fits = [
+                    (t) => address(t) === title,
+                    (t) => t.name === title,
+                    (t) => isNumber && digits(address(t)).endsWith(number),
+                ].map((fit) => threads.filter(fit)).find((all) => all.length);
+                if (title && fits?.length === 1) found = fits[0];
             } catch { /* fetchAPI has said so */ }
             if (currentDeviceId !== device || document.querySelector('.tab-pane.active')?.id !== 'pane-sms') return;
             if (!found) return openNotification(device, id);
@@ -1182,6 +1188,11 @@
 
         // What is typed in a notification's reply, until it is sent.
         const replyDrafts = new Map();
+        // The buttons whose press is on its way to the phone, each as it is
+        // on screen now.
+        const pressed = new Map();
+        // The icons on screen, by their address.
+        const icons = new Map();
         // The notification a link leads to, until it is on screen.
         let linkedNote = null;
 
@@ -1194,6 +1205,8 @@
             const caret = document.activeElement?.selectionStart;
             const there = new Set(notes.map(noteKey));
             for (const key of replyDrafts.keys()) if (!there.has(key)) replyDrafts.delete(key);
+            const shown = new Set(notes.map((n) => n.iconUrl));
+            for (const url of icons.keys()) if (!shown.has(url)) dropIcon(url);
             document.getElementById('dismiss-all').disabled = !notes.some((n) => n.isClearable);
             if (!notes.length) {
                 const empty = document.createElement('div');
@@ -1252,12 +1265,19 @@
             const button = (text, run) => {
                 const el = make('button', text, { margin: '0.3rem 0.3rem 0 0' });
                 el.className = 'secondary';
+                const name = `${key} ${text}`;
+                if (pressed.has(name)) {
+                    el.disabled = true;
+                    pressed.set(name, el);
+                }
                 el.onclick = async () => {
                     el.disabled = true;
+                    pressed.set(name, el);
                     // fetchAPI says in the log what went wrong.
-                    const done = await run().then(() => true, () => false);
-                    el.disabled = false;
-                    return done;
+                    await run().catch(() => {});
+                    // News may have put another in its place.
+                    pressed.get(name).disabled = false;
+                    pressed.delete(name);
                 };
                 return el;
             };
@@ -1297,7 +1317,6 @@
         }
 
         // An icon is read with the key, which an <img> would not send.
-        const icons = new Map();
         async function showIcon(img, url) {
             if (!icons.has(url)) {
                 icons.set(url, fetch(url, { headers: apiKey ? { 'X-API-Key': apiKey } : {} })
@@ -1308,6 +1327,11 @@
             const src = await icons.get(url);
             if (src) img.src = src;
             else img.style.display = 'none';
+        }
+
+        function dropIcon(url) {
+            icons.get(url).then((src) => { if (src) URL.revokeObjectURL(src); });
+            icons.delete(url);
         }
 
         // What one call row shows. `color` is only ever one of these

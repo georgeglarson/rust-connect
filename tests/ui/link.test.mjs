@@ -153,7 +153,7 @@ test('the notification list drops a phone that leaves, also from a late answer',
       querySelector: () => ({ id: 'pane-notifications' }),
     },
   });
-  Object.assign(o.ctx, { replyDrafts: new Map(), linkedNote: null, knownDevices: [] });
+  Object.assign(o.ctx, { replyDrafts: new Map(), icons: new Map(), linkedNote: null, knownDevices: [] });
   vm.runInContext(['renderPluginData', 'renderNotifications', 'noteKey', 'notificationRow'].map(cut).join('\n'), o.ctx);
   // The names GET /notifications gives these fields.
   const note = (deviceId, more) => ({ deviceId, id: deviceId, appName: 'App', title: `from ${deviceId}`, isCancel: false, receivedAt: '2026-12-12T07:09:56Z', ...more });

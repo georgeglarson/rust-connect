@@ -262,23 +262,24 @@ impl NotificationPlugin {
         }
     }
 
-    /// The bus the popups go to.
-    async fn bus(&self) -> zbus::Result<zbus::Connection> {
+    /// The bus the popups go to, and whether it is watched: some servers
+    /// tell only the client that posted a popup what was pressed on it.
+    async fn bus(&self) -> zbus::Result<(zbus::Connection, bool)> {
         let watched = self.bus.lock().unwrap_or_else(|e| e.into_inner()).clone();
         match watched {
-            Some(bus) => Ok(bus),
+            Some(bus) => Ok((bus, true)),
             // Never the desktop of whoever runs the tests.
             None if cfg!(any(test, feature = "test-helpers")) => {
                 Err(zbus::Error::Failure("no test bus".to_string()))
             }
             // Nobody watches yet, or just now: it is shown all the same.
-            None => zbus::Connection::session().await,
+            None => Ok((zbus::Connection::session().await?, false)),
         }
     }
 
     async fn close_popup(&self, popup_id: u32) {
         let closed = match self.bus().await {
-            Ok(bus) => popup::close(&bus, popup_id).await,
+            Ok((bus, _)) => popup::close(&bus, popup_id).await,
             Err(e) => Err(e),
         };
         if let Err(e) = closed {
@@ -911,6 +912,17 @@ impl Plugin for NotificationPlugin {
             } else {
                 self.dedupe_track(device_id, id, signature)
             };
+            // The same words, but the buttons of the popup would not do what
+            // they say any more.
+            let popup_id = self.shown.popup_of(device_id, id);
+            let other_buttons = matches!(action, DesktopAction::Suppress)
+                && self
+                    .entry(device_id, id)
+                    .is_some_and(|before| !popup::same_buttons(&before, &note));
+            let action = match popup_id {
+                Some(popup_id) if other_buttons => DesktopAction::Replace(popup_id),
+                _ => action,
+            };
             if matches!(action, DesktopAction::Suppress) {
                 // INFO, not debug: suppression is the observable oracle for
                 // the re-dump shadow — the journal must be readable at the
@@ -924,6 +936,8 @@ impl Plugin for NotificationPlugin {
             }
             if should_show(self.show_desktop, action, silent) {
                 let device = self.popups.device_name(device_id).await;
+                let bus = self.bus().await;
+                let watched = matches!(bus, Ok((_, true)));
                 let popup = popup::Popup {
                     note: &note,
                     words: &words,
@@ -934,9 +948,11 @@ impl Plugin for NotificationPlugin {
                         _ => 0,
                     },
                     page: self.page.is_some(),
+                    answerable: watched && !id.is_empty(),
+                    quiet: silent || other_buttons,
                 };
-                let shown = match self.bus().await {
-                    Ok(bus) => popup.show(&bus).await,
+                let shown = match bus {
+                    Ok((bus, _)) => popup.show(&bus).await,
                     Err(e) => Err(e),
                 };
                 // The popup ids may be forgotten while the server answers

@@ -25,7 +25,7 @@ function element(kind) {
 
 function open({ hash = '', threads = [], answer = () => ({}), fetch } = {}) {
   const els = {};
-  const seen = { sent: [], tabs: [], selected: [], threads: [] };
+  const seen = { sent: [], tabs: [], selected: [], threads: [], revoked: [] };
   const document = {
     activeElement: null,
     createElement: (kind) => Object.assign(element(kind), { document }),
@@ -34,7 +34,7 @@ function open({ hash = '', threads = [], answer = () => ({}), fetch } = {}) {
     querySelector: () => ({ id: `pane-${seen.tabs.at(-1)}` }),
   };
   const ctx = vm.createContext({
-    document, fetch, apiKey: 'key', URL: { createObjectURL: (blob) => `blob:${blob}` },
+    document, fetch, apiKey: 'key', URL: { createObjectURL: (blob) => `blob:${blob}`, revokeObjectURL: (url) => seen.revoked.push(url) },
     location: { hash, pathname: '/ui/' },
     history: { replaceState: () => { ctx.location.hash = ''; } },
     TABS: [{ id: 'core' }, { id: 'notifications' }, { id: 'sms' }, { id: 'settings' }],
@@ -111,6 +111,26 @@ test('a reply being written outlasts news, and one that failed stays', async () 
   assert.equal(list.all('input')[0].value, '', 'that one is gone');
 });
 
+test('a reply on its way is not sent again, whatever arrives', async () => {
+  let answered;
+  const { seen, list, show } = open({ answer: () => new Promise((done) => { answered = done; }) });
+  show(note());
+  list.all('input')[0].value = 'see you';
+  list.all('input')[0].oninput();
+  const sent = list.all('button')[0].onclick();
+  show(note({ text: 'more' }));
+  const [send, read] = list.all('button');
+  assert.ok(send.disabled && !read.disabled);
+  list.all('input')[0].onkeydown({ key: 'Enter' });
+  assert.equal(seen.sent.length, 1);
+  list.all('input')[0].value = 'and more';
+  list.all('input')[0].oninput();
+  answered({});
+  await sent;
+  assert.equal(list.all('button')[0].disabled, false);
+  assert.equal(list.all('input')[0].value, 'and more');
+});
+
 test('a chat is shown message by message, as text', () => {
   const { list, show } = open();
   show(note({ groupName: 'Friends', conversation: [{ sender: 'Ann', content: '<b>1' }, { sender: 'Bob', content: '2' }, null] }));
@@ -121,12 +141,19 @@ test('a chat is shown message by message, as text', () => {
 test('an icon is read once, with the key', async () => {
   const asked = [];
   const fetch = async (url, { headers }) => { asked.push([url, headers['X-API-Key']]); return { ok: true, blob: async () => 'png' }; };
-  const { list, show } = open({ fetch });
+  const { list, seen, show } = open({ fetch });
   show(note({ iconUrl: '/icon' }));
   show(note({ iconUrl: '/icon' }));
   await new Promise(setImmediate);
   assert.equal(list.all('img')[0].src, 'blob:png');
   assert.deepEqual(asked, [['/icon', 'key']]);
+  assert.deepEqual(seen.revoked, []);
+  show(note({ iconUrl: '/other' }));
+  await new Promise(setImmediate);
+  assert.deepEqual(seen.revoked, ['blob:png'], 'nothing shows it any more');
+  show();
+  await new Promise(setImmediate);
+  assert.equal(seen.revoked.length, 2);
 });
 
 test('all that can be are dismissed, also when one fails', async () => {
@@ -157,6 +184,11 @@ test('an SMS link leads to its conversation', async () => {
     { thread_id: 1, name: null, addresses: [{ address: '+14125550100' }, { address: '+14125550101' }] },
     { thread_id: 2, name: null, addresses: [{ address: '+14125550100' }] },
     { thread_id: 3, name: 'Ann', addresses: [{ address: '+14125550102' }] },
+    { thread_id: 4, name: 'Bob', addresses: [{ address: '+14125550103' }] },
+    { thread_id: 5, name: 'Bob', addresses: [{ address: '+17245550102' }] },
+    { thread_id: 6, name: '5550102', addresses: [{ address: '22000' }] },
+    { thread_id: 7, name: '22000', addresses: [{ address: '+14125550107' }] },
+    { thread_id: 8, name: null, addresses: [{ address: '+17245550100' }] },
   ];
   const linked = async (title) => {
     const o = open({
@@ -169,6 +201,10 @@ test('an SMS link leads to its conversation', async () => {
   };
   assert.deepEqual(await linked('Ann'), [['sms'], [3]]);
   assert.deepEqual(await linked('(412) 555-0100'), [['sms'], [2]]);
+  const unsure = [['sms', 'notifications'], []];
+  assert.deepEqual(await linked('Bob'), unsure, 'there are two');
+  assert.deepEqual(await linked('555-0100'), unsure, 'in two areas');
+  assert.deepEqual(await linked('22000'), [['sms'], [6]], 'the number itself first');
   assert.deepEqual(await linked('Room 5550100'), [['sms', 'notifications'], []], 'a name with a number in it');
   assert.deepEqual(await linked('Bank'), [['sms', 'notifications'], []]);
 });

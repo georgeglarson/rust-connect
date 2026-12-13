@@ -102,10 +102,9 @@ impl NotificationPlugin {
             .await
     }
 
-    /// Like text copied on the phone: it does not go back there.
-    async fn copy(&self, device_id: &str, text: &str) -> bool {
+    async fn copy(&self, device_id: &str, code: &str) -> bool {
         match &self.clipboard {
-            Some(clipboard) => clipboard.receive_shared_text(device_id, text).await,
+            Some(clipboard) => clipboard.receive_code(device_id, code).await,
             None => false,
         }
     }
@@ -556,8 +555,12 @@ mod tests {
         let mut body = chat();
         body["requestReplyId"] = serde_json::Value::Null;
         s.arrives(body).await;
-        s.desktop.reply(1, "see you").await;
         let popup = s.desktop.popup(2).await;
+        assert_eq!(popup.replaces, 1, "its reply field goes");
+        assert!(!popup.buttons.contains(&"Reply".to_string()));
+        assert!(popup.hints.contains_key("suppress-sound"), "nothing is new");
+        s.desktop.reply(1, "see you").await;
+        let popup = s.desktop.popup(3).await;
         assert_eq!(
             (&*popup.summary, &*popup.body),
             ("Not sent to My phone", "see you")
@@ -565,7 +568,37 @@ mod tests {
 
         s.plugin.on_disconnected(PHONE).await;
         s.desktop.reply(1, "see you").await;
-        let popup = s.desktop.popup(3).await;
+        let popup = s.desktop.popup(4).await;
         assert_eq!(popup.summary, "My phone is not connected");
+    }
+
+    /// Other buttons alone are no reason to show it again.
+    #[tokio::test]
+    async fn other_buttons_change_only_a_popup_that_is_there() {
+        let s = Setup::new(&ALL, true).await;
+        s.arrives(chat()).await;
+        let mut body = chat();
+        // The phone makes a new handle each time.
+        body["requestReplyId"] = "another".into();
+        s.arrives(body.clone()).await;
+        assert_eq!(s.desktop.count(), 1);
+        s.desktop.expire(1).await;
+        until(|| s.plugin.shown.find_popup(1).is_none()).await;
+        body["actions"] = serde_json::json!(["Delete"]);
+        s.arrives(body).await;
+        assert_eq!(s.desktop.count(), 1);
+    }
+
+    /// Nothing would come of its buttons: which notification it is of is
+    /// not known.
+    #[tokio::test]
+    async fn one_without_an_id_has_no_buttons() {
+        let s = Setup::new(&ALL, true).await;
+        let mut body = chat();
+        body["id"] = "".into();
+        s.arrives(body).await;
+        let popup = s.desktop.popup(1).await;
+        assert!(popup.buttons.is_empty());
+        assert!(!popup.hints.contains_key("x-kde-reply-placeholder-text"));
     }
 }
