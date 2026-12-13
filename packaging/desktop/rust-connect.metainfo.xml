@@ -24,7 +24,7 @@
     <category>Network</category>
     <category>RemoteAccess</category>
   </categories>
-  <launchable type="desktop-id">rust-connect.desktop</launchable>
+  <launchable type="desktop-id">io.github.georgeglarson.RustConnect.desktop</launchable>
   <icon type="stock">rust-connect</icon>
   <url type="homepage">https://github.com/georgeglarson/rust-connect</url>
   <url type="bugtracker">https://github.com/georgeglarson/rust-connect/issues</url>

@@ -13,7 +13,8 @@ entry() {
     sed -i "s|^Exec=rust-connect |Exec=${PROGRAM} |" "${DATA}/$2"
 }
 
-entry rust-connect.desktop applications/rust-connect.desktop 644
+# The name is what desktops know the program by (APP_ID in shortcuts.rs).
+entry rust-connect.desktop applications/io.github.georgeglarson.RustConnect.desktop 644
 entry rust-connect-send.desktop Thunar/sendto/rust-connect.desktop 644
 # Plasma runs one of the user's own only when it is executable.
 entry rust-connect-dolphin.desktop kio/servicemenus/rust-connect.desktop 755

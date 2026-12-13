@@ -33,8 +33,8 @@ const SHORTCUTS: &str = "org.freedesktop.portal.GlobalShortcuts";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const SESSION: &str = "org.freedesktop.portal.Session";
 /// The name of the installed `.desktop` file: the desktop keeps the keys
-/// under it.
-const APP_ID: &str = "rust-connect";
+/// under it. GNOME takes none without a dot.
+const APP_ID: &str = "io.github.georgeglarson.RustConnect";
 
 /// A desktop that has none may be replaced by one that does.
 const AGAIN: Duration = Duration::from_secs(60);
@@ -176,8 +176,17 @@ async fn hold(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<End
     loop {
         state.shortcuts.are(ShortcutsState::Asked, Vec::new());
         let session = portal.session().await?;
-        let Some(bound) = portal.bind(&session, &offered).await? else {
-            return Ok(Ended::Refused);
+        let bound = match portal.bind(&session, &offered).await {
+            Ok(Some(bound)) => bound,
+            Ok(None) => return Ok(Ended::Refused),
+            // GNOME says no more than this when the user closes the dialog.
+            // It would come back each time this is tried again.
+            Err(error) => {
+                info!(error = %error, event = "shortcuts_not_bound", "The desktop gave this program no shortcuts");
+                state.shortcuts.are(ShortcutsState::Unavailable, Vec::new());
+                portal.gone.next().await;
+                return Ok(Ended::Over);
+            }
         };
         show(state, &offered, &bound);
         // A session takes shortcuts once. Others need another.
@@ -675,7 +684,7 @@ mod tests {
         let ring = format!("ring/{PEER_ID}");
         {
             let asked = fake.asked();
-            assert_eq!(asked.registered, ["rust-connect"]);
+            assert_eq!(asked.registered, [APP_ID]);
             let expected = [
                 ("open".to_string(), "Open Rust Connect".to_string()),
                 (ring.clone(), "Ring S21".to_string()),
@@ -768,6 +777,37 @@ mod tests {
         turn(&state, true).await;
         until(|| now() == ShortcutsState::On).await;
         keeps.abort();
+    }
+
+    /// GNOME says no more than that it failed when the user closes its
+    /// dialog. It is not to come back every minute.
+    #[tokio::test]
+    async fn a_dialog_that_came_to_nothing_comes_back_only_when_asked_for() {
+        let (state, _dir) = test_state();
+        let desktop = Desktop::start().await;
+        let fake = portal(&desktop).await;
+        fake.asked().answer = 2;
+        let keeps = keeping(&state, &desktop);
+        turn(&state, true).await;
+        let now = || state.shortcuts.now().state;
+        until(|| now() == ShortcutsState::Unavailable).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(fake.asked().bound.len(), 1);
+        fake.asked().answer = 0;
+        turn(&state, false).await;
+        until(|| now() == ShortcutsState::Off).await;
+        turn(&state, true).await;
+        until(|| now() == ShortcutsState::On).await;
+        keeps.abort();
+    }
+
+    /// GNOME takes none without a dot, and finds the program's name in the
+    /// file of that name.
+    #[test]
+    fn the_desktop_knows_the_program_by_its_launcher() {
+        assert!(APP_ID.contains('.'));
+        let installs = include_str!("../../packaging/desktop/install.sh");
+        assert!(installs.contains(&format!(" applications/{APP_ID}.desktop ")));
     }
 
     /// As on sway, until another desktop is there.

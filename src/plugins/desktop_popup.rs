@@ -113,7 +113,7 @@ impl DesktopPopups {
     /// to be disturbed.
     pub(super) async fn sound(&self, device_id: &str, about: Occasion) {
         let alert = self.alert(about);
-        if !alert.sound || !self.sounds.is_due(about, device_id) {
+        if !alert.sound {
             return;
         }
         if let Ok(bus) = self.connection().await {
@@ -121,7 +121,10 @@ impl DesktopPopups {
                 return;
             }
         }
-        self.sounds.play(about, alert.sound_file);
+        // Only what was heard counts as heard just now.
+        if self.sounds.is_due(about, device_id) {
+            self.sounds.play(about, alert.sound_file);
+        }
     }
 
     /// What was played, in a test build.

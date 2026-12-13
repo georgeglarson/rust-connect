@@ -84,6 +84,9 @@ pub(crate) async fn log(state: &Arc<AppState>) -> String {
     }
     if let Some(home) = dirs::home_dir() {
         hidden.hide(&home.to_string_lossy(), "~");
+        if let Some(user) = home.file_name() {
+            hidden.hide(&user.to_string_lossy(), "<user>");
+        }
     }
     // Also of those that have left, or had another name then.
     for (number, (field, said)) in kept.named.iter().enumerate() {
@@ -197,6 +200,8 @@ mod tests {
             "{OUR_ID} sent Phone of Ann {}/a.jpg, not {PEER_ID}",
             home.display()
         );
+        let user = home.file_name().unwrap().to_str().unwrap();
+        tracing::debug!("no folder /run/media/{user}/USB");
         tracing::debug!(device_id = "c0c0", device_name = %"Bo", "Bo is away with a Bobsled");
         tracing::debug!(device_id = %PEER_ID, device_name = %"Old name", "Old name is here");
         assert!(!change(&state, &recording(false)).unwrap().recording);
@@ -209,6 +214,7 @@ mod tests {
             assert!(!log.contains(hidden), "{hidden} in {log}");
         }
         assert!(log.contains("a Bobsled"), "{log}");
+        assert!(log.contains("/run/media/<user>/USB"), "{log}");
         assert!(log.starts_with("Rust Connect "), "{log}");
         assert!(log.contains("<device 1>: Phone, protocol 8, "), "{log}");
     }

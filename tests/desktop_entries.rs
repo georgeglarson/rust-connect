@@ -11,7 +11,10 @@ fn install(data: &Path, program: &[&str]) {
 }
 
 const ENTRIES: [(&str, &str); 3] = [
-    ("applications/rust-connect.desktop", "%U"),
+    (
+        "applications/io.github.georgeglarson.RustConnect.desktop",
+        "%U",
+    ),
     ("Thunar/sendto/rust-connect.desktop", "%F"),
     ("kio/servicemenus/rust-connect.desktop", "%F"),
 ];
@@ -38,7 +41,8 @@ fn the_entries_start_the_installed_program() {
     assert!(dir.path().join(icon).exists());
     let about = "metainfo/io.github.georgeglarson.RustConnect.metainfo.xml";
     let about = std::fs::read_to_string(dir.path().join(about)).expect("installed");
-    assert!(about.contains("<launchable type=\"desktop-id\">rust-connect.desktop<"));
+    assert!(about
+        .contains("<launchable type=\"desktop-id\">io.github.georgeglarson.RustConnect.desktop<"));
     let menu = dir.path().join(ENTRIES[2].0);
     let mode = std::fs::metadata(menu).expect("there").permissions().mode();
     assert_eq!(mode & 0o111, 0o111, "Plasma ignores it otherwise");

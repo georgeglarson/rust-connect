@@ -81,7 +81,8 @@ pub struct SignedIn {
     responses(
         (status = 200, description = "The API key, for the code in the page's address", body = ApiResponse<SignedIn>),
         (status = 401, description = "Not a code that can be used (any more), or not by this user", body = ApiError)
-    )
+    ),
+    security(())
 )]
 pub async fn sign_in(
     State(state): State<Arc<AppState>>,
