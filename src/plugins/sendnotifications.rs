@@ -153,6 +153,8 @@ impl SendNotificationsPlugin {
         let watcher_started = self.watcher_started.clone();
         let (apps, shown) = (self.apps.clone(), self.shown.clone());
         self.session.start();
+        // Before it runs: it may fail at once.
+        self.watcher_started.store(true, Ordering::SeqCst);
         tokio::spawn(async move {
             if let Err(e) = watch_desktop(sender, apps, shown).await {
                 error!(
@@ -163,7 +165,6 @@ impl SendNotificationsPlugin {
                 watcher_started.store(false, Ordering::SeqCst);
             }
         });
-        self.watcher_started.store(true, Ordering::SeqCst);
     }
 }
 

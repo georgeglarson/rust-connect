@@ -21,7 +21,7 @@ use super::{Notice, Sender};
 use crate::plugins::desktop_entry::{self, DesktopEntry};
 use crate::plugins::notification_icon::{self, Icon};
 use crate::plugins::notifying_apps::NotifyingApps;
-use crate::utils::errors::Result;
+use crate::utils::errors::{Error, Result};
 
 const SERVER: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -164,7 +164,9 @@ impl Watcher {
                 Err(e) => warn!(error = %e, "Error reading from monitor stream"),
             }
         }
-        Ok(())
+        // Said as a failure, so that it is started again.
+        let ended = "the session bus ended the watch".to_string();
+        Err(Error::ConnectionError(ended))
     }
 
     async fn hear(&mut self, message: &zbus::Message) {
@@ -469,6 +471,8 @@ mod tests {
         other: Arc<ConnectionManager>,
         _temp: tempfile::TempDir,
         _link: tokio::task::JoinHandle<()>,
+        monitor: Connection,
+        watching: tokio::task::JoinHandle<Result<()>>,
     }
 
     impl Setup {
@@ -492,7 +496,8 @@ mod tests {
                 plugin.shown.clone(),
                 desktop.connect().await,
             );
-            tokio::spawn(watcher.watch(desktop.connect().await));
+            let monitor = desktop.connect().await;
+            let watching = tokio::spawn(watcher.watch(monitor.clone()));
             let setup = Self {
                 program: desktop.connect().await,
                 desktop,
@@ -502,6 +507,8 @@ mod tests {
                 _temp: temp,
                 _link: link,
                 state,
+                monitor,
+                watching,
             };
             // Heard once it is listening. A notification without a title
             // is sent to nobody.
@@ -565,6 +572,15 @@ mod tests {
 
     fn cancel(id: &serde_json::Value) -> serde_json::Value {
         serde_json::json!({ "id": id, "isCancel": true })
+    }
+
+    /// Only a failed watch is started again.
+    #[tokio::test]
+    async fn a_watch_that_loses_the_bus_has_failed() {
+        let s = Setup::new().await;
+        assert!(!s.watching.is_finished());
+        s.monitor.close().await.unwrap();
+        assert!(s.watching.await.unwrap().is_err());
     }
 
     #[tokio::test]

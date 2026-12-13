@@ -352,7 +352,8 @@ Set on the web page's Settings tab, or with
   has been left alone for 5 minutes (off). None is sent while "do not disturb"
   is on here. One that is dismissed here goes away on the devices that can do
   that (Android cannot), and one that a device dismisses goes away here. GNOME
-  lets a program close only its own, so there it works for those of GTK programs.
+  lets a program close only its own, so there it works for those of GTK
+  programs, and it does not tell when you dismiss one of those yourself.
 - `--screen-edge left|right|top|bottom`: the edge of the screen the pointer
   goes through to use the device with this computer's mouse and keyboard
   (left), once its `shareinputdevices` plugin is on. Give each device an edge
