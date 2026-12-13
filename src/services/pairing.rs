@@ -12,6 +12,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tracing::{info, warn};
 
 use crate::app::AppState;
+use crate::config::alerts::Occasion;
 use crate::device::types::{DeviceEvent, DeviceId, PairingFailure};
 use crate::plugins::desktop_popup::{Popup, Stays};
 use crate::protocol::pairing::Asked;
@@ -287,7 +288,10 @@ pub(crate) fn watch(state: &Arc<AppState>) {
                         let summary = |name: &str| format!("{name} could not pair");
                         let body =
                             "Its clock and this computer's are more than half an hour apart.";
-                        state.popups.show(&device_id, summary, body).await;
+                        state
+                            .popups
+                            .show(&device_id, Occasion::Pairing, summary, body)
+                            .await;
                     });
                 }
                 Ok(_) | Err(RecvError::Lagged(_)) => {}
@@ -318,6 +322,7 @@ async fn show_request(
         body,
         buttons: vec![(ACCEPT, "Accept"), (REJECT, "Reject")],
         stays: Stays::OnScreen,
+        about: Some(Occasion::Pairing),
         ..Popup::default()
     };
     let Some(mut popup) = state.popups.post(&device_id, popup).await else {

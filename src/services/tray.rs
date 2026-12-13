@@ -21,6 +21,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::wire::{ObjectPath, OwnedVariant, Variant};
 
 use crate::app::AppState;
+use crate::config::alerts::Occasion;
 use crate::device::types::DeviceId;
 use crate::device::{DeviceState, DeviceType};
 use crate::plugins::desktop_popup::Popup;
@@ -490,6 +491,7 @@ fn start(state: &Arc<AppState>, action: Action) {
             let popup = Popup {
                 summary: "That did not work".to_string(),
                 body: error.to_string(),
+                about: Some(Occasion::Problem),
                 ..Popup::default()
             };
             state.popups.post("", popup).await;

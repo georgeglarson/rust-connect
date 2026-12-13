@@ -20,6 +20,7 @@ use std::sync::RwLock;
 
 use tracing::{debug, info, warn};
 
+use crate::config::alerts::Occasion;
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
 use crate::protocol::types::Packet;
 use crate::services::web_page::WebPage;
@@ -932,7 +933,11 @@ impl Plugin for NotificationPlugin {
                     "Identical re-send suppressed (already posted)"
                 );
             }
-            if should_show(self.show_desktop, action, silent) {
+            let wanted = should_show(self.show_desktop, action, silent);
+            if wanted && !silent && outdated.is_none() {
+                self.popups.sound(device_id, Occasion::Notification).await;
+            }
+            if wanted && self.popups.alert(Occasion::Notification).popup {
                 let device = self.popups.device_name(device_id).await;
                 let bus = self.bus().await;
                 let watched = matches!(bus, Ok((_, true)));

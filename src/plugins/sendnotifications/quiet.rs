@@ -16,14 +16,14 @@ const PATH: &str = "/org/freedesktop/Notifications";
 /// It answers within milliseconds.
 const UNANSWERED: std::time::Duration = std::time::Duration::from_secs(5);
 
-pub(super) struct Quiet {
+pub(crate) struct Quiet {
     bus: Connection,
     /// The program that reads the settings of GNOME and its relatives.
     gsettings: PathBuf,
 }
 
 impl Quiet {
-    pub(super) fn new(bus: Connection) -> Self {
+    pub(crate) fn new(bus: Connection) -> Self {
         Self {
             bus,
             gsettings: "gsettings".into(),
@@ -31,7 +31,7 @@ impl Quiet {
     }
 
     /// Whether a notification of the application with this id stays here.
-    pub(super) async fn keeps(&self, app_id: Option<&str>) -> bool {
+    pub(crate) async fn keeps(&self, app_id: Option<&str>) -> bool {
         // As in the specification: name, vendor, version, its version.
         let about = self
             .ask::<(String, String, String, String)>(SERVER, PATH, SERVER, "GetServerInformation")

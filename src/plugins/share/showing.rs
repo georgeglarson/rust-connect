@@ -9,6 +9,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 use super::transfers::{Direction, Ongoing, Transfer, TransferState};
+use crate::config::alerts::Occasion;
 use crate::plugins::desktop_popup::{DesktopPopups, Popup, Stays};
 
 /// One that is over sooner gets no popup of its own.
@@ -117,6 +118,8 @@ fn progress(transfer: &Transfer, device: &str) -> Popup {
         body: body.join(", "),
         buttons: vec![(CANCEL, "Cancel")],
         stays: Stays::Quietly,
+        silent: true,
+        about: Some(Occasion::Files),
         ..Popup::default()
     }
 }
@@ -148,6 +151,7 @@ pub(super) fn ending(transfer: &Transfer, device: &str) -> Option<Popup> {
         summary,
         body: transfer.error.clone().unwrap_or_default(),
         stays: Stays::AsUsual,
+        about: Some(Occasion::Files),
         ..Popup::default()
     })
 }

@@ -155,6 +155,7 @@ impl AppState {
             .register_from_config(&settings.runcommand);
 
         let finding = Finding::new(&settings);
+        popups.set_alerts(finding.alerts());
         Ok(Self {
             settings,
             registry,

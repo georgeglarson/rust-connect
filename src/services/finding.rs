@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::app::AppState;
+use crate::config::alerts::{self, Alerts, Occasion};
 use crate::config::computer::{shown_name, usable_name, ComputerStore};
 use crate::config::settings::{AppSettings, DEFAULT_DEVICE_NAME};
 use crate::device::types::{DeviceEvent, DeviceId};
@@ -24,6 +25,7 @@ use crate::protocol::mdns_discovery::MdnsDiscoveryService;
 use crate::protocol::types::{peer_udp_ports, Identity};
 use crate::protocol::udp_unicast::unicast_identity;
 use crate::protocol::{DiscoveryService, PairState};
+use crate::services::device_settings::readable_file;
 use crate::utils::errors::{Error, Result};
 
 /// How often a paired device that is away is told we are here.
@@ -78,6 +80,8 @@ pub struct Computer {
     pub addresses: Vec<String>,
     /// Whether there is an icon in the desktop's tray.
     pub tray: bool,
+    /// What tells the user of each kind of event.
+    pub alerts: Alerts,
     /// The port devices connect to.
     pub port: Option<u16>,
     /// The device that looks for it and has it ring.
@@ -99,6 +103,9 @@ pub struct ComputerChange {
     pub addresses: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tray: Option<bool>,
+    /// The kinds that are left out stay as they are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alerts: Option<Alerts>,
 }
 
 impl Finding {
@@ -134,6 +141,10 @@ impl Finding {
 
     pub fn visible(&self) -> bool {
         self.settings.get().visible
+    }
+
+    pub(crate) fn alerts(&self) -> Alerts {
+        self.settings.get().alerts
     }
 
     pub(crate) fn tray(&self) -> tokio::sync::watch::Receiver<bool> {
@@ -183,6 +194,7 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         visible: settings.visible,
         addresses: settings.addresses,
         tray: settings.tray,
+        alerts: alerts::all(&settings.alerts),
         port: identity.tcp_port,
         ringing_for: state.plugins.findthisdevice.ringing_for(),
     })
@@ -196,13 +208,18 @@ fn own_identity(state: &AppState) -> Result<Identity> {
 }
 
 /// Apply `change`, tell the other devices, and answer what it left.
-pub async fn change(state: &Arc<AppState>, change: ComputerChange) -> Result<Computer> {
+pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result<Computer> {
     let name = match change.name.as_deref() {
         Some("") => Some(None),
         Some(name) => Some(Some(usable_name(name)?)),
         None => None,
     };
     let addresses = change.addresses.map(checked_addresses).transpose()?;
+    for alert in change.alerts.iter_mut().flat_map(|a| a.values_mut()) {
+        if !alert.sound_file.is_empty() {
+            alert.sound_file = readable_file(&alert.sound_file).await?;
+        }
+    }
     let state = Arc::clone(state);
     // In a task of its own: a client that hangs up does not stop it halfway.
     tokio::spawn(async move {
@@ -225,9 +242,11 @@ pub async fn change(state: &Arc<AppState>, change: ComputerChange) -> Result<Com
                 if let Some(tray) = change.tray {
                     settings.tray = tray;
                 }
+                settings.alerts.extend(change.alerts.unwrap_or_default());
             })
             .await?;
         state.finding.tray.send_replace(now.tray);
+        state.popups.set_alerts(now.alerts.clone());
         if let Some(name) = renamed {
             let name = name.unwrap_or_else(|| state.finding.default_name.clone());
             state.connection_manager.set_device_name(&name);
@@ -524,6 +543,7 @@ async fn hide_among_strangers(state: &Arc<AppState>, strangers: usize) {
         body: "There are many devices on this network that it is not paired with. Paired devices still connect.".to_string(),
         buttons: vec![(SHOW, "Let them find it")],
         stays: Stays::OnScreen,
+        about: Some(Occasion::Problem),
         ..Popup::default()
     };
     let state = state.clone();
@@ -682,6 +702,39 @@ mod tests {
 
         change(&state, named("")).await.expect("reset");
         assert_eq!(heard(&ear).await, [first]);
+    }
+
+    #[tokio::test]
+    async fn what_tells_of_one_kind_of_event_leaves_the_others() {
+        let (state, dir) = with_identity();
+        let sound = dir.path().join("ring.ogg");
+        std::fs::write(&sound, "").expect("written");
+        let sound = sound.display().to_string();
+        let set = |kind, file: &str| ComputerChange {
+            alerts: Some(Alerts::from([(
+                kind,
+                alerts::Alert {
+                    popup: false,
+                    sound: true,
+                    sound_file: file.to_string(),
+                },
+            )])),
+            ..ComputerChange::default()
+        };
+        change(&state, set(Occasion::Call, &sound))
+            .await
+            .expect("set");
+        change(&state, set(Occasion::Ping, "/no/such"))
+            .await
+            .expect_err("no such file");
+        let now = change(&state, set(Occasion::Ping, "")).await.expect("set");
+        assert_eq!(now.alerts.len(), 10);
+        assert_eq!(now.alerts[&Occasion::Call].sound_file, sound);
+        assert!(now.alerts[&Occasion::Lock].popup && !now.alerts[&Occasion::Ping].popup);
+        // In use at once, and on the next start.
+        assert!(!state.popups.alert(Occasion::Ping).popup);
+        let settings = AppSettings::new_with_data_dir(dir.path().to_path_buf());
+        assert_eq!(alerts::all(&Finding::new(&settings).alerts()), now.alerts);
     }
 
     #[tokio::test]

@@ -1841,7 +1841,8 @@ fn test_encryption_shows_the_key_and_both_fingerprints() {
 fn computer(addresses: &[&str]) -> serde_json::Value {
     serde_json::json!({
         "id": "ours", "name": "desk", "device_type": "laptop",
-        "visible": false, "port": 1717, "addresses": addresses, "tray": true
+        "visible": false, "port": 1717, "addresses": addresses, "tray": true,
+        "alerts": { "ping": { "popup": false, "sound": true, "sound_file": "/a.ogg" } }
     })
 }
 
@@ -1874,6 +1875,7 @@ fn test_computer_shows_what_is_set() {
         "ours",
         "visible    off",
         "tray       on",
+        "alert      ping=sound:/a.ogg",
         "1717",
         "192.0.2.7",
     ] {
@@ -1890,6 +1892,24 @@ fn test_computer_changes_only_what_is_named() {
     let (result, sent, _) = run_computer(&["--tray", "off"]);
     result.expect("changed");
     assert_eq!(sent, [r#"PUT /api/v1/computer {"tray":false}"#]);
+
+    let alerts = [
+        "--alert",
+        "ping=nothing",
+        "--alert",
+        "missed_call=both:~/a:b",
+    ];
+    let (result, sent, _) = run_computer(&alerts);
+    result.expect("changed");
+    let nothing = r#""ping":{"popup":false,"sound":false,"sound_file":""}"#;
+    let both = r#""missed_call":{"popup":true,"sound":true,"sound_file":"~/a:b"}"#;
+    let put = format!(r#"PUT /api/v1/computer {{"alerts":{{{both},{nothing}}}}}"#);
+    assert_eq!(sent, [put]);
+    for bad in ["ping", "pong=popup", "ping=loud"] {
+        let args = ["rust-connect", "computer", "--alert", bad];
+        let parsed = <rust_connect::cli::Cli as clap::Parser>::try_parse_from(args);
+        assert!(parsed.is_err(), "{bad}");
+    }
 
     let (result, sent, _) = run_computer(&["--add-address", "box"]);
     result.expect("changed");

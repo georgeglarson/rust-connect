@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use tracing::{debug, warn};
 
 use super::{popup, NotificationEntry, NotificationPlugin, PLUGIN_NAME};
+use crate::config::alerts::Occasion;
 use crate::protocol::types::Packet;
 use crate::utils::errors::{Error, Result};
 
@@ -165,7 +166,9 @@ impl NotificationPlugin {
         self.pressed_now(popup_id);
         let summary = |name: &str| format!("{name} is not connected");
         let text = "Its notification can be answered once it is back.";
-        self.popups.show(&device_id, summary, text).await;
+        self.popups
+            .show(&device_id, Occasion::Problem, summary, text)
+            .await;
         None
     }
 
@@ -177,7 +180,9 @@ impl NotificationPlugin {
             "An answer to a notification could not be sent"
         );
         let summary = |name: &str| format!("Not sent to {name}");
-        self.popups.show(&note.device_id, summary, message).await;
+        self.popups
+            .show(&note.device_id, Occasion::Problem, summary, message)
+            .await;
     }
 
     /// As GSConnect does it: the code is on the clipboard, and the
@@ -489,6 +494,34 @@ mod tests {
         assert_eq!(s.desktop.count(), 2, "it is gone, and 2 was seen");
         s.arrives(says("0", false)).await;
         assert_eq!(s.desktop.popup(3).await.replaces, 0);
+    }
+
+    #[tokio::test]
+    async fn what_is_set_for_notifications_is_for_those_of_the_phone() {
+        use crate::config::alerts::{Alert, Alerts};
+        let s = Setup::new(&[], true).await;
+        let set = |popup| {
+            let alert = Alert {
+                popup,
+                sound: true,
+                ..Alert::default()
+            };
+            let alerts = Alerts::from([(Occasion::Notification, alert)]);
+            s.plugin.popups.set_alerts(alerts);
+        };
+        set(false);
+        let says = |id: &str, silent: bool| {
+            serde_json::json!({
+                "id": id, "appName": "Clock", "title": "Timer", "text": "3", "silent": silent,
+            })
+        };
+        s.arrives(says("a", true)).await;
+        assert!(s.plugin.popups.played().is_empty());
+        s.arrives(says("b", false)).await;
+        assert_eq!((s.desktop.count(), s.plugin.popups.played().len()), (0, 1));
+        set(true);
+        s.arrives(says("c", false)).await;
+        assert_eq!(s.desktop.count(), 1);
     }
 
     /// What the phone does not let go of is not dismissed there.

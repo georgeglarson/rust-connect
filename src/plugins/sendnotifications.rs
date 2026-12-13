@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+pub(super) use quiet::Quiet;
 use sha2::Digest;
 use tracing::{debug, error, info, warn};
 

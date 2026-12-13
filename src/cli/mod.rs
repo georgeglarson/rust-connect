@@ -11,10 +11,11 @@ pub mod output;
 
 use std::path::{Path, PathBuf};
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 
 pub use commands::{execute, open, run};
 
+use crate::config::alerts::{Alert, Occasion};
 use crate::config::settings::AppSettings;
 use crate::plugins::device_settings::{on_off, DeviceSettingsChange, NotifyAppChange};
 
@@ -115,6 +116,10 @@ pub enum Command {
             value_parser = on_off()
         )]
         tray: Option<bool>,
+        /// What tells you of a kind of event: popup, sound, both or
+        /// nothing, and a sound file if you like (call=both:/path/ring.ogg)
+        #[arg(long, value_name = "KIND=HOW", value_parser = alert)]
+        alert: Vec<(Occasion, Alert)>,
         /// Announce it to this IP address or host name too, for a device
         /// on a VPN or a network that blocks broadcasts
         #[arg(long, value_name = "ADDRESS")]
@@ -689,6 +694,31 @@ fn read_api_key_file(data_dir: &Path) -> Result<Option<String>, CliError> {
         )));
     }
     Ok(Some(key.to_string()))
+}
+
+/// `ping=sound`, `call=both:/path/ring.ogg`.
+fn alert(text: &str) -> Result<(Occasion, Alert), String> {
+    let (kind, how) = text.split_once('=').ok_or("there is no = in it")?;
+    let occasion = Occasion::from_str(kind, true).map_err(|_| {
+        let kinds = Occasion::value_variants().iter();
+        let kinds = kinds.filter_map(|kind| Some(kind.to_possible_value()?.get_name().to_string()));
+        format!("the kinds are {}", kinds.collect::<Vec<_>>().join(", "))
+    })?;
+    let (how, sound_file) = how.split_once(':').unwrap_or((how, ""));
+    let (popup, sound) = match how {
+        "popup" => (true, false),
+        "sound" => (false, true),
+        "both" => (true, true),
+        "nothing" => (false, false),
+        _ => return Err("it is popup, sound, both or nothing".to_string()),
+    };
+    let sound_file = sound_file.to_string();
+    let alert = Alert {
+        popup,
+        sound,
+        sound_file,
+    };
+    Ok((occasion, alert))
 }
 
 #[cfg(test)]

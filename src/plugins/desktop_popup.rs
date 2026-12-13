@@ -6,15 +6,18 @@
 //! and closes them.
 
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use futures::StreamExt;
 use tracing::{debug, warn};
 use zbus::names::OwnedUniqueName;
 use zbus::wire::Variant;
 
+use super::alert_sound::AlertSounds;
 use super::notification::escape_markup;
 use super::notification_icon::Picture;
+use super::sendnotifications::Quiet;
+use crate::config::alerts::{Alert, Alerts, Occasion};
 use crate::device::DeviceRegistry;
 
 /// A popup shows the start of a text, not all of it.
@@ -36,6 +39,11 @@ pub(crate) struct Popup {
     pub(crate) buttons: Vec<(&'static str, &'static str)>,
     pub(crate) picture: Option<Picture>,
     pub(crate) stays: Stays,
+    /// What the user set for events of this kind. One of none is always
+    /// shown, and never heard.
+    pub(crate) about: Option<Occasion>,
+    /// News of something that was heard before.
+    pub(crate) silent: bool,
 }
 
 /// How long a popup is there.
@@ -62,6 +70,8 @@ pub struct DesktopPopups {
     /// One connection for all: a server may send a popup's signals only to
     /// the connection that showed it. Opened with the first popup.
     bus: tokio::sync::Mutex<Option<zbus::Connection>>,
+    alerts: RwLock<Alerts>,
+    sounds: AlertSounds,
     /// What test builds show where no test bus is set: summary and body.
     #[cfg(any(test, feature = "test-helpers"))]
     pub(crate) shown: std::sync::Mutex<Vec<(String, String)>>,
@@ -90,10 +100,42 @@ impl DesktopPopups {
         *self.bus.lock().await = Some(bus);
     }
 
+    pub(crate) fn set_alerts(&self, alerts: Alerts) {
+        *self.alerts.write().unwrap_or_else(|e| e.into_inner()) = alerts;
+    }
+
+    pub(crate) fn alert(&self, about: Occasion) -> Alert {
+        let alerts = self.alerts.read().unwrap_or_else(|e| e.into_inner());
+        alerts.get(&about).cloned().unwrap_or_default()
+    }
+
+    /// Play the sound of such an event, if it has one and the desktop is not
+    /// to be disturbed.
+    pub(super) async fn sound(&self, device_id: &str, about: Occasion) {
+        let alert = self.alert(about);
+        if !alert.sound || !self.sounds.is_due(about, device_id) {
+            return;
+        }
+        if let Ok(bus) = self.connection().await {
+            if Quiet::new(bus).keeps(None).await {
+                return;
+            }
+        }
+        self.sounds.play(about, alert.sound_file);
+    }
+
+    /// What was played, in a test build.
+    #[cfg(test)]
+    pub(crate) fn played(&self) -> Vec<(Occasion, String)> {
+        let played = self.sounds.played.lock();
+        played.unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     /// Show `body` under what `summary` makes of the device's name.
     pub(crate) async fn show(
         &self,
         device_id: &str,
+        about: Occasion,
         summary: impl FnOnce(&str) -> String,
         body: &str,
     ) {
@@ -103,6 +145,7 @@ impl DesktopPopups {
         let popup = Popup {
             summary: summary(&name),
             body: body.to_string(),
+            about: Some(about),
             ..Popup::default()
         };
         self.post(device_id, popup).await;
@@ -139,6 +182,14 @@ impl DesktopPopups {
     /// Show a popup about the device.
     pub(crate) async fn post(&self, device_id: &str, popup: Popup) -> Option<Shown> {
         self.devices.get()?;
+        if let Some(about) = popup.about {
+            if !popup.silent {
+                self.sound(device_id, about).await;
+            }
+            if !self.alert(about).popup {
+                return None;
+            }
+        }
         #[cfg(any(test, feature = "test-helpers"))]
         {
             let body = shown_body(&popup.body);
@@ -655,7 +706,9 @@ mod tests {
     async fn a_popup_says_which_device_it_is_about_and_goes_by_itself() {
         let desktop = Desktop::start().await;
         let popups = shown_on(&desktop).await;
-        popups.show("phone", |name| name.to_string(), "hi").await;
+        popups
+            .show("phone", Occasion::Ping, |name| name.to_string(), "hi")
+            .await;
         let popup = desktop.popup(1).await;
         assert_eq!(
             (popup.summary.as_str(), popup.body.as_str()),
@@ -685,6 +738,46 @@ mod tests {
         shown.change("phone", &popup).await;
         shown.close().await;
         assert_eq!(seen.count(), 0);
+    }
+
+    /// Set for pings only: what another event does stays as it was.
+    #[tokio::test]
+    async fn each_kind_of_event_is_shown_and_heard_as_it_is_set() {
+        let desktop = Desktop::start().await;
+        let popups = shown_on(&desktop).await;
+        let set = |popup, sound| {
+            let sound_file = "/a.ogg".to_string();
+            let alert = Alert {
+                popup,
+                sound,
+                sound_file,
+            };
+            popups.set_alerts(Alerts::from([(Occasion::Ping, alert)]));
+        };
+        let ping = |device: &'static str| {
+            let summary = |name: &str| name.to_string();
+            popups.show(device, Occasion::Ping, summary, "hi")
+        };
+        let heard = (Occasion::Ping, "/a.ogg".to_string());
+        ping("phone").await;
+        assert_eq!((desktop.count(), popups.played()), (1, vec![]));
+        set(false, true);
+        ping("phone").await;
+        assert_eq!((desktop.count(), popups.played()), (1, vec![heard.clone()]));
+        let summary = |name: &str| name.to_string();
+        popups.show("phone", Occasion::Lock, summary, "x").await;
+        assert_eq!((desktop.count(), popups.played().len()), (2, 1));
+        set(true, true);
+        let silent = Popup {
+            about: Some(Occasion::Ping),
+            silent: true,
+            ..Popup::default()
+        };
+        popups.post("tablet", silent).await.expect("shown");
+        assert_eq!((desktop.count(), popups.played().len()), (3, 1));
+        desktop.is("Plasma", "KDE", true);
+        ping("other").await;
+        assert_eq!((desktop.count(), popups.played().len()), (4, 1));
     }
 
     #[tokio::test]

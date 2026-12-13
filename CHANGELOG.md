@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   commands, answer its request to pair, and its battery and signal. GNOME shows
   it with the AppIndicator extension. `rust-connect computer --tray off`, or
   "This computer" on the web page, takes it away.
+- Popup, sound, both or nothing for each kind of event: calls, pings, batteries,
+  notifications, files and the rest, with a sound file of your own. Under "This
+  computer" on the web page, or `rust-connect computer --alert call=both`.
 - The `.deb` brings entries for firewalld (`rust-connect`) and ufw
   (`Rust Connect`), and one for software centres.
 - Rust Connect in the applications menu. It opens the web page signed in, so

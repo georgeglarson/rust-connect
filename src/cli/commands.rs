@@ -17,6 +17,7 @@ mod sound;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
+use clap::ValueEnum;
 use serde_json::json;
 
 use super::client::{self, ApiClient, ClientConfig};
@@ -96,6 +97,7 @@ pub fn execute(
             name,
             visible,
             tray,
+            alert,
             add_address,
             remove_address,
         } => {
@@ -104,6 +106,7 @@ pub fn execute(
                 visible: *visible,
                 addresses: None,
                 tray: *tray,
+                alerts: (!alert.is_empty()).then(|| alert.iter().cloned().collect()),
             };
             cmd_computer(client, change, add_address, remove_address, json, out)
         }
@@ -429,6 +432,21 @@ fn cmd_computer(
         addresses => addresses.join(", "),
     };
     writeln!(out, "addresses  {addresses}")?;
+    for (occasion, alert) in &computer.alerts {
+        let name = occasion.to_possible_value();
+        let name = name.as_ref().map_or("", |name| name.get_name());
+        let how = match (alert.popup, alert.sound) {
+            (true, true) => "both",
+            (true, false) => "popup",
+            (false, true) => "sound",
+            (false, false) => "nothing",
+        };
+        let file = match alert.sound_file.as_str() {
+            "" => String::new(),
+            file => format!(":{file}"),
+        };
+        writeln!(out, "alert      {name}={how}{file}")?;
+    }
     Ok(())
 }
 

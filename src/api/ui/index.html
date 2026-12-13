@@ -106,6 +106,11 @@
                             <input type="text" id="new-address" placeholder="IP address or host name" style="flex:1;">
                             <button onclick="addAddress()">Add</button>
                         </div>
+                        <details style="margin-top:1rem;">
+                            <summary>What tells you of events</summary>
+                            <div id="computer-alerts"></div>
+                            <p style="color:#888; font-size:0.8rem;">Without a file it is the desktop's own sound. "Do not disturb" keeps all of them quiet.</p>
+                        </details>
                     </fieldset>
                     <p id="computer-status" role="status"></p>
                 </details>
@@ -1257,6 +1262,19 @@
 
         // --- This computer ---
 
+        const EVENTS = {
+            pairing: 'A device wants to pair',
+            call: 'Incoming call',
+            missed_call: 'Missed call',
+            battery: 'Battery low or charged',
+            ping: 'Ping',
+            notification: 'Notification from a device',
+            files: 'Files sent and received',
+            text: 'Text or link received',
+            lock: 'Device locked from here',
+            problem: 'Something did not work',
+        };
+
         let computerSeq = 0;
         let computerAddresses = [];
 
@@ -1264,6 +1282,8 @@
             document.getElementById('computer-name').value = computer.name;
             document.getElementById('computer-visible').checked = computer.visible;
             document.getElementById('computer-tray').checked = computer.tray;
+            document.getElementById('computer-alerts').replaceChildren(
+                ...Object.entries(computer.alerts).map(([kind, alert]) => alertRow(kind, alert)));
             computerAddresses = computer.addresses;
             document.getElementById('computer-addresses').replaceChildren(...computer.addresses.map((address) => {
                 const row = document.createElement('div');
@@ -1279,6 +1299,27 @@
                 row.append(name, remove);
                 return row;
             }));
+        }
+
+        function alertRow(kind, alert) {
+            const make = (tag, look) => Object.assign(document.createElement(tag), look);
+            const save = (change) => saveComputer({ alerts: { [kind]: { ...alert, ...change } } });
+            const label = EVENTS[kind] || kind;
+            const row = make('div', { style: 'padding:0.3rem 0;' });
+            row.append(make('div', { textContent: label }));
+            for (const [name, text] of [['popup', 'Popup'], ['sound', 'Sound']]) {
+                const box = make('input', { type: 'checkbox', checked: alert[name], ariaLabel: `${label}: ${text}` });
+                box.style = 'width:auto;';
+                // What was refused goes back.
+                box.onchange = async () => { box.checked = await save({ [name]: box.checked }) ? box.checked : alert[name]; };
+                row.append(box, make('span', { textContent: ` ${text} `, style: 'margin-right:0.8rem;' }));
+            }
+            if (alert.sound) {
+                const file = make('input', { type: 'text', value: alert.sound_file, placeholder: 'Sound file', ariaLabel: `${label}: sound file` });
+                file.onchange = () => save({ sound_file: file.value.trim() });
+                row.append(file);
+            }
+            return row;
         }
 
         // Reads what is set for this computer, or changes it, and shows what

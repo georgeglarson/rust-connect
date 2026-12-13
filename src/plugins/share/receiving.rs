@@ -18,6 +18,7 @@ use tracing::{info, warn};
 
 use super::transfers::{Direction, Ongoing, Transfer, TransferState, Transfers};
 use super::{folder, opening, showing, BatchTotals, UrlOpener};
+use crate::config::alerts::Occasion;
 use crate::device::DeviceRegistry;
 use crate::plugins::desktop_popup::{DesktopPopups, Popup, Stays};
 use crate::plugins::{DeviceSettings, DeviceSettingsStore, PluginEventBroadcaster};
@@ -353,6 +354,7 @@ impl Receiver {
                     .map(|(_, label)| (*label, *label))
                     .collect(),
                 stays: Stays::AsUsual,
+                about: Some(Occasion::Text),
                 ..Popup::default()
             };
             let Some(mut shown) = popups.post(&device_id, popup).await else {

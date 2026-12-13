@@ -11,6 +11,7 @@ use std::sync::RwLock;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
+use super::alerts::Alerts;
 use crate::utils::errors::{Error, Result};
 
 /// The longest name KDE Connect shows (kdeconnect-kde deviceinfo.h,
@@ -36,6 +37,8 @@ pub struct ComputerSettings {
     pub addresses: Vec<String>,
     /// Whether there is an icon in the desktop's tray.
     pub tray: bool,
+    /// What tells the user of each kind of event.
+    pub alerts: Alerts,
 }
 
 impl Default for ComputerSettings {
@@ -45,6 +48,7 @@ impl Default for ComputerSettings {
             visible: true,
             addresses: Vec::new(),
             tray: true,
+            alerts: Alerts::new(),
         }
     }
 }

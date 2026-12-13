@@ -223,7 +223,7 @@ working is the last group.
       that wants a key typed in; plugin switches in it.
 - [x] A tray icon: pairing, battery, signal, the device's actions, on and off.
 - [ ] Keyboard shortcuts for a device's actions.
-- [ ] Sound, popup or nothing, per kind of event.
+- [x] Sound, popup or nothing, per kind of event.
 - [x] "Send to device" in file managers; `tel:` links and any other link.
 - [ ] A browser extension that sends pages and links.
 - [ ] A panel widget for Plasma.
