@@ -243,7 +243,16 @@
                             <div class="row">
                                 <input type="text" data-setting="receive_folder" aria-label="Folder for received files" placeholder="Downloads" style="flex:1;">
                                 <button onclick="saveSettings({ receive_folder: this.previousElementSibling.value.trim() })">Save</button>
+                                <button id="choose-folder" class="secondary" onclick="chooseFolder()">Choose…</button>
                             </div>
+                            <p style="font-size:0.75rem; color:#888;"><code>%1</code> in it stands for the device's name.</p>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="receive_files" onchange="saveSettings({ receive_files: this.checked })"> Take files from this device</label></p>
+                            <p><label>Links from it open here by themselves:
+                                <select data-setting="open_links" onchange="saveSettings({ open_links: this.value })" style="width:auto;">
+                                    <option value="never">never, a popup has a button for it</option>
+                                    <option value="links">when shared as a link</option>
+                                    <option value="text">also when a shared text ends with one</option>
+                                </select></label></p>
                             <h4 style="margin-top: 1.5rem;">Clipboard</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_send" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
@@ -321,11 +330,17 @@
                             <h4>Send Files to Device</h4>
                             <div id="share-drop" class="card" style="border:2px dashed #333; text-align:center;"
                                 ondragover="dragFiles(event, true)" ondragleave="dragFiles(event, false)" ondrop="dropFiles(event)">
-                                <p style="margin-bottom:0.75rem;">Drop files here, or</p>
+                                <p style="margin-bottom:0.75rem;">Drop files, text or links here, or</p>
                                 <input type="file" id="share-file-input" multiple hidden onchange="sendFiles(this.files); this.value = ''">
                                 <button onclick="document.getElementById('share-file-input').click()">Choose files</button>
                                 <p style="margin-top:0.75rem;"><label><input type="checkbox" id="share-open" style="width:auto;"> Open them on the device</label></p>
                             </div>
+                            <h4>Send a Text or Link</h4>
+                            <div class="row">
+                                <textarea id="share-text" rows="2" aria-label="Text or link to send" placeholder="A link opens on the device, a text goes on its clipboard" style="flex:1;"></textarea>
+                                <button onclick="sendText()">Send</button>
+                            </div>
+                            <p id="share-text-status" role="status" style="font-size:0.8rem; color:#888;"></p>
                             <h4>Transfers</h4>
                             <div id="transfers" style="margin-top:0.5rem;">None yet.</div>
 
@@ -597,6 +612,7 @@
             document.getElementById('signal').textContent = 'Unknown';
             document.getElementById('mpris-players').replaceChildren();
             document.getElementById('sftp-info').textContent = '';
+            document.getElementById('share-text-status').textContent = '';
         }
 
         // Phones that are away. Nothing of theirs is shown, also when an
@@ -720,6 +736,24 @@
                     if (res) show(res);
                 }
                 return false;
+            }
+        }
+
+        // The dialog opens on the computer the daemon runs on, so the button
+        // is there only when that is this one.
+        document.getElementById('choose-folder').hidden = !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+
+        async function chooseFolder() {
+            const device = currentDeviceId;
+            const button = document.getElementById('choose-folder');
+            button.disabled = true;
+            try {
+                const { data } = await fetchAPI('POST', '/computer/choose-folder');
+                if (data.folder && currentDeviceId === device) await saveSettings({ receive_folder: data.folder });
+            } catch (e) {
+                if (currentDeviceId === device) document.getElementById('settings-status').textContent = e.message;
+            } finally {
+                button.disabled = false;
             }
         }
 
@@ -1918,13 +1952,40 @@
             alert(`${name} was not sent: ${mine?.error || message}`);
         }
 
-        // A folder comes as an entry that cannot be read as a file.
+        async function sendText() {
+            const device = currentDeviceId;
+            const field = document.getElementById('share-text');
+            const text = field.value;
+            if (!device || !text.trim()) return;
+            const isLink = /^(https?|ftps?|mailto|tel):\S+$/i.test(text.trim());
+            const status = document.getElementById('share-text-status');
+            try {
+                if (isLink) await fetchAPI('POST', `/devices/${device}/share/url`, { url: text.trim() });
+                else await fetchAPI('POST', `/devices/${device}/share/text`, { text });
+                // Not what was typed meanwhile, nor for another device.
+                if (currentDeviceId !== device) return;
+                if (field.value === text) field.value = '';
+                status.textContent = isLink ? 'Link sent' : 'Text sent';
+            } catch (e) {
+                if (currentDeviceId === device) status.textContent = `Not sent: ${e.message}`;
+            }
+        }
+
+        // A folder comes as an entry that cannot be read as a file. Text and
+        // links can be dropped, too.
         function dropFiles(event) {
             event.preventDefault();
             dragFiles(event, false);
             const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
             if (entries.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
                 alert('A folder cannot be sent. Open it and choose its files.');
+                return;
+            }
+            const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/);
+            const dropped = links.filter((line) => line && !line.startsWith('#')).join('\n')
+                || event.dataTransfer.getData('text/plain');
+            if (!event.dataTransfer.files.length && dropped) {
+                document.getElementById('share-text').value = dropped;
                 return;
             }
             sendFiles(event.dataTransfer.files);

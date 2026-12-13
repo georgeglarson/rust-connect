@@ -9,6 +9,7 @@
 //! (receive) and :262-299 (send); kdeconnect-android
 //! plugins/share/SharePlugin.java:205-346.
 
+pub(crate) mod folder;
 mod opening;
 mod receiving;
 pub mod recent;
@@ -33,7 +34,7 @@ use crate::protocol::types::{Packet, PayloadSize};
 use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
-use super::{PluginEvent, PluginEventBroadcaster};
+use super::{OpenLinks, PluginEvent, PluginEventBroadcaster};
 
 /// Batch-progress metadata for a multi-file transfer. Both upstream senders
 /// put these two keys on every `kdeconnect.share.request` in a batch
@@ -117,19 +118,6 @@ pub fn allowed_url_scheme(url: &str) -> Option<String> {
         .then_some(scheme)
 }
 
-/// See that a file can be written to `folder`. A missing one is not
-/// created: it may be on a drive that is not plugged in, and files written
-/// where the drive belongs would be out of sight once it is back.
-pub(crate) async fn check_writable(folder: &Path) -> std::io::Result<()> {
-    let probe = folder.join(format!(".rust-connect-{:016x}", rand::random::<u64>()));
-    tokio::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe)
-        .await?;
-    tokio::fs::remove_file(&probe).await
-}
-
 pub struct SharePlugin {
     receiver: Receiver,
     sender: Arc<Sender>,
@@ -198,6 +186,12 @@ impl SharePlugin {
     /// download dir.
     pub fn with_device_settings(mut self, settings: Arc<super::DeviceSettingsStore>) -> Self {
         self.receiver.device_settings = settings;
+        self
+    }
+
+    /// The devices, for their names.
+    pub fn with_devices(mut self, devices: Arc<crate::device::DeviceRegistry>) -> Self {
+        self.receiver.devices = Some(devices);
         self
     }
 
@@ -318,21 +312,33 @@ impl SharePlugin {
 
         // The file first: nothing the desktop does with its clipboard can
         // then lose the text.
-        self.keep_text(device_id, text).await;
+        let file = self.keep_text(device_id, text).await;
 
         let copied = match &self.clipboard {
             Some(clipboard) => clipboard.receive_shared_text(device_id, text).await,
             None => false,
         };
-        let summary = |name: &str| {
-            let on_clipboard = if copied { ", on the clipboard" } else { "" };
-            format!("Text from {name}{on_clipboard}")
-        };
-        self.receiver.popups.show(device_id, summary, text).await;
+        let on_clipboard = if copied { ", on the clipboard" } else { "" };
+        let link = opening::link_at_the_end(text);
+        let opens = self.receiver.settings(device_id).open_links == OpenLinks::Text;
+        if let Some(link) = link.filter(|_| opens) {
+            self.receiver.opener.open(link).await;
+        }
+        let file = file.map(|path| path.to_string_lossy().into_owned());
+        let buttons = [
+            (file, "Open in text editor"),
+            (link.map(str::to_string), "Open link"),
+        ];
+        self.receiver.say_with_buttons(
+            device_id,
+            move |name| format!("Text from {name}{on_clipboard}"),
+            text,
+            buttons,
+        );
     }
 
-    /// Keep a shared text as a file in the download dir and announce it.
-    async fn keep_text(&self, device_id: &str, text: &str) {
+    /// Keep a shared text as a file in the device's folder and announce it.
+    async fn keep_text(&self, device_id: &str, text: &str) -> Option<PathBuf> {
         let folder = self.receiver.folder_for(device_id).await;
         if let Err(e) = tokio::fs::create_dir_all(&folder).await {
             error!(
@@ -341,7 +347,7 @@ impl SharePlugin {
                 event = "share_text_mkdir_failed",
                 "Failed to create download directory"
             );
-            return;
+            return None;
         }
 
         let desired = folder.join(Self::text_filename());
@@ -354,7 +360,7 @@ impl SharePlugin {
                         event = "share_text_create_failed",
                         "Failed to create the staging file for shared text"
                     );
-                    return;
+                    return None;
                 }
             };
 
@@ -362,7 +368,7 @@ impl SharePlugin {
         if let Err(e) = file.write_all(text.as_bytes()).await {
             error!(error = %e, event = "share_text_write_failed", "Failed to write shared text");
             let _ = tokio::fs::remove_file(&path).await;
-            return;
+            return None;
         }
         // tokio's File buffers internally; a drop without shutdown can
         // discard buffered bytes (same reason api/handlers/share.rs:321-323
@@ -370,7 +376,7 @@ impl SharePlugin {
         if let Err(e) = file.shutdown().await {
             error!(error = %e, event = "share_text_flush_failed", "Failed to flush shared text");
             let _ = tokio::fs::remove_file(&path).await;
-            return;
+            return None;
         }
 
         let filename = path
@@ -401,15 +407,18 @@ impl SharePlugin {
             text: text.to_string(),
             path: path.to_string_lossy().into_owned(),
         });
+        Some(path)
     }
 
     /// Hand an incoming shared URL to the desktop and surface it. kde opens
     /// it and stages nothing (shareplugin.cpp:232-235); Android fires
-    /// ACTION_VIEW (SharePlugin.java:236-245). A URL outside the scheme
-    /// allowlist is still surfaced — the consumer should know a peer tried —
-    /// but never opened.
+    /// ACTION_VIEW (SharePlugin.java:236-245). One that is not opened, because
+    /// the user wants to be asked or its scheme is not allowed, is shown.
     async fn receive_url(&self, device_id: &str, url: &str) {
-        let opened = match allowed_url_scheme(url) {
+        let asks = self.receiver.settings(device_id).open_links == OpenLinks::Never;
+        let scheme = allowed_url_scheme(url);
+        let link = scheme.is_some().then(|| url.to_string());
+        let opened = match scheme {
             Some(scheme) => {
                 info!(
                     device_id = %device_id,
@@ -417,7 +426,7 @@ impl SharePlugin {
                     event = "share_url_received",
                     "Received shared URL"
                 );
-                self.receiver.opener.open(url).await
+                !asks && self.receiver.opener.open(url).await
             }
             None => {
                 warn!(
@@ -428,6 +437,13 @@ impl SharePlugin {
                 false
             }
         };
+
+        if !opened {
+            let summary = |name: &str| format!("Link from {name}");
+            let buttons = [(link, "Open link")];
+            self.receiver
+                .say_with_buttons(device_id, summary, url, buttons);
+        }
 
         self.plugin_events.broadcast(PluginEvent::ShareUrl {
             device_id: device_id.to_string(),
@@ -833,8 +849,9 @@ mod tests {
             if works {
                 assert_eq!(*desktop.text.lock().expect("lock"), text);
             }
-            let shown = plugin.receiver.popups.shown.lock().expect("lock").clone();
-            assert_eq!(shown, [(summary.to_string(), text)]);
+            let shown = || plugin.receiver.popups.shown.lock().expect("lock").clone();
+            crate::plugins::desktop_popup::fake::until(|| !shown().is_empty()).await;
+            assert_eq!(shown(), [(summary.to_string(), text)]);
         }
     }
 

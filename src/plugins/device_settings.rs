@@ -27,6 +27,10 @@ const SAVE_REFUSED: &str =
 pub struct DeviceSettings {
     // Where the device's files go; none is the Downloads folder.
     pub receive_folder: Option<String>,
+    // Whether they are taken at all. Sending to the device goes on.
+    pub receive_files: bool,
+    // Which links from the device open by themselves.
+    pub open_links: OpenLinks,
     // Whether what is copied here is sent to the device.
     pub clipboard_send: bool,
     // Whether that includes what a password manager marked as secret.
@@ -66,6 +70,27 @@ pub struct DeviceSettings {
     pub commands: BTreeMap<String, CommandEntry>,
     // Where the pointer leaves this screen for the device.
     pub screen_edge: ScreenEdge,
+}
+
+// None, what was shared as a link, or also one that a shared text ends with.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum OpenLinks {
+    Never,
+    #[default]
+    Links,
+    Text,
 }
 
 #[derive(
@@ -163,6 +188,8 @@ impl Default for DeviceSettings {
     fn default() -> Self {
         Self {
             receive_folder: None,
+            receive_files: true,
+            open_links: OpenLinks::Links,
             clipboard_send: true,
             clipboard_send_passwords: true,
             call_popup: true,
@@ -199,10 +226,20 @@ pub struct DeviceSettingsChange {
     #[arg(
         long,
         value_name = "PATH",
-        help = "Folder for what the device sends; \"\" for the Downloads folder"
+        help = "Folder for what the device sends, with %1 for the device's name; \"\" for the Downloads folder"
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub receive_folder: Option<String>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Take files from the device")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receive_files: Option<bool>,
+    #[arg(
+        long,
+        value_enum,
+        help = "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_links: Option<OpenLinks>,
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send what is copied here to the device")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clipboard_send: Option<bool>,
@@ -348,6 +385,8 @@ impl DeviceSettingsChange {
         // `""` is back to the default.
         let text = |text: Option<String>| text.map(|t| Some(t).filter(|t| !t.is_empty()));
         set(&mut settings.receive_folder, text(self.receive_folder));
+        set(&mut settings.receive_files, self.receive_files);
+        set(&mut settings.open_links, self.open_links);
         set(&mut settings.clipboard_send, self.clipboard_send);
         set(
             &mut settings.clipboard_send_passwords,
@@ -467,7 +506,7 @@ impl DeviceSettingsStore {
                 path = %persist_path.display(),
                 error,
                 event = "device_settings_unreadable",
-                "Could not read the per-device settings; what is copied here and notifications are sent to no device until the file is fixed or removed and the daemon restarted"
+                "Could not read the per-device settings; what is copied here and notifications are sent to no device, and no files are taken, until the file is fixed or removed and the daemon restarted"
             );
         }
         Self {
@@ -482,6 +521,8 @@ impl DeviceSettingsStore {
         self.known(device_id).unwrap_or_else(|| DeviceSettings {
             clipboard_send: false,
             clipboard_send_passwords: false,
+            receive_files: false,
+            open_links: OpenLinks::Never,
             ..DeviceSettings::default()
         })
     }
@@ -654,6 +695,7 @@ mod tests {
         std::fs::write(&path, "{ \"a\": ").expect("write");
         let store = DeviceSettingsStore::new(path.clone());
         assert!(!store.get("a").sends_copy(false) && !store.get("a").sends_copy(true));
+        assert!(!store.get("a").receive_files);
         store
             .change("a", |s| s.clipboard_send = true)
             .await

@@ -62,7 +62,7 @@ pub use connectivity::ConnectivityPlugin;
 pub use contacts::ContactsPlugin;
 pub use device_settings::{
     CallVolume, CommandEntry, DeviceSettings, DeviceSettingsChange, DeviceSettingsStore, NotifyApp,
-    NotifyAppChange, ScreenEdge, Urgency,
+    NotifyAppChange, OpenLinks, ScreenEdge, Urgency,
 };
 pub use digitizer::DigitizerPlugin;
 pub use events::{PluginEvent, PluginEventBroadcaster};

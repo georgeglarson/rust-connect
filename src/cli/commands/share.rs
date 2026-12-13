@@ -3,9 +3,8 @@
 //! Single Responsibility: send files to a device, and show or cancel what
 //! is on its way.
 
-use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -109,30 +108,7 @@ fn look_at(file: &Path) -> Result<Sending, CliError> {
 /// The path a `file://` URL stands for, as file managers pass them.
 /// Anything else is a path already.
 fn from_url(file: &Path) -> PathBuf {
-    let bytes = file.as_os_str().as_bytes();
-    let Some(rest) = bytes.strip_prefix(b"file://") else {
-        return file.to_path_buf();
-    };
-    let rest = rest.strip_prefix(b"localhost").unwrap_or(rest);
-    let hex = |at: usize| {
-        let digits = std::str::from_utf8(rest.get(at + 1..at + 3)?).ok()?;
-        u8::from_str_radix(digits, 16).ok()
-    };
-    let mut path = Vec::with_capacity(rest.len());
-    let mut at = 0;
-    while at < rest.len() {
-        match hex(at).filter(|_| rest[at] == b'%') {
-            Some(byte) => {
-                path.push(byte);
-                at += 3;
-            }
-            None => {
-                path.push(rest[at]);
-                at += 1;
-            }
-        }
-    }
-    OsString::from_vec(path).into()
+    crate::utils::file_url::path(file.as_os_str().as_bytes()).unwrap_or_else(|| file.to_path_buf())
 }
 
 /// What went wrong. When the connection broke while a file was going out,

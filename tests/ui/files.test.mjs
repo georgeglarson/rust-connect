@@ -32,7 +32,8 @@ function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
       seen.posts.push({ url, query, body: options.body });
       return answer(query);
     },
-    fetchAPI: async (method, path) => {
+    fetchAPI: async (method, path, body) => {
+      if (method === 'POST') { seen.posts.push({ path, body }); return answer(); }
       if (method === 'DELETE') { seen.deleted.push(path); return {}; }
       return { data: { transfers: typeof transfers === 'function' ? transfers(seen) : transfers } };
     },
@@ -165,11 +166,76 @@ test('a dropped folder is refused, dropped files are sent', async () => {
   const p = open();
   const drop = (isDirectory) => ({
     preventDefault() {},
-    dataTransfer: { items: [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory }) }], files: [file('a')] },
+    dataTransfer: {
+      getData: (kind) => kind === 'text/uri-list' ? 'file:///home/a' : '',
+      items: [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory }) }],
+      files: isDirectory ? [] : [file('a')],
+    },
   });
   p.ctx.dropFiles(drop(true));
   assert.equal(p.seen.posts.length, 0);
   assert.match(p.seen.alerts[0], /folder/);
   p.ctx.dropFiles(drop(false));
   assert.equal(p.seen.posts.length, 1);
+});
+
+test('a link is sent as one, anything else as text', async () => {
+  const p = open();
+  const send = async (value) => { p.el('share-text').value = value; await p.ctx.sendText(); };
+  for (const link of [' https://kde.org/ ', 'MAILTO:a@kde.org', 'tel:+15551234']) await send(link);
+  for (const text of ['see https://kde.org', 'https://kde.org\nKDE', 'javascript:x', ' a ']) await send(text);
+  const [url, text] = ['/devices/a/share/url', '/devices/a/share/text'];
+  assert.deepEqual(p.seen.posts.map((post) => post.path), [url, url, url, text, text, text, text]);
+  assert.equal(p.seen.posts[0].body.url, 'https://kde.org/');
+  assert.equal(p.seen.posts[6].body.text, ' a ', 'as it was typed');
+  assert.equal(p.el('share-text').value, '');
+  await send('  ');
+  assert.equal(p.seen.posts.length, 7);
+});
+
+test('a text that was not sent stays', async () => {
+  const p = open({ answer: () => { throw new Error('not connected'); } });
+  p.el('share-text').value = 'hello';
+  await p.ctx.sendText();
+  assert.equal(p.el('share-text').value, 'hello');
+  assert.equal(p.el('share-text-status').textContent, 'Not sent: not connected');
+});
+
+test('what is typed while a text goes out stays', async () => {
+  const p = open({ answer: () => { p.el('share-text').value = 'next'; return {}; } });
+  p.el('share-text').value = 'first';
+  await p.ctx.sendText();
+  assert.equal(p.el('share-text').value, 'next');
+});
+
+test('dropped text waits to be sent', () => {
+  const p = open();
+  p.ctx.dropFiles({ preventDefault() {}, dataTransfer: { items: [], files: [], getData: () => 'https://kde.org/' } });
+  assert.equal(p.el('share-text').value, 'https://kde.org/');
+  assert.equal(p.seen.posts.length, 0);
+});
+
+test('a dropped link may come without any text', () => {
+  const p = open();
+  const getData = (type) => (type === 'text/uri-list' ? '# a comment\r\nhttps://kde.org/\r\n' : '');
+  p.ctx.dropFiles({ preventDefault() {}, dataTransfer: { items: [], files: [], getData } });
+  assert.equal(p.el('share-text').value, 'https://kde.org/');
+});
+
+test('a dropped link is the link, not the words on it', () => {
+  const p = open();
+  const getData = (type) => (type === 'text/uri-list' ? 'https://kde.org/' : 'The KDE page');
+  p.ctx.dropFiles({ preventDefault() {}, dataTransfer: { items: [], files: [], getData } });
+  assert.equal(p.el('share-text').value, 'https://kde.org/');
+});
+
+test('what became of a text is not said of another device', async () => {
+  for (const fails of [false, true]) {
+    const p = open({ answer: () => { p.ctx.currentDeviceId = 'b'; if (fails) throw new Error('no'); return {}; } });
+    p.el('share-text').value = 'hello';
+    p.el('share-text-status').textContent = '';
+    await p.ctx.sendText();
+    assert.equal(p.el('share-text-status').textContent, '');
+    assert.equal(p.el('share-text').value, 'hello');
+  }
 });

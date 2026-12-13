@@ -25,8 +25,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files keep their date, both ways, and received ones are listed under the
   desktop's recent files.
 - "Open when done": sent with `rust-connect share --open`, on the web page and
-  in the API, and done for files from a device that asks for it. Only pictures,
-  sound, video and common documents are ever opened by themselves.
+  in the API, and done for files from a device that asks for it. Only
+  pictures, sound, video and common documents are opened by themselves.
+- A setting per device that refuses its files.
+- A setting per device for which links from it open by themselves: none, those
+  shared as links as before, or also one that a shared text ends with. A
+  popup shows the others, with a button to open them.
+- The popup for a shared text has buttons to open the text in an editor and
+  the link it ends with.
+- `%1` in the folder for a device's files stands for the device's name, and on
+  the web page the folder can be chosen in the desktop's own dialog.
+- Sending a text or link from the web page.
 - Settings per device for what happens here during a call: pause what plays,
   lower or mute the sound, mute the microphone, and whether it is all put back
   afterwards. Ringing and talking have choices of their own.

@@ -456,13 +456,25 @@ pub(crate) mod fake {
             let dir = tempfile::tempdir().expect("tempdir");
             let socket = dir.path().join("bus");
             let address = format!("unix:path={}", socket.display());
+            // Without service folders, so that it cannot start programs on
+            // the real desktop, as a session bus does.
+            let config = dir.path().join("bus.conf");
+            let allow = "<allow send_destination='*' eavesdrop='true'/><allow eavesdrop='true'/><allow own='*'/>";
+            let policy = format!(
+                "<busconfig><type>session</type><listen>{address}</listen>\
+                 <policy context='default'>{allow}</policy></busconfig>"
+            );
+            std::fs::write(&config, policy).expect("bus.conf");
             let daemon = std::process::Command::new("dbus-daemon")
-                .args(["--session", "--nofork", "--address", &address])
+                .arg("--nofork")
+                .arg("--config-file")
+                .arg(&config)
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .spawn()
                 .expect("this test needs dbus-daemon");
-            until(|| socket.exists()).await;
+            // Its file is there before it listens.
+            until(|| std::os::unix::net::UnixStream::connect(&socket).is_ok()).await;
             let server = connect(&address).await;
             let seen = Arc::default();
             server

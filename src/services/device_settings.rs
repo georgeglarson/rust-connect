@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId};
+use crate::plugins::share::folder;
 use crate::plugins::shareinputdevices::PLUGIN_NAME as SHARE_INPUT;
 use crate::plugins::{CommandEntry, DeviceSettings, DeviceSettingsChange};
 use crate::utils::errors::{Error, Result};
@@ -53,7 +54,8 @@ pub async fn change_device_settings(
     let commands_changed = !change.commands.is_empty();
     // Last: it creates the folder.
     if let Some(folder) = change.receive_folder.as_mut().filter(|f| !f.is_empty()) {
-        *folder = usable_folder(folder).await?;
+        let name = state.registry.get(device_id).await?.name;
+        *folder = usable_folder(folder, &name).await?;
     }
     // In a task of its own, like a switch change: a client that hangs up
     // does not stop it halfway.
@@ -128,29 +130,32 @@ async fn readable_file(file: &str) -> Result<String> {
     kept(path)
 }
 
-/// `folder` as it is kept, once a file could be written there.
-async fn usable_folder(folder: &str) -> Result<String> {
-    let path = full_path(folder)?;
+/// `folder` as it is kept, once a file could be written there. The device's
+/// name is filled in anew for every file, as it may change.
+async fn usable_folder(folder: &str, name: &str) -> Result<String> {
+    let set = kept(full_path(folder)?)?;
     let writable = async {
-        tokio::fs::create_dir_all(&path).await?;
-        crate::plugins::share::check_writable(&path).await
+        tokio::fs::create_dir_all(folder::set_up(&set)).await?;
+        folder::usable(&set, name).await
     };
-    writable
-        .await
-        .map_err(|e| Error::InvalidRequest(not_writable(&path, &e)))?;
-    kept(path)
+    writable.await.map_err(|e| {
+        let path = folder::of_device(&set, name);
+        Error::InvalidRequest(not_writable(&path, folder::set_up(&set), &e))
+    })?;
+    Ok(set)
 }
 
-/// Why the folder was refused, and for the packaged service, which may
-/// write to few places, how to allow it.
-fn not_writable(path: &Path, error: &std::io::Error) -> String {
+/// Why the folder at `path` was refused, and for the packaged service, which
+/// may write to few places, how to allow it: with all of `set_up`, as the
+/// device's name in it may change.
+fn not_writable(path: &Path, set_up: &Path, error: &std::io::Error) -> String {
     let refused = format!("cannot write to {path:?}: {error}");
     if error.kind() == std::io::ErrorKind::ReadOnlyFilesystem {
         format!(
-            "{refused}. The rust-connect service may only write in the home directory. To allow this \
-             folder, create it, run `systemctl --user edit rust-connect`, add the lines \
+            "{refused}. The rust-connect service may only write in the home directory. To allow \
+             {set_up:?}, create it, run `systemctl --user edit rust-connect`, add the lines \
              [Service] and ReadWritePaths=\"-{}\", and restart rust-connect",
-            systemd_quoted(path)
+            systemd_quoted(set_up)
         )
     } else {
         refused
@@ -174,12 +179,13 @@ mod tests {
     #[tokio::test]
     async fn a_folder_is_created_and_kept_in_full() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let new = dir.path().join("phones/s21");
-        let kept = usable_folder(new.to_str().expect("utf-8"))
+        let new = dir.path().join("phones/%1");
+        let kept = usable_folder(new.to_str().expect("utf-8"), "S21")
             .await
             .expect("usable");
         assert_eq!(Path::new(&kept), new);
-        assert_eq!(std::fs::read_dir(&new).expect("created").count(), 0);
+        let created = dir.path().join("phones/S21");
+        assert_eq!(std::fs::read_dir(&created).expect("created").count(), 0);
     }
 
     #[tokio::test]
@@ -193,7 +199,7 @@ mod tests {
             "~other/x",
             file.to_str().expect("utf-8"),
         ] {
-            let refused = usable_folder(folder).await;
+            let refused = usable_folder(folder, "S21").await;
             assert!(
                 matches!(refused, Err(Error::InvalidRequest(_))),
                 "{folder}: {refused:?}"
@@ -333,9 +339,16 @@ mod tests {
     #[test]
     fn a_folder_the_service_may_not_write_to_says_how_to_allow_it() {
         let error = std::io::Error::from(std::io::ErrorKind::ReadOnlyFilesystem);
-        let said = not_writable(Path::new("/data/my 100% phone"), &error);
+        let (path, set_up) = (Path::new("/data/my 100%/phone"), Path::new("/data/my 100%"));
+        let said = not_writable(path, set_up, &error);
         assert!(
-            said.contains("ReadWritePaths=\"-/data/my 100%% phone\""),
+            said.contains("cannot write to \"/data/my 100%/phone\""),
+            "{said}"
+        );
+        // What is in it is named after the device, which may change.
+        assert!(said.contains("To allow \"/data/my 100%\""), "{said}");
+        assert!(
+            said.contains("ReadWritePaths=\"-/data/my 100%%\""),
             "{said}"
         );
         assert_eq!(systemd_quoted(Path::new(r#"/a "b" \c"#)), r#"/a \"b\" \\c"#);
