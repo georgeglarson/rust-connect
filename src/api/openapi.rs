@@ -65,6 +65,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::find_my_phone,
         handlers::sync_contacts,
         handlers::get_contacts,
+        handlers::get_contact_photo,
         handlers::set_volume,
         handlers::get_local_sinks,
         handlers::set_local_sink_control,

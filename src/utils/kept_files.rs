@@ -37,8 +37,8 @@ impl KeptFiles {
         Self(Arc::new(Store { folder, waiting }))
     }
 
-    #[cfg(test)]
-    fn folder_of(&self, device_id: &str) -> PathBuf {
+    /// Where a device's files are.
+    pub(crate) fn folder_of(&self, device_id: &str) -> PathBuf {
         self.0.folder.join(file_name(device_id))
     }
 

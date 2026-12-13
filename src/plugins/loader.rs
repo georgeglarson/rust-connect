@@ -126,7 +126,11 @@ pub fn load_default_plugins(
                 .with_output_mutes(output_mutes),
         ),
         presenter: Arc::new(presenter),
-        contacts: Arc::new(super::ContactsPlugin::with_events(plugin_events.clone())),
+        contacts: Arc::new(
+            super::ContactsPlugin::with_events(plugin_events.clone())
+                .with_folder(settings.data_dir.join("contacts"))
+                .with_device_settings(device_settings.clone()),
+        ),
         runcommand: Arc::new(
             super::RuncommandPlugin::new()
                 .with_connection_manager(connection_manager.clone())

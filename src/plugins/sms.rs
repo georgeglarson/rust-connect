@@ -1541,6 +1541,7 @@ mod tests {
             name: Some(name.to_string()),
             phone_numbers: numbers.iter().map(|s| s.to_string()).collect(),
             emails: vec![],
+            has_photo: false,
             vcard: String::new(),
         }
     }

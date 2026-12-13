@@ -221,6 +221,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(handlers::get_contacts),
         )
         .route(
+            "/api/v1/devices/{device_id}/contacts/{uid}/photo",
+            get(handlers::get_contact_photo),
+        )
+        .route(
             "/api/v1/devices/{device_id}/contacts/sync",
             post(handlers::sync_contacts),
         )

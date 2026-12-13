@@ -1,4 +1,5 @@
 use axum::extract::{Path, State};
+use axum::response::IntoResponse;
 use axum::Json;
 use serde::Serialize;
 use std::sync::Arc;
@@ -99,6 +100,37 @@ pub async fn get_contacts(
         contacts,
         count,
     })))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/devices/{device_id}/contacts/{uid}/photo",
+    tag = "contacts",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier"),
+        ("uid" = String, Path, description = "The contact's `uid`")
+    ),
+    responses(
+        (status = 200, description = "The contact's picture: JPEG, PNG, GIF or WebP", body = Vec<u8>, content_type = "image/jpeg"),
+        (status = 400, description = "Invalid device id", body = ApiError),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "No such contact, or it has no picture", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn get_contact_photo(
+    State(state): State<Arc<AppState>>,
+    Path((device_id, uid)): Path<(String, String)>,
+) -> Result<axum::response::Response, (axum::http::StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+    let contacts = state.plugins.contacts.get_contacts(&device_id);
+    let contact = contacts.iter().find(|contact| contact.uid == uid);
+    let Some((kind, photo)) = contact.and_then(|contact| contact.photo()) else {
+        let missing = crate::utils::errors::Error::not_found("contact photo", Some(uid));
+        return Err(api_err(missing));
+    };
+    let kind = [(axum::http::header::CONTENT_TYPE, kind)];
+    Ok((kind, photo).into_response())
 }
 
 #[cfg(test)]
