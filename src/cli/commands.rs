@@ -63,17 +63,11 @@ pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), Cli
     if let Command::SidePanel { root, folders } = command {
         return Ok(crate::plugins::sftp::side_panel::write(root, folders)?);
     }
-    if let Command::BrowserSetup {
-        on,
-        data_dir,
-        api_url,
-    } = command
-    {
+    if let Command::BrowserSetup { on, data_dir } = command {
         let Some(folders) = Folders::of_user(data_dir.clone()) else {
             return Ok(());
         };
-        let program = crate::utils::outside::this_program()?;
-        return Ok(folders.set(*on, &program, api_url)?);
+        return Ok(folders.set(*on)?);
     }
     if let Command::Complete { words } = command {
         return complete::complete(cli, words, out);

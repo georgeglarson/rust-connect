@@ -383,7 +383,6 @@ pub enum Command {
         #[arg(action = clap::ArgAction::Set, value_parser = on_off())]
         on: bool,
         data_dir: PathBuf,
-        api_url: String,
     },
     /// Talk to the extension of a browser. The browser starts this.
     #[command(hide = true)]

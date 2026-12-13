@@ -17,7 +17,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::open::{open, Screen};
-use super::{fetch_all_devices, is_paired, list_in};
+use super::{envelope_data, fetch_all_devices, is_paired, list_in};
 use crate::cli::client::{percent_encode, ApiClient};
 use crate::cli::CliError;
 
@@ -81,7 +81,13 @@ fn devices(client: &ApiClient) -> Result<Vec<Value>, CliError> {
     let there = devices
         .iter()
         .filter(|d| is_paired(d) && d["state"] == "connected");
-    let listed = there.filter_map(|device| {
+    // The list does not say what they take.
+    let there = there.filter_map(|device| {
+        let path = format!("/api/v1/devices/{}", percent_encode(device["id"].as_str()?));
+        Some(client.get(&path).and_then(|device| envelope_data(&device)))
+    });
+    let there: Vec<Value> = there.collect::<Result<_, _>>()?;
+    let listed = there.iter().filter_map(|device| {
         let takes = |what: &str| {
             let takes = device["incoming_capabilities"].as_array();
             takes.is_some_and(|takes| takes.iter().any(|one| one == what))
@@ -133,11 +139,16 @@ fn share(
 
 /// Say each time something happens at the daemon.
 fn watch(connect: &dyn Fn() -> Result<ApiClient, CliError>, says: &Sender<News>) {
-    struct Happens<'a>(&'a Sender<News>);
+    struct Happens<'a>(&'a Sender<News>, Vec<u8>);
     impl Write for Happens<'_> {
         fn write(&mut self, what: &[u8]) -> std::io::Result<usize> {
-            let said = self.0.send(News::Changed);
-            said.map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+            for part in what.split_inclusive(|byte| *byte == b'\n') {
+                self.1.extend(part);
+                if part.ends_with(b"\n") && is_of_devices(&std::mem::take(&mut self.1)) {
+                    let said = self.0.send(News::Changed);
+                    said.map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+                }
+            }
             Ok(what.len())
         }
         fn flush(&mut self) -> std::io::Result<()> {
@@ -146,12 +157,26 @@ fn watch(connect: &dyn Fn() -> Result<ApiClient, CliError>, says: &Sender<News>)
     }
     loop {
         // Over once the daemon is gone, or before it is there.
-        let _ = connect().and_then(|client| client.get_file("/api/v1/events", &mut Happens(says)));
+        let mut happens = Happens(says, Vec::new());
+        let _ = connect().and_then(|client| client.get_file("/api/v1/events", &mut happens));
         if says.send(News::Changed).is_err() {
             return;
         }
         std::thread::sleep(AGAIN);
     }
+}
+
+/// Whether this line of the daemon's events is of the devices there are: that
+/// something became of one, or how all are, which comes first and again when
+/// events were missed.
+fn is_of_devices(line: &[u8]) -> bool {
+    let line = String::from_utf8_lossy(line);
+    let Some(data) = line.strip_prefix("data:") else {
+        return line.starts_with("event: snapshot") || line.starts_with("event: lagged");
+    };
+    let data = serde_json::from_str::<Value>(data).unwrap_or_default();
+    let kind = data["kind"].as_str();
+    kind.is_some_and(|kind| kind.starts_with("device."))
 }
 
 fn read(mut from: impl Read, says: &Sender<News>) {
@@ -169,4 +194,60 @@ fn read(mut from: impl Read, says: &Sender<News>) {
         }
     }
     let _ = says.send(News::Closed);
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use crate::api::handlers::device_tests::{connect_paired_peer, test_state, PEER_ID};
+    use crate::device::{Device, DeviceType};
+
+    #[test]
+    fn only_what_is_of_devices_has_them_asked_for() {
+        let lines = [
+            (": keepalive", false),
+            ("id: 4", false),
+            (
+                r#"data: {"kind":"plugin.transfer_update","name":"device."}"#,
+                false,
+            ),
+            (r#"data: {"kind":"device.connected","device_id":"a"}"#, true),
+            ("event: snapshot", true),
+            ("event: lagged", true),
+            ("", false),
+        ];
+        for (line, expected) in lines {
+            assert_eq!(
+                is_of_devices(format!("{line}\n").as_bytes()),
+                expected,
+                "{line}"
+            );
+        }
+    }
+
+    /// The daemon itself, and not what a test believes it answers.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_daemons_devices_are_those_the_extension_lists() {
+        let (state, _temp) = test_state();
+        let _peer = connect_paired_peer(&state).await;
+        let mut device = Device::new(PEER_ID.into(), "Peer".into(), DeviceType::Phone, 8);
+        device.incoming_capabilities = vec!["kdeconnect.share.request".to_string()];
+        state.registry.add_announced(device).await.unwrap();
+        let key = state.settings.api_keys[0].clone();
+        let client = move |url: String| {
+            ApiClient::new(crate::cli::client::ClientConfig {
+                base_url: url,
+                api_key: key,
+            })
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let client = client(format!("http://{}", listener.local_addr().unwrap()));
+        let router = crate::api::router::build_router(state);
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        let listed = tokio::task::spawn_blocking(move || devices(&client).unwrap());
+        let expected = json!({ "id": PEER_ID, "name": "Peer", "type": "phone",
+            "share": true, "telephony": false });
+        assert_eq!(listed.await.unwrap(), [expected]);
+    }
 }

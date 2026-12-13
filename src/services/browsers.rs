@@ -8,14 +8,15 @@
 //! Chrome: it sends a page, link or picture to a device. It is told of one
 //! program by name, so here that is this one.
 //!
-//! The packaged service cannot write there, so the daemon has the command
-//! `rust-connect browser-setup` do it outside its sandbox.
+//! The program is a script in the daemon's own folder. The files for the
+//! browsers are where the packaged service cannot write, so the daemon has
+//! the command `rust-connect browser-setup` do it outside its sandbox.
 
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use crate::config::settings::AppSettings;
+use crate::config::{api_key, settings::AppSettings};
 use crate::utils::errors::{Error, Result};
 use crate::utils::replace_file::replace_file;
 
@@ -60,18 +61,21 @@ pub(super) fn is_on(settings: &AppSettings) -> bool {
 
 /// Have it reach this daemon, or not.
 pub(super) async fn set(settings: &AppSettings, on: bool) -> Result<()> {
-    let (data, url) = (settings.data_dir.clone(), settings.local_url());
+    let data = settings.data_dir.clone();
+    if on {
+        write_program(settings)?;
+    }
     if cfg!(any(test, feature = "test-helpers")) {
         if let Some(folders) = Folders::of_user(data) {
-            folders.set(on, Path::new("/usr/bin/rust-connect"), &url)?;
+            folders.set(on)?;
         }
     } else {
         let wanted = if on { "on" } else { "off" };
-        let args = [COMMAND.into(), wanted.into(), data.into(), url.into()];
+        let args = [COMMAND.into(), wanted.into(), data.into()];
         crate::utils::outside::run_this_program(args.into()).await;
     }
     if is_on(settings) == on {
-        return Ok(());
+        return if on { Ok(()) } else { remove_program(settings) };
     }
     let why = if on {
         "no browser of yours was found that takes it: start the browser once, then turn this on"
@@ -79,6 +83,57 @@ pub(super) async fn set(settings: &AppSettings, on: bool) -> Result<()> {
         "the files for the browsers could not be removed"
     };
     Err(Error::ServiceUnavailable(why.to_string()))
+}
+
+/// What browsers start, below `data`. They add arguments that are not ours.
+fn program(data: &Path) -> PathBuf {
+    data.join("browser-host")
+}
+
+/// What the daemon listens on, its key and where this program is may be
+/// others since it ran before.
+pub(crate) fn keep_current(settings: &AppSettings) {
+    if !program(&settings.data_dir).exists() {
+        return;
+    }
+    if let Err(error) = write_program(settings) {
+        tracing::warn!(%error, event = "browser_program_failed", "The browser's way to this program may be outdated");
+    }
+}
+
+fn write_program(settings: &AppSettings) -> Result<()> {
+    let data = &settings.data_dir;
+    let at = program(data);
+    let this = crate::utils::outside::this_program()?;
+    // It finds the key that the daemon made itself.
+    let key = settings.api_keys.first();
+    let key = key.filter(|key| api_key::read_valid(data).as_ref() != Some(key));
+    let script = script(data, &settings.local_url(), key.map(String::as_str), &this);
+    replace_file(&at, &script)?;
+    std::fs::set_permissions(&at, PermissionsExt::from_mode(0o700))?;
+    Ok(())
+}
+
+fn remove_program(settings: &AppSettings) -> Result<()> {
+    match std::fs::remove_file(program(&settings.data_dir)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+fn script(data: &Path, url: &str, key: Option<&str>, this: &Path) -> String {
+    let quoted = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
+    let key = key.map(|key| format!("export RUST_CONNECT_API_KEY={}\n", quoted(key)));
+    format!(
+        "#!/bin/sh\n\
+         export RUST_CONNECT_DATA_DIR={}\n\
+         export RUST_CONNECT_API_URL={}\n\
+         {}exec {} browser-host\n",
+        quoted(&data.to_string_lossy()),
+        quoted(url),
+        key.unwrap_or_default(),
+        quoted(&this.to_string_lossy()),
+    )
 }
 
 impl Folders {
@@ -93,11 +148,6 @@ impl Folders {
             config: dirs::config_dir()?,
             data,
         })
-    }
-
-    /// What browsers start. They add arguments that are not ours.
-    fn program(&self) -> PathBuf {
-        self.data.join("browser-host")
     }
 
     /// The file for each browser, and who may use it as that browser has it.
@@ -125,7 +175,9 @@ impl Folders {
     fn is_ours(&self, file: &Path) -> bool {
         let named = std::fs::read(file).ok();
         let named = named.and_then(|n| serde_json::from_slice::<serde_json::Value>(&n).ok());
-        named.is_some_and(|named| named["path"].as_str().map(Path::new) == Some(&self.program()))
+        named.is_some_and(|named| {
+            named["path"].as_str().map(Path::new) == Some(&program(&self.data))
+        })
     }
 
     /// Whether the extension reaches this daemon, in one browser at least.
@@ -133,38 +185,22 @@ impl Folders {
         self.files().iter().any(|(file, ..)| self.is_ours(file))
     }
 
-    /// Have it reach the daemon at `url` by way of `program`, or nothing any
-    /// more. What GSConnect put there is replaced when turned on, and left
-    /// alone when turned off.
-    pub fn set(&self, on: bool, program: &Path, url: &str) -> io::Result<()> {
+    /// Have it reach this daemon, or nothing any more. What GSConnect put
+    /// there is replaced when turned on, and left alone when turned off.
+    pub fn set(&self, on: bool) -> io::Result<()> {
         if !on {
             for (file, ..) in self.files() {
                 if self.is_ours(&file) {
                     std::fs::remove_file(file)?;
                 }
             }
-            return match std::fs::remove_file(self.program()) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-                _ => Ok(()),
-            };
+            return Ok(());
         }
-        let quoted = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
-        let script = format!(
-            "#!/bin/sh\n\
-             export RUST_CONNECT_DATA_DIR={}\n\
-             export RUST_CONNECT_API_URL={}\n\
-             exec {} browser-host\n",
-            quoted(&self.data.to_string_lossy()),
-            quoted(url),
-            quoted(&program.to_string_lossy()),
-        );
-        replace_file(&self.program(), &script)?;
-        std::fs::set_permissions(self.program(), PermissionsExt::from_mode(0o700))?;
         for (file, who, extension) in self.files() {
             let host = serde_json::json!({
                 "name": NAME,
                 "description": "Rust Connect, for the GSConnect extension",
-                "path": self.program(),
+                "path": program(&self.data),
                 "type": "stdio",
                 who: [extension],
             });
@@ -189,19 +225,11 @@ mod tests {
             config: at("config"),
             data: at("data"),
         };
-        folders
-            .set(true, Path::new("/usr/bin/rust-connect"), "u")
-            .unwrap();
+        folders.set(true).unwrap();
         assert!(!folders.is_on(), "no browser");
         std::fs::create_dir_all(at("home/.mozilla")).unwrap();
         std::fs::create_dir_all(at("config/BraveSoftware/Brave-Browser")).unwrap();
-        folders
-            .set(
-                true,
-                Path::new("/opt/it's/rust-connect"),
-                "http://127.0.0.1:9090",
-            )
-            .unwrap();
+        folders.set(true).unwrap();
         assert!(folders.is_on());
         assert!(!at("config/chromium").exists());
 
@@ -219,21 +247,46 @@ mod tests {
         assert_eq!(read(firefox)["name"], NAME);
         assert_eq!(read(brave)["allowed_origins"][0], CHROME);
         assert!(read(brave).get("allowed_extensions").is_none());
-        let script = std::fs::read_to_string(&program).unwrap();
-        let data = at("data");
-        let expected = format!(
-            "#!/bin/sh\nexport RUST_CONNECT_DATA_DIR='{}'\nexport RUST_CONNECT_API_URL='http://127.0.0.1:9090'\nexec '/opt/it'\\''s/rust-connect' browser-host\n",
-            data.display()
-        );
-        assert_eq!(script, expected);
-        let mode = std::fs::metadata(&program).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o700);
-
         // GSConnect came back for one of them.
         std::fs::write(at(brave), r#"{"path":"/gsconnect"}"#).unwrap();
-        folders.set(false, Path::new("/"), "").unwrap();
-        assert!(!folders.is_on() && !program.exists());
+        folders.set(false).unwrap();
+        assert!(!folders.is_on());
         assert!(!at(firefox).exists() && at(brave).exists());
-        folders.set(false, Path::new("/"), "").unwrap();
+        folders.set(false).unwrap();
+    }
+
+    #[test]
+    fn the_program_reaches_the_daemon_as_it_is_now() {
+        let temp = tempfile::tempdir().unwrap();
+        let data = temp.path().to_path_buf();
+        let mut settings = AppSettings::default().with_data_dir(data.clone());
+        let read = || std::fs::read_to_string(program(&data)).ok();
+        keep_current(&settings);
+        assert_eq!(read(), None, "only when it is on");
+
+        settings.api_keys.clear();
+        settings.ensure_api_key();
+        write_program(&settings).unwrap();
+        assert!(!read().unwrap().contains("API_KEY"));
+        let mode = std::fs::metadata(program(&data))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
+
+        // Another start, with a key of the user's and another port.
+        settings.api_keys = vec!["it's".to_string(), "other".to_string()];
+        settings.api_port = 9191;
+        keep_current(&settings);
+        let this = std::env::current_exe().unwrap();
+        let expected = format!(
+            "#!/bin/sh\nexport RUST_CONNECT_DATA_DIR='{}'\nexport RUST_CONNECT_API_URL='http://127.0.0.1:9191'\nexport RUST_CONNECT_API_KEY='it'\\''s'\nexec '{}' browser-host\n",
+            data.display(),
+            this.display()
+        );
+        assert_eq!(read().unwrap(), expected);
+        remove_program(&settings).unwrap();
+        remove_program(&settings).unwrap();
+        assert_eq!(read(), None);
     }
 }

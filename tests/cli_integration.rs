@@ -2616,19 +2616,36 @@ fn browser_host(
 
 #[test]
 fn test_a_browser_is_told_of_the_devices_there_are() {
-    let mut phone = available("pixel", "Pixel 8", "phone");
-    phone["incoming_capabilities"] =
-        serde_json::json!(["kdeconnect.share.request", "kdeconnect.sms.request"]);
-    let mut desk = available("desk", "Desk", "desktop");
-    desk["incoming_capabilities"] = serde_json::json!(["kdeconnect.share.request"]);
-    let mut away = phone.clone();
+    let mut away = available("away", "Away", "phone");
     away["state"] = "disconnected".into();
-    let deaf = available("deaf", "Deaf", "tv");
-    let devices = serde_json::json!([phone, desk, away, deaf]);
-    let (heard, _) = browser_host(&[serde_json::json!({ "type": "devices" })], move |_, _| {
-        let list = serde_json::json!({ "total": 4, "devices": devices.clone() });
-        (200, envelope(list))
-    });
+    let devices = serde_json::json!([
+        available("pixel", "Pixel 8", "phone"),
+        available("desk", "Desk", "desktop"),
+        away,
+        available("deaf", "Deaf", "tv"),
+    ]);
+    let (heard, _) = browser_host(
+        &[serde_json::json!({ "type": "devices" })],
+        move |line, _| {
+            // Only a device's own answer has what it takes.
+            let takes: &[&str] = match line.split([' ', '/']).nth(5) {
+                Some("pixel") => &["kdeconnect.share.request", "kdeconnect.sms.request"],
+                Some("desk") => &["kdeconnect.share.request"],
+                Some("deaf") => &[],
+                _ => {
+                    let list = serde_json::json!({ "total": 4, "devices": devices.clone() });
+                    return (200, envelope(list));
+                }
+            };
+            let all = devices.as_array().expect("list").iter();
+            let mut device = all
+                .clone()
+                .find(|d| line.contains(d["id"].as_str().expect("id")));
+            let mut device = device.take().expect("one of them").clone();
+            device["incoming_capabilities"] = serde_json::json!(takes);
+            (200, envelope(device))
+        },
+    );
     assert_eq!(
         heard[0],
         serde_json::json!({ "type": "connected", "data": true })
