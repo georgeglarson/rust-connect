@@ -322,6 +322,7 @@ mod tests {
             app_name: "App".to_string(),
             title: text("title"),
             text: text("text"),
+            ticker: None,
             is_cancel: false,
             silent: false,
             is_clearable: true,

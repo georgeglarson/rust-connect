@@ -1,0 +1,208 @@
+//! This computer, at `/modules/kdeconnect`
+//!
+//! Single Responsibility: kdeconnect-kde's `Daemon` (core/daemon.h).
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use axum::extract::State;
+use zbus::fdo;
+
+use super::device::{known_as, listed, reachable};
+use super::object::{differing, one, Asked, Member, Object, Properties, Said, Value};
+use super::{answered, done, texts};
+use crate::api::extractors::ApiJson;
+use crate::api::handlers;
+use crate::app::AppState;
+use crate::plugins::desktop_popup::{Popup, Stays};
+use crate::services::finding::{self, ComputerChange};
+use Member::{Method, Property, Setting, Signal};
+
+pub(super) struct Daemon(pub(super) Arc<AppState>);
+
+/// The devices and whether each is reachable: for [`Object::changed`].
+const DEVICES: &str = "devices";
+const ANNOUNCED: &str = "announcedName";
+
+#[async_trait]
+impl Object for Daemon {
+    const NAME: &'static str = "org.kde.kdeconnect.daemon";
+    const MEMBERS: &'static [Member] = &[
+        Property("pairingRequests", "as"),
+        Setting("customDevices", "as"),
+        Method("selfId", "", "s"),
+        Method("forceOnNetworkChange", "", ""),
+        Method("announcedName", "", "s"),
+        Method("setAnnouncedName", "s", ""),
+        Method("devices", "bb", "as"),
+        Method("devices", "b", "as"),
+        Method("devices", "", "as"),
+        Method("deviceNames", "bb", "a{ss}"),
+        Method("deviceNames", "b", "a{ss}"),
+        Method("deviceNames", "", "a{ss}"),
+        Method("deviceIdByName", "s", "s"),
+        Method("linkProviders", "", "as"),
+        Method("setLinkProviderState", "sb", ""),
+        Method("sendSimpleNotification", "ssss", ""),
+        Signal("deviceAdded", "s"),
+        Signal("deviceRemoved", "s"),
+        Signal("deviceVisibilityChanged", "sb"),
+        Signal("deviceListChanged", ""),
+        Signal("announcedNameChanged", "s"),
+        Signal("pairingRequestsChanged", ""),
+        Signal("linkProvidersChanged", "as"),
+        Signal("customDevicesChanged", "as"),
+    ];
+
+    async fn properties(&self) -> Properties {
+        let state = &self.0;
+        let mut asking = state.pairing_handler.incoming_requests().await;
+        asking.sort();
+        let devices = listed(state).await.into_iter();
+        let devices: Vec<_> = devices.map(|d| (reachable(&d), known_as(&d.id))).collect();
+        let reached = devices.into_iter().map(|(there, id)| {
+            let there = if there { "+" } else { "-" };
+            format!("{there}{id}")
+        });
+        let us = finding::computer(state).map(|us| (us.name, us.addresses));
+        let (name, addresses) = us.unwrap_or_default();
+        vec![
+            (
+                "pairingRequests",
+                texts(asking.iter().map(|id| known_as(id))),
+            ),
+            ("customDevices", texts(addresses)),
+            (DEVICES, texts(reached)),
+            (ANNOUNCED, Value::from(name)),
+        ]
+    }
+
+    async fn set(&self, _: &str, value: Value) -> fdo::Result<()> {
+        let addresses = Some(Vec::<String>::try_from(value)?);
+        self.change(ComputerChange {
+            addresses,
+            ..ComputerChange::default()
+        })
+        .await
+        .map(drop)
+    }
+
+    async fn call(&self, method: &str, asked: Asked) -> fdo::Result<Option<Value>> {
+        let state = &self.0;
+        let us = || finding::computer(state).map_err(|e| fdo::Error::Failed(e.to_string()));
+        let devices = || async {
+            let mut devices = listed(state).await;
+            if asked.flag(0) {
+                devices.retain(reachable);
+            }
+            if asked.flag(1) {
+                let mut paired = Vec::new();
+                for device in devices {
+                    if state.pairing_handler.is_paired(&device.id).await {
+                        paired.push(device);
+                    }
+                }
+                return paired;
+            }
+            devices
+        };
+        Ok(Some(match method {
+            "selfId" => Value::from(us()?.id),
+            "announcedName" => Value::from(us()?.name),
+            "setAnnouncedName" => {
+                return self
+                    .change(ComputerChange {
+                        name: Some(asked.text(0)),
+                        ..ComputerChange::default()
+                    })
+                    .await;
+            }
+            "forceOnNetworkChange" => return done(handlers::search(State(state.clone())).await),
+            "devices" => texts(devices().await.into_iter().map(|d| known_as(&d.id))),
+            "deviceNames" => {
+                let names = devices().await.into_iter();
+                let names: HashMap<_, _> = names.map(|d| (known_as(&d.id), d.name)).collect();
+                Value::from(names)
+            }
+            "deviceIdByName" => {
+                let name = asked.text(0);
+                let mut devices = listed(state).await.into_iter();
+                let device = devices.find(|device| device.name == name);
+                Value::from(device.map(|d| known_as(&d.id)).unwrap_or_default())
+            }
+            "linkProviders" => texts(["LAN|lan|enabled"]),
+            "setLinkProviderState" => {
+                let why = "Devices connect over the network here, and over nothing else";
+                return Err(fdo::Error::NotSupported(why.into()));
+            }
+            "sendSimpleNotification" => {
+                let popup = Popup {
+                    summary: asked.text(1),
+                    body: asked.text(2),
+                    stays: Stays::AsUsual,
+                    ..Popup::default()
+                };
+                state.popups.post("", popup).await;
+                return Ok(None);
+            }
+            _ => return Err(fdo::Error::UnknownMethod(method.into())),
+        }))
+    }
+
+    fn changed(before: &Properties, now: &Properties) -> Vec<Said> {
+        let mut said = Vec::new();
+        let then = reached(before);
+        let now_there = reached(now);
+        for (id, _) in &then {
+            if !now_there.iter().any(|(known, _)| known == id) {
+                said.push(("deviceRemoved", vec![Value::from(id.clone())]));
+            }
+        }
+        for (id, there) in &now_there {
+            let id = || Value::from(id.clone());
+            match then
+                .iter()
+                .find(|(known, _)| Value::from(known.clone()) == id())
+            {
+                None => said.push(("deviceAdded", vec![id()])),
+                Some((_, was)) if was != there => {
+                    said.push(("deviceVisibilityChanged", vec![id(), Value::from(*there)]))
+                }
+                Some(_) => {}
+            }
+        }
+        if !said.is_empty() {
+            said.push(("deviceListChanged", Vec::new()));
+        }
+        if one(before, "pairingRequests") != one(now, "pairingRequests") {
+            said.push(("pairingRequestsChanged", Vec::new()));
+        }
+        let told = [
+            (ANNOUNCED, "announcedNameChanged"),
+            ("customDevices", "customDevicesChanged"),
+        ];
+        let told = differing(before, now, &told).into_iter();
+        said.extend(told.map(|(signal, value)| (signal, vec![value])));
+        said
+    }
+}
+
+impl Daemon {
+    async fn change(&self, change: ComputerChange) -> fdo::Result<Option<Value>> {
+        let changed = handlers::change_computer(State(self.0.clone()), ApiJson(change)).await;
+        answered(changed).map(|_| None)
+    }
+}
+
+/// The devices, and whether each is reachable.
+fn reached(properties: &Properties) -> Vec<(String, bool)> {
+    let devices = one(properties, DEVICES).and_then(super::object::copy);
+    let devices = devices.and_then(|devices| Vec::<String>::try_from(devices).ok());
+    let devices = devices.unwrap_or_default().into_iter();
+    let split = devices.filter_map(|device| {
+        let (there, id) = device.split_at_checked(1)?;
+        Some((id.to_string(), there == "+"))
+    });
+    split.collect()
+}

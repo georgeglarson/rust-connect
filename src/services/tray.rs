@@ -578,7 +578,7 @@ async fn ours(args: Vec<std::ffi::OsString>) {
     }
 }
 
-async fn open_page(state: &AppState, place: &str) -> Result<()> {
+pub(crate) async fn open_page(state: &AppState, place: &str) -> Result<()> {
     let off = || Error::ServiceUnavailable("the web page is turned off in the config".to_string());
     let address = state.page.as_ref().ok_or_else(off)?.address(place);
     if cfg!(any(test, feature = "test-helpers")) || XdgOpenUrlOpener.open(&address).await {

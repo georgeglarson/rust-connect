@@ -15,6 +15,8 @@ use crate::utils::errors::Result;
 
 pub struct RemoteKeyboardPlugin {
     plugin_events: Arc<PluginEventBroadcaster>,
+    /// The devices with a text field open for what is typed here.
+    ready: std::sync::RwLock<std::collections::HashSet<String>>,
 }
 
 /// Echo of a keypress the peer applied.
@@ -56,7 +58,26 @@ pub struct RemoteKeyboardState {
 
 impl RemoteKeyboardPlugin {
     pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
-        Self { plugin_events }
+        let ready = std::sync::RwLock::default();
+        Self {
+            plugin_events,
+            ready,
+        }
+    }
+
+    /// Whether what is typed here goes anywhere on the device: it says so.
+    pub fn takes_keys(&self, device_id: &str) -> bool {
+        let ready = self.ready.read().unwrap_or_else(|e| e.into_inner());
+        ready.contains(device_id)
+    }
+
+    fn set_ready(&self, device_id: &str, is_ready: bool) {
+        let mut ready = self.ready.write().unwrap_or_else(|e| e.into_inner());
+        if is_ready {
+            ready.insert(device_id.to_string());
+        } else {
+            ready.remove(device_id);
+        }
     }
 }
 
@@ -116,6 +137,7 @@ impl Plugin for RemoteKeyboardPlugin {
                 if let Ok(state) =
                     super::peer_value::display_body::<RemoteKeyboardState>(device_id, &packet.body)
                 {
+                    self.set_ready(device_id, state.state);
                     self.plugin_events
                         .broadcast(PluginEvent::RemoteKeyboardState {
                             device_id: device_id.to_string(),
@@ -126,6 +148,10 @@ impl Plugin for RemoteKeyboardPlugin {
             _ => {}
         }
         Ok(None)
+    }
+
+    async fn on_disconnected(&self, device_id: &str) {
+        self.set_ready(device_id, false);
     }
 }
 

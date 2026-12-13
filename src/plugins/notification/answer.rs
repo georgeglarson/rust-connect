@@ -198,7 +198,7 @@ impl NotificationPlugin {
     }
 
     /// Open the web page at this notification, or at its conversation.
-    async fn open_page(&self, what: &str, note: &NotificationEntry) {
+    pub(crate) async fn open_page(&self, what: &str, note: &NotificationEntry) {
         let Some(page) = &self.page else { return };
         let place = format!("{what}={}/{}", note.device_id, escaped(&note.id));
         let address = page.address(&place);

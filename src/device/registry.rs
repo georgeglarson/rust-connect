@@ -404,7 +404,13 @@ impl DeviceRegistry {
         }
 
         let data = tokio::fs::read_to_string(&path).await?;
-        let loaded: HashMap<DeviceId, Device> = serde_json::from_str(&data)?;
+        let mut loaded: HashMap<DeviceId, Device> = serde_json::from_str(&data)?;
+        // As it was when this was saved.
+        for device in loaded.values_mut() {
+            if device.state == DeviceState::Connected {
+                device.state = DeviceState::Disconnected;
+            }
+        }
 
         let mut devices = self.devices.write().await;
         let count = loaded.len();

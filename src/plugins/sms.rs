@@ -326,6 +326,17 @@ impl SmsPlugin {
         list
     }
 
+    /// The newest message of each of the device's conversations, and how many
+    /// messages of it are here.
+    pub(crate) fn newest(&self, device_id: &str) -> Vec<(SmsMessage, usize)> {
+        let threads = self.threads.read().unwrap_or_else(PoisonError::into_inner);
+        let of_device = threads.iter().filter(|((of, _), _)| of == device_id);
+        let newest = of_device.filter_map(|(_, all)| Some((all.last()?.clone(), all.len())));
+        let mut newest: Vec<_> = newest.collect();
+        newest.sort_by_key(|(message, _)| message.thread_id);
+        newest
+    }
+
     pub fn get_thread(&self, device_id: &str, thread_id: i64) -> Vec<SmsMessage> {
         let threads = self.threads.read().unwrap_or_else(|e| e.into_inner());
         threads

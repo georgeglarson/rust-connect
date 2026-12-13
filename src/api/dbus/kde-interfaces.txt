@@ -1,0 +1,219 @@
+org.kde.kdeconnect.daemon
+  method announcedName() -> (s)
+  method deviceIdByName(s) -> (s)
+  method deviceNames() -> (a{ss})
+  method deviceNames(b) -> (a{ss})
+  method deviceNames(bb) -> (a{ss})
+  method devices() -> (as)
+  method devices(b) -> (as)
+  method devices(bb) -> (as)
+  method forceOnNetworkChange() -> ()
+  method linkProviders() -> (as)
+  method selfId() -> (s)
+  method sendSimpleNotification(ssss) -> ()
+  method setAnnouncedName(s) -> ()
+  method setLinkProviderState(sb) -> ()
+  property customDevices as readwrite
+  property pairingRequests as read
+  signal announcedNameChanged(s)
+  signal customDevicesChanged(as)
+  signal deviceAdded(s)
+  signal deviceListChanged()
+  signal deviceRemoved(s)
+  signal deviceVisibilityChanged(sb)
+  signal linkProvidersChanged(as)
+  signal pairingRequestsChanged()
+org.kde.kdeconnect.device
+  method acceptPairing() -> ()
+  method cancelPairing() -> ()
+  method encryptionInfo() -> (s)
+  method hasPlugin(s) -> (b)
+  method isPairRequested() -> (b)
+  method isPairRequestedByPeer() -> (b)
+  method isPaired() -> (b)
+  method isPluginEnabled(s) -> (b)
+  method loadedPlugins() -> (as)
+  method pairStateAsInt() -> (i)
+  method pluginIconName(s) -> (s)
+  method pluginsConfigFile() -> (s)
+  method reloadPlugins() -> ()
+  method requestPairing() -> ()
+  method setPluginEnabled(sb) -> ()
+  method unpair() -> ()
+  method verificationKey() -> (s)
+  property activeProviderNames as read
+  property connectionDescription s read
+  property iconName s read
+  property isPairRequested b read
+  property isPairRequestedByPeer b read
+  property isPaired b read
+  property isReachable b read
+  property name s read
+  property pairState i read
+  property reachableAddresses as read
+  property statusIconName s read
+  property supportedPlugins as read
+  property type s read
+  property verificationKey s read
+  signal linksChanged()
+  signal nameChanged(s)
+  signal pairStateChanged(i)
+  signal pairingFailed(s)
+  signal pluginsChanged()
+  signal reachableChanged(b)
+  signal statusIconNameChanged()
+  signal typeChanged(s)
+org.kde.kdeconnect.device.battery
+  property charge i read
+  property hasBattery b read
+  property iconName s read
+  property isCharging b read
+  signal refreshed(bi)
+org.kde.kdeconnect.device.clipboard
+  method sendClipboard() -> ()
+  property isAutoShareDisabled b read
+  signal autoShareDisabledChanged(b)
+org.kde.kdeconnect.device.connectivity_report
+  property cellularNetworkStrength i read
+  property cellularNetworkType s read
+  property iconName s read
+  property subscriptionsJson s read
+  signal refreshed(si)
+org.kde.kdeconnect.device.contacts
+  method synchronizeRemoteWithLocal() -> ()
+  signal localCacheSynchronized(as)
+org.kde.kdeconnect.device.conversations
+  method activeConversations() -> (av)
+  method replyToConversation(xsav) -> ()
+  method requestAllConversationThreads() -> ()
+  method requestAttachmentFile(xs) -> ()
+  method requestConversation(xii) -> ()
+  method sendWithoutConversation(avsav) -> ()
+  signal attachmentReceived(ss)
+  signal conversationCreated(v)
+  signal conversationLoaded(xt)
+  signal conversationRemoved(x)
+  signal conversationUpdated(v)
+org.kde.kdeconnect.device.findmyphone
+  method ring() -> ()
+org.kde.kdeconnect.device.lockdevice
+  method setLocked(b) -> ()
+  property isLocked b readwrite
+  signal lockedChanged(b)
+org.kde.kdeconnect.device.mprisremote
+  method requestPlayerList() -> ()
+  method seek(i) -> ()
+  method sendAction(s) -> ()
+  property album s read
+  property artist s read
+  property canFastForward b read
+  property canRewind b read
+  property canSeek b read
+  property isPlaying b read
+  property length i read
+  property localAlbumArtUrl s read
+  property player s readwrite
+  property playerList as read
+  property position i readwrite
+  property rate d read
+  property title s read
+  property volume i readwrite
+  signal propertiesChanged()
+  signal rateChanged(d)
+org.kde.kdeconnect.device.notifications
+  method activeNotifications() -> (as)
+  method sendAction(ss) -> ()
+  method sendReply(ss) -> ()
+  signal allNotificationsRemoved()
+  signal notificationPosted(s)
+  signal notificationRemoved(s)
+  signal notificationUpdated(s)
+org.kde.kdeconnect.device.notifications.notification
+  method dismiss() -> ()
+  method reply() -> ()
+  method sendReply(s) -> ()
+  property appName s read
+  property dismissable b read
+  property groupName s read
+  property hasIcon b read
+  property iconPath s read
+  property internalId s read
+  property isConversation b read
+  property isGroupConversation b read
+  property replyId s read
+  property silent b read
+  property text s read
+  property ticker s read
+  property title s read
+  signal ready()
+org.kde.kdeconnect.device.ping
+  method sendPing() -> ()
+  method sendPing(s) -> ()
+org.kde.kdeconnect.device.remotecommands
+  method editCommands() -> ()
+  method triggerCommand(s) -> ()
+  property canAddCommand b read
+  property commands ay read
+  property deviceId s read
+  signal commandsChanged(ay)
+org.kde.kdeconnect.device.remotecontrol
+  method moveCursor((ii)) -> ()
+  method sendCommand(a{sv}) -> ()
+org.kde.kdeconnect.device.remotekeyboard
+  method sendKeyPress(s) -> ()
+  method sendKeyPress(si) -> ()
+  method sendKeyPress(sib) -> ()
+  method sendKeyPress(sibb) -> ()
+  method sendKeyPress(sibbb) -> ()
+  method sendKeyPress(sibbbb) -> ()
+  method sendKeyPress(sibbbbb) -> ()
+  method sendQKeyEvent(a{sv}) -> ()
+  method sendQKeyEvent(a{sv}b) -> ()
+  method translateQtKey(i) -> (i)
+  property remoteState b read
+  signal keyPressReceived(sibbbb)
+  signal remoteStateChanged(b)
+org.kde.kdeconnect.device.remotesystemvolume
+  method sendMuted(sb) -> ()
+  method sendVolume(si) -> ()
+  property deviceId s read
+  property sinks ay read
+  signal mutedChanged(sb)
+  signal sinksChanged()
+  signal volumeChanged(si)
+org.kde.kdeconnect.device.sftp
+  method getDirectories() -> (a{sv})
+  method getMountError() -> (s)
+  method isMounted() -> (b)
+  method mount() -> ()
+  method mountAndWait() -> (b)
+  method mountPoint() -> (s)
+  method startBrowsing() -> (b)
+  method unmount() -> ()
+  signal mounted()
+  signal unmounted()
+org.kde.kdeconnect.device.share
+  method openFile(s) -> ()
+  method shareText(s) -> ()
+  method shareUrl(s) -> ()
+  method shareUrls(as) -> ()
+  signal shareReceived(s)
+org.kde.kdeconnect.device.sms
+  method getAttachment(xs) -> ()
+  method launchApp() -> ()
+  method requestAllConversations() -> ()
+  method requestAttachment(xs) -> ()
+  method requestConversation(x) -> ()
+  method requestConversation(xx) -> ()
+  method requestConversation(xxx) -> ()
+  method sendSms(avsav) -> ()
+  method sendSms(avsavx) -> ()
+org.kde.kdeconnect.device.telephony
+  signal callReceived(sss)
+org.kde.kdeconnect.device.virtualmonitor
+  method requestVirtualMonitor() -> (b)
+  method stop() -> ()
+  property active b read
+  property isVirtualMonitorAvailable b read
+  property lastError s read
+  signal activeChanged()

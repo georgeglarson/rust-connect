@@ -14,7 +14,8 @@ Status and final evidence: [`plans/task-3.2-m4-report.md`](../../plans/task-3.2-
 | **M2** | scripted pairing + reconnect (SAS exchange, accept, dropped-peer re-broadcast) | `tests/interop/run.sh m2` |
 | **M3** | per-plugin flows (ping, share, clipboard, sendnotifications, notifications, mpris, runcommand, systemvolume, plus spike A/B) | `tests/interop/run.sh m3` |
 | **M4** | M3 lane with the **M4 unlock knobs** pre-set: source-built kdeconnect-kde reference (`tests/interop/.kde/install/`), rust-side Xvfb (kde→rust clipboard), and mpris fake-player helper (mpris request-flow oracle) | `tests/interop/run.sh m4` |
-| **all** | serial M1 → M2 → M3 → M4; each milestone is its own PASS/FAIL gate, run independently so one failure doesn't blind the others | `tests/interop/run.sh all` |
+| **M6** | programs made for KDE Connect with rust-connect as their daemon: `kdeconnect-cli` and the QML module of the Plasma widget, over D-Bus | `tests/interop/run.sh m6` |
+| **all** | serial M1 → M2 → M3 → M4 → M5 → M6; each milestone is its own PASS/FAIL gate, run independently so one failure doesn't blind the others | `tests/interop/run.sh all` |
 
 All milestones use the same harness substrate (two netns joined by a
 veth pair, per-instance Xvfb, private session bus, isolated XDG). Each
@@ -240,6 +241,7 @@ itself — they exist only to give the smoke a real oracle to talk to:
 | M2 | `RC_M2_SABOTAGE=skip-kde-accept` | KDE side refuses the pair request |
 | M3 | `RC_M3_SABOTAGE=<phase>` | Skip a specific M3 phase (rare — usually walls cover this) |
 | M4 | `RC_M4_SABOTAGE=<phase>` | Same as M3 with M4 knobs off |
+| M6 | `RC_M6_SABOTAGE=no-bus` | rust-connect is not on the bus where they look for it |
 
 These knobs exist only to prove the assertions can fail — they are not
 part of the normal interface.
