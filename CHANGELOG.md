@@ -279,6 +279,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and refuses connections that do not say which device they are for.
 - A device that hangs up because both sides connected at the same moment is
   tried once more.
+- Two computers that connected to each other at the same moment could end up
+  without a connection: each kept the one the other had closed.
 - A device's name, type and features are taken from what it says over the
   encrypted connection, not from what came before it, which anyone on the
   network can write.
