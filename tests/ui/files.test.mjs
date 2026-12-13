@@ -274,6 +274,10 @@ test('why there are no files is said, for the device it is about', async () => {
   await other.ctx.browseFiles();
   assert.equal(other.el('sftp-status').textContent, 'Asking the device…', 'cleared with the pane');
   assert.deepEqual(other.seen.refreshed, []);
+
+  const late = open({ answer: () => { late.ctx.currentDeviceId = 'b'; return mounted; } });
+  await late.ctx.browseFiles();
+  assert.deepEqual(late.seen.refreshed, [], 'another device is shown');
 });
 
 test('files in use stay mounted, and the page says so', async () => {
