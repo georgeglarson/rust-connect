@@ -2255,6 +2255,7 @@ dependencies = [
  "regex",
  "reis",
  "rust-connect",
+ "rustix",
  "rustls",
  "rustls-pki-types",
  "serde",

@@ -6,7 +6,7 @@
 //! window.
 
 use std::io::{Error, ErrorKind, Result};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,14 +15,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 use tracing::debug;
 
+use crate::utils::wayland::{bind, global, hello, request, socket, DISPLAY, LISTED, REGISTRY};
+
 const AGAIN_AFTER: Duration = Duration::from_secs(30);
 /// While somebody waits for a touch.
 const BACK_WITHIN: Duration = Duration::from_secs(1);
 
-// What the objects of this connection are numbered. 1 is given.
-const DISPLAY: u32 = 1;
-const REGISTRY: u32 = 2;
-const LISTED: u32 = 3;
+// What the other objects of this connection are numbered.
 const SEAT: u32 = 4;
 const NOTIFIER: u32 = 5;
 const NOTIFICATION: u32 = 6;
@@ -102,22 +101,13 @@ async fn connect_and_watch(
     watch(UnixStream::connect(socket).await?, after, counts, tell).await
 }
 
-fn socket() -> Option<PathBuf> {
-    let display = std::env::var_os("WAYLAND_DISPLAY").filter(|name| !name.is_empty())?;
-    // A display that is a whole path stays one.
-    Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default()).join(display))
-}
-
-/// Tells whether nobody is there, each time that changes.
 async fn watch(
     mut compositor: UnixStream,
     after: Duration,
     counts: Counts,
     mut tell: impl FnMut(bool),
 ) -> Result<std::convert::Infallible> {
-    let mut hello = request(DISPLAY, 1, &REGISTRY.to_ne_bytes());
-    hello.extend(request(DISPLAY, 0, &LISTED.to_ne_bytes()));
-    compositor.write_all(&hello).await?;
+    compositor.write_all(&hello()).await?;
     let (mut seat, mut notifier) = (None, None);
     loop {
         let (object, event, body) = read(&mut compositor).await?;
@@ -154,38 +144,6 @@ async fn watch(
             _ => {}
         }
     }
-}
-
-/// A message: the object, then the length and the request in one word, then
-/// the arguments.
-fn request(object: u32, opcode: u16, arguments: &[u8]) -> Vec<u8> {
-    let length = u32::try_from(8 + arguments.len()).unwrap_or(u32::MAX);
-    let mut message = object.to_ne_bytes().to_vec();
-    message.extend((length << 16 | u32::from(opcode)).to_ne_bytes());
-    message.extend(arguments);
-    message
-}
-
-/// The global called `name`, as `object`.
-fn bind(name: u32, interface: &[u8], version: u32, object: u32) -> Vec<u8> {
-    let length = u32::try_from(interface.len()).unwrap_or(u32::MAX);
-    let mut arguments = [name, length].map(u32::to_ne_bytes).concat();
-    arguments.extend(interface);
-    arguments.resize(arguments.len().next_multiple_of(4), 0);
-    arguments.extend([version, object].map(u32::to_ne_bytes).concat());
-    request(REGISTRY, 0, &arguments)
-}
-
-/// The number, the interface and the version of a `wl_registry.global`.
-fn global(body: &[u8]) -> Option<(u32, &[u8], u32)> {
-    let (name, rest) = body.split_first_chunk()?;
-    let (length, rest) = rest.split_first_chunk()?;
-    let length = usize::try_from(u32::from_ne_bytes(*length)).ok()?;
-    // Without the 0 at its end.
-    let interface = rest.get(..length.checked_sub(1)?)?;
-    let version = rest.get(length.next_multiple_of(4)..)?.first_chunk()?;
-    let number = u32::from_ne_bytes;
-    Some((number(*name), interface, number(*version)))
 }
 
 async fn read(compositor: &mut UnixStream) -> Result<(u32, u16, Vec<u8>)> {

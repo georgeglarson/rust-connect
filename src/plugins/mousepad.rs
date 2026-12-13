@@ -17,6 +17,8 @@ use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
 
+mod layout;
+
 /// Body of a `kdeconnect.mousepad.request` packet.
 ///
 /// Field set and types mirror kdeconnect-kde's reader
