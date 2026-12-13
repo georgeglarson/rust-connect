@@ -4,6 +4,7 @@
 //! where the packaged unit's limits would get in its way.
 
 use std::ffi::{OsStr, OsString};
+use std::path::PathBuf;
 use std::process::Command;
 
 /// Set to `1` by the packaged unit: what is named here runs outside the
@@ -32,14 +33,24 @@ pub(crate) fn command(program: impl AsRef<OsStr>, args: &[OsString]) -> Command 
     command
 }
 
+/// The program's path. Linux adds a word to it once an update has replaced
+/// the program.
+fn installed(program: PathBuf) -> PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    let path = program.as_os_str().as_bytes();
+    match path.strip_suffix(b" (deleted)") {
+        Some(path) => PathBuf::from(OsStr::from_bytes(path)),
+        None => program,
+    }
+}
+
 /// Have one of this program's own commands run, where it may write what the
 /// packaged service may not.
 pub(crate) async fn run_this_program(args: Vec<OsString>) {
     let Ok(program) = std::env::current_exe() else {
         return;
     };
-    // What Linux calls the program once an update has replaced it.
-    let program = program.to_string_lossy().replace(" (deleted)", "");
+    let program = installed(program);
     let mut command = tokio::process::Command::from(command(program, &args));
     let ended = command.stdin(std::process::Stdio::null()).output().await;
     if !ended.as_ref().is_ok_and(|output| output.status.success()) {
@@ -89,4 +100,19 @@ pub(crate) fn args(description: &str, program: &OsStr, args: &[OsString]) -> Vec
         OsString::from_vec(escaped)
     }));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::installed;
+
+    #[test]
+    fn an_update_does_not_hide_the_program() {
+        for (says, is) in [
+            ("/usr/bin/rust-connect (deleted)", "/usr/bin/rust-connect"),
+            ("/a (deleted)/rust-connect", "/a (deleted)/rust-connect"),
+        ] {
+            assert_eq!(installed(says.into()).to_str(), Some(is));
+        }
+    }
 }

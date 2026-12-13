@@ -47,6 +47,9 @@ pub(super) fn folders(mount_point: &Path, info: &SftpConnectionInfo) -> Vec<Fold
         let name = free_name(&name, |name| folders.iter().any(|f| f.name == name));
         folders.push(at(&name, path));
     }
+    if folders.is_empty() {
+        folders.push(at("All files", ""));
+    }
     folders
 }
 
@@ -73,6 +76,8 @@ fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 #[derive(Debug)]
 pub(super) struct ByName {
     root: PathBuf,
+    /// Where the devices are mounted: our links lead there.
+    mounts: PathBuf,
     devices: std::sync::Mutex<BTreeMap<String, Named>>,
 }
 
@@ -83,9 +88,10 @@ struct Named {
 }
 
 impl ByName {
-    pub(super) fn new(root: PathBuf) -> Self {
+    pub(super) fn new(root: PathBuf, mounts: PathBuf) -> Self {
         Self {
             root,
+            mounts,
             devices: Default::default(),
         }
     }
@@ -95,7 +101,8 @@ impl ByName {
     }
 
     /// Make the folder for a device. One with a single storage is that
-    /// storage, so that its files are there at once.
+    /// storage, so that its files are there at once. After an error there is
+    /// none for the device.
     pub(super) fn add(
         &self,
         device_id: &str,
@@ -103,47 +110,30 @@ impl ByName {
         folders: Vec<Folder>,
     ) -> std::io::Result<()> {
         let mut devices = self.lock();
-        remove_links(devices.remove(device_id));
+        if let Some(old) = devices.remove(device_id) {
+            self.remove_ours(&old.path);
+        }
         std::fs::create_dir_all(&self.root)?;
         let taken = |name: &str| {
             let path = self.root.join(name);
             // It may be left by a daemon that was killed.
-            devices.values().any(|d| d.path == path) || !remove_ours(&path)
+            devices.values().any(|d| d.path == path) || !self.remove_ours(&path)
         };
         let path = self.root.join(free_name(&one_name(name), taken));
-        use std::os::unix::fs::{symlink, PermissionsExt};
-        let folders = match folders.as_slice() {
-            [only] => {
-                symlink(&only.path, &path)?;
-                vec![Folder {
-                    name: only.name.clone(),
-                    path: path.clone(),
-                }]
-            }
-            several => {
-                std::fs::create_dir(&path)?;
-                let link = |folder: &Folder| {
-                    let link = path.join(&folder.name);
-                    symlink(&folder.path, &link)?;
-                    Ok(Folder {
-                        name: folder.name.clone(),
-                        path: link,
-                    })
-                };
-                let links = several.iter().map(link).collect::<std::io::Result<_>>();
-                // A file put beside them would not be on the device.
-                let only_read = std::fs::Permissions::from_mode(0o500);
-                std::fs::set_permissions(&path, only_read)?;
-                links?
-            }
-        };
+        let folders = link(&path, folders).inspect_err(|_| {
+            self.remove_ours(&path);
+        })?;
         devices.insert(device_id.to_string(), Named { path, folders });
         Ok(())
     }
 
     /// Returns whether there was one.
     pub(super) fn remove(&self, device_id: &str) -> bool {
-        remove_links(self.lock().remove(device_id))
+        let old = self.lock().remove(device_id);
+        old.inspect(|old| {
+            self.remove_ours(&old.path);
+        })
+        .is_some()
     }
 
     /// Remove what a daemon that was killed left.
@@ -151,7 +141,7 @@ impl ByName {
         self.lock().clear();
         let left = std::fs::read_dir(&self.root).into_iter().flatten();
         for entry in left.flatten() {
-            remove_ours(&entry.path());
+            self.remove_ours(&entry.path());
         }
         let _ = std::fs::remove_dir(&self.root);
     }
@@ -169,29 +159,65 @@ impl ByName {
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Named>> {
         self.devices.lock().unwrap_or_else(|e| e.into_inner())
     }
-}
 
-fn remove_links(named: Option<Named>) -> bool {
-    named.is_some_and(|named| remove_ours(&named.path))
-}
-
-/// Remove a link, or a folder with nothing but links in it. Anything else
-/// is someone's, and stays. Returns whether the path is free.
-fn remove_ours(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    let Ok(about) = std::fs::symlink_metadata(path) else {
-        return true;
-    };
-    if about.is_symlink() {
-        return std::fs::remove_file(path).is_ok();
-    }
-    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700));
-    for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
-        if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
-            let _ = std::fs::remove_file(entry.path());
+    /// Remove a link of ours, or a folder with nothing but those in it.
+    /// Anything else is someone's, and stays. Returns whether the path is
+    /// free.
+    fn remove_ours(&self, path: &Path) -> bool {
+        use std::os::unix::fs::PermissionsExt;
+        let is_ours =
+            |link: &Path| std::fs::read_link(link).is_ok_and(|to| to.starts_with(&self.mounts));
+        let Ok(about) = std::fs::symlink_metadata(path) else {
+            return true;
+        };
+        if !about.is_dir() {
+            return is_ours(path) && std::fs::remove_file(path).is_ok();
         }
+        let links: Vec<PathBuf> = std::fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| is_ours(path))
+            .collect();
+        if !links.is_empty() {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700));
+        }
+        for link in links {
+            let _ = std::fs::remove_file(link);
+        }
+        std::fs::remove_dir(path).is_ok()
     }
-    std::fs::remove_dir(path).is_ok()
+}
+
+/// Make `path` lead to the folders. Returns where each is now.
+fn link(path: &Path, folders: Vec<Folder>) -> std::io::Result<Vec<Folder>> {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    Ok(match folders.as_slice() {
+        [only] => {
+            symlink(&only.path, path)?;
+            vec![Folder {
+                name: only.name.clone(),
+                path: path.to_path_buf(),
+            }]
+        }
+        several => {
+            std::fs::create_dir(path)?;
+            let link = |folder: &Folder| {
+                let link = path.join(&folder.name);
+                symlink(&folder.path, &link)?;
+                Ok(Folder {
+                    name: folder.name.clone(),
+                    path: link,
+                })
+            };
+            let links = several.iter().map(link).collect::<std::io::Result<_>>();
+            // A file put beside them would not be on the device.
+            let only_read = std::fs::Permissions::from_mode(0o500);
+            std::fs::set_permissions(path, only_read)?;
+            links?
+        }
+    })
 }
 
 #[cfg(test)]
@@ -235,6 +261,8 @@ mod tests {
     fn a_path_outside_the_mount_is_left_out() {
         let info = offers(&["/../../home", "etc", "/ok/..", "/a\0", "/ok"], &[]);
         assert_eq!(named(&folders(Path::new("/m"), &info)), [("ok", "/m/ok")]);
+        let none = folders(Path::new("/m"), &offers(&["/../../home"], &[]));
+        assert_eq!(none[0].name, "All files");
     }
 
     #[test]
@@ -255,7 +283,7 @@ mod tests {
     fn what_someone_put_beside_the_links_stays() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("devices");
-        let by_name = ByName::new(root.clone());
+        let by_name = ByName::new(root.clone(), temp.path().into());
         let both = || vec![folder("Phone", temp.path()), folder("SD", temp.path())];
         by_name.add("a", "Galaxy", both()).unwrap();
         let file = root.join("Galaxy/mine");
@@ -269,13 +297,56 @@ mod tests {
         let all = std::fs::Permissions::from_mode(0o700);
         std::fs::set_permissions(root.join("Galaxy"), all).unwrap();
         std::fs::write(&file, "x").unwrap();
-        by_name.remove("a");
-        ByName::new(root.clone()).clear();
+        assert!(by_name.remove("a"), "it is not listed any more");
+        ByName::new(root.clone(), temp.path().into()).clear();
         assert!(file.is_file());
         assert!(!root.join("Galaxy/SD").exists());
         by_name.add("a", "Galaxy", both()).unwrap();
         assert_eq!(by_name.get("a").unwrap().0, root.join("Galaxy (2)"));
         assert!(file.is_file());
+    }
+
+    #[test]
+    fn only_links_into_the_mounts_are_ours() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let temp = tempfile::tempdir().unwrap();
+        let (root, mounts) = (temp.path().join("devices"), temp.path().join("mounts"));
+        std::fs::create_dir_all(root.join("Galaxy")).unwrap();
+        symlink(temp.path(), root.join("Galaxy/mine")).unwrap();
+        symlink(temp.path(), root.join("Phone")).unwrap();
+        std::fs::write(root.join("File"), "x").unwrap();
+        let mode = std::fs::Permissions::from_mode(0o640);
+        std::fs::set_permissions(root.join("File"), mode).unwrap();
+        // This one a daemon that was killed left.
+        symlink(mounts.join("sftp-a"), root.join("Old")).unwrap();
+
+        let by_name = ByName::new(root.clone(), mounts.clone());
+        by_name.clear();
+        assert!(!root.join("Old").is_symlink());
+        for (name, gets) in [
+            ("Galaxy", "Galaxy (2)"),
+            ("Phone", "Phone (2)"),
+            ("File", "File (2)"),
+        ] {
+            let all = vec![folder("All", &mounts.join("sftp-a"))];
+            by_name.add("a", name, all).unwrap();
+            assert_eq!(by_name.get("a").unwrap().0, root.join(gets));
+        }
+        assert!(root.join("Galaxy/mine").is_symlink() && root.join("Phone").is_symlink());
+        let about = std::fs::metadata(root.join("File")).unwrap();
+        assert_eq!(about.permissions().mode() & 0o777, 0o640);
+    }
+
+    #[test]
+    fn what_could_not_be_made_leaves_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        let by_name = ByName::new(temp.path().join("devices"), temp.path().into());
+        let both = vec![folder("Phone", temp.path()), folder("SD", temp.path())];
+        by_name.add("a", "Galaxy", both).unwrap();
+        let twice = vec![folder("Phone", temp.path()), folder("Phone", temp.path())];
+        assert!(by_name.add("a", "Galaxy", twice).is_err());
+        assert!(by_name.all().is_empty());
+        assert!(!by_name.root().join("Galaxy").exists());
     }
 
     fn folder(name: &str, path: &Path) -> Folder {
@@ -293,7 +364,7 @@ mod tests {
             std::fs::create_dir(storage).unwrap();
             std::fs::write(storage.join("photo"), "x").unwrap();
         }
-        let by_name = ByName::new(temp.path().join("devices"));
+        let by_name = ByName::new(temp.path().join("devices"), temp.path().into());
         let root = by_name.root().to_path_buf();
         let both = vec![folder("Phone", &one), folder("SD", &two)];
         by_name.add("a", "Galaxy", both.clone()).unwrap();
@@ -319,7 +390,7 @@ mod tests {
         assert!(by_name.remove("a"));
         assert!(!by_name.remove("a"));
         assert_eq!(by_name.all(), [root.join("Galaxy (2)")]);
-        ByName::new(root.clone()).clear();
+        ByName::new(root.clone(), temp.path().into()).clear();
         assert!(!root.exists());
         for storage in [&one, &two] {
             assert!(storage.join("photo").is_file(), "the files stay");

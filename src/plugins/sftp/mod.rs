@@ -1490,7 +1490,8 @@ impl Plugin for SftpPlugin {
 
     fn on_connected(&self, device_id: &str) -> Vec<Packet> {
         let wanted = self.device_settings.get(device_id).mount_files;
-        let mounted = self.get_mount_status(device_id).state == MountState::Mounted;
+        let state = self.get_mount_status(device_id).state;
+        let mounted = matches!(state, MountState::Mounted | MountState::Mounting);
         if !wanted || mounted || !self.is_backend_available() {
             return Vec::new();
         }
@@ -1532,13 +1533,37 @@ impl Plugin for SftpPlugin {
             let why = error_msg
                 .as_str()
                 .unwrap_or("The device reported an error.");
-            self.report_failure(device_id, why);
-            for waiting in self.set_mount_next(device_id, false) {
-                let _ = waiting.send(Err(why.to_string()));
-            }
+            self.is_refused(device_id, why);
             return Ok(None);
         }
 
+        match self.read_login(device_id, &packet).await {
+            Ok(Some(login)) => self.use_login(device_id, login).await,
+            unusable => {
+                if self.is_mounted_next(device_id) {
+                    self.is_refused(device_id, "The device's answer cannot be used.");
+                }
+                unusable.map(|_| None)
+            }
+        }
+    }
+}
+
+impl SftpPlugin {
+    /// There will be no files: tell the user, and whoever waits for them.
+    fn is_refused(&self, device_id: &str, why: &str) {
+        self.report_failure(device_id, why);
+        for waiting in self.set_mount_next(device_id, false) {
+            let _ = waiting.send(Err(why.to_string()));
+        }
+    }
+
+    /// The login in a packet, if it is one to use.
+    async fn read_login(
+        &self,
+        device_id: &str,
+        packet: &Packet,
+    ) -> Result<Option<SftpConnectionInfo>> {
         // The sshfs target is the peer address of the authenticated TLS
         // link, never the `ip` the packet claims (kdeconnect-kde
         // mounter.cpp:81-94; its expected-fields set does not list `ip`).
@@ -1612,7 +1637,7 @@ impl Plugin for SftpPlugin {
             return Ok(None);
         }
 
-        let info = SftpConnectionInfo {
+        Ok(Some(SftpConnectionInfo {
             ip,
             port,
             user,
@@ -1620,8 +1645,14 @@ impl Plugin for SftpPlugin {
             path,
             multi_paths,
             path_names,
-        };
+        }))
+    }
 
+    async fn use_login(
+        &self,
+        device_id: &str,
+        info: SftpConnectionInfo,
+    ) -> Result<Option<Vec<Packet>>> {
         // The log line intentionally omits the password. A future change
         // that adds a "password" field here would leak it; keep this
         // call shape stable.

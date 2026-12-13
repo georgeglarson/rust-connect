@@ -65,7 +65,10 @@ fn changed(
 ) -> Option<String> {
     let now = match std::fs::read_to_string(path) {
         Ok(now) => now,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && *create => String::new(),
+        // A link to what is gone is someone's, and is not replaced.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && *create && !path.is_symlink() => {
+            String::new()
+        }
         Err(_) => return None,
     };
     edit(&now, root, folders).filter(|new| *new != now)
@@ -95,7 +98,8 @@ fn below(root: &Path) -> String {
 /// user added.
 fn is_device(rest: &str) -> bool {
     let url = rest.split([' ', '"']).next().unwrap_or(rest);
-    !url.trim_end_matches('/').contains('/')
+    let device = url.trim_end_matches('/');
+    !device.is_empty() && !device.contains('/')
 }
 
 fn title(folder: &Path) -> String {
@@ -181,6 +185,8 @@ mod tests {
         assert_eq!(with, format!("{own}\nfile://{ROOT}/B B\n"));
         assert_eq!(bookmarks(&with, root, &[]).unwrap(), format!("{own}\n"));
         assert_eq!(bookmarks("", root, &[]).unwrap(), "");
+        let all = format!("file://{ROOT}/ My devices\n");
+        assert_eq!(bookmarks(&all, root, &[]).unwrap(), all);
         let deeper = format!("file://{ROOT}/B/DCIM My photos\n");
         assert_eq!(bookmarks(&deeper, root, &[]).unwrap(), deeper);
     }
@@ -222,5 +228,10 @@ mod tests {
         replace(&link, "x").unwrap();
         assert!(link.is_symlink());
         assert_eq!(std::fs::read_to_string(&made.0).unwrap(), "x");
+
+        // Also one that leads nowhere now.
+        std::fs::remove_file(&made.0).unwrap();
+        let link = (link, bookmarks as Edit, true);
+        assert_eq!(changed(&link, root, &[phone("C")]), None);
     }
 }

@@ -278,10 +278,18 @@ test('why there are no files is said, for the device it is about', async () => {
   const late = open({ answer: () => { late.ctx.currentDeviceId = 'b'; return mounted; } });
   await late.ctx.browseFiles();
   assert.deepEqual(late.seen.refreshed, [], 'another device is shown');
+
+  const busy = open({ answer: () => {
+    busy.ctx.currentDeviceId = 'b';
+    busy.el('browse-files').disabled = true; // The other one is being asked.
+    return mounted;
+  } });
+  await busy.ctx.browseFiles();
+  assert.equal(busy.el('browse-files').disabled, true, 'that is not over');
 });
 
 test('files in use stay mounted, and the page says so', async () => {
-  const p = open({ answer: () => ({ data: { mount_state: 'failed' } }) });
+  const p = open({ answer: () => ({ data: { mount_state: 'mounted' } }) });
   await p.ctx.unmountFiles();
   assert.deepEqual(p.seen.deleted, ['/devices/a/sftp/mount']);
   assert.match(p.el('sftp-status').textContent, /Still in use/);

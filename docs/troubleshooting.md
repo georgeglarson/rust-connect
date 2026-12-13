@@ -282,12 +282,15 @@ The phone's files are in a folder with its name:
 $XDG_RUNTIME_DIR/rust-connect/devices/<name>/
 ```
 
+Without `XDG_RUNTIME_DIR` that is `<data_dir>/devices/<name>/`; `<data_dir>` is
+`~/.local/share/rust-connect` unless the config names another.
+
 It holds a link for each storage the phone offers, or is that storage when
-there is only one, and it is in the file manager's side panel. The links lead
-to the mount itself, `~/.local/share/rust-connect/mounts/sftp-<device_id>/`,
-which shows the phone's file system from the top: Android lets nobody list
-that, only the storages below it. Neither place can be chosen. The mount is
-released, and the folder goes, on:
+there is only one, and it is in the side panel of GTK's file managers (Files,
+Nemo, Thunar) and KDE's (Dolphin). The links lead to the mount itself,
+`<data_dir>/mounts/sftp-<device_id>/`, which shows the phone's file system
+from the top: Android lets nobody list that, only the storages below it.
+Neither place can be chosen. The mount is released, and the folder goes, on:
 
 - device disconnect (`on_disconnected`)
 - unpair (`DELETE /devices/{id}/unpair`)

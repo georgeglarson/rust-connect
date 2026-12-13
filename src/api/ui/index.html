@@ -612,6 +612,7 @@
             document.getElementById('sftp-info').textContent = '';
             document.getElementById('share-text-status').textContent = '';
             document.getElementById('sftp-status').textContent = '';
+            document.getElementById('browse-files').disabled = false;
         }
 
         // Phones that are away. Nothing of theirs is shown, also when an
@@ -655,7 +656,7 @@
             if (tabId === 'sms') refreshData('sms');
             if (tabId === 'mpris') refreshData('mpris');
             if (tabId === 'telephony') refreshData('telephony');
-            if (tabId === 'files') { refreshData('sftp'); loadTransfers(); }
+            if (tabId === 'files') { refreshData('sftp'); loadTransfers(); saveSettings(null); }
             if (tabId === 'settings') { saveSettings(null); loadNotifyApps(); loadCommands(); }
         }
 
@@ -2088,7 +2089,7 @@
             } catch (e) {
                 say(e.message);
             } finally {
-                button.disabled = false;
+                if (currentDeviceId === device) button.disabled = false;
             }
         }
 

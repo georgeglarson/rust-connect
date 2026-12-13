@@ -82,6 +82,15 @@ impl Browsed {
         assert_eq!(request.packet_type, "kdeconnect.sftp.request");
     }
 
+    /// The next packet the phone gets is not another request.
+    async fn is_not_asked(&self) {
+        let links = self.plugin.connection_manager.as_ref().unwrap();
+        let ping = Packet::ping();
+        links.send_packet(&PHONE.to_string(), &ping).await.unwrap();
+        let next = self.phone.recv_packet(&PHONE.to_string()).await.unwrap();
+        assert_eq!(next.packet_type, "kdeconnect.ping");
+    }
+
     async fn says(&self, body: serde_json::Value) {
         let packet = Packet::new("kdeconnect.sftp".to_string(), body);
         self.plugin.handle_packet(PHONE, packet).await.unwrap();
@@ -123,6 +132,7 @@ async fn one_step_from_asking_to_the_files() {
     let again = b.plugin.browse(PHONE).await.unwrap();
     assert_eq!(again.state, MountState::Mounted);
     assert_eq!(b.programs.ran.lock().unwrap().len(), 1);
+    b.is_not_asked().await;
 
     b.plugin.unmount_device(PHONE).await.unwrap();
     assert!(b.plugin.folders(PHONE).is_none());
@@ -143,12 +153,7 @@ async fn two_who_ask_at_once_get_the_same_mount() {
     });
     assert_eq!(one.unwrap(), two.unwrap());
     assert_eq!(b.programs.ran.lock().unwrap().len(), 1);
-    // The next packet the phone gets is not a second request.
-    let links = b.plugin.connection_manager.as_ref().unwrap();
-    let ping = Packet::ping();
-    links.send_packet(&PHONE.to_string(), &ping).await.unwrap();
-    let next = b.phone.recv_packet(&PHONE.to_string()).await.unwrap();
-    assert_eq!(next.packet_type, "kdeconnect.ping");
+    b.is_not_asked().await;
 }
 
 #[tokio::test]
@@ -174,6 +179,23 @@ async fn a_refusal_and_a_failure_are_said_to_both() {
         let (summary, body) = b.popups.shown.lock().unwrap()[0].clone();
         assert_eq!(summary, "Cannot show the files of Galaxy");
         assert!(body.contains(why), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn an_answer_that_cannot_be_used_is_one() {
+    for answer in [
+        serde_json::json!({ "user": "kdeconnect", "path": "/" }),
+        serde_json::json!({ "port": 1740, "user": "-oProxyCommand=x", "path": "/" }),
+    ] {
+        let b = phone().await;
+        let (why, _) = tokio::join!(b.plugin.browse(PHONE), async {
+            b.is_asked().await;
+            let packet = Packet::new("kdeconnect.sftp".to_string(), answer);
+            b.plugin.handle_packet(PHONE, packet).await
+        });
+        assert_eq!(why.unwrap_err(), "The device's answer cannot be used.");
+        assert!(!b.plugin.is_mounted_next(PHONE));
     }
 }
 
@@ -235,11 +257,9 @@ async fn the_files_are_mounted_on_connect_if_wanted() {
     });
     assert_eq!(answer.unwrap().state, MountState::Mounted);
     assert!(b.plugin.on_connected(PHONE).is_empty(), "it is mounted");
-    let links = b.plugin.connection_manager.as_ref().unwrap();
-    let ping = Packet::ping();
-    links.send_packet(&PHONE.to_string(), &ping).await.unwrap();
-    let next = b.phone.recv_packet(&PHONE.to_string()).await.unwrap();
-    assert_eq!(next.packet_type, "kdeconnect.ping", "it is asked once");
+    b.is_not_asked().await;
+    b.plugin.set_mount_state(PHONE, MountState::Mounting);
+    assert!(b.plugin.on_connected(PHONE).is_empty(), "it is about to be");
 }
 
 /// The device names its folders; it could name a file, or a link out.

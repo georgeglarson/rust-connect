@@ -24,10 +24,12 @@ pub(super) struct Mounts {
 
 impl Mounts {
     pub(super) fn new(data_dir: PathBuf, by_name: PathBuf) -> Self {
+        let mounts = data_dir.join("mounts");
+        let mounts = std::path::absolute(&mounts).unwrap_or(mounts);
         Self {
             states: Default::default(),
             data_dir,
-            by_name: ByName::new(by_name),
+            by_name: ByName::new(by_name, mounts),
             side_panel: Default::default(),
         }
     }
@@ -67,18 +69,16 @@ impl Mounts {
     ) {
         let mount_point = mount_point_for(&self.data_dir, device_id);
         let mount_point = std::path::absolute(&mount_point).unwrap_or(mount_point);
-        match self
-            .by_name
-            .add(device_id, name, folders(&mount_point, login))
-        {
-            Ok(()) => self.update_side_panel(),
-            Err(e) => warn!(
+        let folders = folders(&mount_point, login);
+        if let Err(e) = self.by_name.add(device_id, name, folders) {
+            warn!(
                 device_id = %device_id,
                 error = %e,
                 event = "sftp_folder_by_name_failed",
                 "Could not make the folder named after the device; its files are at the mount point only"
-            ),
+            );
         }
+        self.update_side_panel();
         self.write(device_id, MountState::Mounted);
     }
 
