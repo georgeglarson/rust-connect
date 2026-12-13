@@ -1904,6 +1904,7 @@ dependencies = [
  "rcgen",
  "regex",
  "reis",
+ "rustix",
  "rustls",
  "rustls-pki-types",
  "serde",

@@ -197,7 +197,7 @@ fn sanitize_device_name(name: &str) -> String {
 /// `DBusHelper::filterNonExportableCharacters` (`[^A-Za-z0-9_]` -> `_`;
 /// networkpacket.cpp:82-87 @ dcd6ded4) and echoes the REWRITTEN id back as
 /// `targetDeviceId` when it dials us (lanlinkprovider.cpp:371). Our
-/// canonical device ids are dashed UUIDs (`Identity::generate_device_id`),
+/// device ids were dashed UUIDs, and those made then are still in use,
 /// so a string-exact compare against a kdeconnectd echo can never match —
 /// observed live by the Task 3.2 M1 harness (2026-08-14): every
 /// kdeconnectd-initiated TCP connection was rejected pre-TLS with
@@ -233,8 +233,9 @@ impl Identity {
         }
     }
 
+    /// Without hyphens, as the ids of KDE and Android.
     pub fn generate_device_id() -> DeviceId {
-        Uuid::new_v4().to_string()
+        Uuid::new_v4().simple().to_string()
     }
 
     pub fn to_packet(&self) -> crate::utils::errors::Result<Packet> {
@@ -625,6 +626,15 @@ mod tests {
     /// target a port no production daemon listens on. Fails before the
     /// fix (`peer_udp_ports` did not exist; `outbound.rs` passed
     /// `DEFAULT_UDP_PORT` unconditionally).
+    /// KDE reads `_` for `-` in a packet but not in the name of an mDNS
+    /// announcement, and takes the two for different devices.
+    #[test]
+    fn an_id_is_the_same_to_every_peer() {
+        let id = Identity::generate_device_id();
+        assert!(id.bytes().all(|b| b.is_ascii_alphanumeric()), "{id}");
+        assert_eq!(id.len(), 32);
+    }
+
     #[test]
     fn test_peer_udp_ports_never_target_the_production_port_in_test_builds() {
         assert_eq!(peer_udp_ports(DEFAULT_UDP_PORT), vec![TEST_UDP_PORT]);
