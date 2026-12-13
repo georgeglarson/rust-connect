@@ -401,7 +401,7 @@ impl Player {
     }
     #[zbus(property)]
     fn volume(&self) -> f64 {
-        self.now.info.volume.unwrap_or(100.0) / 100.0
+        (self.now.info.volume.unwrap_or(100.0) / 100.0).max(0.0)
     }
     #[zbus(property)]
     async fn set_volume(&self, volume: f64) -> zbus::fdo::Result<()> {
@@ -414,7 +414,8 @@ impl Player {
     #[zbus(property)]
     fn loop_status(&self) -> String {
         let status = self.now.info.loop_status.clone();
-        status.unwrap_or_else(|| "None".to_string())
+        let known = |status: &String| matches!(status.as_str(), "Track" | "Playlist");
+        status.filter(known).unwrap_or_else(|| "None".to_string())
     }
     #[zbus(property)]
     async fn set_loop_status(&self, status: String) -> zbus::fdo::Result<()> {
@@ -623,6 +624,17 @@ mod tests {
             serde_json::json!({ "setLoopStatus": "Track" })
         );
         player.set_property("Shuffle", true).await.unwrap();
+        // What no player of this desktop could be.
+        says(
+            &state,
+            serde_json::json!({ "player": "Music", "loopStatus": "Forever", "volume": -5 }),
+        )
+        .await;
+        while player.get_property::<f64>("Volume").await.unwrap() != 0.0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let status: String = player.get_property("LoopStatus").await.unwrap();
+        assert_eq!(status, "None");
         assert_eq!(asked().await, serde_json::json!({ "setShuffle": true }));
 
         // What changes there is told here.

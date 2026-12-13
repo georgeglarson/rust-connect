@@ -601,7 +601,7 @@ impl DeviceSettingsStore {
                 path = %persist_path.display(),
                 error,
                 event = "device_settings_unreadable",
-                "Could not read the per-device settings; what is copied here and notifications are sent to no device, and no files are taken, until the file is fixed or removed and the daemon restarted"
+                "Could not read the per-device settings; what is copied here and notifications are sent to no device, no files are taken, and no device sees what plays here, until the file is fixed or removed and the daemon restarted"
             );
         }
         Self {
@@ -619,6 +619,7 @@ impl DeviceSettingsStore {
             clipboard_send_passwords: false,
             receive_files: false,
             open_links: OpenLinks::Never,
+            share_players: false,
             ..DeviceSettings::default()
         })
     }
@@ -803,6 +804,7 @@ mod tests {
         std::fs::write(&path, "{ \"a\": ").expect("write");
         let store = DeviceSettingsStore::new(path.clone());
         assert!(!store.get("a").sends_copy(false) && !store.get("a").sends_copy(true));
+        assert!(!store.get("a").share_players);
         assert!(!store.get("a").receive_files);
         store
             .change("a", |s| s.clipboard_send = true)
