@@ -19,6 +19,7 @@ use crate::protocol::{CertificateManager, ConnectionManager, PacketRouter, Pairi
 use crate::services::finding::Finding;
 use crate::services::shortcuts::ShortcutsNow;
 use crate::services::web_page::WebPage;
+use crate::utils::log_recorder::LogRecorder;
 
 pub struct AppState {
     pub settings: AppSettings,
@@ -35,6 +36,7 @@ pub struct AppState {
     pub device_settings: Arc<DeviceSettingsStore>,
     pub popups: Arc<DesktopPopups>,
     pub shortcuts: ShortcutsNow,
+    pub recorder: LogRecorder,
     pub finding: Finding,
     /// The web page, unless it is turned off.
     pub page: Option<Arc<WebPage>>,
@@ -173,6 +175,7 @@ impl AppState {
             device_settings,
             popups,
             shortcuts: ShortcutsNow::default(),
+            recorder: LogRecorder::default(),
             finding,
             page,
             shutdown,

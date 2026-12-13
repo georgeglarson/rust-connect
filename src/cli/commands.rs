@@ -11,6 +11,7 @@ mod files;
 mod messages;
 mod notifications;
 pub mod open;
+mod report;
 mod share;
 mod sound;
 
@@ -195,6 +196,7 @@ pub fn execute(
         Command::SidePanel { root, folders } => {
             Ok(crate::plugins::sftp::side_panel::write(root, folders)?)
         }
+        Command::Report { action } => report::run(client, action, json, out),
         Command::Clipboard { action } => cmd_clipboard(client, action.as_ref(), json, out),
     }
 }

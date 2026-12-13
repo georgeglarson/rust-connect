@@ -128,6 +128,8 @@
                     <h4 style="margin-top:1rem;">Something does not work</h4>
                     <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/blob/main/docs/troubleshooting.md">Known problems and what to do</a></p>
                     <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/issues">Report one, or ask for something</a></p>
+                    <p>For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it.</p>
+                    <p><button id="report-log" onclick="reportLog()">Start a log</button> <span id="report-status" role="status"></span></p>
                     <p id="about" style="margin-top:1rem; color:#888;"></p>
                     <p style="color:#888;">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
                 </details>
@@ -614,7 +616,37 @@
             }
         }
 
+        // --- Report ---
+        let recording = false;
+        function showRecording(report) {
+            recording = report.recording;
+            document.getElementById('report-log').textContent = recording ? 'Save the log' : 'Start a log';
+            document.getElementById('report-status').textContent = recording ? 'Everything is logged in detail now.' : '';
+        }
+
+        async function reportLog() {
+            const button = document.getElementById('report-log');
+            button.disabled = true;
+            try {
+                const saving = recording;
+                const { data } = await fetchAPI('PUT', '/report', { recording: !saving });
+                if (saving) {
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(await fileFrom('/report/log'));
+                    link.download = 'rust-connect-log.txt';
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+                }
+                showRecording(data);
+            } catch (e) {
+                document.getElementById('report-status').textContent = e.message;
+            } finally {
+                button.disabled = false;
+            }
+        }
+
         async function showAbout() {
+            fetchAPI('GET', '/report').then(({ data }) => showRecording(data)).catch(() => {});
             const res = await fetchAPI('GET', '/health').catch(() => null);
             if (res) document.getElementById('about').textContent = `Rust Connect ${res.build.version} (${res.build.git_sha.slice(0, 7)})`;
         }
@@ -2010,7 +2042,7 @@
         }
 
         // A file behind the key, as an address an element can show.
-        async function smsBlob(path) {
+        async function fileFrom(path) {
             const resp = await fetch(API_BASE + path, { headers: { 'X-API-Key': apiKey } });
             if (resp.ok) return resp.blob();
             const said = await resp.json().catch(() => null);
@@ -2021,7 +2053,7 @@
             const photos = smsPhotos;
             const device = currentDeviceId;
             if (!photos.has(contact.uid)) {
-                photos.set(contact.uid, smsBlob(`/devices/${device}/contacts/${encodeURIComponent(contact.uid)}/photo`)
+                photos.set(contact.uid, fileFrom(`/devices/${device}/contacts/${encodeURIComponent(contact.uid)}/photo`)
                     .then((blob) => {
                         const url = URL.createObjectURL(blob);
                         // Another phone was chosen: nobody would let go of it.
@@ -2212,7 +2244,7 @@
             button.disabled = true;
             setSmsStatus('Getting it from the phone…');
             try {
-                const blob = await smsBlob(`/devices/${device}/sms/attachments/${encodeURIComponent(a.part_id)}`);
+                const blob = await fileFrom(`/devices/${device}/sms/attachments/${encodeURIComponent(a.part_id)}`);
                 if (currentDeviceId !== device || openSmsThreadId !== thread) return;
                 setSmsStatus('');
                 closeSmsFile();
@@ -2848,7 +2880,7 @@
             card.picture = card.pictureOf = null;
             card.art.hidden = true;
             if (!albumArtUrl) return;
-            const blob = await smsBlob(`/devices/${currentDeviceId}/mpris/${encodeURIComponent(player)}/album-art`).catch(() => null);
+            const blob = await fileFrom(`/devices/${currentDeviceId}/mpris/${encodeURIComponent(player)}/album-art`).catch(() => null);
             if (!blob || card.now.albumArtUrl !== albumArtUrl || card.picture || players.get(player) !== card) return;
             card.picture = URL.createObjectURL(blob);
             card.pictureOf = albumArtUrl;

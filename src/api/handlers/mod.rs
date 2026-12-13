@@ -5,6 +5,7 @@
 mod computer;
 mod device;
 pub mod plugins;
+mod report;
 pub mod share;
 pub mod transfers;
 mod ui;
@@ -13,6 +14,7 @@ mod web_page;
 pub use computer::*;
 pub use device::*;
 pub use plugins::*;
+pub use report::*;
 pub use share::*;
 pub use transfers::*;
 pub use ui::*;

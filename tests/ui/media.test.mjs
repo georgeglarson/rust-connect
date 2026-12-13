@@ -27,7 +27,7 @@ function open(picture = async () => 'a picture') {
   const ctx = vm.createContext({
     currentDeviceId: 'd',
     fetchAPI: async (method, path, body) => { asked.push(JSON.parse(JSON.stringify([method, path, body]))); },
-    smsBlob: (path) => { pictures.push(path); return picture(path); },
+    fileFrom: (path) => { pictures.push(path); return picture(path); },
     logEvent() {},
     document: { getElementById: () => pane, createElement: node },
     URL: { createObjectURL: () => `blob:${pictures.length}`, revokeObjectURL: (u) => let_go.push(u) },

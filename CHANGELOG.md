@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   commands, answer its request to pair, and its battery and signal. GNOME shows
   it with the AppIndicator extension. `rust-connect computer --tray off`, or
   "This computer" on the web page, takes it away.
+- A detailed log to attach to a report, started and saved while the daemon runs:
+  "Help and about" on the web page, or `rust-connect report start` and `save`.
 - Keyboard shortcuts that ring a device, send it files or the clipboard, browse
   its files, open its messages and run its commands. The desktop asks for the
   keys (Plasma, GNOME, Hyprland): "This computer" on the web page, or

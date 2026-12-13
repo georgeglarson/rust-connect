@@ -347,6 +347,12 @@ pub enum Command {
         #[arg(long, value_name = "DEVICE")]
         device: Option<String>,
     },
+    /// Keep a detailed log, to attach to a report of something that does not
+    /// work
+    Report {
+        #[command(subcommand)]
+        action: ReportAction,
+    },
     /// Print what makes a shell complete these commands
     Completion { shell: Shell },
     /// What a command line can go on with. The shells use this.
@@ -540,6 +546,21 @@ pub enum MessagesAction {
         file: i64,
         /// Where to
         path: PathBuf,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ReportAction {
+    /// Start it. Then do what does not work
+    Start,
+    /// End it and write it to a file
+    ///
+    /// The names of this computer, its user and the devices are left out.
+    /// Look through it before you give it away: the names of files and of
+    /// what is played can be in it.
+    Save {
+        #[arg(default_value = "rust-connect-log.txt")]
+        file: PathBuf,
     },
 }
 

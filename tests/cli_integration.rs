@@ -1866,6 +1866,37 @@ fn run_computer(args: &[&str]) -> (Result<(), rust_connect::cli::CliError>, Vec<
 }
 
 #[test]
+fn test_report_is_started_and_saved() {
+    let server = MockServer::start(|line, _| {
+        if line.starts_with("GET /api/v1/report/log ") {
+            return (200, "what happened".to_string());
+        }
+        (200, envelope(serde_json::json!({ "recording": true })))
+    });
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let file = temp.path().join("log.txt");
+    let path = file.to_str().expect("utf8");
+    let run = |args: &[&str]| {
+        let args = [&["rust-connect", "report"], args].concat();
+        let cli = <rust_connect::cli::Cli as clap::Parser>::try_parse_from(args).expect("parses");
+        let command = cli.command.expect("a command");
+        execute(&server.client(), &command, false, &mut Vec::new())
+    };
+    run(&["start"]).expect("started");
+    run(&["save", path]).expect("saved");
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("read"),
+        "what happened"
+    );
+    let requests = server.recorded();
+    assert!(requests[0].ends_with(r#"{"recording":true}"#));
+    assert!(requests[1].ends_with(r#"{"recording":false}"#));
+    // An earlier one stays, and the log goes on.
+    run(&["save", path]).expect_err("there is one");
+    assert_eq!(server.recorded().len(), 3);
+}
+
+#[test]
 fn test_computer_shows_what_is_set() {
     let (result, sent, out) = run_computer(&[]);
     result.expect("shown");

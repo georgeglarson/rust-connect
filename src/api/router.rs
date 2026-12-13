@@ -90,6 +90,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(handlers::choose_folder),
         )
         .route("/api/v1/computer/found", post(handlers::computer_found))
+        .route(
+            "/api/v1/report",
+            get(handlers::get_report).put(handlers::change_report),
+        )
+        .route("/api/v1/report/log", get(handlers::get_report_log))
         .route("/api/v1/search", post(handlers::search))
         .route("/api/v1/page", post(handlers::get_page_address))
         .route("/api/v1/ping", post(handlers::send_ping))

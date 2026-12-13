@@ -231,7 +231,7 @@ working is the last group.
 - [ ] Other languages.
 - [x] Firewall profiles for firewalld and ufw; an entry in software centres.
 - [x] Help and about.
-- [ ] A log to attach to a report, switched on while it runs.
+- [x] A log to attach to a report, switched on while it runs.
 
 **Seen working**
 

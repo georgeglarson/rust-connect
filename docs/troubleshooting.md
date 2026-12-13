@@ -140,6 +140,20 @@ for your desktop (clipboard, notifications, input injection, file transfer):
 anyone who reaches port 9090 with the key has full control. Only do this on a
 network you trust, and treat the key as a secret.
 
+## A log for a report
+
+```bash
+rust-connect report start
+# do what does not work
+rust-connect report save
+```
+
+or "Help and about" on the web page. It is detailed whatever `log_level` is,
+is kept in memory until then (the last 8 MB of it) and ends with a restart.
+The names of this computer, its user and the devices are left out. Look
+through it before you give it away: the names of files and of what is played
+can be in it, and so can network addresses.
+
 ## Where are the logs?
 
 ```bash

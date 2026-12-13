@@ -6,6 +6,7 @@ pub(crate) mod file_url;
 pub(crate) mod json_file;
 pub(crate) mod kept_files;
 pub(crate) mod lock_file;
+pub mod log_recorder;
 pub mod logging;
 pub(crate) mod outside;
 #[cfg(test)]

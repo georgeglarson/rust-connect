@@ -227,6 +227,9 @@ v2.)
 GET    /api/v1/computer                         This computer's name, type, port, whether it can be found, extra addresses
 PUT    /api/v1/computer                         Change name, visible or addresses; announced at once
 POST   /api/v1/computer/found                   Stop the ringing of this computer
+GET    /api/v1/report                           Whether a detailed log is being kept
+PUT    /api/v1/report                           {"recording": bool} starts a new one, or ends it
+GET    /api/v1/report/log                       That log as text, without the names of the devices and this computer
 POST   /api/v1/search                           Announce this computer again
 POST   /api/v1/computer/choose-folder           Ask for a folder in a dialog on this computer's screen
 GET    /api/v1/devices                          List known devices (discovered, connected, paired)

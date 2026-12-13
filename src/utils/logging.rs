@@ -3,9 +3,12 @@
 use std::path::PathBuf;
 
 use tracing::warn;
-use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::rolling::Rotation;
-use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+use tracing_subscriber::layer::{Layered, SubscriberExt};
+use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{fmt, EnvFilter, Layer, Registry};
+
+use super::log_recorder::LogRecorder;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogFormat {
@@ -106,107 +109,93 @@ impl LogFormat {
     }
 }
 
-pub fn init_logging(format: LogFormat, default_level: &str, max_log_files: usize) {
+/// What a layer of the usual log lies on.
+type Below = Layered<Box<dyn Layer<Registry> + Send + Sync>, Registry>;
+type Usual = Box<dyn Layer<Below> + Send + Sync>;
+
+/// Set the log up: to the journal under systemd, else to a file and the
+/// terminal. What comes back can record it in detail besides.
+pub fn init_logging(format: LogFormat, default_level: &str, max_log_files: usize) -> LogRecorder {
     let (env_filter, rejection) = filter_from_env(default_level);
-
-    let is_systemd = std::env::var("INVOCATION_ID").is_ok();
-
-    if is_systemd {
-        match format {
-            LogFormat::Json => {
-                tracing_subscriber::registry()
-                    .with(env_filter.clone())
-                    .with(
-                        fmt::layer()
-                            .json()
-                            .with_current_span(true)
-                            .with_span_list(true)
-                            .with_target(true)
-                            .with_thread_ids(true)
-                            .with_thread_names(true)
-                            .with_file(true)
-                            .with_line_number(true),
-                    )
-                    .init();
-            }
-            LogFormat::Pretty => {
-                // Field prefix off so `event = "x"` is the journal field
-                // `EVENT`, not `F_EVENT`; the layer already sets MESSAGE,
-                // PRIORITY, TARGET, CODE_FILE, CODE_LINE itself.
-                let journald = tracing_journald::layer()
-                    .ok()
-                    .map(|layer| layer.with_field_prefix(None));
-                match choose_sink(true, false, journald.is_some()) {
-                    LogSink::Journald => {
-                        if let Some(journald) = journald {
-                            tracing_subscriber::registry()
-                                .with(env_filter.clone())
-                                .with(journald)
-                                .init();
-                        }
-                    }
-                    LogSink::StdoutPlain | LogSink::StdoutAnsi => {
-                        // No journal socket: one line per event, no
-                        // colour, and no timestamp of our own (the
-                        // journal stamps the line).
-                        tracing_subscriber::registry()
-                            .with(env_filter.clone())
-                            .with(
-                                fmt::layer()
-                                    .compact()
-                                    .with_ansi(false)
-                                    .without_time()
-                                    .with_target(true)
-                                    .with_thread_ids(false)
-                                    .with_thread_names(false)
-                                    .with_file(true)
-                                    .with_line_number(true),
-                            )
-                            .init();
-                    }
-                }
-            }
-        }
-
-        // The subscriber is installed by now, so the rejection is
-        // actually seen by whoever set RUST_LOG.
-        if let Some((value, error)) = rejection {
-            report_rejected_rust_log(&value, &error);
-        }
+    let usual = if std::env::var_os("INVOCATION_ID").is_some() {
+        vec![under_systemd(format)]
     } else {
-        // `init_logging_with_file` installs the subscriber and reports
-        // the rejection itself — reporting it here as well would print
-        // the same line twice.
-        init_logging_with_file(format, default_level, None, max_log_files);
-        // Always also write to stdout when not under systemd
-        let _ = tracing_subscriber::registry()
-            .with(env_filter.clone())
-            .with(
-                fmt::layer()
-                    .pretty()
-                    .with_ansi(stdout_is_tty())
-                    .with_target(true)
-                    .with_thread_ids(false)
-                    .with_thread_names(false),
-            )
-            .try_init();
+        let mut usual = vec![on_stdout(format)];
+        usual.extend(in_files(format, max_log_files));
+        usual
+    };
+    let recorder = LogRecorder::default();
+    // Each has its own filter: the recorder may hear more than the rest.
+    tracing_subscriber::registry()
+        .with(recorder.layer())
+        .with(usual.with_filter(env_filter))
+        .init();
+
+    // The subscriber is installed by now, so the rejection is actually
+    // seen by whoever set RUST_LOG.
+    if let Some((value, error)) = rejection {
+        report_rejected_rust_log(&value, &error);
+    }
+    recorder
+}
+
+/// One JSON object per event, with everything that is known of it.
+macro_rules! json {
+    () => {
+        fmt::layer()
+            .json()
+            .with_current_span(true)
+            .with_span_list(true)
+            .with_target(true)
+            .with_thread_ids(true)
+            .with_thread_names(true)
+            .with_file(true)
+            .with_line_number(true)
+    };
+}
+
+fn under_systemd(format: LogFormat) -> Usual {
+    if format == LogFormat::Json {
+        return json!().boxed();
+    }
+    // Field prefix off so `event = "x"` is the journal field `EVENT`, not
+    // `F_EVENT`; the layer already sets MESSAGE, PRIORITY, TARGET,
+    // CODE_FILE, CODE_LINE itself.
+    let journald = tracing_journald::layer()
+        .ok()
+        .map(|layer| layer.with_field_prefix(None));
+    match (choose_sink(true, false, journald.is_some()), journald) {
+        (LogSink::Journald, Some(journald)) => journald.boxed(),
+        // No journal socket: one line per event, no colour, and no
+        // timestamp of our own (the journal stamps the line).
+        _ => fmt::layer()
+            .compact()
+            .with_ansi(false)
+            .without_time()
+            .with_target(true)
+            .with_file(true)
+            .with_line_number(true)
+            .boxed(),
     }
 }
 
-pub fn init_logging_with_file(
-    format: LogFormat,
-    default_level: &str,
-    log_dir: Option<PathBuf>,
-    max_log_files: usize,
-) {
-    let (env_filter, rejection) = filter_from_env(default_level);
+fn on_stdout(format: LogFormat) -> Usual {
+    match format {
+        LogFormat::Json => json!().boxed(),
+        LogFormat::Pretty => fmt::layer()
+            .pretty()
+            .with_ansi(stdout_is_tty())
+            .with_target(true)
+            .with_file(true)
+            .with_line_number(true)
+            .boxed(),
+    }
+}
 
-    let log_dir = log_dir.unwrap_or_else(|| {
-        dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from(".data"))
-            .join("rust-connect")
-    });
-
+fn in_files(format: LogFormat, max_log_files: usize) -> Option<Usual> {
+    let log_dir = dirs::data_dir()
+        .unwrap_or_else(|| PathBuf::from(".data"))
+        .join("rust-connect");
     std::fs::create_dir_all(&log_dir).ok();
 
     let file_appender = tracing_appender::rolling::RollingFileAppender::builder()
@@ -215,107 +204,28 @@ pub fn init_logging_with_file(
         .filename_prefix("daemon")
         .filename_suffix(".log")
         .build(&log_dir)
-        .ok();
-
-    match format {
-        LogFormat::Json => {
-            let stdout_layer = fmt::layer()
-                .json()
-                .with_current_span(true)
-                .with_span_list(true)
-                .with_target(true)
-                .with_thread_ids(true)
-                .with_thread_names(true)
-                .with_file(true)
-                .with_line_number(true);
-
-            match file_appender {
-                Some(appender) => {
-                    let (non_blocking, guard) = tracing_appender::non_blocking(appender);
-                    leak_guard(guard);
-
-                    tracing_subscriber::registry()
-                        .with(env_filter)
-                        .with(stdout_layer)
-                        .with(
-                            fmt::layer()
-                                .json()
-                                .with_current_span(true)
-                                .with_span_list(true)
-                                .with_target(true)
-                                .with_thread_ids(true)
-                                .with_thread_names(true)
-                                .with_file(true)
-                                .with_line_number(true)
-                                .with_writer(non_blocking),
-                        )
-                        .init();
-                }
-                None => {
-                    tracing_subscriber::registry()
-                        .with(env_filter)
-                        .with(stdout_layer)
-                        .init();
-                }
-            }
-        }
-        LogFormat::Pretty => {
-            let stdout_layer = fmt::layer()
-                .pretty()
-                .with_ansi(stdout_is_tty())
-                .with_target(true)
-                .with_thread_ids(false)
-                .with_thread_names(false)
-                .with_file(true)
-                .with_line_number(true);
-
-            match file_appender {
-                Some(appender) => {
-                    let (non_blocking, guard) = tracing_appender::non_blocking(appender);
-                    leak_guard(guard);
-
-                    tracing_subscriber::registry()
-                        .with(env_filter)
-                        .with(stdout_layer)
-                        .with(
-                            fmt::layer()
-                                .with_target(true)
-                                .with_thread_ids(false)
-                                .with_thread_names(false)
-                                .with_file(true)
-                                .with_line_number(true)
-                                .with_ansi(false)
-                                .with_writer(non_blocking),
-                        )
-                        .init();
-                }
-                None => {
-                    tracing_subscriber::registry()
-                        .with(env_filter)
-                        .with(stdout_layer)
-                        .init();
-                }
-            }
-        }
-    }
-
-    // The subscriber is installed by now, so the rejection is actually
-    // seen by whoever set RUST_LOG.
-    if let Some((value, error)) = rejection {
-        report_rejected_rust_log(&value, &error);
-    }
+        .ok()?;
+    let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
+    // Written to until the end.
+    std::mem::forget(guard);
+    Some(match format {
+        LogFormat::Json => json!().with_writer(non_blocking).boxed(),
+        LogFormat::Pretty => fmt::layer()
+            .with_target(true)
+            .with_file(true)
+            .with_line_number(true)
+            .with_ansi(false)
+            .with_writer(non_blocking)
+            .boxed(),
+    })
 }
 
-fn leak_guard(_guard: WorkerGuard) {
-    std::mem::forget(_guard);
-}
-
-pub fn init_logging_from_env(default_level: &str, max_log_files: usize) {
+pub fn init_logging_from_env(default_level: &str, max_log_files: usize) -> LogRecorder {
     let format = std::env::var("LOG_FORMAT")
         .map(|s| LogFormat::parse_log_level(&s))
         .unwrap_or(LogFormat::Pretty);
 
-    init_logging(format, default_level, max_log_files);
+    init_logging(format, default_level, max_log_files)
 }
 
 #[cfg(test)]
