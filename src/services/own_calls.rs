@@ -59,6 +59,11 @@ pub(crate) fn watch(state: &Arc<AppState>) {
     });
 }
 
+/// The daemon stops, so nobody hears any more how a call ends.
+pub(crate) async fn end(state: &AppState) {
+    state.plugins.pausemusic.call_over(OWN).await;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Now {
     Event(&'static str),
@@ -138,7 +143,8 @@ async fn listen(
                 }
             }
             change = gone.next() => {
-                if change.is_none() { break }
+                let Some(change) = change else { break };
+                if change.args()?.new_owner().is_some() { continue }
                 let calls: Vec<_> = told.keys().cloned().collect();
                 for call in calls {
                     over(state, told, &call).await;
@@ -247,6 +253,7 @@ mod tests {
 
     const MODEM: &str = "/org/freedesktop/ModemManager1/Modem/0";
     const ONE: &str = "/org/freedesktop/ModemManager1/Call/1";
+    const TWO: &str = "/org/freedesktop/ModemManager1/Call/2";
 
     #[tokio::test]
     async fn a_computer_hears_of_a_call_and_may_ask_for_quiet() {
@@ -272,11 +279,11 @@ mod tests {
             async move { follow(&state, &bus).await }
         });
         let is = Arc::new(AtomicI32::new(0));
-        modem
-            .object_server()
-            .at(ONE, Ours(is.clone()))
-            .await
-            .unwrap();
+        let is_next = Arc::new(AtomicI32::new(0));
+        for (path, is) in [(ONE, &is), (TWO, &is_next)] {
+            let call = Ours(is.clone());
+            modem.object_server().at(path, call).await.unwrap();
+        }
         let path = OwnedObjectPath::try_from(ONE).unwrap();
         let voice = |member: &'static str| {
             let (modem, path) = (modem.clone(), path.clone());
@@ -286,16 +293,17 @@ mod tests {
                 said.await.unwrap();
             }
         };
-        let becomes = |now: i32| {
+        let changes = |path: &'static str, is: &AtomicI32, now: i32| {
             let before = is.swap(now, Ordering::SeqCst);
             let modem = modem.clone();
             async move {
                 let call = "org.freedesktop.ModemManager1.Call";
                 let said = (before, now, 0u32);
-                let said = modem.emit_signal(None::<&str>, ONE, call, "StateChanged", &said);
+                let said = modem.emit_signal(None::<&str>, path, call, "StateChanged", &said);
                 said.await.unwrap();
             }
         };
+        let becomes = |now| changes(ONE, &is, now);
         let hears = || async {
             let us = OUR_ID.to_string();
             let packet = tokio::time::timeout(Duration::from_secs(10), peer.recv_packet(&us));
@@ -337,7 +345,9 @@ mod tests {
         assert_eq!(hears().await, event("talking", true));
         voice("CallDeleted").await;
 
-        // One that nobody answers, from a modem that is unplugged.
+        // One that nobody answers, from a modem that is unplugged. Each call
+        // has a path of its own, and what is said of the last may come late.
+        let becomes = |now| changes(TWO, &is_next, now);
         becomes(3).await;
         assert_eq!(hears().await, event("ringing", false));
         modem.release_name(MODEMS).await.unwrap();
@@ -355,6 +365,21 @@ mod tests {
         assert_eq!(hears().await, event("ringing", true));
         assert!(following.await.unwrap().is_err());
         assert!(!is_silent());
+    }
+
+    #[tokio::test]
+    async fn no_sound_stays_off_once_the_daemon_stops() {
+        let (state, _dir) = test_state();
+        let sink = LocalSinkState {
+            name: "speaker".to_string(),
+            ..Default::default()
+        };
+        let pausemusic = &state.plugins.pausemusic;
+        pausemusic.set_volume_backend(MockBackend::new().with_sinks(vec![sink]));
+        pausemusic.change_volume(OWN, CallVolume::Mute, false).await;
+        assert!(!pausemusic.muted_for(OWN).is_empty());
+        end(&state).await;
+        assert!(pausemusic.muted_for(OWN).is_empty());
     }
 
     /// The loop that waits for it is at something else now and then.

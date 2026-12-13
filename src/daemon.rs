@@ -77,6 +77,7 @@ impl Daemon {
         );
         shutdown.cancel();
         self.state.plugins.findthisdevice.end().await;
+        crate::services::own_calls::end(&self.state).await;
 
         service_manager::stop_services(handles, &self.state).await;
 
