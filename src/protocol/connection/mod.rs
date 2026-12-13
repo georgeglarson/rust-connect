@@ -1494,7 +1494,7 @@ impl ConnectionManager {
         let Some(old) = connections.insert(device_id.clone(), Arc::new(connection)) else {
             return;
         };
-        info!(device_id = %device_id, event = "connection_replaced", "A new link replaces the one to this device");
+        info!(device_id = %device_id, event = "link_replaced", "A new link replaces the one to this device");
         // Cancelled, not only forgotten: its loop would go on reading a
         // dead stream.
         if let Some(token) = self.cancel_tokens.write().await.remove(device_id) {
