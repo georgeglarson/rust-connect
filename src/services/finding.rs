@@ -57,6 +57,8 @@ pub struct Finding {
     /// Held while mDNS is told to announce this computer or to stop.
     announcing: tokio::sync::Mutex<()>,
     announcers: OnceLock<Announcers>,
+    /// Whether the tray icon is wanted.
+    tray: tokio::sync::watch::Sender<bool>,
 }
 
 struct Announcers {
@@ -74,6 +76,8 @@ pub struct Computer {
     pub visible: bool,
     /// Where it announces itself besides its own networks.
     pub addresses: Vec<String>,
+    /// Whether there is an icon in the desktop's tray.
+    pub tray: bool,
     /// The port devices connect to.
     pub port: Option<u16>,
     /// The device that looks for it and has it ring.
@@ -93,6 +97,8 @@ pub struct ComputerChange {
     /// the usual one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub addresses: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tray: Option<bool>,
 }
 
 impl Finding {
@@ -101,8 +107,10 @@ impl Finding {
             name if name.is_empty() => DEFAULT_DEVICE_NAME.to_string(),
             name => name,
         };
+        let settings = ComputerStore::new(settings.data_dir.join("computer.json"));
         Self {
-            settings: ComputerStore::new(settings.data_dir.join("computer.json")),
+            tray: tokio::sync::watch::Sender::new(settings.get().tray),
+            settings,
             default_name,
             name_given: AtomicBool::new(false),
             asked: Mutex::default(),
@@ -126,6 +134,10 @@ impl Finding {
 
     pub fn visible(&self) -> bool {
         self.settings.get().visible
+    }
+
+    pub(crate) fn tray(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.tray.subscribe()
     }
 
     /// What is at this address was asked to connect.
@@ -170,6 +182,7 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         device_type: identity.device_type,
         visible: settings.visible,
         addresses: settings.addresses,
+        tray: settings.tray,
         port: identity.tcp_port,
         ringing_for: state.plugins.findthisdevice.ringing_for(),
     })
@@ -209,8 +222,12 @@ pub async fn change(state: &Arc<AppState>, change: ComputerChange) -> Result<Com
                 if let Some(addresses) = addresses {
                     settings.addresses = addresses;
                 }
+                if let Some(tray) = change.tray {
+                    settings.tray = tray;
+                }
             })
             .await?;
+        state.finding.tray.send_replace(now.tray);
         if let Some(name) = renamed {
             let name = name.unwrap_or_else(|| state.finding.default_name.clone());
             state.connection_manager.set_device_name(&name);

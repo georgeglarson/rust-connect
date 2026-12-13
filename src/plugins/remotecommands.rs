@@ -30,6 +30,8 @@ pub struct RemoteCommand {
     pub command: String,
 }
 
+const REQUEST: &str = "kdeconnect.runcommand.request";
+
 pub struct RemoteCommandsPlugin {
     plugin_events: Arc<PluginEventBroadcaster>,
     commands: RwLock<HashMap<String, HashMap<String, RemoteCommand>>>,
@@ -88,6 +90,17 @@ impl RemoteCommandsPlugin {
         commands.get(device_id).cloned()
     }
 
+    /// Asks the device to run its command `key`.
+    pub fn run_request(&self, key: &str) -> Packet {
+        Packet::new(REQUEST.to_string(), serde_json::json!({ "key": key }))
+    }
+
+    /// Asks it to open its list of commands on its own screen
+    /// (kdeconnect-kde remotecommandsplugin.cpp:60-64).
+    pub fn edit_request(&self) -> Packet {
+        Packet::new(REQUEST.to_string(), serde_json::json!({ "setup": true }))
+    }
+
     pub fn can_add_command(&self, device_id: &str) -> bool {
         let flags = match self.can_add_command.read() {
             Ok(flags) => flags,
@@ -115,7 +128,7 @@ impl Plugin for RemoteCommandsPlugin {
     }
 
     fn outgoing_capabilities(&self) -> Vec<String> {
-        vec!["kdeconnect.runcommand.request".to_string()]
+        vec![REQUEST.to_string()]
     }
 
     fn tools(&self) -> Vec<Tool> {
@@ -140,10 +153,7 @@ impl Plugin for RemoteCommandsPlugin {
         let payload = serde_json::json!({
             "requestCommandList": true,
         });
-        vec![Packet::new(
-            "kdeconnect.runcommand.request".to_string(),
-            payload,
-        )]
+        vec![Packet::new(REQUEST.to_string(), payload)]
     }
 
     async fn forget(&self, device_id: &str) {

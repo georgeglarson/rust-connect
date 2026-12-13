@@ -221,7 +221,7 @@ working is the last group.
 
 - [x] A desktop app with a launcher entry, in place of a troubleshooting page
       that wants a key typed in; plugin switches in it.
-- [ ] A tray icon: pairing, battery, signal, the device's actions, on and off.
+- [x] A tray icon: pairing, battery, signal, the device's actions, on and off.
 - [ ] Keyboard shortcuts for a device's actions.
 - [ ] Sound, popup or nothing, per kind of event.
 - [x] "Send to device" in file managers; `tel:` links and any other link.

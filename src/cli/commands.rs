@@ -95,6 +95,7 @@ pub fn execute(
         Command::Computer {
             name,
             visible,
+            tray,
             add_address,
             remove_address,
         } => {
@@ -102,6 +103,7 @@ pub fn execute(
                 name: name.clone(),
                 visible: *visible,
                 addresses: None,
+                tray: *tray,
             };
             cmd_computer(client, change, add_address, remove_address, json, out)
         }
@@ -416,8 +418,9 @@ fn cmd_computer(
     writeln!(out, "name       {}", computer.name)?;
     writeln!(out, "type       {}", computer.device_type)?;
     writeln!(out, "id         {}", computer.id)?;
-    let visible = if computer.visible { "on" } else { "off" };
-    writeln!(out, "visible    {visible}")?;
+    let on_off = |on| if on { "on" } else { "off" };
+    writeln!(out, "visible    {}", on_off(computer.visible))?;
+    writeln!(out, "tray       {}", on_off(computer.tray))?;
     if let Some(port) = computer.port {
         writeln!(out, "port       {port}")?;
     }

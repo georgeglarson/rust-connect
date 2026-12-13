@@ -1841,7 +1841,7 @@ fn test_encryption_shows_the_key_and_both_fingerprints() {
 fn computer(addresses: &[&str]) -> serde_json::Value {
     serde_json::json!({
         "id": "ours", "name": "desk", "device_type": "laptop",
-        "visible": false, "port": 1717, "addresses": addresses
+        "visible": false, "port": 1717, "addresses": addresses, "tray": true
     })
 }
 
@@ -1868,7 +1868,15 @@ fn test_computer_shows_what_is_set() {
     let (result, sent, out) = run_computer(&[]);
     result.expect("shown");
     assert_eq!(sent, ["GET /api/v1/computer "]);
-    for expected in ["desk", "laptop", "ours", "off", "1717", "192.0.2.7"] {
+    for expected in [
+        "desk",
+        "laptop",
+        "ours",
+        "visible    off",
+        "tray       on",
+        "1717",
+        "192.0.2.7",
+    ] {
         assert!(out.contains(expected), "{out}");
     }
 }
@@ -1878,6 +1886,10 @@ fn test_computer_changes_only_what_is_named() {
     let (result, sent, _) = run_computer(&["--name", "", "--visible", "on"]);
     result.expect("changed");
     assert_eq!(sent, [r#"PUT /api/v1/computer {"name":"","visible":true}"#]);
+
+    let (result, sent, _) = run_computer(&["--tray", "off"]);
+    result.expect("changed");
+    assert_eq!(sent, [r#"PUT /api/v1/computer {"tray":false}"#]);
 
     let (result, sent, _) = run_computer(&["--add-address", "box"]);
     result.expect("changed");

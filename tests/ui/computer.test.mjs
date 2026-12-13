@@ -9,7 +9,7 @@ const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url
 const start = page.indexOf('// --- This computer ---');
 const section = page.slice(start, page.indexOf('// --- Pairing ---', start));
 
-const desk = { name: 'desk', visible: true, addresses: ['100.64.0.7'] };
+const desk = { name: 'desk', visible: true, tray: true, addresses: ['100.64.0.7'] };
 
 function open(answer) {
   const els = {};
@@ -71,6 +71,9 @@ test('a refused change says why; what was typed stays and a box goes back', asyn
   p.el('computer-visible').checked = false;
   await p.ctx.saveComputer({ visible: false });
   assert.ok(p.el('computer-visible').checked);
+  p.el('computer-tray').checked = false;
+  await p.ctx.saveComputer({ tray: false });
+  assert.ok(p.el('computer-tray').checked);
 });
 
 test('an answer that comes late does not replace a newer one', async () => {

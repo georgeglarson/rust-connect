@@ -99,6 +99,7 @@
                         </div>
                         <label><input type="checkbox" id="computer-visible" style="width:auto;" onchange="saveComputer({ visible: this.checked })"> New devices can find it</label>
                         <p style="color:#888; font-size:0.8rem;">Paired devices find it either way.</p>
+                        <label><input type="checkbox" id="computer-tray" style="width:auto;" onchange="saveComputer({ tray: this.checked })"> Icon in the desktop's tray</label>
                         <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
                         <div id="computer-addresses"></div>
                         <div class="row">
@@ -1106,7 +1107,7 @@
         // `#conversation=<device>/<id>` for a popup that was clicked. Once:
         // after that the page is like any other.
         function openLinked(devices) {
-            const link = location.hash.match(/^#(commands|notification|conversation|write)=([\w-]+)(?:\/(.+))?$/);
+            const link = location.hash.match(/^#(commands|messages|notification|conversation|write)=([\w-]+)(?:\/(.+))?$/);
             if (!link || !devices.some((d) => d.id === link[2])) return;
             const [, what, device, note] = link;
             history.replaceState(null, '', location.pathname);
@@ -1114,6 +1115,8 @@
             if (what === 'commands') {
                 openTab('settings');
                 document.getElementById('commands-heading').scrollIntoView();
+            } else if (what === 'messages') {
+                openTab('sms');
             } else if (what === 'write') {
                 writeSms(...(note ?? '').split('/').map(decodeURIComponent));
             } else {
@@ -1260,6 +1263,7 @@
         function showComputer(computer) {
             document.getElementById('computer-name').value = computer.name;
             document.getElementById('computer-visible').checked = computer.visible;
+            document.getElementById('computer-tray').checked = computer.tray;
             computerAddresses = computer.addresses;
             document.getElementById('computer-addresses').replaceChildren(...computer.addresses.map((address) => {
                 const row = document.createElement('div');
@@ -1297,8 +1301,8 @@
                 status.textContent = e.message;
                 // What was typed stays, to be corrected; a box goes back.
                 if (change) form.disabled = false;
-                if (change && 'visible' in change) {
-                    document.getElementById('computer-visible').checked = !change.visible;
+                for (const box of ['visible', 'tray']) {
+                    if (change && box in change) document.getElementById(`computer-${box}`).checked = !change[box];
                 }
                 return false;
             }

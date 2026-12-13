@@ -107,6 +107,14 @@ pub enum Command {
             value_parser = on_off()
         )]
         visible: Option<bool>,
+        /// Show an icon in the desktop's tray
+        #[arg(
+            long,
+            value_name = "on|off",
+            action = clap::ArgAction::Set,
+            value_parser = on_off()
+        )]
+        tray: Option<bool>,
         /// Announce it to this IP address or host name too, for a device
         /// on a VPN or a network that blocks broadcasts
         #[arg(long, value_name = "ADDRESS")]

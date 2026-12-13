@@ -34,6 +34,8 @@ pub struct ComputerSettings {
     /// Where it announces itself besides its own networks: an IP address or
     /// a host name, and a port if it is not the usual one.
     pub addresses: Vec<String>,
+    /// Whether there is an icon in the desktop's tray.
+    pub tray: bool,
 }
 
 impl Default for ComputerSettings {
@@ -42,6 +44,7 @@ impl Default for ComputerSettings {
             name: None,
             visible: true,
             addresses: Vec::new(),
+            tray: true,
         }
     }
 }

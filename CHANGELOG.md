@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- An icon in the desktop's tray, with what can be done with each device: browse
+  its files, send files or the clipboard, its messages, ring it, run its
+  commands, answer its request to pair, and its battery and signal. GNOME shows
+  it with the AppIndicator extension. `rust-connect computer --tray off`, or
+  "This computer" on the web page, takes it away.
 - Rust Connect in the applications menu. It opens the web page signed in, so
   there is no key to look up and type, and starts the service if it is not
   running. So do the popups that open the page. The address it is opened with
