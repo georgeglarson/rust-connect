@@ -75,18 +75,27 @@ impl Drop for HalfSent<'_> {
 }
 
 impl Connection {
-    /// Let go of a link that a new one to the same device has replaced. The
+    /// Let go of a link that `by`, to the same device, has replaced. The
     /// device closes it itself when it takes the new one, and is given
-    /// `REPLACED_WITHIN` for that. Closed at once, it would be the only link
+    /// `TAKEN_WITHIN` for that once it knows who we are. Not longer: when
+    /// both sides made a link at once, the device may have taken this one,
+    /// and has to hear that it is not used here. Closed at once, it would be the only link
     /// the device knows: kdeconnect-kde then drops a device that is not
     /// paired, and has no D-Bus object for the one that comes back at once
     /// (daemon.cpp, onDeviceStatusChanged).
-    fn replaced(self: Arc<Self>) {
+    fn replaced(self: Arc<Self>, by: Arc<Self>) {
         self.sending.closing.cancel();
         tokio::spawn(async move {
             // On one that never heard who we are, the device is not yet.
             if self.greeted.load(Ordering::Relaxed) {
-                tokio::time::sleep(REPLACED_WITHIN).await;
+                let greeted = async {
+                    while !by.greeted.load(Ordering::Relaxed) {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                };
+                let _ = tokio::time::timeout(EXCHANGE_WAIT, greeted).await;
+                drop(by);
+                tokio::time::sleep(TAKEN_WITHIN).await;
             }
             self.close().await;
         });
@@ -275,9 +284,8 @@ const WRITE_WAIT: Duration = Duration::from_secs(10);
 /// How long a device that connected may take to say who it is.
 pub(crate) const EXCHANGE_WAIT: Duration = Duration::from_secs(15);
 
-/// How long a link outlasts the one that replaced it: longer than that one
-/// may take until it is in use.
-const REPLACED_WITHIN: Duration = Duration::from_secs(EXCHANGE_WAIT.as_secs() + 5);
+/// How long a device may take to use a new link once it knows who we are.
+pub(crate) const TAKEN_WITHIN: Duration = Duration::from_secs(2);
 
 /// How long closing a link waits for the goodbye to be sent.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
@@ -1516,7 +1524,8 @@ impl ConnectionManager {
         connection: Connection,
         device_id: &DeviceId,
     ) {
-        let Some(old) = connections.insert(device_id.clone(), Arc::new(connection)) else {
+        let connection = Arc::new(connection);
+        let Some(old) = connections.insert(device_id.clone(), connection.clone()) else {
             return;
         };
         info!(device_id = %device_id, event = "link_replaced", "A new link replaces the one to this device");
@@ -1525,7 +1534,7 @@ impl ConnectionManager {
         if let Some(token) = self.cancel_tokens.write().await.remove(device_id) {
             token.cancel();
         }
-        old.replaced();
+        old.replaced(connection);
     }
 
     pub async fn cancel_loop(&self, device_id: &DeviceId) {
