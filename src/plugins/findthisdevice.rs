@@ -170,7 +170,10 @@ impl FindThisDevicePlugin {
             event = "findthisdevice_ring",
             "Find-this-device requested, playing alarm"
         );
-        self.tell(device_id, true);
+        self.events.broadcast(PluginEvent::Ringing {
+            device_id: device_id.to_string(),
+            ringing: true,
+        });
         // Also after a panic: else it could never ring again.
         let over = Over {
             ringing: self.ringing.clone(),
@@ -239,13 +242,6 @@ impl FindThisDevicePlugin {
             stop.cancel();
         }
         ringing.is_some()
-    }
-
-    fn tell(&self, device_id: &str, ringing: bool) {
-        self.events.broadcast(PluginEvent::Ringing {
-            device_id: device_id.to_string(),
-            ringing,
-        });
     }
 }
 
@@ -576,21 +572,6 @@ mod tests {
     impl RingBackend for FastMock {
         async fn ring(&self, _: Option<&Path>, _: bool, _: &CancellationToken) -> bool {
             self.completed.fetch_add(1, Ordering::SeqCst);
-            true
-        }
-    }
-
-    /// Blocks until released; `started` counts entered rings.
-    struct GatedMock {
-        started: AtomicUsize,
-        gate: tokio::sync::Notify,
-    }
-
-    #[async_trait::async_trait]
-    impl RingBackend for GatedMock {
-        async fn ring(&self, _: Option<&Path>, _: bool, _: &CancellationToken) -> bool {
-            self.started.fetch_add(1, Ordering::SeqCst);
-            self.gate.notified().await;
             true
         }
     }

@@ -694,6 +694,7 @@ mod tests {
         }
     }
 
+    #[tokio::test]
     async fn a_quiet_output_is_turned_up_for_the_ring() {
         let (mutes, volume) = (OutputMutes::default(), levels().await);
         let v: &dyn VolumeBackend = volume.as_ref();
