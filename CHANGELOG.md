@@ -13,6 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- What plays on the phone is a player of this desktop: media keys, the panel,
+  the lock screen and `playerctl` control it. A setting per device turns that
+  off (`show_players`).
+- The picture of the phone's song, there and on the web page
+  (`GET /devices/{id}/mpris/{player}/album-art`).
+- The web page shows where a song is and goes to another place in it, and sets
+  its volume, repeat and shuffle. `POST /devices/{id}/mpris/{player}/action`
+  takes `position_ms`, `seek_ms`, `volume`, `loop_status` and `shuffle`, and the
+  actions `FastForward` and `Rewind`.
+- The devices are told how fast a player of this computer plays.
+- `share_players`, a setting per device: whether it sees and controls what plays
+  on this computer.
 - A device that looks for this computer has it ring until somebody presses
   Stop, presses a key, moves the mouse or looks for it again, where the sound
   was played once. The volume goes up for it and back after. A setting per

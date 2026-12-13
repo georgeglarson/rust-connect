@@ -89,7 +89,9 @@ two permissions are granted over adb; see
 The mpris plugin controls real session media players over D-Bus via zbus:
 it discovers `org.mpris.MediaPlayer2.*` players, publishes the player list
 and now-playing state to paired devices, and relays the phone's
-play/pause/next/previous/stop, seek, and volume commands to the bus. It needs
+play/pause/next/previous/stop, seek, and volume commands to the bus. The other
+way round, what plays on a device is a player here, with its picture, for media
+keys, the panel and the lock screen. Each way has a setting per device. It needs
 a session D-Bus (`DBUS_SESSION_BUS_ADDRESS`, inherited from the graphical
 session). Without one it degrades to advertising an empty player list, and
 logs the degradation.
