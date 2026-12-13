@@ -27,6 +27,7 @@ fn settings_with(changed: Value) -> Value {
         "receive_folder": null,
         "receive_files": true,
         "open_links": "links",
+        "contacts_from": "phone",
         "clipboard_send": true,
         "clipboard_send_passwords": true,
         "call_popup": true,
@@ -134,6 +135,7 @@ async fn each_setting_changes_alone() {
             Value::Number(_) => (json!(99), default.clone()),
             _ if name.ends_with("_volume") => (json!("lower"), default.clone()),
             _ if name == "open_links" => (json!("never"), default.clone()),
+            _ if name == "contacts_from" => (json!("computer"), default.clone()),
             _ if name == "screen_edge" => (json!("top"), default.clone()),
             _ if name == "notify_apps" => (
                 json!({ "Signal": { "send": false, "except": null } }),

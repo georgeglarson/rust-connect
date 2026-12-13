@@ -399,25 +399,24 @@ async fn test_volume_control_refuses_a_phone_that_is_not_connected() {
     assert_not_connected(response).await;
 }
 
-/// The keys the web page's Send button puts in its request body, read
-/// from `sendSms()` in the shipped page (#197: the page sent
-/// `phone_number`/`message_body` and every send failed with 400 while
-/// the old test, which only checked for not-404, passed).
+/// The keys the web page puts in a message it sends, read from `sendSms()`
+/// in the shipped page (#197: the page sent `phone_number`/`message_body`
+/// and every send failed with 400 while the old test, which only checked
+/// for not-404, passed).
 fn web_page_sms_send_keys() -> Vec<String> {
-    let page = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/api/ui/index.html"),
-    )
-    .unwrap();
-    let func = &page[page
-        .find("async function sendSms()")
-        .expect("sendSms in page")..];
-    let call = &func[func.find("/sms/send`").expect("sendSms posts to /sms/send")..];
-    let body = &call[call.find('{').unwrap() + 1..call.find('}').unwrap()];
-    body.split(',')
-        .filter_map(|line| line.split(':').next())
-        .map(|k| k.trim().trim_matches(|c| c == '"' || c == '\'').to_string())
-        .filter(|k| !k.is_empty())
-        .collect()
+    let page = include_str!("../src/api/ui/index.html");
+    let start = page.find("async function sendSms()").expect("in the page");
+    let body = &page[start..];
+    let body = &body[..body.find("/sms/send`").expect("posts to /sms/send")];
+    let mut keys = vec![body
+        .split("const message = { ")
+        .nth(1)
+        .and_then(|rest| rest.split(':').next())
+        .expect("a message")
+        .to_string()];
+    let set = body.split("message.").skip(1);
+    keys.extend(set.filter_map(|rest| Some(rest.split_once(" = ")?.0.to_string())));
+    keys
 }
 
 async fn post_sms_send(body: serde_json::Value) -> (StatusCode, serde_json::Value) {
@@ -445,22 +444,36 @@ async fn post_sms_send(body: serde_json::Value) -> (StatusCode, serde_json::Valu
 /// connected, the answer is "not connected", never a missing field.
 #[tokio::test]
 async fn test_sms_send_accepts_the_web_pages_request() {
-    let keys = web_page_sms_send_keys();
-    assert_eq!(keys.len(), 2, "page keys: {keys:?}");
-    let body: serde_json::Map<String, serde_json::Value> = keys
-        .iter()
-        .map(|k| (k.clone(), serde_json::json!("+15550000001")))
-        .collect();
-    let (status, json) = post_sms_send(serde_json::Value::Object(body)).await;
-    let text = json.to_string();
-    assert!(
-        text.contains("not connected"),
-        "page keys {keys:?} were refused: {status} {text}"
-    );
+    let mut keys = web_page_sms_send_keys();
+    keys.sort();
+    let known = [
+        "addresses",
+        "attachments",
+        "messageBody",
+        "subId",
+        "threadId",
+    ];
+    assert_eq!(keys, known);
+    let file = serde_json::json!({
+        "fileName": "a.png", "mimeType": "image/png", "base64EncodedFile": "QUI="
+    });
+    for to in [
+        serde_json::json!({ "addresses": ["+15550000001"] }),
+        serde_json::json!({ "threadId": 5 }),
+    ] {
+        let mut body = serde_json::json!({
+            "messageBody": "hi", "subId": 1, "attachments": [file]
+        });
+        let whole = body.as_object_mut().unwrap();
+        whole.extend(to.as_object().unwrap().clone());
+        let (status, json) = post_sms_send(body).await;
+        let text = json.to_string();
+        assert!(text.contains("not connected"), "{status} {text}");
+    }
 }
 
 /// The API's names are camelCase (`phoneNumber`, `messageBody`), the
-/// phone's own packet names; snake_case is refused with the missing field.
+/// phone's own packet names; snake_case is refused, with the names there are.
 #[tokio::test]
 async fn test_sms_send_names_the_missing_field_for_snake_case() {
     let (status, json) = post_sms_send(serde_json::json!({

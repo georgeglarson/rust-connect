@@ -234,7 +234,8 @@ mod tests {
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
+// A misspelt name is said, not a message sent without it.
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SendSmsRequest {
     /// Who it goes to: this number, all of `addresses`, or everybody in the
     /// conversation `threadId`. One of the three.

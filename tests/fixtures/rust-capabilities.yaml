@@ -136,10 +136,12 @@ plugins:
   - name: sms
     incoming_capabilities:
       - kdeconnect.sms.messages
+      - kdeconnect.sms.attachment_file
     outgoing_capabilities:
       - kdeconnect.sms.request
       - kdeconnect.sms.request_conversations
       - kdeconnect.sms.request_conversation
+      - kdeconnect.sms.request_attachment
   - name: systemvolume
     incoming_capabilities:
       - kdeconnect.systemvolume

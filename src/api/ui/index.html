@@ -344,6 +344,12 @@
                                 </select></label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_talking_microphone" onchange="saveSettings({ call_talking_microphone: this.checked })"> Mute this computer's microphone</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_resume" onchange="saveSettings({ call_resume: this.checked })"> Put it all back when the call ends</label></p>
+                            <h4 style="margin-top: 1.5rem;">Contacts</h4>
+                            <p><label>Names and pictures for its calls and messages come from
+                                <select data-setting="contacts_from" onchange="saveSettings({ contacts_from: this.value })" style="width:auto;">
+                                    <option value="phone">the device itself</option>
+                                    <option value="computer">this computer's address book</option>
+                                </select></label></p>
                             <h4 style="margin-top: 1.5rem;">Battery of this device</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked })"> Tell me when it is low</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked })"> Tell me when it is fully charged</label></p>
@@ -1760,6 +1766,8 @@
             const named = contacts.filter((c) => c.name && (c.phoneNumbers.length || c.emails.length));
             // The list has the whole cards in it: pictures are read one by one.
             smsContacts = named.map(({ uid, name, phoneNumbers, emails, hasPhoto }) => ({ uid, name, phoneNumbers, emails, hasPhoto }));
+            // Other people may have the same numbers here now.
+            forgetSmsPhotos();
             const options = smsContacts.flatMap((c) => c.phoneNumbers.map((number) => {
                 const option = document.createElement('option');
                 option.value = `${c.name} <${number}>`;
@@ -1793,6 +1801,11 @@
             }
             const url = await photos.get(contact.uid);
             if (url && photos === smsPhotos) img.src = url;
+        }
+
+        function forgetSmsPhotos() {
+            for (const url of smsPhotos.values()) if (typeof url === 'string') URL.revokeObjectURL(url);
+            smsPhotos = new Map();
         }
 
         function renderSmsList() {
@@ -2398,8 +2411,7 @@
             smsContactsOld = true;
             smsDrafts.clear();
             smsSeen.clear();
-            for (const url of smsPhotos.values()) if (typeof url === 'string') URL.revokeObjectURL(url);
-            smsPhotos = new Map();
+            forgetSmsPhotos();
             document.getElementById('sms-search').value = '';
         }
 

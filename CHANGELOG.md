@@ -13,6 +13,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Messages on the web page, in place of a list to look at: search, pictures of
+  the people, unread conversations in bold, web addresses as links, copying,
+  and the number of texts a message takes.
+- Sending pictures and files in a message, and opening or saving the ones that
+  came, in full.
+- Messages to several people, and replies to a group.
+- A reply goes out on the SIM its conversation uses, or on one you choose.
+- A new message to somebody from the contacts.
+- Messages older than the newest 500 of a conversation.
+- Conversations and contacts stay on this computer while the phone is away and
+  after a restart. Turning the plugin off or unpairing deletes them, and one
+  conversation can be removed by itself.
+- `rust-connect messages`: list, read, send, and save what came with one.
+- Contacts as vCard files, in `contacts/<device>` of the data directory, with
+  their pictures, also in the API (`GET /devices/{id}/contacts/{uid}/photo`).
+- A setting per device that takes names and pictures from this computer's
+  address book (Evolution, GNOME Contacts, KDE) and not from the phone.
 - Files of any size, both ways, also empty ones. Until now 100 MB was the
   most, and an upload had to be through in 5 minutes.
 - How far each file is, and a button to cancel: in a desktop popup, on the web

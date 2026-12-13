@@ -487,3 +487,102 @@ mod tests {
         assert_eq!(typed, legacy);
     }
 }
+
+#[cfg(test)]
+mod request_tests {
+    #![allow(clippy::unwrap_used)]
+    use serde_json::json;
+
+    use super::*;
+    use crate::api::handlers::device_tests::{connect_paired_peer, test_state, OUR_ID, PEER_ID};
+    use crate::plugins::Plugin;
+    use crate::protocol::types::Packet;
+
+    fn request(body: serde_json::Value) -> ApiJson<SendSmsRequest> {
+        ApiJson(serde_json::from_value(body).unwrap())
+    }
+
+    async fn has_a_conversation(state: &AppState) {
+        let people = json!([{ "address": "+1" }, { "address": "+2" }]);
+        let message = json!({
+            "_id": 1, "thread_id": 5, "date": 1, "type": 1, "body": "hi",
+            "sub_id": 4, "addresses": people,
+        });
+        let body = json!({ "version": 2, "messages": [message] });
+        let packet = Packet::new("kdeconnect.sms.messages".to_string(), body);
+        let sms = &state.plugins.sms;
+        sms.handle_packet(PEER_ID, packet).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_message_goes_to_whom_it_is_for() {
+        let (state, _dir) = test_state();
+        let (peer, _server, _peer_dir) = connect_paired_peer(&state).await;
+        has_a_conversation(&state).await;
+        for (body, to, sim) in [
+            (json!({ "phoneNumber": "+3" }), json!(["+3"]), json!(null)),
+            (
+                json!({ "addresses": ["+3", "+4"], "subId": 2 }),
+                json!(["+3", "+4"]),
+                json!(2),
+            ),
+            (json!({ "threadId": 5 }), json!(["+1", "+2"]), json!(4)),
+            (
+                json!({ "threadId": 5, "subId": 2 }),
+                json!(["+1", "+2"]),
+                json!(2),
+            ),
+        ] {
+            let mut body = body;
+            body["messageBody"] = json!("hello");
+            let sent = send_sms(
+                State(state.clone()),
+                Path(PEER_ID.to_string()),
+                request(body.clone()),
+            );
+            let sent = sent.await.unwrap().0.data;
+            assert_eq!(json!(sent.addresses), to, "{body}");
+            let packet = peer.recv_packet(&OUR_ID.to_string()).await.unwrap();
+            assert_eq!(packet.packet_type, "kdeconnect.sms.request");
+            let addresses = packet.body["addresses"].as_array().unwrap();
+            let addresses: Vec<_> = addresses.iter().map(|a| a["address"].clone()).collect();
+            assert_eq!((json!(addresses), &packet.body["subID"]), (to, &sim));
+        }
+        for body in [
+            json!({}),
+            json!({ "phoneNumber": "+3", "threadId": 5 }),
+            json!({ "addresses": [] }),
+            json!({ "threadId": 6 }),
+        ] {
+            let mut body = body;
+            body["messageBody"] = json!("hello");
+            let sent = send_sms(
+                State(state.clone()),
+                Path(PEER_ID.to_string()),
+                request(body.clone()),
+            );
+            assert!(sent.await.is_err(), "{body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn older_messages_are_asked_for_and_a_conversation_is_forgotten() {
+        let (state, _dir) = test_state();
+        let (peer, _server, _peer_dir) = connect_paired_peer(&state).await;
+        has_a_conversation(&state).await;
+        let thread = || Path((PEER_ID.to_string(), 5));
+        let before = Query(History { before: Some(70) });
+        let asked = request_sms_thread(State(state.clone()), thread(), before);
+        asked.await.unwrap();
+        let packet = peer.recv_packet(&OUR_ID.to_string()).await.unwrap();
+        assert_eq!(packet.body["rangeStartTimestamp"], 70);
+
+        let gone = forget_sms_thread(State(state.clone()), thread()).await;
+        assert_eq!(gone.unwrap(), StatusCode::NO_CONTENT);
+        assert!(state.plugins.sms.get_threads(PEER_ID).is_empty());
+        let again = forget_sms_thread(State(state.clone()), thread()).await;
+        assert_eq!(again.unwrap_err().0, StatusCode::NOT_FOUND);
+        let file = get_sms_attachment(State(state), Path((PEER_ID.to_string(), 1)));
+        assert_eq!(file.await.unwrap_err().0, StatusCode::NOT_FOUND);
+    }
+}

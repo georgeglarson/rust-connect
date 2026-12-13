@@ -504,6 +504,14 @@ test('what was not read stands out until it is seen here', async () => {
   assert.equal(weight(), 'bold');
 });
 
+test('what was sent from the phone, or could not be, is on the side of what is sent', () => {
+  const { ctx } = smsPage();
+  // Android's types: inbox, sent, draft, outbox, failed, queued.
+  const row = (type) => ctx.smsMessageRow({ body: 'x', date: 1, type }, false);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((type) => row(type).style.marginLeft === 'auto'), [false, true, false, true, true, true]);
+  assert.match(row(5).textContent, /not sent/);
+});
+
 test('in a group each message says who wrote it', async () => {
   const both = [{ address: '+15550000001' }, { address: '22333' }];
   const messages = [
@@ -603,9 +611,11 @@ test('people have their pictures, each read once', async () => {
 test('the people are read once, and again when they change', async () => {
   let reads = 0;
   const o = smsPage(async () => { reads++; return { data: { contacts: [brother, { uid: '3', phoneNumbers: ['1'], emails: [] }] } }; }, { smsContactsOld: true });
+  o.ctx.smsPhotos.set('1', 'blob:old');
   await o.ctx.loadSmsContacts();
   await o.ctx.loadSmsContacts();
   assert.equal(reads, 1);
+  assert.deepEqual([plain(o.ctx.revoked), o.ctx.smsPhotos.size], [['blob:old'], 0]);
   assert.deepEqual(o.els['sms-contacts'].kids.map((k) => k.value), ['Brother <+1 (555) 000-0001>']);
 });
 
