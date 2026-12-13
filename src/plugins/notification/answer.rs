@@ -319,7 +319,11 @@ mod tests {
             )
             .await;
             let events = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
-            let clipboard = Arc::new(ClipboardPlugin::new(events.clone()));
+            let settings = Arc::new(crate::plugins::DeviceSettingsStore::default());
+            let careful = settings.change("careful", |s| s.clipboard_send_passwords = false);
+            careful.await.expect("set");
+            let clipboard = ClipboardPlugin::new(events.clone()).with_device_settings(settings);
+            let clipboard = Arc::new(clipboard);
             let copied = Arc::new(Clipboard::default());
             clipboard.set_backend(copied.clone());
             // Its own popups go to the same desktop.
@@ -504,6 +508,9 @@ mod tests {
             serde_json::json!({ "cancel": SMS })
         );
         assert_eq!(*s.copied.0.lock().expect("lock"), ["123456"]);
+        let clipboard = s.plugin.clipboard.as_ref().expect("one");
+        assert!(clipboard.on_connected("careful").is_empty());
+        assert_eq!(clipboard.on_connected("other").len(), 1);
 
         // One that could not be copied is still there to be read.
         s.arrives(serde_json::json!({
@@ -582,11 +589,14 @@ mod tests {
         body["requestReplyId"] = "another".into();
         s.arrives(body.clone()).await;
         assert_eq!(s.desktop.count(), 1);
+        body["actions"] = serde_json::json!(["Delete"]);
+        s.arrives(body.clone()).await;
+        assert_eq!(s.desktop.popup(2).await.replaces, 1);
         s.desktop.expire(1).await;
         until(|| s.plugin.shown.find_popup(1).is_none()).await;
-        body["actions"] = serde_json::json!(["Delete"]);
+        body["actions"] = serde_json::json!(["Read"]);
         s.arrives(body).await;
-        assert_eq!(s.desktop.count(), 1);
+        assert_eq!(s.desktop.count(), 2);
     }
 
     /// Nothing would come of its buttons: which notification it is of is

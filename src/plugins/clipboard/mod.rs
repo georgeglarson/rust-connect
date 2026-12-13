@@ -1351,6 +1351,12 @@ mod tests {
             assert!(seen(text).is_some());
             assert_eq!(plugin.on_connected("phone").len(), 1);
         }
+        let marked = Copied {
+            text: "123456".to_string(),
+            secret: true,
+        };
+        assert!(plugin.core.apply_local_change(marked).is_some());
+        assert!(plugin.on_connected("phone").is_empty());
         assert!(plugin.receive_code("other", "123456").await);
         plugin
             .handle_packet("other", clipboard_packet("hello"))
