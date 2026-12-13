@@ -96,6 +96,7 @@ where
 async fn serve(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<()> {
     let mut plugins = state.plugin_events.subscribe();
     let mut devices = state.broadcaster.subscribe();
+    let mut computer = state.finding.changed.subscribe();
     let mut gone = std::pin::pin!(zbus::MessageStream::from(bus));
     let (says, mut said) = mpsc::unbounded_channel();
     let mut tree = Tree::new(says);
@@ -121,6 +122,8 @@ async fn serve(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<()
                 tree.tell(bus, news).await?;
                 continue;
             }
+            // `state` has the sender.
+            Ok(()) = computer.changed() => Vec::new(),
             event = plugins.recv() => match event {
                 Ok(event) => plugin_news(state, event).await,
                 Err(RecvError::Lagged(_)) => Vec::new(),

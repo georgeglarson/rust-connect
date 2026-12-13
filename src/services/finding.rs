@@ -63,6 +63,8 @@ pub struct Finding {
     /// Whether the tray icon is wanted.
     tray: tokio::sync::watch::Sender<bool>,
     shortcuts: tokio::sync::watch::Sender<bool>,
+    /// Told each time something set for this computer was changed.
+    pub(crate) changed: tokio::sync::watch::Sender<()>,
 }
 
 struct Announcers {
@@ -125,6 +127,7 @@ impl Finding {
         Self {
             tray: tokio::sync::watch::Sender::new(settings.get().tray),
             shortcuts: tokio::sync::watch::Sender::new(settings.get().shortcuts),
+            changed: tokio::sync::watch::Sender::new(()),
             settings,
             default_name,
             name_given: AtomicBool::new(false),
@@ -289,6 +292,7 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
             "What is set for this computer was changed"
         );
         if changed {
+            state.finding.changed.send_replace(());
             let state = state.clone();
             tokio::spawn(async move { announce(&state).await });
         }

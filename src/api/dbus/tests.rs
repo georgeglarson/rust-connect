@@ -285,6 +285,21 @@ async fn what_changes_is_said() {
 
 /// Another computer with this daemon has hyphens in its id, and a path takes
 /// none.
+/// Nothing happens to a device or a plugin then.
+#[tokio::test]
+async fn another_name_for_this_computer_is_said_at_once() {
+    let (state, _data) = test_state();
+    state.connection_manager.set_device_identity(OUR_ID, "desk");
+    let mut client = Client::of(&state).await;
+    let daemon = Daemon::NAME;
+    let _: () = client
+        .ask(ROOT, daemon, "setAnnouncedName", &("Table",))
+        .await;
+    let name = Variant::from("Table").to_string();
+    let expected = (ROOT.to_string(), "announcedNameChanged".to_string(), name);
+    assert_eq!(client.hears().await, expected);
+}
+
 #[tokio::test]
 async fn a_device_with_hyphens_in_its_id_is_there() {
     let (state, _data) = test_state();
