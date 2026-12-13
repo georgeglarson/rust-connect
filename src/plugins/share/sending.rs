@@ -14,10 +14,10 @@ use tokio::sync::OwnedMutexGuard;
 use super::showing;
 use super::transfers::{Direction, Ongoing, Transfer, TransferState, Transfers};
 use crate::plugins::desktop_popup::DesktopPopups;
-use crate::protocol::payload_transfer::{cancelled, PayloadTransfer};
+use crate::protocol::payload_transfer::cancelled;
 use crate::protocol::types::Packet;
 use crate::protocol::ConnectionManager;
-use crate::utils::errors::{Error, Result};
+use crate::utils::errors::Result;
 
 /// How long the next file of a batch may take to be handed over.
 const NEXT_WITHIN: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 60_000 });
@@ -262,33 +262,10 @@ impl Sender {
                 .send_packet(&device_id.to_string(), &packet)
                 .await;
         }
-        let local = connections.get_local_addr(&device_id.to_string()).await;
-        let local = local.ok_or_else(|| {
-            Error::ConnectionError(format!("No live link to {device_id} to send the file over"))
-        })?;
-        let transfer =
-            PayloadTransfer::new(connections.cert_manager.clone(), device_id.to_string())
-                .with_watch(ongoing.watch());
-        let (info, sent) = transfer.send_from(content, file.size, local.ip()).await?;
-        // payloadSize and payloadTransferInfo are fields of the packet, not
-        // of its body (NetworkPacket.kt).
-        let packet = packet
-            .with_payload_size(file.size)
-            .with_payload_transfer_info(json!({
-                "ip": info.ip,
-                "port": info.port,
-                "availableStreams": info.available_streams,
-                "totalStreams": info.total_streams,
-            }));
-        if let Err(e) = connections
-            .send_packet(&device_id.to_string(), &packet)
+        let (plugin, watch) = (super::PLUGIN_NAME, ongoing.watch());
+        connections
+            .send_packet_with_payload(plugin, device_id, packet, file.size, content, watch)
             .await
-        {
-            sent.abort();
-            return Err(e);
-        }
-        sent.await
-            .map_err(|e| Error::Internal(format!("File transfer task failed: {e}")))?
     }
 }
 
@@ -321,6 +298,7 @@ mod tests {
     use crate::api::handlers::device_tests::{connect_paired_peer, OUR_ID, PEER_ID};
     use crate::app::AppState;
     use crate::plugins::desktop_popup::fake::until;
+    use crate::protocol::payload_transfer::PayloadTransfer;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     const API_KEY: &str = "a-key";

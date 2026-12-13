@@ -159,9 +159,9 @@ working is the last group.
 
 **Clipboard**
 
-- [ ] Copied files and images, with a size limit. Desktops only; the Android app
+- [x] Copied files and images, with a size limit. Desktops only; the Android app
       takes text.
-- [ ] Sending to one chosen device; not receiving from a device.
+- [x] Sending to one chosen device; a setting not to receive from a device.
 
 **Messages and contacts**
 

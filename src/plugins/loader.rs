@@ -38,6 +38,7 @@ pub fn load_default_plugins(
     let clipboard = Arc::new(
         super::ClipboardPlugin::new(plugin_events.clone())
             .with_device_settings(device_settings.clone())
+            .with_files(settings.data_dir.join("clipboard"))
             .with_connection_manager(connection_manager.clone()),
     );
 

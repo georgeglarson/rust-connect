@@ -75,6 +75,7 @@ pub(crate) async fn remove_device(
         }
     }
     let _ = state.registry.remove(device_id).await;
+    state.plugins.clipboard.forget_device(device_id);
     state.lifecycle.remove(device_id).await;
     crate::services::plugin_switch::forget_device(state, device_id).await;
     Ok(())

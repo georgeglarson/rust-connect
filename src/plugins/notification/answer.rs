@@ -279,7 +279,13 @@ mod tests {
     #[derive(Default)]
     struct Clipboard(Mutex<Vec<String>>);
 
+    #[async_trait::async_trait]
     impl crate::plugins::clipboard::ClipboardBackend for Clipboard {
+        async fn read(
+            &self,
+        ) -> crate::utils::errors::Result<Option<crate::plugins::clipboard::Copied>> {
+            Ok(None)
+        }
         fn name(&self) -> &'static str {
             "test"
         }
@@ -290,6 +296,10 @@ mod tests {
             self.0.lock().expect("lock").push(content.to_string());
             Ok(())
         }
+        fn set_file(&self, _: &std::path::Path) -> crate::utils::errors::Result<()> {
+            Ok(())
+        }
+
         fn spawn_watcher(
             &self,
             _: tokio::sync::mpsc::UnboundedSender<crate::plugins::clipboard::Copied>,

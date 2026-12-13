@@ -100,6 +100,7 @@ fn kind(event: &ServerEvent) -> &'static str {
             PluginEvent::MprisUpdate { .. } => "plugin.mpris_update",
             PluginEvent::TelephonyUpdate { .. } => "plugin.telephony_update",
             PluginEvent::ClipboardUpdate { .. } => "plugin.clipboard_update",
+            PluginEvent::ClipboardFile { .. } => "plugin.clipboard_file",
             PluginEvent::SftpUpdate { .. } => "plugin.sftp_update",
             PluginEvent::RemoteKeyboardEcho { .. } => "plugin.remote_keyboard_echo",
             PluginEvent::RemoteKeyboardState { .. } => "plugin.remote_keyboard_state",
@@ -136,6 +137,7 @@ pub(crate) const ALL_KINDS: &[&str] = &[
     "plugin.mpris_update",
     "plugin.telephony_update",
     "plugin.clipboard_update",
+    "plugin.clipboard_file",
     "plugin.sftp_update",
     "plugin.remote_keyboard_echo",
     "plugin.remote_keyboard_state",
@@ -669,10 +671,10 @@ mod tests {
 
     /// Every name in `ALL_KINDS` is what `kind` returns for a sample of
     /// constructible events, and the two lists have the same size as the
-    /// arms in `kind` (26).
+    /// arms in `kind` (27).
     #[test]
     fn test_all_kinds_matches_kind_fn_samples() {
-        assert_eq!(ALL_KINDS.len(), 26);
+        assert_eq!(ALL_KINDS.len(), 27);
         let samples: Vec<(ServerEvent, &str)> = vec![
             (
                 ServerEvent::Device(state_changed("d")),
@@ -702,6 +704,13 @@ mod tests {
                     seconds_left: None,
                 })),
                 "plugin.battery",
+            ),
+            (
+                ServerEvent::Plugin(Box::new(PluginEvent::ClipboardFile {
+                    device_id: "d".to_string(),
+                    filename: "a.png".to_string(),
+                })),
+                "plugin.clipboard_file",
             ),
             (
                 ServerEvent::Plugin(Box::new(PluginEvent::SmsThreadsUpdate {

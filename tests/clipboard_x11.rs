@@ -16,7 +16,7 @@ use std::io::Write;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use rust_connect::plugins::clipboard::{ClipboardBackend, X11Clipboard};
+use rust_connect::plugins::clipboard::{ClipboardBackend, Content, X11Clipboard};
 
 /// Kills the Xvfb child on drop, even if the test panics partway through.
 struct XvfbGuard(Option<Child>);
@@ -59,9 +59,9 @@ fn start_xvfb() -> (XvfbGuard, String) {
 
 /// Independent read, NOT going through the backend under test — this is
 /// the oracle the write direction is checked against.
-fn xclip_read() -> Option<String> {
+fn xclip_read(target: &str) -> Option<String> {
     let out = Command::new("xclip")
-        .args(["-o", "-selection", "clipboard"])
+        .args(["-o", "-selection", "clipboard", "-t", target])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -80,9 +80,9 @@ fn xclip_read() -> Option<String> {
 /// Independent write, NOT going through the backend under test — this
 /// drives the reverse direction (external change, backend's watcher picks
 /// it up).
-fn xclip_write(content: &str) {
+fn xclip_write(target: &str, content: &[u8]) {
     let mut child = Command::new("xclip")
-        .args(["-i", "-selection", "clipboard"])
+        .args(["-i", "-selection", "clipboard", "-t", target])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -92,7 +92,7 @@ fn xclip_write(content: &str) {
         .stdin
         .take()
         .expect("xclip stdin piped")
-        .write_all(content.as_bytes())
+        .write_all(content)
         .expect("write to xclip");
     let status = child.wait().expect("wait on xclip write");
     assert!(status.success(), "xclip write failed: {status}");
@@ -123,7 +123,7 @@ async fn x11_backend_roundtrips_with_independent_xclip() {
     backend
         .set("hello from rust-connect")
         .expect("backend set must succeed");
-    let observed = tokio::task::spawn_blocking(xclip_read)
+    let observed = tokio::task::spawn_blocking(|| xclip_read("UTF8_STRING"))
         .await
         .expect("join xclip_read");
     assert_eq!(observed.as_deref(), Some("hello from rust-connect"));
@@ -133,7 +133,7 @@ async fn x11_backend_roundtrips_with_independent_xclip() {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     backend.spawn_watcher(tx).expect("spawn_watcher");
 
-    tokio::task::spawn_blocking(|| xclip_write("set externally"))
+    tokio::task::spawn_blocking(|| xclip_write("UTF8_STRING", b"set externally"))
         .await
         .expect("join xclip_write");
 
@@ -149,7 +149,7 @@ async fn x11_backend_roundtrips_with_independent_xclip() {
             .expect("watcher must observe the external change within 5s")
             .expect("watcher channel must not close");
         assert!(!received.secret, "xclip marks nothing as secret");
-        let received = received.text;
+        let received = received.content.text().expect("text").to_string();
         if received == "set externally" {
             break;
         }
@@ -158,6 +158,44 @@ async fn x11_backend_roundtrips_with_independent_xclip() {
             "watcher emitted content nothing in this test ever set"
         );
     }
+
+    // 3. A picture that another program copied.
+    let png = b"\x89PNG\r\n\x1a\n\0not text".to_vec();
+    let copied = png.clone();
+    tokio::task::spawn_blocking(move || xclip_write("image/png", &copied))
+        .await
+        .expect("join xclip_write");
+    let received = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+        .await
+        .expect("the picture is seen")
+        .expect("watcher channel must not close");
+    match received.content {
+        Content::Picture(picture) => {
+            assert_eq!(picture.extension, "png");
+            assert_eq!(*picture.bytes, *png);
+        }
+        other => panic!("not a picture: {other:?}"),
+    }
+
+    // 4. A file, as a file manager takes it, and back.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file = dir.path().join("a report.txt");
+    std::fs::write(&file, "x").expect("write");
+    backend.set_file(&file).expect("backend set_file");
+    let list = tokio::task::spawn_blocking(|| xclip_read("text/uri-list"))
+        .await
+        .expect("join xclip_read")
+        .expect("a file list");
+    let path = file.to_str().expect("utf8").replace(' ', "%20");
+    assert_eq!(list.trim_end(), format!("file://{path}"));
+    let received = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+        .await
+        .expect("the file is seen")
+        .expect("watcher channel must not close");
+    assert!(
+        matches!(&received.content, Content::File(seen) if *seen == file),
+        "{received:?}"
+    );
 
     drop(xvfb);
 }

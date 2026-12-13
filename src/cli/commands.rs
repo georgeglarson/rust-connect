@@ -960,9 +960,9 @@ fn cmd_clipboard(
                 writeln!(out, "{body}")?;
             } else {
                 let data = envelope_data(&body)?;
-                let content = data
-                    .get("content")
-                    .and_then(|v| v.as_str())
+                let content = data["content"]
+                    .as_str()
+                    .or_else(|| data["filename"].as_str())
                     .unwrap_or_default();
                 writeln!(out, "{content}")?;
             }
@@ -979,6 +979,33 @@ fn cmd_clipboard(
                     .and_then(|v| v.as_u64())
                     .ok_or_else(|| CliError::Api(NO_DEVICES_COUNT.to_string()))?;
                 writeln!(out, "Clipboard sent to {devices} device(s).")?;
+            }
+        }
+        Some(ClipboardAction::Send { device_id, text }) => {
+            let device_id = resolve_device_id(client, device_id)?;
+            let path = format!("{}/clipboard", device_path(&device_id));
+            let wanted = json!({ "content": text });
+            let body = client.post_json_within(&path, &wanted, None)?;
+            if json {
+                writeln!(out, "{body}")?;
+            } else {
+                envelope_data(&body)?;
+                writeln!(out, "Clipboard sent to {device_id}.")?;
+            }
+        }
+        Some(ClipboardAction::Take { device_id }) => {
+            let device_id = resolve_device_id(client, device_id)?;
+            let path = format!("{}/clipboard/take", device_path(&device_id));
+            let body = client.post_json(&path, &json!({}))?;
+            let taken = envelope_data(&body)?;
+            if json {
+                writeln!(out, "{body}")?;
+            } else {
+                writeln!(out, "{}", taken["content"].as_str().unwrap_or_default())?;
+            }
+            if taken["on_clipboard"] != true {
+                let why = "this computer has no clipboard to put it on";
+                return Err(CliError::Api(why.to_string()));
             }
         }
     }

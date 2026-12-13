@@ -30,6 +30,14 @@ pub async fn change_device_settings(
             "battery_at is a percentage up to 99, or 0 for none".to_string(),
         ));
     }
+    if change
+        .clipboard_max_mb
+        .is_some_and(|mb| !(1..=100_000).contains(&mb))
+    {
+        return Err(Error::InvalidRequest(
+            "clipboard_max_mb is a size from 1 to 100000 MB".to_string(),
+        ));
+    }
     for (app, change) in &change.notify_apps {
         let except = change.except.as_deref().unwrap_or_default();
         if let Err(e) = regex::Regex::new(except) {

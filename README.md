@@ -75,7 +75,8 @@ rest of the daemon works and remote input does not.
 
 The clipboard plugin syncs the desktop's clipboard in both directions, on
 Wayland through `wl-copy`/`wl-paste` (the `wl-clipboard` package) and on X11
-through `xclip` or `xsel`. It needs `WAYLAND_DISPLAY` or `DISPLAY` when it
+through `xclip` or `xsel`. Between computers it also carries one copied file or
+a picture (not with `xsel`). It needs `WAYLAND_DISPLAY` or `DISPLAY` when it
 starts, which most desktops hand to the user unit
 ([if yours does not](docs/troubleshooting.md#clipboard-sync-does-nothing-on-the-desktop)).
 Without them it only stores what the phone sends, serves it over the REST API,
@@ -159,6 +160,8 @@ rust-connect browse <device-id> [folder]   # The device's files, in the file man
 rust-connect mount <device-id>             # The same, and say where they are
 rust-connect unmount <device-id>
 rust-connect clipboard          # Print clipboard (or: clipboard set "text")
+rust-connect clipboard send <device-id> ["text"]   # What is copied here, or this text
+rust-connect clipboard take <device-id>    # Put what it sent last on the clipboard
 ```
 
 Exit codes:
@@ -327,6 +330,11 @@ Set on the web page's Settings tab, or with
   KeePassXC and `wl-copy --sensitive` set). `pass` does not mark its copies, so
   they are sent like any other text. On X11 only `xclip` can see the mark;
   with `xsel`, `off` holds back every copy.
+- `--clipboard-receive on|off`: whether what is copied on the device is put on
+  the clipboard here (on). Turned off, `rust-connect clipboard take` still
+  does, when you want it.
+- `--clipboard-max-mb N`: the largest copied file or picture sent to the
+  device or taken from it (50). Phones take only text.
 - `--call-popup on|off`: show who is calling, with a button that silences the
   device, and tell you about a missed call (on).
 - During a call on the device, with a choice for while it rings and another for

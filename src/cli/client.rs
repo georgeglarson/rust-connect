@@ -108,19 +108,20 @@ impl ApiClient {
         self.post_json_within(path, payload, REQUEST_TIMEOUT)
     }
 
-    /// For what the daemon answers only once a device has.
+    /// For what the daemon answers only once a device has. `None` sets no
+    /// limit, for a file: the daemon ends a transfer in which nothing moves.
     pub fn post_json_within(
         &self,
         path: &str,
         payload: &serde_json::Value,
-        limit: Duration,
+        limit: impl Into<Option<Duration>>,
     ) -> Result<String, CliError> {
         let url = self.url(path);
         let resp = self
             .agent
             .post(&url)
             .config()
-            .timeout_global(Some(limit))
+            .timeout_global(limit.into())
             .build()
             .header("X-API-Key", &self.api_key)
             .content_type("application/json")

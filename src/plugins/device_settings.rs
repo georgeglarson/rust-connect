@@ -33,6 +33,11 @@ pub struct DeviceSettings {
     pub open_links: OpenLinks,
     // Mount the device's own files whenever it connects.
     pub mount_files: bool,
+    // Whether what the device copies is put on the clipboard here.
+    pub clipboard_receive: bool,
+    // Copied files and pictures larger than this stay where they are.
+    #[schema(minimum = 1, maximum = 100000)]
+    pub clipboard_max_mb: u32,
     // Whether what is copied here is sent to the device.
     pub clipboard_send: bool,
     // Whether that includes what a password manager marked as secret.
@@ -193,6 +198,8 @@ impl Default for DeviceSettings {
             receive_files: true,
             open_links: OpenLinks::Links,
             mount_files: false,
+            clipboard_receive: true,
+            clipboard_max_mb: 50,
             clipboard_send: true,
             clipboard_send_passwords: true,
             call_popup: true,
@@ -246,6 +253,17 @@ pub struct DeviceSettingsChange {
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Mount the device's files whenever it connects")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mount_files: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Put what the device copies on the clipboard here")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clipboard_receive: Option<bool>,
+    #[arg(
+        long,
+        value_name = "MB",
+        help = "Largest copied file or picture to send or take"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1, maximum = 100000)]
+    pub clipboard_max_mb: Option<u32>,
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send what is copied here to the device")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clipboard_send: Option<bool>,
@@ -394,6 +412,8 @@ impl DeviceSettingsChange {
         set(&mut settings.receive_files, self.receive_files);
         set(&mut settings.open_links, self.open_links);
         set(&mut settings.mount_files, self.mount_files);
+        set(&mut settings.clipboard_receive, self.clipboard_receive);
+        set(&mut settings.clipboard_max_mb, self.clipboard_max_mb);
         set(&mut settings.clipboard_send, self.clipboard_send);
         set(
             &mut settings.clipboard_send_passwords,
@@ -441,6 +461,11 @@ impl DeviceSettings {
     /// Whether a local copy goes to the device.
     pub fn sends_copy(&self, secret: bool) -> bool {
         self.clipboard_send && (!secret || self.clipboard_send_passwords)
+    }
+
+    /// In bytes.
+    pub fn clipboard_limit(&self) -> u64 {
+        u64::from(self.clipboard_max_mb) * 1024 * 1024
     }
 }
 
@@ -526,6 +551,7 @@ impl DeviceSettingsStore {
 
     pub fn get(&self, device_id: &str) -> DeviceSettings {
         self.known(device_id).unwrap_or_else(|| DeviceSettings {
+            clipboard_receive: false,
             clipboard_send: false,
             clipboard_send_passwords: false,
             receive_files: false,

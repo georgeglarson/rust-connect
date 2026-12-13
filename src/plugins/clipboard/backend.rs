@@ -9,15 +9,20 @@
 //! suppress/send rules; everything that touches the desktop session lives
 //! here.
 
+use std::path::Path;
+
 use tokio::sync::mpsc::UnboundedSender;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
+
+use super::content::{self, Content, Form};
+use crate::utils::file_url;
 
 use crate::utils::errors::{Error, Result};
 
 /// One local copy, as the watcher saw it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Copied {
-    pub text: String,
+    pub content: Content,
     /// The program it was copied from, a password manager, marked it as
     /// not for showing or keeping.
     pub secret: bool,
@@ -26,6 +31,7 @@ pub struct Copied {
 /// Session clipboard abstraction so unit tests don't need a live Wayland
 /// session. `X11Clipboard` below is the second impl (xclip preferred, xsel
 /// fallback — Task 1.6 Backend C).
+#[async_trait::async_trait]
 pub trait ClipboardBackend: Send + Sync {
     /// Backend name for logs ("wayland").
     fn name(&self) -> &str;
@@ -33,8 +39,15 @@ pub trait ClipboardBackend: Send + Sync {
     /// Write text to the session clipboard.
     fn set(&self, content: &str) -> Result<()>;
 
+    /// Put a file on the session clipboard, to paste it in a file manager
+    /// or a message.
+    fn set_file(&self, path: &Path) -> Result<()>;
+
+    /// What is on the session clipboard now. `None` when nothing is.
+    async fn read(&self) -> Result<Option<Copied>>;
+
     /// Spawn a persistent watcher that pushes each newly observed clipboard
-    /// text into `tx`. Returns Err if the watcher cannot be started;
+    /// content into `tx`. Returns Err if the watcher cannot be started;
     /// implementations should supervise post-start exits internally (the
     /// Wayland backend restarts with capped backoff).
     fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()>;
@@ -108,10 +121,11 @@ fn binary_in_path(name: &str) -> bool {
 /// Synchronous wl-copy write; invoked via spawn_blocking from the async
 /// write path (see write_to_session). wl-copy reads the selection from stdin
 /// and forks to serve it, so wait() returns promptly.
-fn wl_write(content: &str) -> Result<()> {
+fn wl_write(args: &[&str], content: &str) -> Result<()> {
     use std::process::{Command, Stdio};
 
     let child = Command::new("wl-copy")
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -146,13 +160,27 @@ fn feed_and_wait(mut child: std::process::Child, name: &str, content: &str) -> R
     Ok(())
 }
 
+/// The clipboard's form of one file (RFC 2483).
+fn uri_list(path: &Path) -> String {
+    format!("{}\r\n", file_url::of(path))
+}
+
+#[async_trait::async_trait]
 impl ClipboardBackend for WaylandClipboard {
     fn name(&self) -> &str {
         "wayland"
     }
 
     fn set(&self, content: &str) -> Result<()> {
-        wl_write(content)
+        wl_write(&[], content)
+    }
+
+    fn set_file(&self, path: &Path) -> Result<()> {
+        wl_write(&["--type", content::FILES], &uri_list(path))
+    }
+
+    async fn read(&self) -> Result<Option<Copied>> {
+        Source::WL_PASTE.read(false).await
     }
 
     fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
@@ -195,24 +223,11 @@ impl X11Tool {
         }
     }
 
-    /// Args for a CLIPBOARD-selection read.
-    fn read_args(self) -> &'static [&'static str] {
+    fn source(self) -> Source<'static> {
         match self {
-            X11Tool::Xclip => &["-o", "-selection", "clipboard"],
-            X11Tool::Xsel => &["--clipboard", "--output"],
+            X11Tool::Xclip => Source::XCLIP,
+            X11Tool::Xsel => Source::XSEL,
         }
-    }
-
-    /// What is on the clipboard now. xsel cannot list its types, so with it
-    /// any copy may be a password, and counts as one.
-    async fn read(self) -> Result<Option<Copied>> {
-        let hint = || async move {
-            match self {
-                X11Tool::Xclip => marked_secret("xclip", XCLIP_TYPES_ARGS).await,
-                X11Tool::Xsel => true,
-            }
-        };
-        read_marked(false, hint, || read_x11_clipboard_once(self)).await
     }
 
     /// Picks xclip when available, else xsel, else no X11 backend at all.
@@ -251,11 +266,12 @@ impl X11Clipboard {
 /// it once stdin closes, so `wait()` returns promptly (live-verified for
 /// both in this session, same as the comment on `wl_write` already
 /// documents for wl-copy).
-fn x11_write(tool: X11Tool, content: &str) -> Result<()> {
+fn x11_write(tool: X11Tool, args: &[&str], content: &str) -> Result<()> {
     use std::process::{Command, Stdio};
 
     let child = Command::new(tool.binary_name())
         .args(tool.write_args())
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -264,6 +280,7 @@ fn x11_write(tool: X11Tool, content: &str) -> Result<()> {
     feed_and_wait(child, tool.binary_name(), content)
 }
 
+#[async_trait::async_trait]
 impl ClipboardBackend for X11Clipboard {
     fn name(&self) -> &str {
         match self.tool {
@@ -273,7 +290,20 @@ impl ClipboardBackend for X11Clipboard {
     }
 
     fn set(&self, content: &str) -> Result<()> {
-        x11_write(self.tool, content)
+        x11_write(self.tool, &[], content)
+    }
+
+    fn set_file(&self, path: &Path) -> Result<()> {
+        match self.tool {
+            X11Tool::Xclip => x11_write(self.tool, &["-t", content::FILES], &uri_list(path)),
+            X11Tool::Xsel => Err(Error::ServiceUnavailable(
+                "xsel puts only text on the clipboard; files need xclip".to_string(),
+            )),
+        }
+    }
+
+    async fn read(&self) -> Result<Option<Copied>> {
+        self.tool.source().read(false).await
     }
 
     fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
@@ -324,12 +354,10 @@ async fn run_watcher(tx: UnboundedSender<Copied>) -> WatcherExit {
     let exit = loop {
         match lines.next_line().await {
             Ok(Some(state)) => {
-                // The line is about the copy that was announced; the text may
-                // be a newer one's, so the mark is looked up as well. An older
-                // wl-paste announces no state at all.
-                let announced = state == "sensitive";
-                let hint = || marked_secret("wl-paste", WL_PASTE_TYPES_ARGS);
-                match read_marked(announced, hint, read_clipboard_once).await {
+                // The line is about the copy that was announced; what is read
+                // may be a newer one, so the mark is looked up as well. An
+                // older wl-paste announces no state at all.
+                match Source::WL_PASTE.read(state == "sensitive").await {
                     Ok(Some(copied)) => {
                         if tx.send(copied).is_err() {
                             break WatcherExit::Shutdown;
@@ -350,143 +378,158 @@ async fn run_watcher(tx: UnboundedSender<Copied>) -> WatcherExit {
     exit
 }
 
-/// The arguments of a one-shot clipboard read. Text only (`text` is
-/// wl-paste's name for any text type): KDE Connect's clipboard carries
-/// text, and without a type wl-paste hands back whatever was copied, an
-/// image's bytes included. With nothing textual on offer wl-paste exits 1,
-/// which the read below takes as nothing to send.
-const WL_PASTE_READ_ARGS: &[&str] = &["--no-newline", "--type", "text"];
-
 /// The type a password manager offers beside the text. wl-copy's
 /// `--sensitive` offers it too.
 const PASSWORD_HINT: &str = "x-kde-passwordManagerHint";
-const WL_PASTE_TYPES_ARGS: &[&str] = &["--list-types"];
-const XCLIP_TYPES_ARGS: &[&str] = &["-o", "-selection", "clipboard", "-t", "TARGETS"];
 
-/// Whether what is on the clipboard is marked as secret, from the list of
-/// its types that `program` prints. No list leaves it open, and then the
-/// copy counts as secret: a copy held back by mistake can still be sent, a
-/// password that was sent cannot be taken back.
-async fn marked_secret(program: &str, args: &[&str]) -> bool {
-    let read = tokio::process::Command::new(program)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    match tokio::time::timeout(CLIPBOARD_READ_TIMEOUT, read).await {
-        Ok(Ok(out)) if out.status.success() => String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .any(|offered| offered.trim() == PASSWORD_HINT),
-        _ => {
+/// What is copied is read into memory, and a larger picture is left out.
+const MAX_READ: u64 = 100 * 1024 * 1024;
+
+/// How one program reads the clipboard.
+#[derive(Clone, Copy)]
+struct Source<'a> {
+    program: &'a str,
+    /// Lists the types on offer, if it can.
+    list: Option<&'a [&'a str]>,
+    text: &'a [&'a str],
+    /// Reads the type named after them.
+    typed: &'a [&'a str],
+    /// How long the one that owns the clipboard may be silent.
+    patience: std::time::Duration,
+}
+
+/// What was on offer at one moment.
+struct Offered {
+    secret: bool,
+    forms: Vec<Form>,
+}
+
+impl Source<'static> {
+    /// `text` is wl-paste's name for any text type. Without a type it hands
+    /// back whatever was copied, an image's bytes included; with nothing of
+    /// the type on offer it exits 1.
+    const WL_PASTE: Self = Source {
+        program: "wl-paste",
+        list: Some(&["--list-types"]),
+        text: &["--no-newline", "--type", "text"],
+        typed: &["--no-newline", "--type"],
+        patience: PATIENCE,
+    };
+    const XCLIP: Self = Source {
+        program: "xclip",
+        list: Some(&["-o", "-selection", "clipboard", "-t", "TARGETS"]),
+        text: &["-o", "-selection", "clipboard"],
+        typed: &["-o", "-selection", "clipboard", "-t"],
+        patience: PATIENCE,
+    };
+    const XSEL: Self = Source {
+        program: "xsel",
+        list: None,
+        text: &["--clipboard", "--output"],
+        typed: &[],
+        patience: PATIENCE,
+    };
+}
+
+impl Source<'_> {
+    /// The clipboard's content and whether it is marked as secret. The two
+    /// cannot be read in one go, and a password manager may clear the
+    /// clipboard (or another copy land on it) in between, so the mark is
+    /// read on both sides of the content, and either one counts.
+    async fn read(&self, announced_secret: bool) -> Result<Option<Copied>> {
+        let before = self.offered().await;
+        for form in before.forms {
+            let bytes = match form {
+                Form::Text => self.run(self.text, None).await?,
+                Form::Files => self.run(self.typed, Some(content::FILES)).await?,
+                Form::Picture { mime, .. } => self.run(self.typed, Some(mime)).await?,
+            };
+            if let Some(content) = bytes.and_then(|bytes| form.content(bytes)) {
+                let secret = announced_secret || before.secret || self.offered().await.secret;
+                return Ok(Some(Copied { content, secret }));
+            }
+        }
+        Ok(None)
+    }
+
+    /// No list leaves the mark open, and then the copy counts as secret: a
+    /// copy held back by mistake can still be sent, a password that was
+    /// sent cannot be taken back.
+    async fn offered(&self) -> Offered {
+        let types = match self.list {
+            Some(list) => self.run(list, None).await.ok().flatten(),
+            None => None,
+        };
+        let Some(types) = types else {
             debug!(
                 event = "clipboard_hint_unread",
-                "Could not read whether the copied text is a password; treating it as one"
+                "Could not read whether what was copied is a password; treating it as one"
             );
-            true
+            return Offered {
+                secret: true,
+                forms: vec![Form::Text],
+            };
+        };
+        let types = String::from_utf8_lossy(&types);
+        Offered {
+            secret: types.lines().any(|offered| offered.trim() == PASSWORD_HINT),
+            forms: content::forms(&types),
         }
     }
-}
 
-/// Read the clipboard's text and whether it is marked as secret. The two
-/// cannot be read in one go, and a password manager may clear the clipboard
-/// (or another copy land on it) in between, so the mark is read on both
-/// sides of the text, and either one counts.
-async fn read_marked<H, T>(
-    known_secret: bool,
-    hint: impl Fn() -> H,
-    text: impl FnOnce() -> T,
-) -> Result<Option<Copied>>
-where
-    H: std::future::Future<Output = bool>,
-    T: std::future::Future<Output = Result<Option<String>>>,
-{
-    let before = known_secret || hint().await;
-    let Some(text) = text().await? else {
-        return Ok(None);
-    };
-    let secret = before || hint().await;
-    Ok(Some(Copied { text, secret }))
-}
-
-/// A single text-only `wl-paste` read with a hard timeout, so a stuck
-/// wl-paste can't hang the watcher loop indefinitely. kill_on_drop makes the
-/// timed-out child get reaped instead of leaking.
-async fn read_clipboard_once() -> Result<Option<String>> {
-    read_clipboard_via("wl-paste").await
-}
-
-/// The read itself, with the wl-paste program named, so a test can stand
-/// in for it.
-async fn read_clipboard_via(program: &str) -> Result<Option<String>> {
-    use tokio::process::Command;
-
-    let read = Command::new(program)
-        .args(WL_PASTE_READ_ARGS)
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    match tokio::time::timeout(CLIPBOARD_READ_TIMEOUT, read).await {
-        Err(_) => Err(Error::io(
-            format!(
-                "wl-paste read timed out after {}s",
-                CLIPBOARD_READ_TIMEOUT.as_secs()
-            ),
-            None,
-        )),
-        Ok(Err(e)) => Err(Error::io(format!("failed to spawn wl-paste: {e}"), None)),
-        // wl-paste exits non-zero when the selection is empty
-        // ("Nothing is copied") — nothing to push.
-        Ok(Ok(out)) if !out.status.success() => Ok(None),
-        Ok(Ok(out)) => {
-            let content = String::from_utf8_lossy(&out.stdout).into_owned();
-            Ok(if content.is_empty() {
-                None
-            } else {
-                Some(content)
-            })
-        }
+    /// When the selection was taken, as its owner counts. Not all tell.
+    async fn taken_at(&self) -> Option<Vec<u8>> {
+        let time = self.run(self.typed, Some("TIMESTAMP")).await;
+        time.ok().flatten().filter(|time| !time.is_empty())
     }
-}
 
-/// A single X11 read (xclip/xsel) with the same hard-timeout shape as
-/// `read_clipboard_once`. Unifies both tools' "nothing to report" cases into
-/// one branch: xclip exits non-zero with no CLIPBOARD owner
-/// ("Error: There is no owner for the CLIPBOARD selection", live-verified
-/// this session), xsel instead exits 0 with empty stdout for the same
-/// case — either shape, or a genuinely empty clipboard, means `Ok(None)`.
-async fn read_x11_clipboard_once(tool: X11Tool) -> Result<Option<String>> {
-    use tokio::process::Command;
-
-    let read = Command::new(tool.binary_name())
-        .args(tool.read_args())
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    match tokio::time::timeout(CLIPBOARD_READ_TIMEOUT, read).await {
-        Err(_) => Err(Error::io(
-            format!(
-                "{} read timed out after {}s",
-                tool.binary_name(),
-                CLIPBOARD_READ_TIMEOUT.as_secs()
-            ),
-            None,
-        )),
-        Ok(Err(e)) => Err(Error::io(
-            format!("failed to spawn {}: {e}", tool.binary_name()),
-            None,
-        )),
-        Ok(Ok(out)) if !out.status.success() => Ok(None),
-        Ok(Ok(out)) => {
-            let content = String::from_utf8_lossy(&out.stdout).into_owned();
-            Ok(if content.is_empty() {
-                None
-            } else {
-                Some(content)
-            })
+    /// The program's output, or `None` when it failed: an empty clipboard,
+    /// or nothing of the type on it. The program asks the one that owns the
+    /// clipboard, which may never answer.
+    async fn run(&self, args: &[&str], mime: Option<&str>) -> Result<Option<Vec<u8>>> {
+        use tokio::io::AsyncReadExt;
+        let name = self.program;
+        let io = |what: &str, e| Error::io(format!("{what} {name}: {e}"), None);
+        let late = |_| {
+            let limit = self.patience.as_secs();
+            Error::io(format!("{name} was silent for {limit}s"), None)
+        };
+        let mut child = tokio::process::Command::new(name)
+            .args(args)
+            .args(mime)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| io("failed to spawn", e))?;
+        let mut bytes = Vec::new();
+        if let Some(stdout) = child.stdout.take() {
+            let mut stdout = stdout.take(MAX_READ + 1);
+            loop {
+                let read = stdout.read_buf(&mut bytes);
+                let read = tokio::time::timeout(self.patience, read).await;
+                if read
+                    .map_err(late)?
+                    .map_err(|e| io("failed to read from", e))?
+                    == 0
+                {
+                    break;
+                }
+            }
         }
+        if bytes.len() as u64 > MAX_READ {
+            info!(
+                event = "clipboard_too_large",
+                "What was copied is too large to pass on"
+            );
+            return Ok(None);
+        }
+        let status = tokio::time::timeout(self.patience, child.wait()).await;
+        let status = status
+            .map_err(late)?
+            .map_err(|e| io("failed to wait on", e))?;
+        Ok(status.success().then_some(bytes))
     }
 }
 
@@ -515,7 +558,7 @@ async fn run_x11_clipnotify_watcher(tool: X11Tool, tx: UnboundedSender<Copied>) 
             Ok(status) => return WatcherExit::Failed(format!("clipnotify exited with {status}")),
             Err(e) => return WatcherExit::Failed(format!("clipnotify wait failed: {e}")),
         }
-        match tool.read().await {
+        match tool.source().read(false).await {
             Ok(Some(copied)) => {
                 if tx.send(copied).is_err() {
                     return WatcherExit::Shutdown;
@@ -539,10 +582,25 @@ const X11_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(
 /// repushed once per tick forever, unlike the event-driven paths above.
 async fn run_x11_poll_watcher(tool: X11Tool, tx: UnboundedSender<Copied>) -> WatcherExit {
     let mut last_hash: Option<u64> = None;
+    // Reading a large picture twice a second would keep its program busy.
+    let mut picture_from: Option<Vec<u8>> = None;
     loop {
         tokio::time::sleep(X11_POLL_INTERVAL).await;
-        match tool.read().await {
+        // Asking when it was copied takes a program too, so only a picture is
+        // asked that. The first time it is not known, and it is read again.
+        let taken_at = match (tool, &picture_from) {
+            (X11Tool::Xclip, Some(_)) => tool.source().taken_at().await,
+            _ => None,
+        };
+        if taken_at.is_some() && picture_from == taken_at {
+            continue;
+        }
+        picture_from = None;
+        match tool.source().read(false).await {
             Ok(Some(copied)) => {
+                if matches!(copied.content, Content::Picture(_)) {
+                    picture_from = Some(taken_at.unwrap_or_default());
+                }
                 let hash = content_hash(&copied);
                 if last_hash != Some(hash) {
                     last_hash = Some(hash);
@@ -571,7 +629,7 @@ fn content_hash(copied: &Copied) -> u64 {
     hasher.finish()
 }
 
-const CLIPBOARD_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
 const WATCHER_INITIAL_BACKOFF: std::time::Duration = std::time::Duration::from_millis(500);
 const WATCHER_MAX_BACKOFF: std::time::Duration = std::time::Duration::from_secs(30);
 /// A run that survived at least this long counts as healthy and resets the
@@ -620,92 +678,124 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::sync::Arc;
 
-    /// Text on the clipboard is still read, through exactly the text-only
-    /// request (the stand-in refuses any other arguments).
+    /// Stands in for wl-paste, with a file per type it offers.
+    struct FakePaste {
+        dir: tempfile::TempDir,
+        program: String,
+    }
+
+    impl FakePaste {
+        fn new(offers: &[(&str, &[u8])]) -> Self {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let program = dir.path().join("wl-paste");
+            // As wl-paste 2.3.0: `text` is any text type, and a type that is
+            // not on offer ends it with 1.
+            let script = "#!/bin/sh\ncd \"$(dirname \"$0\")/types\" || exit 2\n\
+                case \"$*\" in\n\
+                --list-types) echo . >> ../lists; cat ../list-$(wc -l < ../lists) 2>/dev/null || cat ../list;;\n\
+                '--no-newline --type text') cat text_* 2>/dev/null || exit 1;;\n\
+                '--no-newline --type '*) cat \"$(echo \"$3\" | tr / _)\" 2>/dev/null || exit 1;;\n\
+                *) exit 2;;\nesac\n";
+            crate::utils::test_support::write_program(&program, script);
+            std::fs::create_dir(dir.path().join("types")).expect("types");
+            for (mime, bytes) in offers {
+                let file = dir.path().join("types").join(mime.replace('/', "_"));
+                std::fs::write(file, bytes).expect("a type");
+            }
+            let types: Vec<&str> = offers.iter().map(|(mime, _)| *mime).collect();
+            let this = Self {
+                program: program.to_str().expect("utf-8 path").to_string(),
+                dir,
+            };
+            this.lists("list", &types);
+            this
+        }
+
+        fn lists(&self, file: &str, types: &[&str]) {
+            let list = types.join("\n") + "\n";
+            std::fs::write(self.dir.path().join(file), list).expect("list");
+        }
+
+        async fn read(&self, announced_secret: bool) -> Option<Copied> {
+            let source = Source {
+                program: &self.program,
+                ..Source::WL_PASTE
+            };
+            source.read(announced_secret).await.expect("read")
+        }
+
+        async fn content(&self) -> Option<Content> {
+            self.read(false).await.map(|copied| copied.content)
+        }
+    }
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\xff\xfe";
+
     #[tokio::test]
-    async fn text_on_the_clipboard_is_read() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let fake = dir.path().join("wl-paste");
-        crate::utils::test_support::write_program(
-            &fake,
-            "#!/bin/sh\n[ \"$*\" = '--no-newline --type text' ] || exit 2\nprintf 'copied words'\n",
+    async fn text_a_file_and_a_picture_are_read() {
+        let text = FakePaste::new(&[("text/plain", b"copied words")]);
+        assert_eq!(
+            text.content().await,
+            Some(Content::Text("copied words".into()))
         );
 
-        let read = read_clipboard_via(fake.to_str().expect("utf-8 path"))
-            .await
-            .expect("read");
-        assert_eq!(read.as_deref(), Some("copied words"));
+        // A 672 KB picture once went out as 1.6 MB of replacement
+        // characters (2026-12-10).
+        let picture = FakePaste::new(&[("image/png", PNG), ("text/html", b"<img>")]);
+        let Some(Content::Picture(read)) = picture.content().await else {
+            panic!("a picture");
+        };
+        assert_eq!((read.extension, &*read.bytes), ("png", PNG));
+
+        let file = FakePaste::new(&[("text/uri-list", b"file:///a.txt\r\n")]);
+        assert_eq!(file.content().await, Some(Content::File("/a.txt".into())));
+
+        // Not a file here, but still text.
+        let far = FakePaste::new(&[("text/uri-list", b"smb://s/a"), ("text/html", b"")]);
+        assert_eq!(far.content().await, Some(Content::Text("smb://s/a".into())));
+        assert_eq!(FakePaste::new(&[]).content().await, None);
     }
 
     /// The mark is one of the types on offer; not knowing counts as secret.
-    #[tokio::test]
-    async fn a_password_mark_is_read() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let fake = dir.path().join("wl-paste");
-        let program = fake.to_str().expect("utf-8 path");
-        for (script, secret) in [
-            ("printf 'text/plain\\nx-kde-passwordManagerHint\\n'", true),
-            ("printf 'text/plain\\nUTF8_STRING\\n'", false),
-            ("exit 1", true),
-        ] {
-            crate::utils::test_support::write_program(
-                &fake,
-                &format!("#!/bin/sh\n[ \"$*\" = '--list-types' ] || exit 2\n{script}\n"),
-            );
-            assert_eq!(
-                marked_secret(program, WL_PASTE_TYPES_ARGS).await,
-                secret,
-                "{script}"
-            );
-        }
-        let missing = dir.path().join("missing");
-        assert!(marked_secret(missing.to_str().expect("utf-8 path"), &[]).await);
-    }
-
-    /// A mark seen on either side of the text counts: the manager may have
+    /// One seen on either side of the text counts: the manager may have
     /// cleared the clipboard since, or put the password there meanwhile.
     #[tokio::test]
-    async fn a_mark_on_either_side_of_the_text_counts() {
+    async fn a_password_mark_is_read_on_either_side() {
+        let marked = ["text/plain", PASSWORD_HINT];
+        let plain = ["text/plain"];
         for (announced, before, after, secret) in [
-            (false, true, false, true),
-            (false, false, true, true),
-            (true, false, false, true),
-            (false, false, false, false),
+            (false, &marked[..], &plain[..], true),
+            (false, &plain[..], &marked[..], true),
+            (true, &plain[..], &plain[..], true),
+            (false, &plain[..], &plain[..], false),
         ] {
-            let text_read = std::cell::Cell::new(false);
-            let hint = || std::future::ready(if text_read.get() { after } else { before });
-            let text = || {
-                text_read.set(true);
-                std::future::ready(Ok(Some("x".to_string())))
-            };
-            let copied = read_marked(announced, hint, text).await.expect("read");
-            assert_eq!(copied.expect("a copy").secret, secret);
+            let paste = FakePaste::new(&[("text/plain", b"x")]);
+            paste.lists("list-1", before);
+            paste.lists("list-2", after);
+            let copied = paste.read(announced).await.expect("a copy");
+            assert_eq!(copied.secret, secret, "{announced} {before:?} {after:?}");
         }
+        let paste = FakePaste::new(&[("text/plain", b"x")]);
+        std::fs::remove_file(paste.dir.path().join("list")).expect("no list");
+        assert!(paste.read(false).await.expect("a copy").secret);
     }
 
-    /// A clipboard holding only an image must send nothing. KDE Connect's
-    /// clipboard carries text; an untyped `wl-paste` hands back the image
-    /// bytes, which went out as 1.6 MB of replacement characters (2026-12-10,
-    /// a 672 KB PNG). The stand-in answers as wl-paste (2.3.0) does with only
-    /// image/png offered: the image bytes when no type is asked for, and
-    /// exit 1 when text is asked for.
+    /// A picture that keeps coming may take its time; one that stopped is
+    /// not waited for.
     #[tokio::test]
-    async fn an_image_on_the_clipboard_is_not_sent_as_text() {
+    async fn only_silence_ends_a_read() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let fake = dir.path().join("wl-paste");
-        crate::utils::test_support::write_program(
-            &fake,
-            "#!/bin/sh\n\
-             if [ \"$*\" = '--no-newline --type text' ]; then\n\
-               echo 'Clipboard content is not available as requested type' >&2; exit 1\n\
-             fi\n\
-             printf '\\211PNG\\r\\n\\032\\n\\377\\376'\n",
-        );
-
-        let read = read_clipboard_via(fake.to_str().expect("utf-8 path"))
-            .await
-            .expect("read");
-        assert_eq!(read, None, "an image-only clipboard has no text to send");
+        let program = dir.path().join("paste");
+        let script = "#!/bin/sh\nfor i in 1 2 3 4 5; do echo $i; sleep $1; done\n";
+        crate::utils::test_support::write_program(&program, script);
+        let source = Source {
+            program: program.to_str().expect("utf-8 path"),
+            patience: std::time::Duration::from_millis(600),
+            ..Source::WL_PASTE
+        };
+        let read = source.run(&["0.2"], None).await.expect("read");
+        assert_eq!(read.as_deref(), Some(&b"1\n2\n3\n4\n5\n"[..]));
+        source.run(&["5"], None).await.expect_err("it went silent");
     }
 
     // -----------------------------------------------------------------
@@ -769,12 +859,7 @@ mod tests {
             X11Tool::Xclip.write_args(),
             &["-i", "-selection", "clipboard"]
         );
-        assert_eq!(
-            X11Tool::Xclip.read_args(),
-            &["-o", "-selection", "clipboard"]
-        );
         assert_eq!(X11Tool::Xsel.write_args(), &["--clipboard", "--input"]);
-        assert_eq!(X11Tool::Xsel.read_args(), &["--clipboard", "--output"]);
         assert_eq!(X11Tool::Xclip.binary_name(), "xclip");
         assert_eq!(X11Tool::Xsel.binary_name(), "xsel");
     }
@@ -785,7 +870,7 @@ mod tests {
         // hash; different content, (almost certainly) different hash.
         let hash = |text: &str, secret| {
             content_hash(&Copied {
-                text: text.to_string(),
+                content: Content::Text(text.to_string()),
                 secret,
             })
         };

@@ -804,7 +804,14 @@ mod tests {
             works: bool,
             text: std::sync::Mutex<String>,
         }
+        #[async_trait::async_trait]
         impl crate::plugins::clipboard::ClipboardBackend for Clipboard {
+            async fn read(
+                &self,
+            ) -> crate::utils::errors::Result<Option<crate::plugins::clipboard::Copied>>
+            {
+                Ok(None)
+            }
             fn name(&self) -> &str {
                 "fake"
             }
@@ -815,6 +822,10 @@ mod tests {
                 *self.text.lock().expect("lock") = content.to_string();
                 Ok(())
             }
+            fn set_file(&self, _: &std::path::Path) -> crate::utils::errors::Result<()> {
+                Ok(())
+            }
+
             fn spawn_watcher(
                 &self,
                 _tx: tokio::sync::mpsc::UnboundedSender<crate::plugins::clipboard::Copied>,

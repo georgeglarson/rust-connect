@@ -694,29 +694,33 @@ async fn test_sms_threads_returns_thread_objects() {
     }
 }
 
-/// The clipboard-request route must exist (handler + OpenAPI annotation +
-/// web-UI button all reference it; the route was missing from the router and
-/// the UI was 404-ing). The test device is registered but not connected, so
-/// a 400 / 500 / connection-error is the expected outcome; 404 would mean
-/// the route was never wired.
-#[tokio::test]
-async fn test_clipboard_request_refuses_a_phone_that_is_not_connected() {
+async fn post(path: &str, body: &'static str) -> axum::response::Response {
     let (state, _temp, api_key) = create_test_app().await;
-    let app = build_router(state);
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v1/devices/test-phoneaaaaaaaaaaaaaaaaaaaaaa/clipboard/request")
-                .header("X-API-Key", &api_key)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
+    let request = Request::builder()
+        .method("POST")
+        .uri(format!(
+            "/api/v1/devices/test-phoneaaaaaaaaaaaaaaaaaaaaaa/{path}"
+        ))
+        .header("X-API-Key", &api_key)
+        .header("Content-Type", "application/json")
+        .body(Body::from(body))
         .unwrap();
+    build_router(state).oneshot(request).await.unwrap()
+}
 
-    assert_not_connected(response).await;
+#[tokio::test]
+async fn test_the_clipboard_goes_only_to_a_connected_device() {
+    assert_not_connected(post("clipboard", "{}").await).await;
+}
+
+/// What it sent may be taken after it has left, if there is anything.
+#[tokio::test]
+async fn test_nothing_can_be_taken_from_a_device_that_sent_nothing() {
+    let response = post("clipboard/take", "").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let body = axum::body::to_bytes(response.into_body(), 4096).await;
+    let body = String::from_utf8(body.unwrap().to_vec()).unwrap();
+    assert!(body.contains("has not sent its clipboard"), "{body}");
 }
 
 /// The dismiss route must exist and must sit under the same singular

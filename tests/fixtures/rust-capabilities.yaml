@@ -17,9 +17,11 @@ plugins:
     incoming_capabilities:
       - kdeconnect.clipboard
       - kdeconnect.clipboard.connect
+      - kdeconnect.clipboard.file
     outgoing_capabilities:
       - kdeconnect.clipboard
       - kdeconnect.clipboard.connect
+      - kdeconnect.clipboard.file
   - name: connectivity
     incoming_capabilities:
       - kdeconnect.connectivity_report
