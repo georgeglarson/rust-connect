@@ -204,9 +204,14 @@ impl ShareInputDevicesRemotePlugin {
         self.guests.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether the plugin that carries out its input is on for it.
+    fn can_move(&self, device_id: &str) -> bool {
+        let switches = self.switches.as_ref();
+        switches.is_none_or(|all| all.is_enabled("mousepad", device_id))
+    }
+
     async fn enters(&self, device_id: &str, enter: &Enter) -> Option<Guest> {
-        let moves = |s: &Arc<PluginSwitches>| s.is_enabled("mousepad", device_id);
-        if !self.input.is_ready() || !self.switches.as_ref().is_none_or(moves) {
+        if !self.input.is_ready() || !self.can_move(device_id) {
             return None;
         }
         let edge = Edge::opposite(enter.exit_edge)?;
@@ -277,6 +282,10 @@ impl Plugin for ShareInputDevicesRemotePlugin {
         let Some(guest) = guests.get_mut(device_id) else {
             return Ok(None);
         };
+        if !self.can_move(device_id) {
+            guests.remove(device_id);
+            return Ok(release((0.0, 0.0)));
+        }
         // What else is wrong with it is for the mousepad plugin to say.
         let Ok(movement) = serde_json::from_value::<Movement>(packet.body) else {
             return Ok(None);
@@ -452,6 +461,20 @@ mod tests {
             .plugin
             .with_switches(Arc::new(PluginSwitches::new(&only, None)));
         assert_eq!(off.enters(4, 0.0, 9.0).await, Some((0, 0)));
+    }
+
+    /// Wherever it is by then: nothing it does arrives any more.
+    #[tokio::test]
+    async fn it_goes_back_once_its_input_is_turned_off() {
+        let mut here = here(&TWO);
+        let switches = Arc::new(PluginSwitches::new(&Default::default(), None));
+        here.plugin = here.plugin.with_switches(switches.clone());
+        assert_eq!(here.enters(2, 0.0, 100.0).await, None);
+        assert_eq!(here.moves(-5.0, 0.0).await, None);
+        let off = switches.set(&DESK.to_string(), "mousepad", false).await;
+        off.unwrap();
+        assert_eq!(here.moves(-5.0, 0.0).await, Some((0, 0)));
+        assert_eq!(here.moves(-5.0, 0.0).await, None);
     }
 
     #[tokio::test]
