@@ -23,6 +23,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::get_device_encryption,
         handlers::get_computer,
         handlers::change_computer,
+        handlers::computer_found,
         handlers::choose_folder,
         handlers::search,
         handlers::unpair_device,
