@@ -99,7 +99,7 @@ impl SystemVolumeProvider {
         match detect_pactl() {
             Some(backend) => {
                 let name = backend.name().to_string();
-                let initial = backend.list_sinks().await;
+                let initial = backend.plugged_sinks().await;
                 match initial {
                     Ok(initial) => {
                         let count = initial.len();
@@ -434,7 +434,7 @@ impl SystemVolumeProvider {
 
         // requestSinks path
         if request_sinks == Some(true) {
-            let sinks = match backend.list_sinks().await {
+            let sinks = match backend.plugged_sinks().await {
                 Ok(sinks) => sinks,
                 Err(e) => {
                     warn!(

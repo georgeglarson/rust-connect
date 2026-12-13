@@ -9,7 +9,7 @@ import vm from 'node:vm';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Files ---');
-const section = page.slice(start, page.indexOf('async function setVolume()', start));
+const section = page.slice(start, page.indexOf('// --- Volume ---', start));
 
 const transfer = (over) => ({
   id: 1, device_id: 'a', direction: 'receiving', state: 'running', filename: 'x.jpg',

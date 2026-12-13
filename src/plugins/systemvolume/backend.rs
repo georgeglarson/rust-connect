@@ -61,6 +61,9 @@ pub struct LocalSinkState {
     /// when a volume is lowered and put back. Not for the other device.
     #[serde(skip)]
     pub channels: Vec<i64>,
+    /// Nothing is plugged in where it leads, such as a screen's sound.
+    #[serde(skip)]
+    pub unplugged: bool,
 }
 
 /// Delta from `pactl subscribe`. The subscription only emits a short event
@@ -109,6 +112,13 @@ pub trait VolumeBackend: Send + Sync {
     /// Snapshot of every sink the backend currently knows about. The
     /// plugin pushes this on `requestSinks` and on hot add/remove.
     async fn list_sinks(&self) -> Result<Vec<LocalSinkState>>;
+
+    /// Those that can be heard.
+    async fn plugged_sinks(&self) -> Result<Vec<LocalSinkState>> {
+        let mut sinks = self.list_sinks().await?;
+        sinks.retain(|sink| !sink.unplugged);
+        Ok(sinks)
+    }
 
     /// Set the absolute volume on the sink. The plugin never scales
     /// (pulse.cpp:44 - 45 reads the wire value as `int` and calls PA
@@ -260,6 +270,14 @@ struct PactlSink {
     volume: Option<Channels>,
     #[serde(default)]
     mute: Option<bool>,
+    #[serde(default)]
+    ports: Vec<PactlPort>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct PactlPort {
+    #[serde(default)]
+    availability: String,
 }
 
 /// The channels by name, in the order pactl lists them, which is the order
@@ -334,6 +352,9 @@ impl PactlSink {
             // pactl sink entries themselves carry no default flag.
             enabled: None,
             channels,
+            // As Plasma decides it (systemvolumeplugin-pulse.cpp:76-79): of
+            // two ports, the other may be the one in use.
+            unplugged: matches!(&self.ports[..], [port] if port.availability == "not available"),
         }
     }
 }
@@ -1010,6 +1031,46 @@ mod tests {
         assert_eq!(converted[1].muted, Some(false));
     }
 
+    #[tokio::test]
+    async fn an_output_with_nothing_plugged_in_is_left_out() {
+        let sink = |name: &str, ports: &[&str]| {
+            let ports: Vec<_> = ports
+                .iter()
+                .map(|is| serde_json::json!({ "name": "port", "availability": is }))
+                .collect();
+            serde_json::json!({ "name": name, "ports": ports })
+        };
+        let list = serde_json::json!([
+            sink("screen", &["not available"]),
+            sink("speakers", &["available"]),
+            sink("unsure", &["availability unknown"]),
+            sink("either", &["not available", "not available"]),
+            sink("virtual", &[]),
+        ]);
+        let parsed: Vec<PactlSink> = serde_json::from_value(list).expect("parse");
+        let sinks = parsed.iter().map(|sink| sink.to_state(65_536)).collect();
+        let backend = MockBackend::new().with_sinks(sinks);
+        let names = |sinks: Vec<LocalSinkState>| -> Vec<String> {
+            sinks.into_iter().map(|sink| sink.name).collect()
+        };
+        assert_eq!(names(backend.list_sinks().await.expect("all")).len(), 5);
+        let plugged = names(backend.plugged_sinks().await.expect("plugged"));
+        assert_eq!(plugged, ["speakers", "unsure", "either", "virtual"]);
+
+        let plugin = super::super::SystemVolumePlugin::new();
+        plugin.disable_watcher_for_test();
+        plugin.set_backend(backend).await;
+        let asks = crate::protocol::types::Packet::new(
+            "kdeconnect.systemvolume.request".to_string(),
+            serde_json::json!({ "requestSinks": true }),
+        );
+        use crate::plugins::plugin::Plugin;
+        let told = plugin.handle_packet("phone", asks).await.expect("read");
+        let list = told.expect("an answer")[0].body["sinkList"].clone();
+        assert_eq!(list.as_array().expect("a list").len(), 4);
+        assert!(plugin.get_local_sink("screen").is_none());
+    }
+
     #[test]
     fn parse_pactl_sink_list_unknown_fields_ignored() {
         let raw = r#"[{
@@ -1046,6 +1107,7 @@ mod tests {
                 muted: None,
                 enabled: None,
                 channels: vec![],
+                unplugged: false,
             },
             LocalSinkState {
                 name: "b".to_string(),
@@ -1055,6 +1117,7 @@ mod tests {
                 muted: None,
                 enabled: None,
                 channels: vec![],
+                unplugged: false,
             },
         ];
         mark_default(&mut states, Some("b"));
@@ -1107,6 +1170,7 @@ mod tests {
             muted: Some(false),
             enabled: Some(true),
             channels: vec![],
+            unplugged: false,
         }];
         let backend = MockBackend::new().with_sinks(sinks).with_default("foo");
         let got = backend.list_sinks().await.expect("list");

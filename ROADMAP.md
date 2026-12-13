@@ -193,9 +193,8 @@ working is the last group.
 - [x] Album art of the phone's song; seek, position, volume, loop and shuffle.
 - [x] The playback speed of this computer's players.
 - [x] Hiding this computer's players while controlling the phone's.
-- [ ] Another computer's outputs, listed and changed. The web page's volume
-      slider does nothing today.
-- [ ] Unplugged outputs left out.
+- [x] Another computer's outputs, listed and changed.
+- [x] Unplugged outputs left out.
 
 **Commands**
 

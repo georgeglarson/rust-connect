@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The outputs of another computer on the web page, each with its volume, mute
+  and whether it is the one in use, in place of a slider that did nothing.
+  `GET /devices/{id}/volume`, `enabled` in `POST /devices/{id}/volume`, and the
+  event `plugin.device_volume_update`.
 - What plays on the phone is a player of this desktop: media keys, the panel,
   the lock screen and `playerctl` control it. A setting per device turns that
   off (`show_players`).
@@ -153,6 +157,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Outputs with nothing plugged in, such as a screen's, are not offered to the
+  phone.
+- `POST /devices/{id}/volume` needs the `name` of the output. Without it nothing
+  happened.
 - `POST /devices/{id}/clipboard/request` is gone: it asked the device for its
   clipboard in a way no device answers. `POST /devices/{id}/clipboard/take`
   puts what the device sent last on the clipboard.

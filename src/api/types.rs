@@ -294,7 +294,9 @@ pub struct VolumeControlRequest {
     /// PulseAudioQt::normalVolume() == 65536, :94). Not a 0.0-1.0 fraction.
     pub volume: Option<i64>,
     pub muted: Option<bool>,
-    #[serde(default)]
+    /// `true` makes it the output the computer uses.
+    pub enabled: Option<bool>,
+    /// Which output, by the `name` in `GET /devices/{id}/volume`.
     pub name: String,
 }
 
