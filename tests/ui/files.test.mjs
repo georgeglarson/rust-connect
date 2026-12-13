@@ -9,7 +9,7 @@ import vm from 'node:vm';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Files ---');
-const section = page.slice(start, page.indexOf('async function requestSftp()', start));
+const section = page.slice(start, page.indexOf('async function setVolume()', start));
 
 const transfer = (over) => ({
   id: 1, device_id: 'a', direction: 'receiving', state: 'running', filename: 'x.jpg',
@@ -24,7 +24,7 @@ function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
     replaceChildren(...c) { this.children = c; this.textContent = ''; },
   });
   const el = (id) => (els[id] ??= element(id));
-  const seen = { posts: [], deleted: [], alerts: [] };
+  const seen = { posts: [], deleted: [], alerts: [], refreshed: [] };
   const ctx = vm.createContext({
     currentDeviceId: 'a', apiKey: 'k', API_BASE: '/api/v1', crypto: webcrypto, URLSearchParams, console,
     fetch: async (url, options) => {
@@ -34,11 +34,12 @@ function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
     },
     fetchAPI: async (method, path, body) => {
       if (method === 'POST') { seen.posts.push({ path, body }); return answer(); }
-      if (method === 'DELETE') { seen.deleted.push(path); return {}; }
+      if (method === 'DELETE') { seen.deleted.push(path); return answer(); }
       return { data: { transfers: typeof transfers === 'function' ? transfers(seen) : transfers } };
     },
     alert: (text) => seen.alerts.push(text),
     logEvent: () => {},
+    refreshData: (what) => seen.refreshed.push(what),
     document: { getElementById: el, createElement: element },
   });
   vm.runInContext(section, ctx);
@@ -238,4 +239,46 @@ test('what became of a text is not said of another device', async () => {
     assert.equal(p.el('share-text-status').textContent, '');
     assert.equal(p.el('share-text').value, 'hello');
   }
+});
+
+const mounted = { data: { opened: true, mount_state: 'unmounted' } };
+
+test('the files are one click away, each folder too', async () => {
+  const p = open({ answer: () => mounted });
+  await p.ctx.browseFiles();
+  assert.equal(p.seen.posts[0].path, '/devices/a/sftp/browse');
+  assert.deepEqual({ ...p.seen.posts[0].body }, { open: true, folder: null });
+  assert.equal(p.el('sftp-status').textContent, '');
+  assert.deepEqual(p.seen.refreshed, ['sftp']);
+
+  const folders = [{ name: '<b>SD</b>', path: '/run/SD' }, { name: 'Phone', path: '/run/Phone' }];
+  p.ctx.renderFiles({ mounted: true, folders });
+  const rows = p.el('sftp-info').children;
+  assert.deepEqual(rows.map((row) => row.children[0].textContent), ['<b>SD</b>', 'Phone']);
+  rows[1].children[1].onclick();
+  assert.equal(p.seen.posts[1].body.folder, 'Phone');
+  p.ctx.renderFiles({ mounted: false });
+  assert.equal(p.el('sftp-info').textContent, '');
+});
+
+test('why there are no files is said, for the device it is about', async () => {
+  const no = () => { throw new Error('No storage locations configured'); };
+  const p = open({ answer: no });
+  const asked = p.ctx.browseFiles();
+  assert.equal(p.el('browse-files').disabled, true);
+  await asked;
+  assert.equal(p.el('sftp-status').textContent, 'No storage locations configured');
+  assert.equal(p.el('browse-files').disabled, false);
+
+  const other = open({ answer: () => { other.ctx.currentDeviceId = 'b'; return no(); } });
+  await other.ctx.browseFiles();
+  assert.equal(other.el('sftp-status').textContent, 'Asking the device…', 'cleared with the pane');
+  assert.deepEqual(other.seen.refreshed, []);
+});
+
+test('files in use stay mounted, and the page says so', async () => {
+  const p = open({ answer: () => ({ data: { mount_state: 'failed' } }) });
+  await p.ctx.unmountFiles();
+  assert.deepEqual(p.seen.deleted, ['/devices/a/sftp/mount']);
+  assert.match(p.el('sftp-status').textContent, /Still in use/);
 });

@@ -10,7 +10,6 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
-use tracing::debug;
 
 const EMPTY: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <xbel version="1.0"
@@ -27,27 +26,13 @@ pub(super) fn remember(files: &[PathBuf]) {
     if cfg!(any(test, feature = "test-helpers")) || files.is_empty() {
         return;
     }
-    let Ok(program) = std::env::current_exe() else {
-        return;
-    };
-    // What Linux calls the program once an update has replaced it.
-    let program = program.to_string_lossy().replace(" (deleted)", "");
     let mut args = vec![OsString::from("remember-files"), OsString::from("--")];
     args.extend(files.iter().map(OsString::from));
-    let mut command = tokio::process::Command::from(crate::utils::outside::command(program, &args));
-    command.stdin(std::process::Stdio::null());
     // Each reads the list and replaces it: two at once would lose one's files.
     static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     tokio::spawn(async move {
         let _turn = ONE_AT_A_TIME.lock().await;
-        let ended = command.output().await;
-        if !ended.as_ref().is_ok_and(|output| output.status.success()) {
-            debug!(
-                ?ended,
-                event = "recent_files_failed",
-                "Could not add to the recent files"
-            );
-        }
+        crate::utils::outside::run_this_program(args).await;
     });
 }
 

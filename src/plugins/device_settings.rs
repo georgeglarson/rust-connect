@@ -31,6 +31,8 @@ pub struct DeviceSettings {
     pub receive_files: bool,
     // Which links from the device open by themselves.
     pub open_links: OpenLinks,
+    // Mount the device's own files whenever it connects.
+    pub mount_files: bool,
     // Whether what is copied here is sent to the device.
     pub clipboard_send: bool,
     // Whether that includes what a password manager marked as secret.
@@ -190,6 +192,7 @@ impl Default for DeviceSettings {
             receive_folder: None,
             receive_files: true,
             open_links: OpenLinks::Links,
+            mount_files: false,
             clipboard_send: true,
             clipboard_send_passwords: true,
             call_popup: true,
@@ -240,6 +243,9 @@ pub struct DeviceSettingsChange {
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_links: Option<OpenLinks>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Mount the device's files whenever it connects")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mount_files: Option<bool>,
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send what is copied here to the device")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clipboard_send: Option<bool>,
@@ -387,6 +393,7 @@ impl DeviceSettingsChange {
         set(&mut settings.receive_folder, text(self.receive_folder));
         set(&mut settings.receive_files, self.receive_files);
         set(&mut settings.open_links, self.open_links);
+        set(&mut settings.mount_files, self.mount_files);
         set(&mut settings.clipboard_send, self.clipboard_send);
         set(
             &mut settings.clipboard_send_passwords,

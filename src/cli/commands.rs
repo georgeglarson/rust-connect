@@ -5,6 +5,7 @@
 //! write. The clap surface, the error type and the client-option
 //! resolution stay in `super`.
 
+mod files;
 mod share;
 
 use std::io::Write;
@@ -43,9 +44,12 @@ const MALFORMED_PLUGIN_SWITCH: &str =
 /// Entry point for client mode: resolve settings, build the HTTP client,
 /// dispatch the subcommand. Output goes to `out` so tests can capture it.
 pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), CliError> {
+    // Nothing for the daemon, which is the one that asks.
     if let Command::RememberFiles { files } = command {
-        // Nothing for the daemon, which is the one that asks.
         return Ok(crate::plugins::share::recent::add(files)?);
+    }
+    if let Command::SidePanel { root, folders } = command {
+        return Ok(crate::plugins::sftp::side_panel::write(root, folders)?);
     }
     let opts = cli.resolve_client_opts()?;
     let client = ApiClient::new(ClientConfig {
@@ -112,7 +116,15 @@ pub fn execute(
             open,
         } => share::send(client, device_id, files, *open, json, out),
         Command::Transfers { cancel } => share::transfers(client, *cancel, json, out),
+        Command::Browse { device_id, folder } => {
+            files::mount(client, device_id, folder.as_deref(), true, json, out)
+        }
+        Command::Mount { device_id } => files::mount(client, device_id, None, false, json, out),
+        Command::Unmount { device_id } => files::unmount(client, device_id, json, out),
         Command::RememberFiles { files } => Ok(crate::plugins::share::recent::add(files)?),
+        Command::SidePanel { root, folders } => {
+            Ok(crate::plugins::sftp::side_panel::write(root, folders)?)
+        }
         Command::Clipboard { action } => cmd_clipboard(client, action.as_ref(), json, out),
     }
 }

@@ -75,6 +75,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
 
         handlers::request_sftp,
         handlers::mount_sftp,
+        handlers::browse_files,
         handlers::unmount_sftp,
         handlers::get_sftp_info,
         handlers::send_file_to_device,
@@ -143,6 +144,9 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::plugins::sftp::SftpRequestResponse,
         handlers::plugins::sftp::SftpInfoResponse,
         handlers::plugins::sftp::SftpMountResponse,
+        handlers::plugins::sftp::BrowseRequest,
+        handlers::plugins::sftp::BrowseResponse,
+        crate::plugins::sftp::Folder,
         handlers::plugins::sftp::SftpUnmountResponse,
         handlers::plugins::sms::SmsThreadsResponse,
         handlers::plugins::sms::SmsThreadResponse,

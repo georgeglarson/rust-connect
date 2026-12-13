@@ -32,6 +32,26 @@ pub(crate) fn command(program: impl AsRef<OsStr>, args: &[OsString]) -> Command 
     command
 }
 
+/// Have one of this program's own commands run, where it may write what the
+/// packaged service may not.
+pub(crate) async fn run_this_program(args: Vec<OsString>) {
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    // What Linux calls the program once an update has replaced it.
+    let program = program.to_string_lossy().replace(" (deleted)", "");
+    let mut command = tokio::process::Command::from(command(program, &args));
+    let ended = command.stdin(std::process::Stdio::null()).output().await;
+    if !ended.as_ref().is_ok_and(|output| output.status.success()) {
+        tracing::debug!(
+            command = ?args.first(),
+            ?ended,
+            event = "own_command_failed",
+            "A command of this program run outside the service failed"
+        );
+    }
+}
+
 /// Arguments that make `systemd-run` run `program args...` outside this
 /// process's sandbox, with our stdin and output, and return its exit
 /// status. `KillMode=process` leaves the sshfs that stays in the background

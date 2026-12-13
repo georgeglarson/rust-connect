@@ -105,10 +105,23 @@ impl ApiClient {
     }
 
     pub fn post_json(&self, path: &str, payload: &serde_json::Value) -> Result<String, CliError> {
+        self.post_json_within(path, payload, REQUEST_TIMEOUT)
+    }
+
+    /// For what the daemon answers only once a device has.
+    pub fn post_json_within(
+        &self,
+        path: &str,
+        payload: &serde_json::Value,
+        limit: Duration,
+    ) -> Result<String, CliError> {
         let url = self.url(path);
         let resp = self
             .agent
             .post(&url)
+            .config()
+            .timeout_global(Some(limit))
+            .build()
             .header("X-API-Key", &self.api_key)
             .content_type("application/json")
             .send(payload.to_string());
