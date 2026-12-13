@@ -279,6 +279,7 @@ mod tests {
             y,
             width,
             height,
+            pixels: (width, height),
         }
     }
 

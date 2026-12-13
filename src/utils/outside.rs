@@ -33,6 +33,28 @@ pub(crate) fn command(program: impl AsRef<OsStr>, args: &[OsString]) -> Command 
     command
 }
 
+/// Like [`command`] in the packaged service, as a unit with a name, to stop
+/// it by. It ends with the service.
+pub(crate) fn unit(name: &str, description: &str, program: &str, args: &[OsString]) -> Command {
+    let mut command = Command::new("systemd-run");
+    command.arg(format!("--unit={name}"));
+    command.arg("--property=BindsTo=rust-connect.service");
+    command.args(self::args(description, program.as_ref(), args));
+    command
+}
+
+/// Whether there is such a program.
+pub(crate) fn finds(program: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let runs = |file: PathBuf| {
+        std::fs::metadata(file).is_ok_and(|f| f.is_file() && f.permissions().mode() & 0o111 != 0)
+    };
+    std::env::split_paths(&path).any(|folder| runs(folder.join(program)))
+}
+
 /// Where this program is.
 pub(crate) fn this_program() -> std::io::Result<PathBuf> {
     std::env::current_exe().map(installed)
@@ -108,7 +130,13 @@ pub(crate) fn args(description: &str, program: &OsStr, args: &[OsString]) -> Vec
 
 #[cfg(test)]
 mod tests {
-    use super::installed;
+    use super::{finds, installed};
+
+    #[test]
+    fn programs_are_found_by_name() {
+        assert!(finds("sh"));
+        assert!(!finds("no-such-program"));
+    }
 
     #[test]
     fn an_update_does_not_hide_the_program() {

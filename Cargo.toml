@@ -125,7 +125,7 @@ reis = { version = "0.7.1", default-features = false, features = ["tokio"] }
 xkbcommon = "0.9"
 # Files passed to and from the Wayland compositor (keymaps). In the tree
 # through zbus, reis and tempfile.
-rustix = { version = "1", default-features = false, features = ["std", "net", "fs"] }
+rustix = { version = "1", default-features = false, features = ["std", "net", "fs", "process"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 regex = "1.13.2"
 # reis re-exports enumflags2 (`pub use enumflags2;` at lib.rs:38), so

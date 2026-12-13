@@ -50,7 +50,7 @@ use notifications::Numbers;
 use notifications::{Notification, Notifications};
 use object::{say, AnyObject, Object, Properties, Said, Value};
 use remote::{RemoteCommands, RemoteControl, RemoteKeyboard, RemoteVolume};
-use status::{Battery, Connectivity, Lock, Telephony};
+use status::{Battery, Connectivity, Lock, Telephony, VirtualMonitor};
 
 const NAME: &str = "org.kde.kdeconnect";
 const ROOT: &str = "/modules/kdeconnect";
@@ -359,6 +359,7 @@ fn plugin_objects(plugin: &str, of: &Of, all: &mut Objects) {
             at(of, Sms::new(here()))
         }
         "telephony" => at(of, Telephony),
+        "virtualmonitor" => at(of, VirtualMonitor(here())),
         // It has nothing to ask.
         _ => return,
     };

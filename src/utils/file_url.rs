@@ -8,10 +8,17 @@ use std::path::{Path, PathBuf};
 
 /// The URL of an absolute path.
 pub(crate) fn of(path: &Path) -> String {
-    let mut url = "file://".to_string();
-    for &byte in path.as_os_str().as_bytes() {
+    let parts = path.as_os_str().as_bytes().split(|byte| *byte == b'/');
+    let parts: Vec<String> = parts.map(encode).collect();
+    format!("file://{}", parts.join("/"))
+}
+
+/// A part of any URL.
+pub(crate) fn encode(part: &[u8]) -> String {
+    let mut url = String::with_capacity(part.len());
+    for &byte in part {
         match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
                 url.push(char::from(byte));
             }
             _ => url.push_str(&format!("%{byte:02X}")),

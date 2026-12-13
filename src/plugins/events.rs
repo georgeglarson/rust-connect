@@ -46,6 +46,13 @@ pub enum PluginEvent {
         device_id: String,
         is_locked: bool,
     },
+    /// A device became a monitor of this computer, or is none any more.
+    VirtualMonitorUpdate {
+        device_id: String,
+        active: bool,
+        /// Why it is none.
+        last_error: Option<String>,
+    },
     ConnectivityUpdate {
         device_id: String,
         sims: Vec<crate::plugins::connectivity::Sim>,

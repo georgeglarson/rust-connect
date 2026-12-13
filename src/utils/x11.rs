@@ -230,12 +230,8 @@ impl Welcome {
         let screen = body
             .get(32 + vendor + formats..)
             .ok_or(ErrorKind::InvalidData)?;
-        let whole = Screen {
-            x: 0,
-            y: 0,
-            width: u16_at(screen, 20)?.into(),
-            height: u16_at(screen, 22)?.into(),
-        };
+        let (width, height) = (u16_at(screen, 20)?, u16_at(screen, 22)?);
+        let whole = Screen::plain(0, 0, width.into(), height.into());
         // Each depth has its kinds of colours, 24 bytes each.
         let mut see_through = None;
         let depths = *screen.get(39).ok_or(ErrorKind::InvalidData)?;
@@ -265,12 +261,8 @@ fn monitors_in(answer: &[u8]) -> Result<Vec<Screen>> {
     let mut at = 32;
     for _ in 0..u32_at(answer, 12)? {
         let place = |i: usize| Ok::<_, Error>(u16_at(answer, at + i)?.cast_signed().into());
-        let screen = Screen {
-            x: place(8)?,
-            y: place(10)?,
-            width: u16_at(answer, at + 12)?.into(),
-            height: u16_at(answer, at + 14)?.into(),
-        };
+        let (width, height) = (u16_at(answer, at + 12)?, u16_at(answer, at + 14)?);
+        let screen = Screen::plain(place(8)?, place(10)?, width.into(), height.into());
         let is_main = answer.get(at + 4) == Some(&1);
         found.push((!is_main, screen));
         at += 24 + usize::from(u16_at(answer, at + 6)?) * 4;
@@ -400,12 +392,7 @@ pub(crate) mod tests {
             return;
         };
         let mut server = Server::to(&xvfb.1, &[]).unwrap();
-        let whole = Screen {
-            x: 0,
-            y: 0,
-            width: 320,
-            height: 200,
-        };
+        let whole = Screen::plain(0, 0, 320, 200);
         assert_eq!(server.monitors().unwrap(), [whole]);
         let window = server.window(40).unwrap();
         // All of it but the first row.

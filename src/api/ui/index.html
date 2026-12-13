@@ -164,6 +164,7 @@
                                 <button id="connect-device" onclick="action('connect')" class="secondary">Connect</button>
                                 <button id="disconnect-device" onclick="action('disconnect')" class="secondary">Disconnect</button>
                                 <button id="lock-device" onclick="lockDevice(!deviceLocked)" class="secondary" style="display:none;"></button>
+                                <button id="use-as-monitor" onclick="useAsMonitor(!isMonitor)" class="secondary" style="display:none;"></button>
                                 <button id="unpair-device" onclick="action('unpair')" class="danger">Unpair</button>
                             </div>
                             <div id="sas-display" style="display:none; margin:1rem 0; padding:1rem; background:rgba(255,200,0,0.1); border-left:4px solid #ffc800; border-radius:4px;">
@@ -567,6 +568,7 @@
             sendnotifications: ['Notifications from this computer', 'They are shown on the device too'],
             sftp: ["The device's files", 'Browse them in the file manager'],
             share: ['Files, links and text', 'Send them to each other'],
+            virtualmonitor: ['Extra monitor', 'Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other'],
             shareinputdevicesremote: ["Its mouse and keyboard on this computer", 'Through an edge of its screen'],
             shareinputdevices: ["Use it with this computer's mouse and keyboard", 'Through an edge of the screen'],
             sms: ['Messages', "Read and write the phone's SMS here"],
@@ -1283,6 +1285,7 @@
 
             renderPairing(d);
             offerLock(d);
+            offerMonitor(d);
             // Only what can be done now.
             const there = d.state === 'connected';
             const paired = d.pair_state === 'paired';
@@ -1333,6 +1336,38 @@
             if (!device) return;
             try {
                 await fetchAPI('POST', `/devices/${device}/lock`, { action: lock ? 'lock' : 'unlock' });
+            } catch (e) { alert(e.message); }
+        }
+
+        // --- Extra monitor ---
+
+        let isMonitor = false;
+        let monitorSeq = 0;
+
+        function showMonitor(active) {
+            monitorSeq++;
+            isMonitor = active;
+            document.getElementById('use-as-monitor').textContent = active ? 'Stop using it as a monitor' : 'Use it as an extra monitor';
+        }
+
+        // Only another computer can be one.
+        async function offerMonitor(device) {
+            const can = device.state === 'connected' && device.pair_state === 'paired'
+                && (device.incoming_capabilities || []).includes('kdeconnect.virtualmonitor.request');
+            document.getElementById('use-as-monitor').style.display = can ? '' : 'none';
+            showMonitor(false);
+            if (!can) return;
+            const seq = monitorSeq;
+            const { data } = await fetchAPI('GET', `/devices/${device.id}/virtualmonitor`).catch(() => ({}));
+            if (data && device.id === currentDeviceId && seq === monitorSeq) showMonitor(data.active);
+        }
+
+        // If it ends, that comes as an event, and why as a popup.
+        async function useAsMonitor(use) {
+            const device = currentDeviceId;
+            if (!device) return;
+            try {
+                await fetchAPI(use ? 'POST' : 'DELETE', `/devices/${device}/virtualmonitor`);
             } catch (e) { alert(e.message); }
         }
 
@@ -3465,6 +3500,9 @@
             }
             if (eventType === 'LockUpdate' && payload.device_id === currentDeviceId) {
                 showLocked(payload.is_locked);
+            }
+            if (eventType === 'VirtualMonitorUpdate' && payload.device_id === currentDeviceId) {
+                showMonitor(payload.active);
             }
             if (eventType === 'ConnectivityUpdate') {
                 renderPluginData('connectivity', payload);

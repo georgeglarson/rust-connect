@@ -159,3 +159,10 @@ plugins:
       - kdeconnect.telephony
     outgoing_capabilities:
       - kdeconnect.telephony.request_mute
+  - name: virtualmonitor
+    incoming_capabilities:
+      - kdeconnect.virtualmonitor
+      - kdeconnect.virtualmonitor.request
+    outgoing_capabilities:
+      - kdeconnect.virtualmonitor
+      - kdeconnect.virtualmonitor.request

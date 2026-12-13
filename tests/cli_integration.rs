@@ -2229,6 +2229,14 @@ fn test_what_a_device_is_asked() {
             r#"POST /api/v1/devices/dev-b/lock {"action":"unlock"}"#,
         ),
         (
+            vec!["monitor", "desk"],
+            "POST /api/v1/devices/dev-b/virtualmonitor",
+        ),
+        (
+            vec!["monitor", "desk", "--stop"],
+            "DELETE /api/v1/devices/dev-b/virtualmonitor",
+        ),
+        (
             vec!["calls", "dev-a", "--mute"],
             "POST /api/v1/devices/dev-a/telephony/mute",
         ),

@@ -383,9 +383,8 @@ fn move_to(req: &MousepadRequest) -> Vec<InputAction> {
 /// unchanged to libei/the portal — waylandremoteinput.cpp:394-401,
 /// 523-524). That is only meaningful when sender and receiver share a
 /// screen, which is true for upstream's sole in-process producer
-/// (shareinputdevicesremote) and never true for a real network peer. We
-/// have no screen-geometry query in this codebase to scale against even if
-/// a peer did send real pixels, so incoming coordinates are rounded and
+/// (shareinputdevicesremote) and never true for a real network peer. Even
+/// if one did send real pixels, nothing says of which screen, so incoming coordinates are rounded and
 /// clamped directly into `[0, FULL_WIDTH]` with no separate
 /// normalization step. A peer that sends coordinates already within that
 /// range lands correctly; no real display exceeds 65535px in either

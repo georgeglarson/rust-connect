@@ -56,6 +56,7 @@ mod switches_tests;
 pub mod systemvolume;
 pub mod telephony;
 pub mod tool;
+pub mod virtualmonitor;
 mod wayland_idle;
 
 use std::sync::Arc;
@@ -97,6 +98,7 @@ pub use switches::{PluginSwitches, SwitchSource, DEFAULT_OFF};
 pub use systemvolume::SystemVolumePlugin;
 pub use telephony::TelephonyPlugin;
 pub use tool::{Tool, ToolParameter};
+pub use virtualmonitor::{MonitorStatus, VirtualMonitorPlugin};
 
 /// Typed accessor for all plugin instances.
 /// Replaces individual plugin fields on AppState.
@@ -129,6 +131,7 @@ pub struct PluginAccess {
     pub remotecommands: Arc<RemoteCommandsPlugin>,
     pub shareinputdevices: Arc<ShareInputDevicesPlugin>,
     pub shareinputdevicesremote: Arc<ShareInputDevicesRemotePlugin>,
+    pub virtualmonitor: Arc<VirtualMonitorPlugin>,
 }
 
 impl PluginAccess {
@@ -161,6 +164,7 @@ impl PluginAccess {
             self.remotecommands.clone(),
             self.shareinputdevices.clone(),
             self.shareinputdevicesremote.clone(),
+            self.virtualmonitor.clone(),
         ]
     }
 }

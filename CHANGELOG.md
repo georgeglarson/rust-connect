@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   phone's keyboard is not ready, as does `GET /api/v1/devices/{id}/remotekeyboard`.
 - This computer used with the mouse and keyboard of another one: push its pointer
   through the edge of its screen. That works from KDE Connect and Rust Connect.
+- Another computer as an extra monitor of this one, or this one as one of it, as
+  with KDE Connect: "Use it as an extra monitor" on the web page, or
+  `rust-connect monitor NAME`. The computer with the desktop needs KRDP, the one
+  that shows it a program for remote desktops, such as KRDC.
 - A pointer on the slides when the phone points at them: a red dot, an electric
   one, or the mouse as before (`rust-connect settings NAME --presenter-pointer`).
 - A popup when the drawing tablet of a device cannot be used here.

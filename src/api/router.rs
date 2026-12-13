@@ -220,6 +220,12 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(handlers::get_device_lock).post(handlers::lock_device),
         )
         .route(
+            "/api/v1/devices/{device_id}/virtualmonitor",
+            get(handlers::get_virtual_monitor)
+                .post(handlers::start_virtual_monitor)
+                .delete(handlers::stop_virtual_monitor),
+        )
+        .route(
             "/api/v1/devices/{device_id}/findmyphone",
             post(handlers::find_my_phone),
         )

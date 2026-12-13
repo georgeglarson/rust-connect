@@ -471,6 +471,22 @@ feature_ledger:
     reason: "Where the pointer comes in and when it goes back, worked out from the sizes of the screens (src/utils/screens.rs). Not tried with a KDE desktop on the other side."
     owner: "vk #1041"
 
+  - feature: virtualmonitor
+    rust_impl: true
+    upstream:
+    upstream_ref: "kdeconnect-kde plugins/virtualmonitor/ (no android or gsconnect equivalent: between desktops)"
+    desktop_effect: UNVERIFIED
+    api_surface: PASS
+    lifecycle: PASS
+    hostile_input: PASS
+    fixture_provenance: UNVERIFIED
+    live_device: NOT-APPLICABLE
+    environment: UNVERIFIED
+    status: UNVERIFIED
+    cite: "src/plugins/virtualmonitor/tests.rs: a_device_becomes_a_monitor_and_stops_being_one, it_tries_again_after_a_crash_and_says_why_it_gave_up, it_gives_up_on_one_that_always_crashes, a_monitor_of_a_device_is_opened_at_its_address (which also refuses other kinds of links), only_a_sensible_screen_is_passed_on; src/plugins/virtualmonitor/server.rs tests run a shell script in KRDP's place (virtualmonitorplugin.cpp:99-261)"
+    reason: "The messages and what is done with them are tested; KRDP itself and KRDC have not been run with it, as they are not on the machine it was built on."
+    owner: "vk #1041"
+
   - feature: sms
     rust_impl: true
     upstream:
@@ -1090,16 +1106,16 @@ feature_ledger:
     rust_impl: false
     upstream: kdeconnect-kde
     upstream_ref: "kdeconnect-kde plugins/virtualmonitor/kdeconnect_virtualmonitor.json"
-    desktop_effect: UNVERIFIED
-    api_surface: UNVERIFIED
-    lifecycle: UNVERIFIED
-    hostile_input: UNVERIFIED
-    fixture_provenance: UNVERIFIED
+    desktop_effect: NOT-APPLICABLE
+    api_surface: NOT-APPLICABLE
+    lifecycle: NOT-APPLICABLE
+    hostile_input: NOT-APPLICABLE
+    fixture_provenance: NOT-APPLICABLE
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
-    status: FAIL
-    cite:
-    reason: "Not built (was filed as deferred until 2026-12-12; see ROADMAP.md). spawns KRDP (krdpserver --virtual-monitor) + RDP credentials (virtualmonitorplugin.cpp:92-261); desktop-to-desktop only (the pinned Android app has NO virtualmonitor plugin), environment-heavy, no Android test path. No capability advertised → nothing dishonest."
+    environment: NOT-APPLICABLE
+    status: NOT-APPLICABLE
+    cite: "row satisfied as the rust plugin `virtualmonitor`"
+    reason: "rolled-up to rust plugin `virtualmonitor`"
     owner: "Task 3.1 (classified 2026-08-14)"
 
   # Android-only roles not yet mapped to a Rust plugin.

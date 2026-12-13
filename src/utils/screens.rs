@@ -14,9 +14,36 @@ pub(crate) struct Screen {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+    /// How large it is in pixels.
+    pub pixels: (i32, i32),
 }
 
 impl Screen {
+    /// One where a unit is a pixel.
+    pub fn plain(x: i32, y: i32, width: i32, height: i32) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+            pixels: (width, height),
+        }
+    }
+
+    /// How many pixels a unit is.
+    pub fn scale(&self) -> f64 {
+        // Of a screen on its side the two are the other way round.
+        let (long, pixels) = (
+            self.width.max(self.height),
+            self.pixels.0.max(self.pixels.1),
+        );
+        if long > 0 && pixels > 0 {
+            f64::from(pixels) / f64::from(long)
+        } else {
+            1.0
+        }
+    }
+
     pub fn right(&self) -> i32 {
         self.x.saturating_add(self.width)
     }
@@ -31,12 +58,8 @@ impl Screen {
         let y = screens.iter().map(|s| s.y).min()?;
         let right = screens.iter().map(Self::right).max()?;
         let bottom = screens.iter().map(Self::bottom).max()?;
-        Some(Self {
-            x,
-            y,
-            width: right.saturating_sub(x),
-            height: bottom.saturating_sub(y),
-        })
+        let (width, height) = (right.saturating_sub(x), bottom.saturating_sub(y));
+        Some(Self::plain(x, y, width, height))
     }
 }
 
@@ -56,7 +79,7 @@ fn of_wayland(socket: &Path) -> Result<Vec<Screen>> {
     for output in outputs {
         let described = connection.new_object();
         connection.send(manager, 1, &[described, output])?;
-        screens.push((described, Screen::default()));
+        screens.push((output, described, Screen::default()));
     }
     let done = connection.new_object();
     connection.send(wayland::DISPLAY, 0, &[done])?;
@@ -65,16 +88,22 @@ fn of_wayland(socket: &Path) -> Result<Vec<Screen>> {
         if event.object == done {
             break;
         }
-        let Some((_, screen)) = screens.iter_mut().find(|(id, _)| *id == event.object) else {
+        let about = event.object;
+        let of = |(output, described, _): &&mut _| [*output, *described].contains(&about);
+        let Some((output, _, screen)) = screens.iter_mut().find(of) else {
             continue;
         };
-        match event.opcode {
-            0 => (screen.x, screen.y) = pair(&event.body)?,
-            1 => (screen.width, screen.height) = pair(&event.body)?,
+        match (about == *output, event.opcode) {
+            (false, 0) => (screen.x, screen.y) = pair(&event.body)?,
+            (false, 1) => (screen.width, screen.height) = pair(&event.body)?,
+            // A mode, after its flags. The one that is in use has the first.
+            (true, 1) if event.body.first().is_some_and(|flags| flags & 1 == 1) => {
+                screen.pixels = pair(event.body.get(4..).unwrap_or_default())?;
+            }
             _ => {}
         }
     }
-    let screens = screens.into_iter().map(|(_, screen)| screen);
+    let screens = screens.into_iter().map(|(.., screen)| screen);
     // One that is turned off has no size.
     Ok(screens.filter(|s| s.width > 0 && s.height > 0).collect())
 }

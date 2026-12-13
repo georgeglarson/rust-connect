@@ -80,6 +80,7 @@ pub(super) const KINDS: &[Kind] = &[
     kind("sms", "mail-message-new-list", "sms", &["sms.messages", "sms.attachment_file"], &["sms.request", "sms.request_conversations", "sms.request_conversation", "sms.request_attachment"]),
     kind("systemvolume", "audio-volume-high", "systemvolume", &["systemvolume.request"], &["systemvolume"]),
     kind("telephony", "call-start", "telephony", &["telephony"], &["telephony.request_mute"]),
+    kind("virtualmonitor", "krdc", "virtualmonitor", &["virtualmonitor", "virtualmonitor.request"], &["virtualmonitor", "virtualmonitor.request"]),
 ];
 
 impl Kind {

@@ -179,6 +179,48 @@ impl Object for Lock {
     }
 }
 
+pub(super) struct VirtualMonitor(pub(super) Of);
+
+#[async_trait]
+impl Object for VirtualMonitor {
+    const NAME: &'static str = "org.kde.kdeconnect.device.virtualmonitor";
+    const MEMBERS: &'static [Member] = &[
+        Property("active", "b"),
+        Property("isVirtualMonitorAvailable", "b"),
+        Property("lastError", "s"),
+        Method("requestVirtualMonitor", "", "b"),
+        Method("stop", "", ""),
+        Signal("activeChanged", ""),
+    ];
+
+    async fn properties(&self) -> Properties {
+        let status = self.0.state.plugins.virtualmonitor.status(&self.0.id);
+        vec![
+            ("active", Value::from(status.active)),
+            ("isVirtualMonitorAvailable", Value::from(status.available)),
+            (
+                "lastError",
+                Value::from(status.last_error.unwrap_or_default()),
+            ),
+        ]
+    }
+
+    /// What asked reads `lastError` when it could not be started.
+    async fn call(&self, method: &str, _: Asked) -> fdo::Result<Option<Value>> {
+        let (state, device) = self.0.at();
+        if method == "stop" {
+            return done(handlers::stop_virtual_monitor(state, device).await);
+        }
+        let started = handlers::start_virtual_monitor(state, device).await;
+        Ok(Some(Value::from(started.is_ok())))
+    }
+
+    fn changed(before: &Properties, now: &Properties) -> Vec<Said> {
+        let told = differing(before, now, &[("active", "activeChanged")]);
+        told.into_iter().map(|(s, _)| (s, Vec::new())).collect()
+    }
+}
+
 /// It only says that there is a call: `callReceived`, of
 /// [`PluginEvent::TelephonyUpdate`](crate::plugins::events::PluginEvent).
 pub(super) struct Telephony;

@@ -185,6 +185,17 @@ pub enum Command {
         /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
     },
+    /// Use another computer as an extra monitor of this one
+    ///
+    /// This computer needs KRDP (the program krdpserver) for it, the other one
+    /// a program for remote desktops, such as KRDC.
+    Monitor {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+        /// Use it no longer
+        #[arg(long)]
+        stop: bool,
+    },
     /// Show a device's battery
     Battery {
         /// Device name or ID, or the start of its ID (see `rust-connect devices`)

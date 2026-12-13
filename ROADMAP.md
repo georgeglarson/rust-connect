@@ -214,7 +214,7 @@ working is the last group.
 - [x] The presenter's on-screen pointer.
 - [x] Being controlled by another device's mouse and keyboard across a screen
       edge (`shareinputdevicesremote`).
-- [ ] Using a device as an extra monitor (`virtualmonitor`).
+- [x] Using a device as an extra monitor (`virtualmonitor`).
 - [x] A popup when the drawing tablet cannot be used.
 
 **Ways to reach it**

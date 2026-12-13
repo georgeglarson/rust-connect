@@ -23,6 +23,7 @@ pub mod sms;
 pub mod switches;
 pub mod systemvolume;
 pub mod telephony;
+pub mod virtualmonitor;
 pub mod volume;
 
 pub use battery::*;
@@ -42,6 +43,7 @@ pub use sms::*;
 pub use switches::*;
 pub use systemvolume::*;
 pub use telephony::*;
+pub use virtualmonitor::*;
 pub use volume::*;
 
 #[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]

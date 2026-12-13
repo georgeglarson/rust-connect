@@ -162,6 +162,7 @@ rust-connect settings <device-id> # show them; `--help` lists what can be change
 rust-connect share <device-id> <file or link>... [--open]
 rust-connect share <device-id> --text "text"
 rust-connect lock <device-id>   # Another computer; or: unlock
+rust-connect monitor <device-id> # Another computer, as an extra monitor; --stop
 rust-connect battery <device-id>
 rust-connect signal <device-id> # Of each SIM
 rust-connect calls <device-id>  # Those since it connected; --mute stops it ringing
@@ -518,7 +519,7 @@ src/
   cli/               clap CLI and the client-mode subcommands
   device/            Device registry, lifecycle, event broadcasting
   protocol/          KDE Connect protocol (discovery, connection, pairing, packet, router, crypto, connection_loop, listener, payload_transfer)
-  plugins/           Plugin system, 26 plugins (ping, battery, notification, sms, clipboard, share, mpris, telephony, pausemusic, connectivity, sftp, mousepad, lock, systemvolume, findmyphone, findthisdevice, presenter, contacts, runcommand, sendnotifications, remotekeyboard, digitizer, screensaver_inhibit, remotecommands, shareinputdevices, shareinputdevicesremote)
+  plugins/           Plugin system, 27 plugins (ping, battery, notification, sms, clipboard, share, mpris, telephony, pausemusic, connectivity, sftp, mousepad, lock, systemvolume, findmyphone, findthisdevice, presenter, contacts, runcommand, sendnotifications, remotekeyboard, digitizer, screensaver_inhibit, remotecommands, shareinputdevices, shareinputdevicesremote, virtualmonitor)
   services/          Service manager and connection orchestration
   config/            Settings
   utils/             Errors, logging

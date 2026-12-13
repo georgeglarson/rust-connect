@@ -141,6 +141,12 @@ pub fn load_default_plugins(
         shareinputdevicesremote: Arc::new(
             super::ShareInputDevicesRemotePlugin::new(desktop_input).with_switches(plugin_switches),
         ),
+        virtualmonitor: Arc::new(
+            super::VirtualMonitorPlugin::new()
+                .with_popups(popups.clone())
+                .with_events(plugin_events.clone())
+                .with_connection_manager(connection_manager.clone()),
+        ),
         contacts: Arc::new(
             super::ContactsPlugin::with_events(plugin_events.clone())
                 .with_folder(settings.data_dir.join("contacts"))

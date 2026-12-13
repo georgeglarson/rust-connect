@@ -111,6 +111,23 @@ character without a key one (needs `xmodmap` and `xkbcomp`). With `/dev/uinput`
 on Wayland it asks the desktop's prompt for those. `input_untypable` in
 the log means that neither was there.
 
+## Another computer does not become a monitor
+
+- The computer whose desktop it shows needs KRDP (`krdpserver`), the other one a
+  program for remote desktops, such as KRDC. Connect the two anew after
+  installing one: they tell each other only then.
+- KRDP waits for the other computer on TCP port 5901, or the next free one,
+  which the firewall has to let in: `sudo ufw allow 5901:5910/tcp`.
+- KRDP needs a desktop that can make virtual monitors, as Plasma can. What it
+  said when it ended:
+
+```bash
+journalctl --user -u rust-connect EVENT=krdp_ended EVENT=virtual_monitor_failed -n 5
+```
+
+Other users of the computer can read KRDP's password in the list of programs
+while the monitor is in use. It is another one each time.
+
 ## Clipboard sync does nothing on the desktop
 
 ```bash
