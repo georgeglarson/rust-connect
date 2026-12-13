@@ -47,7 +47,7 @@ impl Outgoing {
         if self.text.is_empty() && self.files.is_empty() {
             return bad("A message needs a text or a file");
         }
-        let mut bytes = 0;
+        let mut bytes = self.text.len();
         for file in &self.files {
             let decoded =
                 base64::engine::general_purpose::STANDARD.decode(&file.base64_encoded_file);
@@ -58,7 +58,7 @@ impl Outgoing {
             }
         }
         if bytes > MAX_FILES_BYTES {
-            return bad("The attached files are larger than 20 MB together");
+            return bad("The message and its files are larger than 20 MB together");
         }
         let addresses: Vec<_> = addresses.iter().map(|a| json!({ "address": a })).collect();
         let mut body = json!({ "version": 2, "addresses": addresses });
@@ -170,6 +170,9 @@ mod tests {
         message.files = vec![file(&half)];
         message.packet().unwrap();
         message.files.push(file(&half));
+        assert!(message.packet().unwrap_err().to_string().contains("20 MB"));
+        message.files.pop();
+        message.text = "a".repeat(MAX_FILES_BYTES / 2);
         assert!(message.packet().unwrap_err().to_string().contains("20 MB"));
     }
 }

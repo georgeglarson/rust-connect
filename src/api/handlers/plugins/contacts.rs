@@ -121,7 +121,7 @@ pub async fn get_contacts(
         ("uid" = String, Path, description = "The contact's `uid`")
     ),
     responses(
-        (status = 200, description = "The contact's picture: JPEG, PNG, GIF or WebP", body = Vec<u8>, content_type = "image/jpeg"),
+        (status = 200, description = "The contact's picture: JPEG, PNG, GIF or WebP", body = Vec<u8>, content_type = "image/*"),
         (status = 400, description = "Invalid device id", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "No such contact, or it has no picture", body = ApiError),

@@ -1837,9 +1837,14 @@
             row.style.display = 'flex';
             row.style.gap = '0.5rem';
             row.tabIndex = 0;
+            row.setAttribute('role', 'button');
             const open = () => viewSmsThread(t.thread_id);
             row.addEventListener('click', open);
-            row.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+            row.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                open();
+            });
             const contact = t.addresses?.length === 1 && smsContactOf(t.addresses[0].address);
             if (contact && contact.hasPhoto) {
                 const img = document.createElement('img');
@@ -2042,13 +2047,14 @@
             if (openSmsThreadId === null && smsRecipients === null) return;
             const text = document.getElementById('sms-msg').value;
             const key = openSmsThreadId ?? 'new';
-            if (text || smsFiles.length) smsDrafts.set(key, { text, files: smsFiles });
+            const to = smsRecipients || [];
+            if (text || smsFiles.length) smsDrafts.set(key, { text, files: smsFiles, to });
             else smsDrafts.delete(key);
         }
 
         function startSmsDraft(key) {
             const draft = smsDrafts.get(key);
-            smsRecipients = key === 'new' ? [] : null;
+            smsRecipients = key === 'new' ? draft?.to || [] : null;
             smsFiles = draft?.files || [];
             document.getElementById('sms-msg').value = draft?.text || '';
             document.getElementById('sms-to').value = '';
@@ -2182,6 +2188,10 @@
             const files = smsFiles;
             if (thread === null && !to?.length) return setSmsStatus('Who is it for?');
             if (!text.trim() && !files.length) return setSmsStatus('There is nothing to send.');
+            // Not read for nothing: the daemon takes no more than this.
+            if (files.reduce((sum, file) => sum + (file.size || 0), 0) > 20 * 1024 * 1024) {
+                return setSmsStatus('The files are larger than 20 MB together.');
+            }
             const isStill = () => currentDeviceId === device && openSmsThreadId === thread && smsRecipients === asked;
             button.disabled = true;
             setSmsStatus('Sending…');

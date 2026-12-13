@@ -74,6 +74,8 @@ function element(kind) {
     get textContent() { return this.text + this.kids.map((k) => k.textContent).join('|'); },
     all(kind) { return this.kids.flatMap((k) => [...(k.kind === kind ? [k] : []), ...(k.all?.(kind) || [])]); },
     addEventListener(name, f) { listeners[name] = f; },
+    setAttribute(name, value) { this[name] = value; },
+    key(key) { return listeners.keydown({ key, preventDefault() {} }); },
     click(e = {}) { return listeners.click(e); },
     classList: { add() {}, remove() {} }, focus() {}, scrollIntoView() {}, showModal() { this.isOpen = true; },
   };
@@ -344,7 +346,7 @@ function phone(more = {}) {
       readAsDataURL(file) { this.result = `data:${file.type};base64,${file.data}`; queueMicrotask(() => this.onload()); }
     },
   });
-  const sends = () => sent.filter(([, path]) => path.endsWith('/send')).map(([, , body]) => body);
+  const sends = () => sent.filter(([method, path]) => method === 'POST' && path.endsWith('/send')).map(([, , body]) => body);
   return { ...o, answers, sent, sends, write: (text) => { o.el('sms-msg').value = text; return o.ctx.sendSms(); } };
 }
 
@@ -394,6 +396,15 @@ test('what is being written stays with its conversation', async () => {
   o.ctx.newSms();
   await o.ctx.viewSmsThread(5);
   assert.deepEqual([o.el('sms-msg').value, o.ctx.smsFiles.length], ['to five', 1]);
+  // A new one also keeps who it is for.
+  o.ctx.newSms();
+  o.el('sms-to').value = '22333';
+  o.ctx.addSmsRecipient();
+  o.el('sms-msg').value = 'to them';
+  await o.ctx.viewSmsThread(5);
+  o.ctx.newSms();
+  assert.equal(o.els['sms-recipients'].textContent, '22333 ✕');
+  assert.equal(o.el('sms-msg').value, 'to them');
 });
 
 test('a new message goes to people by name or number', async () => {
@@ -452,6 +463,25 @@ test('a new conversation does not take the place of what is read meanwhile', asy
   assert.equal(o.ctx.openSmsThreadId, 6);
   await o.ctx.viewSmsThread(5);
   assert.match(o.els['sms-thread-messages'].textContent, /hello/);
+});
+
+test('too much is refused before it is read', async () => {
+  const o = phone();
+  await o.ctx.viewSmsThread(5);
+  o.ctx.addSmsFiles([{ name: 'a', size: 11 << 20 }, { name: 'b', size: 11 << 20 }]);
+  await o.write('');
+  assert.match(o.els['sms-status'].textContent, /20 MB/);
+  assert.equal(o.sends().length, 0);
+});
+
+test('a conversation opens with the keys of a button', () => {
+  const o = phone();
+  const opened = [];
+  o.ctx.viewSmsThread = (id) => opened.push(id);
+  const row = o.ctx.smsThreadRow(thread(), 'Brother', '1');
+  assert.equal(row.role, 'button');
+  for (const key of ['a', 'Enter', ' ']) row.key(key);
+  assert.deepEqual(opened, [5, 5]);
 });
 
 test('files go along', async () => {

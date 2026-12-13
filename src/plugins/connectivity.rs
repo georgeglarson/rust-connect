@@ -107,6 +107,15 @@ impl Plugin for ConnectivityPlugin {
         };
         let mut sims = Vec::new();
         for (sub_id, info) in entries.iter().take(MAX_SIMS) {
+            let Ok(id) = sub_id.parse() else {
+                warn!(
+                    device_id = %device_id,
+                    subscription_id = ?sub_id,
+                    event = "peer_value_defaulted",
+                    "A connectivity entry is of no SIM; skipping it"
+                );
+                continue;
+            };
             // An entry that is not an object has nothing to show; a report
             // made of defaults would be invented.
             if !info.is_object() {
@@ -126,7 +135,6 @@ impl Plugin for ConnectivityPlugin {
             })
             .unwrap_or(0);
             let text = |key| display(device_id, info, key, serde_json::Value::as_str);
-            let id = sub_id.parse().unwrap_or(i64::MAX);
             let sim = Sim {
                 id,
                 name: text("name").map(str::to_string),
@@ -301,6 +309,7 @@ mod tests {
             "2": { "signalStrength": 4, "networkType": "5G", "name": "Work", "slot": 1 },
             "10": { "signalStrength": 1, "networkType": "LTE", "name": "Home", "slot": 0 },
             "11": "not a SIM",
+            "none": { "signalStrength": 2 },
         }));
         plugin.handle_packet("device1", both).await.unwrap();
         let expected = [

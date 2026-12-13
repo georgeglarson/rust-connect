@@ -5,6 +5,7 @@
 //! Server, and vCard files in the folder that KDE's programs read.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -38,6 +39,8 @@ struct Read {
     at: Option<Instant>,
     /// Somebody is at it.
     now: bool,
+    /// It changed while somebody was at it.
+    again: bool,
     /// The devices they were read for, which are told when they change.
     devices: HashSet<String>,
 }
@@ -69,9 +72,13 @@ impl Computer {
             read.now = true;
             let computer = self.clone();
             tokio::spawn(async move {
-                let vcards = book.vcards().await;
-                for device_id in computer.keep(&vcards) {
-                    changed(&device_id);
+                loop {
+                    let vcards = book.vcards().await;
+                    let (devices, is_done) = computer.keep(vcards);
+                    devices.iter().for_each(|id| changed(id));
+                    if is_done {
+                        break;
+                    }
                 }
             });
         }
@@ -80,26 +87,40 @@ impl Computer {
 
     /// Have the next one who asks read it again.
     pub(super) fn is_old(&self) {
-        self.lock().at = None;
+        let mut read = self.lock();
+        read.at = None;
+        read.again = read.now;
     }
 
-    /// Who is to be told that they are others than before.
-    fn keep(&self, vcards: &[String]) -> Vec<String> {
+    /// Who is to be told that they are others than before, and whether that
+    /// was all there is to read.
+    fn keep(&self, mut vcards: Vec<String>) -> (Vec<String>, bool) {
+        // Evolution's books come in any order. Two of the same are one.
+        vcards.sort();
+        vcards.dedup();
         let contacts: Vec<_> = vcards
-            .iter()
-            .enumerate()
-            .map(|(i, vcard)| Contact::read(i.to_string(), vcard.clone()))
+            .into_iter()
+            .map(|vcard| Contact::read(uid_of(&vcard), vcard))
             .filter(|contact| contact.name.is_some())
             .collect();
         let mut read = self.lock();
-        read.now = false;
+        read.now = std::mem::take(&mut read.again);
         read.at = Some(Instant::now());
+        let is_done = !read.now;
         if read.contacts == contacts {
-            return Vec::new();
+            return (Vec::new(), is_done);
         }
         read.contacts = contacts;
-        read.devices.iter().cloned().collect()
+        (read.devices.iter().cloned().collect(), is_done)
     }
+}
+
+/// The same for as long as the card is, wherever it is in the list: its
+/// picture is asked for by this.
+fn uid_of(vcard: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    vcard.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
 }
 
 /// What the session has.
@@ -200,7 +221,7 @@ async fn of_evolution(last: &mut HashMap<String, Vec<String>>) -> zbus::Result<V
     };
     let path = "/org/gnome/evolution/dataserver/SourceManager";
     let sources = zbus::fdo::ObjectManagerProxy::new(&bus, sources, path).await?;
-    let mut vcards = Vec::new();
+    let mut uids = Vec::new();
     for source in sources.get_managed_objects().await?.into_values() {
         let source_interface = format!("{SERVER}.Source");
         let Some((_, source)) = source
@@ -217,10 +238,19 @@ async fn of_evolution(last: &mut HashMap<String, Vec<String>>) -> zbus::Result<V
         let (Some(uid), Some(data)) = (text("UID"), text("Data")) else {
             continue;
         };
-        if !is_address_book(&data) {
-            continue;
+        if is_address_book(&data) {
+            uids.push(uid);
         }
-        match tokio::time::timeout(BOOK_TIMEOUT, contacts_of(&bus, &books, &uid)).await {
+    }
+    // At once: one that does not answer holds up the others only once.
+    let reads = uids.iter().map(|uid| {
+        let read = contacts_of(&bus, &books, uid);
+        tokio::time::timeout(BOOK_TIMEOUT, read)
+    });
+    let reads = futures::future::join_all(reads).await;
+    let mut vcards = Vec::new();
+    for (uid, read) in uids.into_iter().zip(reads) {
+        match read {
             Ok(Ok(more)) => {
                 last.insert(uid.clone(), more);
             }
@@ -377,5 +407,54 @@ mod tests {
         let a = || vec!["A".to_string()];
         let seen: Vec<_> = seen.iter().map(|(n, who)| (n.clone(), &**who)).collect();
         assert_eq!(seen, [(vec![], "ab"), (a(), ""), (a(), "ab")]);
+    }
+
+    #[test]
+    fn a_contact_is_the_same_one_wherever_it_is_in_the_list() {
+        let computer = Computer::default();
+        let other = CARD.replace("FN:A", "FN:B");
+        let read = |cards: &[&str]| {
+            computer.keep(cards.iter().map(ToString::to_string).collect());
+            let read = computer.lock();
+            let uids = read
+                .contacts
+                .iter()
+                .map(|c| (c.name.clone(), c.uid.clone()));
+            uids.collect::<HashMap<_, _>>()
+        };
+        let before = read(&[CARD, &other, CARD]);
+        assert_eq!(before.len(), 2);
+        assert_eq!(read(&[&other, CARD]), before);
+        assert_eq!(computer.lock().contacts.len(), 2);
+    }
+
+    /// Reads what there is when it is told to.
+    struct Slow(Mutex<Vec<String>>, tokio::sync::Semaphore);
+
+    #[async_trait::async_trait]
+    impl AddressBook for Slow {
+        async fn vcards(&self) -> Vec<String> {
+            let read = self.0.lock().unwrap().clone();
+            self.1.acquire().await.unwrap().forget();
+            read
+        }
+    }
+
+    #[tokio::test]
+    async fn a_change_while_it_is_read_is_read_too() {
+        let cards = Mutex::new(vec![CARD.to_string()]);
+        let book = Arc::new(Slow(cards, tokio::sync::Semaphore::new(0)));
+        let computer = Arc::new(Computer::default());
+        computer.set_book(book.clone());
+        let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+        computer.contacts("a", move |_| tell.send(()).unwrap());
+        tokio::task::yield_now().await;
+        *book.0.lock().unwrap() = vec![CARD.replace("FN:A", "FN:B")];
+        computer.is_old();
+        book.1.add_permits(2);
+        while told.recv().await.is_some() {}
+        let now = computer.contacts("a", |_| ());
+        assert_eq!(now[0].name.as_deref(), Some("B"));
+        assert_eq!(book.1.available_permits(), 0);
     }
 }

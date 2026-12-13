@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId};
+use crate::plugins::plugin::Plugin;
 use crate::plugins::share::folder;
 use crate::plugins::shareinputdevices::PLUGIN_NAME as SHARE_INPUT;
 use crate::plugins::{CommandEntry, DeviceSettings, DeviceSettingsChange};
@@ -83,7 +84,16 @@ pub async fn change_device_settings(
             state.plugins.runcommand.send_command_list(&device_id).await;
         }
         if settings.contacts_from != before.contacts_from {
-            state.plugins.contacts.announce_change(&device_id);
+            let contacts = &state.plugins.contacts;
+            contacts.announce_change(&device_id);
+            // The phone's, if those are wanted now.
+            for packet in contacts.on_connected(&device_id) {
+                // One that is away is asked when it is back.
+                let _ = state
+                    .connection_manager
+                    .send_packet(&device_id, &packet)
+                    .await;
+            }
         }
         if settings.screen_edge != before.screen_edge {
             // The plugin looks at its devices again, as when it is switched.
@@ -216,6 +226,31 @@ mod tests {
                 "{folder}: {refused:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn the_contacts_of_the_phone_are_asked_for_when_they_are_wanted_again() {
+        use crate::api::handlers::device_tests::{
+            connect_paired_peer, test_state, OUR_ID, PEER_ID,
+        };
+        use crate::plugins::device_settings::ContactsFrom;
+        let (state, _dir) = test_state();
+        let (phone, _task, _other) = connect_paired_peer(&state).await;
+        let kind = crate::device::DeviceType::Phone;
+        let device = crate::device::Device::new(PEER_ID.to_string(), "S21".to_string(), kind, 8);
+        state.registry.add(device).await.expect("added");
+        for from in [ContactsFrom::Computer, ContactsFrom::Phone] {
+            let change = DeviceSettingsChange {
+                contacts_from: Some(from),
+                ..Default::default()
+            };
+            change_device_settings(&state, &PEER_ID.to_string(), change)
+                .await
+                .expect("changed");
+        }
+        let asked = phone.recv_packet(&OUR_ID.to_string()).await.expect("asked");
+        let wanted = "kdeconnect.contacts.request_all_uids_timestamps";
+        assert_eq!(asked.packet_type, wanted);
     }
 
     /// The new list goes out at once, to a paired device only. Here the

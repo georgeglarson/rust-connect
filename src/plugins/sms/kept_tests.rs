@@ -149,6 +149,7 @@ async fn a_reply_goes_to_everybody_over_the_same_sim() {
     let mut first = message(3, 5);
     first["addresses"] = json!([{ "address": "+1" }]);
     receives(&plugin, json!([first, group, nobody])).await;
+    assert_eq!(plugin.get_threads(PHONE)[0].addresses.len(), 2);
     let (addresses, sim) = plugin.reply_to(PHONE, 7).unwrap();
     assert_eq!(addresses, ["+1", "+2"]);
     assert_eq!(sim, Some(2));
@@ -275,6 +276,36 @@ async fn a_file_is_fetched_once_and_gone_when_the_device_is() {
     std::fs::write(&one.path, "left").unwrap();
     p.plugin.forget(PHONE).await;
     until(|| !one.path.exists()).await;
+}
+
+#[tokio::test]
+async fn a_file_goes_with_its_message() {
+    let p = pair().await;
+    let files = p.dir.path().join("messages").join(PHONE).join("files");
+    let left = || std::fs::read_dir(&files).unwrap().count();
+    // Forgotten while the file was on its way.
+    let (gone, _) = tokio::join!(p.plugin.attachment(PHONE, 11), async {
+        p.phone.recv_packet(&PHONE.to_string()).await.unwrap();
+        p.plugin.forget_thread(PHONE, 7);
+        p.sends("a b.jpg", "eleven").await;
+    });
+    assert!(matches!(gone.unwrap_err(), Error::NotFound { .. }));
+    assert_eq!(left(), 0);
+
+    // Deleted on the phone.
+    let mut picture = message(2, 20);
+    picture["attachments"] =
+        json!([{ "part_id": 21, "mime_type": "image/jpeg", "unique_identifier": "c" }]);
+    receives(&p.plugin, json!([message(1, 10), picture, message(3, 30)])).await;
+    let (file, _) = tokio::join!(p.plugin.attachment(PHONE, 21), async {
+        p.phone.recv_packet(&PHONE.to_string()).await.unwrap();
+        p.sends("c", "picture").await;
+    });
+    file.unwrap();
+    assert_eq!(left(), 1);
+    let _ = p.plugin.request_thread(PHONE, 7, None);
+    receives(&p.plugin, json!([message(1, 10), message(3, 30)])).await;
+    assert_eq!(left(), 0);
 }
 
 /// Whether the phone says how large it is or not.

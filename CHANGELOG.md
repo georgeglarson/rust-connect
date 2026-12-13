@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conversation can be removed by itself.
 - `rust-connect messages`: list, read, send, and save what came with one.
 - Contacts as vCard files, in `contacts/<device>` of the data directory, with
-  their pictures, also in the API (`GET /devices/{id}/contacts/{uid}/photo`).
+  their pictures, also in the API (`GET /api/v1/devices/{id}/contacts/{uid}/photo`).
 - A setting per device that takes names and pictures from this computer's
   address book (Evolution, GNOME Contacts, KDE) and not from the phone.
 - Files of any size, both ways, also empty ones. Until now 100 MB was the

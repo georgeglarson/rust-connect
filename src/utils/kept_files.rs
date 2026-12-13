@@ -167,7 +167,9 @@ fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
 
 pub(crate) fn make_private_folder(folder: &Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true).mode(0o700).create(folder)
+    builder.recursive(true).mode(0o700).create(folder)?;
+    // One that was there may be open to others.
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
 }
 
 fn entries(folder: &Path) -> Vec<(String, PathBuf)> {
@@ -270,6 +272,15 @@ mod tests {
     }
 
     /// A left-over may be anybody's to read.
+    #[test]
+    fn a_folder_that_was_open_to_others_is_not_any_more() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(dir.path(), open).unwrap();
+        make_private_folder(dir.path()).unwrap();
+        assert_eq!(mode(dir.path()), 0o700);
+    }
+
     #[test]
     fn a_left_over_half_file_does_not_lend_its_mode() {
         let dir = tempfile::tempdir().unwrap();

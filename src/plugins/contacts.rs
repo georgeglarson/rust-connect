@@ -999,7 +999,7 @@ mod tests {
     async fn test_vcard_field_parsing_unfolds_continuation_lines() {
         let (name, phones, emails) =
             vcard::fields("BEGIN:VCARD\r\nFN:A Very Long\r\n  Name\r\nTEL:+1\r\nEND:VCARD");
-        assert_eq!(name.as_deref(), Some("A Very LongName"));
+        assert_eq!(name.as_deref(), Some("A Very Long Name"));
         assert_eq!(phones, vec!["+1"]);
         assert!(emails.is_empty());
     }

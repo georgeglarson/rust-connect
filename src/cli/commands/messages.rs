@@ -184,6 +184,11 @@ fn check_size(files: &[PathBuf]) -> Result<(), CliError> {
     let mut total = 0;
     for path in files {
         let size = std::fs::metadata(path).map_err(|e| unreadable(path, &e))?;
+        // A pipe or a device may never end.
+        if !size.is_file() {
+            let why = format!("{} is not a file", path.display());
+            return Err(CliError::Usage(why));
+        }
         total += size.len();
     }
     if total > MAX_FILES_BYTES as u64 {

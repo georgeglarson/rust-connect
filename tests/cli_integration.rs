@@ -1974,6 +1974,11 @@ fn test_messages_sends_to_people_or_a_conversation() {
     });
     assert_eq!(body(&asked), expected);
 
+    // Would never end.
+    let zero = ["send", "--conversation", "5", "--file", "/dev/zero"];
+    let (result, asked, _) = run_messages(&zero);
+    let why = result.expect_err("no file").to_string();
+    assert!(why.contains("not a file") && asked.is_empty(), "{why}");
     let (result, asked, _) = run_messages(&["send", "--conversation", "5", "--file", "/no/such"]);
     result.expect_err("not there");
     assert!(asked.is_empty());

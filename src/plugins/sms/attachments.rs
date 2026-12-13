@@ -185,7 +185,11 @@ impl Attachments {
             let _ = tokio::fs::remove_file(&partial).await;
             return Err(too_large());
         }
-        received?;
+        let (received, _) = received?;
+        if received == 0 {
+            let _ = tokio::fs::remove_file(&partial).await;
+            return Err(unavailable("The device no longer has the file."));
+        }
         tokio::fs::rename(&partial, path).await?;
         Ok(())
     }

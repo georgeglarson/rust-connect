@@ -300,8 +300,10 @@ impl SmsPlugin {
             .filter(|((did, _), _)| did == device_id)
             .map(|((_, thread_id), msgs)| {
                 let read_count = msgs.len();
+                // Who is in it now: people join and leave a group.
                 let addresses = msgs
-                    .first()
+                    .iter()
+                    .rfind(|m| !m.addresses.is_empty())
                     .map(|m| m.addresses.clone())
                     .unwrap_or_default();
                 let snippet = msgs.last().and_then(|m| m.body.clone());
@@ -390,16 +392,23 @@ impl SmsPlugin {
         device_id: &str,
         part_id: i64,
     ) -> Result<attachments::Attachment> {
-        let wanted = {
+        let find = || {
             let threads = self.threads.read().unwrap_or_else(PoisonError::into_inner);
             let of_device = threads.iter().filter(|((of, _), _)| of == device_id);
             let mut files = files_of(of_device.flat_map(|(_, messages)| messages));
-            files.find(|file| file.is_part(part_id))
+            let wanted = files.find(|file| file.is_part(part_id));
+            wanted.ok_or_else(|| {
+                crate::utils::errors::Error::not_found("attachment", Some(part_id.to_string()))
+            })
         };
-        let wanted = wanted.ok_or_else(|| {
-            crate::utils::errors::Error::not_found("attachment", Some(part_id.to_string()))
+        let wanted = find()?;
+        let file = self.attachments.get(device_id, wanted.clone()).await;
+        // Its message was forgotten while the file came.
+        find().inspect_err(|_| {
+            let gone = std::iter::once(wanted);
+            self.attachments.forget(device_id, gone);
         })?;
-        self.attachments.get(device_id, wanted).await
+        file
     }
 }
 
@@ -555,13 +564,17 @@ impl SmsPlugin {
             return HashSet::new();
         };
         let there: HashSet<_> = messages.iter().filter_map(SmsMessage::identity).collect();
-        let before = thread.len();
+        let mut gone = Vec::new();
         thread.retain(|kept| {
             let is_between = kept.date.is_some_and(|date| oldest < date && date < newest);
-            !is_between || kept.identity().is_some_and(|id| there.contains(&id))
+            let stays = !is_between || kept.identity().is_some_and(|id| there.contains(&id));
+            if !stays {
+                gone.push(kept.clone());
+            }
+            stays
         });
-        let changed = thread.len() < before;
-        changed.then_some(key).into_iter().collect()
+        self.attachments.forget(device_id, files_of(gone.iter()));
+        (!gone.is_empty()).then_some(key).into_iter().collect()
     }
 }
 

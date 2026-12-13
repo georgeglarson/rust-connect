@@ -345,7 +345,7 @@ pub async fn forget_sms_thread(
         ("part_id" = i64, Path, description = "The `part_id` in a message's `attachments`")
     ),
     responses(
-        (status = 200, description = "The file in full, fetched from the phone unless it was before", body = Vec<u8>, content_type = "application/octet-stream"),
+        (status = 200, description = "The file in full, fetched from the phone unless it was before", body = Vec<u8>, content_type = "*/*"),
         (status = 400, description = "Device is not connected, and the file is not here", body = ApiError),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
         (status = 404, description = "No message here has such a file", body = ApiError),

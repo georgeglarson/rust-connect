@@ -39,7 +39,8 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
                 continue;
             }
             if raw.starts_with(' ') || raw.starts_with('\t') {
-                let cont = raw.trim_start();
+                // Only the first is the fold's (RFC 6350 §3.2).
+                let cont = &raw[1..];
                 last.push_str(cont);
                 if quoted_printable.is_none() && cont.contains(':') {
                     *quoted_printable = Some(is_quoted_printable(last));
@@ -141,7 +142,8 @@ pub(super) fn photo(vcard: &str) -> Option<(&'static str, Vec<u8>)> {
 /// 2.1 and 3.0 say how it is encoded; 4.0 has a `data:` link.
 fn encoded_photo(vcard: &str) -> Option<String> {
     // Most have none: spare them the parsing.
-    if !vcard.contains("PHOTO") && !vcard.contains("photo") {
+    let mut heads = vcard.as_bytes().windows(5);
+    if !heads.any(|head| head.eq_ignore_ascii_case(b"PHOTO")) {
         return None;
     }
     properties(vcard).into_iter().find_map(|(head, value)| {
@@ -252,7 +254,7 @@ mod tests {
                 Some(("image/png", &png[..])),
             ),
             (
-                "PHOTO:data:image/png;base64,iVBORwECAw",
+                "Photo:data:image/png;base64,iVBORwECAw",
                 Some(("image/png", &png[..])),
             ),
             ("PHOTO;VALUE=uri:http://example.com/a.jpg", None),
