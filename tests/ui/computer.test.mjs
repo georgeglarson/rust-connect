@@ -9,7 +9,7 @@ const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url
 const start = page.indexOf('// --- This computer ---');
 const section = page.slice(start, page.indexOf('// --- Pairing ---', start));
 
-const desk = { name: 'desk', visible: true, tray: true, addresses: ['100.64.0.7'], alerts: {}, shortcuts: { state: 'off', keys: [] } };
+const desk = { name: 'desk', visible: true, tray: true, browser: false, addresses: ['100.64.0.7'], alerts: {}, shortcuts: { state: 'off', keys: [] } };
 
 function open(answer) {
   const els = {};
@@ -86,6 +86,25 @@ test('an answer that comes late does not replace a newer one', async () => {
   waiting[0](desk);
   await first;
   assert.equal(p.el('computer-name').value, 'new');
+});
+
+test('what no browser takes goes back to off', async () => {
+  let found = false;
+  let on = false;
+  const p = open((method, body) => {
+    if (method === 'PUT' && !found) throw new Error('no browser of yours was found');
+    if (method === 'PUT') on = body.browser;
+    return { ...desk, browser: on };
+  });
+  p.el('computer-browser').checked = true;
+  await p.ctx.saveComputer({ browser: true });
+  assert.equal(p.el('computer-browser').checked, false);
+  assert.match(p.el('computer-status').textContent, /no browser/);
+  found = true;
+  await p.ctx.saveComputer({ browser: true });
+  assert.ok(p.el('computer-browser').checked);
+  await p.ctx.saveComputer({ browser: false });
+  assert.equal(p.el('computer-browser').checked, false);
 });
 
 test('shortcuts show their keys once the desktop has them', async () => {

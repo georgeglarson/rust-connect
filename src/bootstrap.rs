@@ -296,6 +296,7 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
 
     state.initialize().await?;
     load_persisted_data(&state).await;
+    crate::services::browsers::keep_current(&state.settings);
 
     // At boot the service can be up before the login that grants access to
     // /dev/uinput.

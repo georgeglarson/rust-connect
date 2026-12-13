@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::plugins::notification::escape_markup;
 use crate::utils::file_url;
+use crate::utils::replace_file::replace_file;
 
 /// What a file should hold, given what it holds.
 type Edit = fn(&str, &Path, &[PathBuf]) -> Option<String>;
@@ -61,7 +62,7 @@ fn write_all(
 ) -> std::io::Result<()> {
     let written = files.iter().filter_map(|file| {
         let new = changed(file, root, folders)?;
-        Some(replace(&file.0, &new))
+        Some(replace_file(&file.0, &new))
     });
     let written: Vec<_> = written.collect();
     written.into_iter().collect()
@@ -81,21 +82,6 @@ fn changed(
         Err(_) => return None,
     };
     edit(&now, root, folders).filter(|new| *new != now)
-}
-
-fn replace(path: &Path, content: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    // It may be a link into someone's collection of settings.
-    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let folder = path.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(folder)?;
-    let mut new = tempfile::NamedTempFile::new_in(folder)?;
-    new.write_all(content.as_bytes())?;
-    if let Ok(old) = std::fs::metadata(&path) {
-        new.as_file().set_permissions(old.permissions())?;
-    }
-    new.persist(&path)?;
-    Ok(())
 }
 
 /// Where each of our entries points begins like this.
@@ -227,7 +213,7 @@ mod tests {
         let made = file("new/a", true);
         assert_eq!(changed(&made, root, &[]), None);
         let new = changed(&made, root, &[phone("C")]).unwrap();
-        replace(&made.0, &new).unwrap();
+        replace_file(&made.0, &new).unwrap();
         assert_eq!(std::fs::read_to_string(&made.0).unwrap(), new);
         assert_eq!(changed(&made, root, &[phone("C")]), None);
 
@@ -244,7 +230,7 @@ mod tests {
         // A link stays one.
         let link = temp.path().join("link");
         std::os::unix::fs::symlink(&made.0, &link).unwrap();
-        replace(&link, "x").unwrap();
+        replace_file(&link, "x").unwrap();
         assert!(link.is_symlink());
         assert_eq!(std::fs::read_to_string(&made.0).unwrap(), "x");
 

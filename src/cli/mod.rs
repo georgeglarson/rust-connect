@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 
-pub use commands::{execute, open, run};
+pub use commands::{browser, execute, open, run};
 
 use crate::config::alerts::{Alert, Occasion};
 use crate::config::settings::AppSettings;
@@ -26,7 +26,7 @@ pub const DEFAULT_API_URL: &str = "http://127.0.0.1:9090";
 /// Hint appended when the daemon cannot be reached.
 pub const UNREACHABLE_HINT: &str = "is the daemon running? systemctl --user status rust-connect";
 
-#[derive(Parser, Debug)]
+#[derive(Parser, Debug, Clone)]
 #[command(
     name = "rust-connect",
     version = crate::BUILD_VERSION,
@@ -82,7 +82,7 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
-#[derive(Subcommand, Debug)]
+#[derive(Subcommand, Debug, Clone)]
 pub enum Command {
     /// Show daemon health and device count
     Status,
@@ -126,6 +126,15 @@ pub enum Command {
             value_parser = on_off()
         )]
         shortcuts: Option<bool>,
+        /// Have the GSConnect extension of Firefox, Chrome and the like send
+        /// pages, links and pictures with this program
+        #[arg(
+            long,
+            value_name = "on|off",
+            action = clap::ArgAction::Set,
+            value_parser = on_off()
+        )]
+        browser: Option<bool>,
         /// What tells you of a kind of event: popup, sound, both or
         /// nothing, and a sound file if you like (call=both:/path/ring.ogg)
         #[arg(long, value_name = "KIND=HOW", value_parser = alert)]
@@ -368,6 +377,16 @@ pub enum Command {
         root: PathBuf,
         folders: Vec<PathBuf>,
     },
+    /// Have browsers start `browser-host`, or not. The daemon uses this.
+    #[command(hide = true)]
+    BrowserSetup {
+        #[arg(action = clap::ArgAction::Set, value_parser = on_off())]
+        on: bool,
+        data_dir: PathBuf,
+    },
+    /// Talk to the extension of a browser. The browser starts this.
+    #[command(hide = true)]
+    BrowserHost,
     /// Add files to the desktop's list of recent files. The daemon uses this.
     #[command(hide = true)]
     RememberFiles { files: Vec<PathBuf> },
@@ -385,7 +404,7 @@ pub enum Shell {
     Fish,
 }
 
-#[derive(clap::Args, Debug, Default)]
+#[derive(clap::Args, Debug, Clone, Default)]
 pub struct DeviceList {
     /// Only those that are paired and connected
     #[arg(long)]
@@ -398,7 +417,7 @@ pub struct DeviceList {
     pub names: bool,
 }
 
-#[derive(Subcommand, Debug)]
+#[derive(Subcommand, Debug, Clone)]
 pub enum NotificationsAction {
     /// Answer one that takes a reply
     Reply {
@@ -419,7 +438,7 @@ pub enum NotificationsAction {
     },
 }
 
-#[derive(clap::Args, Debug, Default)]
+#[derive(clap::Args, Debug, Clone, Default)]
 pub struct Keys {
     /// Device name or ID, or the start of its ID (see `rust-connect devices`)
     pub device_id: String,
@@ -450,7 +469,7 @@ pub enum PlayerAction {
     Previous,
 }
 
-#[derive(clap::Args, Debug, Default)]
+#[derive(clap::Args, Debug, Clone, Default)]
 pub struct PlayerChange {
     pub action: Option<PlayerAction>,
     /// Which player. Default: the one that plays
@@ -476,7 +495,7 @@ pub struct PlayerChange {
     pub shuffle: Option<bool>,
 }
 
-#[derive(clap::Args, Debug, Default)]
+#[derive(clap::Args, Debug, Clone, Default)]
 pub struct OutputChange {
     /// How loud, 0 to 100
     #[arg(value_parser = clap::value_parser!(u8).range(0..=100))]
@@ -491,7 +510,7 @@ pub struct OutputChange {
     pub r#use: bool,
 }
 
-#[derive(Subcommand, Debug)]
+#[derive(Subcommand, Debug, Clone)]
 pub enum CommandsChange {
     /// Add a command
     Add {
@@ -511,7 +530,7 @@ pub enum CommandsChange {
     },
 }
 
-#[derive(Subcommand, Debug)]
+#[derive(Subcommand, Debug, Clone)]
 pub enum MessagesAction {
     /// Print a conversation
     Show {
@@ -549,7 +568,7 @@ pub enum MessagesAction {
     },
 }
 
-#[derive(Subcommand, Debug)]
+#[derive(Subcommand, Debug, Clone)]
 pub enum ReportAction {
     /// Start it. Then do what does not work
     Start,
@@ -564,7 +583,7 @@ pub enum ReportAction {
     },
 }
 
-#[derive(Subcommand, Debug)]
+#[derive(Subcommand, Debug, Clone)]
 pub enum ClipboardAction {
     /// Print the current clipboard content
     Get,

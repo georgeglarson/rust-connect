@@ -5,6 +5,7 @@
 //! write. The clap surface, the error type and the client-option
 //! resolution stay in `super`.
 
+pub mod browser;
 mod complete;
 mod device;
 mod files;
@@ -25,6 +26,7 @@ use super::client::{self, ApiClient, ClientConfig};
 use super::output::{self, format_uptime, DeviceRow};
 use super::{Cli, CliError, ClipboardAction, Command, CommandsChange, DeviceList};
 use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
+use crate::services::browsers::Folders;
 use crate::services::finding::{Computer, ComputerChange};
 use crate::services::shortcuts::ShortcutsState;
 pub(super) use device::special_keys;
@@ -61,14 +63,21 @@ pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), Cli
     if let Command::SidePanel { root, folders } = command {
         return Ok(crate::plugins::sftp::side_panel::write(root, folders)?);
     }
+    if let Command::BrowserSetup { on, data_dir } = command {
+        let Some(folders) = Folders::of_user(data_dir.clone()) else {
+            return Ok(());
+        };
+        return Ok(folders.set(*on)?);
+    }
     if let Command::Complete { words } = command {
         return complete::complete(cli, words, out);
     }
     if let Command::Completion { shell } = command {
         return Ok(write!(out, "{}", complete::script(*shell))?);
     }
-    let connect = || {
-        let opts = cli.resolve_client_opts()?;
+    let asked = cli.clone();
+    let connect = move || {
+        let opts = asked.resolve_client_opts()?;
         Ok(ApiClient::new(ClientConfig {
             base_url: opts.api_url,
             api_key: opts.api_key,
@@ -77,6 +86,10 @@ pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), Cli
     if let Command::Open { items, device } = command {
         let mut desktop = open::Desktop::default();
         return open::open(&connect, items, device.as_deref(), &mut desktop, out);
+    }
+    if let Command::BrowserHost = command {
+        let mut desktop = open::Desktop::default();
+        return browser::host(connect, std::io::stdin(), out, &mut desktop);
     }
     let client = connect()?;
     execute(&client, command, cli.json, out)
@@ -100,6 +113,7 @@ pub fn execute(
             visible,
             tray,
             shortcuts,
+            browser,
             alert,
             add_address,
             remove_address,
@@ -110,6 +124,7 @@ pub fn execute(
                 addresses: None,
                 tray: *tray,
                 shortcuts: *shortcuts,
+                browser: *browser,
                 alerts: (!alert.is_empty()).then(|| alert.iter().cloned().collect()),
             };
             cmd_computer(client, change, add_address, remove_address, json, out)
@@ -153,7 +168,11 @@ pub fn execute(
             sound::volume(client, device_id, change, json, out)
         }
         // `run` has done them, without a daemon or before there was one.
-        Command::Completion { .. } | Command::Complete { .. } | Command::Open { .. } => Ok(()),
+        Command::Completion { .. }
+        | Command::Complete { .. }
+        | Command::Open { .. }
+        | Command::BrowserSetup { .. }
+        | Command::BrowserHost => Ok(()),
         Command::Ring { device_id } => cmd_ring(client, device_id, json, out),
         Command::Plugins { device_id } => cmd_plugins(client, device_id, json, out),
         Command::Plugin {
@@ -440,6 +459,7 @@ fn cmd_computer(
     for shortcut in &computer.shortcuts.keys {
         writeln!(out, "           {}: {}", shortcut.keys, shortcut.does)?;
     }
+    writeln!(out, "browser    {}", on_off(computer.browser))?;
     if let Some(port) = computer.port {
         writeln!(out, "port       {port}")?;
     }

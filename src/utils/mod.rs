@@ -9,6 +9,7 @@ pub(crate) mod lock_file;
 pub mod log_recorder;
 pub mod logging;
 pub(crate) mod outside;
+pub(crate) mod replace_file;
 #[cfg(test)]
 pub mod test_support;
 pub(crate) mod unique_file;

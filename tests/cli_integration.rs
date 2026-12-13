@@ -1843,7 +1843,7 @@ fn computer(addresses: &[&str]) -> serde_json::Value {
         "id": "ours", "name": "desk", "device_type": "laptop",
         "visible": false, "port": 1717, "addresses": addresses, "tray": true,
         "shortcuts": { "state": "on", "keys": [{ "does": "Ring S21", "keys": "Meta+R" }] },
-        "alerts": { "ping": { "popup": false, "sound": true, "sound_file": "/a.ogg" } }
+        "browser": false, "alerts": { "ping": { "popup": false, "sound": true, "sound_file": "/a.ogg" } }
     })
 }
 
@@ -2557,6 +2557,163 @@ fn open_with(
         rust_connect::cli::open::open(&connect, &items, device, &mut screen, &mut Vec::new());
     let asked = asked.lock().expect("lock").clone();
     (done, asked, screen)
+}
+
+fn framed(message: &serde_json::Value) -> Vec<u8> {
+    let message = message.to_string();
+    let length = u32::try_from(message.len()).expect("short");
+    [&length.to_ne_bytes(), message.as_bytes()].concat()
+}
+
+/// What a browser's extension is told for `asks`, with a daemon that
+/// `answers`, and what was seen.
+fn browser_host(
+    asks: &[serde_json::Value],
+    answers: impl Fn(&str, &str) -> (u16, String) + Send + Sync + 'static,
+) -> (Vec<serde_json::Value>, FakeScreen) {
+    let server = MockServer::start(move |line, body| answers(line, body));
+    let url = server.url();
+    let connect = move || {
+        Ok(ApiClient::new(ClientConfig {
+            base_url: url.clone(),
+            api_key: "key".to_string(),
+        }))
+    };
+    let (from, mut browser) = std::io::pipe().expect("pipe");
+    let (told, mut to) = std::io::pipe().expect("pipe");
+    let host = std::thread::spawn(move || {
+        let mut screen = FakeScreen::default();
+        rust_connect::cli::browser::host(connect, from, &mut to, &mut screen).expect("runs");
+        screen
+    });
+    for ask in asks {
+        browser.write_all(&framed(ask)).expect("asked");
+    }
+    let mut told = std::io::BufReader::new(told);
+    let mut heard = Vec::new();
+    let mut browser = Some(browser);
+    loop {
+        let mut length = [0; 4];
+        if told.read_exact(&mut length).is_err() {
+            break;
+        }
+        let mut message = vec![0; u32::from_ne_bytes(length) as usize];
+        told.read_exact(&mut message).expect("whole");
+        let message: serde_json::Value = serde_json::from_slice(&message).expect("json");
+        // The extension asks again when it hears that there is a daemon.
+        // Closed once it has said which devices there are, or that there
+        // are none to ask.
+        if let Some(to) = browser.as_mut().filter(|_| message["data"] == true) {
+            to.write_all(&framed(&serde_json::json!({ "type": "devices" })))
+                .expect("asked");
+        } else {
+            browser.take();
+        }
+        heard.push(message);
+    }
+    (heard, host.join().expect("ends"))
+}
+
+#[test]
+fn test_a_browser_is_told_of_the_devices_there_are() {
+    let mut away = available("away", "Away", "phone");
+    away["state"] = "disconnected".into();
+    let devices = serde_json::json!([
+        available("pixel", "Pixel 8", "phone"),
+        available("desk", "Desk", "desktop"),
+        away,
+        available("deaf", "Deaf", "tv"),
+        available("gone", "Gone since", "phone"),
+    ]);
+    let (heard, _) = browser_host(
+        &[serde_json::json!({ "type": "devices" })],
+        move |line, _| {
+            // Only a device's own answer has what it takes.
+            let takes: &[&str] = match line.split([' ', '/']).nth(5) {
+                Some("pixel") => &["kdeconnect.share.request", "kdeconnect.sms.request"],
+                Some("desk") => &["kdeconnect.share.request"],
+                Some("deaf") => &[],
+                Some("gone") => return (404, String::new()),
+                _ => {
+                    let list = serde_json::json!({ "total": 4, "devices": devices.clone() });
+                    return (200, envelope(list));
+                }
+            };
+            let all = devices.as_array().expect("list").iter();
+            let mut device = all
+                .clone()
+                .find(|d| line.contains(d["id"].as_str().expect("id")));
+            let mut device = device.take().expect("one of them").clone();
+            device["incoming_capabilities"] = serde_json::json!(takes);
+            (200, envelope(device))
+        },
+    );
+    assert_eq!(
+        heard[0],
+        serde_json::json!({ "type": "connected", "data": true })
+    );
+    let expected = serde_json::json!({ "type": "devices", "data": [
+        { "id": "pixel", "name": "Pixel 8", "type": "phone", "share": true, "telephony": true },
+        { "id": "desk", "name": "Desk", "type": "desktop", "share": true, "telephony": false },
+    ]});
+    assert_eq!(heard[1], expected);
+    // One "connected" only, or the two would ask and answer for ever.
+    assert!(heard[2..].iter().all(|more| *more == expected), "{heard:?}");
+
+    let (heard, _) = browser_host(&[], |_, _| (500, String::new()));
+    assert_eq!(
+        heard[0],
+        serde_json::json!({ "type": "connected", "data": false })
+    );
+}
+
+#[test]
+fn test_a_browser_sends_links_and_starts_messages() {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    let share = |device: &str, url: &str, action: &str| {
+        serde_json::json!({ "type": "share",
+            "data": { "device": device, "url": url, "action": action } })
+    };
+    let asks = [
+        share("pixel", "https://a.example/?b=1&c", "share"),
+        share("pixel", "https://a.example/?b=1&c", "telephony"),
+        share("pixel", "/etc/passwd", "share"),
+        share("pixel", "/etc/a:b", "share"),
+        serde_json::json!({ "type": "share" }),
+    ];
+    let (_, screen) = browser_host(&asks, move |line, body| {
+        let line = line.trim_end_matches(" HTTP/1.1");
+        if line.starts_with("GET /api/v1/devices?") {
+            let devices = [available("pixel", "Pixel 8", "phone")];
+            return (
+                200,
+                envelope(serde_json::json!({ "total": 1, "devices": devices })),
+            );
+        }
+        if line.starts_with("POST") {
+            let mut seen = seen.lock().expect("lock");
+            seen.push(format!("{line} {body}"));
+        }
+        (
+            200,
+            envelope(serde_json::json!({ "url": "http://page/#x" })),
+        )
+    });
+    let asked = asked.lock().expect("lock").clone();
+    assert_eq!(
+        asked,
+        [
+            r#"POST /api/v1/devices/pixel/share/url {"url":"https://a.example/?b=1&c"}"#,
+            r#"POST /api/v1/page {"place":"write=pixel//https%3A%2F%2Fa.example%2F%3Fb%3D1%26c"}"#,
+        ]
+    );
+    let told = [(
+        "Sent to Pixel 8".to_string(),
+        "https://a.example/?b=1&c".to_string(),
+    )];
+    assert_eq!(screen.told, told);
+    assert_eq!(screen.opened, ["http://page/#x"]);
 }
 
 fn available(id: &str, name: &str, kind: &str) -> serde_json::Value {

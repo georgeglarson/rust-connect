@@ -85,6 +85,9 @@ pub struct Computer {
     /// Whether there is an icon in the desktop's tray.
     pub tray: bool,
     pub shortcuts: Shortcuts,
+    /// Whether the GSConnect extension of a browser sends pages with this
+    /// daemon.
+    pub browser: bool,
     /// What tells the user of each kind of event.
     pub alerts: Alerts,
     /// The port devices connect to.
@@ -112,6 +115,10 @@ pub struct ComputerChange {
     /// asks which.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts: Option<bool>,
+    /// Have the GSConnect extension of the user's browsers send pages with
+    /// this daemon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub browser: Option<bool>,
     /// The kinds that are left out stay as they are.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alerts: Option<Alerts>,
@@ -210,6 +217,7 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         addresses: settings.addresses,
         tray: settings.tray,
         shortcuts: state.shortcuts.now(),
+        browser: super::browsers::is_on(&state.settings),
         alerts: alerts::all(&settings.alerts),
         port: identity.tcp_port,
         ringing_for: state.plugins.findthisdevice.ringing_for(),
@@ -283,6 +291,11 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
                 .unwrap_or_else(|e| e.into_inner());
             asked.clear();
         }
+        // The rest stands, also when this cannot be done.
+        let browser = match change.browser {
+            Some(browser) => super::browsers::set(&state.settings, browser).await,
+            None => Ok(()),
+        };
         let computer = computer(&state)?;
         let changed = before != now || announced_as.as_ref() != Some(&computer.name);
         info!(
@@ -296,7 +309,7 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
             let state = state.clone();
             tokio::spawn(async move { announce(&state).await });
         }
-        Ok(computer)
+        browser.map(|()| computer)
     })
     .await
     .map_err(|e| Error::Internal(format!("the change was cut off: {e}")))?
