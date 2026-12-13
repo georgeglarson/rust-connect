@@ -168,7 +168,9 @@ test('the folder can be chosen on the screen of this computer only', async () =>
   await ctx.chooseFolder();
   assert.equal(calls.length, 3, 'a closed dialog changes nothing');
   assert.equal(els['choose-folder'].disabled, false);
-  assert.equal(open(async () => {}, '192.168.1.2').els['choose-folder'].hidden, true);
+  for (const [host, hidden] of [['127.0.0.1', false], ['[::1]', false], ['192.168.1.2', true]]) {
+    assert.equal(open(async () => {}, host).els['choose-folder'].hidden, hidden, host);
+  }
 });
 
 test('a folder chosen for another phone is not saved', async () => {

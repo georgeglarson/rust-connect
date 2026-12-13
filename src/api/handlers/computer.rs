@@ -78,6 +78,7 @@ pub struct ChosenFolder {
     tag = "computer",
     responses(
         (status = 200, description = "The folder chosen in a dialog on this computer's screen, or null when it was closed; answers once it was", body = ApiResponse<ChosenFolder>),
+        (status = 400, description = "The folder's name is not UTF-8", body = ApiError),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 503, description = "The desktop has no such dialog", body = ApiError)
     ),

@@ -101,7 +101,9 @@ async fn ask(bus: zbus::Connection) -> zbus::Result<Option<PathBuf>> {
         }
         let uris = chosen.remove("uris").map(Vec::<String>::try_from);
         let uris = uris.transpose()?.unwrap_or_default();
-        return Ok(uris.first().and_then(|uri| file_url::path(uri.as_bytes())));
+        let folder = uris.first().and_then(|uri| file_url::path(uri.as_bytes()));
+        let elsewhere = || zbus::Error::Failure("the folder is not on this computer".to_string());
+        return folder.ok_or_else(elsewhere).map(Some);
     }
     Err(zbus::Error::Failure("the dialog is gone".to_string()))
 }
@@ -230,6 +232,18 @@ mod tests {
         let asking = tokio::spawn(choose_on(desktop.connect().await));
         until(|| !portal.0.lock().unwrap().is_empty()).await;
         answer(&desktop, DIALOG, 2, &["file:///data"]).await;
+        let refused = asking.await.unwrap();
+        assert!(matches!(refused, Err(Error::ServiceUnavailable(_))));
+    }
+
+    /// Nor is it, when what was chosen is on another computer.
+    #[tokio::test]
+    async fn a_folder_that_is_not_here_is_an_error() {
+        let desktop = Desktop::start().await;
+        let portal = portal(&desktop).await;
+        let asking = tokio::spawn(choose_on(desktop.connect().await));
+        until(|| !portal.0.lock().unwrap().is_empty()).await;
+        answer(&desktop, DIALOG, 0, &["sftp://host/data"]).await;
         let refused = asking.await.unwrap();
         assert!(matches!(refused, Err(Error::ServiceUnavailable(_))));
     }
