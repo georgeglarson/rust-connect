@@ -573,7 +573,7 @@ mod request_tests {
         let thread = || Path((PEER_ID.to_string(), 5));
         let before = Query(History { before: Some(70) });
         let asked = request_sms_thread(State(state.clone()), thread(), before);
-        asked.await.unwrap();
+        let _ = asked.await.unwrap();
         let packet = peer.recv_packet(&OUR_ID.to_string()).await.unwrap();
         assert_eq!(packet.body["rangeStartTimestamp"], 70);
 
