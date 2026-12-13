@@ -1497,7 +1497,7 @@ async fn this_computer_is_renamed_hidden_and_searched_from() {
 
     for bad in [
         r#"{"name":"a;b"}"#,
-        r#"{"addresses":["::1"]}"#,
+        r#"{"addresses":["fe80::1"]}"#,
         r#"{"nmae":"x"}"#,
     ] {
         assert_eq!(

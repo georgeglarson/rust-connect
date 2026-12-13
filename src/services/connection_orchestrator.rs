@@ -13,6 +13,7 @@ use tracing::{debug, info, warn};
 
 use crate::app::AppState;
 use crate::device::DeviceState;
+use crate::protocol::address::with_port;
 use crate::protocol::connection_loop::{self, LoopResult};
 use crate::protocol::types::Identity;
 
@@ -31,35 +32,8 @@ pub fn backoff_delay(
     delay + std::time::Duration::from_millis(jitter)
 }
 
-/// Runs the post-connection setup: token registration, lifecycle transition,
-/// pairing. Token registration is generation-scoped and atomic — an inbound
-/// same-cert redial that replaced this outbound link during
-/// `connect_to_device` must not let the stale task overwrite the
-/// replacement's token or claim its lifecycle; in that case this errs and
-/// the caller abandons the setup.
-async fn run_connection_setup(
-    state: &Arc<AppState>,
-    connected_id: &String,
-    remote_identity: &Identity,
-    generation: u64,
-) -> crate::utils::Result<CancellationToken> {
-    let conn_cancel = CancellationToken::new();
-    if !state
-        .connection_manager
-        .register_cancel_token_if_current(connected_id, conn_cancel.clone(), generation)
-        .await
-    {
-        return Err(crate::utils::errors::Error::ConnectionError(format!(
-            "Connection for {} replaced during setup (stale generation {})",
-            connected_id, generation
-        )));
-    }
-
-    let _ = state
-        .lifecycle
-        .ensure_and_transition(connected_id, remote_identity, DeviceState::Connected)
-        .await;
-
+/// On each new link, whichever side made it.
+pub(crate) async fn send_waiting_pair_request(state: &AppState, connected_id: &String) {
     // If a pair request is queued (INITIATE call from the API that landed
     // while the link was down — handlers/device.rs:245-258 silently drops
     // the packet when not connected), send it now that we have a live
@@ -92,6 +66,38 @@ async fn run_connection_setup(
             }
         }
     }
+}
+
+/// Runs the post-connection setup: token registration, lifecycle transition,
+/// pairing. Token registration is generation-scoped and atomic — an inbound
+/// same-cert redial that replaced this outbound link during
+/// `connect_to_device` must not let the stale task overwrite the
+/// replacement's token or claim its lifecycle; in that case this errs and
+/// the caller abandons the setup.
+async fn run_connection_setup(
+    state: &Arc<AppState>,
+    connected_id: &String,
+    remote_identity: &Identity,
+    generation: u64,
+) -> crate::utils::Result<CancellationToken> {
+    let conn_cancel = CancellationToken::new();
+    if !state
+        .connection_manager
+        .register_cancel_token_if_current(connected_id, conn_cancel.clone(), generation)
+        .await
+    {
+        return Err(crate::utils::errors::Error::ConnectionError(format!(
+            "Connection for {} replaced during setup (stale generation {})",
+            connected_id, generation
+        )));
+    }
+
+    let _ = state
+        .lifecycle
+        .ensure_and_transition(connected_id, remote_identity, DeviceState::Connected)
+        .await;
+
+    send_waiting_pair_request(state, connected_id).await;
 
     if state.pairing_handler.is_paired(connected_id).await {
         let state_clone = state.clone();
@@ -259,6 +265,8 @@ async fn reconnect_loop(
                 )
                 .await;
 
+                // It may have been paired on this one.
+                let keep = keep || state.pairing_handler.is_paired(&connected_id).await;
                 if make_again(&result, keep)
                     && !state.shutdown.is_cancelled()
                     && attempt < max_retries
@@ -286,6 +294,10 @@ async fn reconnect_loop(
     );
 }
 
+/// A link that ends this soon ended because both sides made one at once:
+/// each took the one that was ready last for the one to keep.
+const CROSSED_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// How long until a device that hung up is dialed again, past our own limit.
 const HUNG_UP_RETRY: std::time::Duration = std::time::Duration::from_millis(1500);
 
@@ -308,10 +320,7 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
     }
 
     let tcp_port = identity.tcp_port.unwrap_or(1716);
-    // SocketAddr::new, not "ip:port" interpolation: a bare IPv6 literal is
-    // not valid SocketAddr text, and the old parse-fallback chain ended in
-    // an expect() — a live panic on IPv6 discovery.
-    let connect_addr = SocketAddr::new(addr.ip(), tcp_port);
+    let connect_addr = with_port(addr, tcp_port);
 
     tokio::spawn(async move {
         if state.connection_manager.is_connected(&device_id).await {
@@ -372,6 +381,7 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
         // kdeconnect-kde hangs up on a second connection within 500 ms
         // (lanlinkprovider.cpp, rateLimitByIp). When both sides dial at once
         // and its own try comes to nothing, there would be no link at all.
+        // Not after any other error: our own limit is one of them.
         if matches!(result, Some(Err(crate::utils::errors::Error::TlsError(_)))) {
             tokio::select! {
                 _ = state.shutdown.cancelled() => return,
@@ -395,6 +405,7 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
                     "Successfully connected to device"
                 );
 
+                let made = tokio::time::Instant::now();
                 let result = run_connection_sequence(
                     state.clone(),
                     connected_id.clone(),
@@ -403,11 +414,21 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
                 )
                 .await;
 
+                let is_crossed = made.elapsed() < CROSSED_WITHIN;
+                // The one that replaced it ends as soon as the device says
+                // that it took the other.
+                if is_crossed && state.connection_manager.is_connected(&connected_id).await {
+                    tokio::select! {
+                        _ = state.shutdown.cancelled() => return,
+                        _ = tokio::time::sleep(crate::protocol::connection::TAKEN_WITHIN) => {}
+                    }
+                }
+                let is_paired = state.pairing_handler.is_paired(&connected_id).await;
                 if !matches!(result, LoopResult::Shutdown)
-                    && state.pairing_handler.is_paired(&connected_id).await
+                    && (is_paired || is_crossed)
                     && !state.shutdown.is_cancelled()
                 {
-                    reconnect_loop(state, identity, connect_addr, connected_id, true).await;
+                    reconnect_loop(state, identity, connect_addr, connected_id, is_paired).await;
                 }
             }
             Err(e) => {
@@ -452,7 +473,8 @@ pub async fn connect_and_spawn_loop(
 
 /// Run the packet loop of a link made for the API. If the phone never says
 /// anything on it, dial `addr` again: that may be the only way to it. A link
-/// that ends otherwise stays down, as the API's caller may have ended it.
+/// that ends otherwise stays down, as the API's caller may have ended it,
+/// unless the device was paired on one that was made again.
 async fn run_dialed_link(
     state: Arc<AppState>,
     conn_cancel: CancellationToken,
@@ -637,7 +659,7 @@ mod tests {
 
     #[test]
     fn test_only_a_kept_link_is_made_again_after_it_worked() {
-        let quiet = LoopResult::Quiet(std::net::Ipv4Addr::LOCALHOST.into());
+        let quiet = LoopResult::Quiet((std::net::Ipv4Addr::LOCALHOST, 1).into());
         for (result, keep, again) in [
             (&quiet, true, true),
             (&quiet, false, true),
@@ -966,5 +988,193 @@ mod tests {
         // Stop the spawned packet loop (it owns the link until shutdown).
         state.shutdown.cancel();
         server_handle.abort();
+    }
+
+    /// Both sides dial at once, each takes the link that is ready last for
+    /// the one to keep, and ends the other: none is left. A request to pair
+    /// that waits would be lost with it.
+    #[tokio::test]
+    async fn a_link_that_ends_as_soon_as_it_is_made_is_made_once_more() {
+        for says_who_it_is in [false, true] {
+            let (state, _t) = test_state();
+            let folder = tempfile::TempDir::new().unwrap();
+            let certs = Arc::new(CertificateManager::new(folder.path().to_path_buf()));
+            certs.init().unwrap();
+            certs.ensure_certificate(PEER_ID, "Peer").unwrap();
+            state.cert_manager.ensure_certificate(OUR_ID, "Us").unwrap();
+            let peer = ConnectionManager::new(certs.clone()).unwrap();
+            peer.set_device_identity(PEER_ID, "Peer");
+            let us = OUR_ID.to_string();
+            state
+                .pairing_handler
+                .initiate_pairing(&PEER_ID.to_string())
+                .await
+                .unwrap();
+
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let mut identity = peer_identity();
+            identity.tcp_port = Some(addr.port());
+            spawn_discovered_connection(state.clone(), identity, addr);
+
+            let (first, _) = listener.accept().await.unwrap();
+            if says_who_it_is {
+                let accepted = peer.accept_test_as_client(us.clone(), first, addr.port());
+                let generation = accepted.await.unwrap();
+                peer.disconnect(&us, generation).await.unwrap();
+            } else {
+                let mut first = tokio::io::BufReader::new(first);
+                let mut hello = String::new();
+                tokio::io::AsyncBufReadExt::read_line(&mut first, &mut hello)
+                    .await
+                    .unwrap();
+                let first = first.into_inner();
+                crate::protocol::connection::tls::tls_connect(certs, &us, first)
+                    .await
+                    .unwrap();
+            }
+
+            let wait = std::time::Duration::from_secs(10);
+            let again = tokio::time::timeout(wait, listener.accept()).await;
+            let (second, _) = again.expect("not dialed again").unwrap();
+            let accepted = peer.accept_test_as_client(us.clone(), second, addr.port());
+            accepted.await.unwrap();
+            let asked = tokio::time::timeout(wait, peer.recv_packet(&us)).await;
+            assert!(asked.expect("nothing came").unwrap().is_pair());
+            assert!(
+                state
+                    .connection_manager
+                    .is_connected(&PEER_ID.to_string())
+                    .await
+            );
+            state.shutdown.cancel();
+        }
+    }
+
+    /// Announcements under a false name come as fast as their sender likes.
+    /// Those beyond our limit are not dialed later on either.
+    #[tokio::test]
+    async fn what_came_too_soon_after_another_is_not_dialed() {
+        let (state, _t) = test_state();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let attempts = &state.connection_manager.last_connection_attempt;
+        let now = std::time::Instant::now();
+        attempts.write().await.insert(addr.ip().to_string(), now);
+        let mut identity = peer_identity();
+        identity.tcp_port = Some(addr.port());
+        spawn_discovered_connection(state.clone(), identity, addr);
+        let wait = HUNG_UP_RETRY * 2;
+        let dialed = tokio::time::timeout(wait, listener.accept()).await;
+        assert!(dialed.is_err(), "dialed after all");
+    }
+
+    /// One end of a pair of computers that both run this program.
+    async fn computer(id: &str) -> (Arc<AppState>, Identity, SocketAddr, tempfile::TempDir) {
+        let folder = tempfile::TempDir::new().unwrap();
+        let settings = AppSettings::new_with_data_dir(folder.path().to_path_buf());
+        let state = Arc::new(AppState::new_without_input(settings).unwrap());
+        state
+            .connection_manager
+            .set_device_identity(id, "A computer");
+        state
+            .cert_manager
+            .ensure_own_certificate(id, "A computer")
+            .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut identity = state.connection_manager.get_identity().unwrap();
+        identity.tcp_port = Some(addr.port());
+        let service = crate::protocol::listener::TcpListenerService::new(state.clone());
+        let shutdown = state.shutdown.clone();
+        tokio::spawn(async move { service.run_from_bound(listener, shutdown).await });
+        (state, identity, addr, folder)
+    }
+
+    /// Whichever link each of them takes: one is left that both use, and
+    /// what was asked for meanwhile arrives.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn two_that_dial_each_other_at_once_end_up_connected() {
+        let meet = || async {
+            let (one, one_is, one_at, _t1) = computer(OUR_ID).await;
+            let (two, two_is, two_at, _t2) = computer(PEER_ID).await;
+            let (first, second) = (OUR_ID.to_string(), PEER_ID.to_string());
+            one.pairing_handler.initiate_pairing(&second).await.unwrap();
+            spawn_discovered_connection(one.clone(), two_is, two_at);
+            spawn_discovered_connection(two.clone(), one_is, one_at);
+            let asked = async {
+                while !two.pairing_handler.has_pending_request(&first).await {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            };
+            let wait = std::time::Duration::from_secs(15);
+            let asked = tokio::time::timeout(wait, asked).await.is_ok();
+            // Once what was closed is closed, and made again.
+            tokio::time::sleep(CROSSED_WITHIN * 2).await;
+            let yes = crate::protocol::types::Packet::pair_response(true);
+            let sent = two.connection_manager.send_packet(&first, &yes).await;
+            let answered = async {
+                while !one.pairing_handler.is_paired(&second).await {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            };
+            let answered = tokio::time::timeout(CROSSED_WITHIN, answered).await;
+            one.shutdown.cancel();
+            two.shutdown.cancel();
+            asked && sent.is_ok() && answered.is_ok()
+        };
+        let met = futures::future::join_all((0..12).map(|_| meet())).await;
+        assert!(met.iter().all(|asked| *asked), "{met:?}");
+    }
+
+    #[tokio::test]
+    async fn a_device_paired_on_a_link_made_again_is_reconnected_after_it() {
+        let (one, _, _, _t1) = computer(OUR_ID).await;
+        let (two, two_is, two_at, _t2) = computer(PEER_ID).await;
+        let (first, second) = (OUR_ID.to_string(), PEER_ID.to_string());
+        one.pairing_handler.initiate_pairing(&second).await.unwrap();
+        let again = reconnect_loop(one.clone(), two_is, two_at, second.clone(), false);
+        tokio::spawn(again);
+        let soon = |what: &'static str, is: futures::future::BoxFuture<'static, ()>| async move {
+            let wait = std::time::Duration::from_secs(10);
+            tokio::time::timeout(wait, is).await.expect(what);
+        };
+        let pause = || tokio::time::sleep(std::time::Duration::from_millis(20));
+
+        let state = two.clone();
+        let id = first.clone();
+        let asked = async move {
+            while !state.pairing_handler.has_pending_request(&id).await {
+                pause().await;
+            }
+        };
+        soon("a request", Box::pin(asked)).await;
+        let yes = crate::protocol::types::Packet::pair_response(true);
+        let link = &two.connection_manager;
+        link.send_packet(&first, &yes).await.unwrap();
+        let state = one.clone();
+        let paired = async move {
+            while !state.pairing_handler.is_paired(&second).await {
+                pause().await;
+            }
+        };
+        soon("paired", Box::pin(paired)).await;
+
+        let before = link.get_generation(&first).await.unwrap();
+        link.disconnect(&first, before).await.unwrap();
+        let state = two.clone();
+        let back = async move {
+            let cm = &state.connection_manager;
+            while cm
+                .get_generation(&first)
+                .await
+                .is_none_or(|now| now == before)
+            {
+                pause().await;
+            }
+        };
+        soon("connected again", Box::pin(back)).await;
+        one.shutdown.cancel();
+        two.shutdown.cancel();
     }
 }

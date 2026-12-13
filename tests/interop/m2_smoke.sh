@@ -188,10 +188,11 @@ check "kde trusted_devices is non-empty" \
 #    listener).
 TLS_OK=1
 # (1) ns B must show the 1716 LISTEN socket. State 0A = LISTEN,
-# local port 06B4 = 1716.
-NS_B_TCP="$(ip netns exec "$NS_B" cat /proc/net/tcp 2>/dev/null || true)"
+# local port 06B4 = 1716. One socket for IPv4 and IPv6 is in the list of
+# the latter.
+NS_B_TCP="$(ip netns exec "$NS_B" cat /proc/net/tcp /proc/net/tcp6 2>/dev/null || true)"
 LISTEN_OK=0
-if printf '%s\n' "$NS_B_TCP" | grep -qE '^ +[0-9]+: 00000000:06B4 .* 0A '; then
+if printf '%s\n' "$NS_B_TCP" | grep -qE '^ +[0-9]+: (0{8}|0{32}):06B4 .* 0A '; then
     LISTEN_OK=1
 fi
 # (2) rust log must show incoming_connection_established for the kde id.

@@ -575,7 +575,8 @@ pub async fn connect_device(
         .addressed_to(&device_id, its_version);
 
     // It may answer by connecting here itself.
-    state.finding.expect_from(addr.ip());
+    let asked = &state.connection_manager.asked;
+    asked.remember_if(addr.ip(), || true);
     let (connected_id, generation) =
         crate::services::connection_orchestrator::connect_and_spawn_loop(state, identity, addr)
             .await

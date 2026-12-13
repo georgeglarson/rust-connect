@@ -26,6 +26,7 @@ pub mod findmyphone;
 pub mod findthisdevice;
 pub mod loader;
 pub mod lock;
+pub mod mmtelephony;
 pub mod mousepad;
 pub mod mpris;
 pub mod notification;
@@ -75,6 +76,7 @@ pub use findmyphone::FindMyPhonePlugin;
 pub use findthisdevice::FindThisDevicePlugin;
 pub use loader::{load_all, load_default_plugins};
 pub use lock::LockPlugin;
+pub use mmtelephony::MmTelephonyPlugin;
 pub use mpris::MprisPlugin;
 pub use notification::NotificationPlugin;
 pub use notifying_apps::NotifyingApps;
@@ -132,6 +134,7 @@ pub struct PluginAccess {
     pub shareinputdevices: Arc<ShareInputDevicesPlugin>,
     pub shareinputdevicesremote: Arc<ShareInputDevicesRemotePlugin>,
     pub virtualmonitor: Arc<VirtualMonitorPlugin>,
+    pub mmtelephony: Arc<MmTelephonyPlugin>,
 }
 
 impl PluginAccess {
@@ -165,6 +168,7 @@ impl PluginAccess {
             self.shareinputdevices.clone(),
             self.shareinputdevicesremote.clone(),
             self.virtualmonitor.clone(),
+            self.mmtelephony.clone(),
         ]
     }
 }

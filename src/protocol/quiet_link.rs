@@ -10,7 +10,7 @@
 //! open, the phone neither reads nor writes it, and both ends wait. A
 //! phone that is really there sends its first packets within a second.
 
-use std::net::IpAddr;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -66,7 +66,7 @@ pub(crate) async fn gone_quiet(
 
 /// Tell the phone at `address` that we are here, which makes it connect.
 /// For links the phone made; one that we made, we make again.
-pub(crate) fn ask_again(state: Arc<AppState>, device_id: DeviceId, address: IpAddr) {
+pub(crate) fn ask_again(state: Arc<AppState>, device_id: DeviceId, address: SocketAddr) {
     tokio::spawn(async move {
         for wait in ASK_AFTER {
             tokio::time::sleep(wait).await;
@@ -81,6 +81,7 @@ pub(crate) fn ask_again(state: Arc<AppState>, device_id: DeviceId, address: IpAd
                 debug!(device_id = %device_id, event = "quiet_link_no_identity", "No local identity; not asking for another link");
                 return;
             };
+            cm.asked.remember_if(address.ip(), || true);
             for port in crate::protocol::types::peer_udp_ports(cm.discovery_udp_port()) {
                 match crate::protocol::udp_unicast::unicast_identity(&identity, address, port).await
                 {

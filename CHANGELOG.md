@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with KDE Connect: "Use it as an extra monitor" on the web page, or
   `rust-connect monitor NAME`. The computer with the desktop needs KRDP, the one
   that shows it a program for remote desktops, such as KRDC.
+- IPv6: devices are found, connect and send files over it, also on a network that
+  has nothing else. An address set by hand can be one, as `fd00::7` or
+  `fe80::7%wlan0`, and one of either kind that is not of a home network works
+  too.
+- Calls on this computer's own mobile modem are shown on other computers, which
+  can ask for quiet. KDE Connect's phone application does not show them.
 - A pointer on the slides when the phone points at them: a red dot, an electric
   one, or the mouse as before (`rust-connect settings NAME --presenter-pointer`).
 - A popup when the drawing tablet of a device cannot be used here.
@@ -273,6 +279,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and refuses connections that do not say which device they are for.
 - A device that hangs up because both sides connected at the same moment is
   tried once more.
+- Two computers that connected to each other at the same moment could end up
+  without a connection: each kept the one the other had closed.
 - A device's name, type and features are taken from what it says over the
   encrypted connection, not from what came before it, which anyone on the
   network can write.

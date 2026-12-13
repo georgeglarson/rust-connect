@@ -457,6 +457,11 @@ fn every_character_gets_a_key_on_x11() {
         let (key, is_sure) = characters.find(ch);
         assert_eq!((key.unwrap().code, is_sure), (KeyCode::KEY_A, true), "{ch}");
     }
+    // What only the other one has gets a key of its own.
+    let mut characters = Characters::of(Place::X11(display.clone()));
+    let (key, is_sure) = characters.find('a');
+    assert!(is_sure);
+    assert_ne!(key.unwrap().code, KeyCode::KEY_A);
 }
 
 /// Asks nobody, and says what was allowed and done.

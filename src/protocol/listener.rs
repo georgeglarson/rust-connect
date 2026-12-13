@@ -12,6 +12,7 @@ use tracing::{debug, info, trace, warn};
 
 use crate::app::AppState;
 use crate::device::types::{DeviceId, DeviceState};
+use crate::protocol::address::{listen, plain};
 use crate::protocol::connection_loop::{run_packet_loop, LoopResult};
 use crate::protocol::types::{Identity, MAX_PORT, MIN_PORT};
 use crate::utils::errors::Error;
@@ -81,7 +82,7 @@ impl TcpListenerService {
         preferred: u16,
         others: &[u16],
     ) -> Result<(TcpListener, u16), std::io::Error> {
-        let error = match TcpListener::bind(("0.0.0.0", preferred)).await {
+        let error = match listen(preferred).await {
             Ok(listener) => return Ok((listener, preferred)),
             Err(error) => error,
         };
@@ -93,7 +94,7 @@ impl TcpListenerService {
             .unwrap_or_else(|| "holder not visible (not our uid?)".to_string());
         if error.kind() == std::io::ErrorKind::AddrInUse {
             for port in others {
-                if let Ok(listener) = TcpListener::bind(("0.0.0.0", *port)).await {
+                if let Ok(listener) = listen(*port).await {
                     warn!(
                         preferred,
                         port,
@@ -134,6 +135,7 @@ impl TcpListenerService {
             };
             match accepted {
                 Ok((stream, addr)) => {
+                    let addr = plain(addr);
                     info!(peer = %addr, event = "tcp_connection_received", "Incoming TCP connection");
                     let Some(permit) = try_acquire_inbound_slot(&inbound_slots) else {
                         warn!(peer = %addr, event = "inbound_connection_dropped_at_cap", "Inbound handler cap reached, dropping connection");
@@ -296,6 +298,10 @@ impl TcpListenerService {
                     });
                 } else {
                     trace!(device_id = %device_id, event = "skipping_init_packets_unpaired", "Device not paired, deferring plugin init packets until pairing completes");
+                    crate::services::connection_orchestrator::send_waiting_pair_request(
+                        &state, &device_id,
+                    )
+                    .await;
                 }
 
                 trace!(device_id = %device_id, event = "starting_packet_loop", "Entering packet receive loop");
@@ -964,15 +970,15 @@ mod handle_connection_tests {
         let mut rest = Vec::new();
         let mut end = std::pin::pin!(tokio::io::AsyncReadExt::read_to_end(&mut old, &mut rest));
         let moment = std::time::Duration::from_millis(500);
-        let closed = tokio::time::timeout(moment, &mut end).await;
+        // Until the device knows who we are on the new one.
+        let slow = crate::protocol::connection::TAKEN_WITHIN + moment;
+        let closed = tokio::time::timeout(slow, &mut end).await;
         assert!(closed.is_err(), "closed at once");
         peer_complete_exchange(&mut new).await;
-        // As long as the new link may take until it is in use.
-        tokio::time::pause();
-        let closed = tokio::time::timeout(crate::protocol::connection::EXCHANGE_WAIT, &mut end);
-        assert!(closed.await.is_err(), "closed too early");
-        tokio::time::resume();
-        let wait = std::time::Duration::from_secs(10);
+        let closed = tokio::time::timeout(moment, &mut end).await;
+        assert!(closed.is_err(), "closed too early");
+        // Soon, as the device may be the one that uses it.
+        let wait = crate::protocol::connection::TAKEN_WITHIN * 2;
         let closed = tokio::time::timeout(wait, &mut end).await;
         assert!(closed.is_ok(), "still open");
     }

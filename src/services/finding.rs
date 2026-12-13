@@ -4,10 +4,10 @@
 //! who may find it, and which devices are still there to be listed.
 
 use std::collections::{HashMap, HashSet};
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
@@ -21,6 +21,7 @@ use crate::config::settings::{AppSettings, DEFAULT_DEVICE_NAME};
 use crate::device::types::{DeviceEvent, DeviceId};
 use crate::device::DeviceState;
 use crate::plugins::desktop_popup::{Popup, Stays};
+use crate::protocol::address::with_port;
 use crate::protocol::mdns_discovery::MdnsDiscoveryService;
 use crate::protocol::types::{peer_udp_ports, Identity};
 use crate::protocol::udp_unicast::unicast_identity;
@@ -33,9 +34,6 @@ use crate::utils::errors::{Error, Result};
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
 /// How long a device that announced itself has to connect.
 const TIME_TO_CONNECT: i64 = 10;
-/// How long an address that was asked to connect may do so. A set address is
-/// asked again before that.
-const TIME_TO_ANSWER: Duration = Duration::from_secs(90);
 /// A name server that cannot be reached does not answer at all.
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 /// Strangers connected at once that make a network one to hide on, as in
@@ -49,9 +47,6 @@ pub struct Finding {
     /// The default name is from the command line and goes first, for this
     /// run.
     name_given: AtomicBool,
-    /// Where this computer asked for a connection, and when last: what
-    /// answers from there may connect while nobody else can.
-    asked: Mutex<HashMap<IpAddr, Instant>>,
     /// The strangers that are here were too many already.
     crowded: AtomicBool,
     /// Held through a change, so that what is announced is what was saved
@@ -138,7 +133,6 @@ impl Finding {
             settings,
             default_name,
             name_given: AtomicBool::new(false),
-            asked: Mutex::default(),
             crowded: AtomicBool::new(false),
             changing: tokio::sync::Mutex::default(),
             announcing: tokio::sync::Mutex::default(),
@@ -171,30 +165,6 @@ impl Finding {
 
     pub(crate) fn tray(&self) -> tokio::sync::watch::Receiver<bool> {
         self.tray.subscribe()
-    }
-
-    /// What is at this address was asked to connect.
-    pub fn expect_from(&self, address: IpAddr) {
-        self.expect_if(address, || true);
-    }
-
-    /// The same for what a set address stands for, if it still is one.
-    fn expect_at(&self, set: &String, address: IpAddr) {
-        self.expect_if(address, || self.settings.get().addresses.contains(set));
-    }
-
-    fn expect_if(&self, address: IpAddr, wanted: impl FnOnce() -> bool) {
-        // Looked at under the lock: a change clears this after it is set.
-        let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
-        if wanted() {
-            asked.insert(address.to_canonical(), Instant::now());
-        }
-    }
-
-    fn asked_from(&self, address: IpAddr) -> bool {
-        let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
-        asked.retain(|_, since| since.elapsed() < TIME_TO_ANSWER);
-        asked.contains_key(&address.to_canonical())
     }
 
     pub fn announce_with(
@@ -284,12 +254,7 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
         }
         if before.addresses != now.addresses {
             // Asked again below, those that are left.
-            let mut asked = state
-                .finding
-                .asked
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            asked.clear();
+            state.connection_manager.asked.forget_all();
         }
         // The rest stands, also when this cannot be done.
         let browser = match change.browser {
@@ -328,21 +293,49 @@ fn checked_addresses(addresses: Vec<String>) -> Result<Vec<String>> {
     Ok(checked)
 }
 
-/// `192.168.1.7`, `laptop.example` or either with `:port`.
+/// `192.168.1.7`, `laptop.example` or `fd00::7`, or any of them with a port:
+/// `laptop.example:1717`, `[fd00::7]:1717`.
 fn host_and_port(address: &str) -> Result<(&str, Option<u16>)> {
     let refused = |why: &str| Err(Error::InvalidRequest(format!("{address:?} {why}")));
-    if address.parse::<std::net::Ipv6Addr>().is_ok() || address.starts_with('[') {
-        return refused("is an IPv6 address; devices connect over IPv4");
-    }
-    let (host, port) = match address.split_once(':') {
-        None => (address, None),
-        Some((host, port)) => match port.parse::<u16>() {
-            Ok(port) if port > 0 => (host, Some(port)),
-            _ => return refused("has no usable port after the colon"),
+    let colon_after = match address.strip_prefix('[') {
+        Some(rest) => rest.split_once(']'),
+        None if address.matches(':').count() > 1 => Some((address, "")),
+        None => None,
+    };
+    let is_v6 = colon_after.is_some();
+    let (host, port) = match colon_after {
+        Some((host, "")) => (host, None),
+        Some((host, rest)) => (host, Some(rest.strip_prefix(':').unwrap_or_default())),
+        None => match address.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (address, None),
         },
     };
-    let host_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
-    if host.is_empty() || host.len() > 253 || !host.chars().all(host_name) {
+    let port = match port.map(str::parse::<u16>) {
+        None => None,
+        Some(Ok(port)) if port > 0 => Some(port),
+        Some(_) => return refused("has no usable port after the colon"),
+    };
+    let name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
+    if is_v6 {
+        let (ip, card) = match host.split_once('%') {
+            Some((ip, card)) => (ip, Some(card)),
+            None => (host, None),
+        };
+        let Ok(ip) = ip.parse::<std::net::Ipv6Addr>() else {
+            return refused("is not an IP address or a host name");
+        };
+        if card.is_some_and(|card| card.is_empty() || !card.chars().all(name)) {
+            return refused("does not name a network card after the %");
+        }
+        match (ip.is_unicast_link_local(), card) {
+            (true, None) => {
+                return refused("is only good with the network card it is behind: fe80::7%wlan0")
+            }
+            (false, Some(_)) => return refused("is good without a network card after it"),
+            _ => {}
+        }
+    } else if host.is_empty() || host.len() > 253 || !host.chars().all(name) {
         return refused("is not an IP address or a host name");
     }
     Ok((host, port))
@@ -397,53 +390,59 @@ async fn reach(state: &AppState, connected: bool) {
     };
     let cm = &state.connection_manager;
     let usual_ports = peer_udp_ports(cm.discovery_udp_port());
-    let mut linked: HashMap<DeviceId, IpAddr> = HashMap::new();
+    let mut linked: HashMap<DeviceId, SocketAddr> = HashMap::new();
     for id in cm.connected_device_ids().await {
         if let Some(address) = cm.get_peer_addr(&id).await {
-            linked.insert(id, address.ip().to_canonical());
+            linked.insert(id, with_port(address, 0));
         }
     }
 
-    let mut targets: Vec<(IpAddr, Vec<u16>)> = Vec::new();
+    let mut targets: Vec<(SocketAddr, Vec<u16>)> = Vec::new();
     let set = state.finding.settings.get().addresses;
     let found = futures::future::join_all(set.iter().map(|address| look_up(address))).await;
     for (address, (found, port)) in set.iter().zip(found) {
         let ports = port.map_or_else(|| usual_ports.clone(), |port| vec![port]);
-        for ip in found {
-            state.finding.expect_at(address, ip);
-            targets.push((ip, ports.clone()));
+        for there in found {
+            // If it still is one of them.
+            let wanted = || state.finding.settings.get().addresses.contains(address);
+            cm.asked.remember_if(there.ip(), wanted);
+            targets.push((there, ports.clone()));
         }
     }
     for id in state.pairing_handler.paired_devices().await {
         let last = match linked.get(&id) {
             Some(address) => Some(*address),
             None => match state.registry.get(&id).await {
-                Ok(device) => device.address.map(|a| a.ip()),
+                Ok(device) => device.address.map(|a| with_port(a, 0)),
                 Err(_) => None,
             },
         };
-        targets.extend(last.map(|ip| (ip, usual_ports.clone())));
+        if let Some(there) = last {
+            // It may be a public one, and what is asked here may answer.
+            cm.asked.remember_if(there.ip(), || true);
+            targets.push((there, usual_ports.clone()));
+        }
     }
 
     let mut told = HashSet::new();
-    for (ip, ports) in targets {
-        if !connected && linked.values().any(|linked| *linked == ip) {
+    for (there, ports) in targets {
+        if !connected && linked.values().any(|linked| *linked == there) {
             continue;
         }
         for port in ports {
-            if !told.insert((ip, port)) {
+            if !told.insert((there, port)) {
                 continue;
             }
             // A network that is not there answers with an error every time.
-            if let Err(e) = unicast_identity(&identity, ip, port).await {
-                debug!(address = %ip, port, error = %e, event = "reach_failed", "Could not tell an address that this computer is here");
+            if let Err(e) = unicast_identity(&identity, there, port).await {
+                debug!(address = %there, port, error = %e, event = "reach_failed", "Could not tell an address that this computer is here");
             }
         }
     }
 }
 
 /// Where a set address is now, and its port if it has one.
-async fn look_up(address: &str) -> (Vec<IpAddr>, Option<u16>) {
+async fn look_up(address: &str) -> (Vec<SocketAddr>, Option<u16>) {
     // Checked when it was set; the file may have been edited since.
     let Ok((host, port)) = host_and_port(address) else {
         warn!(
@@ -455,7 +454,7 @@ async fn look_up(address: &str) -> (Vec<IpAddr>, Option<u16>) {
     };
     let lookup = tokio::time::timeout(LOOKUP_TIMEOUT, tokio::net::lookup_host((host, 0)));
     let found = match lookup.await {
-        Ok(Ok(found)) => found.map(|a| a.ip()).filter(IpAddr::is_ipv4).collect(),
+        Ok(Ok(found)) => found.map(|a| with_port(a, 0)).collect(),
         not_found => {
             let why = not_found.map(|found| found.map(drop));
             debug!(
@@ -476,7 +475,7 @@ pub(crate) async fn admits(state: &AppState, device_id: &DeviceId, address: IpAd
     if state.finding.visible() || state.pairing_handler.is_paired(device_id).await {
         return true;
     }
-    let admitted = state.finding.asked_from(address)
+    let admitted = state.connection_manager.asked.holds(address)
         || state.pairing_handler.pair_state(device_id).await != PairState::NotPaired;
     if !admitted {
         debug!(device_id = %device_id, address = %address, event = "stranger_ignored", "This computer is hidden; not talking to a device that is not paired");
@@ -529,7 +528,7 @@ async fn remember_address(state: &AppState, device_id: &DeviceId) {
     let moved = state
         .registry
         .modify(device_id, |device| {
-            let moved = device.address.map(|a| a.ip()) != Some(address.ip());
+            let moved = device.address.map(|a| with_port(a, 0)) != Some(with_port(address, 0));
             device.address = Some(address);
             Ok(moved)
         })
@@ -780,8 +779,17 @@ mod tests {
         for bad in [
             "",
             "a b",
-            "::1",
-            "[::1]:1716",
+            "fe80::7",
+            "[fe80::7%wlan0",
+            "[fd00::7]1716",
+            "[fd00::7]:0",
+            "[box]:1716",
+            "fd00::7%a/b",
+            "fd00::7%",
+            "[fd00::7%]:1717",
+            "fd00::7%wlan0",
+            "fe80::7%a/b",
+            "fd00::7::1",
             "box:0",
             "box:port",
             "box:99999",
@@ -795,6 +803,24 @@ mod tests {
         let good = ["192.0.2.7", " box.example:1717 ", "192.0.2.7"].map(String::from);
         let computer = change(&state, set(None, Some(&good))).await.expect("set");
         assert_eq!(computer.addresses, ["192.0.2.7", "box.example:1717"]);
+        let newer = [
+            "fd00::7",
+            "[fd00::7]:1717",
+            "fe80::7%wlan0",
+            "[fe80::7%2]:1717",
+        ];
+        let newer = newer.map(String::from);
+        let computer = change(&state, set(None, Some(&newer))).await.expect("set");
+        assert_eq!(computer.addresses, newer);
+        assert_eq!(
+            host_and_port(&newer[1]).expect("good"),
+            ("fd00::7", Some(1717))
+        );
+        let found = look_up("[fe80::7%2]:1717").await;
+        assert_eq!(
+            found,
+            (vec!["[fe80::7%2]:0".parse().expect("address")], Some(1717))
+        );
     }
 
     /// Hidden, nothing is broadcast; paired devices are told where they were
@@ -832,8 +858,12 @@ mod tests {
         state.connection_manager.set_discovery_udp_port(ear.port);
         pair(&state, AWAY).await;
         known(&state, AWAY, Some("127.0.0.1:40000"), 0).await;
+        let here = "127.0.0.1".parse().expect("address");
+        assert!(!state.connection_manager.asked.holds(here));
         reach(&state, false).await;
         assert_eq!(heard(&ear).await.len(), 1);
+        // Asked to connect, it may, also from a public address.
+        assert!(state.connection_manager.asked.holds(here));
 
         // Its address is now that of a device that is connected.
         let (_peer, server, _peer_dir) = connect_peer(&state).await;
@@ -854,7 +884,7 @@ mod tests {
             .expect("hidden");
         assert!(!admits(&state, &id, here).await);
 
-        state.finding.expect_from(here);
+        state.connection_manager.asked.remember_if(here, || true);
         // The same address, as a socket that takes both kinds shows it.
         let mapped = "::ffff:192.0.2.9".parse().expect("address");
         assert!(admits(&state, &id, mapped).await);
@@ -863,23 +893,14 @@ mod tests {
         let listed = ["192.0.2.11".to_string()];
         let there = "192.0.2.11".parse().expect("address");
         change(&state, set(None, Some(&listed))).await.expect("set");
-        state.finding.expect_from(there);
+        state.connection_manager.asked.remember_if(there, || true);
         assert!(admits(&state, &id, there).await);
         change(&state, set(None, Some(&[]))).await.expect("set");
         assert!(!admits(&state, &id, there).await);
 
         // So it is once it had time to answer.
-        state.finding.expect_from(there);
-        let long_ago = Instant::now()
-            .checked_sub(TIME_TO_ANSWER)
-            .expect("up for long");
-        *state
-            .finding
-            .asked
-            .lock()
-            .expect("lock")
-            .get_mut(&there)
-            .expect("asked") = long_ago;
+        state.connection_manager.asked.remember_if(there, || true);
+        state.connection_manager.asked.make_old(there);
         assert!(!admits(&state, &id, there).await);
 
         let elsewhere = "192.0.2.10".parse().expect("address");

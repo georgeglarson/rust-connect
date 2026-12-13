@@ -8,11 +8,13 @@
 //! Single Responsibility: Handle UDP broadcast and listening for device discovery
 
 use socket2::{Domain, Protocol, Socket, Type as SockType};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::Arc;
 use tokio::net::UdpSocket;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
+use crate::protocol::address::Asked;
 use crate::protocol::packet::PacketSerializer;
 use crate::protocol::types::{Identity, MAX_PORT, MIN_PORT};
 use crate::protocol::SplitBrainPolicy;
@@ -42,6 +44,29 @@ const RECV_BUFFER_SIZE: usize = 512 * 1024;
 /// either way, the fix is the same retry.
 fn is_message_too_large(error: &std::io::Error) -> bool {
     matches!(error.raw_os_error(), Some(90) | Some(40))
+}
+
+/// A device that heard of this computer over mDNS can say so to an address
+/// of the newer kind. Nothing is broadcast there.
+fn hear_on_v6(port: u16) -> Option<UdpSocket> {
+    // Test builds hear only themselves, as on the older kind.
+    #[cfg(any(test, feature = "test-helpers"))]
+    let ip = Ipv6Addr::LOCALHOST;
+    #[cfg(not(any(test, feature = "test-helpers")))]
+    let ip = Ipv6Addr::UNSPECIFIED;
+    let bound = || {
+        let socket = Socket::new(Domain::IPV6, SockType::DGRAM, Some(Protocol::UDP))?;
+        socket.set_only_v6(true)?;
+        socket.set_reuse_address(true)?;
+        socket.set_nonblocking(true)?;
+        socket.bind(&SocketAddr::new(ip.into(), port).into())?;
+        UdpSocket::from_std(socket.into())
+    };
+    bound()
+        .inspect_err(|e| {
+            info!(error = %e, port, event = "discovery_v6_unavailable", "Not listening for devices over IPv6");
+        })
+        .ok()
 }
 
 /// This computer's address on each network it is on.
@@ -82,6 +107,9 @@ pub struct DiscoveryService {
     /// See [`SplitBrainPolicy`]; production refuses, test builds warn
     /// only unless a test opts in via `with_split_brain_policy`.
     pub split_brain_policy: SplitBrainPolicy,
+    /// The same port on the newer addresses, where this computer has them.
+    pub socket_v6: Option<UdpSocket>,
+    pub asked: Arc<Asked>,
 }
 
 /// What one receive produced.
@@ -256,7 +284,15 @@ impl DiscoveryService {
             #[cfg(not(any(test, feature = "test-helpers")))]
             broadcast_addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), udp_port),
             split_brain_policy: SplitBrainPolicy::default_for_build(),
+            socket_v6: hear_on_v6(udp_port),
+            asked: Arc::default(),
         })
+    }
+
+    /// Addresses to hear as well, though they are not of a home network.
+    pub fn with_asked(mut self, asked: Arc<Asked>) -> Self {
+        self.asked = asked;
+        self
     }
 
     /// Override the split-brain disposition. Production never calls this
@@ -345,19 +381,35 @@ impl DiscoveryService {
         Ok(())
     }
 
+    async fn datagram(&self, buf: &mut [u8]) -> std::io::Result<(usize, SocketAddr)> {
+        let Some(v6) = &self.socket_v6 else {
+            return self.socket.recv_from(buf).await;
+        };
+        loop {
+            tokio::select! {
+                ready = self.socket.readable() => ready?,
+                ready = v6.readable() => ready?,
+            }
+            for socket in [&self.socket, v6] {
+                match socket.try_recv_from(buf) {
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                    received => return received,
+                }
+            }
+        }
+    }
+
     /// Receive one datagram and screen what it carried.
     async fn receive(&self) -> Result<Received> {
         let mut buf = vec![0u8; RECV_BUFFER_SIZE];
-
         let (len, addr) = self
-            .socket
-            .recv_from(&mut buf)
+            .datagram(&mut buf)
             .await
             .map_err(|e| Error::DiscoveryError(format!("Failed to receive packet: {}", e)))?;
 
         // Android udpPacketReceived (LanLinkProvider.java:215-218): discard
-        // packets from non-local (non-private) IPs.
-        if !crate::protocol::is_private_address(&addr.ip()) {
+        // packets from non-local (non-private) IPs, but for those set by hand.
+        if !self.asked.admits(addr.ip()) {
             return Err(Error::DiscoveryError(format!(
                 "Discarding UDP packet from a non-local IP: {}",
                 addr.ip()
@@ -410,11 +462,7 @@ impl DiscoveryService {
             return Ok(Received::OwnBroadcast);
         }
 
-        if crate::protocol::is_split_brain(
-            &addr.ip(),
-            &self.identity.device_id,
-            &identity.device_id,
-        ) {
+        if crate::protocol::is_split_brain(&addr, &self.identity.device_id, &identity.device_id) {
             warn!(
                 device_id = %identity.device_id,
                 device_name = %identity.device_name,
@@ -570,7 +618,33 @@ mod tests {
             identity,
             broadcast_addr,
             split_brain_policy: SplitBrainPolicy::default_for_build(),
+            socket_v6: None,
+            asked: Arc::default(),
         })
+    }
+
+    /// As a phone does that has only addresses of the newer kind.
+    #[tokio::test]
+    async fn a_device_is_heard_on_both_kinds_of_address() {
+        let service = DiscoveryService::new(create_test_identity("Us"), 0)
+            .await
+            .expect("bind");
+        let Some(v6) = &service.socket_v6 else {
+            return;
+        };
+        for socket in [v6, &service.socket, v6] {
+            let mut identity = create_test_identity("Phone");
+            identity.tcp_port = Some(1716);
+            let there = socket.local_addr().expect("bound");
+            let udp_port = there.port();
+            crate::protocol::udp_unicast::unicast_identity(&identity, there, udp_port)
+                .await
+                .expect("sent");
+            let heard = tokio::time::timeout(Duration::from_secs(10), service.listen());
+            let (heard, from) = heard.await.expect("in time").expect("heard");
+            assert_eq!(heard.device_id, identity.device_id);
+            assert_eq!(from.ip(), there.ip());
+        }
     }
 
     #[test]

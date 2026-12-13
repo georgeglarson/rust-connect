@@ -105,8 +105,10 @@ async fn start_discovery(
         .connection_manager
         .get_identity()
         .ok_or_else(|| Error::Internal("this computer has no identity yet".into()))?;
-    let discovery =
-        Arc::new(DiscoveryService::new(identity.clone(), state.settings.udp_port).await?);
+    let discovery = DiscoveryService::new(identity.clone(), state.settings.udp_port)
+        .await?
+        .with_asked(state.connection_manager.asked.clone());
+    let discovery = Arc::new(discovery);
 
     info!(event = "discovery_ready", "Discovery service initialized");
 

@@ -149,6 +149,7 @@ pub fn load_default_plugins(
                 .with_events(plugin_events.clone())
                 .with_connection_manager(connection_manager.clone()),
         ),
+        mmtelephony: Arc::default(),
         contacts: Arc::new(
             super::ContactsPlugin::with_events(plugin_events.clone())
                 .with_folder(settings.data_dir.join("contacts"))

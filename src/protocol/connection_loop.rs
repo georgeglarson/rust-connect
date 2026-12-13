@@ -22,7 +22,7 @@ pub enum LoopResult {
     Disconnected,
     /// The phone at this address never said anything, so its link was
     /// dropped (`quiet_link`). Whoever made the link sees to the next one.
-    Quiet(std::net::IpAddr),
+    Quiet(std::net::SocketAddr),
 }
 
 /// End a paired device's link that does not carry the certificate it was
@@ -205,7 +205,7 @@ pub async fn run_packet_loop(
                     "The phone has said nothing since it connected; starting over"
                 );
                 return match address {
-                    Some(address) => LoopResult::Quiet(address.ip()),
+                    Some(address) => LoopResult::Quiet(address),
                     None => LoopResult::Disconnected,
                 };
             }

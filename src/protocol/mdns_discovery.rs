@@ -26,18 +26,19 @@
 //!   (`mdnshdiscovery.cpp:18`), which is 0 until `onStart` binds
 //!   (`lanlinkprovider.cpp:54,139`). The SRV port is not trustworthy, and
 //!   the identity exchange already carries the real one.
-//! - IPv4 only on this path: the TCP listener is IPv4-only
-//!   (`listener.rs:71`), so a unicast to a peer's IPv6 address would
-//!   invite a dial nothing answers; `resolved_to_peer` skips IPv6-only
-//!   resolves (`mdns_resolve_skipped`, `reason = "ipv6_only"`). Restoring
-//!   IPv6 here means a dual-stack listener first (vk #1101 backlog).
+//! - Of a device's addresses the IPv4 one goes first, then the IPv6 one
+//!   of the network it was heard on (`mdnsh_wrapper.cpp`, Android
+//!   `pickAddress`). A public one is left out: the device would connect
+//!   back from its own public one, which is not a home network's.
 
+use std::net::{SocketAddr, SocketAddrV6};
 use std::sync::Arc;
 
-use mdns_sd::{IfKind, ResolvedService, ServiceDaemon, ServiceEvent, ServiceInfo};
+use mdns_sd::{IfKind, ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
+use crate::protocol::address::{plain, with_port};
 use crate::protocol::types::{Identity, DEFAULT_TCP_PORT};
 use crate::utils::errors::{Error, Result};
 
@@ -312,20 +313,12 @@ impl MdnsDiscoveryService {
                                     debug!(
                                         device_id = %peer.device_id,
                                         address = %peer.address,
-                                        srv_port = peer.srv_port,
                                         event = "mdns_service_resolved",
                                         "Resolved mDNS service"
                                     );
                                     on_resolved(peer);
                                 }
                                 Err(reason) => {
-                                    // `reason` is the one field the IPv6 decision
-                                    // (vk #1101) needs to be findable in a journal,
-                                    // so it comes from the rejection itself rather
-                                    // than being re-derived here: a bad-TXT service
-                                    // that also happened to be IPv6-only used to be
-                                    // labelled `ipv6_only`, sending a reader after
-                                    // the wrong cause (PR #46 review).
                                     debug!(
                                         fullname = %resolved.get_fullname(),
                                         reason = reason,
@@ -379,8 +372,15 @@ impl MdnsDiscoveryService {
 struct ServiceView<'a> {
     fullname: &'a str,
     port: u16,
-    addresses: Vec<std::net::IpAddr>,
+    addresses: Vec<SocketAddr>,
     txt: std::collections::HashMap<String, String>,
+}
+
+fn socket_address(found: &ScopedIp) -> SocketAddr {
+    match found {
+        ScopedIp::V6(v6) => plain(SocketAddrV6::new(*v6.addr(), 0, 0, v6.scope_id().index).into()),
+        other => SocketAddr::new(other.to_ip_addr(), 0),
+    }
 }
 
 impl<'a> From<&'a ResolvedService> for ServiceView<'a> {
@@ -391,7 +391,7 @@ impl<'a> From<&'a ResolvedService> for ServiceView<'a> {
             addresses: resolved
                 .get_addresses()
                 .iter()
-                .map(|scoped| scoped.to_ip_addr())
+                .map(socket_address)
                 .collect(),
             txt: resolved.get_properties().clone().into_property_map_str(),
         }
@@ -412,21 +412,21 @@ pub struct MdnsPeer {
     pub device_name: String,
     pub device_type: String,
     pub protocol_version: u32,
-    pub address: std::net::IpAddr,
-    pub srv_port: u16,
+    /// The port is the announced one, which is not always the real one.
+    pub address: SocketAddr,
 }
 
-/// The address rule of the mDNS leg, in ONE place (vk #1101 review): a
-/// peer is reachable only at a private IPv4 address — the TCP listener
-/// binds IPv4 only (`listener.rs:71`), so a unicast anywhere else invites
-/// a dial nothing answers, and `ServiceView`'s bare `IpAddr`s make
-/// link-local IPv6 unsendable. The selection in `resolved_to_peer` and
-/// the skip diagnosis in `run` MUST share this predicate: two
-/// hand-written copies of the rule existed for one day before this was
-/// collapsed, and the dual-stack listener follow-up will change the rule
-/// again — one edit point, or the journal line lies about the skip.
-fn usable_peer_address(ip: &std::net::IpAddr) -> bool {
-    ip.is_ipv4() && crate::protocol::is_private_address(ip)
+/// Which of a device's addresses to use, the best one first. An address
+/// that is only good on one network is no use without the card it is behind.
+fn preference(address: &SocketAddr) -> Option<u8> {
+    if !crate::protocol::is_private_address(&address.ip()) {
+        return None;
+    }
+    match address {
+        SocketAddr::V4(_) => Some(0),
+        SocketAddr::V6(v6) if v6.ip().is_unicast_link_local() => (v6.scope_id() != 0).then_some(1),
+        SocketAddr::V6(_) => Some(2),
+    }
 }
 
 fn resolved_to_peer(service: &ServiceView) -> std::result::Result<MdnsPeer, &'static str> {
@@ -470,33 +470,20 @@ fn resolved_to_peer(service: &ServiceView) -> std::result::Result<MdnsPeer, &'st
         .unwrap_or("desktop")
         .to_string();
 
-    // LAN protocol: a public address here is a spoof; an IPv6 address is
-    // one we cannot complete the handshake on (doc comment above).
     let address = service
         .addresses
         .iter()
-        .find(|ip| usable_peer_address(ip))
-        .ok_or_else(|| {
-            // `ipv6_only` is the label the ratified IPv6 regression is
-            // counted by, so it has to mean what it says: EVERY address
-            // was IPv6. A set carrying a public IPv4 alongside a ULA is a
-            // spoof-shaped service, not a v6 casualty, and counting it as
-            // one inflates the regression's apparent blast radius
-            // (PR #46 review, round 2).
-            if !service.addresses.is_empty() && service.addresses.iter().all(|ip| ip.is_ipv6()) {
-                "ipv6_only"
-            } else {
-                "no_private_ipv4"
-            }
-        })?;
+        .filter_map(|address| Some((preference(address)?, address)))
+        .min_by_key(|(preference, _)| *preference)
+        .map(|(_, address)| with_port(*address, service.port))
+        .ok_or("no_private_address")?;
 
     Ok(MdnsPeer {
         device_id,
         device_name,
         device_type,
         protocol_version,
-        address: *address,
-        srv_port: service.port,
+        address,
     })
 }
 
@@ -536,7 +523,7 @@ mod tests {
         ServiceView {
             fullname,
             port,
-            addresses: vec![ip],
+            addresses: vec![SocketAddr::new(ip, 0)],
             txt: properties
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -548,7 +535,7 @@ mod tests {
     /// resolve is rejected depends on the whole set, not one address.
     fn service_view_addrs<'a>(
         fullname: &'a str,
-        addresses: Vec<std::net::IpAddr>,
+        addresses: Vec<SocketAddr>,
         port: u16,
         properties: &[(&str, &str)],
     ) -> ServiceView<'a> {
@@ -584,8 +571,8 @@ mod tests {
         assert_eq!(peer.device_name, "test phone");
         assert_eq!(peer.device_type, "phone");
         assert_eq!(peer.protocol_version, 8);
-        assert_eq!(peer.address, ip);
-        assert_eq!(peer.srv_port, 1716);
+        assert_eq!(peer.address.ip(), ip);
+        assert_eq!(peer.address.port(), 1716);
     }
 
     #[test]
@@ -655,7 +642,7 @@ mod tests {
                 ("id", "peer-device-aaaaaaaaaaaaaaaaaaaaaa"),
             ],
         );
-        assert_eq!(resolved_to_peer(&public), Err("no_private_ipv4"));
+        assert_eq!(resolved_to_peer(&public), Err("no_private_address"));
     }
 
     /// vk #1101: a zero SRV port is not a reason to drop the peer. We never
@@ -677,125 +664,54 @@ mod tests {
         );
 
         let peer = resolved_to_peer(&resolved).expect("SRV port 0 must still convert");
-        assert_eq!(peer.srv_port, 0);
-        assert_eq!(peer.address, ip);
+        assert_eq!(peer.address.port(), 0);
+        assert_eq!(peer.address.ip(), ip);
     }
 
-    /// vk #1101 accepted regression *(cypher, S3)*: a resolve whose only
-    /// private address is IPv6 is skipped. Our TCP listener binds IPv4
-    /// only (`listener.rs:71`), so a peer that received our unicast on
-    /// v6 would dial an address nothing listens on; and `ServiceView::from`
-    /// drops the scope id, so a link-local target cannot even be sent to.
-    /// Red on main: `resolved_to_identity` accepts any private address.
+    const TXT: [(&str, &str); 2] = [
+        ("id", "peer-device-aaaaaaaaaaaaaaaaaaaaaa"),
+        ("protocol", "8"),
+    ];
+
+    fn at(addresses: &[&str]) -> Vec<SocketAddr> {
+        let at = |text: &&str| text.parse().expect("address");
+        addresses.iter().map(at).collect()
+    }
+
+    /// Whatever order they come in: the older kind first, then the one that
+    /// is sure to be on the same network.
     #[test]
-    fn test_resolved_to_peer_skips_an_ipv6_only_service() {
-        let good_name = format!("peer-device-aaaaaaaaaaaaaaaaaaaaaa.{SERVICE_TYPE}");
-        for v6 in ["fd12:3456::10", "fe80::1"] {
-            let resolved = service_view(
-                &good_name,
-                v6.parse().expect("ip"),
-                1716,
-                &[
-                    ("id", "peer-device-aaaaaaaaaaaaaaaaaaaaaa"),
-                    ("protocol", "8"),
-                ],
-            );
-            assert!(
-                resolved_to_peer(&resolved) == Err("ipv6_only"),
-                "an IPv6-only resolve ({v6}) must be skipped, not unicast to"
-            );
+    fn of_several_addresses_the_best_one_is_used() {
+        let name = format!("peer-device-aaaaaaaaaaaaaaaaaaaaaa.{SERVICE_TYPE}");
+        let [v4, here, ula] = ["192.168.1.50:0", "[fe80::1%3]:0", "[fd12::10]:0"];
+        for (found, best) in [
+            (&[ula, here, v4][..], "192.168.1.50:1716"),
+            (&[v4, ula], "192.168.1.50:1716"),
+            (&[ula, here], "[fe80::1%3]:1716"),
+            (&[here, ula], "[fe80::1%3]:1716"),
+            (&[ula], "[fd12::10]:1716"),
+            // Without its card it leads nowhere.
+            (&["[fe80::1]:0", ula], "[fd12::10]:1716"),
+            (&["8.8.8.8:0", "[2001:db8::1]:0", ula], "[fd12::10]:1716"),
+        ] {
+            let view = service_view_addrs(&name, at(found), 1716, &TXT);
+            let peer = resolved_to_peer(&view).expect("usable");
+            assert_eq!(peer.address.to_string(), best, "{found:?}");
         }
     }
 
-    /// A dual-stack peer resolves to its private IPv4 address whatever
-    /// order the addresses arrive in *(cypher, kimi-k3 missing test 4)*.
-    #[test]
-    fn test_resolved_to_peer_prefers_private_ipv4_over_ipv6() {
-        let good_name = format!("peer-device-aaaaaaaaaaaaaaaaaaaaaa.{SERVICE_TYPE}");
-        let v4: std::net::IpAddr = "192.168.1.50".parse().expect("ip");
-        let v6: std::net::IpAddr = "fd12:3456::10".parse().expect("ip");
-        let txt: std::collections::HashMap<String, String> = [
-            ("id", "peer-device-aaaaaaaaaaaaaaaaaaaaaa"),
-            ("protocol", "8"),
-        ]
-        .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect();
-        for addresses in [vec![v6, v4], vec![v4, v6]] {
-            let view = ServiceView {
-                fullname: &good_name,
-                port: 1716,
-                addresses,
-                txt: txt.clone(),
-            };
-            let peer = resolved_to_peer(&view).expect("a dual-stack peer converts");
-            assert_eq!(peer.address, v4);
-        }
-    }
-
-    /// The skip diagnosis must name the IPv6 regression wherever an IPv6
-    /// address is present and no usable IPv4 is — including an
-    /// IPv4-mapped IPv6 (mdns-sd's AAAA decoder does not reject mapped
-    /// rdata, so an announcer can plant one; Rust classifies it V6, and
-    /// the selection treats it as unusable, which is safe: the unicast
-    /// primitive binds per-family, and the ratified IPv4-only rule
-    /// (vk #1101) says do not send there).
-    /// The `mdns_resolve_skipped` reason is the one field the accepted
-    /// IPv6 regression (vk #1101) needs to be findable in a journal, so
-    /// it has to name the cause that actually fired. It comes off the
-    /// rejection itself now: a second, address-only derivation labelled
-    /// a bad-TXT service `ipv6_only` whenever it happened to be
-    /// IPv6-only, pointing a reader at the wrong cause (PR #46 review).
-    /// Rejection order is the validation order, so the FIRST failure
-    /// wins and the label cannot contradict the selection by
-    /// construction.
+    /// The first thing that is wrong is the one reported.
     #[test]
     fn test_resolved_to_peer_reports_the_reason_it_rejected() {
-        let good_name = format!("peer-device-aaaaaaaaaaaaaaaaaaaaaa.{SERVICE_TYPE}");
-        let v4: std::net::IpAddr = "192.168.1.50".parse().expect("ip");
-        let public_v4: std::net::IpAddr = "8.8.8.8".parse().expect("ip");
-        let ula: std::net::IpAddr = "fd12:3456::10".parse().expect("ip");
-        let mapped: std::net::IpAddr = "::ffff:192.168.1.5".parse().expect("ip");
-
-        let good_txt = [
-            ("id", "peer-device-aaaaaaaaaaaaaaaaaaaaaa"),
-            ("protocol", "8"),
-        ];
-
-        // Address-shaped rejections, with valid metadata.
-        for (addresses, want) in [
-            (vec![ula], "ipv6_only"),
-            (vec![mapped], "ipv6_only"),
-            // A public IPv4 alongside the ULA: not a v6 casualty.
-            (vec![ula, public_v4], "no_private_ipv4"),
-            (vec![public_v4], "no_private_ipv4"),
-            (vec![], "no_private_ipv4"),
-        ] {
-            let view = service_view_addrs(&good_name, addresses.clone(), 1716, &good_txt);
-            assert_eq!(
-                resolved_to_peer(&view),
-                Err(want),
-                "addresses {addresses:?} must be diagnosed {want}"
-            );
+        let name = format!("peer-device-aaaaaaaaaaaaaaaaaaaaaa.{SERVICE_TYPE}");
+        for addresses in [&["8.8.8.8:0", "[2001:db8::1]:0"][..], &["[fe80::1]:0"], &[]] {
+            let view = service_view_addrs(&name, at(addresses), 1716, &TXT);
+            assert_eq!(resolved_to_peer(&view), Err("no_private_address"));
         }
-
-        // Metadata beats address: an IPv6-only service with unusable TXT
-        // is NOT ipv6_only, which is the case the old derivation got
-        // wrong.
-        let bad_txt_v6 =
-            service_view_addrs(&good_name, vec![ula], 1716, &[("id", "../etc/passwd")]);
-        assert_eq!(resolved_to_peer(&bad_txt_v6), Err("invalid_device_id"));
-        let no_proto_v6 = service_view_addrs(
-            &good_name,
-            vec![ula],
-            1716,
-            &[("id", "peer-device-aaaaaaaaaaaaaaaaaaaaaa")],
-        );
-        assert_eq!(resolved_to_peer(&no_proto_v6), Err("no_protocol_version"));
-
-        // A usable IPv4 present: converts, never diagnosed at all.
-        let ok = service_view_addrs(&good_name, vec![ula, v4], 1716, &good_txt);
-        assert_eq!(resolved_to_peer(&ok).expect("converts").address, v4);
+        let bad_id = service_view_addrs(&name, vec![], 1716, &[("id", "../etc/passwd")]);
+        assert_eq!(resolved_to_peer(&bad_id), Err("invalid_device_id"));
+        let no_protocol = service_view_addrs(&name, vec![], 1716, &TXT[..1]);
+        assert_eq!(resolved_to_peer(&no_protocol), Err("no_protocol_version"));
     }
 
     // ---------------------------------------------------------------------
@@ -1283,15 +1199,15 @@ mod tests {
                 assert_eq!(peer.device_name, "mDNS Test Device");
                 assert_eq!(peer.device_type, "desktop");
                 assert_eq!(peer.protocol_version, 8);
-                assert_eq!(peer.srv_port, 17161);
+                assert_eq!(peer.address.port(), 17161);
                 assert!(
-                    crate::protocol::is_private_address(&peer.address),
+                    crate::protocol::is_private_address(&peer.address.ip()),
                     "the resolved address must be a LAN address, got {}",
                     peer.address
                 );
             }
             Some(Err(reason)) => assert!(
-                matches!(*reason, "ipv6_only" | "no_private_ipv4"),
+                *reason == "no_private_address",
                 "the production conversion rejected our own announcement's \
                  metadata with {reason}"
             ),

@@ -183,6 +183,8 @@ async fn test_broadcast_roundtrip_between_two_services() {
         identity: id.clone(),
         broadcast_addr: "127.0.0.1:9".parse().unwrap(),
         split_brain_policy: rust_connect::protocol::SplitBrainPolicy::default_for_build(),
+        socket_v6: None,
+        asked: Default::default(),
     };
 
     let port2 = 0u16;
@@ -207,6 +209,8 @@ async fn test_broadcast_roundtrip_between_two_services() {
         identity: id2,
         broadcast_addr: "127.0.0.1:9".parse().unwrap(),
         split_brain_policy: rust_connect::protocol::SplitBrainPolicy::default_for_build(),
+        socket_v6: None,
+        asked: Default::default(),
     };
 
     let service2_addr = service2.socket.local_addr().unwrap();

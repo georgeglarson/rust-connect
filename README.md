@@ -519,7 +519,7 @@ src/
   cli/               clap CLI and the client-mode subcommands
   device/            Device registry, lifecycle, event broadcasting
   protocol/          KDE Connect protocol (discovery, connection, pairing, packet, router, crypto, connection_loop, listener, payload_transfer)
-  plugins/           Plugin system, 27 plugins (ping, battery, notification, sms, clipboard, share, mpris, telephony, pausemusic, connectivity, sftp, mousepad, lock, systemvolume, findmyphone, findthisdevice, presenter, contacts, runcommand, sendnotifications, remotekeyboard, digitizer, screensaver_inhibit, remotecommands, shareinputdevices, shareinputdevicesremote, virtualmonitor)
+  plugins/           Plugin system, 28 plugins (ping, battery, notification, sms, clipboard, share, mpris, telephony, pausemusic, connectivity, sftp, mousepad, lock, systemvolume, findmyphone, findthisdevice, presenter, contacts, runcommand, sendnotifications, remotekeyboard, digitizer, screensaver_inhibit, remotecommands, shareinputdevices, shareinputdevicesremote, virtualmonitor, mmtelephony)
   services/          Service manager and connection orchestration
   config/            Settings
   utils/             Errors, logging

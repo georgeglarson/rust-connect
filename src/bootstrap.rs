@@ -238,6 +238,9 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // Same gate for this computer's battery.
     crate::services::own_battery::watch(&state);
 
+    // Same gate for calls on its modem.
+    crate::services::own_calls::watch(&state);
+
     // Same gate for the icon in its tray.
     crate::services::tray::watch(&state);
 

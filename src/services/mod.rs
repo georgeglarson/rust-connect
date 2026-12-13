@@ -16,6 +16,7 @@ pub(crate) mod folder_chooser;
 pub mod input_devices;
 pub mod network_watcher;
 pub(crate) mod own_battery;
+pub(crate) mod own_calls;
 pub(crate) mod own_lock;
 pub(crate) mod pairing;
 pub(crate) mod phone_players;

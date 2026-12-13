@@ -10,6 +10,7 @@ use tokio::sync::Mutex;
 use tracing::{debug, error, info, warn};
 
 use crate::device::types::DeviceId;
+use crate::protocol::address::{own_of, with_port};
 use crate::protocol::keepalive::configure_keepalive;
 use crate::protocol::packet::PacketSerializer;
 use crate::protocol::types::Identity;
@@ -39,7 +40,7 @@ impl ConnectionManager {
                 })?;
 
         configure_keepalive(&tcp_stream);
-        let local_addr = tcp_stream.local_addr().ok();
+        let local_addr = own_of(&tcp_stream).ok();
 
         let generation = {
             let mut gens = self.generations.write().await;
@@ -162,14 +163,14 @@ impl ConnectionManager {
         {
             Ok(Ok(stream)) => stream,
             Ok(Err(e)) => {
-                send_reverse_connection_fallback(our_identity, addr.ip(), fallback_ports).await;
+                send_reverse_connection_fallback(our_identity, addr, fallback_ports).await;
                 return Err(Error::ConnectionError(format!(
                     "Failed to connect to {}: {}",
                     addr, e
                 )));
             }
             Err(_) => {
-                send_reverse_connection_fallback(our_identity, addr.ip(), fallback_ports).await;
+                send_reverse_connection_fallback(our_identity, addr, fallback_ports).await;
                 return Err(Error::ConnectionTimeout(format!(
                     "TCP connect to {} timed out",
                     addr
@@ -178,7 +179,7 @@ impl ConnectionManager {
         };
 
         configure_keepalive(&tcp_stream);
-        let local_addr = tcp_stream.local_addr().ok();
+        let local_addr = own_of(&tcp_stream).ok();
 
         // Fallback 2 (parity-checklist.md gap 5; lanlinkprovider.cpp
         // tcpSocketConnected's write-failure leg, :395-399): the dial
@@ -194,14 +195,14 @@ impl ConnectionManager {
         let identity_bytes = PacketSerializer::serialize(&identity_packet)?;
         let mut tcp_stream = tcp_stream;
         if let Err(e) = tcp_stream.write_all(&identity_bytes).await {
-            send_reverse_connection_fallback(our_identity, addr.ip(), fallback_ports).await;
+            send_reverse_connection_fallback(our_identity, addr, fallback_ports).await;
             return Err(Error::ConnectionError(format!(
                 "Failed to send plaintext identity: {}",
                 e
             )));
         }
         if let Err(e) = tcp_stream.flush().await {
-            send_reverse_connection_fallback(our_identity, addr.ip(), fallback_ports).await;
+            send_reverse_connection_fallback(our_identity, addr, fallback_ports).await;
             return Err(Error::ConnectionError(format!(
                 "Failed to flush plaintext identity: {}",
                 e
@@ -279,13 +280,12 @@ impl ConnectionManager {
         .map_err(|_| Error::ConnectionTimeout(format!("Timed out reading identity from {}", addr)))?
         .map_err(|e| match e {
             Error::PacketTooLarge { .. } => e,
-            other => {
-                Error::ConnectionError(format!("Failed to read encrypted identity: {}", other))
-            }
+            // It hung up: the dialer tries once more after a `TlsError`.
+            other => Error::TlsError(format!("Failed to read encrypted identity: {}", other)),
         })?;
 
         if len == 0 {
-            return Err(Error::ConnectionError(
+            return Err(Error::TlsError(
                 "Connection closed before sending identity".to_string(),
             ));
         }
@@ -409,7 +409,7 @@ impl ConnectionManager {
 /// a failure on one port never skips the ports after it.
 async fn send_reverse_connection_fallback(
     our_identity: &Identity,
-    peer_ip: std::net::IpAddr,
+    peer: SocketAddr,
     udp_ports: &[u16],
 ) {
     use crate::protocol::udp_unicast::{unicast_identity, UnicastError};
@@ -419,7 +419,7 @@ async fn send_reverse_connection_fallback(
     // listens) and our configured port are both worth a datagram. A
     // failure on one port does not skip the ports after it.
     for &udp_port in udp_ports {
-        match unicast_identity(our_identity, peer_ip, udp_port).await {
+        match unicast_identity(our_identity, peer, udp_port).await {
             Ok(target) => {
                 info!(
                     target = %target,
@@ -451,7 +451,7 @@ async fn send_reverse_connection_fallback(
             Err(UnicastError::Send(e)) => {
                 warn!(
                     error = %e,
-                    target = %SocketAddr::new(peer_ip, udp_port),
+                    target = %with_port(peer, udp_port),
                     event = "reverse_fallback_send_failed",
                     "Failed to send the reverse-connection fallback identity"
                 );
@@ -516,7 +516,7 @@ mod tests {
         let identity = test_identity();
         send_reverse_connection_fallback(
             &identity,
-            Ipv4Addr::LOCALHOST.into(),
+            (Ipv4Addr::LOCALHOST, 0).into(),
             &[first_port, second_port],
         )
         .await;
@@ -547,7 +547,7 @@ mod tests {
         let identity = test_identity();
         send_reverse_connection_fallback(
             &identity,
-            Ipv4Addr::LOCALHOST.into(),
+            (Ipv4Addr::LOCALHOST, 0).into(),
             &[dead_port, live_port],
         )
         .await;
@@ -570,8 +570,12 @@ mod tests {
         let capture_port = capture.local_addr().expect("local_addr").port();
 
         let identity = test_identity();
-        send_reverse_connection_fallback(&identity, Ipv4Addr::LOCALHOST.into(), &[capture_port])
-            .await;
+        send_reverse_connection_fallback(
+            &identity,
+            (Ipv4Addr::LOCALHOST, 0).into(),
+            &[capture_port],
+        )
+        .await;
 
         let mut buf = vec![0u8; 65536];
         let (len, _addr) = tokio::time::timeout(
@@ -612,8 +616,12 @@ mod tests {
         let capture_port = capture.local_addr().expect("local_addr").port();
 
         let identity = test_identity();
-        send_reverse_connection_fallback(&identity, Ipv6Addr::LOCALHOST.into(), &[capture_port])
-            .await;
+        send_reverse_connection_fallback(
+            &identity,
+            (Ipv6Addr::LOCALHOST, 0).into(),
+            &[capture_port],
+        )
+        .await;
 
         let mut buf = vec![0u8; 65536];
         let (len, _addr) = tokio::time::timeout(
@@ -639,7 +647,7 @@ mod tests {
         // there); the send itself either no-ops or errors depending on
         // platform — either way this must not panic.
         let identity = test_identity();
-        send_reverse_connection_fallback(&identity, Ipv4Addr::LOCALHOST.into(), &[0]).await;
+        send_reverse_connection_fallback(&identity, (Ipv4Addr::LOCALHOST, 0).into(), &[0]).await;
     }
 
     /// Gap 5 behavioral test 1: a TCP dial that never connects (nothing
