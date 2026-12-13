@@ -45,7 +45,16 @@ async fn ask(bus: zbus::Connection) -> zbus::Result<Option<PathBuf>> {
         .member("Response")
         .build()?;
     // Before there is anything to answer.
-    let mut answers = zbus::MessageStream::for_match_rule(rule, &bus, None).await?;
+    let answers = zbus::MessageStream::for_match_rule(rule, &bus, None).await?;
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender("org.freedesktop.DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .arg(0, PORTAL)
+        .build()?;
+    let owners = zbus::MessageStream::for_match_rule(rule, &bus, None).await?;
+    let mut heard = futures::stream::select(answers, owners);
     let options = HashMap::from([("directory", Variant::Bool(true))]);
     let reply = bus
         .call_method(
@@ -56,14 +65,24 @@ async fn ask(bus: zbus::Connection) -> zbus::Result<Option<PathBuf>> {
             &("", "Folder for received files", options),
         )
         .await?;
+    let portal = reply.header().sender().map(|name| name.to_owned());
     let mut dialog = Dialog {
         request: reply.body().deserialize()?,
         bus,
         is_open: true,
     };
-    while let Some(answer) = answers.next().await {
+    while let Some(answer) = heard.next().await {
         let answer = answer?;
-        if answer.header().path() != Some(&*dialog.request) {
+        let header = answer.header();
+        if header.member().is_some_and(|m| m == "NameOwnerChanged") {
+            let (_, old, _): (String, String, String) = answer.body().deserialize()?;
+            if portal.as_ref().is_some_and(|name| name.as_str() == old) {
+                break;
+            }
+            continue;
+        }
+        // Any program can send one.
+        if header.sender() != portal.as_ref() || header.path() != Some(&*dialog.request) {
             continue;
         }
         dialog.is_open = false;
@@ -74,7 +93,7 @@ async fn ask(bus: zbus::Connection) -> zbus::Result<Option<PathBuf>> {
         let uris = uris.transpose()?.unwrap_or_default();
         return Ok(uris.first().and_then(|uri| file_url::path(uri.as_bytes())));
     }
-    Err(zbus::Error::Failure("the desktop is gone".to_string()))
+    Err(zbus::Error::Failure("the dialog is gone".to_string()))
 }
 
 /// Goes away when nobody waits for its answer any more.
@@ -147,13 +166,15 @@ mod tests {
     }
 
     async fn answer(desktop: &Desktop, path: &str, code: u32, uris: &[&str]) {
+        answer_from(desktop.server(), path, code, uris).await;
+    }
+
+    async fn answer_from(bus: &zbus::Connection, path: &str, code: u32, uris: &[&str]) {
         let mut results = HashMap::new();
         if !uris.is_empty() {
             results.insert("uris", Variant::from(uris.to_vec()));
         }
-        let server = desktop.server();
-        server
-            .emit_signal(None::<&str>, path, REQUEST, "Response", &(code, results))
+        bus.emit_signal(None::<&str>, path, REQUEST, "Response", &(code, results))
             .await
             .unwrap();
     }
@@ -170,6 +191,10 @@ mod tests {
             let asking = tokio::spawn(choose_on(desktop.connect().await));
             until(|| !portal.0.lock().unwrap().is_empty()).await;
             answer(&desktop, &format!("{DIALOG}2"), 0, &["file:///other"]).await;
+            let other = desktop.connect().await;
+            answer_from(&other, DIALOG, 0, &["file:///other"]).await;
+            // In this order on the bus.
+            other.request_name("org.example.Other").await.unwrap();
             answer(&desktop, DIALOG, code, &uris).await;
             let got = asking.await.unwrap().unwrap();
             assert_eq!(got, chosen.map(PathBuf::from));
@@ -187,6 +212,18 @@ mod tests {
         asking.abort();
         until(|| portal.0.lock().unwrap().len() == 2).await;
         assert_eq!(portal.0.lock().unwrap()[1], "closed");
+    }
+
+    #[tokio::test]
+    async fn a_portal_that_goes_away_ends_the_wait() {
+        let desktop = Desktop::start().await;
+        let portal = portal(&desktop).await;
+        let asking = tokio::spawn(choose_on(desktop.connect().await));
+        until(|| !portal.0.lock().unwrap().is_empty()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        desktop.server().release_name(PORTAL).await.unwrap();
+        let refused = asking.await.unwrap();
+        assert!(matches!(refused, Err(Error::ServiceUnavailable(_))));
     }
 
     #[tokio::test]

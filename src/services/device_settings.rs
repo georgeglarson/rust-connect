@@ -134,14 +134,14 @@ async fn readable_file(file: &str) -> Result<String> {
 /// name is filled in anew for every file, as it may change.
 async fn usable_folder(folder: &str, name: &str) -> Result<String> {
     let set = kept(full_path(folder)?)?;
-    let path = folder::of_device(&set, name);
     let writable = async {
-        tokio::fs::create_dir_all(&path).await?;
-        folder::check_writable(&path).await
+        tokio::fs::create_dir_all(folder::set_up(&set)).await?;
+        folder::usable(&set, name).await
     };
-    writable
-        .await
-        .map_err(|e| Error::InvalidRequest(not_writable(&path, &e)))?;
+    writable.await.map_err(|e| {
+        let path = folder::of_device(&set, name);
+        Error::InvalidRequest(not_writable(&path, &e))
+    })?;
     Ok(set)
 }
 

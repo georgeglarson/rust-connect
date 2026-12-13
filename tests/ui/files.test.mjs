@@ -210,3 +210,21 @@ test('dropped text waits to be sent', () => {
   assert.equal(p.el('share-text').value, 'https://kde.org/');
   assert.equal(p.seen.posts.length, 0);
 });
+
+test('a dropped link may come without any text', () => {
+  const p = open();
+  const getData = (type) => (type === 'text/uri-list' ? '# a comment\r\nhttps://kde.org/\r\n' : '');
+  p.ctx.dropFiles({ preventDefault() {}, dataTransfer: { items: [], files: [], getData } });
+  assert.equal(p.el('share-text').value, 'https://kde.org/');
+});
+
+test('what became of a text is not said of another device', async () => {
+  for (const fails of [false, true]) {
+    const p = open({ answer: () => { p.ctx.currentDeviceId = 'b'; if (fails) throw new Error('no'); return {}; } });
+    p.el('share-text').value = 'hello';
+    p.el('share-text-status').textContent = '';
+    await p.ctx.sendText();
+    assert.equal(p.el('share-text-status').textContent, '');
+    assert.equal(p.el('share-text').value, 'hello');
+  }
+});

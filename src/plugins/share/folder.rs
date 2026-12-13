@@ -3,7 +3,7 @@
 //! Single Responsibility: turn the folder set for a device into a path, and
 //! see that files can be written there.
 
-use std::io::Result;
+use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 
 /// Stands for the device's name in a folder, as in kdeconnect-kde
@@ -14,7 +14,8 @@ const DEVICE_NAME: &str = "%1";
 const MAX_NAME_BYTES: usize = 100;
 
 /// `folder` with the device's name in it. The name comes from the device,
-/// so it only ever names one folder.
+/// so it only ever names one folder, and never a hidden one: programs read
+/// and run what is in those.
 pub(crate) fn of_device(folder: &str, name: &str) -> PathBuf {
     if !folder.contains(DEVICE_NAME) {
         return PathBuf::from(folder);
@@ -28,32 +29,53 @@ pub(crate) fn of_device(folder: &str, name: &str) -> PathBuf {
         end -= 1;
     }
     let name = name[..end].trim();
-    // "..", too, would be another folder.
-    let name = if name.trim_matches('.').is_empty() {
-        "device"
-    } else {
-        name
-    };
+    let name = name.trim_start_matches(|c: char| c == '.' || c.is_whitespace());
+    let name = if name.is_empty() { "device" } else { name };
     PathBuf::from(folder.replace(DEVICE_NAME, name))
+}
+
+/// The part of the folder set for a device that is not named after it.
+pub(crate) fn set_up(folder: &str) -> &Path {
+    Path::new(folder)
+        .ancestors()
+        .find(|part| !part.to_string_lossy().contains(DEVICE_NAME))
+        .unwrap_or(Path::new("/"))
 }
 
 /// See that a file can be written to the folder set for a device, and give
 /// its path. Only what is named after the device is created: the rest may be
 /// on a drive that is not plugged in, and files written where the drive
 /// belongs would be out of sight once it is back.
-pub(super) async fn usable(folder: &str, name: &str) -> Result<PathBuf> {
+pub(crate) async fn usable(folder: &str, name: &str) -> Result<PathBuf> {
     let path = of_device(folder, name);
-    let set_up = Path::new(folder)
-        .ancestors()
-        .find(|part| !part.to_string_lossy().contains(DEVICE_NAME));
-    if set_up.is_some_and(Path::is_dir) {
+    let set_up = set_up(folder);
+    if set_up.is_dir() {
+        check_stays_in(set_up, &path).await?;
         tokio::fs::create_dir_all(&path).await?;
     }
     check_writable(&path).await?;
     Ok(path)
 }
 
-pub(crate) async fn check_writable(folder: &Path) -> Result<()> {
+/// A link that is there already could have any name, and the device
+/// chooses its own.
+async fn check_stays_in(set_up: &Path, path: &Path) -> Result<()> {
+    let set_up = tokio::fs::canonicalize(set_up).await?;
+    for part in path.ancestors() {
+        match tokio::fs::canonicalize(part).await {
+            Ok(real) if real.starts_with(&set_up) => return Ok(()),
+            Err(e) if e.kind() == ErrorKind::NotFound && !part.is_symlink() => {}
+            Ok(_) => break,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Error::new(
+        ErrorKind::PermissionDenied,
+        "a link with the device's name leads to another folder",
+    ))
+}
+
+async fn check_writable(folder: &Path) -> Result<()> {
     let probe = folder.join(format!(".rust-connect-{:016x}", rand::random::<u64>()));
     tokio::fs::OpenOptions::new()
         .write(true)
@@ -74,6 +96,8 @@ mod tests {
             ("My phone", "/data/My phone/in"),
             ("a/../../b", "/data/a_.._.._b/in"),
             ("..", "/data/device/in"),
+            (".ssh", "/data/ssh/in"),
+            (". .ssh", "/data/ssh/in"),
             (" . ", "/data/device/in"),
             ("", "/data/device/in"),
             ("a\nb\0", "/data/a_b_/in"),
@@ -83,6 +107,30 @@ mod tests {
         assert_eq!(of_device("/data/in", "x"), Path::new("/data/in"));
         let long = of_device("/%1", &"ü".repeat(200));
         assert_eq!(long.to_str().unwrap().len(), 1 + MAX_NAME_BYTES);
+    }
+
+    #[tokio::test]
+    async fn no_link_leads_the_files_elsewhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        for folder in ["in/Phone", "other/in"] {
+            std::fs::create_dir_all(at(folder)).unwrap();
+        }
+        let link = |to: &str, from: &str| std::os::unix::fs::symlink(at(to), at(from)).unwrap();
+        link("other", "in/elsewhere");
+        link("gone", "in/nowhere");
+        link("in/Phone", "in/alias");
+        link("in", "set");
+        let set = |folder: &str| at(folder).to_str().unwrap().to_string();
+        for folder in ["in/%1", "in/%1/in", "in/%1/new"] {
+            for name in ["elsewhere", "nowhere"] {
+                usable(&set(folder), name).await.unwrap_err();
+            }
+            usable(&set(folder), "alias").await.unwrap();
+        }
+        assert!(!at("other/new").exists() && !at("gone").exists());
+        // Set by the user, it may be one.
+        usable(&set("set/%1"), "Phone").await.unwrap();
     }
 
     #[tokio::test]

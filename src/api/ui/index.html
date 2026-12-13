@@ -612,6 +612,7 @@
             document.getElementById('signal').textContent = 'Unknown';
             document.getElementById('mpris-players').replaceChildren();
             document.getElementById('sftp-info').textContent = '';
+            document.getElementById('share-text-status').textContent = '';
         }
 
         // Phones that are away. Nothing of theirs is shown, also when an
@@ -1961,11 +1962,12 @@
             try {
                 if (isLink) await fetchAPI('POST', `/devices/${device}/share/url`, { url: text.trim() });
                 else await fetchAPI('POST', `/devices/${device}/share/text`, { text });
-                // Not what was typed meanwhile.
+                // Not what was typed meanwhile, nor for another device.
+                if (currentDeviceId !== device) return;
                 if (field.value === text) field.value = '';
                 status.textContent = isLink ? 'Link sent' : 'Text sent';
             } catch (e) {
-                status.textContent = `Not sent: ${e.message}`;
+                if (currentDeviceId === device) status.textContent = `Not sent: ${e.message}`;
             }
         }
 
@@ -1974,7 +1976,9 @@
         function dropFiles(event) {
             event.preventDefault();
             dragFiles(event, false);
-            const dropped = event.dataTransfer.getData('text/plain');
+            const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/);
+            const dropped = event.dataTransfer.getData('text/plain')
+                || links.filter((line) => line && !line.startsWith('#')).join('\n');
             if (!event.dataTransfer.files.length && dropped) {
                 document.getElementById('share-text').value = dropped;
                 return;
