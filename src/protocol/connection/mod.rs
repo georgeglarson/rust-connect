@@ -662,7 +662,8 @@ impl ConnectionManager {
     }
 
     /// [`Self::record_peer_capabilities`], unless the link `generation` was
-    /// replaced meanwhile. The newer one's own must stay. Says which it was.
+    /// replaced meanwhile. The newer one's own must stay.
+    /// Returns whether they were recorded.
     pub(crate) async fn record_capabilities_if_current(
         &self,
         identity: &Identity,
