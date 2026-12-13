@@ -55,7 +55,7 @@ impl Plugin for MmTelephonyPlugin {
 
     /// Upstream left this to do. There is only one thing to ask for.
     async fn handle_packet(&self, _: &str, _: Packet) -> Result<Option<Vec<Packet>>> {
-        self.quiet.notify_waiters();
+        self.quiet.notify_one();
         Ok(None)
     }
 }

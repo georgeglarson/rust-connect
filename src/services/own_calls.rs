@@ -83,7 +83,28 @@ struct Told {
     number: String,
 }
 
+/// Until the bus is gone.
 async fn follow(state: &AppState, bus: &zbus::Connection) -> zbus::Result<()> {
+    let mut told = HashMap::new();
+    let mut silent = false;
+    let ended = listen(state, bus, &mut told, &mut silent).await;
+    // How they go on is not heard any more.
+    let calls: Vec<_> = told.keys().cloned().collect();
+    for call in calls {
+        over(state, &mut told, &call).await;
+    }
+    if silent {
+        state.plugins.pausemusic.call_over(OWN).await;
+    }
+    ended
+}
+
+async fn listen(
+    state: &AppState,
+    bus: &zbus::Connection,
+    told: &mut HashMap<OwnedObjectPath, Told>,
+    silent: &mut bool,
+) -> zbus::Result<()> {
     let of_modems = || MatchRule::builder().msg_type(Type::Signal).sender(MODEMS);
     // Of every modem, also one that is plugged in later.
     let calls = of_modems().interface("org.freedesktop.ModemManager1.Modem.Voice");
@@ -94,8 +115,6 @@ async fn follow(state: &AppState, bus: &zbus::Connection) -> zbus::Result<()> {
     let mut gone = daemon
         .receive_name_owner_changed_with_args(&[(0, MODEMS)])
         .await?;
-    let mut told: HashMap<OwnedObjectPath, Told> = HashMap::new();
-    let mut silent = false;
     loop {
         tokio::select! {
             message = calls.next() => {
@@ -104,8 +123,8 @@ async fn follow(state: &AppState, bus: &zbus::Connection) -> zbus::Result<()> {
                 let Ok(call) = message.body().deserialize::<OwnedObjectPath>() else { continue };
                 let header = message.header();
                 match header.member().map(|member| member.as_str()) {
-                    Some("CallAdded") => look(state, bus, &mut told, call).await,
-                    Some("CallDeleted") => over(state, &mut told, &call).await,
+                    Some("CallAdded") => look(state, bus, told, call).await,
+                    Some("CallDeleted") => over(state, told, &call).await,
                     _ => {}
                 }
             }
@@ -115,26 +134,26 @@ async fn follow(state: &AppState, bus: &zbus::Connection) -> zbus::Result<()> {
                 let header = message.header();
                 let is_state = header.member().is_some_and(|m| m.as_str() == "StateChanged");
                 if let Some(path) = header.path().filter(|_| is_state) {
-                    look(state, bus, &mut told, path.to_owned().into()).await;
+                    look(state, bus, told, path.to_owned().into()).await;
                 }
             }
             change = gone.next() => {
                 if change.is_none() { break }
                 let calls: Vec<_> = told.keys().cloned().collect();
                 for call in calls {
-                    over(state, &mut told, &call).await;
+                    over(state, told, &call).await;
                 }
             }
             () = state.plugins.mmtelephony.quiet_wanted() => {
-                if rings(&told) && !silent {
-                    silent = true;
+                if rings(told) && !*silent {
+                    *silent = true;
                     info!(event = "own_call_muted", "A device asked for quiet: no sound until the call is answered");
                     state.plugins.pausemusic.change_volume(OWN, CallVolume::Mute, false).await;
                 }
             }
         }
-        if silent && !rings(&told) {
-            silent = false;
+        if *silent && !rings(told) {
+            *silent = false;
             state.plugins.pausemusic.call_over(OWN).await;
         }
     }
@@ -246,6 +265,7 @@ mod tests {
 
         let desktop = Desktop::start().await;
         let (modem, bus) = (desktop.connect().await, desktop.connect().await);
+        let ours = bus.clone();
         modem.request_name(MODEMS).await.unwrap();
         let following = tokio::spawn({
             let state = state.clone();
@@ -289,14 +309,16 @@ mod tests {
 
         // Until it listens nothing is heard: it rings when it is new.
         is.store(3, Ordering::SeqCst);
-        let first = loop {
+        let mut first = None;
+        for _ in 0..50 {
             voice("CallAdded").await;
             let soon = tokio::time::timeout(Duration::from_millis(200), hears()).await;
-            if let Ok(heard) = soon {
-                break heard;
+            first = soon.ok();
+            if first.is_some() {
+                break;
             }
-        };
-        assert_eq!(first, event("ringing", false));
+        }
+        assert_eq!(first, Some(event("ringing", false)));
 
         let asks = serde_json::json!({ "action": "mute" });
         let asks = Packet::new("kdeconnect.telephony.request_mute".to_string(), asks);
@@ -320,7 +342,33 @@ mod tests {
         assert_eq!(hears().await, event("ringing", false));
         modem.release_name(MODEMS).await.unwrap();
         assert_eq!(hears().await, event("ringing", true));
-        following.abort();
+
+        // The bus goes while it rings without a sound.
+        modem.request_name(MODEMS).await.unwrap();
+        becomes(3).await;
+        assert_eq!(hears().await, event("ringing", false));
+        let asks = serde_json::json!({ "action": "mute" });
+        let asks = Packet::new("kdeconnect.telephony.request_mute".to_string(), asks);
+        plugin.handle_packet(PEER_ID, asks).await.unwrap();
+        until(is_silent).await;
+        ours.close().await.unwrap();
+        assert_eq!(hears().await, event("ringing", true));
+        assert!(following.await.unwrap().is_err());
+        assert!(!is_silent());
+    }
+
+    /// The loop that waits for it is at something else now and then.
+    #[tokio::test]
+    async fn a_wish_for_quiet_is_kept_until_it_is_looked_at() {
+        let (state, _dir) = test_state();
+        let plugin = &state.plugins.mmtelephony;
+        let asks = Packet::new(
+            "kdeconnect.telephony.request_mute".to_string(),
+            serde_json::json!({ "action": "mute" }),
+        );
+        plugin.handle_packet(PEER_ID, asks).await.unwrap();
+        let wanted = tokio::time::timeout(Duration::from_secs(1), plugin.quiet_wanted());
+        assert!(wanted.await.is_ok());
     }
 
     #[test]
