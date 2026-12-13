@@ -2294,6 +2294,8 @@ fn test_another_computers_commands_are_listed_and_run() {
 
 #[test]
 fn test_typing_sends_lines_and_keys() {
+    let nothing = run_cli(&["type", "dev-a", ""], serde_json::json!({}));
+    assert!(matches!(nothing.0, Err(CliError::Usage(_))) && nothing.1.is_empty());
     let pressed = |args: &[&str]| {
         let args = [&["type", "dev-a"], args].concat();
         let (result, asked, _) = run_cli(&args, serde_json::json!({}));
@@ -2393,4 +2395,8 @@ fn test_outputs_are_shown_and_changed() {
         let asked = asks(&[&["volume", "desk"], args].concat(), outputs());
         assert_eq!(asked, format!("{path} {request}"));
     }
+    let most = i64::MAX;
+    let huge = serde_json::json!({ "outputs": [{ "name": "x", "volume": 1, "maxVolume": most }] });
+    let asked = asks(&["volume", "desk", "100"], huge);
+    assert_eq!(asked, format!(r#"{path} {{"name":"x","volume":{most}}}"#));
 }

@@ -140,6 +140,8 @@ pub async fn edit_remotecommands(
     use crate::api::extractors::api_err;
     validate_device_id(&device_id).map_err(api_err)?;
     crate::api::extractors::require_connected(&state, &device_id).await?;
+    let plugin = crate::plugins::Plugin::name(&*state.plugins.remotecommands);
+    crate::api::extractors::require_plugin(&state, plugin, &device_id)?;
     if !state.plugins.remotecommands.can_add_command(&device_id) {
         return Err(api_err(crate::utils::errors::Error::InvalidRequest(
             "The device does not let its commands be changed from here".to_string(),
@@ -181,6 +183,14 @@ mod tests {
         let asked = asked.await.unwrap().unwrap();
         assert_eq!(asked.packet_type, "kdeconnect.runcommand.request");
         assert_eq!(asked.body, serde_json::json!({ "setup": true }));
+        let switches = &state.plugin_switches;
+        switches
+            .set(PEER_ID, "remotecommands", false)
+            .await
+            .unwrap();
+        plugin.on_disconnected(PEER_ID).await;
+        let (status, _) = edit().await.err().unwrap();
+        assert_eq!(status, axum::http::StatusCode::CONFLICT);
         server.abort();
     }
 

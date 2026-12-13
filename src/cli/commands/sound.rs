@@ -174,7 +174,7 @@ pub(super) fn volume(
     let chosen = chosen.ok_or_else(|| CliError::Usage("it tells of no outputs".to_string()))?;
     let mut request = json!({ "name": name(chosen) });
     if let Some(level) = change.level {
-        request["volume"] = json!(i64::from(level) * most(chosen) / 100);
+        request["volume"] = json!((i128::from(level) * i128::from(most(chosen)) / 100) as i64);
     }
     if let Some(mute) = change.mute {
         request["muted"] = json!(mute);

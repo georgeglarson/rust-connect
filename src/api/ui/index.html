@@ -697,6 +697,8 @@
         function phoneLinkChanged(id, connected) {
             if (connected) awayDevices.delete(id);
             else awayDevices.add(id);
+            const known = knownDevices.find((d) => d.id === id);
+            if (known) known.state = connected ? 'connected' : 'disconnected';
             const open = document.querySelector('.tab-pane.active')?.id;
             if (id === currentDeviceId) {
                 // On its return too: the page may have missed it leaving.
@@ -707,6 +709,8 @@
                 }[open];
                 if (connected && pane) refreshData(pane);
                 if (connected && pane === 'battery') refreshData('connectivity');
+                // Kept while it is away.
+                if (open === 'pane-remotecommands') loadRemoteCommands();
             }
             // This list is every phone's.
             if (open === 'pane-notifications') {

@@ -27,7 +27,8 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
     paneResets: 0, linkedNote: null, notesSeq: 0, notesShown: 0, sftpSeq: 0, sftpShown: 0, awayDevices: new Set(), lastNotifications: {}, currentDeviceId: 'a', console: { warn() {} },
     fetchAPI: (m, p) => { seen.asked.push(p); return fetchAPI(m, p); },
     renderPluginData: (p, d) => { seen.painted.push(p); seen.data = d; },
-    renderDevices() {}, logEvent() {},
+    renderDevices() {}, logEvent() {}, knownDevices: [{ id: 'a', state: 'connected' }],
+    loadRemoteCommands: () => seen.asked.push(`commands, ${ctx.knownDevices[0].state}`),
     resetCallsView: () => seen.resets.push('calls'),
     scheduleSmsRefresh: () => seen.asked.push('sms, shortly'), scheduleCallsRefresh() {},
     setTimeout: (f, ms) => seen.timers.push([f, ms]),
@@ -64,6 +65,13 @@ test('a phone that leaves takes its data off the page, and nothing is read back'
   assert.equal(els['mpris-players'].cleared, 1);
   assert.deepEqual(seen.resets, ['calls']);
   assert.deepEqual(seen.asked, []);
+});
+
+test('the commands of a device stay while it is away', () => {
+  const { linked, seen } = open('remotecommands');
+  linked('a', false);
+  linked('a', true);
+  assert.deepEqual(seen.asked, ['commands, disconnected', 'commands, connected']);
 });
 
 test('a device without a battery shows no level', () => {

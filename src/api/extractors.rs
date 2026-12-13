@@ -96,6 +96,23 @@ pub fn api_err(e: Error) -> (StatusCode, Json<ApiError>) {
     )
 }
 
+/// 409 `PLUGIN_DISABLED` when the plugin is off for the device. Asked before
+/// what the plugin knows of it: that is dropped when the plugin is turned
+/// off, and "no such thing" would then hide the reason.
+pub fn require_plugin(
+    state: &crate::app::AppState,
+    plugin: &str,
+    device_id: &str,
+) -> Result<(), (StatusCode, Json<ApiError>)> {
+    if state.connection_manager.plugin_enabled(plugin, device_id) {
+        return Ok(());
+    }
+    Err(api_err(Error::PluginDisabled {
+        device_id: device_id.to_string(),
+        plugin: plugin.to_string(),
+    }))
+}
+
 /// Refuse a request that needs the device's link: 404 for a device we do
 /// not know, 400 for one that is away.
 pub async fn require_connected(

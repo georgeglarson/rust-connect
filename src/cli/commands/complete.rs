@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::time::Duration;
 
-use clap::{Arg, CommandFactory};
+use clap::{Arg, CommandFactory, Parser};
 
 use super::{envelope_data, output};
 use crate::cli::client::{ApiClient, ClientConfig};
@@ -33,6 +33,8 @@ pub(super) fn complete(cli: &Cli, words: &[String], out: &mut impl Write) -> Res
         Some((last, before)) => (last.as_str(), before),
         None => ("", words),
     };
+    let asked = daemon_of(before);
+    let cli = asked.as_ref().unwrap_or(cli);
     for (offer, about) in offers(before, last, || devices(cli)) {
         if offer.starts_with(last) {
             writeln!(out, "{offer}\t{about}")?;
@@ -42,6 +44,24 @@ pub(super) fn complete(cli: &Cli, words: &[String], out: &mut impl Write) -> Res
 }
 
 type Offers = Vec<(String, String)>;
+
+/// The options of the line that say which daemon it is for.
+fn daemon_of(before: &[String]) -> Option<Cli> {
+    const WHICH: [&str; 5] = ["--config", "-c", "--api-port", "--api-url", "--api-key"];
+    let mut line = vec!["rust-connect"];
+    let mut words = before.iter().map(String::as_str);
+    while let Some(word) = words.next() {
+        if WHICH.contains(&word) {
+            line.extend([word, words.next()?]);
+        } else if word
+            .split_once('=')
+            .is_some_and(|(name, _)| WHICH.contains(&name))
+        {
+            line.push(word);
+        }
+    }
+    Cli::try_parse_from(line).ok()
+}
 
 fn offers(before: &[String], last: &str, devices: impl Fn() -> Offers) -> Offers {
     let mut root = Cli::command();
@@ -77,10 +97,11 @@ fn offers(before: &[String], last: &str, devices: impl Fn() -> Offers) -> Offers
         .map(|sub| (sub.get_name().to_string(), about(sub.get_about())))
         .collect();
     let next = command.get_positionals().nth(given);
-    // The last one may take several.
+    // The last one may take any number.
     let next = next.or_else(|| {
         let last = command.get_positionals().last()?;
-        last.get_action().takes_values().then_some(last)
+        let takes = last.get_num_args()?;
+        (takes.max_values() > 1).then_some(last)
     });
     if let Some(arg) = next {
         offers.extend(values(arg, &devices));
@@ -136,12 +157,13 @@ fn named(devices: &[serde_json::Value]) -> Offers {
     let text = |device: &serde_json::Value, key: &str| {
         output::one_line(device[key].as_str().unwrap_or_default())
     };
-    let names: Vec<String> = devices.iter().map(|d| text(d, "name")).collect();
+    let known = |device| (text(device, "id"), text(device, "name"));
+    let all: Vec<(String, String)> = devices.iter().map(known).collect();
     let offer = |device: &serde_json::Value| {
         let (id, name) = (text(device, "id"), text(device, "name"));
         let plain = |c: char| c.is_alphanumeric() || "-_.".contains(c);
-        let same = names.iter().filter(|n| n.eq_ignore_ascii_case(&name));
-        if name.starts_with(char::is_alphanumeric) && name.chars().all(plain) && same.count() == 1 {
+        let is_it = super::match_device_id(&all, &name).is_ok_and(|found| found == id);
+        if name.starts_with(char::is_alphanumeric) && name.chars().all(plain) && is_it {
             (name, text(device, "state"))
         } else {
             (id, name)
@@ -177,8 +199,23 @@ mod tests {
         assert_eq!(at("computer --visible "), ["on", "off"]);
         assert_eq!(at("messages Pixel s"), ["show", "send", "save"]);
         assert_eq!(at("completion f"), ["fish"]);
+        assert_eq!(at("completion fish "), [""; 0], "one is all");
+        assert_eq!(at("battery Pixel "), [""; 0]);
         assert_eq!(at("share Pixel "), [""; 0], "files are the shell's");
         assert_eq!(at("ping Pixel hello "), [""; 0]);
+    }
+
+    #[test]
+    fn the_daemon_the_line_is_for_is_asked() {
+        let of = |line: &str| {
+            let words: Vec<String> = line.split(' ').map(str::to_string).collect();
+            let cli = daemon_of(&words).expect("a line");
+            (cli.config, cli.api_port, cli.api_url)
+        };
+        let (config, port, _) = of("-c other.toml ping --api-port 99 Pixel --yes");
+        assert_eq!((config.as_deref(), port), (Some("other.toml"), Some(99)));
+        assert_eq!(of("ping --api-url=http://x").2.as_deref(), Some("http://x"));
+        assert!(daemon_of(&["--config".to_string()]).is_none());
     }
 
     #[test]
@@ -191,8 +228,11 @@ mod tests {
             device("4", "twin"),
             device("5", "$(reboot)"),
             device("6", "--yes"),
+            device("7", "1"),
+            device("8", "ÄB"),
+            device("9", "äb"),
         ];
         let offers: Vec<_> = named(&all).into_iter().map(|(offer, _)| offer).collect();
-        assert_eq!(offers, ["Pixel-8", "2", "3", "4", "5", "6"]);
+        assert_eq!(offers, ["Pixel-8", "2", "3", "4", "5", "6", "7", "8", "9"]);
     }
 }

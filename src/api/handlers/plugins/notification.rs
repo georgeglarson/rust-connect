@@ -205,7 +205,11 @@ pub async fn reply_notification(
     validate_device_id(&device_id).map_err(api_err)?;
 
     crate::api::extractors::require_connected(&state, &device_id).await?;
-    refuse_if_notification_off(&state, &device_id)?;
+    crate::api::extractors::require_plugin(
+        &state,
+        crate::plugins::notification::PLUGIN_NAME,
+        &device_id,
+    )?;
 
     state
         .plugins
@@ -296,7 +300,11 @@ pub async fn activate_notification_action(
     validate_device_id(&device_id).map_err(api_err)?;
 
     crate::api::extractors::require_connected(&state, &device_id).await?;
-    refuse_if_notification_off(&state, &device_id)?;
+    crate::api::extractors::require_plugin(
+        &state,
+        crate::plugins::notification::PLUGIN_NAME,
+        &device_id,
+    )?;
 
     state
         .plugins
@@ -311,24 +319,6 @@ pub async fn activate_notification_action(
         action: body.action,
         sent: true,
     })))
-}
-
-/// 409 `PLUGIN_DISABLED` when the notification plugin is off for the
-/// device. Asked before the notification history: turning the plugin off
-/// for a connected phone drops that history, and "no such notification"
-/// would then hide the reason.
-fn refuse_if_notification_off(
-    state: &AppState,
-    device_id: &str,
-) -> Result<(), (axum::http::StatusCode, Json<ApiError>)> {
-    let plugin = crate::plugins::notification::PLUGIN_NAME;
-    if state.connection_manager.plugin_enabled(plugin, device_id) {
-        return Ok(());
-    }
-    Err(api_err(Error::PluginDisabled {
-        device_id: device_id.to_string(),
-        plugin: plugin.to_string(),
-    }))
 }
 
 #[utoipa::path(

@@ -272,6 +272,9 @@ pub(super) fn keys(
         }
         text => text.map(str::to_string),
     };
+    if keys.key.is_empty() && text.as_deref().unwrap_or_default().is_empty() {
+        return Err(CliError::Usage("there is nothing to type".to_string()));
+    }
     let device_id = resolve_device_id(client, device_id)?;
     let path = format!("{}/remotekeyboard/keypress", device_path(&device_id));
     let press = |key: &str, special: i32| {

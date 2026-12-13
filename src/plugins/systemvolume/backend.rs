@@ -215,6 +215,9 @@ impl PactlBackend {
     async fn run(&self, args: &[&str]) -> Result<String> {
         let out = Command::new(&self.pactl_path)
             .args(args)
+            // It translates what it says, also in JSON ("not available").
+            .env("LC_ALL", "C.UTF-8")
+            .env_remove("LANGUAGE")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
