@@ -46,7 +46,13 @@ pub fn is_private_address(ip: &IpAddr) -> bool {
 /// Whether `ip` is one of THIS host's addresses: a UDP socket connected to
 /// a local address reports that address as its own local end (the kernel
 /// routes it over loopback). Any failure reads as "not local".
-pub fn is_local_address(ip: &IpAddr) -> bool {
+pub fn is_local_address(address: &SocketAddr) -> bool {
+    let address = plain(*address);
+    let ip = &address.ip();
+    let behind = match address {
+        SocketAddr::V6(v6) if v6.scope_id() != 0 => Some(v6.scope_id()),
+        _ => None,
+    };
     if ip.is_loopback() {
         return true;
     }
@@ -54,8 +60,12 @@ pub fn is_local_address(ip: &IpAddr) -> bool {
         IpAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
         // Not reached without naming a card, and each of them has its own.
         IpAddr::V6(v6) if v6.is_unicast_link_local() => {
-            return if_addrs::get_if_addrs()
-                .is_ok_and(|cards| cards.iter().any(|card| card.ip() == *ip));
+            return if_addrs::get_if_addrs().is_ok_and(|cards| {
+                let is_it = |card: &if_addrs::Interface| {
+                    card.ip() == *ip && (behind.is_none() || card.index == behind)
+                };
+                cards.iter().any(is_it)
+            });
         }
         IpAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
     };
@@ -69,11 +79,16 @@ pub fn is_local_address(ip: &IpAddr) -> bool {
 }
 
 /// The older kind written as the newer one (`::ffff:192.168.1.7`), as a
-/// socket for both has it, is the older one.
+/// socket for both has it, is the older one. The card is named only where
+/// the address is not good without it.
 pub fn plain(address: SocketAddr) -> SocketAddr {
     match address {
         SocketAddr::V6(v6) if v6.ip().to_ipv4_mapped().is_some() => {
             SocketAddr::new(v6.ip().to_canonical(), v6.port())
+        }
+        SocketAddr::V6(mut v6) if !v6.ip().is_unicast_link_local() => {
+            v6.set_scope_id(0);
+            v6.into()
         }
         other => other,
     }
@@ -93,7 +108,7 @@ pub fn with_port(address: SocketAddr, port: u16) -> SocketAddr {
 /// it is behind, if it has to be named.
 pub fn host(address: SocketAddr) -> String {
     match plain(address) {
-        SocketAddr::V6(v6) if v6.scope_id() != 0 && v6.ip().is_unicast_link_local() => {
+        SocketAddr::V6(v6) if v6.scope_id() != 0 => {
             format!("{}%{}", v6.ip(), v6.scope_id())
         }
         other => other.ip().to_string(),
@@ -198,6 +213,11 @@ mod tests {
             at("[fe80::1%3]:1740")
         );
         assert_eq!(with_port(at("[fd00::7]:1716"), 1740), at("[fd00::7]:1740"));
+        // A card is only part of an address that is not good without it.
+        assert_eq!(
+            with_port(at("[fd00::7%3]:1716"), 1740),
+            at("[fd00::7]:1740")
+        );
         assert_eq!(
             with_port(at("[::ffff:10.0.0.7]:1716"), 1740),
             at("10.0.0.7:1740")
@@ -229,14 +249,22 @@ mod tests {
 
     #[test]
     fn our_own_link_local_addresses_are_ours() {
-        let own = if_addrs::get_if_addrs()
-            .unwrap()
-            .into_iter()
-            .map(|c| c.ip());
-        for ip in own {
-            assert!(is_local_address(&ip), "{ip}");
+        let cards = if_addrs::get_if_addrs().unwrap();
+        for card in cards.iter().filter(|card| card.is_oper_up()) {
+            let (ip, index) = (card.ip(), card.index.unwrap_or(0));
+            let on = |card| match ip {
+                IpAddr::V6(v6) => SocketAddrV6::new(v6, 9, 0, card).into(),
+                IpAddr::V4(_) => SocketAddr::new(ip, 9),
+            };
+            assert!(is_local_address(&on(index)), "{ip}");
+            // Another computer may have the same one behind another card.
+            let is_behind_a_card =
+                matches!(ip, IpAddr::V6(v6) if v6.is_unicast_link_local()) && index != 0;
+            if is_behind_a_card {
+                assert!(!is_local_address(&on(index + 1000)), "{ip}");
+            }
         }
-        assert!(!is_local_address(&"fe80::dead:beef:0:1".parse().unwrap()));
+        assert!(!is_local_address(&at("[fe80::dead:beef:0:1%2]:9")));
     }
 
     #[tokio::test]

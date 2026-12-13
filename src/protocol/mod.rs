@@ -47,7 +47,7 @@ pub use types::{
 /// Connect implementation is running on this host. Seen three times in a
 /// month (stock kdeconnectd twice, the GDM greeter's rust-connect once);
 /// each time it competed for the paired phones and took hours to find.
-pub fn is_split_brain(source: &std::net::IpAddr, our_id: &str, their_id: &str) -> bool {
+pub fn is_split_brain(source: &std::net::SocketAddr, our_id: &str, their_id: &str) -> bool {
     their_id != our_id && is_local_address(source)
 }
 
@@ -153,26 +153,26 @@ mod split_brain_tests {
     /// reports that same address as its local end.
     #[test]
     fn test_loopback_is_a_local_address() {
-        assert!(is_local_address(&"127.0.0.1".parse().unwrap()));
+        assert!(is_local_address(&"127.0.0.1:9".parse().unwrap()));
     }
 
     #[test]
     fn test_test_net_is_not_a_local_address() {
         // 192.0.2.1 (TEST-NET-1) is never assigned to a real interface.
-        assert!(!is_local_address(&"192.0.2.1".parse().unwrap()));
+        assert!(!is_local_address(&"192.0.2.1:9".parse().unwrap()));
     }
 
     #[test]
     fn test_foreign_id_from_a_local_address_is_a_split_brain() {
         let ours = "our-device-aaaaaaaaaaaaaaaaaaaaaaaa";
         assert!(is_split_brain(
-            &"127.0.0.1".parse().unwrap(),
+            &"127.0.0.1:9".parse().unwrap(),
             ours,
             "other-device-aaaaaaaaaaaaaaaaaaaa"
         ));
-        assert!(!is_split_brain(&"127.0.0.1".parse().unwrap(), ours, ours));
+        assert!(!is_split_brain(&"127.0.0.1:9".parse().unwrap(), ours, ours));
         assert!(!is_split_brain(
-            &"192.0.2.1".parse().unwrap(),
+            &"192.0.2.1:9".parse().unwrap(),
             ours,
             "other-device-aaaaaaaaaaaaaaaaaaaa"
         ));

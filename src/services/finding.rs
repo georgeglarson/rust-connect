@@ -318,15 +318,22 @@ fn host_and_port(address: &str) -> Result<(&str, Option<u16>)> {
     };
     let name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
     if is_v6 {
-        let (ip, card) = host.split_once('%').unwrap_or((host, ""));
+        let (ip, card) = match host.split_once('%') {
+            Some((ip, card)) => (ip, Some(card)),
+            None => (host, None),
+        };
         let Ok(ip) = ip.parse::<std::net::Ipv6Addr>() else {
             return refused("is not an IP address or a host name");
         };
-        if !card.chars().all(name) {
+        if card.is_some_and(|card| card.is_empty() || !card.chars().all(name)) {
             return refused("does not name a network card after the %");
         }
-        if ip.is_unicast_link_local() && card.is_empty() {
-            return refused("is only good with the network card it is behind: fe80::7%wlan0");
+        match (ip.is_unicast_link_local(), card) {
+            (true, None) => {
+                return refused("is only good with the network card it is behind: fe80::7%wlan0")
+            }
+            (false, Some(_)) => return refused("is good without a network card after it"),
+            _ => {}
         }
     } else if host.is_empty() || host.len() > 253 || !host.chars().all(name) {
         return refused("is not an IP address or a host name");
@@ -410,7 +417,11 @@ async fn reach(state: &AppState, connected: bool) {
                 Err(_) => None,
             },
         };
-        targets.extend(last.map(|there| (there, usual_ports.clone())));
+        if let Some(there) = last {
+            // It may be a public one, and what is asked here may answer.
+            cm.asked.remember_if(there.ip(), || true);
+            targets.push((there, usual_ports.clone()));
+        }
     }
 
     let mut told = HashSet::new();
@@ -774,6 +785,10 @@ mod tests {
             "[fd00::7]:0",
             "[box]:1716",
             "fd00::7%a/b",
+            "fd00::7%",
+            "[fd00::7%]:1717",
+            "fd00::7%wlan0",
+            "fe80::7%a/b",
             "fd00::7::1",
             "box:0",
             "box:port",
@@ -843,8 +858,12 @@ mod tests {
         state.connection_manager.set_discovery_udp_port(ear.port);
         pair(&state, AWAY).await;
         known(&state, AWAY, Some("127.0.0.1:40000"), 0).await;
+        let here = "127.0.0.1".parse().expect("address");
+        assert!(!state.connection_manager.asked.holds(here));
         reach(&state, false).await;
         assert_eq!(heard(&ear).await.len(), 1);
+        // Asked to connect, it may, also from a public address.
+        assert!(state.connection_manager.asked.holds(here));
 
         // Its address is now that of a device that is connected.
         let (_peer, server, _peer_dir) = connect_peer(&state).await;

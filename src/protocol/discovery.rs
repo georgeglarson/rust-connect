@@ -462,11 +462,7 @@ impl DiscoveryService {
             return Ok(Received::OwnBroadcast);
         }
 
-        if crate::protocol::is_split_brain(
-            &addr.ip(),
-            &self.identity.device_id,
-            &identity.device_id,
-        ) {
+        if crate::protocol::is_split_brain(&addr, &self.identity.device_id, &identity.device_id) {
             warn!(
                 device_id = %identity.device_id,
                 device_name = %identity.device_name,

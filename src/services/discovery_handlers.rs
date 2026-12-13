@@ -80,7 +80,7 @@ fn on_mdns_device_resolved_with_udp_ports(
             "Discovered device via mDNS"
         );
 
-        if crate::protocol::is_split_brain(&peer.address.ip(), &our_id, &device_id) {
+        if crate::protocol::is_split_brain(&peer.address, &our_id, &device_id) {
             warn!(
                 device_id = %device_id,
                 device_name = %peer.device_name,
