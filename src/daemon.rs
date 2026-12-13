@@ -180,6 +180,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::{Daemon, LockFile};
+    use crate::device::{Device, DeviceType};
     use crate::services::connection_orchestrator;
 
     /// A second daemon changes nothing of the first one's.
@@ -189,16 +190,19 @@ mod tests {
         let data = dir.path().join("data");
         std::fs::create_dir_all(&data).unwrap();
         let _first = LockFile::take(&data).unwrap();
-        // A mount that went stale is what a daemon removes on start.
-        let mount = data.join("mounts/sftp-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-        std::fs::create_dir_all(&mount).unwrap();
+        // A daemon forgets on start who was last here long ago.
+        let devices = data.join("devices.json");
+        let mut gone = Device::new("a".repeat(32), "Gone".into(), DeviceType::Phone, 8);
+        gone.last_seen = jiff::Timestamp::UNIX_EPOCH;
+        let before = serde_json::json!({ gone.id.clone(): gone }).to_string();
+        std::fs::write(&devices, &before).unwrap();
         let config = dir.path().join("config.toml");
         std::fs::write(&config, format!("data_dir = {data:?}\n")).unwrap();
         let second =
             Daemon::new_with_overrides(config.to_str(), None, None, None, None, true, None).await;
         let error = second.err().expect("refused").to_string();
         assert!(error.contains("already running"), "{error}");
-        assert!(mount.exists());
+        assert_eq!(std::fs::read_to_string(&devices).unwrap(), before);
     }
 
     #[test]
