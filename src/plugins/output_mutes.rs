@@ -95,8 +95,10 @@ impl Held {
     }
 
     /// A call or the ring is over: the outputs are as what still goes on
-    /// needs them, and as they were when nothing does.
-    async fn settle(&mut self, volume: &dyn VolumeBackend) {
+    /// needs them, and as they were when nothing does. Whether all could be
+    /// set.
+    async fn settle(&mut self, volume: &dyn VolumeBackend) -> bool {
+        let mut all_done = true;
         let kept = match (self.ringing, self.any(CallVolume::Mute)) {
             (true, _) => Some(false),
             (false, true) => Some(true),
@@ -104,11 +106,13 @@ impl Held {
         };
         for (sink, before) in std::mem::take(&mut self.before) {
             let done = set(volume, &sink, kept.unwrap_or(before)).await;
+            all_done &= done;
             // One that could not be put back is tried again after the next.
             if kept.is_some() || !done {
                 self.before.insert(sink, before);
             }
         }
+        all_done
     }
 
     /// Lower the outputs while a call asks for it and nothing rings, and
@@ -311,7 +315,9 @@ impl OutputMutes {
         held.calls.insert(device_id.to_string(), change);
         match (muted, held.any(CallVolume::Mute)) {
             (_, true) => held.begin(volume).await,
-            (true, false) => held.settle(volume).await,
+            (true, false) => {
+                held.settle(volume).await;
+            }
             (false, false) => {}
         }
         held.level(volume).await;
@@ -370,15 +376,14 @@ impl OutputMutes {
         let mut held = self.held.lock().await;
         held.ringing = false;
         held.unraise(volume).await;
-        held.settle(volume).await;
+        let mut settled = held.settle(volume).await;
         for _ in 0..TRIES {
-            let is_muted_for_a_call = held.any(CallVolume::Mute);
-            if held.raised.is_empty() && (held.before.is_empty() || is_muted_for_a_call) {
+            if held.raised.is_empty() && settled {
                 break;
             }
             tokio::time::sleep(AGAIN_AFTER).await;
             held.unraise(volume).await;
-            held.settle(volume).await;
+            settled = held.settle(volume).await;
         }
         held.level(volume).await;
         if std::mem::take(&mut held.stays_low) {
@@ -737,6 +742,18 @@ mod tests {
             let after = (channels(&volume).await, muted(&volume).await);
             assert_eq!(after, before, "{fails}");
         }
+        // Also muted again for a call that goes on.
+        mutes.call(v, "a", CallVolume::Mute, true).await;
+        mutes.begin_ring(v).await;
+        assert!(muted(&volume).await.is_empty());
+        volume.keeps_mutes.store(true, SeqCst);
+        let works_again = async {
+            tokio::time::sleep(AGAIN_AFTER * 2).await;
+            volume.keeps_mutes.store(false, SeqCst);
+        };
+        tokio::join!(mutes.end_ring(v), works_again);
+        assert_eq!(muted(&volume).await, ["tv", "desk"]);
+        mutes.end_call(v, "a", true).await;
         // It does not wait for one that never comes back.
         mutes.begin_ring(v).await;
         volume.set_available(false);
