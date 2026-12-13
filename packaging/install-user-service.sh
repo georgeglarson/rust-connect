@@ -29,6 +29,17 @@ mkdir -p "${BIN_DIR}"
 systemctl --user stop rust-connect.service 2>/dev/null || true
 install -m 0755 "${REPO_ROOT}/target/release/rust-connect" "${BIN_DIR}/rust-connect"
 
+echo "==> Installing shell completions"
+DATA_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}"
+COMPLETIONS="${REPO_ROOT}/packaging/completions"
+install -D -m 0644 "${COMPLETIONS}/rust-connect.bash" \
+    "${DATA_DIR}/bash-completion/completions/rust-connect"
+install -D -m 0644 "${COMPLETIONS}/rust-connect.fish" \
+    "${DATA_DIR}/fish/vendor_completions.d/rust-connect.fish"
+# zsh looks here only if .zshrc puts it in fpath.
+install -D -m 0644 "${COMPLETIONS}/_rust-connect" \
+    "${DATA_DIR}/zsh/site-functions/_rust-connect"
+
 echo "==> Installing unit to ${UNIT_DIR}/rust-connect.service"
 mkdir -p "${UNIT_DIR}"
 install -m 0644 "${REPO_ROOT}/packaging/rust-connect.service" \

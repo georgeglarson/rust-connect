@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Commands for what only the API or the web page could do: `lock`, `unlock`,
+  `battery`, `signal`, `calls`, `contacts`, `notifications` (reply, press a
+  button, dismiss), `notify`, `run` (another device's commands), `type`,
+  `media`, `volume` and `id`. `share` takes links and, with `--text`, a text;
+  `ping` a message; `devices` has `--available`, `--ids` and `--names`.
+- The command line takes a device by its name.
+- Completion in bash, zsh and fish, of device names too. The package and the
+  install script put it in place; `rust-connect completion <shell>` prints it.
+- `message` in `POST /ping`: what the device shows instead of "Ping!".
 - The commands another device offers, on the web page: run them, and open its
   list of commands on its own screen (`POST /devices/{id}/remotecommands/edit`).
   They are listed while it is away too.

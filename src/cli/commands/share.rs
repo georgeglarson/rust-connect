@@ -8,7 +8,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use super::{device_path, envelope_data, resolve_device_id};
+use serde_json::json;
+
+use super::{device_path, envelope_data, resolve_device_id, say};
 use crate::cli::client::{percent_encode, ApiClient};
 use crate::cli::CliError;
 use crate::plugins::share::{Direction, Transfer, TransferState};
@@ -31,12 +33,23 @@ pub(super) fn send(
     json: bool,
     out: &mut impl Write,
 ) -> Result<(), CliError> {
+    let (links, files): (Vec<&PathBuf>, Vec<&PathBuf>) = files.iter().partition(|f| is_link(f));
+    if open && !links.is_empty() {
+        let why = "--open is for files: a device opens links as it is set to";
+        return Err(CliError::Usage(why.to_string()));
+    }
     // All of them can be read, or none is sent.
     let files = files
-        .iter()
+        .into_iter()
         .map(|f| look_at(f))
         .collect::<Result<Vec<_>, _>>()?;
     let device_id = resolve_device_id(client, device_id)?;
+    for link in links {
+        let path = format!("{}/share/url", device_path(&device_id));
+        let link = link.to_string_lossy();
+        let body = client.post_json(&path, &json!({ "url": link }))?;
+        say(json, &body, &format!("Sent {link} to {device_id}."), out)?;
+    }
     let total = files.iter().map(|f| f.size).sum();
     let batch = uuid::Uuid::new_v4().to_string();
     let mut progress = Progress::new(total);
@@ -73,6 +86,34 @@ pub(super) fn send(
         }
     }
     Ok(())
+}
+
+pub(super) fn text(
+    client: &ApiClient,
+    device_id: &str,
+    text: &str,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let path = format!("{}/share/text", device_path(&device_id));
+    let body = client.post_json(&path, &json!({ "text": text }))?;
+    say(json, &body, &format!("Sent the text to {device_id}."), out)
+}
+
+/// `https://…`, `tel:…` and the like. `file://` is a file, and so is
+/// whatever there is one of here.
+fn is_link(file: &Path) -> bool {
+    let text = file.to_string_lossy();
+    let Some((scheme, rest)) = text.split_once(':') else {
+        return false;
+    };
+    let mut letters = scheme.chars();
+    letters.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && letters.all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+        && !rest.is_empty()
+        && !scheme.eq_ignore_ascii_case("file")
+        && !file.exists()
 }
 
 fn unreadable(path: &Path, e: &std::io::Error) -> CliError {

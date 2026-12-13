@@ -86,7 +86,9 @@ pub enum Command {
     /// Show daemon health and device count
     Status,
     /// List known devices
-    Devices,
+    Devices(DeviceList),
+    /// Print this computer's own ID
+    Id,
     /// Announce this computer again, for devices that did not show up
     Search,
     /// Stop this computer ringing for a device that looks for it
@@ -115,7 +117,7 @@ pub enum Command {
     },
     /// Pair with a device (shows the verification code and waits)
     Pair {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
         /// Accept an incoming pairing request without prompting
         #[arg(long)]
@@ -126,32 +128,113 @@ pub enum Command {
     },
     /// Show the key and certificate fingerprints of a paired device
     Encryption {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
     },
     /// Unpair a device
     Unpair {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
     },
     /// Send a ping to a device
     Ping {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
+        /// What it shows instead of "Ping!"
+        message: Option<String>,
+    },
+    /// Lock a device that can be locked, such as another computer
+    Lock {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+    },
+    /// Unlock it
+    Unlock {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+    },
+    /// Show a device's battery
+    Battery {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+    },
+    /// Show a phone's signal, for each SIM
+    Signal {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+    },
+    /// List a phone's calls since it connected
+    Calls {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+        /// Stop it ringing instead
+        #[arg(long)]
+        mute: bool,
+    },
+    /// List a phone's contacts
+    Contacts {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+        /// Only those with this in their name, numbers or addresses
+        search: Option<String>,
+    },
+    /// List a device's notifications, or answer one
+    Notifications {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+        #[command(subcommand)]
+        action: Option<NotificationsAction>,
+    },
+    /// Show a notification on a device
+    Notify {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+        title: String,
+        #[arg(default_value = "")]
+        text: String,
+        /// Which application it says it is from
+        #[arg(long, default_value = "rust-connect")]
+        app: String,
+    },
+    /// List the commands another device offers, or run one
+    Run {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+        /// Its name or key, from the list
+        command: Option<String>,
+        /// Open the list on the device's own screen, to change it
+        #[arg(long, conflicts_with = "command")]
+        edit: bool,
+    },
+    /// Type on a device
+    Type(Keys),
+    /// Show what plays on a device, or control it
+    Media {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+        #[command(flatten)]
+        change: PlayerChange,
+    },
+    /// Show the sound outputs of another computer, or change one
+    Volume {
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+        device_id: String,
+        #[command(flatten)]
+        change: OutputChange,
     },
     /// Ring a phone so it can be found
     Ring {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
     },
     /// List the plugins and whether each is on for a device
     Plugins {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
     },
     /// Turn one plugin on or off for a device
     Plugin {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
         /// Plugin name, as listed by `rust-connect plugins <device-id>`
         name: String,
@@ -163,14 +246,14 @@ pub enum Command {
     },
     /// Show or change what is set for a device
     Settings {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
         #[command(flatten)]
         change: DeviceSettingsChange,
     },
     /// List the applications whose notifications a device is sent, or change one
     NotifyApps {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
         /// Application to change, named as in the list
         #[arg(requires = "NotifyAppChange")]
@@ -180,18 +263,21 @@ pub enum Command {
     },
     /// List the commands a device can run on this computer, add or remove one
     Commands {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
         #[command(subcommand)]
         change: Option<CommandsChange>,
     },
-    /// Send files to a device
+    /// Send files, links or a text to a device
     Share {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
-        /// The files, as paths or file:// URLs
-        #[arg(required = true)]
+        /// The files, as paths or file:// URLs, and the links
+        #[arg(required_unless_present = "text")]
         files: Vec<PathBuf>,
+        /// Send this text
+        #[arg(long, conflicts_with_all = ["files", "open"])]
+        text: Option<String>,
         /// Ask the device to open the file once it has it
         #[arg(long)]
         open: bool,
@@ -199,7 +285,7 @@ pub enum Command {
     /// List a phone's conversations, read one, send a message, or save a file
     /// from one
     Messages {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
         #[command(subcommand)]
         action: Option<MessagesAction>,
@@ -212,20 +298,28 @@ pub enum Command {
     },
     /// Open a device's files in the file manager, mounting them if need be
     Browse {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
         /// The folder to open, by its name, when the device has several
         folder: Option<String>,
     },
     /// Mount a device's files and show where they are
     Mount {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
     },
     /// Unmount a device's files
     Unmount {
-        /// Device ID or unique prefix (see `rust-connect devices`)
+        /// Device name or ID, or the start of its ID (see `rust-connect devices`)
         device_id: String,
+    },
+    /// Print what makes a shell complete these commands
+    Completion { shell: Shell },
+    /// What a command line can go on with. The shells use this.
+    #[command(hide = true)]
+    Complete {
+        #[arg(last = true)]
+        words: Vec<String>,
     },
     /// Keep the devices' folders in the file managers' side panels. The
     /// daemon uses this.
@@ -242,6 +336,119 @@ pub enum Command {
         #[command(subcommand)]
         action: Option<ClipboardAction>,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Shell {
+    Bash,
+    Zsh,
+    Fish,
+}
+
+#[derive(clap::Args, Debug, Default)]
+pub struct DeviceList {
+    /// Only those that are paired and connected
+    #[arg(long)]
+    pub available: bool,
+    /// Print their full IDs, one for each line
+    #[arg(long)]
+    pub ids: bool,
+    /// Print their names; after the ID with --ids
+    #[arg(long)]
+    pub names: bool,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum NotificationsAction {
+    /// Answer one that takes a reply
+    Reply {
+        /// Its id from the list, or a part only it has
+        id: String,
+        text: String,
+    },
+    /// Press one of its buttons
+    Press {
+        /// Its id from the list, or a part only it has
+        id: String,
+        button: String,
+    },
+    /// Clear it on the device
+    Dismiss {
+        /// Its id from the list, or a part only it has
+        id: String,
+    },
+}
+
+#[derive(clap::Args, Debug, Default)]
+pub struct Keys {
+    /// Device name or ID, or the start of its ID (see `rust-connect devices`)
+    pub device_id: String,
+    /// The text; "-" reads it from standard input
+    #[arg(required_unless_present = "key")]
+    pub text: Option<String>,
+    /// Press this key, after the text; repeat it for more
+    #[arg(long, value_name = "KEY", value_parser = commands::special_keys())]
+    pub key: Vec<String>,
+    #[arg(long)]
+    pub ctrl: bool,
+    #[arg(long)]
+    pub alt: bool,
+    #[arg(long)]
+    pub shift: bool,
+    /// The key with a logo on it
+    #[arg(long = "super")]
+    pub super_key: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum PlayerAction {
+    PlayPause,
+    Play,
+    Pause,
+    Stop,
+    Next,
+    Previous,
+}
+
+#[derive(clap::Args, Debug, Default)]
+pub struct PlayerChange {
+    pub action: Option<PlayerAction>,
+    /// Which player. Default: the one that plays
+    #[arg(long)]
+    pub player: Option<String>,
+    /// Go on so many seconds, or back with a minus
+    #[arg(
+        long,
+        value_name = "SECONDS",
+        allow_negative_numbers = true,
+        conflicts_with = "position"
+    )]
+    pub seek: Option<f64>,
+    /// Go to so many seconds from the start
+    #[arg(long, value_name = "SECONDS")]
+    pub position: Option<f64>,
+    /// 0 to 100
+    #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100))]
+    pub volume: Option<u8>,
+    #[arg(long, value_parser = ["off", "track", "list"])]
+    pub repeat: Option<String>,
+    #[arg(long, value_name = "on|off", action = clap::ArgAction::Set, value_parser = on_off())]
+    pub shuffle: Option<bool>,
+}
+
+#[derive(clap::Args, Debug, Default)]
+pub struct OutputChange {
+    /// How loud, 0 to 100
+    #[arg(value_parser = clap::value_parser!(u8).range(0..=100))]
+    pub level: Option<u8>,
+    /// Which output, from the list. Default: the one in use
+    #[arg(long, value_name = "NAME")]
+    pub output: Option<String>,
+    #[arg(long, value_name = "on|off", action = clap::ArgAction::Set, value_parser = on_off())]
+    pub mute: Option<bool>,
+    /// Make it the one the computer uses
+    #[arg(long = "use", requires = "output")]
+    pub r#use: bool,
 }
 
 #[derive(Subcommand, Debug)]
@@ -313,14 +520,14 @@ pub enum ClipboardAction {
     },
     /// Send the clipboard, text or a file, to one device
     Send {
-        /// Device id or a unique prefix of it
+        /// Device name or ID, or the start of its ID
         device_id: String,
         /// Send this text instead
         text: Option<String>,
     },
     /// Put the last text a device sent on the clipboard here
     Take {
-        /// Device id or a unique prefix of it
+        /// Device name or ID, or the start of its ID
         device_id: String,
     },
 }
@@ -491,7 +698,7 @@ mod tests {
         assert!(matches!(cli.command, Some(Command::Status)));
 
         let cli = parse(&["rust-connect", "devices"]).expect("parse");
-        assert!(matches!(cli.command, Some(Command::Devices)));
+        assert!(matches!(cli.command, Some(Command::Devices(_))));
 
         let cli = parse(&["rust-connect", "pair", "abc123"]).expect("parse");
         match cli.command {
@@ -524,6 +731,7 @@ mod tests {
                 device_id,
                 files,
                 open,
+                text: None,
             }) => {
                 assert_eq!(device_id, "abc123");
                 assert_eq!(files, [PathBuf::from("/tmp/f.pdf")]);

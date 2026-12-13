@@ -48,6 +48,14 @@ mkdir -p "${DEB_DIR}/usr/lib/systemd/user"
 cp "$BINARY" "${DEB_DIR}/usr/bin/rust-connect"
 chmod 755 "${DEB_DIR}/usr/bin/rust-connect"
 
+COMPLETIONS="${SCRIPT_DIR}/completions"
+install -D -m 644 "${COMPLETIONS}/rust-connect.bash" \
+    "${DEB_DIR}/usr/share/bash-completion/completions/rust-connect"
+install -D -m 644 "${COMPLETIONS}/rust-connect.fish" \
+    "${DEB_DIR}/usr/share/fish/vendor_completions.d/rust-connect.fish"
+install -D -m 644 "${COMPLETIONS}/_rust-connect" \
+    "${DEB_DIR}/usr/share/zsh/vendor-completions/_rust-connect"
+
 # rust-connect is a USER service (session DBus, $HOME, ~/Downloads — see the
 # unit's own comment), so the unit ships to /usr/lib/systemd/user/, not
 # /lib/systemd/system/. The shipped unit's ExecStart points at ~/.local/bin,

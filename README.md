@@ -139,6 +139,8 @@ Reserve the flag for throwaway keys and interactive debugging.
 ```
 rust-connect status             # Daemon health and device count
 rust-connect devices            # Table: ID, name, type, state, paired at
+                                # for scripts: --available, --ids, --names
+rust-connect id                 # This computer's own id
 rust-connect search             # Announce this computer again
 rust-connect computer           # Its name, type, id, and who can find it
                                 # --name "Desk", --visible on|off,
@@ -150,13 +152,27 @@ rust-connect pair <device-id>   # Outgoing: shows the SAS, waits for the phone.
                                 # --cancel rejects it, or takes back your own.
 rust-connect encryption <device-id>  # The key and both certificate fingerprints
 rust-connect unpair <device-id>
-rust-connect ping <device-id>
+rust-connect ping <device-id> ["message"]
 rust-connect ring <device-id>   # Make the phone ring so it can be found
 rust-connect plugins <device-id>  # NAME  ON/OFF  SOURCE rows
 rust-connect plugin <device-id> <name> on|off
 rust-connect settings <device-id> # show them; `--help` lists what can be changed
                                 # prints the updated row
-rust-connect share <device-id> <file>... [--open]
+rust-connect share <device-id> <file or link>... [--open]
+rust-connect share <device-id> --text "text"
+rust-connect lock <device-id>   # Another computer; or: unlock
+rust-connect battery <device-id>
+rust-connect signal <device-id> # Of each SIM
+rust-connect calls <device-id>  # Those since it connected; --mute stops it ringing
+rust-connect contacts <device-id> [part of a name or number]
+rust-connect notifications <device-id>     # With what each can be answered with
+rust-connect notifications <device-id> reply <id> "text"   # or: press <id> <button>, dismiss <id>
+rust-connect notify <device-id> "title" ["text"] [--app name]
+rust-connect run <device-id> [command]     # The commands it offers, or run one; --edit
+rust-connect type <device-id> "text"       # "-" reads standard input; --key enter, --ctrl, ...
+rust-connect media <device-id> [play-pause|next|...]  # What plays there;
+                                # --player, --seek, --position, --volume, --repeat, --shuffle
+rust-connect volume <device-id> [0-100]    # Another computer's outputs; --output, --mute, --use
 rust-connect messages <device-id>          # A phone's conversations, each with its <conversation> number
 rust-connect messages <device-id> show <conversation> [--last 20]
 rust-connect messages <device-id> send (--to <number>... | --conversation <conversation>) ["text"] [--file <path>]... [--sim <id>]
@@ -169,6 +185,14 @@ rust-connect clipboard          # Print clipboard (or: clipboard set "text")
 rust-connect clipboard send <device-id> ["text"]   # What is copied here, or this text
 rust-connect clipboard take <device-id>    # Put what it sent last on the clipboard
 ```
+
+A `<device-id>` is the device's name, its id, or the start of its id. In a
+name with a space, quote it.
+
+Completion in bash, zsh and fish comes with the package and the install
+script. Otherwise `rust-connect completion bash` (or `zsh`, `fish`) prints it.
+In zsh after the install script, put `~/.local/share/zsh/site-functions` in
+`fpath` before `compinit`.
 
 Exit codes:
 
@@ -202,7 +226,7 @@ POST   /api/v1/devices/:device_id/pair           Pair a device
 DELETE /api/v1/devices/:device_id/pair           Reject the device's request, or take back ours
 GET    /api/v1/devices/:device_id/encryption     The key and certificate fingerprints of a paired device
 DELETE /api/v1/devices/:device_id/unpair         Unpair a device
-POST   /api/v1/ping                              Send ping
+POST   /api/v1/ping                              Send ping, with a `message` if given
 GET    /api/v1/plugins                           List loaded plugins
 GET    /api/v1/devices/:device_id/plugins        one row per registered plugin, sorted by name
 PUT    /api/v1/devices/:device_id/plugins/:name  {"enabled": bool} → the updated row

@@ -422,7 +422,10 @@ pub async fn send_ping(
 
     crate::api::extractors::require_connected(&state, &body.device_id).await?;
 
-    let packet = crate::protocol::types::Packet::ping();
+    let mut packet = crate::protocol::types::Packet::ping();
+    if let Some(message) = body.message.filter(|message| !message.is_empty()) {
+        packet.body["message"] = serde_json::json!(message);
+    }
     state
         .connection_manager
         .send_packet(&body.device_id, &packet)

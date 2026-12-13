@@ -1140,6 +1140,7 @@ async fn the_command_line_is_told_that_share_is_off() {
             device_id: DEVICE.to_string(),
             files: vec![file],
             open: false,
+            text: None,
         };
         execute(&client, &share, false, &mut Vec::new())
     });

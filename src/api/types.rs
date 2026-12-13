@@ -182,6 +182,8 @@ pub struct PairRequest {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct SendPingRequest {
     pub device_id: String,
+    /// What the device shows instead of "Ping!".
+    pub message: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
