@@ -1,21 +1,39 @@
 //! Lock plugin
 //!
-//! Single Responsibility: Handle kdeconnect.lock packets
-//! for remote lock/unlock of the phone screen.
+//! Single Responsibility: whether another device is locked, whether this
+//! computer is, and locking one from the other. KDE Connect on a computer
+//! does this; its phone application does not. Noticing that this computer
+//! was locked is `services::own_lock`.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use tokio::sync::RwLock;
+use tracing::{info, warn};
 
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+use super::desktop_popup::DesktopPopups;
+use super::desktop_session::{DesktopSession, Screen};
+use super::device_settings::DeviceSettingsStore;
+use super::events::{PluginEvent, PluginEventBroadcaster};
 use super::plugin::Plugin;
+
+pub const PLUGIN_NAME: &str = "lock";
+/// What a device is told, and what it is asked.
+pub const STATE: &str = "kdeconnect.lock";
+pub const REQUEST: &str = "kdeconnect.lock.request";
 
 pub struct LockPlugin {
     /// Last known lock state per device.
     states: Arc<RwLock<HashMap<String, bool>>>,
+    /// This computer's. There is none until [`Self::enable_session_backend`]:
+    /// no test may lock the desktop of whoever runs it.
+    screen: OnceLock<Arc<dyn Screen>>,
+    popups: Arc<DesktopPopups>,
+    settings: Arc<DeviceSettingsStore>,
+    events: Arc<PluginEventBroadcaster>,
 }
 
 impl Default for LockPlugin {
@@ -27,72 +45,142 @@ impl Default for LockPlugin {
 impl LockPlugin {
     pub fn new() -> Self {
         Self {
-            states: Arc::new(RwLock::new(HashMap::new())),
+            states: Arc::default(),
+            screen: OnceLock::new(),
+            popups: Arc::default(),
+            settings: Arc::default(),
+            events: Arc::new(PluginEventBroadcaster::new(1, "plugin")),
         }
     }
 
-    /// Last known lock state for a device, if any.
-    /// Our own lock state, as `kdeconnect.lock` carries it.
-    ///
-    /// Upstream's `sendState` sends `m_localLocked` (lockdeviceplugin.cpp:116).
-    /// rust-connect has no session-lock backend, so our local state is
-    /// definitively "not locked" — reporting anything else would be a claim we
-    /// cannot back.
-    fn state_packet(&self) -> Packet {
-        Packet::new(
-            "kdeconnect.lock".to_string(),
-            serde_json::json!({ "isLocked": false }),
-        )
+    pub fn with_events(mut self, events: Arc<PluginEventBroadcaster>) -> Self {
+        self.events = events;
+        self
+    }
+
+    pub fn with_popups(mut self, popups: Arc<DesktopPopups>) -> Self {
+        self.popups = popups;
+        self
+    }
+
+    pub fn with_device_settings(mut self, settings: Arc<DeviceSettingsStore>) -> Self {
+        self.settings = settings;
+        self
+    }
+
+    /// Called from the production entry point only.
+    pub fn enable_session_backend(&self) {
+        self.use_screen(Arc::new(DesktopSession::default()));
+    }
+
+    pub(crate) fn use_screen(&self, screen: Arc<dyn Screen>) {
+        let _ = self.screen.set(screen);
+    }
+
+    /// Whether this computer is locked.
+    pub(crate) async fn own(&self) -> bool {
+        match self.screen.get() {
+            Some(screen) => screen.locked().await,
+            None => false,
+        }
+    }
+
+    /// What tells a device whether this computer is locked
+    /// (lockdeviceplugin.cpp:114-118).
+    pub(crate) fn own_packet(locked: bool) -> Packet {
+        let body = serde_json::json!({ "isLocked": locked });
+        Packet::new(STATE.to_string(), body)
     }
 
     /// The PEER's last reported lock state (not ours).
     pub async fn is_locked(&self, device_id: &str) -> Option<bool> {
         self.states.read().await.get(device_id).copied()
     }
+
+    async fn is_now(&self, device_id: &str, locked: bool) {
+        let mut states = self.states.write().await;
+        if states.insert(device_id.to_string(), locked) != Some(locked) {
+            info!(device_id = %device_id, is_locked = locked, event = "lock_update", "A device was locked or unlocked");
+            self.events.broadcast(PluginEvent::LockUpdate {
+                device_id: device_id.to_string(),
+                is_locked: locked,
+            });
+        }
+    }
+
+    /// How it went is for who asked: a popup, as upstream
+    /// (lockdeviceplugin.cpp:82-95).
+    async fn tell_result(&self, device_id: &str, locked: bool) {
+        if locked {
+            info!(device_id = %device_id, event = "remote_lock_result", "Remote lock succeeded");
+        } else {
+            warn!(device_id = %device_id, event = "remote_lock_result", "Remote lock FAILED on the peer");
+        }
+        let body = if locked {
+            "It is locked now."
+        } else {
+            "It could not be locked."
+        };
+        let summary = |name: &str| name.to_string();
+        self.popups.show(device_id, summary, body).await;
+    }
+
+    /// The device wants this computer locked, or unlocked. Upstream locks and
+    /// unlocks for any paired device; here unlocking is asked for first.
+    async fn set_own(&self, device_id: &str, lock: bool) -> Vec<Packet> {
+        let mut replies = Vec::new();
+        if lock {
+            let locked = match self.screen.get() {
+                Some(screen) => screen.lock().await,
+                None => false,
+            };
+            if locked {
+                info!(device_id = %device_id, event = "locked_for_a_device", "Locked this computer for a device");
+            } else {
+                warn!(device_id = %device_id, event = "lock_failed", "A device asked to lock this computer, and nothing here locks it");
+            }
+            let result = serde_json::json!({ "lockResult": locked });
+            replies.push(Packet::new(STATE.to_string(), result));
+        } else if !self.settings.get(device_id).unlock_computer {
+            warn!(device_id = %device_id, event = "unlock_refused", "A device asked to unlock this computer, which its settings do not allow");
+        } else if let Some(screen) = self.screen.get() {
+            let unlocked = screen.unlock().await;
+            warn!(device_id = %device_id, unlocked, event = "unlocked_for_a_device", "A device asked to unlock this computer");
+        }
+        replies.push(Self::own_packet(self.own().await));
+        replies
+    }
 }
 
 #[async_trait::async_trait]
 impl Plugin for LockPlugin {
     /// B4 (2026-09-02 audit): a device's last lock state must not outlive
-    /// its connection or its pairing. PR #40 review: the original
-    /// `try_write` silently skipped the removal while a reader held
-    /// `states`; await the write lock instead so the removal always lands.
+    /// its connection or its pairing.
     async fn on_disconnected(&self, device_id: &str) {
         self.states.write().await.remove(device_id);
     }
 
+    /// As upstream (lockdeviceplugin.cpp:120-124).
+    fn on_connected(&self, _device_id: &str) -> Vec<Packet> {
+        let body = serde_json::json!({ "requestLocked": null });
+        vec![Packet::new(REQUEST.to_string(), body)]
+    }
+
     fn name(&self) -> &str {
-        "lock"
+        PLUGIN_NAME
     }
 
     fn incoming_capabilities(&self) -> Vec<String> {
-        vec![
-            "kdeconnect.lock".to_string(),
-            "kdeconnect.lock.request".to_string(),
-        ]
+        vec![STATE.to_string(), REQUEST.to_string()]
     }
 
     fn outgoing_capabilities(&self) -> Vec<String> {
-        vec![
-            "kdeconnect.lock".to_string(),
-            "kdeconnect.lock.request".to_string(),
-        ]
+        vec![STATE.to_string(), REQUEST.to_string()]
     }
 
+    /// Either packet may carry any of the fields (lockdeviceplugin.cpp:65-111).
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
-        // kdeconnect-kde's lockdevice plugin is permissive about WHICH of its
-        // two packet types carries which field — receivePacket() tests for
-        // requestLocked / lockResult / setLocked on both
-        // (lockdeviceplugin.cpp:77-111). Mirror that rather than binding a
-        // field to one carrier and misparsing a peer that chose the other.
-        match packet.packet_type.as_str() {
-            "kdeconnect.lock" | "kdeconnect.lock.request" => {}
-            _ => return Ok(None),
-        }
-
-        let mut replies = Vec::new();
-
-        // isLocked and lockResult only report the phone's state, so an
+        // isLocked and lockResult only report the device's state, so an
         // unusable one is replaced by the default (absent), with a warning;
         // setLocked is a command, so an unusable one refuses the packet
         // (plugins::peer_value).
@@ -102,66 +190,19 @@ impl Plugin for LockPlugin {
         let is_locked = display(device_id, &packet.body, "isLocked", Value::as_bool);
         let lock_result = display(device_id, &packet.body, "lockResult", Value::as_bool);
 
-        // Peer reporting ITS lock state. Upstream field is `isLocked`
-        // (lockdeviceplugin.cpp:116, sendState). The old code read `locked`,
-        // which no upstream emits, so every upstream packet parsed as false.
         if let Some(is_locked) = is_locked {
-            self.states
-                .write()
-                .await
-                .insert(device_id.to_string(), is_locked);
-            tracing::info!(
-                device_id = %device_id, is_locked = is_locked,
-                event = "lock_update", "Received lock state update"
-            );
+            self.is_now(device_id, is_locked).await;
         }
-
-        // Result of a setLocked WE sent (lockdeviceplugin.cpp:82-95). Upstream
-        // raises a desktop notification; we have no notification surface for
-        // it, so log at the level that makes a failed remote lock findable.
-        if let Some(ok) = lock_result {
-            if ok {
-                tracing::info!(device_id = %device_id, event = "remote_lock_result",
-                               "Remote lock succeeded");
-            } else {
-                tracing::warn!(device_id = %device_id, event = "remote_lock_result",
-                               "Remote lock FAILED on the peer");
-            }
+        if let Some(locked) = lock_result {
+            self.tell_result(device_id, locked).await;
         }
-
-        // Peer commanding US to lock/unlock (lockdeviceplugin.cpp:98-110).
-        // rust-connect has no session-lock backend, so this cannot be honoured.
-        // Upstream answers a lock attempt with lockResult; answering `false` is
-        // both contract-faithful and true. Silence would leave the peer
-        // waiting on a reply its own code expects.
-        if let Some(set_locked) = set_locked {
-            if set_locked {
-                tracing::warn!(
-                    device_id = %device_id, event = "lock_unsupported",
-                    "Peer asked us to lock; no session-lock backend, replying lockResult=false"
-                );
-                replies.push(Packet::new(
-                    "kdeconnect.lock".to_string(),
-                    serde_json::json!({ "lockResult": false }),
-                ));
-            }
-            replies.push(self.state_packet());
+        let mut replies = Vec::new();
+        if let Some(lock) = set_locked {
+            replies = self.set_own(device_id, lock).await;
+        } else if packet.body.get("requestLocked").is_some() {
+            replies.push(Self::own_packet(self.own().await));
         }
-
-        // Peer asking for OUR state (lockdeviceplugin.cpp:77-79 -> sendState).
-        // The old code answered with the PEER's last reported state, i.e. it
-        // echoed their own value back at them. sendState sends m_localLocked.
-        if packet.body.get("requestLocked").is_some() {
-            tracing::debug!(device_id = %device_id, event = "lock_state_requested",
-                            "Answering lock state request");
-            replies.push(self.state_packet());
-        }
-
-        Ok(if replies.is_empty() {
-            None
-        } else {
-            Some(replies)
-        })
+        Ok((!replies.is_empty()).then_some(replies))
     }
 }
 
@@ -395,5 +436,103 @@ mod tests {
         task.await
             .expect("on_disconnected completes once the reader releases");
         assert_eq!(plugin.is_locked("phone1").await, None);
+    }
+
+    /// Locked or not, and whether it does as it is told.
+    struct Fake(std::sync::atomic::AtomicBool, bool);
+
+    #[async_trait::async_trait]
+    impl Screen for Fake {
+        async fn locked(&self) -> bool {
+            self.0.load(std::sync::atomic::Ordering::SeqCst)
+        }
+        async fn lock(&self) -> bool {
+            if self.1 {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            self.locked().await
+        }
+        async fn unlock(&self) -> bool {
+            self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+            true
+        }
+    }
+
+    async fn with_screen(obeys: bool) -> (LockPlugin, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = DeviceSettingsStore::new(dir.path().join("settings.json"));
+        let plugin = LockPlugin::new().with_device_settings(Arc::new(settings));
+        plugin.use_screen(Arc::new(Fake(false.into(), obeys)));
+        (plugin, dir)
+    }
+
+    async fn asked(plugin: &LockPlugin, body: serde_json::Value) -> Vec<serde_json::Value> {
+        let packet = Packet::new(REQUEST.to_string(), body);
+        let replies = plugin.handle_packet("laptop", packet).await.unwrap();
+        let replies = replies.unwrap_or_default().into_iter();
+        replies
+            .map(|reply| {
+                assert_eq!(reply.packet_type, STATE);
+                reply.body
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_device_locks_this_computer_and_unlocks_it_only_if_it_may() {
+        use serde_json::json;
+        let (plugin, _dir) = with_screen(true).await;
+        let locked = |is: bool| json!({ "isLocked": is });
+        let done = [json!({ "lockResult": true }), locked(true)];
+        assert_eq!(asked(&plugin, json!({ "setLocked": true })).await, done);
+        let unlock = || json!({ "setLocked": false });
+        assert_eq!(asked(&plugin, unlock()).await, [locked(true)]);
+        let ask = || json!({ "requestLocked": null });
+        assert_eq!(asked(&plugin, ask()).await, [locked(true)]);
+
+        let may = plugin
+            .settings
+            .change("laptop", |s| s.unlock_computer = true);
+        may.await.unwrap();
+        assert_eq!(asked(&plugin, unlock()).await, [locked(false)]);
+        assert_eq!(asked(&plugin, ask()).await, [locked(false)]);
+
+        let (plugin, _dir) = with_screen(false).await;
+        let failed = [json!({ "lockResult": false }), locked(false)];
+        assert_eq!(asked(&plugin, json!({ "setLocked": true })).await, failed);
+    }
+
+    #[tokio::test]
+    async fn how_it_went_pops_up_and_a_change_is_told_once() {
+        use crate::plugins::desktop_popup::registry_with;
+        let events = Arc::new(PluginEventBroadcaster::new(8, "plugin"));
+        let mut told = events.subscribe();
+        let plugin = LockPlugin::new().with_events(events);
+        let devices = registry_with("laptop", "My laptop").await;
+        plugin.popups.enable(devices);
+        assert!(plugin.on_connected("laptop")[0]
+            .body
+            .get("requestLocked")
+            .is_some());
+        for body in [
+            serde_json::json!({ "lockResult": true }),
+            serde_json::json!({ "isLocked": true }),
+            serde_json::json!({ "isLocked": true }),
+            serde_json::json!({ "isLocked": false }),
+            serde_json::json!({ "lockResult": false }),
+        ] {
+            assert!(asked(&plugin, body).await.is_empty());
+        }
+        let shown = plugin.popups.shown.lock().unwrap().clone();
+        let says = |body: &str| ("My laptop".to_string(), body.to_string());
+        let expected = [says("It is locked now."), says("It could not be locked.")];
+        assert_eq!(shown, expected);
+        for expected in [true, false] {
+            let Ok(PluginEvent::LockUpdate { is_locked, .. }) = told.try_recv() else {
+                panic!("told");
+            };
+            assert_eq!(is_locked, expected);
+        }
+        assert!(told.try_recv().is_err());
     }
 }

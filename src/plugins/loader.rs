@@ -110,7 +110,12 @@ pub fn load_default_plugins(
             .with_popups(popups.clone()),
         ),
         mousepad: Arc::new(mousepad),
-        lock: Arc::new(super::LockPlugin::new()),
+        lock: Arc::new(
+            super::LockPlugin::new()
+                .with_events(plugin_events.clone())
+                .with_device_settings(device_settings.clone())
+                .with_popups(popups.clone()),
+        ),
         // The systemvolume provider side needs the connection manager
         // so pactl subscribe events can push live deltas to paired
         // phones; the controller side shares the same plugin instance.

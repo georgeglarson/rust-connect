@@ -128,7 +128,7 @@
                                 <button onclick="action('disconnect')" class="secondary">Disconnect</button>
                                 <button onclick="action('ping')" class="secondary">Ping</button>
                                 <button onclick="action('findmyphone')" class="secondary">Find My Phone</button>
-                                <button onclick="action('lock')" class="secondary">Lock Screen</button>
+                                <button id="lock-device" onclick="lockDevice(!deviceLocked)" class="secondary" style="display:none;"></button>
                             </div>
                             <div id="sas-display" style="display:none; margin:1rem 0; padding:1rem; background:rgba(255,200,0,0.1); border-left:4px solid #ffc800; border-radius:4px;">
                                 <h4 style="margin:0 0 0.5rem 0; color:#ffc800;">Pairing Request Pending</h4>
@@ -315,6 +315,8 @@
                                 <button onclick="addCommand()">Add</button>
                                 <select id="ready-made-commands" aria-label="Common commands" style="width:auto;" onchange="fillInCommand(this)"></select>
                             </div>
+                            <h4 style="margin-top: 1.5rem;">Locking</h4>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="unlock_computer" onchange="saveSettings({ unlock_computer: this.checked })"> This device may unlock this computer, not only lock it</label></p>
                             <h4 style="margin-top: 1.5rem;">Mouse and keyboard</h4>
                             <p style="font-size:0.75rem; color:#888;">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once the plugin is on: <code>rust-connect plugin &lt;device&gt; shareinputdevices on</code></p>
                             <p><label>This device is behind the
@@ -626,6 +628,7 @@
 
         function selectDevice(id) {
             currentDeviceId = id;
+            withdrawLock();
             document.getElementById('no-device-selected').style.display = 'none';
             document.getElementById('device-details').style.display = 'block';
             resetDevicePanes();
@@ -1039,7 +1042,8 @@
         }
 
         function renderDeviceDetails(d) {
-            if (!d) return;
+            // An answer about the one that was shown before is late.
+            if (!d || d.id !== currentDeviceId) return;
             document.getElementById('selected-device-name').textContent = d.name || d.id;
 
             let badges = '';
@@ -1049,8 +1053,50 @@
             document.getElementById('selected-device-badges').innerHTML = badges;
 
             renderPairing(d);
+            offerLock(d);
 
             document.getElementById('core-state-json').textContent = JSON.stringify(d, null, 2);
+        }
+
+        // --- Locking ---
+
+        let deviceLocked = false;
+        let lockedDevice = null; // the one that is about
+        let lockedSeq = 0;
+
+        function showLocked(locked) {
+            lockedSeq++;
+            deviceLocked = Boolean(locked);
+            document.getElementById('lock-device').textContent = deviceLocked ? 'Unlock its screen' : 'Lock its screen';
+        }
+
+        function withdrawLock() {
+            lockedSeq++;
+            lockedDevice = null;
+            document.getElementById('lock-device').style.display = 'none';
+        }
+
+        // Only another computer can be locked: no phone knows how.
+        async function offerLock(device) {
+            const can = device.state === 'connected' && device.pair_state === 'paired'
+                && (device.incoming_capabilities || []).includes('kdeconnect.lock.request');
+            if (!can) { withdrawLock(); return; }
+            document.getElementById('lock-device').style.display = '';
+            if (lockedDevice !== device.id) showLocked(false);
+            lockedDevice = device.id;
+            const seq = ++lockedSeq;
+            const { data } = await fetchAPI('GET', `/devices/${device.id}/lock`).catch(() => ({}));
+            // One that has told meanwhile knows better.
+            if (data && device.id === currentDeviceId && seq === lockedSeq) showLocked(data.is_locked);
+        }
+
+        // Whether it did comes as an event, and as a popup.
+        async function lockDevice(lock) {
+            const device = currentDeviceId;
+            if (!device) return;
+            try {
+                await fetchAPI('POST', `/devices/${device}/lock`, { action: lock ? 'lock' : 'unlock' });
+            } catch (e) { alert(e.message); }
         }
 
         // --- This computer ---
@@ -1209,8 +1255,6 @@
                     const ip = prompt("Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):");
                     if (!ip) return;
                     body = { address: ip };
-                } else if (pathSegment === 'lock') {
-                    body = { action: 'lock' };
                 }
                 await fetchAPI(method, path, body);
                 logEvent('ACTION', `Triggered ${pathSegment}`);
@@ -2700,6 +2744,9 @@
             if (awayDevices.has(payload.device_id) && !['SftpUpdate', 'TransferUpdate', 'SmsThreadsUpdate', 'ContactsUpdate'].includes(eventType)) return;
             if (eventType === 'Battery') {
                 renderPluginData('battery', payload);
+            }
+            if (eventType === 'LockUpdate' && payload.device_id === currentDeviceId) {
+                showLocked(payload.is_locked);
             }
             if (eventType === 'ConnectivityUpdate') {
                 renderPluginData('connectivity', payload);

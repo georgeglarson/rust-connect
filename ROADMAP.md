@@ -178,8 +178,8 @@ working is the last group.
 
 **Locking**
 
-- [ ] Locking this computer from another device.
-- [ ] Asking for the phone's lock state on connect; an unlock button; a popup
+- [x] Locking this computer from another device.
+- [x] Asking for the device's lock state on connect; an unlock button; a popup
       with the outcome.
 
 **Finding this computer**

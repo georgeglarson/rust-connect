@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Another computer can lock this one, through logind or the screen saver, and is
+  told whether that worked and when this one is locked or unlocked. It can
+  unlock it only where its settings allow that (`unlock_computer`, off).
+- The web page locks and unlocks another computer, and a popup says how it went.
+  It no longer offers this for phones, which cannot do it.
+- `GET /devices/{id}/lock`, and the event `plugin.lock_update`.
 - Messages on the web page, in place of a list to look at: search, pictures of
   the people, unread conversations in bold, web addresses as links, copying,
   and the number of texts a message takes.
