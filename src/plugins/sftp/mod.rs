@@ -40,8 +40,8 @@ use mounts::Mounts;
 /// timeout.
 const MOUNT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// How long a device that was asked for its files has to answer, and those
-/// to be mounted. One that shows a question first may be in a pocket.
+/// How long a device that was asked for its files has to answer. One that
+/// shows a question first may be in a pocket.
 const ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// What came of asking a device for its files, or why nothing did.
@@ -383,7 +383,7 @@ impl SftpPlugin {
             awaited.by.push(tell);
             (answer, asked)
         };
-        let (answer, asked) = answer;
+        let (mut answer, asked) = answer;
         // Asked twice, it would make a second password, and the first mount
         // would be made anew.
         if !asked {
@@ -392,20 +392,35 @@ impl SftpPlugin {
                 return Err(e.to_string());
             }
         }
-        match tokio::time::timeout(self.answer_timeout, answer).await {
-            Ok(Ok(answer)) => answer,
-            Ok(Err(_)) => Err("It was called off.".to_string()),
-            Err(_) => {
-                let mut mount_next = self.lock_mount_next();
-                if let Some(awaited) = mount_next.get_mut(device_id) {
-                    awaited.by.retain(|waiting| !waiting.is_closed());
-                    if awaited.by.is_empty() {
-                        mount_next.remove(device_id);
-                    }
-                }
-                Err("The device did not answer.".to_string())
+        let answered = match tokio::time::timeout(self.answer_timeout, &mut answer).await {
+            Ok(answered) => answered,
+            Err(_) if self.gives_up(device_id, &mut answer) => {
+                return Err("The device did not answer.".to_string());
             }
+            // It did, and its files are being mounted, which has an end.
+            Err(_) => answer.await,
+        };
+        answered.unwrap_or_else(|_| Err("It was called off.".to_string()))
+    }
+
+    /// Wait no longer for the device's answer. Returns whether there is none
+    /// yet.
+    fn gives_up(
+        &self,
+        device_id: &str,
+        answer: &mut tokio::sync::oneshot::Receiver<Answer>,
+    ) -> bool {
+        let mut mount_next = self.lock_mount_next();
+        // Whoever mounts has taken the list of those who wait.
+        let Some(awaited) = mount_next.get_mut(device_id) else {
+            return false;
+        };
+        answer.close();
+        awaited.by.retain(|waiting| !waiting.is_closed());
+        if awaited.by.is_empty() {
+            mount_next.remove(device_id);
         }
+        true
     }
 
     async fn send_request(&self, device_id: &str) -> Result<()> {
@@ -423,7 +438,10 @@ impl SftpPlugin {
 
     /// Show a folder in the file manager. Returns whether that started.
     pub async fn open(&self, device_id: &str, folder: &std::path::Path) -> bool {
-        if !leads_into(folder, &self.mount_point(device_id)).await {
+        // A device that has gone away may leave a mount that says nothing.
+        let mount_point = self.mount_point(device_id);
+        let looked = tokio::time::timeout(MOUNT_TIMEOUT, leads_into(folder, &mount_point));
+        if !looked.await.unwrap_or(false) {
             warn!(
                 device_id = %device_id,
                 event = "sftp_folder_not_opened",

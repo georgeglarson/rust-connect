@@ -17,6 +17,7 @@ const PHONE: &str = "browse-phone-aaaaaaaaaaaaaaaaaaaaa";
 #[derive(Default)]
 struct Programs {
     fails: Mutex<Option<&'static str>>,
+    takes: Mutex<Duration>,
     ran: Mutex<Vec<Vec<OsString>>>,
 }
 
@@ -31,6 +32,8 @@ impl CommandRunner for Programs {
         _stdin: Option<&str>,
     ) -> Result<CommandOutput> {
         self.ran.lock().unwrap().push(args.to_vec());
+        let takes = *self.takes.lock().unwrap();
+        std::thread::sleep(takes);
         let fails = *self.fails.lock().unwrap();
         Ok(CommandOutput {
             status: i32::from(fails.is_some()),
@@ -196,6 +199,19 @@ async fn one_that_does_not_answer_or_leaves_is_not_waited_for() {
     // Nobody to ask.
     assert!(b.plugin.browse(PHONE).await.is_err());
     assert!(!b.plugin.is_mounted_next(PHONE));
+}
+
+/// One that answered late did answer.
+#[tokio::test]
+async fn a_mount_that_has_begun_is_waited_for() {
+    let mut b = phone().await;
+    b.plugin.answer_timeout = Duration::from_millis(400);
+    *b.programs.takes.lock().unwrap() = Duration::from_millis(600);
+    let (answer, ()) = tokio::join!(b.plugin.browse(PHONE), async {
+        b.is_asked().await;
+        b.logs_in().await;
+    });
+    assert_eq!(answer.unwrap().state, MountState::Mounted);
 }
 
 #[tokio::test]

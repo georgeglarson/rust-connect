@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
-use crate::api::extractors::{api_err, validate_device_id, ApiJson};
+use crate::api::extractors::{api_err, validate_device_id, OptionalApiJson};
 use crate::api::types::*;
 use crate::app::AppState;
 use crate::utils::errors::Error;
@@ -242,7 +242,7 @@ pub struct BrowseResponse {
 pub async fn browse_files(
     State(state): State<Arc<AppState>>,
     Path(device_id): Path<String>,
-    ApiJson(wanted): ApiJson<BrowseRequest>,
+    OptionalApiJson(wanted): OptionalApiJson<BrowseRequest>,
 ) -> Result<Json<ApiResponse<BrowseResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
     crate::api::extractors::require_connected(&state, &device_id).await?;

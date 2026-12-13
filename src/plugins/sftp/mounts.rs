@@ -46,9 +46,9 @@ impl Mounts {
     pub(super) fn set(self: &Arc<Self>, device_id: &str, state: MountState) {
         let gone = match state {
             MountState::Mounted => false,
-            MountState::Unmounted | MountState::Mounting => true,
+            MountState::Unmounted => true,
             // Either it was not mounted, or it did not let go.
-            MountState::Failed(_) => {
+            MountState::Mounting | MountState::Failed(_) => {
                 !mount_point_is_live(&mount_point_for(&self.data_dir, device_id))
             }
         };
