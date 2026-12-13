@@ -289,8 +289,10 @@ test('why there are no files is said, for the device it is about', async () => {
 });
 
 test('files in use stay mounted, and the page says so', async () => {
-  const p = open({ answer: () => ({ data: { mount_state: 'mounted' } }) });
-  await p.ctx.unmountFiles();
-  assert.deepEqual(p.seen.deleted, ['/devices/a/sftp/mount']);
-  assert.match(p.el('sftp-status').textContent, /Still in use/);
+  for (const mount_state of ['failed', 'mounted']) {
+    const p = open({ answer: () => ({ data: { mount_state } }) });
+    await p.ctx.unmountFiles();
+    assert.deepEqual(p.seen.deleted, ['/devices/a/sftp/mount']);
+    assert.match(p.el('sftp-status').textContent, /Still in use/);
+  }
 });

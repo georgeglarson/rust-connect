@@ -48,7 +48,8 @@ pub(super) fn folders(mount_point: &Path, info: &SftpConnectionInfo) -> Vec<Fold
         folders.push(at(&name, path));
     }
     if folders.is_empty() {
-        folders.push(at("All files", ""));
+        let shown = Some(info.path.as_str()).filter(|path| stays_inside(path));
+        folders.push(at("All files", shown.unwrap_or_default()));
     }
     folders
 }
@@ -262,7 +263,13 @@ mod tests {
         let info = offers(&["/../../home", "etc", "/ok/..", "/a\0", "/ok"], &[]);
         assert_eq!(named(&folders(Path::new("/m"), &info)), [("ok", "/m/ok")]);
         let none = folders(Path::new("/m"), &offers(&["/../../home"], &[]));
-        assert_eq!(none[0].name, "All files");
+        assert_eq!(named(&none), [("All files", "/m/")]);
+        let info = SftpConnectionInfo {
+            path: "/sdcard".to_string(),
+            ..offers(&["/../../home"], &[])
+        };
+        let none = folders(Path::new("/m"), &info);
+        assert_eq!(named(&none), [("All files", "/m/sdcard")]);
     }
 
     #[test]

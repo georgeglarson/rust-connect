@@ -50,12 +50,21 @@ pub(super) async fn list(root: PathBuf, folders: Vec<PathBuf>) {
 
 /// What `side-panel` does.
 pub fn write(root: &Path, folders: &[PathBuf]) -> std::io::Result<()> {
-    for file in files() {
-        if let Some(new) = changed(&file, root, folders) {
-            replace(&file.0, &new)?;
-        }
-    }
-    Ok(())
+    write_all(files(), root, folders)
+}
+
+/// One that cannot be written does not keep the others from it.
+fn write_all(
+    files: Vec<(PathBuf, Edit, bool)>,
+    root: &Path,
+    folders: &[PathBuf],
+) -> std::io::Result<()> {
+    let written = files.iter().filter_map(|file| {
+        let new = changed(file, root, folders)?;
+        Some(replace(&file.0, &new))
+    });
+    let written: Vec<_> = written.collect();
+    written.into_iter().collect()
 }
 
 fn changed(
@@ -221,6 +230,16 @@ mod tests {
         replace(&made.0, &new).unwrap();
         assert_eq!(std::fs::read_to_string(&made.0).unwrap(), new);
         assert_eq!(changed(&made, root, &[phone("C")]), None);
+
+        // The first cannot be replaced.
+        let (bad, good) = (file("new/a", true), file("good", true));
+        let locked = temp.path().join("new");
+        let mode = |mode| std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&locked, mode(0o500)).unwrap();
+        let written = write_all(vec![bad, good], root, &[phone("D")]);
+        std::fs::set_permissions(&locked, mode(0o700)).unwrap();
+        assert!(written.is_err());
+        assert!(temp.path().join("good").is_file());
 
         // A link stays one.
         let link = temp.path().join("link");
