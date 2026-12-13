@@ -21,6 +21,8 @@ pub const CALL: &str = "kdeconnect.telephony";
 #[derive(Default)]
 pub struct MmTelephonyPlugin {
     quiet: Notify,
+    /// Held by what notices the calls, for as long as it does.
+    pub(crate) watched: tokio::sync::Mutex<()>,
 }
 
 impl MmTelephonyPlugin {

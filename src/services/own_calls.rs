@@ -12,12 +12,16 @@ use tracing::{debug, info};
 use zbus::message::Type;
 use zbus::wire::OwnedObjectPath;
 use zbus::MatchRule;
+use zbus::OwnedVariant;
 
 use crate::app::AppState;
 use crate::plugins::mmtelephony::{MmTelephonyPlugin, CALL, PLUGIN_NAME};
 use crate::plugins::CallVolume;
 
 const MODEMS: &str = "org.freedesktop.ModemManager1";
+const ALL: &str = "/org/freedesktop/ModemManager1";
+const VOICE: &str = "org.freedesktop.ModemManager1.Modem.Voice";
+const CALLS: &str = "org.freedesktop.ModemManager1.Call";
 
 /// The bus is looked for again after this long.
 const AGAIN: Duration = Duration::from_secs(60);
@@ -30,7 +34,6 @@ const OWN: &str = "this computer";
     default_service = "org.freedesktop.ModemManager1"
 )]
 trait Call {
-    // It may be a hidden one at first, and known later.
     #[zbus(property(emits_changed_signal = "false"))]
     fn number(&self) -> zbus::Result<String>;
     #[zbus(property(emits_changed_signal = "false"))]
@@ -42,6 +45,7 @@ trait Call {
 pub(crate) fn watch(state: &Arc<AppState>) {
     let state = state.clone();
     tokio::spawn(async move {
+        let _watched = state.plugins.mmtelephony.watched.lock().await;
         let following = async {
             loop {
                 let ended = match zbus::Connection::system().await {
@@ -59,8 +63,10 @@ pub(crate) fn watch(state: &Arc<AppState>) {
     });
 }
 
-/// The daemon stops, so nobody hears any more how a call ends.
+/// The daemon stops, so nobody hears any more how a call ends. Not before
+/// [`watch`] has ended: it may be at muting one.
 pub(crate) async fn end(state: &AppState) {
+    let _ended = state.plugins.mmtelephony.watched.lock().await;
     state.plugins.pausemusic.call_over(OWN).await;
 }
 
@@ -68,15 +74,15 @@ pub(crate) async fn end(state: &AppState) {
 enum Now {
     Event(&'static str),
     Over,
-    /// Dialing, held, and other things no device shows.
+    /// Dialing, and other things no device shows.
     Other,
 }
 
-/// `MMCallState`.
+/// `MMCallState`. One on hold was answered.
 fn now(state: i32) -> Now {
     match state {
         3 => Now::Event("ringing"),
-        4 => Now::Event("talking"),
+        4 | 5 => Now::Event("talking"),
         7 => Now::Over,
         _ => Now::Other,
     }
@@ -112,14 +118,26 @@ async fn listen(
 ) -> zbus::Result<()> {
     let of_modems = || MatchRule::builder().msg_type(Type::Signal).sender(MODEMS);
     // Of every modem, also one that is plugged in later.
-    let calls = of_modems().interface("org.freedesktop.ModemManager1.Modem.Voice");
-    let changes = of_modems().interface("org.freedesktop.ModemManager1.Call");
+    let calls = of_modems().interface(VOICE);
+    let changes = of_modems().interface(CALLS);
+    // The number may be known later than the call.
+    let values = of_modems()
+        .interface("org.freedesktop.DBus.Properties")
+        .arg(0, CALLS);
     let mut calls = zbus::MessageStream::for_match_rule(calls.build()?, bus, None).await?;
-    let mut changes = zbus::MessageStream::for_match_rule(changes.build()?, bus, None).await?;
+    let changes = zbus::MessageStream::for_match_rule(changes.build()?, bus, None).await?;
+    let values = zbus::MessageStream::for_match_rule(values.build()?, bus, None).await?;
+    let mut changes = futures::stream::select(changes, values);
     let daemon = zbus::fdo::DBusProxy::new(bus).await?;
     let mut gone = daemon
         .receive_name_owner_changed_with_args(&[(0, MODEMS)])
         .await?;
+    // Asking would start it.
+    if daemon.name_has_owner(MODEMS.try_into()?).await? {
+        for call in there_already(bus).await {
+            look(state, bus, told, call).await;
+        }
+    }
     loop {
         tokio::select! {
             message = calls.next() => {
@@ -137,8 +155,9 @@ async fn listen(
                 let Some(message) = message else { break };
                 let message = message?;
                 let header = message.header();
-                let is_state = header.member().is_some_and(|m| m.as_str() == "StateChanged");
-                if let Some(path) = header.path().filter(|_| is_state) {
+                let member = header.member().map(|member| member.as_str());
+                let is_news = matches!(member, Some("StateChanged" | "PropertiesChanged"));
+                if let Some(path) = header.path().filter(|_| is_news) {
                     look(state, bus, told, path.to_owned().into()).await;
                 }
             }
@@ -166,6 +185,22 @@ async fn listen(
     Err(zbus::Error::InvalidReply)
 }
 
+async fn there_already(bus: &zbus::Connection) -> Vec<OwnedObjectPath> {
+    let asked = async {
+        let all = zbus::fdo::ObjectManagerProxy::new(bus, MODEMS, ALL).await?;
+        zbus::Result::Ok(all.get_managed_objects().await?)
+    };
+    let objects = asked.await.unwrap_or_else(|error| {
+        debug!(%error, event = "no_modems", "No modem manager to ask for calls");
+        HashMap::new()
+    });
+    let of = |modem: HashMap<_, HashMap<String, OwnedVariant>>| {
+        let voice = modem.into_iter().find(|(name, _)| *name == VOICE)?.1;
+        Vec::<OwnedObjectPath>::try_from(voice.get("Calls")?.try_clone().ok()?).ok()
+    };
+    objects.into_values().filter_map(of).flatten().collect()
+}
+
 fn rings(told: &HashMap<OwnedObjectPath, Told>) -> bool {
     told.values().any(|call| call.event == "ringing")
 }
@@ -182,14 +217,14 @@ async fn look(
         zbus::Result::Ok((call.state().await?, call.number().await?))
     };
     let (now_is, number) = match asked.await {
-        Ok((now_is, number)) => (now(now_is), number),
-        // It is over already.
+        Ok(answer) => answer,
+        // If it is over, that is said as well.
         Err(error) => {
-            debug!(%error, event = "own_call_gone", "A call is not there to ask");
-            (Now::Over, String::new())
+            debug!(%error, event = "own_call_unknown", "A call does not say how it is");
+            return;
         }
     };
-    match now_is {
+    match now(now_is) {
         Now::Event(event) => {
             let is_new = told
                 .get(&call)
@@ -227,6 +262,7 @@ async fn tell(state: &AppState, packet: &crate::protocol::types::Packet) {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use std::sync::atomic::{AtomicI32, Ordering};
+    use std::sync::Mutex;
 
     use super::*;
     use crate::api::handlers::device_tests::{connect_paired_peer, test_state, OUR_ID, PEER_ID};
@@ -236,13 +272,23 @@ mod tests {
     use crate::plugins::systemvolume::backend::{LocalSinkState, MockBackend};
     use crate::protocol::types::Packet;
 
-    struct Ours(Arc<AtomicI32>);
+    struct Ours(Arc<AtomicI32>, Arc<Mutex<&'static str>>);
+
+    struct Voice;
+
+    #[zbus::interface(name = "org.freedesktop.ModemManager1.Modem.Voice")]
+    impl Voice {
+        #[zbus(property)]
+        fn calls(&self) -> Vec<OwnedObjectPath> {
+            vec![ONE.try_into().unwrap()]
+        }
+    }
 
     #[zbus::interface(name = "org.freedesktop.ModemManager1.Call")]
     impl Ours {
         #[zbus(property)]
         fn number(&self) -> &str {
-            "+15550100"
+            *self.1.lock().unwrap()
         }
 
         #[zbus(property)]
@@ -273,23 +319,27 @@ mod tests {
         let desktop = Desktop::start().await;
         let (modem, bus) = (desktop.connect().await, desktop.connect().await);
         let ours = bus.clone();
+        // One rings already, from a number that is not known yet.
+        let is = Arc::new(AtomicI32::new(3));
+        let is_next = Arc::new(AtomicI32::new(3));
+        let number = Arc::new(Mutex::new(""));
+        for (path, is) in [(ONE, &is), (TWO, &is_next)] {
+            let call = Ours(is.clone(), number.clone());
+            modem.object_server().at(path, call).await.unwrap();
+        }
+        modem.object_server().at(MODEM, Voice).await.unwrap();
+        let manager = zbus::fdo::ObjectManager;
+        modem.object_server().at(ALL, manager).await.unwrap();
         modem.request_name(MODEMS).await.unwrap();
         let following = tokio::spawn({
             let state = state.clone();
             async move { follow(&state, &bus).await }
         });
-        let is = Arc::new(AtomicI32::new(0));
-        let is_next = Arc::new(AtomicI32::new(0));
-        for (path, is) in [(ONE, &is), (TWO, &is_next)] {
-            let call = Ours(is.clone());
-            modem.object_server().at(path, call).await.unwrap();
-        }
-        let path = OwnedObjectPath::try_from(ONE).unwrap();
-        let voice = |member: &'static str| {
-            let (modem, path) = (modem.clone(), path.clone());
+        let voice = |member: &'static str, path: &'static str| {
+            let modem = modem.clone();
+            let path = OwnedObjectPath::try_from(path).unwrap();
             async move {
-                let voice = "org.freedesktop.ModemManager1.Modem.Voice";
-                let said = modem.emit_signal(None::<&str>, MODEM, voice, member, &path);
+                let said = modem.emit_signal(None::<&str>, MODEM, VOICE, member, &path);
                 said.await.unwrap();
             }
         };
@@ -297,9 +347,8 @@ mod tests {
             let before = is.swap(now, Ordering::SeqCst);
             let modem = modem.clone();
             async move {
-                let call = "org.freedesktop.ModemManager1.Call";
                 let said = (before, now, 0u32);
-                let said = modem.emit_signal(None::<&str>, path, call, "StateChanged", &said);
+                let said = modem.emit_signal(None::<&str>, path, CALLS, "StateChanged", &said);
                 said.await.unwrap();
             }
         };
@@ -309,24 +358,19 @@ mod tests {
             let packet = tokio::time::timeout(Duration::from_secs(10), peer.recv_packet(&us));
             let packet = packet.await.expect("in time").unwrap();
             assert_eq!(packet.packet_type, CALL);
-            assert_eq!(packet.body["phoneNumber"], "+15550100");
+            assert_eq!(packet.body["phoneNumber"], *number.lock().unwrap());
             let event = packet.body["event"].as_str().unwrap().to_string();
             (event, packet.body.get("isCancel").is_some())
         };
         let event = |name: &str, over| (name.to_string(), over);
 
-        // Until it listens nothing is heard: it rings when it is new.
-        is.store(3, Ordering::SeqCst);
-        let mut first = None;
-        for _ in 0..50 {
-            voice("CallAdded").await;
-            let soon = tokio::time::timeout(Duration::from_millis(200), hears()).await;
-            first = soon.ok();
-            if first.is_some() {
-                break;
-            }
-        }
-        assert_eq!(first, Some(event("ringing", false)));
+        assert_eq!(hears().await, event("ringing", false));
+        *number.lock().unwrap() = "+15550100";
+        let server = modem.object_server();
+        let call = server.interface::<_, Ours>(ONE).await.unwrap();
+        let call_of = call.signal_emitter().clone();
+        call.get().await.number_changed(&call_of).await.unwrap();
+        assert_eq!(hears().await, event("ringing", false));
 
         let asks = serde_json::json!({ "action": "mute" });
         let asks = Packet::new("kdeconnect.telephony.request_mute".to_string(), asks);
@@ -335,15 +379,22 @@ mod tests {
         let is_silent = || !state.plugins.pausemusic.muted_for(OWN).is_empty();
         until(is_silent).await;
 
-        becomes(4).await;
+        // Answered and on hold before anyone looked.
+        becomes(5).await;
         assert_eq!(hears().await, event("talking", false));
         until(|| !is_silent()).await;
-        // On hold, and back.
-        becomes(5).await;
         becomes(4).await;
-        becomes(7).await;
+        // It does not answer once, and goes on.
+        server.remove::<Ours, _>(ONE).await.unwrap();
+        becomes(4).await;
+        // Known to be looked at by now: the next comes after it.
+        voice("CallAdded", TWO).await;
+        assert_eq!(hears().await, event("ringing", false));
+        is_next.store(7, Ordering::SeqCst);
+        voice("CallDeleted", TWO).await;
+        assert_eq!(hears().await, event("ringing", true));
+        voice("CallDeleted", ONE).await;
         assert_eq!(hears().await, event("talking", true));
-        voice("CallDeleted").await;
 
         // One that nobody answers, from a modem that is unplugged. Each call
         // has a path of its own, and what is said of the last may come late.
@@ -376,9 +427,14 @@ mod tests {
         };
         let pausemusic = &state.plugins.pausemusic;
         pausemusic.set_volume_backend(MockBackend::new().with_sinks(vec![sink]));
+        // The one that mutes is not done yet.
+        let watching = state.plugins.mmtelephony.watched.lock().await;
+        let mut ending = std::pin::pin!(end(&state));
+        assert!(futures::poll!(ending.as_mut()).is_pending());
         pausemusic.change_volume(OWN, CallVolume::Mute, false).await;
         assert!(!pausemusic.muted_for(OWN).is_empty());
-        end(&state).await;
+        drop(watching);
+        ending.await;
         assert!(pausemusic.muted_for(OWN).is_empty());
     }
 
@@ -399,6 +455,6 @@ mod tests {
     #[test]
     fn only_what_a_device_shows_is_told() {
         let told: Vec<i32> = (0..9).filter(|s| now(*s) != Now::Other).collect();
-        assert_eq!(told, [3, 4, 7]);
+        assert_eq!(told, [3, 4, 5, 7]);
     }
 }

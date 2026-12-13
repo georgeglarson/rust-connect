@@ -265,6 +265,8 @@ async fn reconnect_loop(
                 )
                 .await;
 
+                // It may have been paired on this one.
+                let keep = keep || state.pairing_handler.is_paired(&connected_id).await;
                 if make_again(&result, keep)
                     && !state.shutdown.is_cancelled()
                     && attempt < max_retries
@@ -1122,5 +1124,56 @@ mod tests {
         };
         let met = futures::future::join_all((0..12).map(|_| meet())).await;
         assert!(met.iter().all(|asked| *asked), "{met:?}");
+    }
+
+    #[tokio::test]
+    async fn a_device_paired_on_a_link_made_again_is_reconnected_after_it() {
+        let (one, _, _, _t1) = computer(OUR_ID).await;
+        let (two, two_is, two_at, _t2) = computer(PEER_ID).await;
+        let (first, second) = (OUR_ID.to_string(), PEER_ID.to_string());
+        one.pairing_handler.initiate_pairing(&second).await.unwrap();
+        let again = reconnect_loop(one.clone(), two_is, two_at, second.clone(), false);
+        tokio::spawn(again);
+        let soon = |what: &'static str, is: futures::future::BoxFuture<'static, ()>| async move {
+            let wait = std::time::Duration::from_secs(10);
+            tokio::time::timeout(wait, is).await.expect(what);
+        };
+        let pause = || tokio::time::sleep(std::time::Duration::from_millis(20));
+
+        let state = two.clone();
+        let id = first.clone();
+        let asked = async move {
+            while !state.pairing_handler.has_pending_request(&id).await {
+                pause().await;
+            }
+        };
+        soon("a request", Box::pin(asked)).await;
+        let yes = crate::protocol::types::Packet::pair_response(true);
+        let link = &two.connection_manager;
+        link.send_packet(&first, &yes).await.unwrap();
+        let state = one.clone();
+        let paired = async move {
+            while !state.pairing_handler.is_paired(&second).await {
+                pause().await;
+            }
+        };
+        soon("paired", Box::pin(paired)).await;
+
+        let before = link.get_generation(&first).await.unwrap();
+        link.disconnect(&first, before).await.unwrap();
+        let state = two.clone();
+        let back = async move {
+            let cm = &state.connection_manager;
+            while cm
+                .get_generation(&first)
+                .await
+                .is_none_or(|now| now == before)
+            {
+                pause().await;
+            }
+        };
+        soon("connected again", Box::pin(back)).await;
+        one.shutdown.cancel();
+        two.shutdown.cancel();
     }
 }
