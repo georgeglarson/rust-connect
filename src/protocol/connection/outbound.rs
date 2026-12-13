@@ -388,7 +388,7 @@ impl ConnectionManager {
             // dead stream until it errors out on its own.
             self.cancel_loop(&device_id).await;
             self.remove_cancel_token(&device_id).await;
-            old.close().await;
+            Arc::clone(old).replaced();
         }
 
         {

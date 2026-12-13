@@ -74,6 +74,19 @@ impl Drop for HalfSent<'_> {
 }
 
 impl Connection {
+    /// Let go of a link that a new one to the same device has replaced. The
+    /// device closes it itself when it takes the new one. Closed here before
+    /// that, it is the only link the device knows: kdeconnect-kde then drops
+    /// a device that is not paired, and has no D-Bus object for the one that
+    /// comes back at once (daemon.cpp, onDeviceStatusChanged).
+    fn replaced(self: Arc<Self>) {
+        self.sending.closing.cancel();
+        tokio::spawn(async move {
+            tokio::time::sleep(REPLACED_WITHIN).await;
+            self.close().await;
+        });
+    }
+
     /// Close the sending side. A packet still on its way is cut short.
     async fn close(&self) {
         self.sending.closing.cancel();
@@ -252,6 +265,9 @@ const READ_WAIT: Duration = Duration::from_secs(30);
 /// packet that keeps moving may take as long as it needs; one that stops
 /// means the peer is stuck or gone, and other packets wait behind it.
 const WRITE_WAIT: Duration = Duration::from_secs(10);
+
+/// How long a device may take to use the link that replaced another.
+const REPLACED_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// How long closing a link waits for the goodbye to be sent.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);

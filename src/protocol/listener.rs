@@ -935,6 +935,33 @@ mod handle_connection_tests {
         assert!(line.contains("for a paired phone"), "{line}");
     }
 
+    /// A device that connects anew has not taken the new link yet when it is
+    /// up: closing the one it has tells it that we are gone.
+    #[tokio::test]
+    async fn a_replaced_link_stays_until_the_new_one_is_in_use() {
+        let (state, _t) = test_state();
+        let (peer_certs, _pt) = peer_cert_manager();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = Arc::new(listener.expect("bind"));
+        let addr = listener.local_addr().expect("addr");
+        let _first = spawn_handler(&state, &listener);
+        let mut old = peer_connect(addr, peer_certs.clone()).await;
+        peer_complete_exchange(&mut old).await;
+        assert!(wait_lifecycle(&state, DeviceState::Connected).await);
+
+        let _second = spawn_handler(&state, &listener);
+        let mut new = peer_connect(addr, peer_certs).await;
+        let mut rest = Vec::new();
+        let mut end = std::pin::pin!(tokio::io::AsyncReadExt::read_to_end(&mut old, &mut rest));
+        let moment = std::time::Duration::from_millis(500);
+        let closed = tokio::time::timeout(moment, &mut end).await;
+        assert!(closed.is_err(), "closed before the new link was in use");
+        peer_complete_exchange(&mut new).await;
+        let wait = std::time::Duration::from_secs(10);
+        let closed = tokio::time::timeout(wait, &mut end).await;
+        assert!(closed.is_ok(), "still open");
+    }
+
     /// A hidden computer closes a stranger's link before TLS, whose
     /// certificate says who it is; a paired device gets in.
     #[tokio::test]

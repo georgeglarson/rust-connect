@@ -288,7 +288,7 @@ impl ConnectionManager {
             // new stream (same ordering as the outbound replace path).
             self.cancel_loop(&device_id).await;
             self.remove_cancel_token(&device_id).await;
-            old.close().await;
+            old.replaced();
         }
 
         trace!(device_id = %device_id, event = "accept_incoming_complete", "accept_incoming completed successfully");
