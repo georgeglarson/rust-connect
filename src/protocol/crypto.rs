@@ -795,8 +795,8 @@ impl CertificateManager {
         self.fingerprint_path(device_id).is_ok_and(|p| p.exists())
     }
 
-    /// True when any of a device's certificate files (its certificate,
-    /// private key, peer certificate or pin) may still be on disk. A path
+    /// True when any of a device's files (its certificate, private key,
+    /// peer certificate, pin or pairing key) may still be on disk. A path
     /// whose existence cannot be checked counts as present: an unpair
     /// that then fails to delete it reports why, where "absent" would
     /// have hidden a pin the daemon still trusts.

@@ -44,7 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Unpairing a device ends the commands it started.
+- Unpairing a device ends the commands it started, and rejects a pairing
+  request of its that is waiting.
 - Asking a device to pair that is out of reach fails at once, instead of
   waiting for an answer that cannot come.
 - Answering "no" to `rust-connect pair` rejects the request. Before, it was

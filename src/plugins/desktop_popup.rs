@@ -105,9 +105,12 @@ impl DesktopPopups {
             shown.push((popup.summary.clone(), body));
         }
         let shown = match self.try_post(device_id, &popup).await {
-            Ok(shown) => Ok(shown),
-            // The bus may have been restarted since the last popup.
-            Err(_) => self.try_post(device_id, &popup).await,
+            // The bus may have been restarted since the last popup. One that
+            // answered is there, and may have shown it.
+            Err(e) if !matches!(e, zbus::Error::MethodError(..)) => {
+                self.try_post(device_id, &popup).await
+            }
+            shown => shown,
         };
         match shown {
             Ok(shown) => {

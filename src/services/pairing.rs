@@ -29,15 +29,18 @@ pub(crate) enum Paired {
 /// Run it in a task its caller cannot drop: cut off after the yes is sent,
 /// the phone would be paired and we would not.
 pub(crate) async fn accept_or_ask(state: &Arc<AppState>, device_id: &DeviceId) -> Result<Paired> {
-    let answering = state.pairing_handler.one_answer_at_a_time().await;
-    if let Some(asked) = asked_now(state, device_id).await {
-        accept(state, device_id, &asked).await?;
-        return Ok(Paired::Now);
+    loop {
+        let answering = state.pairing_handler.one_answer_at_a_time().await;
+        if let Some(asked) = asked_now(state, device_id).await {
+            accept(state, device_id, &asked).await?;
+            return Ok(Paired::Now);
+        }
+        // Asking one device does not hold up an answer to another.
+        drop(answering);
+        if ask(state, device_id).await? {
+            return Ok(Paired::Asked);
+        }
     }
-    // Asking one device does not hold up an answer to another.
-    drop(answering);
-    ask(state, device_id).await?;
-    Ok(Paired::Asked)
 }
 
 /// The device's request, with the key of the certificate it has now.
@@ -121,9 +124,14 @@ pub(crate) async fn take_back_the_yes(
     }
 }
 
-async fn ask(state: &Arc<AppState>, device_id: &DeviceId) -> Result<()> {
+/// Returns `false` when the device has asked by now: that is to be answered.
+/// Our request would pass for the yes on its side, and not on ours.
+async fn ask(state: &Arc<AppState>, device_id: &DeviceId) -> Result<bool> {
     let pairing = &state.pairing_handler;
     let _step = pairing.one_step_at_a_time(device_id).await;
+    if pairing.has_incoming_request(device_id).await {
+        return Ok(false);
+    }
     let timestamp = pairing.initiate_pairing(device_id).await?;
     // Without the certificate there is no key to show.
     stage_certificate(state, device_id).await;
@@ -138,7 +146,7 @@ async fn ask(state: &Arc<AppState>, device_id: &DeviceId) -> Result<()> {
     }
     let [timeout, _] = pairing.timeouts();
     expire_after(state, timeout);
-    Ok(())
+    Ok(true)
 }
 
 /// Say no to the device's request, or take ours back.
@@ -248,7 +256,11 @@ pub(crate) fn watch(state: &Arc<AppState>) {
                 Ok(DeviceEvent::PairingFailed {
                     device_id,
                     reason: PairingFailure::TimedOut,
-                }) => timed_out(&state, &device_id).await,
+                }) => {
+                    // A link that is dead holds up the telling.
+                    let state = state.clone();
+                    tokio::spawn(async move { timed_out(&state, &device_id).await });
+                }
                 // Nobody else is told: the request never became one.
                 Ok(DeviceEvent::PairingFailed {
                     device_id,
@@ -514,6 +526,24 @@ mod tests {
     }
 
     /// The no to the request that ran out would end the one made since.
+    /// Both press "pair" at once: its request comes in before ours is out.
+    #[tokio::test]
+    async fn a_device_that_is_asking_is_not_asked() {
+        let rig = rig().await;
+        let pairing = &rig.state.pairing_handler;
+        let step = pairing.one_step_at_a_time(&peer_id()).await;
+        let state = rig.state.clone();
+        let asking = tokio::spawn(async move { accept_or_ask(&state, &peer_id()).await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let asked = pairing.receive_pair_request(&peer_id(), None).await;
+        asked.expect("asked");
+        drop(step);
+        let both = asking.await.expect("ran").expect("paired");
+        assert_eq!(both, Paired::Now);
+        assert!(rig.device_is_told().await, "yes");
+        assert_eq!(rig.pair_state().await, PairState::Paired);
+    }
+
     #[tokio::test]
     async fn a_late_timeout_does_not_end_the_next_request() {
         let rig = rig().await;

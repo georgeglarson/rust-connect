@@ -883,6 +883,7 @@ impl PairingHandler {
             warn!(error = %e, device_id = %device_id, event = "pairing_key_not_kept", "Could not keep the key of this pairing");
         }
 
+        self.failures.invalidate(device_id);
         let mut paired = self.paired.write().await;
         paired.insert(device_id.clone(), Timestamp::now());
 
@@ -1364,8 +1365,8 @@ impl PairingHandler {
         }
 
         for (id, _) in &expired_ids {
-            // Not a request made since.
-            if !self.has_pending_request(id).await {
+            // Not while another request, or a pairing, has taken its place.
+            if !self.has_pending_request(id).await && !self.is_paired(id).await {
                 self.failed(id, PairingFailure::TimedOut);
             }
         }

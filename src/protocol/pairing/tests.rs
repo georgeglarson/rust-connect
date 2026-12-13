@@ -3213,3 +3213,18 @@ async fn a_timeout_is_not_told_of_while_another_request_waits() {
     handler.cleanup_expired().await.expect("swept");
     assert_eq!(handler.failure(&alone), Some(PairingFailure::TimedOut));
 }
+
+/// What went wrong before does not stay with a pairing that came about.
+#[tokio::test]
+async fn a_paired_device_has_no_failure() {
+    let (handler, _temp) = setup();
+    let peer = "peer-after-all-aaaaaaaaaaaaaaaaaaa".to_string();
+    handler
+        .receive_pair_request(&peer, None)
+        .await
+        .expect("asked");
+    handler.failed(&peer, PairingFailure::ClocksDiffer);
+    stage_test_cert(&handler, &peer).await;
+    handler.accept_pairing(&peer).await.expect("paired");
+    assert_eq!(handler.failure(&peer), None);
+}

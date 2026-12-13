@@ -272,16 +272,13 @@ wait_for 30 "rust pair_state=unpaired post-unpair" rust_is_unpaired "$KDE_ID" \
 # upstream kdeconnectd does NOT redial (no proactive reconnect — waits for
 # a peer identity packet). Without this nudge neither side reopens the TCP
 # link until something else triggers it, and our rust POST /pair would
-# land on a closed link (the queued pair_request from the queue-on-connect
-# hook in services/connection_orchestrator.rs only fires once a new link
-# arrives).
+# be refused: there is nobody to ask.
 #
 # `kde_force_on_network_change` collapses the 7s identity-broadcast
 # debounce and forces KDE to broadcast immediately (lanlinkprovider.cpp:148
 # has a 7s timer); KDE's broadcast reaches the rust UDP listener, which
 # kicks the rust orchestrator's `spawn_discovered_connection` and reopens
-# the link from the rust side. The post-connect hook then sends the
-# queued pair_request packet.
+# the link from the rust side.
 kde_force_on_network_change
 log "forceOnNetworkChange issued (Phase 2 link re-establish)"
 
@@ -300,8 +297,11 @@ log "forceOnNetworkChange issued (Phase 2 link re-establish)"
 PHASE2_LOG_OFFSET=$(wc -l < "$MONITOR_LOG" 2>/dev/null || echo 0)
 
 log "--- rust-initiated pair ---"
-RUST_INIT_RESP=$(rust_pair "$KDE_ID")
-[[ -n "$RUST_INIT_RESP" ]] || die "rust_pair($KDE_ID) initiate returned nothing"
+# Refused (503) until the link is back.
+RUST_INIT_RESP=""
+ask_kde() { RUST_INIT_RESP=$(rust_pair "$KDE_ID") && [[ -n "$RUST_INIT_RESP" ]]; }
+wait_for 30 "rust_pair($KDE_ID) accepted" ask_kde \
+    || die "rust_pair($KDE_ID) initiate returned nothing"
 log "rust initiated pair: $RUST_INIT_RESP"
 
 # Wait for kde to receive the pair request. The brief says "kde sees
