@@ -593,7 +593,7 @@ mod tests {
         s.arrives(body.clone()).await;
         assert_eq!(s.desktop.popup(2).await.replaces, 1);
         // Also when the phone was away meanwhile.
-        s.plugin.on_disconnected("phone").await;
+        s.plugin.on_disconnected(PHONE).await;
         s.arrives(body.clone()).await;
         assert_eq!(s.desktop.count(), 2);
         body["actions"] = serde_json::json!(["Keep"]);

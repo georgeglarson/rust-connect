@@ -1287,6 +1287,13 @@ mod tests {
         // Copied again without the mark it is an ordinary text.
         mock.inject_change("after");
         assert_eq!(next().await, "after");
+        // A code from another device, seen here after an older copy.
+        assert!(plugin.receive_code("other", "123456").await);
+        for text in ["older", "123456", "newer"] {
+            mock.inject_change(text);
+        }
+        assert_eq!(next().await, "older");
+        assert_eq!(next().await, "newer");
 
         settings
             .change(LINK_PEER_ID, |s| s.clipboard_send = false)
