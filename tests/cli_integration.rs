@@ -1888,7 +1888,7 @@ fn run_messages(args: &[&str]) -> (Result<(), rust_connect::cli::CliError>, Vec<
         let message = |text: &str, kind| {
             serde_json::json!({
                 "addresses": ann, "body": text, "date": 1, "type": kind,
-                "attachments": [{ "part_id": 12, "mime_type": "image/png" }],
+                "attachments": [{ "part_id": "12", "mime_type": "image/png" }],
             })
         };
         let data = match line.trim_start_matches("GET /api/v1/devices/dev-a/sms/") {
@@ -1977,6 +1977,14 @@ fn test_messages_sends_to_people_or_a_conversation() {
     let (result, asked, _) = run_messages(&["send", "--conversation", "5", "--file", "/no/such"]);
     result.expect_err("not there");
     assert!(asked.is_empty());
+    let film = dir.path().join("film");
+    let file = std::fs::File::create(&film).expect("created");
+    file.set_len(20 * 1024 * 1024).expect("sized");
+    let film = film.to_str().expect("utf8");
+    let both = ["send", "--to", "1", "--file", picture, "--file", film];
+    let (result, asked, _) = run_messages(&both);
+    let why = result.expect_err("too large").to_string();
+    assert!(why.contains("20 MB") && asked.is_empty(), "{why}");
     for wrong in [
         &["send", "hi"][..],
         &["send", "--to", "1"],

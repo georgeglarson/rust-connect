@@ -223,7 +223,7 @@ impl ContactsPlugin {
         self.computer.set_book(book);
     }
 
-    fn uses_computers(&self, device_id: &str) -> bool {
+    pub fn uses_computers(&self, device_id: &str) -> bool {
         self.device_settings.get(device_id).contacts_from == ContactsFrom::Computer
     }
 
@@ -255,7 +255,7 @@ impl ContactsPlugin {
         }
     }
 
-    fn announce_change(&self, device_id: &str) {
+    pub(crate) fn announce_change(&self, device_id: &str) {
         announce(&self.events, device_id);
     }
 
@@ -265,10 +265,8 @@ impl ContactsPlugin {
     pub fn get_contacts(&self, device_id: &str) -> Vec<Contact> {
         if self.uses_computers(device_id) {
             let events = self.events.clone();
-            let device_id = device_id.to_string();
-            return self
-                .computer
-                .contacts(move || announce(&events, &device_id));
+            let changed = move |device_id: &str| announce(&events, device_id);
+            return self.computer.contacts(device_id, changed);
         }
         let devices = self.devices.read().unwrap_or_else(|e| e.into_inner());
         let mut contacts: Vec<Contact> = devices
@@ -277,6 +275,16 @@ impl ContactsPlugin {
             .unwrap_or_default();
         contacts.sort_by(|a, b| a.uid.cmp(&b.uid));
         contacts
+    }
+
+    /// One of [`Self::get_contacts`].
+    pub fn get_contact(&self, device_id: &str, uid: &str) -> Option<Contact> {
+        if self.uses_computers(device_id) {
+            let mut contacts = self.get_contacts(device_id).into_iter();
+            return contacts.find(|contact| contact.uid == uid);
+        }
+        let devices = self.devices.read().unwrap_or_else(|e| e.into_inner());
+        devices.get(device_id)?.contacts.get(uid).cloned()
     }
 
     /// Request-all-uids packet. Empty body per upstream

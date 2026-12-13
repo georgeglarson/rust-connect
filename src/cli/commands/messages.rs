@@ -12,6 +12,8 @@ use serde_json::json;
 use super::{device_path, envelope_data, resolve_device_id};
 use crate::cli::client::ApiClient;
 use crate::cli::{CliError, MessagesAction};
+use crate::plugins::sms::attachments::part_id;
+use crate::plugins::sms::sending::MAX_FILES_BYTES;
 use crate::plugins::sms::{SmsMessage, SmsThread};
 
 /// As many conversations as the API gives at once.
@@ -45,6 +47,7 @@ pub(super) fn run(
             if let Some(sim) = sim {
                 message["subId"] = json!(sim);
             }
+            check_size(file)?;
             let files = file.iter().map(|path| read(path));
             message["attachments"] = files.collect::<Result<_, _>>()?;
             // Pictures go to the phone before this is answered.
@@ -148,7 +151,7 @@ fn show(
         writeln!(out, "{date}  {who}: {}", shown(body))?;
         for file in message.attachments.iter().flatten() {
             let kind = file["mime_type"].as_str().unwrap_or("unknown");
-            if let Some(id) = file["part_id"].as_i64() {
+            if let Some(id) = part_id(file) {
                 writeln!(out, "    file {id} ({})", one_line(kind))?;
             }
         }
@@ -172,10 +175,27 @@ fn date(ms: i64) -> String {
     local.strftime("%Y-%m-%d %H:%M").to_string()
 }
 
+fn unreadable(path: &Path, e: &std::io::Error) -> CliError {
+    CliError::Usage(format!("cannot read {}: {e}", path.display()))
+}
+
+/// Before any is read: one picked by mistake may not fit in memory.
+fn check_size(files: &[PathBuf]) -> Result<(), CliError> {
+    let mut total = 0;
+    for path in files {
+        let size = std::fs::metadata(path).map_err(|e| unreadable(path, &e))?;
+        total += size.len();
+    }
+    if total > MAX_FILES_BYTES as u64 {
+        let why = "the files are larger than 20 MB together";
+        return Err(CliError::Usage(why.to_string()));
+    }
+    Ok(())
+}
+
 fn read(path: &Path) -> Result<serde_json::Value, CliError> {
     use base64::Engine;
-    let content = std::fs::read(path)
-        .map_err(|e| CliError::Usage(format!("cannot read {}: {e}", path.display())))?;
+    let content = std::fs::read(path).map_err(|e| unreadable(path, &e))?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     Ok(json!({
         "fileName": name,

@@ -340,9 +340,10 @@ impl SmsPlugin {
     /// Drop a conversation here; the phone keeps it. Whether there was one.
     pub fn forget_thread(&self, device_id: &str, thread_id: i64) -> bool {
         let mut threads = self.threads.write().unwrap_or_else(PoisonError::into_inner);
-        let was_there = threads
-            .remove(&(device_id.to_string(), thread_id))
-            .is_some();
+        let thread = threads.remove(&(device_id.to_string(), thread_id));
+        let was_there = thread.is_some();
+        self.attachments
+            .forget(device_id, files_of(thread.iter().flatten()));
         // Under the lock, so that a message that arrives now is written
         // after this and not removed by it.
         if let Some(kept) = self.kept.as_ref().filter(|_| was_there) {
@@ -382,21 +383,26 @@ impl SmsPlugin {
         device_id: &str,
         part_id: i64,
     ) -> Result<attachments::Attachment> {
-        let wanted = self
-            .threads
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .filter(|((of, _), _)| of == device_id)
-            .flat_map(|(_, messages)| messages)
-            .filter_map(|message| message.attachments.as_ref())
-            .flatten()
-            .find_map(|part| attachments::Wanted::from_message(part, part_id));
+        let wanted = {
+            let threads = self.threads.read().unwrap_or_else(PoisonError::into_inner);
+            let of_device = threads.iter().filter(|((of, _), _)| of == device_id);
+            let mut files = files_of(of_device.flat_map(|(_, messages)| messages));
+            files.find(|file| file.is_part(part_id))
+        };
         let wanted = wanted.ok_or_else(|| {
             crate::utils::errors::Error::not_found("attachment", Some(part_id.to_string()))
         })?;
         self.attachments.get(device_id, wanted).await
     }
+}
+
+fn files_of<'a, I: Iterator<Item = &'a SmsMessage>>(
+    messages: I,
+) -> impl Iterator<Item = attachments::Wanted> + use<'a, I> {
+    messages
+        .filter_map(|message| message.attachments.as_ref())
+        .flatten()
+        .filter_map(attachments::Wanted::from_message)
 }
 
 /// The SIM the newest message that names one went over.
@@ -525,7 +531,9 @@ impl SmsPlugin {
         let is_one_thread = messages
             .iter()
             .all(|m| m.thread_id == messages[0].thread_id);
-        if !is_one_thread || !self.lock_asked().remove(&key) {
+        // One message is between nothing. It may come with the list of
+        // conversations, before the answer.
+        if messages.len() < 2 || !is_one_thread || !self.lock_asked().remove(&key) {
             return HashSet::new();
         }
         let dates = || messages.iter().filter_map(|m| m.date);

@@ -189,6 +189,7 @@ impl AppState {
         let runcommand = self.plugins.runcommand.clone();
         let pairing_handler = self.pairing_handler.clone();
         let plugins = self.plugin_registry.clone();
+        let devices = self.registry.clone();
         let shutdown = self.shutdown.clone();
         tokio::spawn(async move {
             loop {
@@ -204,6 +205,11 @@ impl AppState {
                     // The one missed may have been an unpairing.
                     Err(RecvError::Lagged(_)) => {
                         runcommand.end_for_unpaired(&pairing_handler).await;
+                        for device in devices.list().await {
+                            if !pairing_handler.is_paired(&device.id).await {
+                                plugins.forget_device(&device.id).await;
+                            }
+                        }
                     }
                     Ok(_) => {}
                     Err(RecvError::Closed) => return,

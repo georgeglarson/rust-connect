@@ -222,6 +222,28 @@ async fn test_contacts_sync_refuses_a_phone_that_is_not_connected() {
     assert_not_connected(response).await;
 }
 
+/// This computer's address book is here without the phone.
+#[tokio::test]
+async fn test_contacts_sync_of_this_computers_book_needs_no_phone() {
+    let (state, _temp, api_key) = create_test_app().await;
+    let id = "test-phoneaaaaaaaaaaaaaaaaaaaaaa";
+    let from = serde_json::from_value(serde_json::json!("computer")).unwrap();
+    let set = state.device_settings.change(id, |s| s.contacts_from = from);
+    set.await.unwrap();
+    let response = build_router(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/devices/{id}/contacts/sync"))
+                .header("X-API-Key", &api_key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
 #[tokio::test]
 async fn test_contacts_sync_rejects_unconnected_device() {
     let (state, _temp, api_key) = create_test_app().await;

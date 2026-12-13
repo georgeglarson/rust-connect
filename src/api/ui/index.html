@@ -2175,12 +2175,14 @@
             if (!device || button.disabled) return;
             // Somebody typed and not yet added is meant too.
             if (thread === null && !addSmsRecipient()) return;
-            const to = smsRecipients;
+            const asked = smsRecipients;
+            // Who is added from now on is not one of them.
+            const to = asked && [...asked];
             const text = field.value;
             const files = smsFiles;
             if (thread === null && !to?.length) return setSmsStatus('Who is it for?');
             if (!text.trim() && !files.length) return setSmsStatus('There is nothing to send.');
-            const isStill = () => currentDeviceId === device && openSmsThreadId === thread && smsRecipients === to;
+            const isStill = () => currentDeviceId === device && openSmsThreadId === thread && smsRecipients === asked;
             button.disabled = true;
             setSmsStatus('Sending…');
             try {
@@ -2199,7 +2201,7 @@
                 const after = smsThreads.reduce((newest, t) => Math.max(newest, t.date || 0), 0);
                 await fetchAPI('POST', `/devices/${device}/sms/send`, message);
                 logEvent('ACTION', 'Sent a message');
-                const sent = { device, thread, to, text, files: files.length, after };
+                const sent = { device, thread, to, asked, text, files: files.length, after };
                 smsSending.push(sent);
                 if (!isStill()) return;
                 // What was written meanwhile is for the next one.
@@ -2251,7 +2253,7 @@
                     && sent.to.every((to) => t.addresses.some((a) => isSameNumber(a.address, to))));
                 if (!thread) continue;
                 sent.thread = thread.thread_id;
-                if (smsRecipients === sent.to) viewSmsThread(thread.thread_id);
+                if (smsRecipients === sent.asked) viewSmsThread(thread.thread_id);
             }
         }
 

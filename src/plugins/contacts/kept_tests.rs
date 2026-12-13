@@ -101,6 +101,10 @@ async fn a_device_can_use_the_contacts_of_this_computer() {
     assert!(names(&plugin).is_empty(), "not read yet");
     told.recv().await.unwrap();
     assert_eq!(names(&plugin), ["Cleo"]);
+    let uid = &plugin.get_contacts(PHONE)[0].uid;
+    let one = plugin.get_contact(PHONE, uid).and_then(|c| c.name);
+    assert_eq!(one.as_deref(), Some("Cleo"));
+    assert!(plugin.get_contact(PHONE, "none").is_none());
     let other = "contacts-other-aaaaaaaaaaaaaaaaaaa";
     assert!(plugin.get_contacts(other).is_empty());
 }

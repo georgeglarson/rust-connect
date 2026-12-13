@@ -224,7 +224,7 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     crate::services::own_battery::watch(&state);
 
     // Same gate for the desktop's address book.
-    let book = Arc::new(crate::plugins::contacts::SessionAddressBook);
+    let book = Arc::new(crate::plugins::contacts::SessionAddressBook::default());
     state.plugins.contacts.set_address_book(book);
 
     // Same gate for screensaver-inhibit's session D-Bus backend.

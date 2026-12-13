@@ -74,7 +74,7 @@ pub async fn change_device_settings(
         // no settings, which would be back if it were seen again.
         let _transition = state.plugin_switches.begin_transition(&device_id).await;
         state.registry.get(&device_id).await?;
-        let edge = state.device_settings.get(&device_id).screen_edge;
+        let before = state.device_settings.get(&device_id);
         let settings = state
             .device_settings
             .change(&device_id, |settings| change.apply(settings))
@@ -82,7 +82,10 @@ pub async fn change_device_settings(
         if commands_changed && state.pairing_handler.is_paired(&device_id).await {
             state.plugins.runcommand.send_command_list(&device_id).await;
         }
-        if settings.screen_edge != edge {
+        if settings.contacts_from != before.contacts_from {
+            state.plugins.contacts.announce_change(&device_id);
+        }
+        if settings.screen_edge != before.screen_edge {
             // The plugin looks at its devices again, as when it is switched.
             state
                 .broadcaster

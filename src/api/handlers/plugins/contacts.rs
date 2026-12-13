@@ -51,15 +51,23 @@ pub async fn sync_contacts(
 ) -> Result<Json<ApiResponse<ContactsSyncResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
+    let plugin = &state.plugins.contacts;
+    if plugin.uses_computers(&device_id) {
+        plugin.read_address_book_again();
+        plugin.get_contacts(&device_id);
+        return Ok(Json(ApiResponse::ok(ContactsSyncResponse {
+            device_id,
+            sent: false,
+            message: "This computer's address book is read again.".to_string(),
+        })));
+    }
     crate::api::extractors::require_connected(&state, &device_id).await?;
 
     // Empty body per upstream: kdeconnect-kde
     // plugins/contacts/contactsplugin.cpp:169-176. The phone answers with
     // response_uids_timestamps, and the plugin then pulls vCards for new or
     // changed uids automatically.
-    let packet = state.plugins.contacts.request_all_uids_timestamps();
-    // Or they come from here, and are read again for the next who asks.
-    state.plugins.contacts.read_address_book_again();
+    let packet = plugin.request_all_uids_timestamps();
     state
         .connection_manager
         .send_packet(&device_id, &packet)
@@ -125,8 +133,7 @@ pub async fn get_contact_photo(
     Path((device_id, uid)): Path<(String, String)>,
 ) -> Result<axum::response::Response, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
-    let contacts = state.plugins.contacts.get_contacts(&device_id);
-    let contact = contacts.iter().find(|contact| contact.uid == uid);
+    let contact = state.plugins.contacts.get_contact(&device_id, &uid);
     let Some((kind, photo)) = contact.and_then(|contact| contact.photo()) else {
         let missing = crate::utils::errors::Error::not_found("contact photo", Some(uid));
         return Err(api_err(missing));

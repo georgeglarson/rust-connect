@@ -4,6 +4,7 @@
 //! of Evolution, GNOME Contacts and online accounts, from Evolution Data
 //! Server, and vCard files in the folder that KDE's programs read.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -16,7 +17,7 @@ use super::Contact;
 const FRESH: Duration = Duration::from_secs(5 * 60);
 
 /// One that waits for a server on the internet is not waited for.
-const BOOK_TIMEOUT: Duration = Duration::from_secs(30);
+const BOOK_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The vCards of the address book.
 #[async_trait::async_trait]
@@ -37,6 +38,8 @@ struct Read {
     at: Option<Instant>,
     /// Somebody is at it.
     now: bool,
+    /// The devices they were read for, which are told when they change.
+    devices: HashSet<String>,
 }
 
 impl Computer {
@@ -49,12 +52,17 @@ impl Computer {
     }
 
     /// What was read last, perhaps nothing yet. When that was a while ago it
-    /// is read again, and `changed` called if it is not the same.
+    /// is read again, and `changed` called for every device they were ever
+    /// read for if it is not the same.
     pub(super) fn contacts(
         self: &Arc<Self>,
-        changed: impl FnOnce() + Send + 'static,
+        device_id: &str,
+        changed: impl Fn(&str) + Send + 'static,
     ) -> Vec<Contact> {
         let mut read = self.lock();
+        if !read.devices.contains(device_id) {
+            read.devices.insert(device_id.to_string());
+        }
         let is_fresh = read.at.is_some_and(|at| at.elapsed() < FRESH);
         let book = self.book.lock().unwrap_or_else(PoisonError::into_inner);
         if let (Some(book), false, false) = (book.clone(), is_fresh, read.now) {
@@ -62,8 +70,8 @@ impl Computer {
             let computer = self.clone();
             tokio::spawn(async move {
                 let vcards = book.vcards().await;
-                if computer.keep(&vcards) {
-                    changed();
+                for device_id in computer.keep(&vcards) {
+                    changed(&device_id);
                 }
             });
         }
@@ -75,8 +83,8 @@ impl Computer {
         self.lock().at = None;
     }
 
-    /// Whether they are others than before.
-    fn keep(&self, vcards: &[String]) -> bool {
+    /// Who is to be told that they are others than before.
+    fn keep(&self, vcards: &[String]) -> Vec<String> {
         let contacts: Vec<_> = vcards
             .iter()
             .enumerate()
@@ -86,14 +94,20 @@ impl Computer {
         let mut read = self.lock();
         read.now = false;
         read.at = Some(Instant::now());
-        let is_other = read.contacts != contacts;
+        if read.contacts == contacts {
+            return Vec::new();
+        }
         read.contacts = contacts;
-        is_other
+        read.devices.iter().cloned().collect()
     }
 }
 
 /// What the session has.
-pub struct SessionAddressBook;
+#[derive(Default)]
+pub struct SessionAddressBook {
+    /// What each book held when it could last be read.
+    last: tokio::sync::Mutex<HashMap<String, Vec<String>>>,
+}
 
 #[async_trait::async_trait]
 impl AddressBook for SessionAddressBook {
@@ -109,7 +123,7 @@ impl AddressBook for SessionAddressBook {
             }
             None => Vec::new(),
         };
-        match of_evolution().await {
+        match of_evolution(&mut *self.last.lock().await).await {
             Ok(more) => vcards.extend(more),
             Err(e) => tracing::info!(
                 error = %e,
@@ -166,8 +180,9 @@ fn split(content: &str) -> Vec<String> {
 const SERVER: &str = "org.gnome.evolution.dataserver";
 
 /// The contacts in every address book that Evolution Data Server has
-/// turned on. No server, no contacts.
-async fn of_evolution() -> zbus::Result<Vec<String>> {
+/// turned on. No server, no contacts. One that does not answer, perhaps
+/// because it is on the internet, has what it had `last`.
+async fn of_evolution(last: &mut HashMap<String, Vec<String>>) -> zbus::Result<Vec<String>> {
     // Its own: a book is closed when the connection that opened it is.
     let bus = zbus::Connection::session().await?;
     let dbus = zbus::fdo::DBusProxy::new(&bus).await?;
@@ -206,7 +221,9 @@ async fn of_evolution() -> zbus::Result<Vec<String>> {
             continue;
         }
         match tokio::time::timeout(BOOK_TIMEOUT, contacts_of(&bus, &books, &uid)).await {
-            Ok(Ok(more)) => vcards.extend(more),
+            Ok(Ok(more)) => {
+                last.insert(uid.clone(), more);
+            }
             failed => tracing::info!(
                 book = uid,
                 ?failed,
@@ -214,6 +231,7 @@ async fn of_evolution() -> zbus::Result<Vec<String>> {
                 "Could not read one of the desktop's address books"
             ),
         }
+        vcards.extend(last.get(&uid).into_iter().flatten().cloned());
     }
     Ok(vcards)
 }
@@ -333,7 +351,7 @@ mod tests {
         };
         let reads = vec![named("A"), named("A"), named("B")];
         let computer = Arc::new(Computer::default());
-        assert!(computer.contacts(|| ()).is_empty(), "no book yet");
+        assert!(computer.contacts("a", |_| ()).is_empty(), "no book yet");
         computer.set_book(Arc::new(Book(Mutex::new(reads))));
 
         let names = |contacts: Vec<Contact>| -> Vec<_> {
@@ -341,18 +359,23 @@ mod tests {
         };
         let mut seen = Vec::new();
         for _ in 0..3 {
-            let (tell, told) = tokio::sync::oneshot::channel();
-            let before = computer.contacts(move || {
-                let _ = tell.send(());
+            let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+            let before = computer.contacts("a", move |id| {
+                let _ = tell.send(id.to_string());
             });
-            computer.contacts(|| panic!("somebody is at it"));
-            // Only what is new is told; an error is the sender gone.
-            let is_new = told.await.is_ok();
-            computer.contacts(|| panic!("it is fresh"));
-            seen.push((names(before), is_new));
+            computer.contacts("b", |_| panic!("somebody is at it"));
+            // Only what is new is told, to both; then the sender is gone.
+            let mut who = Vec::new();
+            while let Some(device) = told.recv().await {
+                who.push(device);
+            }
+            who.sort();
+            computer.contacts("b", |_| panic!("it is fresh"));
+            seen.push((names(before), who.concat()));
             computer.is_old();
         }
         let a = || vec!["A".to_string()];
-        assert_eq!(seen, [(vec![], true), (a(), false), (a(), true)]);
+        let seen: Vec<_> = seen.iter().map(|(n, who)| (n.clone(), &**who)).collect();
+        assert_eq!(seen, [(vec![], "ab"), (a(), ""), (a(), "ab")]);
     }
 }

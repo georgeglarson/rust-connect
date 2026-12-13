@@ -100,7 +100,7 @@ async fn a_contact_in_the_desktops_address_book_is_read() {
         .await
         .expect("written");
 
-    let vcards = SessionAddressBook.vcards().await;
+    let vcards = SessionAddressBook::default().vcards().await;
     let has = |name: &str| vcards.iter().any(|card| card.contains(name));
     assert_eq!(vcards.len(), 2, "{vcards:?}");
     assert!(

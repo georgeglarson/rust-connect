@@ -414,6 +414,19 @@ test('a new message goes to people by name or number', async () => {
   assert.equal(o.els['sms-recipients'].textContent, 'Brother ✕|22333 ✕');
 });
 
+test('who is added while it is sent does not get it', async () => {
+  const o = phone();
+  o.ctx.newSms();
+  o.el('sms-to').value = 'Brother';
+  o.ctx.addSmsFiles([{ name: 'a.png', type: 'image/png', data: 'QQ==' }]);
+  const sent = o.write('hello');
+  o.el('sms-to').value = '22333';
+  assert.ok(o.ctx.addSmsRecipient());
+  await sent;
+  assert.deepEqual(o.sends()[0].addresses, ['+1 (555) 000-0001']);
+  assert.equal(o.els['sms-status'].textContent, '');
+});
+
 test('a new conversation opens once the phone has it', async () => {
   const o = phone();
   o.ctx.newSms();

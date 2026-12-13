@@ -90,6 +90,8 @@ async fn what_the_answer_leaves_out_was_deleted_on_the_phone() {
 
     let packet = plugin.request_thread(PHONE, 7, Some(40));
     assert_eq!(packet.body["rangeStartTimestamp"], 40);
+    // From the list of conversations, which may come in between.
+    receives(&plugin, json!([message(5, 50)])).await;
     // 3 is gone; before 2 and after 4 the answer does not say.
     receives(&plugin, json!([message(2, 20), message(4, 40)])).await;
     assert_eq!(ids(&plugin), [1, 2, 4, 5]);
@@ -160,6 +162,10 @@ impl Pair {
     }
 
     async fn sends(&self, name: &str, content: &'static str) {
+        self.sends_sized(name, content, true).await;
+    }
+
+    async fn sends_sized(&self, name: &str, content: &'static str, says_size: bool) {
         let body = json!({ "filename": name });
         let mut packet = Packet::new(attachments::FILE_PACKET.to_string(), body);
         let Some(near) = self.plugin.attachments.connections() else {
@@ -183,6 +189,9 @@ impl Pair {
                     .await
             });
             packet = near.recv_packet(&PHONE.to_string()).await.unwrap();
+        }
+        if !says_size {
+            packet.payload_size = Some(crate::protocol::types::PayloadSize::Stream);
         }
         self.plugin.handle_packet(PHONE, packet).await.unwrap();
     }
@@ -223,10 +232,38 @@ async fn a_file_is_fetched_once_and_gone_when_the_device_is() {
 
     let unknown = p.plugin.attachment(PHONE, 13).await.unwrap_err();
     assert!(matches!(unknown, Error::NotFound { .. }), "{unknown:?}");
+
+    // Only that conversation's go with it.
+    let mut other = message(3, 30);
+    other["thread_id"] = json!(8);
+    receives(&p.plugin, json!([other])).await;
+    p.plugin.forget_thread(PHONE, 8);
+    assert!(one.path.exists() && two.path.exists());
+    p.plugin.forget_thread(PHONE, 7);
+    assert!(!one.path.exists() && !two.path.exists());
+
+    std::fs::write(&one.path, "left").unwrap();
     p.plugin.forget(PHONE).await;
     while one.path.exists() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
+}
+
+/// Whether the phone says how large it is or not.
+#[tokio::test]
+async fn a_file_too_large_to_keep_is_not_kept() {
+    let p = pair().await;
+    let large: &str = Box::leak("x".repeat(100_000).into_boxed_str());
+    for says_size in [true, false] {
+        let (refused, _) = tokio::join!(p.plugin.attachment(PHONE, 11), async {
+            p.phone.recv_packet(&PHONE.to_string()).await.unwrap();
+            p.sends_sized("a b.jpg", large, says_size).await;
+        });
+        let why = refused.unwrap_err().to_string();
+        assert!(why.contains("too large"), "{says_size}: {why}");
+    }
+    let files = p.dir.path().join("messages").join(PHONE).join("files");
+    assert_eq!(std::fs::read_dir(files).unwrap().count(), 0);
 }
 
 #[tokio::test]

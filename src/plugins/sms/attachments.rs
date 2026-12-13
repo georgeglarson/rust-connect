@@ -5,13 +5,15 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
 use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 
-use crate::protocol::payload_transfer::{PayloadTransfer, PayloadTransferInfo};
+use crate::protocol::payload_transfer::{PayloadTransfer, PayloadTransferInfo, Watch};
 use crate::protocol::types::{Packet, PayloadSize};
 use crate::protocol::ConnectionManager;
 use crate::utils::errors::{Error, Result};
@@ -24,7 +26,7 @@ pub(super) const FILE_PACKET: &str = "kdeconnect.sms.attachment_file";
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// What the files of one device may take; the ones fetched first go first.
-const MAX_KEPT_BYTES: u64 = 500 * 1024 * 1024;
+const MAX_KEPT_BYTES: u64 = if cfg!(test) { 1000 } else { 500 * 1024 * 1024 };
 
 /// A file of a message, as the message names it.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,20 +37,29 @@ pub(super) struct Wanted {
 }
 
 impl Wanted {
-    pub(super) fn from_message(part: &Value, part_id: i64) -> Option<Self> {
-        // Android sends a number; some versions of the database hold text.
-        let id = part.get("part_id")?;
-        let id = id.as_i64().or_else(|| id.as_str()?.parse().ok())?;
-        if id != part_id {
-            return None;
-        }
+    pub(super) fn from_message(part: &Value) -> Option<Self> {
         let text = |key: &str| Some(part.get(key)?.as_str()?.to_string());
         Some(Self {
-            part_id,
+            part_id: part_id(part)?,
             name: text("unique_identifier")?,
             mime_type: text("mime_type").unwrap_or_default(),
         })
     }
+
+    pub(super) fn is_part(&self, part_id: i64) -> bool {
+        self.part_id == part_id
+    }
+
+    /// What it is called here: two parts can have the same name.
+    fn file_name(&self) -> String {
+        file_name(&format!("{}-{}", self.part_id, self.name))
+    }
+}
+
+/// Android sends a number; some versions of the database hold text.
+pub(crate) fn part_id(part: &Value) -> Option<i64> {
+    let id = part.get("part_id")?;
+    id.as_i64().or_else(|| id.as_str()?.parse().ok())
 }
 
 /// A file of a message that is on this computer.
@@ -98,8 +109,7 @@ impl Attachments {
             return Err(unavailable("There is no folder for the files of messages."));
         };
         let folder = root.join(file_name(device_id)).join("files");
-        // Two parts can have the same name.
-        let path = folder.join(file_name(&format!("{}-{}", wanted.part_id, wanted.name)));
+        let path = folder.join(wanted.file_name());
         if !path.is_file() {
             let turn = {
                 let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
@@ -151,11 +161,17 @@ impl Attachments {
         if size == PayloadSize::Known(0) {
             return Err(unavailable("The device no longer has the file."));
         }
+        let too_large = || unavailable("The file is too large to keep here.");
+        if size.known().is_some_and(|size| size > MAX_KEPT_BYTES) {
+            return Err(too_large());
+        }
         let info: PayloadTransferInfo = serde_json::from_value(info)?;
         let peer = connections.get_peer_addr(&device_id.to_string()).await;
+        let cancel = CancellationToken::new();
         let transfer =
             PayloadTransfer::new(connections.cert_manager.clone(), device_id.to_string())
-                .with_link_peer(peer);
+                .with_link_peer(peer)
+                .with_watch(stopping_past(MAX_KEPT_BYTES, &cancel));
         // Under another name until it is complete. One that is there was
         // left by somebody who stopped waiting.
         let mut partial = path.as_os_str().to_owned();
@@ -163,7 +179,13 @@ impl Attachments {
         let partial = PathBuf::from(partial);
         let _ = tokio::fs::remove_file(&partial).await;
         let info = transfer.with_address(info);
-        transfer.receive_file_unique(&info, size, &partial).await?;
+        let received = transfer.receive_file_unique(&info, size, &partial).await;
+        if cancel.is_cancelled() {
+            // It may have been through already.
+            let _ = tokio::fs::remove_file(&partial).await;
+            return Err(too_large());
+        }
+        received?;
         tokio::fs::rename(&partial, path).await?;
         Ok(())
     }
@@ -182,8 +204,30 @@ impl Attachments {
         }
     }
 
+    /// The files of a conversation that is forgotten, if they are here.
+    pub(super) fn forget(&self, device_id: &str, files: impl Iterator<Item = Wanted>) {
+        let Some(root) = &self.folder else { return };
+        let folder = root.join(file_name(device_id)).join("files");
+        for file in files {
+            let _ = std::fs::remove_file(folder.join(file.file_name()));
+        }
+    }
+
     pub(super) fn call_off(&self, device_id: &str) {
         self.lock().remove(device_id);
+    }
+}
+
+/// Ends a transfer that does not say how much it is, once it is too much.
+fn stopping_past(limit: u64, cancel: &CancellationToken) -> Watch {
+    let (total, stop) = (AtomicU64::new(0), cancel.clone());
+    Watch {
+        moved: Some(Arc::new(move |bytes| {
+            if total.fetch_add(bytes, Ordering::Relaxed) + bytes > limit {
+                stop.cancel();
+            }
+        })),
+        cancel: cancel.clone(),
     }
 }
 
