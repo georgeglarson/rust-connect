@@ -29,13 +29,16 @@ enum Art {
     Here(PathBuf),
 }
 
+/// What a device has, with what it calls each.
+type Arts = Vec<(String, Art)>;
+
 /// Cheap to clone; all clones are the same pictures.
 #[derive(Clone, Default)]
 pub(super) struct AlbumArt {
     /// None: no pictures.
     folder: Option<PathBuf>,
-    /// By device, with what the device calls them.
-    kept: Arc<Mutex<HashMap<String, Vec<(String, Art)>>>>,
+    /// By device.
+    kept: Arc<Mutex<HashMap<String, Arts>>>,
 }
 
 impl AlbumArt {
