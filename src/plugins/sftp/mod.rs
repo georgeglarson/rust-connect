@@ -128,7 +128,7 @@ pub struct SftpPlugin {
     /// Devices whose next login is to be mounted: their files were asked
     /// for, or their server stopped while it was mounted. With them, who
     /// waits for that.
-    mount_next: std::sync::Mutex<HashMap<String, Vec<tokio::sync::oneshot::Sender<Answer>>>>,
+    mount_next: std::sync::Mutex<HashMap<String, Awaited>>,
     answer_timeout: std::time::Duration,
     popups: Arc<DesktopPopups>,
     devices: Option<Arc<DeviceRegistry>>,
@@ -149,6 +149,34 @@ enum IfBusy {
     Fail,
     /// Detach: the phone is gone, and its mount must not stay behind.
     Detach,
+}
+
+/// A login that will be mounted when it comes.
+#[derive(Default)]
+struct Awaited {
+    /// When the device was asked for it last.
+    asked: Option<std::time::Instant>,
+    by: Vec<tokio::sync::oneshot::Sender<Answer>>,
+}
+
+/// Whether `folder` is a folder, and one of ours or inside the mount: where
+/// a link leads is up to the device.
+async fn leads_into(folder: &std::path::Path, mount_point: &std::path::Path) -> bool {
+    let is_link = tokio::fs::symlink_metadata(folder)
+        .await
+        .is_ok_and(|about| about.is_symlink());
+    let inside = !is_link
+        || match (
+            tokio::fs::canonicalize(folder).await,
+            tokio::fs::canonicalize(mount_point).await,
+        ) {
+            (Ok(folder), Ok(mount_point)) => folder.starts_with(mount_point),
+            _ => false,
+        };
+    inside
+        && tokio::fs::metadata(folder)
+            .await
+            .is_ok_and(|about| about.is_dir())
 }
 
 impl SftpPlugin {
@@ -324,15 +352,14 @@ impl SftpPlugin {
     ) -> Vec<tokio::sync::oneshot::Sender<Answer>> {
         let mut mount_next = self.lock_mount_next();
         if next {
-            mount_next.entry(device_id.to_string()).or_default();
+            let awaited = mount_next.entry(device_id.to_string()).or_default();
+            awaited.asked = Some(std::time::Instant::now());
             return Vec::new();
         }
-        mount_next.remove(device_id).unwrap_or_default()
+        mount_next.remove(device_id).unwrap_or_default().by
     }
 
-    fn lock_mount_next(
-        &self,
-    ) -> std::sync::MutexGuard<'_, HashMap<String, Vec<tokio::sync::oneshot::Sender<Answer>>>> {
+    fn lock_mount_next(&self) -> std::sync::MutexGuard<'_, HashMap<String, Awaited>> {
         self.mount_next.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -346,10 +373,14 @@ impl SftpPlugin {
             }
             let (tell, answer) = tokio::sync::oneshot::channel();
             let mut mount_next = self.lock_mount_next();
-            let waiting = mount_next.entry(device_id.to_string()).or_default();
-            waiting.retain(|waiting| !waiting.is_closed());
-            let asked = !waiting.is_empty();
-            waiting.push(tell);
+            let awaited = mount_next.entry(device_id.to_string()).or_default();
+            let asked = awaited
+                .asked
+                .is_some_and(|t| t.elapsed() < self.answer_timeout);
+            if !asked {
+                awaited.asked = Some(std::time::Instant::now());
+            }
+            awaited.by.push(tell);
             (answer, asked)
         };
         let (answer, asked) = answer;
@@ -366,9 +397,9 @@ impl SftpPlugin {
             Ok(Err(_)) => Err("It was called off.".to_string()),
             Err(_) => {
                 let mut mount_next = self.lock_mount_next();
-                if let Some(waiting) = mount_next.get_mut(device_id) {
-                    waiting.retain(|waiting| !waiting.is_closed());
-                    if waiting.is_empty() {
+                if let Some(awaited) = mount_next.get_mut(device_id) {
+                    awaited.by.retain(|waiting| !waiting.is_closed());
+                    if awaited.by.is_empty() {
                         mount_next.remove(device_id);
                     }
                 }
@@ -391,8 +422,17 @@ impl SftpPlugin {
     }
 
     /// Show a folder in the file manager. Returns whether that started.
-    pub async fn open(&self, folder: &std::path::Path) -> bool {
-        self.opener.open(&folder.to_string_lossy()).await
+    pub async fn open(&self, device_id: &str, folder: &std::path::Path) -> bool {
+        if !leads_into(folder, &self.mount_point(device_id)).await {
+            warn!(
+                device_id = %device_id,
+                event = "sftp_folder_not_opened",
+                "What the device calls a folder is none, or not one of its own"
+            );
+            return false;
+        }
+        // Ends in a slash: never opens a file, should it become one.
+        self.opener.open(&folder.join("").to_string_lossy()).await
     }
 
     async fn device_name(&self, device_id: &str) -> String {

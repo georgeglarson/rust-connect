@@ -264,7 +264,7 @@ pub async fn browse_files(
             .map(|folder| folder.path.clone())
             .ok_or_else(|| api_err(Error::not_found("folder", Some(name.clone()))))?,
     };
-    let opened = wanted.open && sftp.open(&shown).await;
+    let opened = wanted.open && sftp.open(&device_id, &shown).await;
     Ok(Json(ApiResponse::ok(BrowseResponse {
         device_id,
         path: path.display().to_string(),

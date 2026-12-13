@@ -91,6 +91,13 @@ fn below(root: &Path) -> String {
     format!("{}/", file_url::of(root))
 }
 
+/// Whether what follows that is a device. A folder further down is one the
+/// user added.
+fn is_device(rest: &str) -> bool {
+    let url = rest.split([' ', '"']).next().unwrap_or(rest);
+    !url.trim_end_matches('/').contains('/')
+}
+
 fn title(folder: &Path) -> String {
     let name = folder.file_name().unwrap_or(folder.as_os_str());
     name.to_string_lossy().into_owned()
@@ -99,7 +106,8 @@ fn title(folder: &Path) -> String {
 /// GTK's: a line with the URL and the name for each.
 fn bookmarks(now: &str, root: &Path, folders: &[PathBuf]) -> Option<String> {
     let ours = below(root);
-    let others = now.lines().filter(|line| !line.starts_with(&ours));
+    let is_ours = |line: &&str| line.strip_prefix(&ours).is_some_and(is_device);
+    let others = now.lines().filter(|line| !is_ours(line));
     let mut new: Vec<String> = others.map(String::from).collect();
     for folder in folders {
         new.push(format!("{} {}", file_url::of(folder), title(folder)));
@@ -112,13 +120,19 @@ fn places(now: &str, root: &Path, folders: &[PathBuf]) -> Option<String> {
     const END: &str = "</xbel>";
     let mut new = now.to_string();
     let ours = format!("<bookmark href=\"{}", below(root));
-    while let Some(start) = new.find(&ours) {
+    let mut from = 0;
+    while let Some(start) = new[from..].find(&ours).map(|at| from + at) {
         const CLOSE: &str = "</bookmark>";
+        if !is_device(&new[start + ours.len()..]) {
+            from = start + ours.len();
+            continue;
+        }
         let end = start + new[start..].find(CLOSE)? + CLOSE.len();
         // With the rest of its lines.
         let start = new[..start].trim_end_matches([' ', '\t']).len();
         let end = end + usize::from(new[end..].starts_with('\n'));
         new.replace_range(start..end, "");
+        from = start;
     }
     let end = new.rfind(END)?;
     for folder in folders.iter().rev() {
@@ -167,6 +181,8 @@ mod tests {
         assert_eq!(with, format!("{own}\nfile://{ROOT}/B B\n"));
         assert_eq!(bookmarks(&with, root, &[]).unwrap(), format!("{own}\n"));
         assert_eq!(bookmarks("", root, &[]).unwrap(), "");
+        let deeper = format!("file://{ROOT}/B/DCIM My photos\n");
+        assert_eq!(bookmarks(&deeper, root, &[]).unwrap(), deeper);
     }
 
     #[test]
@@ -180,6 +196,10 @@ mod tests {
         assert!(with.ends_with(" </bookmark>\n</xbel>\n"));
         assert_eq!(with.matches("</bookmark>").count(), 3);
         assert_eq!(places(&with, root, &[]).unwrap(), own);
+        let deeper = with.replace("/C\"", "/C/DCIM\"");
+        let without = places(&deeper, root, &[]).unwrap();
+        assert!(without.contains("/C/DCIM\""), "{without}");
+        assert_eq!(without.matches("</bookmark>").count(), 2);
         assert_eq!(places("no such file", root, &[phone("C")]), None);
     }
 

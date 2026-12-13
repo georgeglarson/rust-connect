@@ -1527,6 +1527,12 @@ fn test_the_files_of_a_device_are_mounted_shown_and_let_go() {
     let (done, _) = run(&["unmount", "01234567"]);
     let error = done.expect_err("still mounted").to_string();
     assert!(error.contains("still in use"), "{error}");
+    let command = rust_connect::cli::Command::Unmount {
+        device_id: "01234567".to_string(),
+    };
+    let mut out = Vec::new();
+    execute(&server.client(), &command, true, &mut out).expect_err("with --json too");
+    assert!(String::from_utf8(out).expect("utf8").contains("mounted"));
 }
 
 /// `notify-apps` lists the applications, and changes the one it is given.

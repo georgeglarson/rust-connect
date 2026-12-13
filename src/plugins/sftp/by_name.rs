@@ -22,6 +22,9 @@ pub struct Folder {
     pub path: PathBuf,
 }
 
+/// More than any device has.
+const MOST_FOLDERS: usize = 64;
+
 /// What is at `mount_point` once the device's files are mounted there.
 pub(super) fn folders(mount_point: &Path, info: &SftpConnectionInfo) -> Vec<Folder> {
     let at = |name: &str, path: &str| Folder {
@@ -33,7 +36,7 @@ pub(super) fn folders(mount_point: &Path, info: &SftpConnectionInfo) -> Vec<Fold
         return vec![at("All files", ""), at("Camera pictures", "DCIM/Camera")];
     }
     let mut folders: Vec<Folder> = Vec::new();
-    for (i, path) in info.multi_paths.iter().enumerate() {
+    for (i, path) in info.multi_paths.iter().enumerate().take(MOST_FOLDERS) {
         if !stays_inside(path) {
             continue;
         }
@@ -102,11 +105,13 @@ impl ByName {
         let mut devices = self.lock();
         remove_links(devices.remove(device_id));
         std::fs::create_dir_all(&self.root)?;
-        let taken = |name: &str| devices.values().any(|d| d.path == self.root.join(name));
+        let taken = |name: &str| {
+            let path = self.root.join(name);
+            // It may be left by a daemon that was killed.
+            devices.values().any(|d| d.path == path) || !remove_ours(&path)
+        };
         let path = self.root.join(free_name(&one_name(name), taken));
-        // Left by a daemon that was killed.
-        let _ = std::fs::remove_dir_all(&path);
-        use std::os::unix::fs::symlink;
+        use std::os::unix::fs::{symlink, PermissionsExt};
         let folders = match folders.as_slice() {
             [only] => {
                 symlink(&only.path, &path)?;
@@ -125,10 +130,11 @@ impl ByName {
                         path: link,
                     })
                 };
-                several
-                    .iter()
-                    .map(link)
-                    .collect::<std::io::Result<Vec<_>>>()?
+                let links = several.iter().map(link).collect::<std::io::Result<_>>();
+                // A file put beside them would not be on the device.
+                let only_read = std::fs::Permissions::from_mode(0o500);
+                std::fs::set_permissions(&path, only_read)?;
+                links?
             }
         };
         devices.insert(device_id.to_string(), Named { path, folders });
@@ -143,8 +149,11 @@ impl ByName {
     /// Remove what a daemon that was killed left.
     pub(super) fn clear(&self) {
         self.lock().clear();
-        // Never follows the links.
-        let _ = std::fs::remove_dir_all(&self.root);
+        let left = std::fs::read_dir(&self.root).into_iter().flatten();
+        for entry in left.flatten() {
+            remove_ours(&entry.path());
+        }
+        let _ = std::fs::remove_dir(&self.root);
     }
 
     /// The folder named after the device, and what is in it.
@@ -163,8 +172,26 @@ impl ByName {
 }
 
 fn remove_links(named: Option<Named>) -> bool {
-    // Removes links without following them, and the folder that held them.
-    named.is_some_and(|named| std::fs::remove_dir_all(&named.path).is_ok())
+    named.is_some_and(|named| remove_ours(&named.path))
+}
+
+/// Remove a link, or a folder with nothing but links in it. Anything else
+/// is someone's, and stays. Returns whether the path is free.
+fn remove_ours(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(about) = std::fs::symlink_metadata(path) else {
+        return true;
+    };
+    if about.is_symlink() {
+        return std::fs::remove_file(path).is_ok();
+    }
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700));
+    for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    std::fs::remove_dir(path).is_ok()
 }
 
 #[cfg(test)]
@@ -216,6 +243,39 @@ mod tests {
             named(&folders(Path::new("/m"), &offers(&[], &[]))),
             [("All files", "/m/"), ("Camera pictures", "/m/DCIM/Camera")]
         );
+    }
+
+    #[test]
+    fn no_more_folders_than_a_device_can_have() {
+        let info = offers(&["/a"; MOST_FOLDERS + 1], &[]);
+        assert_eq!(folders(Path::new("/m"), &info).len(), MOST_FOLDERS);
+    }
+
+    #[test]
+    fn what_someone_put_beside_the_links_stays() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("devices");
+        let by_name = ByName::new(root.clone());
+        let both = || vec![folder("Phone", temp.path()), folder("SD", temp.path())];
+        by_name.add("a", "Galaxy", both()).unwrap();
+        let file = root.join("Galaxy/mine");
+        // root may write everywhere; nobody else can.
+        let _ = std::fs::write(&file, "x");
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(root.join("Galaxy"))
+            .unwrap()
+            .permissions();
+        assert_eq!(mode.mode() & 0o777, 0o500);
+        let all = std::fs::Permissions::from_mode(0o700);
+        std::fs::set_permissions(root.join("Galaxy"), all).unwrap();
+        std::fs::write(&file, "x").unwrap();
+        by_name.remove("a");
+        ByName::new(root.clone()).clear();
+        assert!(file.is_file());
+        assert!(!root.join("Galaxy/SD").exists());
+        by_name.add("a", "Galaxy", both()).unwrap();
+        assert_eq!(by_name.get("a").unwrap().0, root.join("Galaxy (2)"));
+        assert!(file.is_file());
     }
 
     fn folder(name: &str, path: &Path) -> Folder {

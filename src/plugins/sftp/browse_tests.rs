@@ -133,7 +133,7 @@ async fn two_who_ask_at_once_get_the_same_mount() {
     let (one, two, ()) = tokio::join!(b.plugin.browse(PHONE), b.plugin.browse(PHONE), async {
         b.is_asked().await;
         // Only after both have asked.
-        while b.plugin.lock_mount_next()[PHONE].len() < 2 {
+        while b.plugin.lock_mount_next()[PHONE].by.len() < 2 {
             tokio::task::yield_now().await;
         }
         b.logs_in().await;
@@ -210,7 +210,46 @@ async fn the_files_are_mounted_on_connect_if_wanted() {
     b.plugin = b.plugin.with_device_settings(Arc::new(settings));
     let sent = b.plugin.on_connected(PHONE);
     assert_eq!(sent[0].packet_type, "kdeconnect.sftp.request");
-    b.logs_in().await;
-    assert_eq!(b.plugin.get_mount_status(PHONE).state, MountState::Mounted);
+    // Whoever asks meanwhile waits for the same login.
+    let (answer, ()) = tokio::join!(b.plugin.browse(PHONE), async {
+        while b.plugin.lock_mount_next()[PHONE].by.is_empty() {
+            tokio::task::yield_now().await;
+        }
+        b.logs_in().await;
+    });
+    assert_eq!(answer.unwrap().state, MountState::Mounted);
     assert!(b.plugin.on_connected(PHONE).is_empty(), "it is mounted");
+    let links = b.plugin.connection_manager.as_ref().unwrap();
+    let ping = Packet::ping();
+    links.send_packet(&PHONE.to_string(), &ping).await.unwrap();
+    let next = b.phone.recv_packet(&PHONE.to_string()).await.unwrap();
+    assert_eq!(next.packet_type, "kdeconnect.ping", "it is asked once");
+}
+
+/// The device names its folders; it could name a file, or a link out.
+#[tokio::test]
+async fn only_a_folder_of_the_device_is_opened() {
+    let temp = tempfile::tempdir().unwrap();
+    let at = |name: &str| temp.path().join(name);
+    std::fs::create_dir_all(at("mount/DCIM")).unwrap();
+    std::fs::create_dir_all(at("home")).unwrap();
+    std::fs::create_dir_all(at("devices/Galaxy")).unwrap();
+    std::fs::write(at("mount/run.desktop"), "x").unwrap();
+    let link = |to: &str, from: &str| std::os::unix::fs::symlink(at(to), at(from)).unwrap();
+    link("home", "mount/out");
+    for (to, opens) in [
+        ("mount/DCIM", true),
+        ("mount/run.desktop", false),
+        ("mount/out", false),
+        ("mount/none", false),
+    ] {
+        link(to, "devices/one");
+        assert_eq!(
+            leads_into(&at("devices/one"), &at("mount")).await,
+            opens,
+            "{to}"
+        );
+        std::fs::remove_file(at("devices/one")).unwrap();
+    }
+    assert!(leads_into(&at("devices/Galaxy"), &at("mount")).await);
 }

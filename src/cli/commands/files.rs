@@ -54,13 +54,14 @@ pub(super) fn unmount(
     let body = client.delete(&format!("{}/sftp/mount", device_path(&device_id)))?;
     if json {
         writeln!(out, "{body}")?;
-        return Ok(());
     }
     let state = envelope_data(&body)?;
     if state["mount_state"] != "unmounted" {
         let why = "the files are still in use; close what has them open and try again";
         return Err(CliError::Api(why.to_string()));
     }
-    writeln!(out, "Unmounted the files of {device_id}.")?;
+    if !json {
+        writeln!(out, "Unmounted the files of {device_id}.")?;
+    }
     Ok(())
 }
