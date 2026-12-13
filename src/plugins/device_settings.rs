@@ -77,6 +77,8 @@ pub struct DeviceSettings {
     pub notify_apps: BTreeMap<String, NotifyApp>,
     // What the device may run here, by the key it sends back.
     pub commands: BTreeMap<String, CommandEntry>,
+    // Whether the device may unlock this computer. It may always lock it.
+    pub unlock_computer: bool,
     // Where the pointer leaves this screen for the device.
     pub screen_edge: ScreenEdge,
 }
@@ -242,6 +244,7 @@ impl Default for DeviceSettings {
             notify_away_only: false,
             notify_apps: BTreeMap::new(),
             commands: BTreeMap::new(),
+            unlock_computer: false,
             screen_edge: ScreenEdge::Left,
         }
     }
@@ -376,6 +379,13 @@ pub struct DeviceSettingsChange {
     pub commands: BTreeMap<String, Option<CommandEntry>>,
     #[arg(
         long,
+        value_name = "BOOL",
+        help = "Let the device unlock this computer, not only lock it"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unlock_computer: Option<bool>,
+    #[arg(
+        long,
         value_enum,
         help = "Edge of the screen where the mouse and keyboard go over to the device"
     )]
@@ -473,6 +483,7 @@ impl DeviceSettingsChange {
             set(&mut app.send, change.send);
             set(&mut app.except, text(change.except));
         }
+        set(&mut settings.unlock_computer, self.unlock_computer);
         set(&mut settings.screen_edge, self.screen_edge);
         for (key, command) in self.commands {
             match command {

@@ -17,6 +17,38 @@ pub struct LockCommandSentResponse {
     pub sent: bool,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LockStateResponse {
+    pub device_id: String,
+    /// `null` until the device says it.
+    pub is_locked: Option<bool>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/devices/{device_id}/lock",
+    tag = "lock",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier")
+    ),
+    responses(
+        (status = 200, description = "Whether the device is locked", body = ApiResponse<LockStateResponse>),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn get_device_lock(
+    State(state): State<Arc<AppState>>,
+    Path(device_id): Path<String>,
+) -> Result<Json<ApiResponse<LockStateResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+    let is_locked = state.plugins.lock.is_locked(&device_id).await;
+    Ok(Json(ApiResponse::ok(LockStateResponse {
+        device_id,
+        is_locked,
+    })))
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/devices/{device_id}/lock",

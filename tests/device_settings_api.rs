@@ -51,6 +51,7 @@ fn settings_with(changed: Value) -> Value {
         "notify_away_only": false,
         "notify_apps": {},
         "commands": {},
+        "unlock_computer": false,
         "screen_edge": "left",
     });
     let changed = changed.as_object().unwrap().clone();

@@ -198,7 +198,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/v1/devices/{device_id}/lock",
-            post(handlers::lock_device),
+            get(handlers::get_device_lock).post(handlers::lock_device),
         )
         .route(
             "/api/v1/devices/{device_id}/findmyphone",

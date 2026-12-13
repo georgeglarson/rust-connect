@@ -206,7 +206,7 @@ fn test_ui_endpoints_are_wired() {
         "/devices",
         "/events",
         "/devices/${device}/share/send",
-        "/devices/${id}/lock",
+        "/devices/${device}/lock",
         "/devices/${id}/battery",
         "/devices/${id}/mpris/request",
     ] {

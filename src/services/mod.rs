@@ -15,6 +15,7 @@ pub(crate) mod folder_chooser;
 pub mod input_devices;
 pub mod network_watcher;
 pub(crate) mod own_battery;
+pub(crate) mod own_lock;
 pub(crate) mod pairing;
 pub mod plugin_init;
 pub mod plugin_switch;

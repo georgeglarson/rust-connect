@@ -35,6 +35,11 @@ pub enum PluginEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         seconds_left: Option<u64>,
     },
+    /// A device was locked or unlocked.
+    LockUpdate {
+        device_id: String,
+        is_locked: bool,
+    },
     ConnectivityUpdate {
         device_id: String,
         sims: Vec<crate::plugins::connectivity::Sim>,
