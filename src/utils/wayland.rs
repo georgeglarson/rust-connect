@@ -368,7 +368,13 @@ pub(crate) mod fake {
                 }
                 (REGISTRY, 0) => {
                     let interface = serves[words[0] as usize];
-                    objects.insert(*words.last().unwrap(), interface.to_string());
+                    let object = *words.last().unwrap();
+                    objects.insert(object, interface.to_string());
+                    if interface == "wl_output" {
+                        // Two modes, of which the second is in use.
+                        client.send(object, 1, &[2, 640, 480, 60000])?;
+                        client.send(object, 1, &[3, 1080, 1920, 60000])?;
+                    }
                 }
                 (object, opcode) => {
                     let of = objects[&object].clone();
@@ -378,6 +384,11 @@ pub(crate) mod fake {
                         file.write_all(keymap.as_bytes())?;
                         let event = [1, keymap.len() as u32];
                         client.send_with(words[0], 0, &event, &[file.as_fd()])?;
+                    }
+                    // On its side, and a unit is one and a half pixels.
+                    if (of.as_str(), opcode) == ("zxdg_output_manager_v1", 1) {
+                        client.send(words[0], 0, &[(-1280i32) as u32, 10])?;
+                        client.send(words[0], 1, &[1280, 720])?;
                     }
                     if let Some((at, made)) = makes(&of, opcode) {
                         objects.insert(words[at], made.to_string());

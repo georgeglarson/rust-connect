@@ -117,3 +117,35 @@ fn pair(body: &[u8]) -> Result<(i32, i32)> {
 fn short() -> Error {
     ErrorKind::InvalidData.into()
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn a_compositor_is_asked_for_its_screens() {
+        let serves = &["wl_output", "zxdg_output_manager_v1"];
+        let compositor = wayland::fake::compositor(serves, |_, _| None, 9, "");
+        let screens = of_wayland(&compositor.path).unwrap();
+        let expected = Screen {
+            x: -1280,
+            y: 10,
+            width: 1280,
+            height: 720,
+            pixels: (1080, 1920),
+        };
+        assert_eq!(screens, [expected]);
+        assert_eq!(screens[0].scale(), 1.5);
+        assert_eq!(Screen::plain(0, 0, 5, 4).scale(), 1.0);
+        assert_eq!(Screen::default().scale(), 1.0);
+    }
+
+    #[test]
+    fn what_holds_all_screens() {
+        let screens = [Screen::plain(-10, 5, 10, 10), Screen::plain(0, 0, 20, 10)];
+        let around = Screen::around(&screens);
+        assert_eq!(around, Some(Screen::plain(-10, 0, 30, 15)));
+        assert_eq!(Screen::around(&[]), None);
+    }
+}
