@@ -122,9 +122,11 @@ struct ClipboardState {
     codes: std::collections::VecDeque<String>,
     /// ms since epoch of the last accepted change, local or remote.
     timestamp: i64,
-    /// Goes up with every change, and when a file that will be one begins
-    /// to arrive: it is let go if something newer came meanwhile.
+    /// Goes up with everything a device puts here: of two on their way to
+    /// the session's clipboard, only the last is written.
     turn: u64,
+    /// Ends the file that is on its way, once something newer is here.
+    arriving: CancellationToken,
     /// The last text each device sent, also one that was not let in.
     received: HashMap<String, String>,
 }
@@ -134,7 +136,14 @@ impl ClipboardState {
         self.content = Some(content);
         self.secret = secret;
         self.timestamp = timestamp;
+        self.arriving.cancel();
+    }
+
+    /// [`Self::set`], from a device. Returns whose turn it is to be written.
+    fn set_remote(&mut self, content: Content, secret: bool, timestamp: i64) -> u64 {
+        self.set(content, secret, timestamp);
         self.turn += 1;
+        self.turn
     }
 }
 
@@ -156,6 +165,8 @@ fn text_packet(text: &str) -> Packet {
 /// holding the whole plugin.
 struct ClipboardCore {
     state: RwLock<ClipboardState>,
+    /// Held while the session's clipboard is written.
+    writing: tokio::sync::Mutex<()>,
     plugin_events: Arc<PluginEventBroadcaster>,
 }
 
@@ -228,8 +239,8 @@ impl ClipboardCore {
     /// State is updated BEFORE the caller writes the session clipboard so the
     /// watcher's echo compares equal and is suppressed
     /// (clipboardlistener.cpp:112-118).
-    fn apply_remote(&self, device_id: &str, content: String, code: bool) {
-        {
+    fn apply_remote(&self, device_id: &str, content: String, code: bool) -> u64 {
+        let turn = {
             let mut state = self.write_state();
             if code {
                 // One of them may still be on its way back from the watcher.
@@ -238,34 +249,70 @@ impl ClipboardCore {
                     state.codes.pop_front();
                 }
             }
-            state.set(Content::Text(content.clone()), code, now());
-        }
+            state.set_remote(Content::Text(content.clone()), code, now())
+        };
         let content = Content::Text(content);
         self.announce(device_id, &content);
+        turn
     }
 
-    /// A file that began to arrive at `turn` is here. Returns false when
-    /// something newer is on the clipboard.
-    fn apply_remote_file(&self, device_id: &str, path: PathBuf, turn: u64) -> bool {
+    /// A file begins to arrive, and takes the place of one that still does.
+    fn expect_file(&self) -> CancellationToken {
+        let mut state = self.write_state();
+        state.arriving.cancel();
+        state.arriving = CancellationToken::new();
+        state.arriving.clone()
+    }
+
+    /// The file that was `arriving` is here. `None` when something newer is.
+    fn apply_remote_file(
+        &self,
+        device_id: &str,
+        path: PathBuf,
+        arriving: &CancellationToken,
+    ) -> Option<u64> {
         let content = Content::File(path);
-        {
+        let turn = {
             let mut state = self.write_state();
-            if state.turn != turn {
-                return false;
+            if arriving.is_cancelled() {
+                return None;
             }
-            state.set(content.clone(), false, now());
-        }
+            state.set_remote(content.clone(), false, now())
+        };
         self.announce(device_id, &content);
-        true
+        Some(turn)
     }
 
-    /// Remote `kdeconnect.clipboard.connect` content. Returns true when the
-    /// content was accepted (caller should write it to the session
+    /// Phone→desktop write path, one at a time and not for what a device
+    /// has replaced meanwhile. Backends do blocking subprocess I/O
+    /// (std::process wl-copy), so the write runs on the blocking thread pool:
+    /// a large payload or a stuck wl-copy must not stall a tokio worker on
+    /// the async handle_packet path. (The watcher's reads already use
+    /// tokio::process; spawn_blocking keeps the backend's writes synchronous
+    /// so test mocks stay trivial.)
+    /// Returns whether the content is on the clipboard.
+    async fn write(
+        &self,
+        backend: Option<Arc<dyn ClipboardBackend>>,
+        turn: u64,
+        write: impl FnOnce(&dyn ClipboardBackend) -> Result<()> + Send + 'static,
+    ) -> bool {
+        let _one_at_a_time = self.writing.lock().await;
+        self.read_state().turn == turn && write_with(backend, write).await
+    }
+
+    /// Remote `kdeconnect.clipboard.connect` content. Returns its turn when
+    /// the content was accepted (caller should write it to the session
     /// clipboard). Timestamp gate: ignore when the packet timestamp is 0
     /// (unknown) or older than our last update — kdeconnect-android
     /// ClipboardPlugin.kt:48-52; kdeconnect-kde clipboardplugin.cpp:188-194.
-    fn apply_remote_connect(&self, device_id: &str, content: String, timestamp: i64) -> bool {
-        {
+    fn apply_remote_connect(
+        &self,
+        device_id: &str,
+        content: String,
+        timestamp: i64,
+    ) -> Option<u64> {
+        let turn = {
             let mut state = self.write_state();
             if timestamp == 0 || timestamp < state.timestamp {
                 debug!(
@@ -275,7 +322,7 @@ impl ClipboardCore {
                     event = "clipboard_connect_stale",
                     "Ignoring clipboard.connect with stale/unknown timestamp"
                 );
-                return false;
+                return None;
             }
             // A phone may send a timestamp from the future (a skewed
             // clock, or a hostile `i64::MAX`). Storing it verbatim makes
@@ -294,10 +341,10 @@ impl ClipboardCore {
                     "Clamped a future clipboard timestamp to now"
                 );
             }
-            state.set(Content::Text(content.clone()), false, stored_ts);
-        }
+            state.set_remote(Content::Text(content.clone()), false, stored_ts)
+        };
         self.announce(device_id, &Content::Text(content));
-        true
+        Some(turn)
     }
 }
 
@@ -315,7 +362,8 @@ impl ClipboardPlugin {
     pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
         Self {
             core: Arc::new(ClipboardCore {
-                state: RwLock::new(ClipboardState::default()),
+                state: RwLock::default(),
+                writing: tokio::sync::Mutex::default(),
                 plugin_events,
             }),
             backend: RwLock::new(None),
@@ -496,13 +544,19 @@ impl ClipboardPlugin {
     /// because the user says so: neither its settings nor the mark of a
     /// password hold it back (ClipboardPlugin.kt:137-150). Returns when the
     /// device has it.
+    ///
+    /// The clipboard is read for it: a password manager may have cleared
+    /// what we last saw on it.
     pub async fn send_to(&self, device_id: &str, text: Option<&str>) -> Result<()> {
         let connections = self.connection_manager.as_ref();
         let connections = connections
             .ok_or_else(|| Error::ServiceUnavailable("no connections to send over".to_string()))?;
         let content = match text {
             Some(text) => Some(Content::Text(text.to_string())),
-            None => self.core.read_state().content.clone(),
+            None => match self.backend() {
+                Some(backend) => backend.read().await?.map(|copied| copied.content),
+                None => self.core.read_state().content.clone(),
+            },
         };
         let content =
             content.ok_or_else(|| Error::NotFound("Nothing has been copied yet".to_string()))?;
@@ -536,6 +590,11 @@ impl ClipboardPlugin {
         Ok((text, written))
     }
 
+    /// A device was removed, and with it what it sent.
+    pub fn forget_device(&self, device_id: &str) {
+        self.core.write_state().received.remove(device_id);
+    }
+
     /// Keep the text for [`Self::take_from`]. Returns whether it may also
     /// go on the clipboard now.
     fn let_in(&self, device_id: &str, text: &str) -> bool {
@@ -564,15 +623,21 @@ impl ClipboardPlugin {
             tokio::spawn(async move { files::refuse(&connections, &device_id, offer).await });
             return;
         };
-        let turn = {
-            let mut state = self.core.write_state();
-            state.turn += 1;
-            state.turn
-        };
+        let arriving = self.core.expect_file();
         let (core, backend) = (self.core.clone(), self.backend());
         tokio::spawn(async move {
-            let path = match files::receive(&connections, &device_id, offer, &folder).await {
+            let cancel = arriving.clone();
+            let received = files::receive(&connections, &device_id, offer, &folder, cancel);
+            let path = match received.await {
                 Ok(path) => path,
+                Err(_) if arriving.is_cancelled() => {
+                    info!(
+                        device_id = %device_id,
+                        event = "clipboard_file_superseded",
+                        "Something newer is on the clipboard than the file on its way to it"
+                    );
+                    return;
+                }
                 Err(e) => {
                     warn!(
                         device_id = %device_id,
@@ -583,47 +648,43 @@ impl ClipboardPlugin {
                     return;
                 }
             };
-            files::forget_old(&folder).await;
-            if core.apply_remote_file(&device_id, path.clone(), turn) {
-                write_with(backend, move |backend| backend.set_file(&path)).await;
-            }
+            let applied = core.apply_remote_file(&device_id, path.clone(), &arriving);
+            let Some(turn) = applied else { return };
+            let file = path.clone();
+            core.write(backend, turn, move |backend| backend.set_file(&file))
+                .await;
+            files::forget_before(&path).await;
         });
     }
 
-    /// Phone→desktop write path. Backends do blocking subprocess I/O
-    /// (std::process wl-copy), so the write runs on the blocking thread pool:
-    /// a large payload or a stuck wl-copy must not stall a tokio worker on
-    /// the async handle_packet path. (The watcher's reads already use
-    /// tokio::process; spawn_blocking keeps the backend trait synchronous so
-    /// test mocks stay trivial.)
     /// Returns whether the content is on the clipboard.
-    async fn write_to_session(&self, content: &str) -> bool {
+    async fn write_to_session(&self, content: &str, turn: u64) -> bool {
         let content = content.to_string();
-        write_with(self.backend(), move |backend| backend.set(&content)).await
+        let write = move |backend: &dyn ClipboardBackend| backend.set(&content);
+        self.core.write(self.backend(), turn, write).await
     }
 
     /// Put text a device shared on the clipboard, like text it copied.
     /// Returns whether it got there.
     pub(crate) async fn receive_shared_text(&self, device_id: &str, text: &str) -> bool {
-        self.core.apply_remote(device_id, text.to_string(), false);
-        self.write_to_session(text).await
+        let turn = self.core.apply_remote(device_id, text.to_string(), false);
+        self.write_to_session(text, turn).await
     }
 
     /// Put a one-time code of a device's on the clipboard. It goes to
     /// another device only where passwords do. Returns whether it got there.
     pub(crate) async fn receive_code(&self, device_id: &str, code: &str) -> bool {
-        self.core.apply_remote(device_id, code.to_string(), true);
-        self.write_to_session(code).await
+        let turn = self.core.apply_remote(device_id, code.to_string(), true);
+        self.write_to_session(code, turn).await
+    }
+
+    /// What is on the clipboard, as last seen.
+    pub fn current(&self) -> Option<Content> {
+        self.core.read_state().content.clone()
     }
 
     pub fn get_content(&self) -> Option<String> {
-        let state = self.core.read_state();
-        Some(state.content.as_ref()?.text()?.to_string())
-    }
-
-    /// The name of the file or picture on the clipboard, when it is one.
-    pub fn get_filename(&self) -> Option<String> {
-        self.core.read_state().content.as_ref()?.filename()
+        Some(self.current()?.text()?.to_string())
     }
 
     /// Local-originated update used by the REST API after it has already
@@ -835,12 +896,14 @@ impl Plugin for ClipboardPlugin {
                     "Received clipboard connect packet"
                 );
 
-                if self.let_in(device_id, content)
-                    && self
-                        .core
-                        .apply_remote_connect(device_id, content.to_string(), timestamp)
-                {
-                    self.write_to_session(content).await;
+                if self.let_in(device_id, content) {
+                    let content = content.to_string();
+                    let core = &self.core;
+                    if let Some(turn) =
+                        core.apply_remote_connect(device_id, content.clone(), timestamp)
+                    {
+                        self.write_to_session(&content, turn).await;
+                    }
                 }
             }
             files::PACKET_TYPE => {
@@ -884,7 +947,7 @@ mod tests {
     // channel to the test so it can inject "local" clipboard changes.
     // -----------------------------------------------------------------
     pub(super) struct MockClipboard {
-        content: Mutex<Option<String>>,
+        copied: Mutex<Option<Copied>>,
         writes: Mutex<Vec<String>>,
         watcher_tx: Mutex<Option<UnboundedSender<Copied>>>,
         fail_spawns: Mutex<usize>,
@@ -900,7 +963,7 @@ mod tests {
     impl MockClipboard {
         pub(super) fn new() -> Arc<Self> {
             Arc::new(Self {
-                content: Mutex::new(None),
+                copied: Mutex::new(None),
                 writes: Mutex::new(Vec::new()),
                 watcher_tx: Mutex::new(None),
                 fail_spawns: Mutex::new(0),
@@ -918,7 +981,13 @@ mod tests {
             self.inject(plain(content));
         }
 
+        /// Nothing is there any more, which the watcher does not tell.
+        pub(super) fn clear(&self) {
+            *self.copied.lock().unwrap() = None;
+        }
+
         pub(super) fn inject(&self, copied: Copied) {
+            *self.copied.lock().unwrap() = Some(copied.clone());
             self.watcher_tx
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -940,13 +1009,14 @@ mod tests {
         }
     }
 
+    #[async_trait::async_trait]
     impl ClipboardBackend for MockClipboard {
         fn name(&self) -> &str {
             "mock"
         }
 
         fn set(&self, content: &str) -> Result<()> {
-            *self.content.lock().unwrap_or_else(|e| e.into_inner()) = Some(content.to_string());
+            *self.copied.lock().unwrap() = Some(plain(content));
             self.writes
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -956,6 +1026,10 @@ mod tests {
 
         fn set_file(&self, path: &std::path::Path) -> Result<()> {
             self.set(&crate::utils::file_url::of(path))
+        }
+
+        async fn read(&self) -> Result<Option<Copied>> {
+            Ok(self.copied.lock().unwrap().clone())
         }
 
         fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {

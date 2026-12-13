@@ -1484,15 +1484,16 @@ fn test_clipboard_goes_to_one_device_and_comes_from_it() {
             not_found()
         }
     });
-    let run = |options: &[&str]| {
+    let run_as = |json: bool, options: &[&str]| {
         let args = ["rust-connect", "clipboard"];
         let cli =
             rust_connect::cli::Cli::try_parse_from(args.iter().chain(options)).expect("parse");
         let mut out = Vec::new();
         let command = cli.command.expect("command");
-        let done = execute(&server.client(), &command, false, &mut out);
+        let done = execute(&server.client(), &command, json, &mut out);
         (done, String::from_utf8(out).expect("utf8"))
     };
+    let run = |options: &[&str]| run_as(false, options);
     let sent = format!("Clipboard sent to {FULL_ID}.\n");
     for (options, body) in [
         (&["send", "01234567"][..], r#"{"content":null}"#),
@@ -1509,6 +1510,9 @@ fn test_clipboard_goes_to_one_device_and_comes_from_it() {
     assert_eq!(out, "from there\n");
     let error = done.expect_err("nowhere to put it").to_string();
     assert!(error.contains("no clipboard"), "{error}");
+    let (done, out) = run_as(true, &["take", "01234567"]);
+    done.expect_err("a script is told too");
+    assert!(out.contains("from there"), "{out}");
 }
 
 /// `mount` says where the files are, `browse` opens them too, `unmount` says

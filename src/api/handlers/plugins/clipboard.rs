@@ -61,9 +61,10 @@ pub struct ClipboardSetResponse {
 pub async fn get_clipboard(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<ApiResponse<ClipboardContentResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
+    let current = state.plugins.clipboard.current();
     Ok(Json(ApiResponse::ok(ClipboardContentResponse {
-        content: state.plugins.clipboard.get_content(),
-        filename: state.plugins.clipboard.get_filename(),
+        content: current.as_ref().and_then(|c| Some(c.text()?.to_string())),
+        filename: current.and_then(|c| c.filename()),
     })))
 }
 

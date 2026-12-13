@@ -98,7 +98,7 @@ async fn a_copied_file_can_be_pasted_on_the_other_computer() {
     let (name, content) = there.pasted().await;
     assert_eq!((&*name, &*content), ("two words.txt", &b"its content"[..]));
     assert_eq!(
-        there.plugin.get_filename().as_deref(),
+        there.plugin.current().unwrap().filename().as_deref(),
         Some("two words.txt")
     );
     assert_eq!(there.plugin.get_content(), None);
@@ -164,7 +164,7 @@ async fn a_device_without_a_clipboard_for_files_gets_none() {
 
     let file = dir.path().join("a");
     here.copy(Content::File(file));
-    while here.plugin.get_filename().is_none() {
+    while here.plugin.current().is_none() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     let refused = here.plugin.send_to(PEER, None).await.unwrap_err();
@@ -201,7 +201,7 @@ async fn files_stay_here_for_a_device_that_gets_no_copies() {
     let file = dir.path().join("a");
     std::fs::write(&file, "a").unwrap();
     here.copy(Content::File(file));
-    while here.plugin.get_filename().is_none() {
+    while here.plugin.current().is_none() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -211,19 +211,53 @@ async fn files_stay_here_for_a_device_that_gets_no_copies() {
     assert_eq!(packet.body["content"], "words");
 }
 
-/// Of two files on their way, the one that was announced last is kept.
+fn offer(filename: &str, port: u16) -> Packet {
+    let body = serde_json::json!({ "filename": filename });
+    let mut packet = Packet::new(PACKET_TYPE.to_string(), body);
+    packet.payload_size = Some(crate::protocol::types::PayloadSize::Known(1));
+    packet.payload_transfer_info = Some(serde_json::json!({ "port": port }));
+    packet
+}
+
+/// Of two files on their way, the one that was announced last is kept, and
+/// the other is not waited for.
 #[tokio::test]
 async fn a_file_takes_its_turn_when_it_is_announced() {
     let (here, _there, _dir) = computers().await;
-    let mut packet = Packet::new(
-        PACKET_TYPE.to_string(),
-        serde_json::json!({ "filename": "a" }),
-    );
-    packet.payload_size = Some(crate::protocol::types::PayloadSize::Known(1));
-    packet.payload_transfer_info = Some(serde_json::json!({ "port": 1 }));
-    let before = here.plugin.core.read_state().turn;
-    here.plugin.handle_packet(PEER, packet).await.unwrap();
-    assert!(here.plugin.core.read_state().turn > before);
+    // Takes the connection, and never sends.
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = silent.local_addr().unwrap().port();
+    here.plugin
+        .handle_packet(PEER, offer("a", port))
+        .await
+        .unwrap();
+    let (mut connection, _) = silent.accept().await.unwrap();
+    let files = || std::fs::read_dir(&here.files).unwrap().count();
+    assert_eq!(files(), 1);
+
+    here.plugin.receive_shared_text(PEER, "newer").await;
+    let mut hello = Vec::new();
+    let ended = tokio::io::AsyncReadExt::read_to_end(&mut connection, &mut hello);
+    let ended = tokio::time::timeout(Duration::from_secs(5), ended).await;
+    let _ = ended.expect("still waiting for it");
+    while files() > 0 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    let first = here.plugin.core.expect_file();
+    let second = here.plugin.core.expect_file();
+    assert!(first.is_cancelled() && !second.is_cancelled());
+}
+
+/// What a device has replaced before it was written is not written any more.
+#[tokio::test]
+async fn only_the_last_of_two_is_written() {
+    let (here, _there, _dir) = computers().await;
+    let core = &here.plugin.core;
+    let [first, second] = ["first", "second"].map(|t| core.apply_remote(PEER, t.into(), false));
+    assert!(here.plugin.write_to_session("second", second).await);
+    assert!(!here.plugin.write_to_session("first", first).await);
+    assert_eq!(here.clipboard.writes(), ["second"]);
 }
 
 /// A file that is still on its way does not replace what was copied since,
@@ -254,28 +288,31 @@ async fn the_newest_copy_stays() {
     gone.expect("the file is still offered");
 
     let core = &here.plugin.core;
-    let turn = core.read_state().turn;
+    let arriving = core.expect_file();
     core.apply_remote("phone", "newest".to_string(), false);
-    assert!(!core.apply_remote_file("phone", "/b".into(), turn));
+    let late = core.apply_remote_file("phone", "/b".into(), &arriving);
+    assert_eq!(late, None);
     assert_eq!(here.plugin.get_content().as_deref(), Some("newest"));
-    let turn = core.read_state().turn;
-    assert!(core.apply_remote_file("phone", "/b".into(), turn));
+    let arriving = core.expect_file();
+    let arrived = core.apply_remote_file("phone", "/b".into(), &arriving);
+    assert!(arrived.is_some());
 }
 
 #[tokio::test]
 async fn only_the_last_received_files_are_kept() {
     let dir = tempfile::tempdir().unwrap();
-    for name in ["5", "1", "4", "2", "3"] {
+    // 6 and 7 are on their way.
+    for name in ["5", "1", "7", "4", "2", "6", "3"] {
         std::fs::create_dir(dir.path().join(name)).unwrap();
         std::fs::write(dir.path().join(name).join("a"), "a").unwrap();
     }
-    files::forget_old(dir.path()).await;
+    files::forget_before(&dir.path().join("5/a")).await;
     let mut left: Vec<_> = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
     left.sort();
-    assert_eq!(left, ["3", "4", "5"]);
+    assert_eq!(left, ["3", "4", "5", "6", "7"]);
 }
 
 /// With receiving off the clipboard here stays as it is, until the user
@@ -301,6 +338,8 @@ async fn a_text_that_was_kept_off_can_be_taken() {
         assert_eq!(here.clipboard.writes().pop(), Some(text));
         here.plugin.core.write_state().content = None;
     }
+    here.plugin.forget_device(PEER);
+    assert!(here.plugin.take_from(PEER).await.is_err());
 }
 
 /// Sending to one device is the user's own doing: its settings for what is
@@ -313,7 +352,7 @@ async fn one_device_is_sent_the_clipboard_or_a_text() {
     let nothing = here.plugin.send_to(PEER, None).await.unwrap_err();
     assert!(matches!(nothing, Error::NotFound(_)), "{nothing}");
 
-    here.plugin.core.apply_local_change(&Copied {
+    here.clipboard.inject(Copied {
         secret: true,
         ..plain("hunter2")
     });
@@ -323,4 +362,11 @@ async fn one_device_is_sent_the_clipboard_or_a_text() {
         assert_eq!(packet.packet_type, "kdeconnect.clipboard");
         assert_eq!(packet.body, serde_json::json!({ "content": wanted }));
     }
+    // A password manager takes its password away again after a while.
+    while here.plugin.current().is_none() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    here.clipboard.clear();
+    let nothing = here.plugin.send_to(PEER, None).await.unwrap_err();
+    assert!(matches!(nothing, Error::NotFound(_)), "{nothing}");
 }

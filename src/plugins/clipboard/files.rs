@@ -111,7 +111,7 @@ async fn open(path: &Path) -> Result<(u64, Pin<Box<dyn AsyncRead + Send>>)> {
     // The packaged service has a /tmp of its own.
     let asked = outside::command(
         "stat",
-        &["-L", "-c", "%s %F", "--"]
+        &["-L", "-c", "%s %f", "--"]
             .map(Into::into)
             .into_iter()
             .chain([path.into()])
@@ -121,7 +121,7 @@ async fn open(path: &Path) -> Result<(u64, Pin<Box<dyn AsyncRead + Send>>)> {
         .stdin(Stdio::null())
         .output()
         .await?;
-    let size = size_of_regular(&String::from_utf8_lossy(&asked.stdout)).ok_or_else(not_a_file)?;
+    let size = size_of_file(&String::from_utf8_lossy(&asked.stdout)).ok_or_else(not_a_file)?;
     let cat = outside::command("cat", &["--".into(), path.into()]);
     let mut cat = tokio::process::Command::from(cat)
         .stdin(Stdio::null())
@@ -133,10 +133,11 @@ async fn open(path: &Path) -> Result<(u64, Pin<Box<dyn AsyncRead + Send>>)> {
     Ok((size, Box::pin(Output { output, _cat: cat })))
 }
 
-/// From `stat`'s "SIZE TYPE".
-fn size_of_regular(stat: &str) -> Option<u64> {
-    let (size, kind) = stat.trim().split_once(' ')?;
-    kind.starts_with("regular").then(|| size.parse().ok())?
+/// From `stat`'s size and raw mode, which no language changes.
+fn size_of_file(stat: &str) -> Option<u64> {
+    let (size, mode) = stat.trim().split_once(' ')?;
+    let mode = u32::from_str_radix(mode, 16).ok()?;
+    (mode & 0o170000 == 0o100000).then(|| size.parse().ok())?
 }
 
 /// What a program writes; it ends with this.
@@ -183,16 +184,21 @@ pub(super) async fn refuse(connections: &ConnectionManager, device_id: &str, off
 }
 
 /// Get the file, into a folder of its own below `folder`, so that it keeps
-/// its name.
+/// its name. Nothing of it is left when it is cancelled or fails.
 pub(super) async fn receive(
     connections: &ConnectionManager,
     device_id: &str,
     offer: Offer,
     folder: &Path,
+    cancel: CancellationToken,
 ) -> Result<PathBuf> {
     make_private(folder).await?;
     let own = unique_folder(folder).await?;
-    let transfer = transfer(connections, device_id).await;
+    let watch = Watch {
+        cancel,
+        ..Watch::default()
+    };
+    let transfer = transfer(connections, device_id).await.with_watch(watch);
     let info = transfer.with_address(offer.info);
     let size = offer.size.unwrap_or(PayloadSize::Known(0));
     let received = transfer
@@ -201,7 +207,7 @@ pub(super) async fn receive(
     match received {
         Ok((_, path)) => Ok(path),
         Err(e) => {
-            let _ = tokio::fs::remove_dir(&own).await;
+            let _ = tokio::fs::remove_dir_all(&own).await;
             Err(e)
         }
     }
@@ -221,8 +227,11 @@ async fn unique_folder(folder: &Path) -> Result<PathBuf> {
     Ok(own)
 }
 
-/// Remove all but the last few received files.
-pub(super) async fn forget_old(folder: &Path) {
+/// Remove the files received before `file`, all but the last few. Later ones
+/// may still be on their way.
+pub(super) async fn forget_before(file: &Path) {
+    let Some(own) = file.parent() else { return };
+    let Some(folder) = own.parent() else { return };
     let Ok(mut entries) = tokio::fs::read_dir(folder).await else {
         return;
     };
@@ -230,6 +239,7 @@ pub(super) async fn forget_old(folder: &Path) {
     while let Ok(Some(entry)) = entries.next_entry().await {
         folders.push(entry.path());
     }
+    folders.retain(|folder| *folder <= *own);
     folders.sort();
     let old = folders.len().saturating_sub(KEPT);
     for folder in folders.drain(..old) {
@@ -239,13 +249,13 @@ pub(super) async fn forget_old(folder: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use super::size_of_regular;
+    use super::size_of_file;
 
     #[test]
     fn stat_tells_a_files_size() {
-        assert_eq!(size_of_regular("12 regular file\n"), Some(12));
-        assert_eq!(size_of_regular("0 regular empty file\n"), Some(0));
-        assert_eq!(size_of_regular("4096 directory\n"), None);
-        assert_eq!(size_of_regular(""), None);
+        assert_eq!(size_of_file("12 81a4\n"), Some(12));
+        assert_eq!(size_of_file("4096 41ed\n"), None, "a folder");
+        assert_eq!(size_of_file("0 c1ed\n"), None, "a socket");
+        assert_eq!(size_of_file(""), None);
     }
 }

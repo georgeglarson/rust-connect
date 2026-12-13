@@ -31,6 +31,7 @@ pub struct Copied {
 /// Session clipboard abstraction so unit tests don't need a live Wayland
 /// session. `X11Clipboard` below is the second impl (xclip preferred, xsel
 /// fallback — Task 1.6 Backend C).
+#[async_trait::async_trait]
 pub trait ClipboardBackend: Send + Sync {
     /// Backend name for logs ("wayland").
     fn name(&self) -> &str;
@@ -41,6 +42,9 @@ pub trait ClipboardBackend: Send + Sync {
     /// Put a file on the session clipboard, to paste it in a file manager
     /// or a message.
     fn set_file(&self, path: &Path) -> Result<()>;
+
+    /// What is on the session clipboard now. `None` when nothing is.
+    async fn read(&self) -> Result<Option<Copied>>;
 
     /// Spawn a persistent watcher that pushes each newly observed clipboard
     /// content into `tx`. Returns Err if the watcher cannot be started;
@@ -161,6 +165,7 @@ fn uri_list(path: &Path) -> String {
     format!("{}\r\n", file_url::of(path))
 }
 
+#[async_trait::async_trait]
 impl ClipboardBackend for WaylandClipboard {
     fn name(&self) -> &str {
         "wayland"
@@ -172,6 +177,10 @@ impl ClipboardBackend for WaylandClipboard {
 
     fn set_file(&self, path: &Path) -> Result<()> {
         wl_write(&["--type", content::FILES], &uri_list(path))
+    }
+
+    async fn read(&self) -> Result<Option<Copied>> {
+        Source::WL_PASTE.read(false).await
     }
 
     fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
@@ -271,6 +280,7 @@ fn x11_write(tool: X11Tool, args: &[&str], content: &str) -> Result<()> {
     feed_and_wait(child, tool.binary_name(), content)
 }
 
+#[async_trait::async_trait]
 impl ClipboardBackend for X11Clipboard {
     fn name(&self) -> &str {
         match self.tool {
@@ -290,6 +300,10 @@ impl ClipboardBackend for X11Clipboard {
                 "xsel puts only text on the clipboard; files need xclip".to_string(),
             )),
         }
+    }
+
+    async fn read(&self) -> Result<Option<Copied>> {
+        self.tool.source().read(false).await
     }
 
     fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
@@ -380,6 +394,8 @@ struct Source<'a> {
     text: &'a [&'a str],
     /// Reads the type named after them.
     typed: &'a [&'a str],
+    /// How long the one that owns the clipboard may be silent.
+    patience: std::time::Duration,
 }
 
 /// What was on offer at one moment.
@@ -397,18 +413,21 @@ impl Source<'static> {
         list: Some(&["--list-types"]),
         text: &["--no-newline", "--type", "text"],
         typed: &["--no-newline", "--type"],
+        patience: PATIENCE,
     };
     const XCLIP: Self = Source {
         program: "xclip",
         list: Some(&["-o", "-selection", "clipboard", "-t", "TARGETS"]),
         text: &["-o", "-selection", "clipboard"],
         typed: &["-o", "-selection", "clipboard", "-t"],
+        patience: PATIENCE,
     };
     const XSEL: Self = Source {
         program: "xsel",
         list: None,
         text: &["--clipboard", "--output"],
         typed: &[],
+        patience: PATIENCE,
     };
 }
 
@@ -468,43 +487,49 @@ impl Source<'_> {
     /// or nothing of the type on it. The program asks the one that owns the
     /// clipboard, which may never answer.
     async fn run(&self, args: &[&str], mime: Option<&str>) -> Result<Option<Vec<u8>>> {
+        use tokio::io::AsyncReadExt;
         let name = self.program;
         let io = |what: &str, e| Error::io(format!("{what} {name}: {e}"), None);
-        let read = async {
-            use tokio::io::AsyncReadExt;
-            let mut child = tokio::process::Command::new(name)
-                .args(args)
-                .args(mime)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::null())
-                .kill_on_drop(true)
-                .spawn()
-                .map_err(|e| io("failed to spawn", e))?;
-            let mut bytes = Vec::new();
-            if let Some(stdout) = child.stdout.take() {
-                let mut stdout = stdout.take(MAX_READ + 1);
-                let read = stdout.read_to_end(&mut bytes).await;
-                read.map_err(|e| io("failed to read from", e))?;
-            }
-            if bytes.len() as u64 > MAX_READ {
-                info!(
-                    event = "clipboard_too_large",
-                    "What was copied is too large to pass on"
-                );
-                return Ok(None);
-            }
-            let status = child.wait().await;
-            let status = status.map_err(|e| io("failed to wait on", e))?;
-            Ok(status.success().then_some(bytes))
-        };
         let late = |_| {
-            let limit = CLIPBOARD_READ_TIMEOUT.as_secs();
-            Error::io(format!("{name} read timed out after {limit}s"), None)
+            let limit = self.patience.as_secs();
+            Error::io(format!("{name} was silent for {limit}s"), None)
         };
-        tokio::time::timeout(CLIPBOARD_READ_TIMEOUT, read)
-            .await
+        let mut child = tokio::process::Command::new(name)
+            .args(args)
+            .args(mime)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| io("failed to spawn", e))?;
+        let mut bytes = Vec::new();
+        if let Some(stdout) = child.stdout.take() {
+            let mut stdout = stdout.take(MAX_READ + 1);
+            loop {
+                let read = stdout.read_buf(&mut bytes);
+                let read = tokio::time::timeout(self.patience, read).await;
+                if read
+                    .map_err(late)?
+                    .map_err(|e| io("failed to read from", e))?
+                    == 0
+                {
+                    break;
+                }
+            }
+        }
+        if bytes.len() as u64 > MAX_READ {
+            info!(
+                event = "clipboard_too_large",
+                "What was copied is too large to pass on"
+            );
+            return Ok(None);
+        }
+        let status = tokio::time::timeout(self.patience, child.wait()).await;
+        let status = status
             .map_err(late)?
+            .map_err(|e| io("failed to wait on", e))?;
+        Ok(status.success().then_some(bytes))
     }
 }
 
@@ -602,7 +627,7 @@ fn content_hash(copied: &Copied) -> u64 {
     hasher.finish()
 }
 
-const CLIPBOARD_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
 const WATCHER_INITIAL_BACKOFF: std::time::Duration = std::time::Duration::from_millis(500);
 const WATCHER_MAX_BACKOFF: std::time::Duration = std::time::Duration::from_secs(30);
 /// A run that survived at least this long counts as healthy and resets the
@@ -751,6 +776,24 @@ mod tests {
         let paste = FakePaste::new(&[("text/plain", b"x")]);
         std::fs::remove_file(paste.dir.path().join("list")).expect("no list");
         assert!(paste.read(false).await.expect("a copy").secret);
+    }
+
+    /// A picture that keeps coming may take its time; one that stopped is
+    /// not waited for.
+    #[tokio::test]
+    async fn only_silence_ends_a_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let program = dir.path().join("paste");
+        let script = "#!/bin/sh\nfor i in 1 2 3 4 5; do echo $i; sleep $1; done\n";
+        crate::utils::test_support::write_program(&program, script);
+        let source = Source {
+            program: program.to_str().expect("utf-8 path"),
+            patience: std::time::Duration::from_millis(600),
+            ..Source::WL_PASTE
+        };
+        let read = source.run(&["0.2"], None).await.expect("read");
+        assert_eq!(read.as_deref(), Some(&b"1\n2\n3\n4\n5\n"[..]));
+        source.run(&["5"], None).await.expect_err("it went silent");
     }
 
     // -----------------------------------------------------------------

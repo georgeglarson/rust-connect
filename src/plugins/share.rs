@@ -804,7 +804,14 @@ mod tests {
             works: bool,
             text: std::sync::Mutex<String>,
         }
+        #[async_trait::async_trait]
         impl crate::plugins::clipboard::ClipboardBackend for Clipboard {
+            async fn read(
+                &self,
+            ) -> crate::utils::errors::Result<Option<crate::plugins::clipboard::Copied>>
+            {
+                Ok(None)
+            }
             fn name(&self) -> &str {
                 "fake"
             }

@@ -866,7 +866,13 @@ mod handle_connection_tests {
         >,
     );
 
+    #[async_trait::async_trait]
     impl crate::plugins::clipboard::ClipboardBackend for FakeClipboard {
+        async fn read(
+            &self,
+        ) -> crate::utils::errors::Result<Option<crate::plugins::clipboard::Copied>> {
+            Ok(None)
+        }
         fn name(&self) -> &str {
             "fake"
         }

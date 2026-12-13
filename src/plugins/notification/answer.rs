@@ -279,7 +279,13 @@ mod tests {
     #[derive(Default)]
     struct Clipboard(Mutex<Vec<String>>);
 
+    #[async_trait::async_trait]
     impl crate::plugins::clipboard::ClipboardBackend for Clipboard {
+        async fn read(
+            &self,
+        ) -> crate::utils::errors::Result<Option<crate::plugins::clipboard::Copied>> {
+            Ok(None)
+        }
         fn name(&self) -> &'static str {
             "test"
         }

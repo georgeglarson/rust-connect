@@ -997,15 +997,15 @@ fn cmd_clipboard(
             let device_id = resolve_device_id(client, device_id)?;
             let path = format!("{}/clipboard/take", device_path(&device_id));
             let body = client.post_json(&path, &json!({}))?;
+            let taken = envelope_data(&body)?;
             if json {
                 writeln!(out, "{body}")?;
             } else {
-                let taken = envelope_data(&body)?;
                 writeln!(out, "{}", taken["content"].as_str().unwrap_or_default())?;
-                if taken["on_clipboard"] != true {
-                    let why = "this computer has no clipboard to put it on";
-                    return Err(CliError::Api(why.to_string()));
-                }
+            }
+            if taken["on_clipboard"] != true {
+                let why = "this computer has no clipboard to put it on";
+                return Err(CliError::Api(why.to_string()));
             }
         }
     }
