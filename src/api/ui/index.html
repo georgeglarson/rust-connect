@@ -1073,10 +1073,10 @@
             const can = device.state === 'connected' && device.pair_state === 'paired'
                 && (device.incoming_capabilities || []).includes('kdeconnect.lock.request');
             document.getElementById('lock-device').style.display = can ? '' : 'none';
-            if (!can) return;
+            if (!can) { lockedDevice = null; return; }
             if (lockedDevice !== device.id) showLocked(false);
             lockedDevice = device.id;
-            const seq = lockedSeq;
+            const seq = ++lockedSeq;
             const { data } = await fetchAPI('GET', `/devices/${device.id}/lock`).catch(() => ({}));
             // One that has told meanwhile knows better.
             if (data && device.id === currentDeviceId && seq === lockedSeq) showLocked(data.is_locked);

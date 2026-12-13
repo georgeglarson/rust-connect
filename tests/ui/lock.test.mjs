@@ -79,6 +79,32 @@ test('what is known of one computer is not done to the next', async () => {
   assert.match(p.button.textContent, /^Unlock/);
 });
 
+test('the newest of two answers counts', async () => {
+  const replies = [];
+  const p = open(() => new Promise((resolve) => replies.push(resolve)));
+  const both = [p.ctx.offerLock(laptop), p.ctx.offerLock(laptop)];
+  replies[0]({ is_locked: null });
+  await both[0];
+  replies[1]({ is_locked: true });
+  await both[1];
+  assert.match(p.button.textContent, /^Unlock/);
+});
+
+test('what was known before it went away is not known when it is back', async () => {
+  let answer = () => ({ is_locked: true });
+  const p = open(() => answer());
+  await p.ctx.offerLock(laptop);
+  let late;
+  answer = () => new Promise((resolve) => { late = resolve; });
+  const before = p.ctx.offerLock(laptop);
+  await p.ctx.offerLock({ ...laptop, state: 'disconnected' });
+  late({ is_locked: true });
+  await before;
+  answer = () => { throw new Error('no answer'); };
+  await p.ctx.offerLock(laptop);
+  assert.match(p.button.textContent, /^Lock/);
+});
+
 test('why it could not be asked is said', async () => {
   const p = open(() => { throw new Error('The plugin is turned off'); });
   await p.ctx.lockDevice(true);

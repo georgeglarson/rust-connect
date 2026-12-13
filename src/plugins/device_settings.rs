@@ -379,7 +379,8 @@ pub struct DeviceSettingsChange {
     pub commands: BTreeMap<String, Option<CommandEntry>>,
     #[arg(
         long,
-        value_name = "BOOL",
+        value_name = "on|off",
+        value_parser = on_off(),
         help = "Let the device unlock this computer, not only lock it"
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -681,6 +682,18 @@ impl DeviceSettingsStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `settings` shows them so too.
+    #[test]
+    fn what_is_on_or_off_is_set_with_on_or_off() {
+        use clap::Args;
+        let command = DeviceSettingsChange::augment_args(clap::Command::new("settings"));
+        for arg in command.get_arguments() {
+            let takes = arg.get_possible_values();
+            let says_true = takes.iter().any(|value| value.get_name() == "true");
+            assert!(!says_true, "{}", arg.get_id());
+        }
+    }
 
     #[tokio::test]
     async fn settings_are_kept_per_device_and_survive_a_restart() {
