@@ -176,13 +176,54 @@ async fn only_files_with_something_in_them_are_sent() {
     let (here, _there, dir) = computers().await;
     let empty = dir.path().join("empty");
     std::fs::write(&empty, "").unwrap();
-    for path in [dir.path().to_path_buf(), empty, "/nowhere/a".into()] {
+    for (path, why) in [
+        (dir.path().to_path_buf(), "not a file"),
+        (empty, "is empty"),
+        ("/nowhere/a".into(), "No such file"),
+    ] {
         let content = Content::File(path.clone());
         let cancel = CancellationToken::new();
         let sent = files::send(&here.link, PEER, &content, files::MB, cancel);
         let sent = tokio::time::timeout(Duration::from_secs(10), sent).await;
-        sent.expect("waited for nothing").unwrap_err();
+        let error = sent.expect("waited for nothing").unwrap_err().to_string();
+        assert!(error.contains(why), "{error}");
     }
+}
+
+#[tokio::test]
+async fn files_stay_here_for_a_device_that_gets_no_copies() {
+    let (here, there, dir) = live_link_pair("clip-us-aaaaaaaaaaaaaaaaaaaaaaaaaa", PEER).await;
+    let takes = ["kdeconnect.clipboard", PACKET_TYPE].map(String::from);
+    here.record_peer_capabilities(&PEER.to_string(), &takes, &takes)
+        .await;
+    let here = Computer::new(here, dir.path().join("here"));
+    here.set(|s| s.clipboard_send = false).await;
+    let file = dir.path().join("a");
+    std::fs::write(&file, "a").unwrap();
+    here.copy(Content::File(file));
+    while here.plugin.get_filename().is_none() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    here.set(|s| s.clipboard_send = true).await;
+    here.clipboard.inject(plain("words"));
+    let packet = there.recv_packet(&PEER.to_string()).await.unwrap();
+    assert_eq!(packet.body["content"], "words");
+}
+
+/// Of two files on their way, the one that was announced last is kept.
+#[tokio::test]
+async fn a_file_takes_its_turn_when_it_is_announced() {
+    let (here, _there, _dir) = computers().await;
+    let mut packet = Packet::new(
+        PACKET_TYPE.to_string(),
+        serde_json::json!({ "filename": "a" }),
+    );
+    packet.payload_size = Some(crate::protocol::types::PayloadSize::Known(1));
+    packet.payload_transfer_info = Some(serde_json::json!({ "port": 1 }));
+    let before = here.plugin.core.read_state().turn;
+    here.plugin.handle_packet(PEER, packet).await.unwrap();
+    assert!(here.plugin.core.read_state().turn > before);
 }
 
 /// A file that is still on its way does not replace what was copied since,
@@ -203,11 +244,9 @@ async fn the_newest_copy_stays() {
     there.recv_packet(&PEER.to_string()).await.unwrap();
     let port = announced.payload_transfer_info.unwrap()["port"].clone();
     let port = port.as_u64().unwrap() as u16;
+    // Connecting to it would end the offer too.
     let gone = async {
-        while tokio::net::TcpStream::connect(("127.0.0.1", port))
-            .await
-            .is_ok()
-        {
+        while std::net::TcpListener::bind(("0.0.0.0", port)).is_err() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     };

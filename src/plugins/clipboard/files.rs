@@ -41,12 +41,6 @@ pub(super) async fn send(
     limit: u64,
     cancel: CancellationToken,
 ) -> Result<()> {
-    if !connections.peer_takes(device_id, PACKET_TYPE).await {
-        return Err(Error::CapabilityNotSupported {
-            device_id: device_id.to_string(),
-            packet_type: PACKET_TYPE.to_string(),
-        });
-    }
     let file = to_send(content).await?;
     // Upstream takes an empty one for a packet that lost its file.
     if file.size == 0 {
