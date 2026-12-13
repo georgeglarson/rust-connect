@@ -60,6 +60,7 @@ test('a phone that leaves takes its data off the page, and nothing is read back'
   assert.equal(els['battery-level'].textContent, '--%');
   assert.equal(els['battery-charging'].textContent, 'Unknown');
   assert.equal(els['sftp-info'].textContent, '');
+  assert.equal(els['clipboard-result'].textContent, '');
   assert.equal(els['mpris-players'].cleared, 1);
   assert.deepEqual(seen.resets, ['sms', 'calls']);
   assert.deepEqual(seen.asked, []);
