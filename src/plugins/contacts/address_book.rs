@@ -415,17 +415,12 @@ mod tests {
         let other = CARD.replace("FN:A", "FN:B");
         let read = |cards: &[&str]| {
             computer.keep(cards.iter().map(ToString::to_string).collect());
-            let read = computer.lock();
-            let uids = read
-                .contacts
-                .iter()
-                .map(|c| (c.name.clone(), c.uid.clone()));
-            uids.collect::<HashMap<_, _>>()
+            computer.lock().contacts.clone()
         };
-        let before = read(&[CARD, &other, CARD]);
+        let before = read(&[&other, CARD, &other]);
         assert_eq!(before.len(), 2);
-        assert_eq!(read(&[&other, CARD]), before);
-        assert_eq!(computer.lock().contacts.len(), 2);
+        assert_ne!(before[0].uid, before[1].uid);
+        assert_eq!(read(&[CARD, &other]), before);
     }
 
     /// Reads what there is when it is told to.
