@@ -1611,7 +1611,7 @@ fn test_encryption_shows_the_key_and_both_fingerprints() {
         (line == "GET /api/v1/devices/dev-a/encryption").then_some(info)
     });
     result.expect("shown");
-    for expected in ["00F8F3CE", "0a:0b:0c", "ff:01:02", "8"] {
+    for expected in ["00F8F3CE", "0a:0b:0c", "ff:01:02", "Protocol version:   8"] {
         assert!(out.contains(expected), "{out}");
     }
 }

@@ -74,6 +74,15 @@ impl StagedCert {
     }
 }
 
+/// A device's request as it was shown to the user, to accept that one and
+/// no other.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    generation: u64,
+    /// What the user compares. Protocol 7 has none.
+    pub key: Option<String>,
+}
+
 pub struct PairingHandler {
     cert_manager: Arc<CertificateManager>,
     outgoing: Arc<RwLock<HashMap<DeviceId, PairingRequest>>>,
@@ -95,6 +104,8 @@ pub struct PairingHandler {
     pair_ops: tokio::sync::Mutex<()>,
     /// See [`Self::one_answer_at_a_time`].
     answering: tokio::sync::Mutex<()>,
+    /// See [`Self::one_step_at_a_time`].
+    steps: std::sync::Mutex<HashMap<DeviceId, std::sync::Weak<tokio::sync::Mutex<()>>>>,
     /// Requester-side timeout (outgoing requests).
     timeout: SignedDuration,
     /// Accepter-side timeout (incoming requests).
@@ -151,6 +162,7 @@ impl PairingHandler {
             next_generation: std::sync::atomic::AtomicU64::new(1),
             pair_ops: tokio::sync::Mutex::new(()),
             answering: tokio::sync::Mutex::new(()),
+            steps: std::sync::Mutex::default(),
             timeout: SignedDuration::from_secs(PAIR_REQUEST_TIMEOUT_SECS),
             accept_timeout: SignedDuration::from_secs(PAIR_ACCEPT_TIMEOUT_SECS),
             max_pending: 10,
@@ -369,6 +381,68 @@ impl PairingHandler {
     /// takes the second for a new request and drops the pairing.
     pub async fn one_answer_at_a_time(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.answering.lock().await
+    }
+
+    /// Hold this while the pairing with one device changes and the device is
+    /// told: a no that is sent late would end the request made after it.
+    pub(crate) async fn one_step_at_a_time(
+        &self,
+        device_id: &DeviceId,
+    ) -> tokio::sync::OwnedMutexGuard<()> {
+        let step = {
+            let mut steps = self.steps.lock().unwrap_or_else(|e| e.into_inner());
+            steps.retain(|_, step| step.strong_count() > 0);
+            let known = steps.get(device_id).and_then(std::sync::Weak::upgrade);
+            known.unwrap_or_else(|| {
+                let step = Arc::new(tokio::sync::Mutex::new(()));
+                steps.insert(device_id.clone(), Arc::downgrade(&step));
+                step
+            })
+        };
+        step.lock_owned().await
+    }
+
+    /// The device's request, if one is waiting.
+    pub async fn asked(&self, device_id: &DeviceId) -> Option<Asked> {
+        let (generation, timestamp) = {
+            let incoming = self.incoming.read().await;
+            let request = incoming.get(device_id).filter(|r| !r.is_expired())?;
+            (request.generation, request.pair_timestamp)
+        };
+        Some(Asked {
+            generation,
+            key: self
+                .key_of(device_id, generation, timestamp)
+                .await
+                .unwrap_or_else(|e| {
+                    warn!(error = %e, device_id = %device_id, event = "pairing_key_unknown", "Could not compute the key of this pairing");
+                    None
+                }),
+        })
+    }
+
+    /// The key of the request of `generation`. Protocol 7, which sends no
+    /// timestamp (0 here), has none.
+    async fn key_of(
+        &self,
+        device_id: &DeviceId,
+        generation: u64,
+        timestamp: i64,
+    ) -> Result<Option<String>> {
+        if timestamp == 0 {
+            return Ok(None);
+        }
+        // The cert staged for this request first, then the stored one. One
+        // staged for another request would pair this timestamp with someone
+        // else's cert.
+        let staged = {
+            let pending = self.pending_certs.read().await;
+            pending
+                .get(device_id)
+                .filter(|staged| staged.belongs_to(generation))
+                .map(|staged| staged.der.clone())
+        };
+        self.key_for(device_id, staged, timestamp).map(Some)
     }
 
     /// Keeps [`Self::accept_pairing`] waiting for as long as it is held.
@@ -721,8 +795,24 @@ impl PairingHandler {
             || self.cert_manager.has_peer_fingerprint(device_id)
     }
 
+    /// Accept the device's request as it was shown, and no other: not one
+    /// that came after it, nor the same one once the device has another
+    /// certificate, which makes another key.
+    pub async fn accept_asked(&self, device_id: &DeviceId, shown: &Asked) -> Result<()> {
+        let _pair_op = self.pair_ops.lock().await;
+        if self.asked(device_id).await.as_ref() != Some(shown) {
+            return Err(Error::NoPendingPairRequest(device_id.clone()));
+        }
+        self.complete_pairing(device_id, Some(shown)).await
+    }
+
     pub async fn accept_pairing(&self, device_id: &DeviceId) -> Result<()> {
         let _pair_op = self.pair_ops.lock().await;
+        self.complete_pairing(device_id, None).await
+    }
+
+    /// The caller holds `pair_ops`.
+    async fn complete_pairing(&self, device_id: &DeviceId, shown: Option<&Asked>) -> Result<()> {
         let Some(request) = self.remove_pending_request(device_id).await? else {
             return Err(Error::NoPendingPairRequest(device_id.clone()));
         };
@@ -764,16 +854,28 @@ impl PairingHandler {
             )));
         }
 
+        // Nothing holds the cert staged for a request: a new link may have
+        // staged another since the key was looked at.
+        let key = match request.pair_timestamp {
+            0 => None,
+            timestamp => self
+                .key_for(device_id, pending_cert.clone(), timestamp)
+                .inspect_err(|e| {
+                    warn!(error = %e, device_id = %device_id, event = "pairing_key_unknown", "Could not compute the key of this pairing");
+                })
+                .ok(),
+        };
+        if shown.is_some_and(|shown| shown.generation != generation || shown.key != key) {
+            return Err(Error::PairingRejected(format!(
+                "The request from {device_id} is no longer the one that was shown"
+            )));
+        }
+
         if let Some(cert_der) = pending_cert {
             self.cert_manager
                 .store_peer_certificate(device_id, &cert_der)?;
         }
 
-        // The certificate is stored by now. Protocol 7 has no key.
-        let key = match request.pair_timestamp {
-            0 => None,
-            timestamp => self.key_for(device_id, None, timestamp).ok(),
-        };
         if let Err(e) = self
             .cert_manager
             .store_pairing_key(device_id, key.as_deref())
@@ -938,7 +1040,8 @@ impl PairingHandler {
         if accepted {
             self.accept_pairing(device_id).await
         } else {
-            self.reject_pairing(device_id).await
+            self.end_request(device_id, PairingFailure::CancelledThere)
+                .await
         }
     }
 
@@ -1104,19 +1207,7 @@ impl PairingHandler {
             return Ok(None);
         };
 
-        // Peer cert: the pending (not-yet-persisted) cert staged for this
-        // same request first, falling back to an already-stored one. A cert
-        // staged for another request would pair this request's timestamp
-        // with someone else's cert.
-        let peer_cert_der = {
-            let pending = self.pending_certs.read().await;
-            pending
-                .get(device_id)
-                .filter(|staged| staged.belongs_to(generation))
-                .map(|staged| staged.der.clone())
-        };
-        self.key_for(device_id, peer_cert_der, pair_timestamp)
-            .map(Some)
+        self.key_of(device_id, generation, pair_timestamp).await
     }
 
     /// The key for a request with this timestamp, from the device's
@@ -1273,7 +1364,10 @@ impl PairingHandler {
         }
 
         for (id, _) in &expired_ids {
-            self.failed(id, PairingFailure::TimedOut);
+            // Not a request made since.
+            if !self.has_pending_request(id).await {
+                self.failed(id, PairingFailure::TimedOut);
+            }
         }
 
         Ok(removed)

@@ -80,6 +80,13 @@ test('the encryption of a paired device is read when opened, and is that device\
   assert.match(text, /0a:0b/);
   assert.match(text, /ff:01/);
 
+  // Paired again there is another key.
+  p.render({ pair_state: 'not_paired' });
+  p.render({ pair_state: 'paired' });
+  assert.equal(p.el('encryption').open, false);
+  assert.equal(p.el('encryption-text').textContent, '');
+
+  p.el('encryption').open = true;
   const late = p.ctx.showEncryption();
   p.ctx.currentDeviceId = 'b';
   p.render({ id: 'b', pair_state: 'paired' });

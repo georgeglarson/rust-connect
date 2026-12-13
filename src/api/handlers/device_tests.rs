@@ -26,6 +26,7 @@ use crate::api::handlers::device::*;
 use crate::app::AppState;
 use crate::config::settings::AppSettings;
 use crate::device::types::DeviceState;
+use crate::device::{Device, DeviceType};
 use crate::protocol::{CertificateManager, ConnectionManager};
 
 pub(crate) const OUR_ID: &str = "clientaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -477,6 +478,8 @@ async fn test_pair_initiate_surfaces_verification_key() {
 async fn test_pair_accept_unreachable_peer_does_not_mark_paired() {
     let (state, _t) = test_state();
     let (_peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    let device = Device::new(PEER_ID.to_string(), "Phone".into(), DeviceType::Phone, 8);
+    state.registry.upsert_device(device).await.expect("device");
     state
         .pairing_handler
         .receive_pair_request(&PEER_ID.to_string(), Some(1_700_000_000))
@@ -1070,6 +1073,8 @@ fn test_delete_device_spec_lists_its_400_and_500() {
 async fn test_unpair_ends_a_waiting_request() {
     let (state, _t) = test_state();
     let peer = PEER_ID.to_string();
+    let device = Device::new(PEER_ID.to_string(), "Phone".into(), DeviceType::Phone, 8);
+    state.registry.upsert_device(device).await.expect("device");
     state
         .pairing_handler
         .receive_pair_request(&peer, Some(1_700_000_000))

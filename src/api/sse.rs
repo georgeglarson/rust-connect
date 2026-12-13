@@ -125,6 +125,7 @@ pub(crate) const ALL_KINDS: &[&str] = &[
     "device.unpaired",
     "device.plugin_settings_changed",
     "device.pair_requested",
+    "device.pairing_failed",
     "device.connected",
     "device.disconnected",
     "device.removed",
@@ -669,7 +670,7 @@ mod tests {
     /// arms in `kind` (24).
     #[test]
     fn test_all_kinds_matches_kind_fn_samples() {
-        assert_eq!(ALL_KINDS.len(), 24);
+        assert_eq!(ALL_KINDS.len(), 25);
         let samples: Vec<(ServerEvent, &str)> = vec![
             (
                 ServerEvent::Device(state_changed("d")),

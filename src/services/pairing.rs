@@ -14,7 +14,7 @@ use tracing::{info, warn};
 use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId, PairingFailure};
 use crate::plugins::desktop_popup::Popup;
-use crate::protocol::pairing::PairState;
+use crate::protocol::pairing::Asked;
 use crate::protocol::types::Packet;
 use crate::utils::errors::{Error, Result};
 
@@ -30,8 +30,8 @@ pub(crate) enum Paired {
 /// the phone would be paired and we would not.
 pub(crate) async fn accept_or_ask(state: &Arc<AppState>, device_id: &DeviceId) -> Result<Paired> {
     let answering = state.pairing_handler.one_answer_at_a_time().await;
-    if state.pairing_handler.has_incoming_request(device_id).await {
-        accept(state, device_id).await?;
+    if let Some(asked) = asked_now(state, device_id).await {
+        accept(state, device_id, &asked).await?;
         return Ok(Paired::Now);
     }
     // Asking one device does not hold up an answer to another.
@@ -40,29 +40,22 @@ pub(crate) async fn accept_or_ask(state: &Arc<AppState>, device_id: &DeviceId) -
     Ok(Paired::Asked)
 }
 
-/// Accept the request that showed this key, and no other that has taken
-/// its place.
-async fn accept_shown(
-    state: &Arc<AppState>,
-    device_id: &DeviceId,
-    key: &Option<String>,
-) -> Result<()> {
-    let _answering = state.pairing_handler.one_answer_at_a_time().await;
-    if state
-        .pairing_handler
-        .get_verification_key(device_id)
-        .await?
-        != *key
-    {
-        return Err(Error::NoPendingPairRequest(device_id.clone()));
+/// The device's request, with the key of the certificate it has now.
+async fn asked_now(state: &AppState, device_id: &DeviceId) -> Option<Asked> {
+    if state.pairing_handler.has_incoming_request(device_id).await {
+        stage_certificate(state, device_id).await;
     }
-    accept(state, device_id).await
+    state.pairing_handler.asked(device_id).await
 }
 
-/// The caller holds `one_answer_at_a_time`.
-async fn accept(state: &Arc<AppState>, device_id: &DeviceId) -> Result<()> {
+/// Accept the request as it was shown. The caller holds
+/// `one_answer_at_a_time`.
+async fn accept(state: &Arc<AppState>, device_id: &DeviceId, shown: &Asked) -> Result<()> {
     let pairing = &state.pairing_handler;
-    stage_certificate(state, device_id).await;
+    let _step = pairing.one_step_at_a_time(device_id).await;
+    if asked_now(state, device_id).await.as_ref() != Some(shown) {
+        return Err(Error::NoPendingPairRequest(device_id.clone()));
+    }
 
     // Identity anchor pre-check (vk #1056, panel f07ea4a3): the
     // cert-anchor gate inside accept_pairing can REFUSE, and the
@@ -91,7 +84,7 @@ async fn accept(state: &Arc<AppState>, device_id: &DeviceId) -> Result<()> {
         return Err(e);
     }
 
-    if let Err(e) = pairing.accept_pairing(device_id).await {
+    if let Err(e) = pairing.accept_asked(device_id, shown).await {
         take_back_the_yes(state, device_id, &e).await;
         return Err(e);
     }
@@ -130,6 +123,7 @@ pub(crate) async fn take_back_the_yes(
 
 async fn ask(state: &Arc<AppState>, device_id: &DeviceId) -> Result<()> {
     let pairing = &state.pairing_handler;
+    let _step = pairing.one_step_at_a_time(device_id).await;
     let timestamp = pairing.initiate_pairing(device_id).await?;
     // Without the certificate there is no key to show.
     stage_certificate(state, device_id).await;
@@ -149,6 +143,30 @@ async fn ask(state: &Arc<AppState>, device_id: &DeviceId) -> Result<()> {
 
 /// Say no to the device's request, or take ours back.
 pub(crate) async fn end(state: &AppState, device_id: &DeviceId) -> Result<()> {
+    let _step = state.pairing_handler.one_step_at_a_time(device_id).await;
+    end_now(state, device_id).await
+}
+
+/// Say no to the request that was shown.
+async fn reject(state: &AppState, device_id: &DeviceId, shown: &Asked) -> Result<()> {
+    let _step = state.pairing_handler.one_step_at_a_time(device_id).await;
+    if state.pairing_handler.asked(device_id).await.as_ref() != Some(shown) {
+        return Err(Error::NoPendingPairRequest(device_id.clone()));
+    }
+    end_now(state, device_id).await
+}
+
+/// Nobody answered in time: the other side may still be waiting.
+async fn timed_out(state: &AppState, device_id: &DeviceId) {
+    let pairing = &state.pairing_handler;
+    let _step = pairing.one_step_at_a_time(device_id).await;
+    // Not while another request, or a pairing, has taken its place.
+    if !pairing.has_pending_request(device_id).await && !pairing.is_paired(device_id).await {
+        super::device_removal::notify_peer_unpair(state, device_id).await;
+    }
+}
+
+async fn end_now(state: &AppState, device_id: &DeviceId) -> Result<()> {
     state
         .pairing_handler
         .end_request(device_id, PairingFailure::CancelledHere)
@@ -195,15 +213,15 @@ fn expire_after(state: &Arc<AppState>, timeout: SignedDuration) {
     });
 }
 
+const CLOCK_POPUP_EVERY: Duration = Duration::from_secs(30);
+
 /// Show each request on the desktop, and end what nobody answers.
 pub(crate) fn watch(state: &Arc<AppState>) {
     let mut events = state.broadcaster.subscribe();
     let state = state.clone();
     tokio::spawn(async move {
-        // The requests on screen, each with its key. A request the device
-        // repeats is the same one.
-        let mut shown: HashMap<DeviceId, (Option<String>, tokio::task::JoinHandle<()>)> =
-            HashMap::new();
+        let mut shown: HashMap<DeviceId, Asked> = HashMap::new();
+        let mut clock_shown: Option<tokio::time::Instant> = None;
         loop {
             let event = tokio::select! {
                 () = state.shutdown.cancelled() => return,
@@ -211,35 +229,44 @@ pub(crate) fn watch(state: &Arc<AppState>) {
             };
             match event {
                 Ok(DeviceEvent::PairRequested { device_id, .. }) => {
-                    let [_, timeout] = state.pairing_handler.timeouts();
-                    expire_after(&state, timeout);
-                    let key = state.pairing_handler.get_verification_key(&device_id).await;
-                    let key = key.unwrap_or_default();
-                    shown.retain(|_, (_, popup)| !popup.is_finished());
-                    if shown.get(&device_id).is_some_and(|(k, _)| *k == key) {
+                    let Some(asked) = state.pairing_handler.asked(&device_id).await else {
+                        continue;
+                    };
+                    let waiting = state.pairing_handler.incoming_requests().await;
+                    shown.retain(|id, _| waiting.contains(id));
+                    // Shown once: a device that repeats it would fill the
+                    // screen.
+                    if shown.insert(device_id.clone(), asked.clone()).as_ref() == Some(&asked) {
                         continue;
                     }
-                    let popup = tokio::spawn(show_request(
-                        state.clone(),
-                        device_id.clone(),
-                        key.clone(),
-                        state.broadcaster.subscribe(),
-                    ));
-                    shown.insert(device_id, (key, popup));
+                    let [_, timeout] = state.pairing_handler.timeouts();
+                    expire_after(&state, timeout);
+                    let events = state.broadcaster.subscribe();
+                    tokio::spawn(show_request(state.clone(), device_id, asked, events));
                 }
                 // As upstream (pairinghandler.cpp, pairingTimeout).
                 Ok(DeviceEvent::PairingFailed {
                     device_id,
                     reason: PairingFailure::TimedOut,
-                }) => super::device_removal::notify_peer_unpair(&state, &device_id).await,
+                }) => timed_out(&state, &device_id).await,
                 // Nobody else is told: the request never became one.
                 Ok(DeviceEvent::PairingFailed {
                     device_id,
                     reason: PairingFailure::ClocksDiffer,
                 }) => {
-                    let summary = |name: &str| format!("{name} could not pair");
-                    let body = "Its clock and this computer's are more than half an hour apart.";
-                    state.popups.show(&device_id, summary, body).await;
+                    // Anyone on the network can make this happen, and as
+                    // often as they like.
+                    if clock_shown.is_some_and(|at| at.elapsed() < CLOCK_POPUP_EVERY) {
+                        continue;
+                    }
+                    clock_shown = Some(tokio::time::Instant::now());
+                    let state = state.clone();
+                    tokio::spawn(async move {
+                        let summary = |name: &str| format!("{name} could not pair");
+                        let body =
+                            "Its clock and this computer's are more than half an hour apart.";
+                        state.popups.show(&device_id, summary, body).await;
+                    });
                 }
                 Ok(_) | Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => return,
@@ -252,7 +279,7 @@ pub(crate) fn watch(state: &Arc<AppState>) {
 async fn show_request(
     state: Arc<AppState>,
     device_id: DeviceId,
-    key: Option<String>,
+    asked: Asked,
     mut events: tokio::sync::broadcast::Receiver<DeviceEvent>,
 ) {
     const ACCEPT: &str = "accept";
@@ -260,7 +287,7 @@ async fn show_request(
     let Some(name) = state.popups.device_name(&device_id).await else {
         return;
     };
-    let body = match &key {
+    let body = match &asked.key {
         Some(key) => format!("Accept only if the device shows the same key: {key}"),
         None => "The device gave no key to compare.".to_string(),
     };
@@ -272,16 +299,8 @@ async fn show_request(
     let Some(mut popup) = state.popups.post(&device_id, popup).await else {
         return;
     };
-    let still_this_one = || async {
-        state.pairing_handler.pair_state(&device_id).await == PairState::RequestedByPeer
-            && state
-                .pairing_handler
-                .get_verification_key(&device_id)
-                .await
-                .ok()
-                .flatten()
-                == key
-    };
+    let still_this_one =
+        || async { state.pairing_handler.asked(&device_id).await.as_ref() == Some(&asked) };
     loop {
         // Asked after the subscription, so an end in between is not missed.
         if !still_this_one().await {
@@ -291,9 +310,11 @@ async fn show_request(
             () = state.shutdown.cancelled() => return popup.close().await,
             button = popup.answer() => {
                 let answered = match button.as_deref() {
-                    Some(ACCEPT) => accept_shown(&state, &device_id, &key).await,
-                    // Not a later request that took its place.
-                    Some(REJECT) if still_this_one().await => end(&state, &device_id).await,
+                    Some(ACCEPT) => {
+                        let _answering = state.pairing_handler.one_answer_at_a_time().await;
+                        accept(&state, &device_id, &asked).await
+                    }
+                    Some(REJECT) => reject(&state, &device_id, &asked).await,
                     // Closed without an answer: it can still be answered
                     // elsewhere, until its time is up.
                     _ => return,
@@ -319,7 +340,7 @@ mod tests {
     use crate::api::handlers::device_tests::{connect_peer, test_state, OUR_ID, PEER_ID};
     use crate::device::{Device, DeviceType};
     use crate::plugins::desktop_popup::fake::{until, Desktop};
-    use crate::protocol::ConnectionManager;
+    use crate::protocol::{ConnectionManager, PairState};
 
     /// The daemon linked to a device it is not paired with, and a desktop.
     struct Rig {
@@ -451,7 +472,9 @@ mod tests {
         rig.device_asks(0).await;
         rig.desktop.popup(1).await;
         rig.desktop.dismiss(1).await;
+        rig.device_asks(0).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(rig.desktop.count(), 1, "nor does it come back");
         assert_eq!(rig.pair_state().await, PairState::RequestedByPeer);
         let paired = accept_or_ask(&rig.state, &peer_id()).await;
         assert_eq!(paired.expect("accepted"), Paired::Now);
@@ -463,10 +486,63 @@ mod tests {
     async fn the_yes_is_for_the_key_shown() {
         let rig = rig().await;
         rig.device_asks(0).await;
-        let other = Some("00000000".to_string());
-        let accepted = accept_shown(&rig.state, &peer_id(), &other).await;
+        let pairing = &rig.state.pairing_handler;
+        let mut other = pairing.asked(&peer_id()).await.expect("asked");
+        other.key = Some("00000000".to_string());
+        let accepted = accept(&rig.state, &peer_id(), &other).await;
         assert!(matches!(accepted, Err(Error::NoPendingPairRequest(_))));
+        let rejected = reject(&rig.state, &peer_id(), &other).await;
+        assert!(matches!(rejected, Err(Error::NoPendingPairRequest(_))));
         assert_eq!(rig.pair_state().await, PairState::RequestedByPeer);
+    }
+
+    /// Protocol 7 has no key to tell two requests apart.
+    #[tokio::test]
+    async fn a_popup_does_not_answer_the_request_after_its_own() {
+        let rig = rig().await;
+        let pairing = &rig.state.pairing_handler;
+        let phone = peer_id();
+        let ask = || pairing.receive_pair_request(&phone, None);
+        ask().await.expect("asked");
+        let first = pairing.asked(&peer_id()).await.expect("waiting");
+        assert_eq!(first.key, None);
+        end(&rig.state, &peer_id()).await.expect("ended");
+        ask().await.expect("asked again");
+        assert!(accept(&rig.state, &peer_id(), &first).await.is_err());
+        assert!(reject(&rig.state, &peer_id(), &first).await.is_err());
+        assert_eq!(rig.pair_state().await, PairState::RequestedByPeer);
+    }
+
+    /// The no to the request that ran out would end the one made since.
+    #[tokio::test]
+    async fn a_late_timeout_does_not_end_the_next_request() {
+        let rig = rig().await;
+        accept_or_ask(&rig.state, &peer_id()).await.expect("asked");
+        assert!(rig.device_is_told().await);
+        timed_out(&rig.state, &peer_id()).await;
+        end(&rig.state, &peer_id()).await.expect("ended");
+        assert!(!rig.device_is_told().await);
+        accept_or_ask(&rig.state, &peer_id()).await.expect("asked");
+        assert!(rig.device_is_told().await, "told no once, not twice");
+    }
+
+    /// A no waits for what is being sent to the device, and the next
+    /// request for the no.
+    #[tokio::test]
+    async fn what_a_device_is_told_goes_in_order() {
+        let rig = rig().await;
+        let phone = peer_id();
+        let pairing = &rig.state.pairing_handler;
+        let step = pairing.one_step_at_a_time(&phone).await;
+        let state = rig.state.clone();
+        let asking = tokio::spawn(async move { accept_or_ask(&state, &peer_id()).await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(rig.pair_state().await, PairState::NotPaired);
+        let other = "another-device-aaaaaaaaaaaaaaaaaa".to_string();
+        drop(rig.state.pairing_handler.one_step_at_a_time(&other).await);
+        drop(step);
+        asking.await.expect("ran").expect("asked");
+        assert_eq!(rig.pair_state().await, PairState::Requested);
     }
 
     #[tokio::test]
@@ -514,6 +590,10 @@ mod tests {
         assert_eq!(popup.summary, "My phone could not pair");
         assert_eq!(rig.pair_state().await, PairState::NotPaired);
         assert_eq!(rig.failure(), Some(PairingFailure::ClocksDiffer));
+        // Over and over, it does not fill the screen.
+        rig.device_asks(3600).await;
+        rig.device_asks(0).await;
+        assert_eq!(rig.desktop.popup(2).await.summary, "My phone wants to pair");
     }
 
     #[tokio::test]

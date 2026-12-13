@@ -104,9 +104,10 @@ impl DesktopPopups {
             let mut shown = self.shown.lock().unwrap_or_else(|e| e.into_inner());
             shown.push((popup.summary.clone(), body));
         }
-        let shown = match self.connection().await {
-            Ok(bus) => Shown::post(&bus, device_id, &popup).await,
-            Err(e) => Err(e),
+        let shown = match self.try_post(device_id, &popup).await {
+            Ok(shown) => Ok(shown),
+            // The bus may have been restarted since the last popup.
+            Err(_) => self.try_post(device_id, &popup).await,
         };
         match shown {
             Ok(shown) => {
@@ -114,8 +115,6 @@ impl DesktopPopups {
                 Some(shown)
             }
             Err(e) => {
-                // The next popup tries a new connection.
-                *self.bus.lock().await = None;
                 warn!(
                     device_id = %device_id,
                     error = %e,
@@ -125,6 +124,16 @@ impl DesktopPopups {
                 None
             }
         }
+    }
+
+    /// After a failure the next try has a new connection.
+    async fn try_post(&self, device_id: &str, popup: &Popup) -> zbus::Result<Shown> {
+        let bus = self.connection().await?;
+        let shown = Shown::post(&bus, device_id, popup).await;
+        if shown.is_err() {
+            *self.bus.lock().await = None;
+        }
+        shown
     }
 
     async fn connection(&self) -> zbus::Result<zbus::Connection> {

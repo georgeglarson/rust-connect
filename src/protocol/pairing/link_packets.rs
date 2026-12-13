@@ -182,6 +182,8 @@ pub(crate) async fn handle_pair_packet(
                 }
             }
             let cert_der = cm.get_peer_certificate(device_id).await;
+            // The no to one that has just run out is not for this one.
+            let _step = pairing.one_step_at_a_time(device_id).await;
             if let Err(e) = pairing
                 .receive_pair_request_with_cert(device_id, pair_ts, cert_der)
                 .await

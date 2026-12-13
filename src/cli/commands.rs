@@ -464,7 +464,10 @@ fn cmd_encryption(
         ("This computer:      ", "own_fingerprint"),
         ("The device:         ", "device_fingerprint"),
     ] {
-        let fingerprint = output::fingerprint(text(name).unwrap_or_default());
+        let Some(fingerprint) = text(name) else {
+            return Err(CliError::Api(format!("daemon reply has no \"{name}\"")));
+        };
+        let fingerprint = output::fingerprint(fingerprint);
         writeln!(out, "{label}{fingerprint}")?;
     }
     if let Some(version) = data.get("protocol_version") {

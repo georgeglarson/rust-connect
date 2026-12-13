@@ -182,6 +182,7 @@ pub async fn pair_device(
     Path(device_id): Path<String>,
 ) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
+    require_known(&state, &device_id).await?;
 
     // Run apart from the request, and wait for it, as in `delete_device`: cut
     // off after the yes is sent, the phone would be paired and we would not.
@@ -198,6 +199,18 @@ pub async fn pair_device(
             Paired::Asked => "pairing_initiated",
         },
     })))
+}
+
+/// A device that is on record, or linked just now.
+async fn require_known(
+    state: &AppState,
+    device_id: &String,
+) -> Result<(), (axum::http::StatusCode, Json<ApiError>)> {
+    if state.connection_manager.is_connected(device_id).await {
+        return Ok(());
+    }
+    let known = state.registry.get(device_id).await;
+    known.map(drop).map_err(api_err)
 }
 
 fn stopped_partway(
@@ -259,7 +272,8 @@ pub async fn get_device_encryption(
         own_fingerprint: certificates.own_fingerprint().map_err(api_err)?,
         device_fingerprint: certificates
             .load_peer_fingerprint(&device_id)
-            .map_err(api_err)?,
+            // The device is there; its certificate should be too.
+            .map_err(|e| api_err(Error::Internal(e.to_string())))?,
         protocol_version: device.protocol_version,
     })))
 }
@@ -274,6 +288,7 @@ pub async fn get_device_encryption(
     responses(
         (status = 200, description = "The device's pairing request was rejected, or ours taken back", body = ApiResponse<PairResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
         (status = 409, description = "No pairing request is waiting", body = ApiError),
         (status = 500, description = "Internal error", body = ApiError),
     ),
@@ -284,6 +299,7 @@ pub async fn cancel_pairing(
     Path(device_id): Path<String>,
 ) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
+    require_known(&state, &device_id).await?;
     let id = device_id.clone();
     // Apart from the request, as in `pair_device`.
     tokio::spawn(async move { crate::services::pairing::end(&state, &id).await })

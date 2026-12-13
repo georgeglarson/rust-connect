@@ -885,8 +885,8 @@
 
             const encryption = document.getElementById('encryption');
             encryption.style.display = d.pair_state === 'paired' ? '' : 'none';
-            // Open for one device, it says nothing about the next.
-            if (encryption.dataset.device !== d.id) {
+            // Open for one pairing, it says nothing about the next.
+            if (encryption.dataset.device !== d.id || d.pair_state !== 'paired') {
                 encryption.dataset.device = d.id;
                 encryption.open = false;
                 document.getElementById('encryption-text').textContent = '';

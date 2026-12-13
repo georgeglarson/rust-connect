@@ -806,6 +806,7 @@ impl CertificateManager {
             self.key_path(device_id),
             self.peer_cert_path(device_id),
             self.fingerprint_path(device_id),
+            self.pairing_key_path(device_id),
         ]
         .into_iter()
         .flatten()
@@ -1008,6 +1009,7 @@ impl CertificateManager {
         let Some(key) = key else {
             return remove_if_present(&path, "Failed to delete the pairing key");
         };
+        self.init()?;
         fs::write(&path, key).map_err(|e| {
             Error::io(
                 format!("Failed to write the pairing key: {e}"),

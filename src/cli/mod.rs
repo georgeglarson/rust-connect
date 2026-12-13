@@ -378,6 +378,16 @@ mod tests {
             other => panic!("expected pair, got {other:?}"),
         }
 
+        let cli = parse(&["rust-connect", "pair", "abc123", "--cancel"]).expect("parse");
+        assert!(matches!(
+            cli.command,
+            Some(Command::Pair { cancel: true, .. })
+        ));
+        assert!(parse(&["rust-connect", "pair", "abc123", "--yes", "--cancel"]).is_err());
+
+        let cli = parse(&["rust-connect", "encryption", "abc123"]).expect("parse");
+        assert!(matches!(cli.command, Some(Command::Encryption { .. })));
+
         let cli = parse(&["rust-connect", "unpair", "abc123"]).expect("parse");
         assert!(matches!(cli.command, Some(Command::Unpair { .. })));
 
