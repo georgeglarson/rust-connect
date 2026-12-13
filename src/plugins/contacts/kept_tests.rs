@@ -66,6 +66,15 @@ async fn contacts_are_files_that_the_next_run_starts_with() {
     receives(&plugin, "vcards", changed).await;
     assert_eq!(receives(&plugin, "uids_timestamps", report).await, None);
     let plugin = next_run(dir.path(), &["Anna"]).await;
+    let held = plugin.devices.read().unwrap()[PHONE].total_vcard_bytes;
+    assert_eq!(held, card("Anna").len());
+
+    // It was deleted and is back, as it was.
+    let none = json!({ "uids": [] });
+    assert_eq!(receives(&plugin, "uids_timestamps", none).await, None);
+    let report = json!({ "uids": ["1"], "1": "11" });
+    let asked = receives(&plugin, "uids_timestamps", report).await;
+    assert_eq!(asked, Some(json!(["1"])));
 
     plugin.forget(PHONE).await;
     assert!(names(&plugin).is_empty());

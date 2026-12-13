@@ -94,12 +94,21 @@ async fn what_the_answer_leaves_out_was_deleted_on_the_phone() {
     assert_eq!(packet.body["rangeStartTimestamp"], 40);
     // From the list of conversations, which may come in between.
     receives(&plugin, json!([message(5, 50)])).await;
+    let mut other = message(9, 10);
+    other["thread_id"] = json!(8);
+    receives(&plugin, json!([message(5, 50), other])).await;
     // 3 is gone; before 2 and after 4 the answer does not say.
     receives(&plugin, json!([message(2, 20), message(4, 40)])).await;
     assert_eq!(ids(&plugin), [1, 2, 4, 5]);
     // That was the answer.
     receives(&plugin, json!([message(1, 10), message(5, 50)])).await;
     assert_eq!(ids(&plugin), [1, 2, 4, 5]);
+
+    // The answer may end between two of the same moment.
+    receives(&plugin, json!([message(6, 20), message(7, 40)])).await;
+    let _ = plugin.request_thread(PHONE, 7, Some(40));
+    receives(&plugin, json!([message(2, 20), message(4, 40)])).await;
+    assert_eq!(ids(&plugin), [1, 2, 6, 4, 7, 5]);
 }
 
 /// Such as that of a conversation of one message, which looks like a new
@@ -135,7 +144,10 @@ async fn a_reply_goes_to_everybody_over_the_same_sim() {
     let mut nobody = message(2, 20);
     nobody["addresses"] = json!([]);
     nobody["sub_id"] = json!(-1);
-    receives(&plugin, json!([group, nobody])).await;
+    // Before the others joined.
+    let mut first = message(3, 5);
+    first["addresses"] = json!([{ "address": "+1" }]);
+    receives(&plugin, json!([first, group, nobody])).await;
     let (addresses, sim) = plugin.reply_to(PHONE, 7).unwrap();
     assert_eq!(addresses, ["+1", "+2"]);
     assert_eq!(sim, Some(2));
@@ -245,6 +257,8 @@ async fn a_file_is_fetched_once_and_gone_when_the_device_is() {
         .unwrap();
     assert_eq!(p.plugin.attachment(PHONE, 11).await.unwrap().path, one.path);
 
+    let of_another = p.plugin.attachment(US, 11).await.unwrap_err();
+    assert!(matches!(of_another, Error::NotFound { .. }));
     let unknown = p.plugin.attachment(PHONE, 13).await.unwrap_err();
     assert!(matches!(unknown, Error::NotFound { .. }), "{unknown:?}");
 
