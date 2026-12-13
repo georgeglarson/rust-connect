@@ -6,12 +6,14 @@ mod computer;
 mod device;
 pub mod plugins;
 pub mod share;
+pub mod transfers;
 mod ui;
 
 pub use computer::*;
 pub use device::*;
 pub use plugins::*;
 pub use share::*;
+pub use transfers::*;
 pub use ui::*;
 
 #[cfg(test)]

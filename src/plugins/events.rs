@@ -100,10 +100,10 @@ pub enum PluginEvent {
         url: String,
         opened: bool,
     },
-    ShareProgress {
+    /// Files being received or sent: how far they are, and how it ended.
+    TransferUpdate {
         device_id: String,
-        number_of_files: u32,
-        total_payload_size: u64,
+        transfer: crate::plugins::share::Transfer,
     },
     /// Local sink state refresh from the PulseAudio/PipeWire backend.
     /// `device_id` is "local" — these are the sinks WE expose, not a
@@ -268,15 +268,17 @@ mod tests {
         assert!(json.contains("\"type\":\"ShareUrl\""), "{json}");
         assert!(json.contains("\"opened\":true"), "{json}");
 
-        let progress = PluginEvent::ShareProgress {
+        let progress = PluginEvent::TransferUpdate {
             device_id: "phone-1".to_string(),
-            number_of_files: 3,
-            total_payload_size: 123_456,
+            transfer: crate::plugins::share::Transfer::new(
+                "phone-1",
+                crate::plugins::share::Direction::Receiving,
+            ),
         };
         let json =
             serde_json::to_string(&progress).expect("Serialization of known types cannot fail");
-        assert!(json.contains("\"type\":\"ShareProgress\""), "{json}");
-        assert!(json.contains("\"number_of_files\":3"), "{json}");
+        assert!(json.contains("\"type\":\"TransferUpdate\""), "{json}");
+        assert!(json.contains("\"state\":\"running\""), "{json}");
     }
 
     #[tokio::test]

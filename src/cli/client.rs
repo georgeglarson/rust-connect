@@ -40,13 +40,10 @@ impl ApiClient {
             .http_status_as_error(false)
             .build()
             .new_agent();
-        // File uploads: the daemon holds the request open until the PHONE
-        // finishes pulling the payload, so a short global timeout would
-        // abort slow-but-healthy transfers client-side. 10 minutes is a
-        // budget, not a latency expectation.
+        // The daemon answers an upload once the device has the file, which
+        // takes as long as it takes.
         let file_agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(3)))
-            .timeout_global(Some(Duration::from_secs(600)))
             .http_status_as_error(false)
             .build()
             .new_agent();
@@ -118,21 +115,23 @@ impl ApiClient {
         self.finish(url, resp)
     }
 
-    /// Stream `file` as the request body (ureq reads it in chunks with a
-    /// Content-Length from the file size — no full-file buffering).
+    /// Stream `content` as the request body.
     pub fn post_file(
         &self,
         path: &str,
-        content_type: &str,
-        file: std::fs::File,
+        size: u64,
+        mut content: impl std::io::Read,
     ) -> Result<String, CliError> {
         let url = self.url(path);
         let resp = self
             .file_agent
             .post(&url)
             .header("X-API-Key", &self.api_key)
-            .content_type(content_type)
-            .send(file);
+            .content_type("application/octet-stream")
+            .header("Content-Length", size.to_string())
+            // A refusal comes before the file is sent, not as a broken pipe.
+            .header("Expect", "100-continue")
+            .send(ureq::SendBody::from_reader(&mut content));
         self.finish(url, resp)
     }
 

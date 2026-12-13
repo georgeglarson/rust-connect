@@ -80,6 +80,8 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::send_text_to_device,
         handlers::send_url_to_device,
         handlers::list_share_files,
+        handlers::list_transfers,
+        handlers::cancel_transfer,
     ),
     components(schemas(
         ApiError,
@@ -166,6 +168,11 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::plugins::findmyphone::FindMyPhoneResponse,
         handlers::plugins::volume::VolumeControlSentResponse,
         handlers::share::ShareFilesResponse,
+        handlers::transfers::TransfersResponse,
+        handlers::transfers::CancelledTransfer,
+        crate::plugins::share::Transfer,
+        crate::plugins::share::TransferState,
+        crate::plugins::share::Direction,
         handlers::share::SharedFile,
         handlers::share::ShareFileSentResponse,
         handlers::share::ShareTextSentResponse,
@@ -220,7 +227,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
                        # Server-Sent Events\n\n\
                        `GET /api/v1/events` is a `text/event-stream` of four frame shapes:\n\n\
                        - **`event: snapshot`** (named) — first frame on every (re)connect. Data is the same JSON `GET /api/v1/devices` returns in its `data` envelope (full `pair_state` + `verification_key` overlay). Use it to render the device pane on connect and after a `lagged` frame, without a follow-up REST call.\n\n\
-                       - **unnamed data frame** — `data: <json>\\n\\n` carrying one device or plugin event. The JSON object includes a `kind` discriminator (snake-cased `<enum>.<variant>`), the existing legacy `event_type`/`type` field for backward compatibility, and the original payload keys. Possible `kind` values: `device.discovered`, `device.state_changed`, `device.paired`, `device.unpaired`, `device.plugin_settings_changed`, `device.pair_requested`, `device.pairing_failed`, `device.connected`, `device.disconnected`, `device.removed`, `plugin.notification`, `plugin.battery`, `plugin.connectivity_update`, `plugin.mpris_update`, `plugin.telephony_update`, `plugin.clipboard_update`, `plugin.sftp_update`, `plugin.remote_keyboard_echo`, `plugin.remote_keyboard_state`, `plugin.remote_commands_update`, `plugin.share_text`, `plugin.share_url`, `plugin.share_progress`, `plugin.system_volume_update`, `plugin.sms_threads_update`, `plugin.contacts_update`.\n\n\
+                       - **unnamed data frame** — `data: <json>\\n\\n` carrying one device or plugin event. The JSON object includes a `kind` discriminator (snake-cased `<enum>.<variant>`), the existing legacy `event_type`/`type` field for backward compatibility, and the original payload keys. Possible `kind` values: `device.discovered`, `device.state_changed`, `device.paired`, `device.unpaired`, `device.plugin_settings_changed`, `device.pair_requested`, `device.pairing_failed`, `device.connected`, `device.disconnected`, `device.removed`, `plugin.notification`, `plugin.battery`, `plugin.connectivity_update`, `plugin.mpris_update`, `plugin.telephony_update`, `plugin.clipboard_update`, `plugin.sftp_update`, `plugin.remote_keyboard_echo`, `plugin.remote_keyboard_state`, `plugin.remote_commands_update`, `plugin.share_text`, `plugin.share_url`, `plugin.transfer_update`, `plugin.system_volume_update`, `plugin.sms_threads_update`, `plugin.contacts_update`.\n\n\
                        - **`event: lagged`** (named) — broadcast channel dropped `N` events before delivery. Data is `{\"dropped\": N}`, and the frame is followed in the same chunk by a fresh `snapshot`, so the client re-renders without a REST call.\n\n\
                        - **keepalive comment** — `: keepalive\\n\\n` every 15s. SSE consumers ignore comment lines; the wire sees traffic so a dead upstream surfaces as a closed connection within ~15s rather than a half-open socket.\n\n\
                        Snapshot, event, and lagged frames carry an `id: <n>` line: a per-connection counter that starts at 1 and has no gaps (keepalives carry none and consume none), for correlating frames in a client log. The drop signal is the `lagged` frame, not an id gap. `Last-Event-ID` resume is not implemented.",

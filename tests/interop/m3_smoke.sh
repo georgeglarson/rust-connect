@@ -172,11 +172,9 @@ check "kde→rust ping: rust log shows event: \"ping\"" \
 log "=== Phase 2: share kde→rust ==="
 SHARE_OK=1
 SHARE_STAGE="$KDE_HOME/home/Downloads/m3-staged-content.txt"
-# The rust plugin writes under dirs::download_dir() OR
-# /tmp/rust-connect-downloads (the documented fallback when dirs returns
-# None — the rust harness HOME has no $HOME/Downloads so dirs returns
-# None). The rust log shows the actual path used; we check the fallback.
-SHARE_EXPECT="/tmp/rust-connect-downloads/m3-staged-content.txt"
+# The rust harness HOME sets no download folder, so the rust plugin falls
+# back to $HOME/Downloads.
+SHARE_EXPECT="$WORK/rust-home/Downloads/m3-staged-content.txt"
 mkdir -p "$(dirname "$SHARE_STAGE")" "$(dirname "$SHARE_EXPECT")"
 # Known content: 64 bytes deterministic + size + name so we can assert
 # both content equality AND that the file isn't a default placeholder.
@@ -214,6 +212,52 @@ else
 fi
 check "kde→rust share: file content matches at \$RUST_HOME/Downloads" \
     "$SHARE_OK" "expected $SHARE_BYTES bytes of staged content at $SHARE_EXPECT"
+
+# ---------------------------------------------------------------- phase 2b
+# Files past the old 100 MB limit, empty ones and several at once, both
+# ways, with their dates.
+log "=== Phase 2b: large, empty and several files, both directions ==="
+BIG=$((150 * 1024 * 1024))
+FILES_STAGE="$WORK/stage"
+mkdir -p "$FILES_STAGE"
+same_file() { # same_file <a> <b>
+    [[ -f "$2" ]] && cmp -s "$1" "$2" && [[ "$(stat -c %Y "$1")" == "$(stat -c %Y "$2")" ]]
+}
+for name in big empty small; do
+    case "$name" in
+        big)   head -c "$BIG" /dev/urandom ;;
+        empty) : ;;
+        small) echo "small" ;;
+    esac | tee "$FILES_STAGE/m3-kde-$name.bin" > "$FILES_STAGE/m3-rust-$name.bin"
+done
+touch -d "2020-02-03 04:05:06" "$FILES_STAGE"/*.bin
+KDE_DOWNLOADS="$KDE_HOME/home/Downloads"
+RUST_DOWNLOADS="$WORK/rust-home/Downloads"
+rm -f "$RUST_DOWNLOADS"/m3-kde-*.bin "$KDE_DOWNLOADS"/m3-rust-*.bin
+
+env "${KDE_ENV[@]}" gdbus call --session --dest org.kde.kdeconnect \
+    --object-path "/modules/kdeconnect/devices/$RUST_ID/share" \
+    --method org.kde.kdeconnect.device.share.shareUrls \
+    "['file://$FILES_STAGE/m3-kde-big.bin','file://$FILES_STAGE/m3-kde-empty.bin','file://$FILES_STAGE/m3-kde-small.bin']" >/dev/null 2>&1
+wait_for 90 "three files from kde" test -s "$RUST_DOWNLOADS/m3-kde-small.bin"
+sleep 1
+for name in big empty small; do
+    same_file "$FILES_STAGE/m3-kde-$name.bin" "$RUST_DOWNLOADS/m3-kde-$name.bin"
+    check "kde→rust: the $name file of three arrived whole, with its date" "$?" \
+        "$(ls -l --time-style=full-iso "$RUST_DOWNLOADS" | grep m3-kde)"
+done
+
+ip netns exec "$NS_B" env "HOME=$WORK/rust-home" "$RC_BIN" --config "$WORK/rust.toml" \
+    share "$KDE_ID" "$FILES_STAGE"/m3-rust-{big,empty,small}.bin 2>&1 | tail -5
+wait_for 90 "three files from rust" test -s "$KDE_DOWNLOADS/m3-rust-small.bin"
+sleep 1
+for name in big empty small; do
+    same_file "$FILES_STAGE/m3-rust-$name.bin" "$KDE_DOWNLOADS/m3-rust-$name.bin"
+    check "rust→kde: the $name file of three arrived whole, with its date" "$?" \
+        "$(ls -l --time-style=full-iso "$KDE_DOWNLOADS" | grep m3-rust)"
+done
+rc_api /api/v1/transfers | head -c 1200; echo
+rm -f "$RUST_DOWNLOADS"/m3-kde-*.bin
 
 # ---------------------------------------------------------------- phase 3
 # clipboard both directions. The kde Xvfb has X11; the rust side has

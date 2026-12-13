@@ -55,8 +55,8 @@ advertised capabilities for, plus payload (file) transfers.
 
 **Mitigations.**
 
-- Received-file size caps (default 100 MiB) and payload transfers
-  bounded to the declared `payloadSize`, over TLS.
+- Received files one at a time per device, cancellable, and payload transfers
+  bounded to the `payloadSize` where the device declares one, over TLS.
 - Packet size caps (512 KiB pre-auth identity reads, 32 MiB steady-state)
   and per-connection rate limits bound resource exhaustion.
 - Plugins only honor capabilities negotiated at handshake; runcommand
@@ -64,9 +64,9 @@ advertised capabilities for, plus payload (file) transfers.
   exposes.
 
 **Residual risks.** Pairing is the trust boundary — a paired device can
-inject input, read notifications, and push files within the caps.
-Resource exhaustion is only partially mitigated by the size and rate
-caps. Pair deliberately; unpair aggressively.
+inject input, read notifications, and push files of any size, so it can
+fill the disk unless the user cancels the transfer. Resource exhaustion is
+only partially mitigated by the packet size and rate caps. Pair deliberately; unpair aggressively.
 
 ## Adversary class C: malicious local process
 

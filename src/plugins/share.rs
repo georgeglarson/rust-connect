@@ -9,15 +9,27 @@
 //! (receive) and :262-299 (send); kdeconnect-android
 //! plugins/share/SharePlugin.java:205-346.
 
-use std::collections::HashMap;
+mod opening;
+mod receiving;
+pub mod recent;
+mod sending;
+mod showing;
+mod transfers;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
-use tokio::sync::{OwnedSemaphorePermit, RwLock, Semaphore};
 use tracing::{error, info, warn};
 
-use crate::protocol::payload_transfer::{PayloadTransfer, PayloadTransferInfo};
-use crate::protocol::types::Packet;
+pub use opening::{UrlOpener, XdgOpenUrlOpener};
+pub use receiving::ReceivedFile;
+use receiving::{Offer, Receiver};
+pub use sending::{BatchOf, FileToSend, Sender};
+pub use transfers::{Direction, Transfer, TransferState, Transfers};
+
+use crate::protocol::payload_transfer::PayloadTransferInfo;
+use crate::protocol::types::{Packet, PayloadSize};
 use crate::utils::errors::Result;
 
 use super::plugin::Plugin;
@@ -105,52 +117,6 @@ pub fn allowed_url_scheme(url: &str) -> Option<String> {
         .then_some(scheme)
 }
 
-/// How a shared URL reaches the desktop. A trait so the plugin's decision
-/// logic is testable without spawning a process — the same shape
-/// `ClipboardBackend` (plugins/clipboard/backend.rs) uses for its session backends.
-#[async_trait::async_trait]
-pub trait UrlOpener: Send + Sync {
-    /// Hand `url` to the desktop. Returns whether the handoff started; a
-    /// missing opener binary is a degrade, never an error.
-    async fn open(&self, url: &str) -> bool;
-}
-
-/// Production opener: `xdg-open`, the freedesktop equivalent of upstream's
-/// QDesktopServices::openUrl (shareplugin.cpp:234).
-pub struct XdgOpenUrlOpener;
-
-#[async_trait::async_trait]
-impl UrlOpener for XdgOpenUrlOpener {
-    async fn open(&self, url: &str) -> bool {
-        match tokio::process::Command::new("xdg-open")
-            .arg(url)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-        {
-            Ok(mut child) => {
-                // xdg-open forks to the real handler and exits; reap it
-                // rather than leaving the child for tokio's orphan queue.
-                tokio::spawn(async move {
-                    if let Err(e) = child.wait().await {
-                        warn!(error = %e, event = "share_url_wait_failed", "xdg-open wait failed");
-                    }
-                });
-                true
-            }
-            Err(e) => {
-                warn!(
-                    error = %e,
-                    event = "share_url_open_failed",
-                    "Failed to spawn xdg-open — surfacing the URL without opening it"
-                );
-                false
-            }
-        }
-    }
-}
-
 /// See that a file can be written to `folder`. A missing one is not
 /// created: it may be on a drive that is not plugged in, and files written
 /// where the drive belongs would be out of sight once it is back.
@@ -165,45 +131,11 @@ pub(crate) async fn check_writable(folder: &Path) -> std::io::Result<()> {
 }
 
 pub struct SharePlugin {
-    download_dir: PathBuf,
-    device_settings: Arc<super::DeviceSettingsStore>,
-    received_files: Arc<RwLock<Vec<ReceivedFile>>>,
-    max_file_size_bytes: u64,
-    cert_manager: Option<Arc<crate::protocol::crypto::CertificateManager>>,
-    connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
-    global_transfer_permits: Arc<Semaphore>,
-    device_transfer_permits: Arc<RwLock<HashMap<String, Arc<Semaphore>>>>,
+    receiver: Receiver,
+    sender: Arc<Sender>,
     plugin_events: Arc<PluginEventBroadcaster>,
     clipboard: Option<Arc<super::ClipboardPlugin>>,
-    popups: Arc<super::desktop_popup::DesktopPopups>,
-    url_opener: Arc<dyn UrlOpener>,
-    batch_totals: Arc<std::sync::RwLock<HashMap<String, BatchTotals>>>,
 }
-
-#[derive(Debug, Clone)]
-pub struct ReceivedFile {
-    pub device_id: String,
-    pub filename: String,
-    pub path: PathBuf,
-    pub size: u64,
-}
-
-const DEFAULT_MAX_FILE_SIZE_MB: u64 = 100;
-/// A paired device can fire unbounded concurrent share requests, each up to
-/// the size cap — a disk-fill DoS. Cap in-flight incoming transfers; the
-/// share protocol has no rejection reply, so excess requests are logged and
-/// dropped.
-const MAX_TRANSFERS_PER_DEVICE: usize = 3;
-const MAX_TRANSFERS_GLOBAL: usize = 8;
-/// Cap on distinct per-device semaphore entries: the map is keyed by
-/// peer-supplied device ID, so without a bound a flood of spoofed IDs grows
-/// it forever. A full map rejects transfers from unknown devices — 64
-/// concurrent devices is far past any real deployment.
-const MAX_TRANSFER_DEVICES: usize = 64;
-/// Bound on the in-memory received-file history: only the most recent
-/// `MAX_RECEIVED_FILES` entries are kept (oldest dropped first), like
-/// runcommand's `MAX_EXECUTED_RECORDS`.
-const MAX_RECEIVED_FILES: usize = 100;
 
 impl Default for SharePlugin {
     fn default() -> Self {
@@ -213,21 +145,16 @@ impl Default for SharePlugin {
 
 impl SharePlugin {
     pub fn new() -> Self {
+        let plugin_events = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
+        let receiver = Receiver::new(plugin_events.clone());
         Self {
-            download_dir: dirs::download_dir()
-                .unwrap_or_else(|| PathBuf::from("/tmp/rust-connect-downloads")),
-            device_settings: Arc::default(),
-            received_files: Arc::new(RwLock::new(Vec::new())),
-            max_file_size_bytes: DEFAULT_MAX_FILE_SIZE_MB * 1024 * 1024,
-            cert_manager: None,
-            connection_manager: None,
-            global_transfer_permits: Arc::new(Semaphore::new(MAX_TRANSFERS_GLOBAL)),
-            device_transfer_permits: Arc::new(RwLock::new(HashMap::new())),
-            plugin_events: Arc::new(PluginEventBroadcaster::new(16, "plugin")),
+            sender: Arc::new(Sender::new(
+                receiver.transfers.clone(),
+                receiver.popups.clone(),
+            )),
+            receiver,
+            plugin_events,
             clipboard: None,
-            popups: Arc::default(),
-            url_opener: Arc::new(XdgOpenUrlOpener),
-            batch_totals: Arc::new(std::sync::RwLock::new(HashMap::new())),
         }
     }
 
@@ -238,7 +165,7 @@ impl SharePlugin {
         mut self,
         cert_manager: Arc<crate::protocol::crypto::CertificateManager>,
     ) -> Self {
-        self.cert_manager = Some(cert_manager);
+        self.receiver.certs = Some(cert_manager);
         self
     }
 
@@ -248,13 +175,15 @@ impl SharePlugin {
         mut self,
         connection_manager: Arc<crate::protocol::ConnectionManager>,
     ) -> Self {
-        self.connection_manager = Some(connection_manager);
+        self.receiver.connections = Some(connection_manager);
         self
     }
 
     /// Wire the daemon's plugin-event broadcaster. Without it the plugin
     /// still works; its events just go to a broadcaster nobody subscribed to.
     pub fn with_events(mut self, plugin_events: Arc<PluginEventBroadcaster>) -> Self {
+        self.receiver.transfers = Arc::new(Transfers::new(plugin_events.clone()));
+        self.renew_sender();
         self.plugin_events = plugin_events;
         self
     }
@@ -268,62 +197,43 @@ impl SharePlugin {
     /// Where each device's folder is set. Without it everything goes to the
     /// download dir.
     pub fn with_device_settings(mut self, settings: Arc<super::DeviceSettingsStore>) -> Self {
-        self.device_settings = settings;
+        self.receiver.device_settings = settings;
         self
-    }
-
-    /// Where what `device_id` sends is kept: the folder set for it, or the
-    /// download dir when there is none or it cannot be written to (a drive
-    /// that is not plugged in), so that nothing is lost.
-    async fn folder_for(&self, device_id: &str) -> PathBuf {
-        let Some(folder) = self.device_settings.get(device_id).receive_folder else {
-            return self.download_dir.clone();
-        };
-        let folder = PathBuf::from(folder);
-        match check_writable(&folder).await {
-            Ok(()) => folder,
-            Err(e) => {
-                warn!(
-                    device_id = %device_id,
-                    folder = ?folder,
-                    error = %e,
-                    event = "share_folder_unusable",
-                    "Cannot write to the folder set for this device; using the download folder"
-                );
-                self.download_dir.clone()
-            }
-        }
     }
 
     /// Show on the desktop what arrives.
     pub fn with_popups(mut self, popups: Arc<super::desktop_popup::DesktopPopups>) -> Self {
-        self.popups = popups;
+        self.receiver.popups = popups;
+        self.renew_sender();
         self
+    }
+
+    /// It shares the transfers and popups with the receiving side.
+    fn renew_sender(&mut self) {
+        let (transfers, popups) = (&self.receiver.transfers, &self.receiver.popups);
+        self.sender = Arc::new(Sender::new(transfers.clone(), popups.clone()));
+    }
+
+    /// What sends files to the devices.
+    pub fn sender(&self) -> &Arc<Sender> {
+        &self.sender
     }
 
     /// Replace the URL opener. Production uses `XdgOpenUrlOpener`; tests
     /// substitute a recording one.
     pub fn with_url_opener(mut self, opener: Arc<dyn UrlOpener>) -> Self {
-        self.url_opener = opener;
+        self.receiver.opener = opener;
         self
     }
 
-    /// The most recent batch totals reported by `device_id`, if any.
-    pub fn batch_totals(&self, device_id: &str) -> Option<BatchTotals> {
-        self.batch_totals
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(device_id)
-            .copied()
+    /// The files on their way, and the latest that were.
+    pub fn transfers(&self) -> &Arc<Transfers> {
+        &self.receiver.transfers
     }
 
-    /// Record batch totals if the body carries them, and broadcast the
-    /// progress. Called for both `share.request.update` and `share.request`,
-    /// since upstream senders put the keys on both.
-    fn record_batch_totals(&self, device_id: &str, body: &serde_json::Value) {
-        let Some(totals) = parse_batch_totals(body) else {
-            return;
-        };
+    /// The batch totals a packet carries, if any.
+    fn totals(device_id: &str, body: &serde_json::Value) -> Option<BatchTotals> {
+        let totals = parse_batch_totals(body)?;
         if totals.rejected {
             warn!(
                 device_id = %device_id,
@@ -331,52 +241,20 @@ impl SharePlugin {
                 "Share batch totals could not be read; treating them as 0"
             );
         }
-        {
-            let mut map = self.batch_totals.write().unwrap_or_else(|e| e.into_inner());
-            if !map.contains_key(device_id) && map.len() >= MAX_TRANSFER_DEVICES {
-                warn!(
-                    device_id = %device_id,
-                    event = "share_batch_totals_capped",
-                    "Too many devices reporting batch totals — dropping this one"
-                );
-                return;
-            }
-            map.insert(device_id.to_string(), totals);
-        }
-        info!(
-            device_id = %device_id,
-            number_of_files = totals.number_of_files,
-            total_payload_size = totals.total_payload_size,
-            event = "share_batch_progress",
-            "Received share batch totals"
-        );
-        self.plugin_events.broadcast(PluginEvent::ShareProgress {
-            device_id: device_id.to_string(),
-            number_of_files: totals.number_of_files,
-            total_payload_size: totals.total_payload_size,
-        });
+        Some(totals)
     }
 
     pub fn with_download_dir(mut self, dir: PathBuf) -> Self {
-        self.download_dir = dir;
-        self
-    }
-
-    pub fn with_max_file_size(mut self, bytes: u64) -> Self {
-        self.max_file_size_bytes = bytes;
+        self.receiver.download_dir = dir;
         self
     }
 
     pub fn download_dir(&self) -> &PathBuf {
-        &self.download_dir
-    }
-
-    pub fn max_file_size_bytes(&self) -> u64 {
-        self.max_file_size_bytes
+        &self.receiver.download_dir
     }
 
     pub async fn received_files(&self) -> Vec<ReceivedFile> {
-        self.received_files.read().await.clone()
+        self.receiver.received().await
     }
 
     /// A staging filename in kdeconnect-kde's shape (shareplugin.cpp:201-203 uses
@@ -422,189 +300,6 @@ impl SharePlugin {
         }
     }
 
-    /// Fill in a missing transfer address from the live link's peer address
-    /// (Android may send a `{port}`-only payloadTransferInfo — the sender is
-    /// necessarily the connected peer). Returns None, with a warn log, when
-    /// no address can be determined.
-    async fn resolve_transfer_info(
-        &self,
-        device_id: &str,
-        mut transfer_info: PayloadTransferInfo,
-    ) -> Option<PayloadTransferInfo> {
-        if transfer_info.ip.is_some() {
-            return Some(transfer_info);
-        }
-        let peer_addr = match &self.connection_manager {
-            Some(cm) => cm.get_peer_addr(&device_id.to_string()).await,
-            None => None,
-        };
-        match peer_addr {
-            Some(addr) => {
-                info!(
-                    device_id = %device_id,
-                    peer = %addr,
-                    event = "share_transfer_ip_fallback",
-                    "payloadTransferInfo had no ip — falling back to link peer address"
-                );
-                transfer_info.ip = Some(addr.ip().to_string());
-                Some(transfer_info)
-            }
-            None => {
-                warn!(
-                    device_id = %device_id,
-                    event = "share_transfer_no_address",
-                    "payloadTransferInfo had no ip and no live link address — dropping transfer"
-                );
-                None
-            }
-        }
-    }
-
-    /// Try to admit one incoming transfer under the global and per-device
-    /// concurrency caps. The returned permits must be held by the spawned
-    /// receive task for the transfer's lifetime. `None` means the request is
-    /// dropped — the share protocol has no rejection reply.
-    async fn try_acquire_transfer_permits(
-        &self,
-        device_id: &str,
-    ) -> Option<(OwnedSemaphorePermit, OwnedSemaphorePermit)> {
-        let global = self
-            .global_transfer_permits
-            .clone()
-            .try_acquire_owned()
-            .ok()?;
-        let device_sem = {
-            let mut map = self.device_transfer_permits.write().await;
-            match map.get(device_id) {
-                Some(sem) => sem.clone(),
-                None => {
-                    if map.len() >= MAX_TRANSFER_DEVICES {
-                        // Drop `global` (releases it) and reject.
-                        return None;
-                    }
-                    map.insert(
-                        device_id.to_string(),
-                        Arc::new(Semaphore::new(MAX_TRANSFERS_PER_DEVICE)),
-                    );
-                    map.get(device_id).expect("inserted above").clone()
-                }
-            }
-        };
-        // Dropping `global` here releases it if the per-device cap rejects.
-        device_sem.try_acquire_owned().ok().map(|d| (global, d))
-    }
-
-    // The nine parameters are one logical job; bundling them into a struct
-    // would only rename the plumbing. Matches the loader.rs precedent.
-    #[allow(clippy::too_many_arguments)]
-    async fn receive_file_async(
-        received_files: Arc<RwLock<Vec<ReceivedFile>>>,
-        download_dir: PathBuf,
-        device_id: String,
-        filename: String,
-        transfer_info: PayloadTransferInfo,
-        payload_size: crate::protocol::types::PayloadSize,
-        max_file_size_bytes: u64,
-        cert_manager: Arc<crate::protocol::crypto::CertificateManager>,
-        connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
-    ) {
-        use crate::protocol::types::PayloadSize;
-
-        let safe_filename = match Self::sanitize_filename(&filename) {
-            Some(name) => name,
-            None => {
-                error!(filename = ?filename, event = "share_filename_rejected", "Filename rejected for security reasons");
-                return;
-            }
-        };
-
-        // The declared payloadSize is the ONLY pre-flight size bound for a
-        // Known transfer. A Stream (payloadSize: -1, parity-checklist.md
-        // gap 7) has no declared size to check up front — max_file_size_bytes
-        // instead becomes the resource bound the RECEIVE enforces as it
-        // reads (see receive_file_unique_streaming).
-        if let PayloadSize::Known(size) = payload_size {
-            if size > max_file_size_bytes {
-                warn!(
-                    filename = ?filename,
-                    size = size,
-                    limit = max_file_size_bytes,
-                    event = "share_file_too_large",
-                    "File exceeds size limit"
-                );
-                return;
-            }
-        }
-
-        let dest_path = download_dir.join(&safe_filename);
-
-        if let Err(e) = tokio::fs::create_dir_all(&download_dir).await {
-            error!(error = %e, dir = %download_dir.display(), "Failed to create download directory");
-            return;
-        }
-
-        // The link address is read here, just before the dial, so a phone
-        // that reconnected from a new address is held to that one.
-        let link_peer = match &connection_manager {
-            Some(cm) => cm.get_peer_addr(&device_id).await,
-            None => None,
-        };
-        let transfer =
-            PayloadTransfer::new(cert_manager, device_id.clone()).with_link_peer(link_peer);
-        let result = match payload_size {
-            PayloadSize::Known(size) => {
-                transfer
-                    .receive_file_unique(&transfer_info, size, &dest_path)
-                    .await
-            }
-            PayloadSize::Stream => {
-                info!(
-                    filename = ?filename,
-                    max_bytes = max_file_size_bytes,
-                    event = "share_endless_stream_transfer",
-                    "Receiving a payloadSize=-1 endless-stream payload (kde sentinel)"
-                );
-                transfer
-                    .receive_file_unique_streaming(&transfer_info, max_file_size_bytes, &dest_path)
-                    .await
-            }
-        };
-        match result {
-            Ok((bytes, received_path)) => {
-                let received_name = received_path
-                    .strip_prefix(&download_dir)
-                    .unwrap_or(&received_path)
-                    .to_string_lossy()
-                    .into_owned();
-                info!(
-                    filename = ?received_name,
-                    bytes = bytes,
-                    path = ?received_path,
-                    event = "file_received",
-                    "File received successfully"
-                );
-                let mut files = received_files.write().await;
-                if files.len() >= MAX_RECEIVED_FILES {
-                    files.remove(0);
-                }
-                files.push(ReceivedFile {
-                    device_id,
-                    filename: received_name,
-                    path: received_path,
-                    size: bytes,
-                });
-            }
-            Err(e) => {
-                warn!(
-                    filename = ?safe_filename,
-                    error = %e,
-                    event = "file_receive_failed",
-                    "Failed to receive file"
-                );
-            }
-        }
-    }
-
     /// Put an incoming shared text on the clipboard and say so, as
     /// kdeconnect-kde (shareplugin.cpp:148-165) and Android
     /// (SharePlugin.java:249-250) do. It is also kept as a file in the
@@ -633,12 +328,12 @@ impl SharePlugin {
             let on_clipboard = if copied { ", on the clipboard" } else { "" };
             format!("Text from {name}{on_clipboard}")
         };
-        self.popups.show(device_id, summary, text).await;
+        self.receiver.popups.show(device_id, summary, text).await;
     }
 
     /// Keep a shared text as a file in the download dir and announce it.
     async fn keep_text(&self, device_id: &str, text: &str) {
-        let folder = self.folder_for(device_id).await;
+        let folder = self.receiver.folder_for(device_id).await;
         if let Err(e) = tokio::fs::create_dir_all(&folder).await {
             error!(
                 error = %e,
@@ -692,18 +387,14 @@ impl SharePlugin {
             "Received shared text"
         );
 
-        {
-            let mut files = self.received_files.write().await;
-            if files.len() >= MAX_RECEIVED_FILES {
-                files.remove(0);
-            }
-            files.push(ReceivedFile {
+        self.receiver
+            .record(ReceivedFile {
                 device_id: device_id.to_string(),
                 filename,
                 path: path.clone(),
                 size: text.len() as u64,
-            });
-        }
+            })
+            .await;
 
         self.plugin_events.broadcast(PluginEvent::ShareText {
             device_id: device_id.to_string(),
@@ -726,7 +417,7 @@ impl SharePlugin {
                     event = "share_url_received",
                     "Received shared URL"
                 );
-                self.url_opener.open(url).await
+                self.receiver.opener.open(url).await
             }
             None => {
                 warn!(
@@ -768,16 +459,11 @@ impl Plugin for SharePlugin {
         vec!["kdeconnect.share.request".to_string()]
     }
 
-    async fn on_disconnected(&self, device_id: &str) {
-        self.batch_totals
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(device_id);
-    }
-
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         if packet.packet_type == "kdeconnect.share.request.update" {
-            self.record_batch_totals(device_id, &packet.body);
+            if let Some(totals) = Self::totals(device_id, &packet.body) {
+                self.receiver.expect(device_id, totals);
+            }
             return Ok(None);
         }
         // Text, url and filename each drive an action (a copy, an open, a
@@ -809,10 +495,6 @@ impl Plugin for SharePlugin {
             None => None,
         };
 
-        // Upstream senders also put the totals on every request packet in a
-        // batch, so read them here too.
-        self.record_batch_totals(device_id, &packet.body);
-
         // A `filename` key, even null, marks a file share (as before).
         let has_file =
             packet.payload_transfer_info.is_some() || packet.body.get("filename").is_some();
@@ -834,85 +516,49 @@ impl Plugin for SharePlugin {
             return Ok(None);
         }
 
-        let filename = filename.unwrap_or("shared_file");
-
-        // payloadSize / payloadTransferInfo are TOP-LEVEL packet fields
-        // (NetworkPacket.kt), not body keys — reading them from the body is
-        // why file transfer never worked.
-        let has_payload = packet.payload_transfer_info.is_some();
-
+        let Some(filename) = Self::sanitize_filename(filename.unwrap_or("shared_file")) else {
+            error!(
+                device_id = %device_id,
+                event = "share_filename_rejected",
+                "Filename rejected for security reasons"
+            );
+            return Ok(None);
+        };
+        // payloadSize and payloadTransferInfo are fields of the packet, not
+        // of its body (NetworkPacket.kt).
+        let payload = match (transfer_info, packet.payload_size) {
+            (Some(info), Some(size)) => Some((info, size)),
+            // An empty file comes as its name alone.
+            (None, None | Some(PayloadSize::Known(0))) => None,
+            (info, size) => {
+                warn!(
+                    device_id = %device_id,
+                    has_address = info.is_some(),
+                    has_size = size.is_some(),
+                    event = "share_payload_incomplete",
+                    "A file came without its size or its address; leaving it out"
+                );
+                return Ok(None);
+            }
+        };
         info!(
-            has_payload = has_payload,
-            download_dir = %self.download_dir.display(),
+            device_id = %device_id,
+            has_payload = payload.is_some(),
             event = "share_received",
             "Received share request"
         );
-
-        if let Some(transfer_info) = transfer_info {
-            let Some(transfer_info) = self.resolve_transfer_info(device_id, transfer_info).await
-            else {
-                return Ok(None);
-            };
-
-            let Some(payload_size) = packet.payload_size else {
-                warn!(
-                            event = "share_missing_payload_size",
-                            "payloadTransferInfo present but payloadSize missing — refusing unbounded receive"
-                        );
-                return Ok(None);
-            };
-
-            let Some(cert_manager) = self.cert_manager.clone() else {
-                error!(
-                            event = "share_no_cert_manager",
-                            "SharePlugin has no certificate manager — refusing payload receive (would be plaintext)"
-                        );
-                return Ok(None);
-            };
-
-            info!(
-                ip = ?transfer_info.ip,
-                port = transfer_info.port,
-                payload_size = %payload_size,
-                event = "share_payload_transfer",
-                "Starting file receive via payload transfer"
-            );
-
-            let Some(permits) = self.try_acquire_transfer_permits(device_id).await else {
-                warn!(
-                    device_id = %device_id,
-                    filename = ?filename,
-                    event = "share_transfer_limit",
-                    "Too many concurrent incoming transfers — dropping request"
-                );
-                return Ok(None);
-            };
-
-            let received_files = self.received_files.clone();
-            let download_dir = self.folder_for(device_id).await;
-            let device_id = device_id.to_string();
-            let filename = filename.to_string();
-            let max_file_size_bytes = self.max_file_size_bytes;
-            let connection_manager = self.connection_manager.clone();
-
-            tokio::spawn(async move {
-                // Held until the transfer finishes, then released.
-                let _permits = permits;
-                Self::receive_file_async(
-                    received_files,
-                    download_dir,
-                    device_id,
-                    filename,
-                    transfer_info,
-                    payload_size,
-                    max_file_size_bytes,
-                    cert_manager,
-                    connection_manager,
-                )
-                .await;
-            });
-        }
-
+        let modified = packet.body.get("lastModified").and_then(|v| v.as_u64());
+        self.receiver.take(
+            device_id,
+            Offer {
+                filename,
+                payload,
+                modified: modified
+                    .and_then(|ms| SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(ms))),
+                open: packet.body.get("open").and_then(|v| v.as_bool()) == Some(true),
+                totals: Self::totals(device_id, &packet.body),
+            },
+        );
         Ok(None)
     }
 }
@@ -934,48 +580,6 @@ mod tests {
     async fn test_custom_download_dir() {
         let plugin = SharePlugin::new().with_download_dir(PathBuf::from("/tmp/test-downloads"));
         assert_eq!(plugin.download_dir(), &PathBuf::from("/tmp/test-downloads"));
-    }
-
-    #[tokio::test]
-    async fn test_handle_share_request() {
-        let plugin = SharePlugin::new();
-        let packet = Packet::new(
-            "kdeconnect.share.request".to_string(),
-            serde_json::json!({
-                "filename": "photo.jpg",
-                "payloadSize": 1024
-            }),
-        );
-        assert!(plugin.handle_packet("test", packet).await.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_handle_share_request_with_transfer_info() {
-        let plugin = SharePlugin::new();
-        let packet = Packet::new(
-            "kdeconnect.share.request".to_string(),
-            serde_json::json!({
-                "filename": "photo.jpg",
-                "payloadSize": 2048,
-                "payloadTransferInfo": {
-                    "ip": "192.168.1.100",
-                    "port": 1740
-                }
-            }),
-        );
-        assert!(plugin.handle_packet("test", packet).await.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_handle_share_request_no_filename_defaults() {
-        let plugin = SharePlugin::new();
-        let packet = Packet::new(
-            "kdeconnect.share.request".to_string(),
-            serde_json::json!({
-                "payloadSize": 512
-            }),
-        );
-        assert!(plugin.handle_packet("test", packet).await.is_ok());
     }
 
     #[tokio::test]
@@ -1027,63 +631,6 @@ mod tests {
     async fn test_sanitize_filename_empty() {
         assert!(SharePlugin::sanitize_filename("").is_none());
         assert!(SharePlugin::sanitize_filename("/").is_none());
-    }
-
-    #[tokio::test]
-    async fn test_max_file_size_configurable() {
-        let plugin = SharePlugin::new().with_max_file_size(1024);
-        assert_eq!(plugin.max_file_size_bytes(), 1024);
-    }
-
-    #[tokio::test]
-    async fn test_transfer_permits_cap_per_device() {
-        let plugin = SharePlugin::new();
-        let mut held = Vec::new();
-        for _ in 0..MAX_TRANSFERS_PER_DEVICE {
-            held.push(
-                plugin
-                    .try_acquire_transfer_permits("dev1")
-                    .await
-                    .expect("under the per-device cap"),
-            );
-        }
-        assert!(
-            plugin.try_acquire_transfer_permits("dev1").await.is_none(),
-            "fourth concurrent transfer from one device must be dropped"
-        );
-        assert!(
-            plugin.try_acquire_transfer_permits("dev2").await.is_some(),
-            "a different device is not bound by dev1's cap"
-        );
-        drop(held);
-        assert!(
-            plugin.try_acquire_transfer_permits("dev1").await.is_some(),
-            "permits are released when the receive task drops them"
-        );
-    }
-
-    #[tokio::test]
-    async fn test_transfer_permits_cap_global() {
-        let plugin = SharePlugin::new();
-        let mut held = Vec::new();
-        // One transfer per device stays under the per-device cap and only
-        // exercises the global one.
-        for i in 0..MAX_TRANSFERS_GLOBAL {
-            held.push(
-                plugin
-                    .try_acquire_transfer_permits(&format!("dev{i}"))
-                    .await
-                    .expect("under the global cap"),
-            );
-        }
-        assert!(
-            plugin
-                .try_acquire_transfer_permits("dev-extra")
-                .await
-                .is_none(),
-            "the ninth concurrent transfer overall must be dropped"
-        );
-        drop(held);
     }
 
     // F-2: a `{port}`-only payloadTransferInfo resolves its address from the
@@ -1138,60 +685,6 @@ mod tests {
         .await
         .expect("the link's own address must be dialled")
         .expect("accept the dial");
-    }
-
-    fn port_only_info() -> PayloadTransferInfo {
-        PayloadTransferInfo {
-            ip: None,
-            port: 1740,
-            available_streams: 0,
-            total_streams: 0,
-        }
-    }
-
-    #[tokio::test]
-    async fn test_resolve_transfer_info_port_only_uses_peer_addr() {
-        let (cm, server, _t) = cm_with_live_link().await;
-        let plugin = SharePlugin::new().with_connection_manager(cm);
-
-        let resolved = plugin
-            .resolve_transfer_info(LINK_PEER_ID, port_only_info())
-            .await
-            .expect("port-only info must resolve against the live link");
-        assert_eq!(resolved.ip.as_deref(), Some("127.0.0.1"));
-        assert_eq!(resolved.port, 1740);
-
-        server.abort();
-    }
-
-    #[tokio::test]
-    async fn test_resolve_transfer_info_full_form_used_as_is() {
-        // No connection manager wired: the advertised ip must be trusted.
-        let plugin = SharePlugin::new();
-        let info = PayloadTransferInfo {
-            ip: Some("10.0.0.1".to_string()),
-            port: 1750,
-            available_streams: 1,
-            total_streams: 1,
-        };
-        let resolved = plugin
-            .resolve_transfer_info(LINK_PEER_ID, info)
-            .await
-            .expect("full-form info must pass through");
-        assert_eq!(resolved.ip.as_deref(), Some("10.0.0.1"));
-        assert_eq!(resolved.port, 1750);
-    }
-
-    #[tokio::test]
-    async fn test_resolve_transfer_info_no_ip_no_link_drops() {
-        let plugin = SharePlugin::new();
-        assert!(
-            plugin
-                .resolve_transfer_info(LINK_PEER_ID, port_only_info())
-                .await
-                .is_none(),
-            "no ip and no live link must drop the transfer"
-        );
     }
 
     /// A real `kdeconnect.share.request` carrying text. Body shape from
@@ -1274,7 +767,7 @@ mod tests {
         let settings = crate::config::settings::AppSettings::new_with_data_dir(temp.path().into());
         let state = crate::app::AppState::new_without_input(settings).expect("state");
         assert!(Arc::ptr_eq(
-            &state.plugins.share.device_settings,
+            &state.plugins.share.receiver.device_settings,
             &state.device_settings
         ));
     }
@@ -1327,6 +820,7 @@ mod tests {
                 .with_download_dir(dir.path().to_path_buf())
                 .with_clipboard(clipboard);
             plugin
+                .receiver
                 .popups
                 .enable(registry_with("phone-1", "My phone").await);
 
@@ -1339,7 +833,7 @@ mod tests {
             if works {
                 assert_eq!(*desktop.text.lock().expect("lock"), text);
             }
-            let shown = plugin.popups.shown.lock().expect("lock").clone();
+            let shown = plugin.receiver.popups.shown.lock().expect("lock").clone();
             assert_eq!(shown, [(summary.to_string(), text)]);
         }
     }
@@ -1569,14 +1063,6 @@ mod tests {
         );
     }
 
-    /// A real `kdeconnect.share.request.update`. Body shape from Android
-    /// CompositeUploadFileJob.java:186-193 (`sendUpdatePacket`) and
-    /// kdeconnect-kde compositeuploadjob.cpp:209-217.
-    const WIRE_SHARE_UPDATE: &str = r#"{"id":1754179200002,"type":"kdeconnect.share.request.update","body":{"numberOfFiles":3,"totalPayloadSize":123456}}"#;
-
-    /// A `kdeconnect.share.request` from inside a multi-file batch.
-    const WIRE_SHARE_REQUEST_IN_BATCH: &str = r#"{"id":1754179200003,"type":"kdeconnect.share.request","body":{"filename":"IMG_0001.jpg","numberOfFiles":3,"totalPayloadSize":123456},"payloadSize":41152}"#;
-
     #[test]
     fn test_parse_batch_totals_reads_both_keys() {
         let body = serde_json::json!({ "numberOfFiles": 3, "totalPayloadSize": 123456u64 });
@@ -1675,71 +1161,6 @@ mod tests {
             has_event(&lines, "share_batch_totals_invalid"),
             "an out-of-range total must be reported: {lines:?}"
         );
-    }
-
-    #[tokio::test]
-    async fn test_update_packet_records_and_broadcasts_progress() {
-        let events = Arc::new(crate::plugins::PluginEventBroadcaster::new(16, "plugin"));
-        let mut rx = events.subscribe();
-        let plugin = SharePlugin::new().with_events(events);
-
-        plugin
-            .handle_packet("phone-1", wire_packet(WIRE_SHARE_UPDATE))
-            .await
-            .expect("handling must not error");
-
-        assert_eq!(
-            plugin.batch_totals("phone-1"),
-            Some(BatchTotals {
-                number_of_files: 3,
-                total_payload_size: 123_456,
-                rejected: false
-            })
-        );
-        match rx.try_recv().expect("an event must have been broadcast") {
-            crate::plugins::PluginEvent::ShareProgress {
-                device_id,
-                number_of_files,
-                total_payload_size,
-            } => {
-                assert_eq!(device_id, "phone-1");
-                assert_eq!(number_of_files, 3);
-                assert_eq!(total_payload_size, 123_456);
-            }
-            other => panic!("Wrong event type: {other:?}"),
-        }
-    }
-
-    #[tokio::test]
-    async fn test_totals_on_a_share_request_are_recorded_too() {
-        let plugin = SharePlugin::new();
-
-        plugin
-            .handle_packet("phone-1", wire_packet(WIRE_SHARE_REQUEST_IN_BATCH))
-            .await
-            .expect("handling must not error");
-
-        assert_eq!(
-            plugin.batch_totals("phone-1"),
-            Some(BatchTotals {
-                number_of_files: 3,
-                total_payload_size: 123_456,
-                rejected: false
-            })
-        );
-    }
-
-    #[tokio::test]
-    async fn test_batch_totals_cleared_on_disconnect() {
-        let plugin = SharePlugin::new();
-        plugin
-            .handle_packet("phone-1", wire_packet(WIRE_SHARE_UPDATE))
-            .await
-            .expect("handling must not error");
-        assert!(plugin.batch_totals("phone-1").is_some());
-
-        plugin.on_disconnected("phone-1").await;
-        assert_eq!(plugin.batch_totals("phone-1"), None);
     }
 
     #[tokio::test]
@@ -1872,17 +1293,11 @@ mod tests {
                 .await
                 .expect("handling the announcement must not error");
 
-            // The spawned receive holds its transfer permit until it has
-            // finished, cleanup included: once every permit is free again,
-            // the receive is over. (The receive creates its file before it
-            // connects, so sampling the directory while it ran could see
-            // that file and fail.)
-            let all_permits = plugin
-                .global_transfer_permits
-                .acquire_many(MAX_TRANSFERS_GLOBAL as u32)
-                .await
-                .expect("the permits are never closed");
-            drop(all_permits);
+            // Over once its cleanup is done as well.
+            crate::plugins::desktop_popup::fake::until(|| {
+                plugin.transfers().all()[0].state == TransferState::Failed
+            })
+            .await;
         })
         .await;
         // The receive did run and fail: otherwise the permits were free

@@ -1,0 +1,175 @@
+// Sending files from the page, and what it shows of files on their way, run
+// against the functions in the shipped page.
+// `node --test tests/ui/*.test.mjs`
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { webcrypto } from 'node:crypto';
+import vm from 'node:vm';
+
+const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
+const start = page.indexOf('// --- Files ---');
+const section = page.slice(start, page.indexOf('async function requestSftp()', start));
+
+const transfer = (over) => ({
+  id: 1, device_id: 'a', direction: 'receiving', state: 'running', filename: 'x.jpg',
+  files: 1, files_done: 0, files_failed: 0, bytes_done: 0, bytes: 10, ...over,
+});
+
+function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
+  const els = {};
+  const element = (tag) => ({
+    tag, style: {}, children: [], textContent: '',
+    append(...c) { this.children.push(...c); },
+    replaceChildren(...c) { this.children = c; this.textContent = ''; },
+  });
+  const el = (id) => (els[id] ??= element(id));
+  const seen = { posts: [], deleted: [], alerts: [] };
+  const ctx = vm.createContext({
+    currentDeviceId: 'a', apiKey: 'k', API_BASE: '/api/v1', crypto: webcrypto, URLSearchParams, console,
+    fetch: async (url, options) => {
+      const query = Object.fromEntries(new URL(url, 'http://x').searchParams);
+      seen.posts.push({ url, query, body: options.body });
+      return answer(query);
+    },
+    fetchAPI: async (method, path) => {
+      if (method === 'DELETE') { seen.deleted.push(path); return {}; }
+      return { data: { transfers: typeof transfers === 'function' ? transfers(seen) : transfers } };
+    },
+    alert: (text) => seen.alerts.push(text),
+    logEvent: () => {},
+    document: { getElementById: el, createElement: element },
+  });
+  vm.runInContext(section, ctx);
+  const rows = () => el('transfers').children.map((row) => ({
+    text: row.children[0].textContent,
+    bar: row.children.find((c) => c.tag === 'progress'),
+    cancel: row.children.find((c) => c.tag === 'button'),
+  }));
+  return { ctx, el, seen, rows };
+}
+
+const file = (name, size = 5) => ({ name, size, lastModified: 7 });
+
+test('several files go one after the other, as one batch', async () => {
+  const p = open();
+  p.el('share-open').checked = true;
+  await p.ctx.sendFiles([file('a b.txt'), file('c', 0)]);
+  assert.equal(p.seen.posts.length, 2);
+  const [first, second] = p.seen.posts.map((post) => post.query);
+  assert.equal(first.filename, 'a b.txt');
+  assert.equal(first.last_modified, '7');
+  assert.equal(first.open, 'true');
+  assert.deepEqual([first.files, first.total_size], ['2', '5']);
+  assert.equal(first.batch.length, 32);
+  assert.equal(second.batch, first.batch);
+  assert.deepEqual(p.seen.alerts, []);
+});
+
+test('a failure ends the batch, and says what the daemon knows', async () => {
+  const p = open({
+    answer: () => { throw new TypeError('NetworkError'); },
+    transfers: (seen) => [transfer({ id: 4, batch: seen.posts[0].query.batch, error: 'out of reach' })],
+  });
+  await p.ctx.sendFiles([file('a'), file('b')]);
+  assert.equal(p.seen.posts.length, 1);
+  assert.deepEqual(p.seen.alerts, ['a was not sent: out of reach']);
+  assert.deepEqual(p.seen.deleted, ['/transfers/4']);
+});
+
+test('a refusal is told as it is', async () => {
+  const p = open({ answer: () => ({ ok: false, status: 409, json: async () => ({ error: { message: 'turned off' } }) }) });
+  await p.ctx.sendFiles([file('a')]);
+  assert.deepEqual(p.seen.alerts, ['a was not sent: turned off']);
+});
+
+test('what the user cancelled needs no message', async () => {
+  const p = open({
+    answer: () => ({ ok: false, status: 503, json: async () => ({}) }),
+    transfers: (seen) => [transfer({ batch: seen.posts[0].query.batch, state: 'cancelled' })],
+  });
+  await p.ctx.sendFiles([file('a'), file('b')]);
+  assert.equal(p.seen.posts.length, 1);
+  assert.deepEqual(p.seen.alerts, []);
+});
+
+test('transfers of this device are listed, the latest first', async () => {
+  const p = open({ transfers: [
+    transfer({ id: 1, state: 'failed', files: 3, files_done: 2, error: 'gone' }),
+    transfer({ id: 2, device_id: 'b' }),
+    transfer({ id: 3, direction: 'sending', bytes_done: 4 }),
+  ] });
+  await p.ctx.loadTransfers();
+  const [running, failed, ...none] = p.rows();
+  assert.equal(none.length, 0);
+  assert.equal(running.text, 'To the device: x.jpg');
+  assert.deepEqual([running.bar.value, running.bar.max], [4, 10]);
+  running.cancel.onclick();
+  assert.deepEqual(p.seen.deleted, ['/transfers/3']);
+  assert.equal(failed.text, 'From the device: 3 files, failed, 2 of 3 done, gone');
+  assert.ok(!failed.bar && !failed.cancel);
+});
+
+test('an answer that comes late does not undo an event', async () => {
+  const p = open({ transfers: [transfer({ bytes_done: 2 })] });
+  p.ctx.transferChanged(transfer({ bytes_done: 8 }));
+  await p.ctx.loadTransfers();
+  assert.equal(p.rows()[0].bar.value, 8);
+  p.ctx.transferChanged(transfer({ bytes_done: 10, state: 'done', files_done: 1 }));
+  await p.ctx.loadTransfers();
+  assert.equal(p.rows()[0].text, 'From the device: x.jpg, done');
+  // Also when all of it had come already.
+  const all = open({ transfers: [transfer({ bytes_done: 10 })] });
+  all.ctx.transferChanged(transfer({ bytes_done: 10, state: 'done', files_done: 1 }));
+  await all.ctx.loadTransfers();
+  assert.equal(all.rows()[0].text, 'From the device: x.jpg, done');
+});
+
+test('a late answer about an earlier file of several does not undo the end', async () => {
+  const several = (fields) => transfer({ files: 2, ...fields });
+  const p = open({ transfers: [several({ filename: 'first.jpg', bytes_done: 2 })] });
+  p.ctx.transferChanged(several({ filename: 'second.jpg', bytes_done: 10, state: 'done', files_done: 2 }));
+  await p.ctx.loadTransfers();
+  assert.equal(p.rows()[0].text, 'From the device: 2 files, done');
+});
+
+test('a transfer that comes and goes while the list is loaded stays in it', async () => {
+  const p = open({ transfers: () => {
+    p.ctx.transferChanged(transfer({ id: 2, state: 'done', files_done: 1 }));
+    return [];
+  } });
+  p.ctx.transferChanged(transfer({ id: 1 }));
+  await p.ctx.loadTransfers();
+  assert.deepEqual(p.rows().map((row) => row.text), ['From the device: x.jpg, done'], 'the first is of an earlier daemon');
+});
+
+test('a transfer that moves on keeps its cancel button', () => {
+  const p = open();
+  const moves = (over) => { p.ctx.transferChanged(transfer(over)); p.ctx.renderTransfers(); return p.rows(); };
+  const [{ cancel }] = moves({ bytes_done: 1 });
+  const [later] = moves({ bytes_done: 7 });
+  assert.equal(later.cancel, cancel);
+  assert.equal(later.bar.value, 7);
+  const [over] = moves({ bytes_done: 10, state: 'done', files_done: 1 });
+  assert.ok(!over.cancel);
+  assert.equal(over.text, 'From the device: x.jpg, done');
+});
+
+test('one of unknown size has a bar without a value', async () => {
+  const p = open({ transfers: [transfer({ bytes: undefined, bytes_done: 99 })] });
+  await p.ctx.loadTransfers();
+  assert.equal(p.rows()[0].bar.value, undefined);
+});
+
+test('a dropped folder is refused, dropped files are sent', async () => {
+  const p = open();
+  const drop = (isDirectory) => ({
+    preventDefault() {},
+    dataTransfer: { items: [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory }) }], files: [file('a')] },
+  });
+  p.ctx.dropFiles(drop(true));
+  assert.equal(p.seen.posts.length, 0);
+  assert.match(p.seen.alerts[0], /folder/);
+  p.ctx.dropFiles(drop(false));
+  assert.equal(p.seen.posts.length, 1);
+});

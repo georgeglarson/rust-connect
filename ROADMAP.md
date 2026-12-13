@@ -133,14 +133,14 @@ working is the last group.
 
 **Files, links and text**
 
-- [ ] Files over 100 MB, both ways, and uploads that take more than 5 minutes.
-- [ ] Empty files, both ways.
-- [ ] Progress and cancel, both ways; a popup when a file arrived or failed, with
+- [x] Files over 100 MB, both ways, and uploads that take more than 5 minutes.
+- [x] Empty files, both ways.
+- [x] Progress and cancel, both ways; a popup when a file arrived or failed, with
       open and show in folder.
-- [ ] Several files at once, also by drag and drop.
-- [ ] File dates kept, both ways.
-- [ ] "Open when done", sent and obeyed.
-- [ ] Received files under "recent files".
+- [x] Several files at once, also by drag and drop.
+- [x] File dates kept, both ways.
+- [x] "Open when done", sent and obeyed.
+- [x] Received files under "recent files".
 - [ ] Refusing files from a device while still sending to it.
 - [ ] Choosing whether links open by themselves; shared text that can be
       selected, edited and followed.

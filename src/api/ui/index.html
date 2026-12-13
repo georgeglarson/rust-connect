@@ -318,12 +318,17 @@
                         <!-- SFTP & Share -->
                         <div id="pane-files" class="tab-pane card">
                             <h3>File Transfer</h3>
-                            <h4>Share File to Device</h4>
-                            <div class="row">
-                                <input type="file" id="share-file-input" style="flex:1; background:#0a0a15;">
-                                <button onclick="shareFile()">Share to Device</button>
+                            <h4>Send Files to Device</h4>
+                            <div id="share-drop" class="card" style="border:2px dashed #333; text-align:center;"
+                                ondragover="dragFiles(event, true)" ondragleave="dragFiles(event, false)" ondrop="dropFiles(event)">
+                                <p style="margin-bottom:0.75rem;">Drop files here, or</p>
+                                <input type="file" id="share-file-input" multiple hidden onchange="sendFiles(this.files); this.value = ''">
+                                <button onclick="document.getElementById('share-file-input').click()">Choose files</button>
+                                <p style="margin-top:0.75rem;"><label><input type="checkbox" id="share-open" style="width:auto;"> Open them on the device</label></p>
                             </div>
-                            
+                            <h4>Transfers</h4>
+                            <div id="transfers" style="margin-top:0.5rem;">None yet.</div>
+
                             <h4 style="margin-top: 1.5rem;">SFTP Mount</h4>
                             <div class="row">
                                 <button onclick="requestSftp()" class="secondary">Request SFTP</button>
@@ -635,7 +640,7 @@
             if (tabId === 'sms') refreshData('sms');
             if (tabId === 'mpris') refreshData('mpris');
             if (tabId === 'telephony') refreshData('telephony');
-            if (tabId === 'files') refreshData('sftp');
+            if (tabId === 'files') { refreshData('sftp'); loadTransfers(); }
             if (tabId === 'settings') { saveSettings(null); loadNotifyApps(); loadCommands(); }
         }
 
@@ -1875,23 +1880,140 @@
             } catch(e) { alert(e.message); }
         }
         
-        async function shareFile() {
-            if (!currentDeviceId) return;
-            const fileInput = document.getElementById('share-file-input');
-            const file = fileInput.files[0];
-            if (!file) return alert("Select a file first");
-            try {
-                const formData = new FormData();
-                formData.append('file', file);
-                const resp = await fetch(`${API_BASE}/devices/${currentDeviceId}/share/send?filename=${encodeURIComponent(file.name)}`, {
-                    method: 'POST',
-                    headers: apiKey ? { 'X-API-Key': apiKey } : {},
-                    body: file
+        // --- Files ---
+
+        // Sent one after the other, and shown as one transfer.
+        async function sendFiles(files) {
+            const device = currentDeviceId;
+            files = [...files];
+            if (!device || !files.length) return;
+            const open = document.getElementById('share-open').checked;
+            const batch = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            const total = files.reduce((sum, file) => sum + file.size, 0);
+            for (const file of files) {
+                const about = new URLSearchParams({
+                    filename: file.name, last_modified: file.lastModified, open, batch, files: files.length, total_size: total,
                 });
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                logEvent('ACTION', `Shared ${file.name} to device`);
-                fileInput.value = '';
-            } catch(e) { alert(e.message); }
+                try {
+                    const resp = await fetch(`${API_BASE}/devices/${device}/share/send?${about}`, {
+                        method: 'POST',
+                        headers: { ...(apiKey ? { 'X-API-Key': apiKey } : {}), 'Content-Type': 'application/octet-stream' },
+                        body: file,
+                    });
+                    if (!resp.ok) throw new Error((await resp.json()).error?.message || `HTTP ${resp.status}`);
+                    logEvent('ACTION', `Sent ${file.name}`);
+                } catch (e) {
+                    await sendingFailed(batch, file.name, e.message);
+                    return;
+                }
+            }
+        }
+
+        // When the connection broke while a file was going out, the daemon
+        // knows better why.
+        async function sendingFailed(batch, name, message) {
+            const mine = (await loadTransfers()).find((t) => t.batch === batch);
+            if (mine?.state === 'cancelled' || mine?.state === 'done') return;
+            if (mine?.state === 'running') cancelTransfer(mine.id).catch(() => {});
+            alert(`${name} was not sent: ${mine?.error || message}`);
+        }
+
+        // A folder comes as an entry that cannot be read as a file.
+        function dropFiles(event) {
+            event.preventDefault();
+            dragFiles(event, false);
+            const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
+            if (entries.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
+                alert('A folder cannot be sent. Open it and choose its files.');
+                return;
+            }
+            sendFiles(event.dataTransfer.files);
+        }
+
+        function dragFiles(event, over) {
+            event.preventDefault();
+            document.getElementById('share-drop').style.borderColor = over ? '#00d4ff' : '#333';
+        }
+
+        const transfers = new Map();
+
+        async function loadTransfers() {
+            // Not one that an event tells of meanwhile.
+            const before = [...transfers.keys()];
+            try {
+                const { data } = await fetchAPI('GET', '/transfers');
+                for (const transfer of data.transfers) transferChanged(transfer, true);
+                // A restarted daemon counts from one again.
+                const known = new Set(data.transfers.map((t) => t.id));
+                for (const id of before) if (!known.has(id)) transfers.delete(id);
+                renderTransfers();
+            } catch (e) { console.warn(e); }
+            return [...transfers.values()];
+        }
+
+        // An answer may be older than the event that came before it.
+        function transferChanged(transfer, loaded) {
+            const now = transfers.get(transfer.id);
+            // A restarted daemon counts from one again: the number is not enough.
+            const what = (t) => JSON.stringify([t.device_id, t.direction, t.batch, t.files, t.bytes, t.files > 1 || t.filename]);
+            const same = now && what(now) === what(transfer);
+            const files = (t) => t.files_done + t.files_failed;
+            const older = same && (now.state !== 'running' || files(now) > files(transfer) || now.bytes_done > transfer.bytes_done);
+            if (loaded && older) return;
+            transfers.set(transfer.id, transfer);
+        }
+
+        const cancelTransfer = (id) => fetchAPI('DELETE', `/transfers/${id}`);
+
+        function renderTransfers() {
+            const list = document.getElementById('transfers');
+            const mine = [...transfers.values()].filter((t) => t.device_id === currentDeviceId);
+            const rows = mine.sort((a, b) => b.id - a.id).map((t) => {
+                const row = list.rows?.get(t.id);
+                // One that only moves on keeps its button: a click would miss a new one.
+                return row?.moves(t) ? row : transferRow(t);
+            });
+            list.rows = new Map(rows.map((row, i) => [mine[i].id, row]));
+            if (rows.length !== list.children.length || rows.some((row, i) => row !== list.children[i])) list.replaceChildren(...rows);
+            if (!mine.length) list.textContent = 'None yet.';
+        }
+
+        function transferRow(t) {
+            const row = document.createElement('div');
+            row.className = 'row';
+            row.style.alignItems = 'center';
+            const text = document.createElement('span');
+            text.style.flex = '1';
+            const way = t.direction === 'sending' ? 'To the device' : 'From the device';
+            const what = t.files > 1 ? `${t.files} files` : t.filename;
+            const states = { done: 'done', cancelled: 'cancelled', failed: t.files > 1 ? `failed, ${t.files_done} of ${t.files} done` : 'failed' };
+            const say = (t) => {
+                const now = t.files > 1 ? `file ${Math.min(t.files_done + t.files_failed + 1, t.files)}, ${t.filename}` : '';
+                text.textContent = [`${way}: ${what}`, states[t.state] ?? now, t.state === 'failed' && t.error].filter(Boolean).join(', ');
+            };
+            say(t);
+            row.append(text);
+            row.moves = () => false;
+            if (t.state === 'running') {
+                const bar = document.createElement('progress');
+                bar.max = t.bytes || 1;
+                // Without a value it shows that it moves, not how far it is.
+                if (t.bytes) bar.value = t.bytes_done;
+                const cancel = document.createElement('button');
+                cancel.className = 'secondary';
+                cancel.textContent = 'Cancel';
+                cancel.onclick = () => cancelTransfer(t.id).catch((e) => alert(e.message));
+                row.append(bar, cancel);
+                const about = ({ device_id, direction, state, files, filename, bytes }) =>
+                    JSON.stringify([device_id, direction, state, files, files > 1 || filename, bytes]);
+                row.moves = (next) => {
+                    if (about(next) !== about(t)) return false;
+                    say(next);
+                    if (next.bytes) bar.value = next.bytes_done;
+                    return true;
+                };
+            }
+            return row;
         }
 
         async function requestSftp() {
@@ -1928,7 +2050,7 @@
         // Sends a live event for the selected phone to its pane.
         function routePluginEvent(eventType, payload) {
             // Sent before the phone left, or by the daemon clearing up.
-            if (awayDevices.has(payload.device_id) && eventType !== 'SftpUpdate') return;
+            if (awayDevices.has(payload.device_id) && !['SftpUpdate', 'TransferUpdate'].includes(eventType)) return;
             if (eventType === 'Battery') {
                 renderPluginData('battery', payload);
             }
@@ -1950,6 +2072,10 @@
                 // An end and a missed call arrive 2 ms apart: one reload.
                 scheduleCallsRefresh();
             }
+            if (eventType === 'TransferUpdate') {
+                transferChanged(payload.transfer);
+                renderTransfers();
+            }
             if (eventType === 'SftpUpdate') {
                 logEvent('SSE', `SFTP ${payload.available ? 'available' : 'unavailable'} at ${payload.ip}:${payload.port}`);
                 refreshData('sftp');
@@ -1965,7 +2091,8 @@
                 try {
                     const payload = JSON.parse(e.data);
                     const eventType = payload.type || payload.event_type;
-                    logEvent('SSE', `Event: ${eventType} (Device: ${payload.device_id || 'Global'})`);
+                    // Two a second, for each file on its way.
+                    if (eventType !== 'TransferUpdate') logEvent('SSE', `Event: ${eventType} (Device: ${payload.device_id || 'Global'})`);
 
                     // Core UI Refresh triggers
                     if (['discovered', 'state_changed', 'paired', 'connected', 'disconnected', 'removed', 'pair_requested', 'pairing_failed'].includes(eventType)) {
@@ -2003,6 +2130,7 @@
                         renderDevices(snapshot.devices);
                         // Whatever happened while this page was cut off.
                         snapshot.devices.forEach(d => phoneLinkChanged(d.id, d.state === 'connected'));
+                        if (currentDeviceId) loadTransfers();
                         logEvent('SSE', `Snapshot: ${snapshot.devices.length} device(s)`);
                     }
                 } catch (err) {}

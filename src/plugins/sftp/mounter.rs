@@ -20,8 +20,8 @@
 //! unit's sandbox prevents that: in a user unit every hardening option
 //! brings either a private user namespace or no-new-privileges, and each
 //! alone ends in "mount failed: Operation not permitted" (2026-12-11). So
-//! the unit sets [`OUTSIDE_ENV`], and both commands are then run by the
-//! user's systemd, outside the unit's sandbox ([`outside_args`]). Nothing
+//! the unit sets [`crate::utils::outside::OUTSIDE_ENV`], and both commands are then run by the
+//! user's systemd, outside the unit's sandbox ([`crate::utils::outside`]). Nothing
 //! leaves a sandbox that did not ask for it.
 
 use std::ffi::OsString;
@@ -97,10 +97,6 @@ pub struct SystemCommandRunner {
     launch: Launch,
 }
 
-/// Set to `1` by the packaged unit: run the mount commands outside this
-/// process's sandbox.
-const OUTSIDE_ENV: &str = "RUST_CONNECT_MOUNT_OUTSIDE_SANDBOX";
-
 /// How the mount commands are started.
 #[derive(Debug, PartialEq)]
 enum Launch {
@@ -111,50 +107,15 @@ enum Launch {
     LauncherMissing,
 }
 
-/// Arguments that make `systemd-run` run `program args...` outside this
-/// process's sandbox, with our stdin and output, and return its exit
-/// status. `KillMode=process` leaves the sshfs that stays in the background
-/// running after the command that started it has exited.
-///
-/// The description is fixed because the default one is the command line,
-/// which holds a path from the phone, and older systemd writes it into a
-/// unit file unescaped.
 fn outside_args(program: &Path, args: &[OsString]) -> Vec<OsString> {
-    use std::os::unix::ffi::{OsStrExt, OsStringExt};
-    let mut out: Vec<OsString> = [
-        "--user",
-        "--wait",
-        "--pipe",
-        "--collect",
-        "--quiet",
-        "--description=rust-connect phone files",
-        "--property=KillMode=process",
-        "--",
-    ]
-    .iter()
-    .map(OsString::from)
-    .collect();
-    // systemd replaces ${NAME} in a command line; a doubled dollar is a
-    // plain one.
-    let command = std::iter::once(program.as_os_str()).chain(args.iter().map(|a| a.as_os_str()));
-    out.extend(command.map(|arg| {
-        let mut escaped = Vec::with_capacity(arg.len());
-        for &b in arg.as_bytes() {
-            if b == b'$' {
-                escaped.push(b'$');
-            }
-            escaped.push(b);
-        }
-        OsString::from_vec(escaped)
-    }));
-    out
+    crate::utils::outside::args("rust-connect phone files", program.as_os_str(), args)
 }
 
 impl SystemCommandRunner {
     pub fn new() -> Self {
         Self::build(
             std::env::var_os("PATH").unwrap_or_default(),
-            std::env::var_os(OUTSIDE_ENV).is_some_and(|v| v == "1"),
+            crate::utils::outside::is_wanted(),
         )
     }
 

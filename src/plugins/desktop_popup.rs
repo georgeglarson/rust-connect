@@ -44,8 +44,12 @@ pub(crate) enum Stays {
     /// A few seconds.
     #[default]
     Shortly,
+    /// As long as the server keeps one.
+    AsUsual,
     /// Until it is closed, here or by the user.
     UntilClosed,
+    /// The same, without drawing attention to it.
+    Quietly,
     /// The same, and it is on screen all that time: servers that move a
     /// popup into a list after a while keep an urgent one.
     OnScreen,
@@ -208,43 +212,69 @@ impl Shown {
             .build()?;
         // Before the popup is there to be answered.
         let signals = zbus::MessageStream::for_match_rule(rule, bus, None).await?;
-        let buttons: Vec<&str> = popup.buttons.iter().flat_map(|(k, l)| [*k, *l]).collect();
-        // Keeps sendnotifications from sending it back to the phones.
-        let mut hints = HashMap::from([("x-kdeconnect-source-device", Variant::from(device_id))]);
-        if popup.stays == Stays::OnScreen {
-            hints.insert("urgency", Variant::U8(2));
-        }
-        if let Some(picture) = &popup.picture {
-            hints.insert("image-data", picture.hint());
-        }
-        let reply = bus
-            .call_method(
-                Some(SERVER),
-                PATH,
-                Some(SERVER),
-                "Notify",
-                &(
-                    "Rust Connect",
-                    0u32,
-                    "",
-                    popup.summary.as_str(),
-                    shown_body(&popup.body),
-                    buttons,
-                    hints,
-                    if popup.stays == Stays::Shortly {
-                        SHORT
-                    } else {
-                        0
-                    },
-                ),
-            )
-            .await?;
+        let reply = Self::notify(bus, SERVER, device_id, popup, 0).await?;
         Ok(Self {
             id: reply.body().deserialize()?,
             server: reply.header().sender().map(|name| name.to_owned().into()),
             bus: bus.clone(),
             signals,
         })
+    }
+
+    /// Show this in its place.
+    pub(crate) async fn change(&self, device_id: &str, popup: &Popup) {
+        let shown = Self::notify(&self.bus, self.server(), device_id, popup, self.id);
+        if let Err(e) = shown.await {
+            debug!(error = %e, event = "desktop_popup_not_changed", "Could not change a popup");
+        }
+    }
+
+    /// The one that showed it. After a restart the same number is another
+    /// popup, or none.
+    fn server(&self) -> &str {
+        self.server.as_ref().map_or(SERVER, |name| name.as_str())
+    }
+
+    async fn notify(
+        bus: &zbus::Connection,
+        server: &str,
+        device_id: &str,
+        popup: &Popup,
+        replaces: u32,
+    ) -> zbus::Result<zbus::Message> {
+        let buttons: Vec<&str> = popup.buttons.iter().flat_map(|(k, l)| [*k, *l]).collect();
+        // Keeps sendnotifications from sending it back to the phones.
+        let mut hints = HashMap::from([("x-kdeconnect-source-device", Variant::from(device_id))]);
+        match popup.stays {
+            Stays::OnScreen => hints.insert("urgency", Variant::U8(2)),
+            Stays::Quietly => hints.insert("urgency", Variant::U8(0)),
+            Stays::Shortly | Stays::AsUsual | Stays::UntilClosed => None,
+        };
+        if let Some(picture) = &popup.picture {
+            hints.insert("image-data", picture.hint());
+        }
+        let timeout = match popup.stays {
+            Stays::Shortly => SHORT,
+            Stays::AsUsual => -1,
+            Stays::OnScreen | Stays::Quietly | Stays::UntilClosed => 0,
+        };
+        bus.call_method(
+            Some(server),
+            PATH,
+            Some(SERVER),
+            "Notify",
+            &(
+                "Rust Connect",
+                replaces,
+                "",
+                popup.summary.as_str(),
+                shown_body(&popup.body),
+                buttons,
+                hints,
+                timeout,
+            ),
+        )
+        .await
     }
 
     /// The button pressed, or `None` once the popup is gone.
@@ -277,7 +307,7 @@ impl Shown {
         let closed = self
             .bus
             .call_method(
-                Some(SERVER),
+                Some(self.server()),
                 PATH,
                 Some(SERVER),
                 "CloseNotification",
@@ -620,6 +650,25 @@ mod tests {
         assert!(!popup.hints.contains_key("urgency"));
         let source = popup.hints["x-kdeconnect-source-device"].clone();
         assert_eq!(String::try_from(source).expect("text"), "phone");
+    }
+
+    /// Its number is another popup's after a restart.
+    #[tokio::test]
+    async fn another_server_is_not_asked_to_change_the_popup() {
+        let desktop = Desktop::start().await;
+        let popups = shown_on(&desktop).await;
+        let popup = Popup {
+            summary: "Receiving".to_string(),
+            ..Popup::default()
+        };
+        let shown = popups.post("phone", popup.clone()).await.expect("shown");
+        desktop.server().release_name(SERVER).await.expect("gone");
+        let next = desktop.connect().await;
+        let seen = Desktop::serve_on(&next).await;
+        next.request_name(SERVER).await.expect("name");
+        shown.change("phone", &popup).await;
+        shown.close().await;
+        assert_eq!(seen.count(), 0);
     }
 
     #[tokio::test]
