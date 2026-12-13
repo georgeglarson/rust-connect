@@ -3517,14 +3517,14 @@ async fn test_a_replaced_link_does_not_record_its_capabilities() {
             what,
         )
     };
-    let current = says("kdeconnect.ping");
-    client_cm
-        .record_capabilities_if_current(&current, generation)
-        .await;
-    let old = says("kdeconnect.old");
-    client_cm
-        .record_capabilities_if_current(&old, generation - 1)
-        .await;
+    for (what, generation, is_current) in [
+        ("kdeconnect.ping", generation, true),
+        ("kdeconnect.old", generation - 1, false),
+    ] {
+        let identity = says(what);
+        let recorded = client_cm.record_capabilities_if_current(&identity, generation);
+        assert_eq!(recorded.await, is_current);
+    }
     let recorded = client_cm.peer_incoming_capabilities(&peer_id).await;
     assert_eq!(recorded.expect("recorded"), ["kdeconnect.ping"]);
 }

@@ -377,7 +377,9 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
                 _ = state.shutdown.cancelled() => return,
                 _ = tokio::time::sleep(HUNG_UP_RETRY) => {}
             }
-            if state.connection_manager.is_connected(&device_id).await {
+            if state.shutdown.is_cancelled()
+                || state.connection_manager.is_connected(&device_id).await
+            {
                 return;
             }
             result = dial().await;

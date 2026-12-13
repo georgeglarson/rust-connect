@@ -234,8 +234,12 @@ impl TcpListenerService {
                     return;
                 }
 
-                cm.record_capabilities_if_current(&remote_identity, generation)
-                    .await;
+                if !cm
+                    .record_capabilities_if_current(&remote_identity, generation)
+                    .await
+                {
+                    return;
+                }
 
                 if let Err(e) = state
                     .lifecycle
