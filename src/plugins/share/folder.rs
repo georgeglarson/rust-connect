@@ -64,7 +64,7 @@ async fn check_stays_in(set_up: &Path, path: &Path) -> Result<()> {
     for part in path.ancestors() {
         match tokio::fs::canonicalize(part).await {
             Ok(real) if real.starts_with(&set_up) => return Ok(()),
-            Err(e) if e.kind() == ErrorKind::NotFound && !part.is_symlink() => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
             Ok(_) => break,
             Err(e) => return Err(e),
         }

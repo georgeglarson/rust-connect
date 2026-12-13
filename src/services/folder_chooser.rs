@@ -166,15 +166,21 @@ mod tests {
     }
 
     async fn answer(desktop: &Desktop, path: &str, code: u32, uris: &[&str]) {
-        answer_from(desktop.server(), path, code, uris).await;
+        answer_from(desktop.server(), None, path, code, uris).await;
     }
 
-    async fn answer_from(bus: &zbus::Connection, path: &str, code: u32, uris: &[&str]) {
+    async fn answer_from(
+        bus: &zbus::Connection,
+        to: Option<&str>,
+        path: &str,
+        code: u32,
+        uris: &[&str],
+    ) {
         let mut results = HashMap::new();
         if !uris.is_empty() {
             results.insert("uris", Variant::from(uris.to_vec()));
         }
-        bus.emit_signal(None::<&str>, path, REQUEST, "Response", &(code, results))
+        bus.emit_signal(to, path, REQUEST, "Response", &(code, results))
             .await
             .unwrap();
     }
@@ -188,11 +194,14 @@ mod tests {
             (1, vec![], None),
         ] {
             portal.0.lock().unwrap().clear();
-            let asking = tokio::spawn(choose_on(desktop.connect().await));
+            let bus = desktop.connect().await;
+            let us = bus.unique_name().unwrap().to_string();
+            let asking = tokio::spawn(choose_on(bus));
             until(|| !portal.0.lock().unwrap().is_empty()).await;
             answer(&desktop, &format!("{DIALOG}2"), 0, &["file:///other"]).await;
             let other = desktop.connect().await;
-            answer_from(&other, DIALOG, 0, &["file:///other"]).await;
+            // Sent to one program, a signal needs no subscription.
+            answer_from(&other, Some(&us), DIALOG, 0, &["file:///other"]).await;
             // In this order on the bus.
             other.request_name("org.example.Other").await.unwrap();
             answer(&desktop, DIALOG, code, &uris).await;
