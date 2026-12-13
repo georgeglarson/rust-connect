@@ -268,6 +268,7 @@ async fn every_registered_plugin() -> Vec<Arc<dyn Plugin>> {
     let temp_dir = tempfile::TempDir::new().expect("temp data dir");
     let settings = AppSettings::new_with_data_dir(temp_dir.path().to_path_buf());
     let state = AppState::new_without_input(settings).expect("AppState without desktop input");
+    let state = Arc::new(state);
     state.init_plugins().await;
     let mut plugins = Vec::new();
     for name in state.plugin_registry.list().await {

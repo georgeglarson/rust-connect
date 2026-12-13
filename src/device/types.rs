@@ -165,6 +165,11 @@ pub struct Device {
     /// responses only — the registry's persisted copies never set it.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub pair_state: Option<String>,
+
+    /// Why the last pairing came to nothing, for a few minutes after it did.
+    /// On API responses only.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub pairing_failure: Option<PairingFailure>,
 }
 
 impl Device {
@@ -188,6 +193,7 @@ impl Device {
             paired_at: None,
             verification_key: None,
             pair_state: None,
+            pairing_failure: None,
         }
     }
 
@@ -280,6 +286,21 @@ impl Device {
     }
 }
 
+// Why a pairing that was asked for came to nothing, as kdeconnect-kde tells
+// it (pairinghandler.cpp). No doc comments: it is part of the API's spec.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PairingFailure {
+    // Nobody answered in time.
+    TimedOut,
+    // The other device said no, or took its request back.
+    CancelledThere,
+    // The same, here.
+    CancelledHere,
+    ClocksDiffer,
+    NotReachable,
+}
+
 /// Device event types
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "event_type", rename_all = "snake_case")]
@@ -335,6 +356,12 @@ pub enum DeviceEvent {
     PairRequested {
         device_id: DeviceId,
         device_name: String,
+    },
+
+    /// A pairing that was asked for, here or there, came to nothing.
+    PairingFailed {
+        device_id: DeviceId,
+        reason: PairingFailure,
     },
 
     /// Device connected

@@ -94,6 +94,14 @@ pub enum Command {
         /// Accept an incoming pairing request without prompting
         #[arg(long)]
         yes: bool,
+        /// Reject the device's pairing request, or take back the one sent to it
+        #[arg(long, conflicts_with = "yes")]
+        cancel: bool,
+    },
+    /// Show the key and certificate fingerprints of a paired device
+    Encryption {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
     },
     /// Unpair a device
     Unpair {
@@ -366,9 +374,19 @@ mod tests {
 
         let cli = parse(&["rust-connect", "pair", "abc123"]).expect("parse");
         match cli.command {
-            Some(Command::Pair { device_id, yes: _ }) => assert_eq!(device_id, "abc123"),
+            Some(Command::Pair { device_id, .. }) => assert_eq!(device_id, "abc123"),
             other => panic!("expected pair, got {other:?}"),
         }
+
+        let cli = parse(&["rust-connect", "pair", "abc123", "--cancel"]).expect("parse");
+        assert!(matches!(
+            cli.command,
+            Some(Command::Pair { cancel: true, .. })
+        ));
+        assert!(parse(&["rust-connect", "pair", "abc123", "--yes", "--cancel"]).is_err());
+
+        let cli = parse(&["rust-connect", "encryption", "abc123"]).expect("parse");
+        assert!(matches!(cli.command, Some(Command::Encryption { .. })));
 
         let cli = parse(&["rust-connect", "unpair", "abc123"]).expect("parse");
         assert!(matches!(cli.command, Some(Command::Unpair { .. })));

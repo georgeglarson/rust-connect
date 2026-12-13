@@ -373,6 +373,10 @@ async fn test_handle_pair_response_reject() {
         .handle_pair_response(&"device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string(), false)
         .await
         .expect("Value expected to be present");
+    assert_eq!(
+        handler.failure(&"device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string()),
+        Some(PairingFailure::CancelledThere)
+    );
     assert!(
         !handler
             .is_paired(&"device-1aaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
@@ -2373,6 +2377,62 @@ async fn stage_test_cert(handler: &PairingHandler, device_id: &str) {
         .await;
 }
 
+/// The user compared the key of one certificate; the device came back with
+/// another before the yes.
+#[tokio::test]
+async fn a_yes_is_not_for_another_certificate() {
+    let (handler, _temp) = setup();
+    handler
+        .cert_manager
+        .ensure_own_certificate("us-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Us")
+        .expect("ours");
+    let peer = "peer-two-certs-aaaaaaaaaaaaaaaaaa".to_string();
+    let now = Timestamp::now().as_second();
+    handler
+        .receive_pair_request(&peer, Some(now))
+        .await
+        .expect("asked");
+    stage_test_cert(&handler, &peer).await;
+    let shown = handler.asked(&peer).await.expect("waiting");
+    assert!(shown.key.is_some());
+    stage_test_cert(&handler, &peer).await;
+    let accepted = handler.accept_asked(&peer, &shown).await;
+    assert!(
+        matches!(accepted, Err(Error::NoPendingPairRequest(_))),
+        "{accepted:?}"
+    );
+    // Changed after that look: refused where the certificate is stored.
+    let accepted = handler.complete_pairing(&peer, Some(&shown)).await;
+    assert!(
+        matches!(accepted, Err(Error::PairingRejected(_))),
+        "{accepted:?}"
+    );
+    assert!(!handler.is_paired(&peer).await);
+    assert!(!handler.cert_manager.has_peer_fingerprint(&peer));
+
+    handler
+        .receive_pair_request(&peer, Some(now))
+        .await
+        .expect("asked");
+    stage_test_cert(&handler, &peer).await;
+    let shown = handler.asked(&peer).await.expect("waiting");
+    handler.accept_asked(&peer, &shown).await.expect("paired");
+    assert_eq!(handler.cert_manager.pairing_key(&peer), shown.key);
+}
+
+#[tokio::test]
+async fn a_key_left_behind_is_cleaned_up_by_the_next_unpair() {
+    let (handler, _temp) = setup();
+    let peer = "peer-left-key-aaaaaaaaaaaaaaaaaaa".to_string();
+    handler
+        .cert_manager
+        .store_pairing_key(&peer, Some("AB"))
+        .expect("kept");
+    assert!(handler.has_leftover_certificates(&peer));
+    handler.unpair(&peer).await.expect("cleaned up");
+    assert_eq!(handler.cert_manager.pairing_key(&peer), None);
+}
+
 #[tokio::test]
 async fn test_accept_pairing_refuses_cert_less_first_time_peer() {
     let (handler, _temp) = setup();
@@ -3127,4 +3187,48 @@ async fn test_late_untagged_cert_keeps_a_tagged_cert() {
 
     let kept = handler.pending_certs.read().await.get(&device_id).cloned();
     assert_eq!(kept.map(|s| s.der), Some(staged));
+}
+
+/// The device's request ran out, and one from here is waiting.
+#[tokio::test]
+async fn a_timeout_is_not_told_of_while_another_request_waits() {
+    let (handler, _temp) = setup();
+    let handler = handler.with_accept_timeout(SignedDuration::from_millis(1));
+    let peer = "peer-both-ways-aaaaaaaaaaaaaaaaaa".to_string();
+    handler
+        .receive_pair_request(&peer, None)
+        .await
+        .expect("asked");
+    handler.initiate_pairing(&peer).await.expect("asked back");
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    handler.cleanup_expired().await.expect("swept");
+    assert_eq!(handler.failure(&peer), None);
+
+    let alone = "peer-one-way-aaaaaaaaaaaaaaaaaaaa".to_string();
+    handler
+        .receive_pair_request(&alone, None)
+        .await
+        .expect("asked");
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    handler.cleanup_expired().await.expect("swept");
+    assert_eq!(handler.failure(&alone), Some(PairingFailure::TimedOut));
+}
+
+/// What went wrong before does not stay with a pairing that came about.
+#[tokio::test]
+async fn a_paired_device_has_no_failure() {
+    let (handler, _temp) = setup();
+    let peer = "peer-after-all-aaaaaaaaaaaaaaaaaaa".to_string();
+    handler
+        .receive_pair_request(&peer, None)
+        .await
+        .expect("asked");
+    handler.failed(&peer, PairingFailure::ClocksDiffer);
+    stage_test_cert(&handler, &peer).await;
+    handler.accept_pairing(&peer).await.expect("paired");
+    assert_eq!(handler.failure(&peer), None);
+
+    handler.failed(&peer, PairingFailure::ClocksDiffer);
+    handler.force_accept_pairing(&peer).await.expect("paired");
+    assert_eq!(handler.failure(&peer), None);
 }

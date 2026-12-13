@@ -499,41 +499,34 @@ async fn test_cannot_bind_same_port_twice() {
 }
 
 #[tokio::test]
-async fn test_pair_device() {
+async fn a_device_out_of_reach_is_not_asked_to_pair() {
     let (state, _temp, api_key) = create_test_app().await;
     let app = build_router(state.clone());
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v1/devices/test-deviceaaaaaaaaaaaaaaaaaaaaa/pair")
-                .header("X-API-Key", &api_key)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["status"], "ok");
-    assert_eq!(
-        json["data"]["device_id"],
-        "test-deviceaaaaaaaaaaaaaaaaaaaaa"
+    let pair = |method: &str| {
+        let request = Request::builder()
+            .method(method)
+            .uri("/api/v1/devices/test-deviceaaaaaaaaaaaaaaaaaaaaa/pair")
+            .header("X-API-Key", &api_key)
+            .body(Body::empty())
+            .unwrap();
+        let app = app.clone();
+        async move { app.oneshot(request).await.unwrap().status() }
+    };
+    for method in ["POST", "DELETE"] {
+        assert_eq!(pair(method).await, StatusCode::NOT_FOUND, "{method}");
+    }
+    let device = Device::new(
+        "test-deviceaaaaaaaaaaaaaaaaaaaaa".to_string(),
+        "Phone".to_string(),
+        DeviceType::Phone,
+        8,
     );
-    assert_eq!(json["data"]["status"], "pairing_initiated");
-
-    assert!(
-        state
-            .pairing_handler
-            .has_pending_request(&"test-deviceaaaaaaaaaaaaaaaaaaaaa".to_string())
-            .await
-    );
+    state.registry.upsert_device(device).await.unwrap();
+    assert_eq!(pair("POST").await, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(pair("DELETE").await, StatusCode::CONFLICT);
+    let pairing = &state.pairing_handler;
+    let device = "test-deviceaaaaaaaaaaaaaaaaaaaaa".to_string();
+    assert!(!pairing.has_pending_request(&device).await);
 }
 
 #[tokio::test]

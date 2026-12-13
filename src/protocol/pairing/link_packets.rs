@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tracing::{debug, info, warn};
 
 use crate::app::AppState;
-use crate::device::types::{DeviceEvent, DeviceId, DeviceState};
+use crate::device::types::{DeviceEvent, DeviceId, DeviceState, PairingFailure};
 use crate::protocol::types::Packet;
 use crate::protocol::ConnectionManager;
 
@@ -177,10 +177,13 @@ pub(crate) async fn handle_pair_packet(
                         event = "pair_timestamp_rejected",
                         "Pair packet timestamp outside 30-minute window, rejecting"
                     );
+                    pairing.failed(device_id, PairingFailure::ClocksDiffer);
                     return PairOutcome::Handled;
                 }
             }
             let cert_der = cm.get_peer_certificate(device_id).await;
+            // The no to one that has just run out is not for this one.
+            let _step = pairing.one_step_at_a_time(device_id).await;
             if let Err(e) = pairing
                 .receive_pair_request_with_cert(device_id, pair_ts, cert_der)
                 .await
@@ -284,7 +287,10 @@ pub(crate) async fn handle_pair_packet(
             // live link to a device that just cut the
             // pairing relationship.
             PairState::Requested | PairState::RequestedByPeer => {
-                if let Err(e) = pairing.reject_pairing(device_id).await {
+                if let Err(e) = pairing
+                    .end_request(device_id, PairingFailure::CancelledThere)
+                    .await
+                {
                     debug!(device_id = %device_id, error = %e, "Failed to clear pending pair request after rejection");
                 }
                 info!(

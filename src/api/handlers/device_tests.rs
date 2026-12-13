@@ -26,6 +26,7 @@ use crate::api::handlers::device::*;
 use crate::app::AppState;
 use crate::config::settings::AppSettings;
 use crate::device::types::DeviceState;
+use crate::device::{Device, DeviceType};
 use crate::protocol::{CertificateManager, ConnectionManager};
 
 pub(crate) const OUR_ID: &str = "clientaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -262,34 +263,6 @@ async fn test_unpair_unreachable_device_still_succeeds() {
     assert!(!state.pairing_handler.is_paired(&device_id).await);
 }
 
-/// An unpair of a device that is not paired and left nothing on disk
-/// must not touch a pending incoming request: dropping its staged peer
-/// certificate would make the later accept fail its identity check.
-#[tokio::test]
-async fn test_unpair_of_an_unpaired_device_keeps_its_pending_request() {
-    let (state, _t) = test_state();
-    let device_id = "pendingaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
-    state
-        .pairing_handler
-        .receive_pair_request(&device_id, Some(1_700_000_000))
-        .await
-        .expect("pair request");
-    state
-        .pairing_handler
-        .set_pending_peer_cert(&device_id, make_test_peer_cert_der(&device_id))
-        .await;
-
-    let result = unpair_device(State(state.clone()), Path(device_id.clone())).await;
-    assert!(result.is_ok(), "idempotent unpair: {:?}", result.err());
-
-    state
-        .pairing_handler
-        .accept_pairing(&device_id)
-        .await
-        .expect("the pending request can still be accepted");
-    assert!(state.pairing_handler.is_paired(&device_id).await);
-}
-
 /// Android acceptPairing (PairingHandler.kt:176-189): the pairing
 /// completes onSend success — over a live link the accept packet goes
 /// out and we end paired.
@@ -505,6 +478,8 @@ async fn test_pair_initiate_surfaces_verification_key() {
 async fn test_pair_accept_unreachable_peer_does_not_mark_paired() {
     let (state, _t) = test_state();
     let (_peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    let device = Device::new(PEER_ID.to_string(), "Phone".into(), DeviceType::Phone, 8);
+    state.registry.upsert_device(device).await.expect("device");
     state
         .pairing_handler
         .receive_pair_request(&PEER_ID.to_string(), Some(1_700_000_000))
@@ -968,7 +943,7 @@ async fn test_a_second_accept_does_not_undo_the_first() {
     assert!(first.is_ok(), "{:?}", first.err().map(|e| e.0));
 
     let late = crate::Error::NoPendingPairRequest(peer.clone());
-    super::device::take_back_the_yes(&state, &peer, &late).await;
+    crate::services::pairing::take_back_the_yes(&state, &peer, &late).await;
     state
         .connection_manager
         .send_packet(&peer, &crate::protocol::types::Packet::ping())
@@ -1091,4 +1066,73 @@ fn test_delete_device_spec_lists_its_400_and_500() {
             "{code}: {responses}"
         );
     }
+}
+
+/// Unpairing says no to the device, which ends a request that was waiting.
+#[tokio::test]
+async fn test_unpair_ends_a_waiting_request() {
+    let (state, _t) = test_state();
+    let peer = PEER_ID.to_string();
+    let device = Device::new(PEER_ID.to_string(), "Phone".into(), DeviceType::Phone, 8);
+    state.registry.upsert_device(device).await.expect("device");
+    state
+        .pairing_handler
+        .receive_pair_request(&peer, Some(1_700_000_000))
+        .await
+        .expect("request");
+    let unpaired = unpair_device(State(state.clone()), Path(peer.clone())).await;
+    assert!(unpaired.is_ok());
+    assert!(!state.pairing_handler.has_incoming_request(&peer).await);
+    let again = cancel_pairing(State(state.clone()), Path(peer)).await;
+    assert_eq!(again.expect_err("none left").0, 409);
+}
+
+/// The key is the one shown while pairing, kept until the device is
+/// unpaired; the fingerprints are those of the two certificates.
+#[tokio::test]
+async fn test_the_encryption_of_a_paired_device() {
+    let (state, _t) = test_state();
+    state
+        .cert_manager
+        .ensure_own_certificate(OUR_ID, "Us")
+        .expect("certificate");
+    let (_peer_cm, server_handle, _pt) = connect_peer(&state).await;
+    let peer = PEER_ID.to_string();
+    let device = crate::device::Device::new(
+        peer.clone(),
+        "Peer".into(),
+        crate::device::DeviceType::Phone,
+        8,
+    );
+    state.registry.upsert_device(device).await.expect("device");
+    let ask = || get_device_encryption(State(state.clone()), Path(peer.clone()));
+    assert_eq!(ask().await.expect_err("not paired").0, 409);
+
+    let theirs = state.connection_manager.get_peer_certificate(&peer).await;
+    let theirs = theirs.expect("linked");
+    let now = jiff::Timestamp::now().as_second();
+    state
+        .pairing_handler
+        .receive_pair_request_with_cert(&peer, Some(now), Some(theirs.clone()))
+        .await
+        .expect("request");
+    let key = state.pairing_handler.get_verification_key(&peer).await;
+    let key = key.expect("readable");
+    assert!(key.is_some());
+    assert!(pair_device(State(state.clone()), Path(peer.clone()))
+        .await
+        .is_ok());
+
+    let info = ask().await.expect("paired").0.data;
+    assert_eq!(info.verification_key, key);
+    assert_eq!(info.protocol_version, 8);
+    let (own, _) = state.cert_manager.load_own_certificate().expect("own");
+    let own = crate::protocol::crypto::pem_to_der(&own).expect("der");
+    let fingerprint = |der: &[u8]| CertificateManager::compute_fingerprint(der).expect("sum");
+    assert_eq!(info.own_fingerprint, fingerprint(&own));
+    assert_eq!(info.device_fingerprint, fingerprint(&theirs));
+
+    state.pairing_handler.unpair(&peer).await.expect("unpaired");
+    assert_eq!(state.cert_manager.pairing_key(PEER_ID), None);
+    server_handle.abort();
 }

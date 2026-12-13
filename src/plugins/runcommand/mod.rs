@@ -773,7 +773,7 @@ mod tests {
         use crate::config::settings::AppSettings;
         let dir = tempfile::tempdir().unwrap();
         let settings = AppSettings::default().with_data_dir(dir.path().to_path_buf());
-        let state = crate::app::AppState::new_without_input(settings).unwrap();
+        let state = Arc::new(crate::app::AppState::new_without_input(settings).unwrap());
         state.init_plugins().await;
         let plugin = state.plugins.runcommand.clone();
         let paired = state.pairing_handler.paired_handle();

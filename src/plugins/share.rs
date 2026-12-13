@@ -175,7 +175,7 @@ pub struct SharePlugin {
     device_transfer_permits: Arc<RwLock<HashMap<String, Arc<Semaphore>>>>,
     plugin_events: Arc<PluginEventBroadcaster>,
     clipboard: Option<Arc<super::ClipboardPlugin>>,
-    popups: super::desktop_popup::DesktopPopups,
+    popups: Arc<super::desktop_popup::DesktopPopups>,
     url_opener: Arc<dyn UrlOpener>,
     batch_totals: Arc<std::sync::RwLock<HashMap<String, BatchTotals>>>,
 }
@@ -225,7 +225,7 @@ impl SharePlugin {
             device_transfer_permits: Arc::new(RwLock::new(HashMap::new())),
             plugin_events: Arc::new(PluginEventBroadcaster::new(16, "plugin")),
             clipboard: None,
-            popups: super::desktop_popup::DesktopPopups::default(),
+            popups: Arc::default(),
             url_opener: Arc::new(XdgOpenUrlOpener),
             batch_totals: Arc::new(std::sync::RwLock::new(HashMap::new())),
         }
@@ -295,9 +295,10 @@ impl SharePlugin {
         }
     }
 
-    /// Show on the desktop what arrives (bootstrap.rs create_state only).
-    pub fn enable_session_backend(&self, devices: Arc<crate::device::DeviceRegistry>) {
-        self.popups.enable(devices);
+    /// Show on the desktop what arrives.
+    pub fn with_popups(mut self, popups: Arc<super::desktop_popup::DesktopPopups>) -> Self {
+        self.popups = popups;
+        self
     }
 
     /// Replace the URL opener. Production uses `XdgOpenUrlOpener`; tests
@@ -1325,7 +1326,9 @@ mod tests {
             let plugin = SharePlugin::new()
                 .with_download_dir(dir.path().to_path_buf())
                 .with_clipboard(clipboard);
-            plugin.enable_session_backend(registry_with("phone-1", "My phone").await);
+            plugin
+                .popups
+                .enable(registry_with("phone-1", "My phone").await);
 
             plugin
                 .handle_packet("phone-1", wire_packet(WIRE_SHARE_TEXT))

@@ -88,6 +88,7 @@ fn kind(event: &ServerEvent) -> &'static str {
         ServerEvent::Device(DeviceEvent::PluginSettingsChanged { .. }) => {
             "device.plugin_settings_changed"
         }
+        ServerEvent::Device(DeviceEvent::PairingFailed { .. }) => "device.pairing_failed",
         ServerEvent::Device(DeviceEvent::PairRequested { .. }) => "device.pair_requested",
         ServerEvent::Device(DeviceEvent::Connected { .. }) => "device.connected",
         ServerEvent::Device(DeviceEvent::Disconnected { .. }) => "device.disconnected",
@@ -124,6 +125,7 @@ pub(crate) const ALL_KINDS: &[&str] = &[
     "device.unpaired",
     "device.plugin_settings_changed",
     "device.pair_requested",
+    "device.pairing_failed",
     "device.connected",
     "device.disconnected",
     "device.removed",
@@ -665,10 +667,10 @@ mod tests {
 
     /// Every name in `ALL_KINDS` is what `kind` returns for a sample of
     /// constructible events, and the two lists have the same size as the
-    /// arms in `kind` (24).
+    /// arms in `kind` (25).
     #[test]
     fn test_all_kinds_matches_kind_fn_samples() {
-        assert_eq!(ALL_KINDS.len(), 24);
+        assert_eq!(ALL_KINDS.len(), 25);
         let samples: Vec<(ServerEvent, &str)> = vec![
             (
                 ServerEvent::Device(state_changed("d")),
@@ -681,6 +683,13 @@ mod tests {
                     enabled: false,
                 }),
                 "device.plugin_settings_changed",
+            ),
+            (
+                ServerEvent::Device(DeviceEvent::PairingFailed {
+                    device_id: "d".to_string(),
+                    reason: crate::device::types::PairingFailure::TimedOut,
+                }),
+                "device.pairing_failed",
             ),
             (
                 ServerEvent::Plugin(Box::new(PluginEvent::Battery {

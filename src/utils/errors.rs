@@ -298,8 +298,8 @@ impl ErrorCode {
             // monitoring into reading a client mistake as a crash, and the
             // error CODE already said client-error while the status said
             // server-error. Same class as DeviceAlreadyExists: a conflict
-            // with current state.
-            Self::DeviceNotPaired => 409,
+            // with current state. So is answering a request that has ended.
+            Self::DeviceNotPaired | Self::NoPendingPairRequest => 409,
             // Deliberate policy refusal (e.g. the #1056 cert-anchor gate):
             // a conflict with the current state, not an internal fault.
             Self::PairingRejected => 409,
@@ -467,6 +467,7 @@ mod tests {
         assert_eq!(ErrorCode::PluginNotFound.http_status(), 404);
         assert_eq!(ErrorCode::InvalidPacket.http_status(), 400);
         assert_eq!(ErrorCode::DeviceAlreadyExists.http_status(), 409);
+        assert_eq!(ErrorCode::NoPendingPairRequest.http_status(), 409);
         assert_eq!(ErrorCode::PairingTimeout.http_status(), 503);
         assert_eq!(ErrorCode::ConnectionError.http_status(), 503);
         assert_eq!(ErrorCode::DiscoveryError.http_status(), 500);

@@ -139,6 +139,8 @@ rust-connect devices            # Table: ID, name, type, state, paired at
 rust-connect pair <device-id>   # Outgoing: shows the SAS, waits for the phone.
                                 # Incoming request pending: shows the SAS and
                                 # asks before accepting (--yes to skip the prompt).
+                                # --cancel rejects it, or takes back your own.
+rust-connect encryption <device-id>  # The key and both certificate fingerprints
 rust-connect unpair <device-id>
 rust-connect ping <device-id>
 rust-connect ring <device-id>   # Make the phone ring so it can be found
@@ -174,6 +176,8 @@ v2.)
 GET    /api/v1/devices                          List known devices (discovered, connected, paired)
 GET    /api/v1/devices/:device_id               Get device details
 POST   /api/v1/devices/:device_id/pair           Pair a device
+DELETE /api/v1/devices/:device_id/pair           Reject the device's request, or take back ours
+GET    /api/v1/devices/:device_id/encryption     The key and certificate fingerprints of a paired device
 DELETE /api/v1/devices/:device_id/unpair         Unpair a device
 POST   /api/v1/ping                              Send ping
 GET    /api/v1/plugins                           List loaded plugins

@@ -11,6 +11,7 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use rust_connect::app::AppState;
 use rust_connect::config::settings::AppSettings;
@@ -184,7 +185,7 @@ fn write_fixture(entries: &[FixtureEntry]) {
 async fn collect_live() -> Vec<FixtureEntry> {
     let temp_dir = tempfile::TempDir::new().expect("tempdir");
     let settings = AppSettings::default().with_data_dir(temp_dir.path().to_path_buf());
-    let state = AppState::new_without_input(settings).expect("appstate");
+    let state = Arc::new(AppState::new_without_input(settings).expect("appstate"));
     state.init_plugins().await;
     let infos = state.plugin_registry.list_with_capabilities().await;
     let plugins: &PluginAccess = &state.plugins;

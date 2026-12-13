@@ -590,15 +590,10 @@ pub struct ShareInputDevicesPlugin {
     /// this so capability advertisement is gated by reality, not
     /// just the existence of a build artefact.
     backend_available: Arc<AtomicBool>,
-    /// Set TRUE for the duration of `do_activate`. Used to
-    /// serialise the eager re-eval task against the broadcast
-    /// subscription: both can race to drive v1 if the boot
-    /// happens to subscribe BEFORE the first peer connect (the
-    /// subscription sees the event; the eager re-eval runs
-    /// concurrently because both are spawned without
-    /// coordination). Without this flag the two arms would
-    /// interleave CreateSession/ConnectToEIS calls on the same
-    /// bus connection — the portal only allows one session per
+    /// Set TRUE for the duration of `do_activate`, so that
+    /// `activate_portal_session` and the gate cannot both start one:
+    /// their CreateSession/ConnectToEIS calls would interleave on the
+    /// same bus connection, and the portal allows one session per
     /// handle. Reset on completion or failure so the next
     /// disconnect→reconnect cycle can re-activate.
     activation_in_flight: Arc<AtomicBool>,
@@ -1240,9 +1235,9 @@ async fn do_activate(
 ) {
     // Re-entry guard — two layers. (a) Cross-armed
     // `activation_in_flight`: set TRUE for the duration of the
-    // v1 sequence, reset on completion or failure. The eager
-    // re-eval task and the broadcast subscription loop can both
-    // decide to activate for the same peer-connect window; without
+    // v1 sequence, reset on completion or failure. The gate
+    // and `activate_portal_session` can both decide to activate
+    // for the same peer-connect window; without
     // this flag the two arms race into a double CreateSession on
     // the same bus connection (the portal refuses — exactly the
     // interleaved-call shape the peer-gated test exposed

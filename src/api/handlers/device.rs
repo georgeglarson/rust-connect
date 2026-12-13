@@ -14,6 +14,7 @@ use crate::api::extractors::{api_err, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
 use crate::device::types::{Device, DeviceState};
+use crate::services::pairing::Paired;
 use crate::utils::errors::Error;
 
 async fn reconcile_rendered_connection_state(state: &AppState, device: &mut Device) {
@@ -79,6 +80,7 @@ pub(crate) async fn render_device_list(
         if let Ok(Some(key)) = state.pairing_handler.get_verification_key(&device.id).await {
             device.set_verification_key(key);
         }
+        device.pairing_failure = state.pairing_handler.failure(&device.id);
         page_devices.push(DeviceSummary::from(&device));
     }
 
@@ -139,6 +141,7 @@ pub async fn get_device(
         device.set_verification_key(key);
     }
 
+    device.pairing_failure = state.pairing_handler.failure(&device_id);
     device.set_pair_state(
         state
             .pairing_handler
@@ -155,17 +158,6 @@ pub async fn get_device(
     reconcile_rendered_connection_state(&state, &mut device).await;
 
     Ok(Json(ApiResponse::ok(device)))
-}
-
-/// Accepting failed after the phone was sent our yes, so it shows the
-/// pairing as done: tell it no. Not when the request was gone because
-/// another accept of it has just completed this same pairing.
-pub(super) async fn take_back_the_yes(state: &Arc<AppState>, device_id: &String, failure: &Error) {
-    let done_by_another = matches!(failure, Error::NoPendingPairRequest(_))
-        && state.pairing_handler.is_paired(device_id).await;
-    if !done_by_another {
-        crate::services::device_removal::notify_peer_unpair(state, device_id).await;
-    }
 }
 
 #[utoipa::path(
@@ -190,152 +182,134 @@ pub async fn pair_device(
     Path(device_id): Path<String>,
 ) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
+    require_known(&state, &device_id).await?;
 
     // Run apart from the request, and wait for it, as in `delete_device`: cut
     // off after the yes is sent, the phone would be paired and we would not.
     let id = device_id.clone();
-    tokio::spawn(accept_or_ask(state, device_id))
-        .await
-        .map_err(|e| {
-            tracing::error!(
-                device_id = %id,
-                error = %e,
-                event = "pair_device_task_failed",
-                "The pairing stopped partway"
-            );
-            api_err(Error::Internal("the pairing stopped partway".into()))
-        })?
+    let paired =
+        tokio::spawn(async move { crate::services::pairing::accept_or_ask(&state, &id).await })
+            .await
+            .map_err(|e| stopped_partway(&device_id, &e))?
+            .map_err(api_err)?;
+    Ok(Json(ApiResponse::ok(PairResponse {
+        device_id,
+        status: match paired {
+            Paired::Now => "paired",
+            Paired::Asked => "pairing_initiated",
+        },
+    })))
 }
 
-/// Accept the device's pending request, or ask it to pair when it has none.
-async fn accept_or_ask(
-    state: Arc<AppState>,
-    device_id: String,
-) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
-    let answering = state.pairing_handler.one_answer_at_a_time().await;
-    if state.pairing_handler.has_incoming_request(&device_id).await {
-        // Stage the peer cert so accept_pairing can persist it
-        // (verify-before-write: this is the only write path).
-        if let Some(cert_der) = state
-            .connection_manager
-            .get_peer_certificate(&device_id)
-            .await
-        {
-            state
-                .pairing_handler
-                .set_pending_peer_cert(&device_id, cert_der)
-                .await;
-        }
-
-        // Identity anchor pre-check (vk #1056, panel f07ea4a3): the
-        // cert-anchor gate inside accept_pairing can REFUSE, and the
-        // send below runs first — a post-send refusal would leave the
-        // peer believing it is paired while we persist nothing (no
-        // unwind exists on that path). Refuse here, before pair:true
-        // goes on the wire.
-        if !state.pairing_handler.has_identity_anchor(&device_id).await {
-            let _ = state.pairing_handler.reject_pairing(&device_id).await;
-            return Err(api_err(Error::PairingRejected(format!(
-                "Refusing pairing with {}: no peer certificate (pending or pinned) was presented; \
-                 cert-less pairings are not accepted",
-                device_id
-            ))));
-        }
-
-        // Android acceptPairing (PairingHandler.kt:174-190): the pairing
-        // completes onSend success; a failed send (or an unreachable peer)
-        // fails the pairing instead — send FIRST, mark paired after, or a
-        // send failure leaves us paired while the peer isn't.
-        let send_result = if state.connection_manager.is_connected(&device_id).await {
-            let pair_pkt = crate::protocol::types::Packet::pair_response(true);
-            state
-                .connection_manager
-                .send_packet(&device_id, &pair_pkt)
-                .await
-        } else {
-            Err(Error::ConnectionError(format!(
-                "Device {} is not connected",
-                device_id
-            )))
-        };
-        if let Err(e) = send_result {
-            let _ = state.pairing_handler.reject_pairing(&device_id).await;
-            return Err(api_err(e));
-        }
-
-        if let Err(e) = state.pairing_handler.accept_pairing(&device_id).await {
-            take_back_the_yes(&state, &device_id, &e).await;
-            return Err(api_err(e));
-        }
-
-        // late-pairing plugin init: pairing just completed on a connection that was UNPAIRED
-        // at connect time, so no connect-time plugin notify ever fired —
-        // send the init advertisements (runcommand list, …) now or the
-        // phone sees nothing until reconnect.
-        //
-        // Spawned, like every other caller: the advertisement path waits
-        // briefly for a live link, and holding the HTTP response open for
-        // that wait would be reporting a pairing that is already complete.
-        let state_clone = state.clone();
-        let device_id_clone = device_id.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            crate::services::plugin_init::send_plugin_init_packets(&state_clone, &device_id_clone)
-                .await;
-        });
-
-        Ok(Json(ApiResponse::ok(PairResponse {
-            device_id,
-            status: "paired",
-        })))
-    } else {
-        // Asking one device does not hold up an answer to another.
-        drop(answering);
-        let pair_timestamp = state
-            .pairing_handler
-            .initiate_pairing(&device_id)
-            .await
-            .map_err(api_err)?;
-
-        // Stage the peer cert for the pending request — same staging as the
-        // accept branch above. Without it get_verification_key has no peer
-        // pubkey and the SAS is unsurfaced for DAEMON-initiated pairing
-        // (daemon-initiated pairing SAS: phone showed 00F8F3CE, API returned None, 2026-07-30).
-        if let Some(cert_der) = state
-            .connection_manager
-            .get_peer_certificate(&device_id)
-            .await
-        {
-            state
-                .pairing_handler
-                .set_pending_peer_cert(&device_id, cert_der)
-                .await;
-        }
-
-        // Send the pair request packet to the device if connected — carrying
-        // the SAME timestamp the handler recorded, or the two sides compute
-        // different SAS keys.
-        if state.connection_manager.is_connected(&device_id).await {
-            let pair_pkt =
-                crate::protocol::types::Packet::pair_request_with_timestamp(pair_timestamp);
-            if let Err(e) = state
-                .connection_manager
-                .send_packet(&device_id, &pair_pkt)
-                .await
-            {
-                tracing::warn!(
-                    device_id = %device_id,
-                    error = %e,
-                    "Failed to send pair request packet"
-                );
-            }
-        }
-
-        Ok(Json(ApiResponse::ok(PairResponse {
-            device_id,
-            status: "pairing_initiated",
-        })))
+/// A device that is on record, or linked just now.
+async fn require_known(
+    state: &AppState,
+    device_id: &String,
+) -> Result<(), (axum::http::StatusCode, Json<ApiError>)> {
+    if state.connection_manager.is_connected(device_id).await {
+        return Ok(());
     }
+    let known = state.registry.get(device_id).await;
+    known.map(drop).map_err(api_err)
+}
+
+fn stopped_partway(
+    device_id: &str,
+    error: &tokio::task::JoinError,
+) -> (axum::http::StatusCode, Json<ApiError>) {
+    tracing::error!(
+        device_id = %device_id,
+        error = %error,
+        event = "pair_device_task_failed",
+        "The pairing stopped partway"
+    );
+    api_err(Error::Internal("the pairing stopped partway".into()))
+}
+
+/// What secures the connection with a paired device, to compare with what
+/// the device shows.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EncryptionInfo {
+    /// The key both sides showed when they paired. Absent for a device
+    /// paired before rust-connect kept it, or over protocol 7.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verification_key: Option<String>,
+    /// SHA-256 of this computer's certificate.
+    pub own_fingerprint: String,
+    /// SHA-256 of the device's certificate.
+    pub device_fingerprint: String,
+    pub protocol_version: u32,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/devices/{device_id}/encryption",
+    tag = "pairing",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier")
+    ),
+    responses(
+        (status = 200, description = "The key and certificate fingerprints of a paired device", body = ApiResponse<EncryptionInfo>),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "Device not paired", body = ApiError),
+        (status = 500, description = "Internal error", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn get_device_encryption(
+    State(state): State<Arc<AppState>>,
+    Path(device_id): Path<String>,
+) -> Result<Json<ApiResponse<EncryptionInfo>>, (axum::http::StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+    let device = state.registry.get(&device_id).await.map_err(api_err)?;
+    if !state.pairing_handler.is_paired(&device_id).await {
+        return Err(api_err(Error::DeviceNotPaired(device_id)));
+    }
+    let certificates = &state.cert_manager;
+    Ok(Json(ApiResponse::ok(EncryptionInfo {
+        verification_key: certificates.pairing_key(&device_id),
+        own_fingerprint: certificates.own_fingerprint().map_err(api_err)?,
+        device_fingerprint: certificates
+            .load_peer_fingerprint(&device_id)
+            // The device is there; its certificate should be too.
+            .map_err(|e| api_err(Error::Internal(e.to_string())))?,
+        protocol_version: device.protocol_version,
+    })))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/devices/{device_id}/pair",
+    tag = "pairing",
+    params(
+        ("device_id" = String, Path, description = "Device unique identifier")
+    ),
+    responses(
+        (status = 200, description = "The device's pairing request was rejected, or ours taken back", body = ApiResponse<PairResponse>),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
+        (status = 409, description = "No pairing request is waiting", body = ApiError),
+        (status = 500, description = "Internal error", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn cancel_pairing(
+    State(state): State<Arc<AppState>>,
+    Path(device_id): Path<String>,
+) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(api_err)?;
+    require_known(&state, &device_id).await?;
+    let id = device_id.clone();
+    // Apart from the request, as in `pair_device`.
+    tokio::spawn(async move { crate::services::pairing::end(&state, &id).await })
+        .await
+        .map_err(|e| stopped_partway(&device_id, &e))?
+        .map_err(api_err)?;
+    Ok(Json(ApiResponse::ok(PairResponse {
+        device_id,
+        status: "cancelled",
+    })))
 }
 
 #[utoipa::path(
@@ -361,6 +335,10 @@ pub async fn unpair_device(
     validate_device_id(&device_id).map_err(api_err)?;
 
     crate::services::device_removal::notify_peer_unpair(&state, &device_id).await;
+    // The same no ends a request that was waiting.
+    if state.pairing_handler.has_pending_request(&device_id).await {
+        let _ = state.pairing_handler.reject_pairing(&device_id).await;
+    }
 
     // Generation-scoped forced teardown (audit §C). The
     // registry-level guard stands down `notify_disconnected` while a
@@ -393,9 +371,7 @@ pub async fn unpair_device(
     //
     // An unpair whose certificate cleanup failed leaves the device
     // unpaired in memory but its pin on disk, and only a further unpair
-    // can finish that cleanup, so it runs for leftover files too. It does
-    // not run for a device that is neither: `unpair` drops a staged peer
-    // cert, which would break a pending incoming request's later accept.
+    // can finish that cleanup, so it runs for leftover files too.
     let has_work = state.pairing_handler.is_paired(&device_id).await
         || state.pairing_handler.has_leftover_certificates(&device_id);
     // The device's plugin switches stay, as in KDE Connect: paired again,

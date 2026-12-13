@@ -795,8 +795,8 @@ impl CertificateManager {
         self.fingerprint_path(device_id).is_ok_and(|p| p.exists())
     }
 
-    /// True when any of a device's certificate files (its certificate,
-    /// private key, peer certificate or pin) may still be on disk. A path
+    /// True when any of a device's files (its certificate, private key,
+    /// peer certificate, pin or pairing key) may still be on disk. A path
     /// whose existence cannot be checked counts as present: an unpair
     /// that then fails to delete it reports why, where "absent" would
     /// have hidden a pin the daemon still trusts.
@@ -806,6 +806,7 @@ impl CertificateManager {
             self.key_path(device_id),
             self.peer_cert_path(device_id),
             self.fingerprint_path(device_id),
+            self.pairing_key_path(device_id),
         ]
         .into_iter()
         .flatten()
@@ -992,6 +993,39 @@ impl CertificateManager {
         );
 
         Ok(())
+    }
+
+    fn pairing_key_path(&self, device_id: &str) -> Result<PathBuf> {
+        validate_device_id(device_id).map_err(|e| {
+            Error::InvalidRequest(format!("Invalid device_id in pairing_key_path: {e}"))
+        })?;
+        Ok(self.cert_dir.join(format!("{device_id}_pairing_key.txt")))
+    }
+
+    /// Keep the key both sides showed when they paired, or drop the one of
+    /// an earlier pairing. It is no secret, and nothing is decided by it.
+    pub fn store_pairing_key(&self, device_id: &str, key: Option<&str>) -> Result<()> {
+        let path = self.pairing_key_path(device_id)?;
+        let Some(key) = key else {
+            return remove_if_present(&path, "Failed to delete the pairing key");
+        };
+        self.init()?;
+        fs::write(&path, key).map_err(|e| {
+            Error::io(
+                format!("Failed to write the pairing key: {e}"),
+                Some(path.display().to_string()),
+            )
+        })
+    }
+
+    /// The key shown when the device was paired, if it was kept.
+    pub fn pairing_key(&self, device_id: &str) -> Option<String> {
+        fs::read_to_string(self.pairing_key_path(device_id).ok()?).ok()
+    }
+
+    pub fn own_fingerprint(&self) -> Result<String> {
+        let (pem, _) = self.load_own_certificate()?;
+        Self::compute_fingerprint(&pem_to_der(&pem)?)
     }
 
     pub fn list_known_peers(&self) -> Result<Vec<String>> {
