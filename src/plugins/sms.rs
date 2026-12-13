@@ -2,23 +2,37 @@
 //!
 //! Single Responsibility: Handle kdeconnect.sms packets.
 
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock as StdRwLock};
+pub(crate) mod attachments;
+#[cfg(test)]
+mod kept_tests;
+pub(crate) mod sending;
 
-use tracing::{info, trace};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, PoisonError, RwLock as StdRwLock};
+use std::time::Duration;
+
+use tokio::time::Instant;
+use tracing::{info, trace, warn};
 
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
+use crate::utils::kept_files::KeptFiles;
 
 use super::plugin::Plugin;
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+/// What comes later is not the answer to a request for a conversation, but
+/// new messages.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct SmsAddress {
     #[serde(default)]
     pub address: Option<String>,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Default, utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, Default, utoipa::ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 pub struct SmsMessage {
     #[serde(rename = "messageID")]
@@ -49,12 +63,17 @@ pub struct SmsMessage {
 }
 
 impl SmsMessage {
-    /// Whether this is the message with id `uid` that `other` is. Android
+    /// What names this message in its thread. Android
     /// numbers SMS and MMS rows in separate tables, so an id names a
     /// message only together with which of the two it is; the app sends
     /// an MMS with an `attachments` list and an SMS without one.
-    fn is_same_message(&self, uid: i64, other: &SmsMessage) -> bool {
-        self.uid == Some(uid) && self.attachments.is_some() == other.attachments.is_some()
+    fn identity(&self) -> Option<(i64, bool)> {
+        Some((self.uid?, self.attachments.is_some()))
+    }
+
+    /// Android's MESSAGE_TYPE_INBOX.
+    pub(crate) fn is_received(&self) -> bool {
+        self.message_type == Some(1)
     }
 }
 
@@ -69,22 +88,27 @@ pub struct SmsThread {
     pub addresses: Vec<SmsAddress>,
     pub name: Option<String>,
     pub snippet: Option<String>,
+    /// Whether the newest message came in and has not been read on the phone.
+    pub unread: bool,
+    /// The SIM the conversation uses, as the phone numbers them.
+    pub subscription_id: Option<i32>,
 }
 
 type SmsThreadStore = HashMap<ThreadKey, Vec<SmsMessage>>;
 
-/// Ask the phone for one conversation's history: its newest
-/// `MAX_SMS_MESSAGES_PER_THREAD` messages, answered with one
-/// `kdeconnect.sms.messages` packet (kdeconnect-android SMSPlugin.kt
-/// `handleRequestSingleConversation`).
-pub fn conversation_request_packet(thread_id: i64) -> Packet {
-    Packet::new(
-        "kdeconnect.sms.request_conversation".to_string(),
-        serde_json::json!({
-            "threadID": thread_id,
-            "numberToRequest": MAX_SMS_MESSAGES_PER_THREAD,
-        }),
-    )
+/// Ask the phone for `MESSAGES_PER_REQUEST` messages of a conversation: the
+/// newest, or the newest of those up to `until` (ms since the epoch, itself
+/// included). Answered with one `kdeconnect.sms.messages` packet
+/// (kdeconnect-android SMSPlugin.kt `handleRequestSingleConversation`).
+fn conversation_request_packet(thread_id: i64, until: Option<i64>) -> Packet {
+    let mut body = serde_json::json!({
+        "threadID": thread_id,
+        "numberToRequest": MESSAGES_PER_REQUEST,
+    });
+    if let Some(until) = until {
+        body["rangeStartTimestamp"] = until.into();
+    }
+    Packet::new("kdeconnect.sms.request_conversation".to_string(), body)
 }
 
 /// kdeconnect-kde's `SmsHelper::canonicalizePhoneNumber`
@@ -174,14 +198,15 @@ pub fn thread_display_name(
 }
 
 /// Caps on peer-fed SMS state (2026-09-02 audit, B5): thread ids are
-/// peer-controlled, so the thread count per device, the messages per
-/// thread and the messages per device are all bounded, oldest out.
+/// peer-controlled, so the thread count per device and the messages per
+/// device are bounded, oldest out. One conversation may use most of the
+/// budget: somebody who asks for older messages gets to see them.
 /// Sized from a real phone (#197): a Galaxy S21 sent 564 conversations,
 /// and the first cap of 200 dropped most of them. Opening a conversation
-/// fetches up to `MAX_SMS_MESSAGES_PER_THREAD`; the per-device budget
-/// holds about 40 full histories next to the whole list.
+/// fetches up to `MESSAGES_PER_REQUEST`; the per-device budget
+/// holds about 40 such histories next to the whole list.
 pub const MAX_SMS_THREADS_PER_DEVICE: usize = 2_000;
-pub const MAX_SMS_MESSAGES_PER_THREAD: usize = 500;
+pub const MESSAGES_PER_REQUEST: usize = 500;
 pub const MAX_SMS_MESSAGES_PER_DEVICE: usize = 20_000;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -195,6 +220,12 @@ pub struct SmsMessagePayload {
 pub struct SmsPlugin {
     threads: Arc<StdRwLock<SmsThreadStore>>,
     events: Option<Arc<crate::plugins::events::PluginEventBroadcaster>>,
+    /// The conversations as files, one each. None in most tests.
+    kept: Option<KeptFiles>,
+    /// Conversations whose messages were asked for and have not come yet,
+    /// and when that was.
+    asked: Mutex<HashMap<ThreadKey, Instant>>,
+    attachments: attachments::Attachments,
 }
 
 impl Default for SmsPlugin {
@@ -208,7 +239,47 @@ impl SmsPlugin {
         Self {
             threads: Arc::new(StdRwLock::new(HashMap::new())),
             events: None,
+            kept: None,
+            asked: Mutex::default(),
+            attachments: attachments::Attachments::default(),
         }
+    }
+
+    /// Keep the conversations below `folder`, and start with those that the
+    /// last run left there.
+    pub fn with_folder(mut self, folder: std::path::PathBuf) -> Self {
+        let kept = KeptFiles::new(folder.clone());
+        let mut threads = SmsThreadStore::new();
+        for (device_id, name, content) in kept.load() {
+            let Ok(thread_id) = name.parse::<i64>() else {
+                continue;
+            };
+            match serde_json::from_slice(&content) {
+                Ok(messages) => {
+                    threads.insert((device_id, thread_id), messages);
+                }
+                // The phone sends it again.
+                Err(e) => warn!(
+                    device_id = %device_id,
+                    thread_id,
+                    error = %e,
+                    event = "sms_kept_unreadable",
+                    "Could not read a conversation from the last run"
+                ),
+            }
+        }
+        self.threads = Arc::new(StdRwLock::new(threads));
+        self.kept = Some(kept);
+        self.attachments = self.attachments.with_folder(folder);
+        self
+    }
+
+    pub fn with_connection_manager(
+        mut self,
+        connections: Arc<crate::protocol::ConnectionManager>,
+    ) -> Self {
+        self.attachments = self.attachments.with_connection_manager(connections);
+        self
     }
 
     /// The plugin as the daemon runs it: each stored batch is announced
@@ -229,12 +300,19 @@ impl SmsPlugin {
             .filter(|((did, _), _)| did == device_id)
             .map(|((_, thread_id), msgs)| {
                 let read_count = msgs.len();
+                // Who is in it now: people join and leave a group.
                 let addresses = msgs
-                    .first()
+                    .iter()
+                    .rfind(|m| !m.addresses.is_empty())
                     .map(|m| m.addresses.clone())
                     .unwrap_or_default();
                 let snippet = msgs.last().and_then(|m| m.body.clone());
+                let unread = msgs
+                    .last()
+                    .is_some_and(|m| m.is_received() && m.read == Some(0));
                 SmsThread {
+                    unread,
+                    subscription_id: sim_of(msgs),
                     thread_id: *thread_id,
                     read_count,
                     addresses,
@@ -255,6 +333,99 @@ impl SmsPlugin {
             .cloned()
             .unwrap_or_default()
     }
+
+    /// The request for a conversation's newest messages, or for those up to
+    /// `until`.
+    pub fn request_thread(&self, device_id: &str, thread_id: i64, until: Option<i64>) -> Packet {
+        let key = (device_id.to_string(), thread_id);
+        self.lock_asked().insert(key, Instant::now());
+        conversation_request_packet(thread_id, until)
+    }
+
+    fn lock_asked(&self) -> std::sync::MutexGuard<'_, HashMap<ThreadKey, Instant>> {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Drop a conversation here; the phone keeps it. Whether there was one.
+    pub fn forget_thread(&self, device_id: &str, thread_id: i64) -> bool {
+        let mut threads = self.threads.write().unwrap_or_else(PoisonError::into_inner);
+        let thread = threads.remove(&(device_id.to_string(), thread_id));
+        let was_there = thread.is_some();
+        self.attachments
+            .forget(device_id, files_of(thread.iter().flatten()));
+        // Under the lock, so that a message that arrives now is written
+        // after this and not removed by it.
+        if let Some(kept) = self.kept.as_ref().filter(|_| was_there) {
+            kept.set(device_id, &thread_id.to_string(), None);
+        }
+        drop(threads);
+        if was_there {
+            self.announce(device_id);
+        }
+        was_there
+    }
+
+    fn announce(&self, device_id: &str) {
+        if let Some(events) = &self.events {
+            events.broadcast(crate::plugins::events::PluginEvent::SmsThreadsUpdate {
+                device_id: device_id.to_string(),
+            });
+        }
+    }
+
+    fn keep(&self, threads: &SmsThreadStore, changed: HashSet<ThreadKey>) {
+        let Some(kept) = &self.kept else {
+            return;
+        };
+        for key in changed {
+            let content = threads.get(&key).map(|messages| {
+                // Plain values: there is nothing in them that fails.
+                serde_json::to_vec(messages).unwrap_or_default()
+            });
+            kept.set(&key.0, &key.1.to_string(), content);
+        }
+    }
+
+    /// A file of a message, fetched from the phone unless it is here.
+    pub async fn attachment(
+        &self,
+        device_id: &str,
+        part_id: i64,
+    ) -> Result<attachments::Attachment> {
+        let find = || {
+            let threads = self.threads.read().unwrap_or_else(PoisonError::into_inner);
+            let of_device = threads.iter().filter(|((of, _), _)| of == device_id);
+            let mut files = files_of(of_device.flat_map(|(_, messages)| messages));
+            let wanted = files.find(|file| file.is_part(part_id));
+            wanted.ok_or_else(|| {
+                crate::utils::errors::Error::not_found("attachment", Some(part_id.to_string()))
+            })
+        };
+        let wanted = find()?;
+        let file = self.attachments.get(device_id, wanted.clone()).await;
+        // Its message was forgotten while the file came.
+        find().inspect_err(|_| {
+            let gone = std::iter::once(wanted);
+            self.attachments.forget(device_id, gone);
+        })?;
+        file
+    }
+}
+
+fn files_of<'a, I: Iterator<Item = &'a SmsMessage>>(
+    messages: I,
+) -> impl Iterator<Item = attachments::Wanted> + use<'a, I> {
+    messages
+        .filter_map(|message| message.attachments.as_ref())
+        .flatten()
+        .filter_map(attachments::Wanted::from_message)
+}
+
+/// The SIM the newest message that names one went over.
+fn sim_of(messages: &[SmsMessage]) -> Option<i32> {
+    let mut sims = messages.iter().rev().filter_map(|m| m.subscription_id);
+    // Android says -1 for a message it has no SIM of.
+    sims.find(|sim| *sim >= 0)
 }
 
 #[async_trait::async_trait]
@@ -264,7 +435,10 @@ impl Plugin for SmsPlugin {
     }
 
     fn incoming_capabilities(&self) -> Vec<String> {
-        vec!["kdeconnect.sms.messages".to_string()]
+        vec![
+            "kdeconnect.sms.messages".to_string(),
+            attachments::FILE_PACKET.to_string(),
+        ]
     }
 
     fn outgoing_capabilities(&self) -> Vec<String> {
@@ -272,6 +446,7 @@ impl Plugin for SmsPlugin {
             "kdeconnect.sms.request".to_string(),
             "kdeconnect.sms.request_conversations".to_string(),
             "kdeconnect.sms.request_conversation".to_string(),
+            attachments::REQUEST_PACKET.to_string(),
         ]
     }
 
@@ -282,13 +457,31 @@ impl Plugin for SmsPlugin {
         )]
     }
 
+    /// The conversations stay, to be read while the phone is away.
     async fn on_disconnected(&self, device_id: &str) {
-        if let Ok(mut threads) = self.threads.write() {
-            threads.retain(|(did, _), _| did != device_id);
+        self.lock_asked().retain(|(of, _), _| of != device_id);
+        self.attachments.call_off(device_id);
+    }
+
+    async fn forget(&self, device_id: &str) {
+        let mut threads = self.threads.write().unwrap_or_else(PoisonError::into_inner);
+        let before = threads.len();
+        threads.retain(|(of, _), _| of != device_id);
+        let had_some = threads.len() < before;
+        if let Some(kept) = &self.kept {
+            kept.forget(device_id);
+        }
+        drop(threads);
+        if had_some {
+            self.announce(device_id);
         }
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
+        if packet.packet_type == attachments::FILE_PACKET {
+            self.attachments.arrives(device_id, packet);
+            return Ok(None);
+        }
         // Display-only: the messages are shown (plugins::peer_value). Each
         // message is read on its own, so one bad field costs that field,
         // and a message that cannot be read at all costs only itself.
@@ -323,32 +516,86 @@ impl Plugin for SmsPlugin {
         let stored_any = !messages.is_empty()
             && match self.threads.write() {
                 Ok(mut threads) => {
-                    store_messages(&mut threads, device_id, messages);
+                    let mut changed =
+                        self.drop_what_the_phone_deleted(&mut threads, device_id, &messages);
+                    changed.extend(store_messages(&mut threads, device_id, messages));
+                    self.keep(&threads, changed);
                     true
                 }
                 Err(_) => false,
             };
-        if let (true, Some(events)) = (stored_any, &self.events) {
-            events.broadcast(crate::plugins::events::PluginEvent::SmsThreadsUpdate {
-                device_id: device_id.to_string(),
-            });
+        if stored_any {
+            self.announce(device_id);
         }
 
         Ok(None)
     }
 }
 
+impl SmsPlugin {
+    /// The phone does not say what it deletes. But the answer to a request
+    /// for a conversation has every message between its oldest and its
+    /// newest, so one that is here and not there is gone.
+    fn drop_what_the_phone_deleted(
+        &self,
+        threads: &mut SmsThreadStore,
+        device_id: &str,
+        messages: &[SmsMessage],
+    ) -> HashSet<ThreadKey> {
+        let thread_id = messages[0].thread_id.unwrap_or(0);
+        let key = (device_id.to_string(), thread_id);
+        let is_one_thread = messages
+            .iter()
+            .all(|m| m.thread_id == messages[0].thread_id);
+        // One message is between nothing. It may come with the list of
+        // conversations, before the answer.
+        if messages.len() < 2 || !is_one_thread {
+            return HashSet::new();
+        }
+        let asked = self.lock_asked().remove(&key);
+        if asked.is_none_or(|asked| asked.elapsed() > ANSWERS_WITHIN) {
+            return HashSet::new();
+        }
+        let dates = || messages.iter().filter_map(|m| m.date);
+        let (Some(oldest), Some(newest)) = (dates().min(), dates().max()) else {
+            return HashSet::new();
+        };
+        let Some(thread) = threads.get_mut(&key) else {
+            return HashSet::new();
+        };
+        let there: HashSet<_> = messages.iter().filter_map(SmsMessage::identity).collect();
+        let mut gone = Vec::new();
+        thread.retain(|kept| {
+            let is_between = kept.date.is_some_and(|date| oldest < date && date < newest);
+            let stays = !is_between || kept.identity().is_some_and(|id| there.contains(&id));
+            if !stays {
+                gone.push(kept.clone());
+            }
+            stays
+        });
+        self.attachments.forget(device_id, files_of(gone.iter()));
+        (!gone.is_empty()).then_some(key).into_iter().collect()
+    }
+}
+
 /// Store a batch of received messages: one thread per (device, thread id),
-/// capped per device and per thread. A thread reads oldest to newest by
+/// capped per device. A thread reads oldest to newest by
 /// date, a message the phone sends again (same id, and SMS or MMS alike)
-/// is kept once, and a
-/// full thread drops its oldest by date: the phone sends a thread in no
+/// is kept once. The phone sends a thread in no
 /// set order, so arrival order says nothing about age. Threads past the
 /// per-device cap are dropped once the whole batch is stored, so a thread
 /// is judged by its newest stored message, not by the first one this
-/// batch brought.
-fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<SmsMessage>) {
-    let mut touched: std::collections::HashSet<i64> = std::collections::HashSet::new();
+/// batch brought. Returns the threads that are not as they were.
+fn store_messages(
+    threads: &mut SmsThreadStore,
+    device_id: &str,
+    messages: Vec<SmsMessage>,
+) -> HashSet<ThreadKey> {
+    let mut changed = HashSet::new();
+    let mut touched: HashSet<i64> = HashSet::new();
+    // Where each message is, so that a long batch does not look through a
+    // long thread for every message. Nothing moves until the end.
+    let mut known: HashMap<i64, HashMap<(i64, bool), usize>> = HashMap::new();
     for msg in messages {
         touched.insert(msg.thread_id.unwrap_or(0));
         trace!(
@@ -357,22 +604,29 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
             "Received individual SMS message"
         );
         let key = (device_id.to_string(), msg.thread_id.unwrap_or(0));
-        let thread = threads.entry(key).or_default();
-        match msg.uid {
-            Some(uid) => match thread.iter_mut().find(|m| m.is_same_message(uid, &msg)) {
-                Some(existing) => *existing = msg,
-                None => thread.push(msg),
-            },
-            None => thread.push(msg),
+        let thread = threads.entry(key.clone()).or_default();
+        let known = known.entry(key.1).or_insert_with(|| {
+            let ids = thread.iter().enumerate();
+            ids.filter_map(|(i, m)| Some((m.identity()?, i))).collect()
+        });
+        match msg.identity().and_then(|id| known.get(&id).copied()) {
+            Some(at) if thread[at] == msg => continue,
+            Some(at) => thread[at] = msg,
+            None => {
+                known.extend(msg.identity().map(|id| (id, thread.len())));
+                thread.push(msg);
+            }
         }
-        thread.sort_by_key(|m| m.date.unwrap_or(0));
-        if thread.len() > MAX_SMS_MESSAGES_PER_THREAD {
-            let excess = thread.len() - MAX_SMS_MESSAGES_PER_THREAD;
-            thread.drain(..excess);
+        changed.insert(key);
+    }
+    for key in &changed {
+        if let Some(thread) = threads.get_mut(key) {
+            thread.sort_by_key(|m| m.date.unwrap_or(0));
         }
     }
-    evict_oldest_threads_over_cap(threads, device_id);
-    trim_history_over_budget(threads, device_id, &touched);
+    changed.extend(evict_oldest_threads_over_cap(threads, device_id));
+    changed.extend(trim_history_over_budget(threads, device_id, &touched));
+    changed
 }
 
 /// Past the per-device message budget, cut the history of the
@@ -383,15 +637,16 @@ fn store_messages(threads: &mut SmsThreadStore, device_id: &str, messages: Vec<S
 fn trim_history_over_budget(
     threads: &mut SmsThreadStore,
     device_id: &str,
-    spared: &std::collections::HashSet<i64>,
-) {
+    spared: &HashSet<i64>,
+) -> Vec<ThreadKey> {
+    let mut trimmed = Vec::new();
     let mut total: usize = threads
         .iter()
         .filter(|(k, _)| k.0 == device_id)
         .map(|(_, m)| m.len())
         .sum();
     if total <= MAX_SMS_MESSAGES_PER_DEVICE {
-        return;
+        return trimmed;
     }
     let mut order: Vec<(bool, i64, ThreadKey)> = threads
         .iter()
@@ -410,8 +665,10 @@ fn trim_history_over_budget(
             let cut = (msgs.len() - 1).min(total - MAX_SMS_MESSAGES_PER_DEVICE);
             msgs.drain(..cut);
             total -= cut;
+            trimmed.push(key);
         }
     }
+    trimmed
 }
 
 /// Past the per-device cap, drop the device's threads whose newest message
@@ -419,9 +676,9 @@ fn trim_history_over_budget(
 /// too, so an old conversation never pushes out a newer one. Under the cap
 /// this only counts. Past it, each thread's newest date is read once and
 /// one partition picks the oldest excess, not a scan per dropped thread.
-fn evict_oldest_threads_over_cap(threads: &mut SmsThreadStore, device_id: &str) {
+fn evict_oldest_threads_over_cap(threads: &mut SmsThreadStore, device_id: &str) -> Vec<ThreadKey> {
     if threads.keys().filter(|k| k.0 == device_id).count() <= MAX_SMS_THREADS_PER_DEVICE {
-        return;
+        return Vec::new();
     }
     let mut by_newest: Vec<(i64, ThreadKey)> = threads
         .iter()
@@ -433,9 +690,13 @@ fn evict_oldest_threads_over_cap(threads: &mut SmsThreadStore, device_id: &str) 
         .collect();
     let excess = by_newest.len() - MAX_SMS_THREADS_PER_DEVICE;
     by_newest.select_nth_unstable_by_key(excess - 1, |(newest, _)| *newest);
-    for (_, key) in by_newest.into_iter().take(excess) {
-        threads.remove(&key);
-    }
+    let evicted = by_newest.into_iter().take(excess);
+    evicted
+        .map(|(_, key)| {
+            threads.remove(&key);
+            key
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -563,29 +824,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_sms_messages_per_thread_are_capped() {
-        let plugin = SmsPlugin::new();
-        for m in 0..(MAX_SMS_MESSAGES_PER_THREAD as i64 + 25) {
-            plugin
-                .handle_packet("phone1", sms_packet(7, m))
-                .await
-                .expect("handle");
-        }
-        let msgs = plugin.get_thread("phone1", 7);
-        assert_eq!(
-            msgs.len(),
-            MAX_SMS_MESSAGES_PER_THREAD,
-            "messages per thread must be capped"
-        );
-        assert_eq!(
-            msgs.last().and_then(|m| m.body.as_deref()),
-            Some(format!("m{}", MAX_SMS_MESSAGES_PER_THREAD as i64 + 24).as_str()),
-            "the newest message must survive eviction"
-        );
-    }
-
-    #[tokio::test]
-    async fn test_on_disconnected_cleans_up() {
+    async fn test_what_was_there_stays_until_the_device_is_forgotten() {
         let plugin = SmsPlugin::new();
         let packet = Packet::new(
             "kdeconnect.sms.messages".to_string(),
@@ -603,14 +842,15 @@ mod tests {
             .handle_packet("phone-1", packet)
             .await
             .expect("Value expected to be present");
+        plugin.on_disconnected("phone-1").await;
         assert!(!plugin.get_threads("phone-1").is_empty());
 
-        plugin.on_disconnected("phone-1").await;
+        plugin.forget("phone-1").await;
         assert!(plugin.get_threads("phone-1").is_empty());
     }
 
     #[tokio::test]
-    async fn test_on_disconnected_keeps_other_devices() {
+    async fn test_forgetting_a_device_keeps_the_others() {
         let plugin = SmsPlugin::new();
         let packet = Packet::new(
             "kdeconnect.sms.messages".to_string(),
@@ -633,7 +873,7 @@ mod tests {
             .await
             .expect("Value expected to be present");
 
-        plugin.on_disconnected("phone-1").await;
+        plugin.forget("phone-1").await;
         assert!(plugin.get_threads("phone-1").is_empty());
         assert!(!plugin.get_threads("phone-2").is_empty());
     }
@@ -825,7 +1065,7 @@ mod tests {
         let newest = 1_796_933_636_546;
         // The newest message arrives first, then a full thread of older ones.
         let mut batch = vec![captured_shape(1, 20, newest)];
-        for i in 0..MAX_SMS_MESSAGES_PER_THREAD as i64 {
+        for i in 0..MAX_SMS_MESSAGES_PER_DEVICE as i64 {
             batch.push(captured_shape(100 + i, 20, 1_600_000_000_000 + i));
         }
         let packet = Packet::new(
@@ -838,7 +1078,7 @@ mod tests {
             .expect("handle");
 
         let msgs = plugin.get_thread("phone1", 20);
-        assert_eq!(msgs.len(), MAX_SMS_MESSAGES_PER_THREAD);
+        assert_eq!(msgs.len(), MAX_SMS_MESSAGES_PER_DEVICE);
         assert!(
             msgs.iter().any(|m| m.date == Some(newest)),
             "the newest message must survive the cap"
@@ -1086,12 +1326,14 @@ mod tests {
     /// `numberToRequest` for the newest N).
     #[test]
     fn test_conversation_history_request_packet() {
-        let packet = conversation_request_packet(928);
+        let packet = conversation_request_packet(928, None);
         assert_eq!(packet.packet_type, "kdeconnect.sms.request_conversation");
         assert_eq!(
             packet.body,
-            serde_json::json!({"threadID": 928, "numberToRequest": MAX_SMS_MESSAGES_PER_THREAD})
+            serde_json::json!({"threadID": 928, "numberToRequest": MESSAGES_PER_REQUEST})
         );
+        let older = conversation_request_packet(928, Some(1_700_000_000_000));
+        assert_eq!(older.body["rangeStartTimestamp"], 1_700_000_000_000_i64);
         assert!(SmsPlugin::new()
             .outgoing_capabilities()
             .contains(&"kdeconnect.sms.request_conversation".to_string()));
@@ -1331,6 +1573,7 @@ mod tests {
             name: Some(name.to_string()),
             phone_numbers: numbers.iter().map(|s| s.to_string()).collect(),
             emails: vec![],
+            has_photo: false,
             vcard: String::new(),
         }
     }

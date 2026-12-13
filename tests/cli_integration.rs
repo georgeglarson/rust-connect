@@ -1865,3 +1865,160 @@ fn test_search_says_when_only_paired_devices_are_told() {
     result.expect("searched");
     assert!(out.contains("hidden"), "{out}");
 }
+
+/// `rust-connect messages dev-a` with these arguments, what it asked and
+/// printed.
+fn run_messages(args: &[&str]) -> (Result<(), rust_connect::cli::CliError>, Vec<String>, String) {
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    let server = MockServer::start(move |line, body| {
+        let line = line.trim_end_matches(" HTTP/1.1");
+        if line.starts_with("GET /api/v1/devices?") {
+            let devices = serde_json::json!({ "devices": [{ "id": "dev-a" }], "total": 1 });
+            return (200, envelope(devices));
+        }
+        seen.lock().expect("lock").push(format!("{line} {body}"));
+        let ann = serde_json::json!([{ "address": "+1555" }]);
+        let thread = |id: usize| {
+            serde_json::json!({
+                "thread_id": id, "date": 1, "read_count": 0, "addresses": ann, "name": null,
+                "snippet": "two\nlines", "unread": id == 1, "subscription_id": null,
+            })
+        };
+        let message = |text: &str, kind| {
+            serde_json::json!({
+                "addresses": ann, "body": text, "date": 1, "type": kind,
+                "attachments": [{ "part_id": "12", "mime_type": "image/png" }],
+            })
+        };
+        let data = match line.trim_start_matches("GET /api/v1/devices/dev-a/sms/") {
+            "threads?page=1&limit=200" => {
+                serde_json::json!({ "threads": (1..=200).map(thread).collect::<Vec<_>>() })
+            }
+            "threads?page=2&limit=200" => serde_json::json!({ "threads": [thread(201)] }),
+            "threads/5" => serde_json::json!({
+                "messages": [message("old", 1), message("a\u{1b}[2J\nb", 1), message("c", 2)]
+            }),
+            "attachments/12" => return (200, "the picture".to_string()),
+            "attachments/13" => {
+                let gone = r#"{"error":{"code":"NOT_FOUND","message":"gone"}}"#;
+                return (404, gone.to_string());
+            }
+            _ => serde_json::json!({ "sent": true }),
+        };
+        (200, envelope(data))
+    });
+    let args = [&["rust-connect", "messages", "dev-a"], args].concat();
+    let cli = <rust_connect::cli::Cli as clap::Parser>::try_parse_from(args).expect("parses");
+    let mut out = Vec::new();
+    let result = execute(
+        &server.client(),
+        &cli.command.expect("one"),
+        false,
+        &mut out,
+    );
+    let asked = asked.lock().expect("lock").clone();
+    (result, asked, String::from_utf8(out).expect("utf8"))
+}
+
+#[test]
+fn test_messages_lists_every_conversation() {
+    let (result, _, out) = run_messages(&[]);
+    result.expect("listed");
+    assert_eq!(out.lines().count(), 201);
+    let first = out.lines().next().expect("one");
+    assert!(first.ends_with("new +1555: two\u{fffd}lines"), "{first}");
+    let last = out.lines().last().expect("one");
+    assert!(
+        last.starts_with("   201  ") && !last.contains("new"),
+        "{last}"
+    );
+}
+
+#[test]
+fn test_messages_shows_a_conversation() {
+    let (result, _, out) = run_messages(&["show", "5", "--last", "2"]);
+    result.expect("shown");
+    let lines: Vec<_> = out.lines().collect();
+    assert_eq!(lines.len(), 5, "{out}");
+    assert!(lines[0].ends_with("+1555: a\u{fffd}[2J"), "{out}");
+    assert_eq!(lines[1..3], ["    b", "    file 12 (image/png)"]);
+    assert!(lines[3].ends_with("me: c"), "{out}");
+}
+
+#[test]
+fn test_messages_sends_to_people_or_a_conversation() {
+    let body = |asked: &[String]| -> serde_json::Value {
+        let sent = asked.last().expect("one");
+        let body = sent.strip_prefix("POST /api/v1/devices/dev-a/sms/send ");
+        serde_json::from_str(body.expect(sent)).expect("json")
+    };
+    let (result, asked, _) = run_messages(&["send", "--to", "1", "--to", "2", "hi", "--sim", "3"]);
+    result.expect("sent");
+    let expected = serde_json::json!({
+        "messageBody": "hi", "addresses": ["1", "2"], "subId": 3, "attachments": []
+    });
+    assert_eq!(body(&asked), expected);
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let picture = dir.path().join("a.png");
+    std::fs::write(&picture, "AB").expect("written");
+    let picture = picture.to_str().expect("utf8");
+    let (result, asked, _) = run_messages(&["send", "--conversation", "5", "--file", picture]);
+    result.expect("sent");
+    let expected = serde_json::json!({
+        "messageBody": "", "threadId": 5,
+        "attachments": [{
+            "fileName": "a.png", "mimeType": "image/png", "base64EncodedFile": "QUI="
+        }]
+    });
+    assert_eq!(body(&asked), expected);
+
+    // Would never end.
+    let zero = ["send", "--conversation", "5", "--file", "/dev/zero"];
+    let (result, asked, _) = run_messages(&zero);
+    let why = result.expect_err("no file").to_string();
+    assert!(why.contains("not a file") && asked.is_empty(), "{why}");
+    let (result, asked, _) = run_messages(&["send", "--conversation", "5", "--file", "/no/such"]);
+    result.expect_err("not there");
+    assert!(asked.is_empty());
+    let film = dir.path().join("film");
+    let file = std::fs::File::create(&film).expect("created");
+    file.set_len(20 * 1024 * 1024).expect("sized");
+    let film = film.to_str().expect("utf8");
+    let both = ["send", "--to", "1", "--file", picture, "--file", film];
+    let (result, asked, _) = run_messages(&both);
+    let why = result.expect_err("too large").to_string();
+    assert!(why.contains("20 MB") && asked.is_empty(), "{why}");
+    for wrong in [
+        &["send", "hi"][..],
+        &["send", "--to", "1"],
+        &["send", "--to", "1", "--conversation", "5", "hi"],
+    ] {
+        let args = [&["rust-connect", "messages", "dev-a"], wrong].concat();
+        let cli = <rust_connect::cli::Cli as clap::Parser>::try_parse_from(args);
+        assert!(cli.is_err(), "{wrong:?}");
+    }
+}
+
+#[test]
+fn test_messages_saves_a_file_once() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("a.png");
+    let to = path.to_str().expect("utf8");
+    let (result, _, _) = run_messages(&["save", "12", to]);
+    result.expect("saved");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("there"),
+        "the picture"
+    );
+    std::fs::write(&path, "mine").expect("written");
+    run_messages(&["save", "12", to]).0.expect_err("is there");
+    assert_eq!(std::fs::read_to_string(&path).expect("there"), "mine");
+
+    let missing = dir.path().join("b.png");
+    let (result, _, _) = run_messages(&["save", "13", missing.to_str().expect("utf8")]);
+    let why = result.expect_err("gone").to_string();
+    assert!(why.contains("gone"), "{why}");
+    assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 1);
+}

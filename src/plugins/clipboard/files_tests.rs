@@ -385,7 +385,8 @@ async fn a_text_that_was_kept_off_can_be_taken() {
         assert_eq!(here.clipboard.writes().pop(), Some(text));
         here.plugin.core.write_state().content = None;
     }
-    here.plugin.forget_device(PEER);
+    // As the registry does when it is unpaired.
+    here.plugin.forget(PEER).await;
     assert!(here.plugin.take_from(PEER).await.is_err());
 }
 

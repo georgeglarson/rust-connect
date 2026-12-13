@@ -28,6 +28,12 @@ pub trait Plugin: Send + Sync {
         let _ = device_id;
     }
 
+    /// Runs when the device is unpaired or removed, or the plugin is turned
+    /// off for it: what was kept of it for when it is away goes too.
+    async fn forget(&self, device_id: &str) {
+        let _ = device_id;
+    }
+
     /// Whether the plugin's backend is operational. Plugins without a
     /// separable backend (most of them) report `true`; plugins that
     /// detect a session bus / portal / clipboard backend at runtime

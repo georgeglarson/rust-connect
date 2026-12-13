@@ -33,6 +33,8 @@ pub struct DeviceSettings {
     pub open_links: OpenLinks,
     // Mount the device's own files whenever it connects.
     pub mount_files: bool,
+    // Whose contacts name the people in its messages.
+    pub contacts_from: ContactsFrom,
     // Whether what the device copies is put on the clipboard here.
     pub clipboard_receive: bool,
     // Copied files and pictures larger than this stay where they are.
@@ -98,6 +100,25 @@ pub enum OpenLinks {
     #[default]
     Links,
     Text,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum ContactsFrom {
+    #[default]
+    Phone,
+    Computer,
 }
 
 #[derive(
@@ -198,6 +219,7 @@ impl Default for DeviceSettings {
             receive_files: true,
             open_links: OpenLinks::Links,
             mount_files: false,
+            contacts_from: ContactsFrom::Phone,
             clipboard_receive: true,
             clipboard_max_mb: 50,
             clipboard_send: true,
@@ -253,6 +275,13 @@ pub struct DeviceSettingsChange {
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Mount the device's files whenever it connects")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mount_files: Option<bool>,
+    #[arg(
+        long,
+        value_enum,
+        help = "Whose contacts name the people in the device's messages"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contacts_from: Option<ContactsFrom>,
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Put what the device copies on the clipboard here")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clipboard_receive: Option<bool>,
@@ -412,6 +441,7 @@ impl DeviceSettingsChange {
         set(&mut settings.receive_files, self.receive_files);
         set(&mut settings.open_links, self.open_links);
         set(&mut settings.mount_files, self.mount_files);
+        set(&mut settings.contacts_from, self.contacts_from);
         set(&mut settings.clipboard_receive, self.clipboard_receive);
         set(&mut settings.clipboard_max_mb, self.clipboard_max_mb);
         set(&mut settings.clipboard_send, self.clipboard_send);

@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicBool, AtomicU64};
+#[cfg(any(test, feature = "test-helpers"))]
 use std::sync::Arc;
 
 #[cfg(any(test, feature = "test-helpers"))]

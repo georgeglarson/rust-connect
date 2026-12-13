@@ -194,6 +194,14 @@ pub enum Command {
         #[arg(long)]
         open: bool,
     },
+    /// List a phone's conversations, read one, send a message, or save a file
+    /// from one
+    Messages {
+        /// Device ID or unique prefix (see `rust-connect devices`)
+        device_id: String,
+        #[command(subcommand)]
+        action: Option<MessagesAction>,
+    },
     /// Show the files being sent and received, or cancel a transfer
     Transfers {
         /// The number of the transfer to cancel
@@ -251,6 +259,44 @@ pub enum CommandsChange {
     Remove {
         /// Its key, from the list
         key: String,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum MessagesAction {
+    /// Print a conversation
+    Show {
+        /// Its number, from the list
+        conversation: i64,
+        /// Only the last so many messages
+        #[arg(long, default_value_t = 20)]
+        last: usize,
+    },
+    /// Send a message
+    #[command(group = clap::ArgGroup::new("who").required(true))]
+    Send {
+        /// What it says. Can be left out when a file goes with it
+        #[arg(required_unless_present = "file", default_value = "")]
+        text: String,
+        /// Number to send it to; repeat it for a group
+        #[arg(long, group = "who", value_name = "NUMBER")]
+        to: Vec<String>,
+        /// Conversation to send it to, by its number from the list
+        #[arg(long, group = "who", value_name = "NUMBER")]
+        conversation: Option<i64>,
+        /// File to go with it; repeat it for more
+        #[arg(long, value_name = "PATH")]
+        file: Vec<PathBuf>,
+        /// SIM to use, as the phone numbers them
+        #[arg(long)]
+        sim: Option<i32>,
+    },
+    /// Save a picture or file from a message
+    Save {
+        /// Its number, as `show` prints it
+        file: i64,
+        /// Where to
+        path: PathBuf,
     },
 }
 

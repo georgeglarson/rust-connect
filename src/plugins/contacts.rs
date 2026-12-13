@@ -28,14 +28,21 @@
 //! Capability honesty: we advertise exactly the four types above, matching
 //! kdeconnect-kde's own declaration (plugins/contacts/kdeconnect_contacts.json).
 
+mod address_book;
+mod vcard;
+
+pub use address_book::{AddressBook, SessionAddressBook};
+
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, RwLock as StdRwLock};
+use std::sync::{Arc, PoisonError, RwLock as StdRwLock};
 
 use tracing::{info, warn};
 
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
+use crate::utils::kept_files::{file_name, KeptFiles};
 
+use super::device_settings::ContactsFrom;
 use super::plugin::Plugin;
 
 /// Per-device maximum contact count (defense-in-depth cap on top of the
@@ -54,7 +61,7 @@ const MAX_VCARD_BYTES_PER_DEVICE: usize = 64 * 1024 * 1024;
 ///
 /// `name`, `phone_numbers` and `emails` are parsed minimally (dependency-free)
 /// from the FN / TEL / EMAIL vCard lines; `vcard` keeps the raw payload.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Contact {
     pub uid: String,
@@ -64,8 +71,38 @@ pub struct Contact {
     pub phone_numbers: Vec<String>,
     #[serde(default)]
     pub emails: Vec<String>,
+    /// Whether the vCard has a picture.
+    #[serde(default)]
+    pub has_photo: bool,
     /// Raw vCard as received from the phone.
     pub vcard: String,
+}
+
+impl Contact {
+    fn read(uid: String, vcard: String) -> Self {
+        let (name, phone_numbers, emails) = vcard::fields(&vcard);
+        Self {
+            uid,
+            name,
+            phone_numbers,
+            emails,
+            has_photo: vcard::has_photo(&vcard),
+            vcard,
+        }
+    }
+
+    /// The contact's picture, and what kind it is.
+    pub fn photo(&self) -> Option<(&'static str, Vec<u8>)> {
+        vcard::photo(&self.vcard)
+    }
+}
+
+/// The timestamps of the vCards beside it, by uid.
+const TIMESTAMPS: &str = "timestamps.json";
+
+/// Programs know them by the ending.
+fn vcard_file(uid: &str) -> String {
+    format!("{uid}.vcf")
 }
 
 /// Per-device contacts state. Both fields live under ONE lock so the
@@ -77,6 +114,9 @@ struct DeviceContacts {
     /// uid -> last timestamp reported by the phone (normalized to a plain
     /// string; the phone sends digits-as-string)
     timestamps: HashMap<String, String>,
+    /// uid -> the timestamp its stored vCard was fetched for. One that was
+    /// asked for and never came is asked for again.
+    fetched: HashMap<String, String>,
     /// uid -> stored contact
     contacts: HashMap<String, Contact>,
     /// Sum of `Contact::vcard.len()` over `contacts` (the byte-counting
@@ -91,6 +131,11 @@ pub struct ContactsPlugin {
     devices: Arc<StdRwLock<HashMap<String, DeviceContacts>>>,
     /// Where a change to the stored contacts is announced.
     events: Option<Arc<super::events::PluginEventBroadcaster>>,
+    /// The contacts as vCard files, for other programs and for when the
+    /// device is away. None in most tests.
+    kept: Option<KeptFiles>,
+    device_settings: Arc<super::DeviceSettingsStore>,
+    computer: Arc<address_book::Computer>,
 }
 
 impl Default for ContactsPlugin {
@@ -111,12 +156,96 @@ fn string_list(value: &serde_json::Value) -> Option<Vec<&str>> {
     (entries.is_empty() || !strings.is_empty()).then_some(strings)
 }
 
+fn announce(events: &Option<Arc<super::events::PluginEventBroadcaster>>, device_id: &str) {
+    if let Some(events) = events {
+        events.broadcast(super::events::PluginEvent::ContactsUpdate {
+            device_id: device_id.to_string(),
+        });
+    }
+}
+
 impl ContactsPlugin {
     pub fn new() -> Self {
         Self {
             devices: Arc::new(StdRwLock::new(HashMap::new())),
             events: None,
+            kept: None,
+            device_settings: Default::default(),
+            computer: Default::default(),
         }
+    }
+
+    pub fn with_device_settings(mut self, settings: Arc<super::DeviceSettingsStore>) -> Self {
+        self.device_settings = settings;
+        self
+    }
+
+    /// Keep the contacts as vCard files below `folder`, in one folder for
+    /// each device, and start with those that the last run left there.
+    pub fn with_folder(mut self, folder: std::path::PathBuf) -> Self {
+        let kept = KeptFiles::new(folder);
+        let mut files: HashMap<String, HashMap<String, Vec<u8>>> = HashMap::new();
+        for (device_id, name, content) in kept.load() {
+            files.entry(device_id).or_default().insert(name, content);
+        }
+        let mut devices = HashMap::new();
+        for (device_id, mut files) in files {
+            let fetched = files.remove(TIMESTAMPS).unwrap_or_default();
+            // Without it they are all fetched again.
+            let fetched: HashMap<String, String> =
+                serde_json::from_slice(&fetched).unwrap_or_default();
+            let mut state = DeviceContacts::default();
+            for (uid, timestamp) in fetched {
+                let Some(vcard) = files.remove(&file_name(&vcard_file(&uid))) else {
+                    continue;
+                };
+                let vcard = String::from_utf8_lossy(&vcard).into_owned();
+                state.total_vcard_bytes += vcard.len();
+                let contact = Contact::read(uid.clone(), vcard);
+                state.contacts.insert(uid.clone(), contact);
+                state.timestamps.insert(uid.clone(), timestamp.clone());
+                state.fetched.insert(uid, timestamp);
+            }
+            devices.insert(device_id, state);
+        }
+        self.devices = Arc::new(StdRwLock::new(devices));
+        self.kept = Some(kept);
+        self
+    }
+
+    /// Where the contacts of a device are as files.
+    pub fn folder_of(&self, device_id: &str) -> Option<std::path::PathBuf> {
+        Some(self.kept.as_ref()?.folder_of(device_id))
+    }
+
+    /// Read this computer's address book for the devices set to use it.
+    pub fn set_address_book(&self, book: Arc<dyn AddressBook>) {
+        self.computer.set_book(book);
+    }
+
+    pub fn uses_computers(&self, device_id: &str) -> bool {
+        self.device_settings.get(device_id).contacts_from == ContactsFrom::Computer
+    }
+
+    /// Read this computer's address book again when somebody next asks.
+    pub fn read_address_book_again(&self) {
+        self.computer.is_old();
+    }
+
+    /// Write the vCards of `uids`, and remove the files of those that are
+    /// gone. Call it under the lock: the last change is the one that stays.
+    fn keep(&self, device_id: &str, state: &DeviceContacts, uids: &[String]) {
+        let Some(kept) = &self.kept else {
+            return;
+        };
+        for uid in uids {
+            let contact = state.contacts.get(uid);
+            let content = contact.map(|contact| contact.vcard.clone().into_bytes());
+            kept.set(device_id, &vcard_file(uid), content);
+        }
+        // Strings only: there is nothing in it that fails.
+        let timestamps = serde_json::to_vec(&state.fetched).unwrap_or_default();
+        kept.set(device_id, TIMESTAMPS, Some(timestamps));
     }
 
     pub fn with_events(events: Arc<super::events::PluginEventBroadcaster>) -> Self {
@@ -126,17 +255,19 @@ impl ContactsPlugin {
         }
     }
 
-    fn announce_change(&self, device_id: &str) {
-        if let Some(events) = &self.events {
-            events.broadcast(super::events::PluginEvent::ContactsUpdate {
-                device_id: device_id.to_string(),
-            });
-        }
+    pub(crate) fn announce_change(&self, device_id: &str) {
+        announce(&self.events, device_id);
     }
 
-    /// Stored contacts for a device (empty if never synced), sorted by uid
+    /// The contacts to use with a device: its own (none if never synced),
+    /// or this computer's if that is set. Sorted by uid
     /// so API responses are deterministic.
     pub fn get_contacts(&self, device_id: &str) -> Vec<Contact> {
+        if self.uses_computers(device_id) {
+            let events = self.events.clone();
+            let changed = move |device_id: &str| announce(&events, device_id);
+            return self.computer.contacts(device_id, changed);
+        }
         let devices = self.devices.read().unwrap_or_else(|e| e.into_inner());
         let mut contacts: Vec<Contact> = devices
             .get(device_id)
@@ -144,6 +275,16 @@ impl ContactsPlugin {
             .unwrap_or_default();
         contacts.sort_by(|a, b| a.uid.cmp(&b.uid));
         contacts
+    }
+
+    /// One of [`Self::get_contacts`].
+    pub fn get_contact(&self, device_id: &str, uid: &str) -> Option<Contact> {
+        if self.uses_computers(device_id) {
+            let mut contacts = self.get_contacts(device_id).into_iter();
+            return contacts.find(|contact| contact.uid == uid);
+        }
+        let devices = self.devices.read().unwrap_or_else(|e| e.into_inner());
+        devices.get(device_id)?.contacts.get(uid).cloned()
     }
 
     /// Request-all-uids packet. Empty body per upstream
@@ -201,161 +342,6 @@ impl ContactsPlugin {
         Ok(Some(out))
     }
 
-    /// Minimal, dependency-free vCard field extraction: FN -> name,
-    /// TEL -> phone numbers, EMAIL -> emails. Handles line unfolding
-    /// (continuation lines start with space/tab, RFC 2425 §5.8.1),
-    /// vCard 2.1 group prefixes ("item1.TEL" -> TEL, RFC 2425 §3.3) and
-    /// vCard 2.1 quoted-printable values.
-    ///
-    /// Quoted-printable is what an Android phone sends for any name that is
-    /// not plain ASCII: kdeconnect-android passes on the vCard the contacts
-    /// provider writes (helpers/ContactsHelper.kt:111-120), the provider
-    /// writes vCard 2.1 (ContactsProvider2.outputRawContactsAsVCard,
-    /// VCardConfig.VCARD_TYPE_DEFAULT = VCARD_TYPE_V21_GENERIC), and
-    /// VCardBuilder.appendNameProperties encodes such an FN as
-    /// `FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=89...`, breaking the
-    /// value every 23 bytes with an unindented `=` soft line break
-    /// (VCardBuilder.encodeQuotedPrintable).
-    fn parse_vcard_fields(vcard: &str) -> (Option<String>, Vec<String>, Vec<String>) {
-        let mut name = None;
-        let mut phones = Vec::new();
-        let mut emails = Vec::new();
-
-        // Unfold continuation lines. Each logical line carries whether its
-        // value is quoted-printable, decided once, when its parameters are
-        // complete (the line has its first ':'), so a long run of joined
-        // lines never rescans them.
-        let mut lines: Vec<(String, Option<bool>)> = Vec::new();
-        for raw in vcard.lines() {
-            let raw = raw.trim_end_matches('\r');
-            if let Some((last, quoted_printable)) = lines.last_mut() {
-                // Quoted-printable soft line break (RFC 2045 §6.7 rule 5):
-                // the value goes on in the next line, which is not indented.
-                // A line that starts a new property is not taken in, so a
-                // stray '=' at the end of a value cannot swallow it.
-                if *quoted_printable == Some(true)
-                    && last.ends_with('=')
-                    && !Self::starts_property(raw)
-                {
-                    last.pop();
-                    last.push_str(raw);
-                    continue;
-                }
-                if raw.starts_with(' ') || raw.starts_with('\t') {
-                    let cont = raw.trim_start();
-                    last.push_str(cont);
-                    if quoted_printable.is_none() && cont.contains(':') {
-                        *quoted_printable = Some(Self::is_quoted_printable(last));
-                    }
-                    continue;
-                }
-            }
-            let quoted_printable = raw.contains(':').then(|| Self::is_quoted_printable(raw));
-            lines.push((raw.to_string(), quoted_printable));
-        }
-
-        for (line, quoted_printable) in lines {
-            let Some(colon) = line.find(':') else {
-                continue;
-            };
-            let raw_prop = line[..colon].to_ascii_uppercase();
-            // vCard 2.1 group prefix (RFC 2425 §3.3): real phones emit e.g.
-            // "item1.TEL;CELL:" — strip "<group>." or the property matches
-            // nothing. Only strip when the candidate group has no
-            // ';' — a '.' inside the param section (e.g. "TEL;TYPE=WORK.VOICE")
-            // is not a group prefix.
-            let prop = match raw_prop.split_once('.') {
-                Some((group, rest)) if !group.contains(';') => rest.to_string(),
-                _ => raw_prop,
-            };
-            let value = line[colon + 1..].trim();
-            let value = if quoted_printable == Some(true) {
-                Self::decode_quoted_printable(value)
-            } else {
-                value.to_string()
-            };
-            if value.is_empty() {
-                continue;
-            }
-            if prop == "FN" || prop.starts_with("FN;") {
-                if name.is_none() {
-                    name = Some(value);
-                }
-            } else if prop == "TEL" || prop.starts_with("TEL;") {
-                phones.push(value);
-            } else if prop == "EMAIL" || prop.starts_with("EMAIL;") {
-                emails.push(value);
-            }
-        }
-        (name, phones, emails)
-    }
-
-    /// Whether a vCard line's parameters mark its value quoted-printable:
-    /// `ENCODING=QUOTED-PRINTABLE`, or the bare vCard 2.1 form
-    /// `;QUOTED-PRINTABLE`.
-    fn is_quoted_printable(line: &str) -> bool {
-        let Some((head, _)) = line.split_once(':') else {
-            return false;
-        };
-        head.split(';').skip(1).any(|param| {
-            let param = param.trim();
-            let value = param
-                .split_once('=')
-                .filter(|(key, _)| key.trim().eq_ignore_ascii_case("ENCODING"))
-                .map_or(param, |(_, value)| value.trim());
-            value.eq_ignore_ascii_case("QUOTED-PRINTABLE")
-        })
-    }
-
-    /// Whether a physical line opens a new property: a name (with an
-    /// optional `group.` prefix) of letters, digits and '-', then ';' or
-    /// ':'. A quoted-printable continuation line from Android starts with
-    /// '=' or is empty, so it never matches.
-    fn starts_property(line: &str) -> bool {
-        let is_name = |c: char| c.is_ascii_alphanumeric() || c == '-';
-        let rest = line.trim_start_matches(is_name);
-        if rest.len() == line.len() {
-            return false;
-        }
-        let rest = match rest.strip_prefix('.') {
-            Some(after_group) => {
-                let name_rest = after_group.trim_start_matches(is_name);
-                if name_rest.len() == after_group.len() {
-                    return false;
-                }
-                name_rest
-            }
-            None => rest,
-        };
-        rest.starts_with(';') || rest.starts_with(':')
-    }
-
-    /// Decode a quoted-printable value (`=XX` is one byte) as UTF-8, the
-    /// charset Android writes (VCardConfig.DEFAULT_EXPORT_CHARSET). An `=`
-    /// not followed by two hex digits is kept as it is.
-    fn decode_quoted_printable(value: &str) -> String {
-        let bytes = value.as_bytes();
-        let mut out = Vec::with_capacity(bytes.len());
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i] == b'=' {
-                let hex = bytes
-                    .get(i + 1..i + 3)
-                    .filter(|pair| pair.iter().all(u8::is_ascii_hexdigit))
-                    .and_then(|pair| std::str::from_utf8(pair).ok())
-                    .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-                if let Some(byte) = hex {
-                    out.push(byte);
-                    i += 3;
-                    continue;
-                }
-            }
-            out.push(bytes[i]);
-            i += 1;
-        }
-        String::from_utf8_lossy(&out).into_owned()
-    }
-
     /// Insert parsed vCards into `state` under the snapshot gate + caps.
     /// Returns `(stored, dropped_unreported, dropped_cap)` so the handler can
     /// log separately. The handler wrapper passes the production caps; the
@@ -407,6 +393,9 @@ impl ContactsPlugin {
                 continue;
             }
 
+            if let Some(timestamp) = state.timestamps.get(&uid) {
+                state.fetched.insert(uid.clone(), timestamp.clone());
+            }
             state.total_vcard_bytes = prospective_bytes;
             state.contacts.insert(uid, contact);
             stored += 1;
@@ -453,21 +442,25 @@ impl Plugin for ContactsPlugin {
         ]
     }
 
-    fn on_connected(&self, _device_id: &str) -> Vec<Packet> {
+    fn on_connected(&self, device_id: &str) -> Vec<Packet> {
         // kdeconnect-kde syncs on connect: connected() ->
         // synchronizeRemoteWithLocal() -> sendRequest(REQUEST_ALL_UIDS_TIMESTAMPS)
         // (plugins/contacts/contactsplugin.cpp:42-45, 59-62).
+        // GSConnect does not when it uses the desktop's contacts.
+        if self.uses_computers(device_id) {
+            return vec![];
+        }
         vec![self.request_all_uids_timestamps()]
     }
 
-    async fn on_disconnected(&self, device_id: &str) {
-        let had_some = match self.devices.write() {
-            Ok(mut devices) => devices
-                .remove(device_id)
-                .is_some_and(|device| !device.contacts.is_empty()),
-            Err(_) => false,
-        };
-        // Also runs when the user turns the plugin off.
+    async fn forget(&self, device_id: &str) {
+        let mut devices = self.devices.write().unwrap_or_else(PoisonError::into_inner);
+        let gone = devices.remove(device_id);
+        let had_some = gone.is_some_and(|device| !device.contacts.is_empty());
+        if let Some(kept) = &self.kept {
+            kept.forget(device_id);
+        }
+        drop(devices);
         if had_some {
             self.announce_change(device_id);
         }
@@ -508,11 +501,7 @@ impl Plugin for ContactsPlugin {
                     // timestamp (kdeconnect-kde contactsplugin.cpp:80-123).
                     let to_fetch: Vec<String> = reported
                         .iter()
-                        .filter(|(uid, ts)| {
-                            let prev = state.timestamps.get(*uid);
-                            let has_vcard = state.contacts.contains_key(*uid);
-                            prev != Some(ts) || !has_vcard
-                        })
+                        .filter(|(uid, ts)| state.fetched.get(*uid) != Some(ts))
                         .map(|(uid, _)| uid.clone())
                         .collect();
 
@@ -522,9 +511,19 @@ impl Plugin for ContactsPlugin {
                     // the byte cap tracks the prune exactly: a contacts::len()
                     // change must be a total_vcard_bytes change too.
                     state.timestamps = reported;
-                    let before = state.contacts.len();
-                    state.contacts.retain(|uid, _| reported_uids.contains(uid));
-                    removed = before - state.contacts.len();
+                    let mut gone = Vec::new();
+                    state.contacts.retain(|uid, _| {
+                        let is_there = reported_uids.contains(uid);
+                        if !is_there {
+                            gone.push(uid.clone());
+                        }
+                        is_there
+                    });
+                    state.fetched.retain(|uid, _| reported_uids.contains(uid));
+                    removed = gone.len();
+                    if removed > 0 {
+                        self.keep(device_id, state, &gone);
+                    }
                     state.total_vcard_bytes = state.contacts.values().map(|c| c.vcard.len()).sum();
 
                     to_fetch
@@ -573,17 +572,8 @@ impl Plugin for ContactsPlugin {
                 }
                 let mut parsed = Vec::new();
                 for (uid, vcard) in vcards {
-                    let (name, phone_numbers, emails) = Self::parse_vcard_fields(vcard);
-                    parsed.push((
-                        uid.to_string(),
-                        Contact {
-                            uid: uid.to_string(),
-                            name,
-                            phone_numbers,
-                            emails,
-                            vcard: vcard.to_string(),
-                        },
-                    ));
+                    let contact = Contact::read(uid.to_string(), vcard.to_string());
+                    parsed.push((uid.to_string(), contact));
                 }
 
                 // Snapshot gate + cap: only store vCards whose UID is in
@@ -594,7 +584,12 @@ impl Plugin for ContactsPlugin {
                     let mut devices = self.devices.write().unwrap_or_else(|e| e.into_inner());
                     let state = devices.entry(device_id.to_string()).or_default();
                     let reported: HashSet<String> = state.timestamps.keys().cloned().collect();
-                    Self::store_vcards(state, &reported, parsed)
+                    let uids: Vec<String> = parsed.iter().map(|(uid, _)| uid.clone()).collect();
+                    let counts = Self::store_vcards(state, &reported, parsed);
+                    if counts.0 > 0 {
+                        self.keep(device_id, state, &uids);
+                    }
+                    counts
                 };
                 if stored > 0 {
                     self.announce_change(device_id);
@@ -629,6 +624,9 @@ impl Plugin for ContactsPlugin {
         }
     }
 }
+
+#[cfg(test)]
+mod kept_tests;
 
 #[cfg(test)]
 mod tests {
@@ -776,7 +774,7 @@ mod tests {
         // §3.3) — "item1.TEL;CELL:" instead of "TEL;CELL:". Unstripped,
         // the prop reads "ITEM1.TEL;CELL" and matches nothing, so
         // phone_numbers/emails come back empty for the whole contact list.
-        let (name, phones, emails) = ContactsPlugin::parse_vcard_fields(
+        let (name, phones, emails) = vcard::fields(
             "BEGIN:VCARD\nVERSION:2.1\nitem1.FN:Jane Doe\nitem1.TEL;CELL:+15559876\nitem2.TEL;HOME:+15554321\nitem1.EMAIL:jane@example.com\nEND:VCARD",
         );
         assert_eq!(name.as_deref(), Some("Jane Doe"));
@@ -788,9 +786,8 @@ mod tests {
     async fn test_parse_vcard_dotted_param_value_is_not_a_group_prefix() {
         // A '.' inside the PARAM section (after ';') is not a group prefix —
         // stripping there would silently drop the property.
-        let (_name, phones, _emails) = ContactsPlugin::parse_vcard_fields(
-            "BEGIN:VCARD\nTEL;TYPE=WORK.VOICE:+15551111\nEND:VCARD",
-        );
+        let (_name, phones, _emails) =
+            vcard::fields("BEGIN:VCARD\nTEL;TYPE=WORK.VOICE:+15551111\nEND:VCARD");
         assert_eq!(phones, vec!["+15551111"]);
     }
 
@@ -834,14 +831,17 @@ mod tests {
         requested.sort();
         assert_eq!(requested, vec!["2", "3"]);
 
-        // Third sync: identical report -> no follow-up request.
+        // Third sync: an identical report asks for what never came.
         let p4 = Packet::new(
             "kdeconnect.contacts.response_uids_timestamps".to_string(),
             serde_json::json!({ "uids": ["1", "2", "3"], "1": "100", "2": "201", "3": "300" }),
         );
-        // uid 3 has no stored vcard yet, so it IS re-requested.
+        // The new card of 2 and the first of 3 have not arrived.
         let reply = plugin.handle_packet("d", p4).await.unwrap().unwrap();
-        assert_eq!(reply[0].body, serde_json::json!({ "uids": ["3"] }));
+        let mut requested: Vec<String> =
+            serde_json::from_value(reply[0].body["uids"].clone()).unwrap();
+        requested.sort();
+        assert_eq!(requested, ["2", "3"]);
     }
 
     #[tokio::test]
@@ -980,7 +980,7 @@ mod tests {
         plugin.handle_packet("d", none).await.unwrap();
         assert!(heard("a contact was removed"));
 
-        plugin.on_disconnected("d").await;
+        plugin.forget("d").await;
         assert!(!heard("there were none to forget"));
         for (kind, body) in [
             ("uids_timestamps", json!({"uids": ["1"], "1": "10"})),
@@ -990,37 +990,16 @@ mod tests {
         }
         assert!(heard("stored again"));
         plugin.on_disconnected("d").await;
+        assert!(!heard("they stay while the phone is away"));
+        plugin.forget("d").await;
         assert!(heard("forgotten, as when the plugin is turned off"));
     }
 
     #[tokio::test]
-    async fn test_on_disconnected_clears_contacts() {
-        let plugin = ContactsPlugin::new();
-        // Seed the snapshot so the gate admits the vCard.
-        let snap = Packet::new(
-            "kdeconnect.contacts.response_uids_timestamps".to_string(),
-            serde_json::json!({ "uids": ["1"], "1": "100" }),
-        );
-        plugin.handle_packet("d", snap).await.unwrap();
-        let p = Packet::new(
-            "kdeconnect.contacts.response_vcards".to_string(),
-            serde_json::json!({
-                "uids": ["1"],
-                "1": "BEGIN:VCARD\nFN:Alice\nEND:VCARD"
-            }),
-        );
-        plugin.handle_packet("d", p).await.unwrap();
-        assert_eq!(plugin.get_contacts("d").len(), 1);
-        plugin.on_disconnected("d").await;
-        assert!(plugin.get_contacts("d").is_empty());
-    }
-
-    #[tokio::test]
     async fn test_vcard_field_parsing_unfolds_continuation_lines() {
-        let (name, phones, emails) = ContactsPlugin::parse_vcard_fields(
-            "BEGIN:VCARD\r\nFN:A Very Long\r\n  Name\r\nTEL:+1\r\nEND:VCARD",
-        );
-        assert_eq!(name.as_deref(), Some("A Very LongName"));
+        let (name, phones, emails) =
+            vcard::fields("BEGIN:VCARD\r\nFN:A Very Long\r\n  Name\r\nTEL:+1\r\nEND:VCARD");
+        assert_eq!(name.as_deref(), Some("A Very Long Name"));
         assert_eq!(phones, vec!["+1"]);
         assert!(emails.is_empty());
     }
@@ -1031,7 +1010,7 @@ mod tests {
     /// encodeQuotedPrintable).
     #[tokio::test]
     async fn test_parse_vcard_quoted_printable_name() {
-        let (name, phones, _emails) = ContactsPlugin::parse_vcard_fields(
+        let (name, phones, _emails) = vcard::fields(
             "BEGIN:VCARD\r\nVERSION:2.1\r\n\
              N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=4E=C3=BA=C3=B1=65=7A;=4A=6F=73=C3=A9;;;\r\n\
              FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=4A=6F=73=C3=A9=20=4E=C3=BA=C3=B1=65=7A\r\n\
@@ -1045,7 +1024,7 @@ mod tests {
     /// a line break; the next line carries on the value without indent.
     #[tokio::test]
     async fn test_parse_vcard_quoted_printable_soft_line_break() {
-        let (name, phones, _emails) = ContactsPlugin::parse_vcard_fields(
+        let (name, phones, _emails) = vcard::fields(
             "BEGIN:VCARD\r\nVERSION:2.1\r\n\
              FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=90=D0=BD=D0=BD=D0=B0=20=D0=9A=D0=B0=D1=80=D0=B5=D0=BD=D0=B8=D0=BD=\r\n\
              =D0=B0\r\n\
@@ -1059,7 +1038,7 @@ mod tests {
     /// followed by an empty one. The property after it still parses.
     #[tokio::test]
     async fn test_parse_vcard_quoted_printable_break_at_end_of_value() {
-        let (name, phones, _emails) = ContactsPlugin::parse_vcard_fields(
+        let (name, phones, _emails) = vcard::fields(
             "BEGIN:VCARD\r\nVERSION:2.1\r\n\
              FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=90=D0=BD=D0=BD=D0=B0=20=D0=9A=D0=B0=D1=80=D0=B5=D0=BD=D0=B8=D0=BD=\r\n\
              \r\n\
@@ -1073,7 +1052,7 @@ mod tests {
     /// the property on the next line.
     #[tokio::test]
     async fn test_parse_vcard_quoted_printable_stray_equals_keeps_next_property() {
-        let (name, phones, emails) = ContactsPlugin::parse_vcard_fields(
+        let (name, phones, emails) = vcard::fields(
             "BEGIN:VCARD\r\nVERSION:2.1\r\n\
              FN;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9=\r\n\
              TEL;CELL:+33 600 000 000\r\n\
@@ -1090,7 +1069,7 @@ mod tests {
     /// `=` that starts no hex pair is kept.
     #[tokio::test]
     async fn test_parse_vcard_quoted_printable_only_when_marked() {
-        let (name, _phones, emails) = ContactsPlugin::parse_vcard_fields(
+        let (name, _phones, emails) = vcard::fields(
             "BEGIN:VCARD\nFN;quoted-printable:Caf=C3=A9 =+1 =4\nEMAIL:a=C3=A9@example.com\nEND:VCARD",
         );
         assert_eq!(name.as_deref(), Some("Café =+1 =4"));
@@ -1345,6 +1324,7 @@ mod tests {
                     name: None,
                     phone_numbers: Vec::new(),
                     emails: Vec::new(),
+                    has_photo: false,
                 },
             ));
         }
@@ -1365,6 +1345,7 @@ mod tests {
             name: None,
             phone_numbers: Vec::new(),
             emails: Vec::new(),
+            has_photo: false,
         };
         let (stored, _unr, dropped_cap) = ContactsPlugin::store_vcards_inner(
             &mut state,
@@ -1393,6 +1374,7 @@ mod tests {
             name: None,
             phone_numbers: Vec::new(),
             emails: Vec::new(),
+            has_photo: false,
         };
         let mut reported = reported;
         reported.insert(uid.clone());
@@ -1423,6 +1405,7 @@ mod tests {
             name: None,
             phone_numbers: Vec::new(),
             emails: Vec::new(),
+            has_photo: false,
         };
         let (stored, _, _) = ContactsPlugin::store_vcards_inner(
             &mut state,
@@ -1441,6 +1424,7 @@ mod tests {
             name: None,
             phone_numbers: Vec::new(),
             emails: Vec::new(),
+            has_photo: false,
         };
         let (stored, _, dropped_cap) = ContactsPlugin::store_vcards_inner(
             &mut state,
@@ -1461,6 +1445,7 @@ mod tests {
             name: None,
             phone_numbers: Vec::new(),
             emails: Vec::new(),
+            has_photo: false,
         };
         let (stored, _, dropped_cap) = ContactsPlugin::store_vcards_inner(
             &mut state,

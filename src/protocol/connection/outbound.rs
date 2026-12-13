@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64};
+#[cfg(any(test, feature = "test-helpers"))]
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

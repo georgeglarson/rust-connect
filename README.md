@@ -155,6 +155,10 @@ rust-connect plugin <device-id> <name> on|off
 rust-connect settings <device-id> # show them; `--help` lists what can be changed
                                 # prints the updated row
 rust-connect share <device-id> <file>... [--open]
+rust-connect messages <device-id>          # A phone's conversations, each with its <conversation> number
+rust-connect messages <device-id> show <conversation> [--last 20]
+rust-connect messages <device-id> send (--to <number>... | --conversation <conversation>) ["text"] [--file <path>]... [--sim <id>]
+rust-connect messages <device-id> save <file> <path>   # A picture or file, as `show` lists it
 rust-connect transfers [--cancel <number>]
 rust-connect browse <device-id> [folder]   # The device's files, in the file manager
 rust-connect mount <device-id>             # The same, and say where they are

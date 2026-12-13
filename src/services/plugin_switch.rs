@@ -61,6 +61,12 @@ async fn change_switch(
     if was_enabled != now_enabled {
         bring_a_connected_device_in_line(state, device_id, plugin_name, now_enabled).await;
     }
+    // Also when it was off before: config.toml may have turned it off
+    // between two runs, with everything kept.
+    if !now_enabled {
+        let plugins = &state.plugin_registry;
+        plugins.forget_for_plugin(plugin_name, device_id).await;
+    }
 
     if (was_enabled, was_source) == (now_enabled, now_source) {
         return Ok((now_enabled, now_source));
@@ -423,6 +429,27 @@ mod tests {
             state.plugin_switches.state("recorder", PEER),
             (true, crate::plugins::SwitchSource::Device)
         );
+    }
+
+    /// Such as what was kept before config.toml turned it off.
+    #[tokio::test]
+    async fn turning_off_what_is_off_drops_what_it_kept_all_the_same() {
+        let (state, _recorder, _temp) = state_with_recorder(true, true).await;
+        let sms = state.plugins.sms.clone();
+        for name in ["recorder", "sms"] {
+            state.plugin_registry.register(sms.clone()).await;
+            set_plugin_switch(&state, &peer(), "sms", false)
+                .await
+                .expect("set off");
+            let body = serde_json::json!({ "messages": [{ "_id": 1, "thread_id": 1, "date": 1 }] });
+            let packet = Packet::new("kdeconnect.sms.messages".to_string(), body);
+            sms.handle_packet(PEER, packet).await.expect("kept");
+            set_plugin_switch(&state, &peer(), name, false)
+                .await
+                .expect("set off again");
+            let is_left = !sms.get_threads(PEER).is_empty();
+            assert_eq!(is_left, name == "recorder", "{name}");
+        }
     }
 
     #[tokio::test]

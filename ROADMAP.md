@@ -165,14 +165,14 @@ working is the last group.
 
 **Messages and contacts**
 
-- [ ] Sending pictures and files; opening and saving received ones in full.
-- [ ] Group messages, and replying to a group.
-- [ ] Replying inside the conversation, on the SIM it uses.
-- [ ] Messages older than the newest 500.
-- [ ] Conversations and contacts kept while the phone is away.
-- [ ] Contacts as vCard files other programs read, with photos; the desktop's own
+- [x] Sending pictures and files; opening and saving received ones in full.
+- [x] Group messages, and replying to a group.
+- [x] Replying inside the conversation, on the SIM it uses.
+- [x] Messages older than the newest 500.
+- [x] Conversations and contacts kept while the phone is away.
+- [x] Contacts as vCard files other programs read, with photos; the desktop's own
       address book as a source.
-- [ ] A messages window: search, new chats from contacts, unread in bold,
+- [x] A messages window: search, new chats from contacts, unread in bold,
       "sending", links, copying, character count.
 - [ ] `sms:` links.
 

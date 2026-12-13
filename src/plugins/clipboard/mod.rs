@@ -624,11 +624,6 @@ impl ClipboardPlugin {
         Ok((text, written))
     }
 
-    /// A device was removed, and with it what it sent.
-    pub fn forget_device(&self, device_id: &str) {
-        self.core.write_state().received.remove(device_id);
-    }
-
     /// Keep the text for [`Self::take_from`]. Returns whether it may also
     /// go on the clipboard now.
     fn let_in(&self, device_id: &str, text: &str) -> bool {
@@ -834,6 +829,10 @@ impl Plugin for ClipboardPlugin {
     /// What it sent stays for [`Self::take_from`]: a phone comes and goes.
     async fn on_disconnected(&self, device_id: &str) {
         self.core.expect_nothing(device_id);
+    }
+
+    async fn forget(&self, device_id: &str) {
+        self.core.write_state().received.remove(device_id);
     }
 
     fn is_backend_available(&self) -> bool {

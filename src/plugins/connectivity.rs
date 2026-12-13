@@ -26,6 +26,9 @@ const MAX_SIMS: usize = 16;
 /// One SIM of the device, or one modem.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Sim {
+    /// The number the device has for it: the `subId` of a message that is
+    /// to go through it.
+    pub id: i64,
     /// The operator's, or what the SIM is called on the device. Older
     /// devices do not say.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -104,6 +107,15 @@ impl Plugin for ConnectivityPlugin {
         };
         let mut sims = Vec::new();
         for (sub_id, info) in entries.iter().take(MAX_SIMS) {
+            let Ok(id) = sub_id.parse() else {
+                warn!(
+                    device_id = %device_id,
+                    subscription_id = ?sub_id,
+                    event = "peer_value_defaulted",
+                    "A connectivity entry is of no SIM; skipping it"
+                );
+                continue;
+            };
             // An entry that is not an object has nothing to show; a report
             // made of defaults would be invented.
             if !info.is_object() {
@@ -124,6 +136,7 @@ impl Plugin for ConnectivityPlugin {
             .unwrap_or(0);
             let text = |key| display(device_id, info, key, serde_json::Value::as_str);
             let sim = Sim {
+                id,
                 name: text("name").map(str::to_string),
                 signal_strength,
                 network_type: text("networkType").unwrap_or("Unknown").to_string(),
@@ -139,7 +152,6 @@ impl Plugin for ConnectivityPlugin {
             // Without a slot the order is that of the ids, as in
             // connectivity_reportplugin.cpp:89-92.
             let slot = display(device_id, info, "slot", serde_json::Value::as_i64);
-            let id = sub_id.parse().unwrap_or(i64::MAX);
             sims.push((slot.unwrap_or(-1), id, sim));
         }
         sims.sort_by_key(|(slot, id, _)| (*slot, *id));
@@ -287,7 +299,8 @@ mod tests {
                 serde_json::json!({ "signalStrengths": sims }),
             )
         };
-        let sim = |name: Option<&str>, signal_strength, network_type: &str| Sim {
+        let sim = |id, name: Option<&str>, signal_strength, network_type: &str| Sim {
+            id,
             name: name.map(str::to_string),
             signal_strength,
             network_type: network_type.to_string(),
@@ -296,9 +309,13 @@ mod tests {
             "2": { "signalStrength": 4, "networkType": "5G", "name": "Work", "slot": 1 },
             "10": { "signalStrength": 1, "networkType": "LTE", "name": "Home", "slot": 0 },
             "11": "not a SIM",
+            "none": { "signalStrength": 2 },
         }));
         plugin.handle_packet("device1", both).await.unwrap();
-        let expected = [sim(Some("Home"), 1, "LTE"), sim(Some("Work"), 4, "5G")];
+        let expected = [
+            sim(10, Some("Home"), 1, "LTE"),
+            sim(2, Some("Work"), 4, "5G"),
+        ];
         assert_eq!(plugin.sims("device1"), Some(expected.to_vec()));
         match heard.recv().await.unwrap() {
             PluginEvent::ConnectivityUpdate { device_id, sims } => {
@@ -313,7 +330,7 @@ mod tests {
             "9": { "signalStrength": 2, "networkType": "LTE" },
         }));
         plugin.handle_packet("device1", older).await.unwrap();
-        let expected = [sim(None, 2, "LTE"), sim(None, 3, "HSPA")];
+        let expected = [sim(9, None, 2, "LTE"), sim(10, None, 3, "HSPA")];
         assert_eq!(plugin.sims("device1"), Some(expected.to_vec()));
         plugin
             .handle_packet("device1", report(serde_json::json!({})))

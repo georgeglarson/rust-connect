@@ -178,25 +178,53 @@
                         
                         <!-- SMS -->
                         <div id="pane-sms" class="tab-pane card">
-                            <h3>SMS Control</h3>
-                            <button onclick="requestData('sms')" class="secondary" style="margin-bottom:1rem;">Request Threads from Device</button>
-                            
-                            <h4>Send Message</h4>
+                            <div class="row" style="align-items:center;">
+                                <h3 style="margin:0; flex:1;">Messages</h3>
+                                <button onclick="newSms()">New message</button>
+                                <button onclick="requestData('sms')" class="secondary">Ask the phone again</button>
+                            </div>
                             <div class="row">
-                                <input type="text" id="sms-phone" placeholder="Phone Number" style="flex:1">
-                                <input type="text" id="sms-msg" placeholder="Message" style="flex:2">
-                                <button onclick="sendSms()">Send</button>
-                            </div>
-                            
-                            <h4>Threads</h4>
-                            <div id="sms-threads" class="log-box" style="height: 400px;"></div>
-                            <div id="sms-thread-detail" style="display:none; margin-top:1rem; padding:1rem; background:#0a0a15; border-radius:4px;">
-                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                                    <h4 id="sms-thread-title">Thread Messages</h4>
-                                    <button onclick="closeSmsThread()" class="secondary" style="padding:0.25rem 0.5rem;">Close</button>
+                                <div style="flex:1; min-width:240px;">
+                                    <input type="search" id="sms-search" placeholder="Search conversations" aria-label="Search conversations" oninput="renderSmsList()">
+                                    <div id="sms-threads" class="log-box" style="height:60vh; font-family:inherit;"></div>
                                 </div>
-                                <div id="sms-thread-messages" style="max-height:300px; overflow-y:auto;"></div>
+                                <div id="sms-thread-detail" style="display:none; flex:2; min-width:300px; padding:1rem; background:#0a0a15; border-radius:4px;">
+                                    <div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:0.5rem;">
+                                        <h4 id="sms-thread-title" style="flex:1;"></h4>
+                                        <button id="sms-forget" onclick="forgetSmsThread()" class="secondary" title="The phone keeps it">Remove here</button>
+                                        <button onclick="closeSmsThread()" class="secondary">Close</button>
+                                    </div>
+                                    <div id="sms-to-row" style="display:none;">
+                                        <div id="sms-recipients"></div>
+                                        <div class="row" style="margin:0;">
+                                            <input type="text" id="sms-to" list="sms-contacts" placeholder="Name or number" aria-label="Send to" style="flex:1;"
+                                                onchange="addSmsRecipient()" onkeydown="if (event.key === 'Enter') addSmsRecipient()">
+                                            <button onclick="addSmsRecipient()" class="secondary">Add</button>
+                                        </div>
+                                        <datalist id="sms-contacts"></datalist>
+                                    </div>
+                                    <div style="text-align:center;"><button id="sms-older" onclick="olderSms()" class="secondary" style="display:none;">Older messages</button></div>
+                                    <div id="sms-thread-messages" style="height:45vh; overflow-y:auto;"></div>
+                                    <div id="sms-files"></div>
+                                    <textarea id="sms-msg" rows="2" placeholder="Message" aria-label="Message" style="resize:vertical;" oninput="countSms()"
+                                        onkeydown="if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendSms(); }"></textarea>
+                                    <div class="row" style="margin:0; align-items:center;">
+                                        <input type="file" id="sms-file" multiple style="display:none;" onchange="addSmsFiles(this.files); this.value = '';">
+                                        <button onclick="document.getElementById('sms-file').click()" class="secondary">Attach</button>
+                                        <select id="sms-sim" aria-label="SIM" style="display:none; width:auto; margin:0;"></select>
+                                        <span id="sms-count" style="flex:1; color:#888; font-size:0.75rem;"></span>
+                                        <button id="sms-send" onclick="sendSms()">Send</button>
+                                    </div>
+                                    <p id="sms-status" role="status" style="color:#888; font-size:0.8rem;"></p>
+                                </div>
                             </div>
+                            <dialog id="sms-viewer" style="margin:auto; padding:1rem; background:#16213e; color:#eee; border:1px solid #333; max-width:95vw;" onclose="closeSmsFile()">
+                                <div id="sms-viewer-content"></div>
+                                <div class="row" style="margin:0.5rem 0 0;">
+                                    <a id="sms-viewer-save" style="color:#00d4ff; flex:1;">Save</a>
+                                    <button onclick="document.getElementById('sms-viewer').close()" class="secondary">Close</button>
+                                </div>
+                            </dialog>
                         </div>
                         
                         <!-- Clipboard -->
@@ -316,6 +344,12 @@
                                 </select></label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_talking_microphone" onchange="saveSettings({ call_talking_microphone: this.checked })"> Mute this computer's microphone</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_resume" onchange="saveSettings({ call_resume: this.checked })"> Put it all back when the call ends</label></p>
+                            <h4 style="margin-top: 1.5rem;">Contacts</h4>
+                            <p><label>Names and pictures for its calls and messages come from
+                                <select data-setting="contacts_from" onchange="saveSettings({ contacts_from: this.value })" style="width:auto;">
+                                    <option value="phone">the device itself</option>
+                                    <option value="computer">this computer's address book</option>
+                                </select></label></p>
                             <h4 style="margin-top: 1.5rem;">Battery of this device</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked })"> Tell me when it is low</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked })"> Tell me when it is fully charged</label></p>
@@ -400,6 +434,16 @@
         let smsListShown = 0;
         let smsThreadShown = 0;
         let smsThreadShownId = null; // thread whose messages are on screen
+        let smsThreads = []; // the conversations as last read
+        let smsContacts = []; // the people to write to
+        let smsContactsOld = true; // and whether they must be read again
+        let smsPhotos = new Map(); // contact uid -> blob: URL, or a promise of one
+        let smsRecipients = null; // who a new conversation goes to; null when one is open
+        let smsFiles = []; // to go with the next message
+        let smsSending = []; // sent here, and not yet said by the phone to be sent
+        let smsMessages = []; // of the conversation on screen
+        const smsDrafts = new Map(); // thread id -> what was being written in it
+        const smsSeen = new Map(); // thread id -> date of the newest message seen here
         // Clearing the pane or switching phones sets ...Shown to the last
         // number handed out: every load started before it is abandoned.
         let currentDeviceId = null;
@@ -411,7 +455,7 @@
             { id: 'battery', label: 'Battery & signal' },
             { id: 'clipboard', label: 'Clipboard' },
             { id: 'notifications', label: 'Notifications' },
-            { id: 'sms', label: 'SMS' },
+            { id: 'sms', label: 'Messages' },
             { id: 'mpris', label: 'Media' },
             { id: 'telephony', label: 'Telephony' },
             { id: 'volume', label: 'Volume' },
@@ -585,6 +629,7 @@
             document.getElementById('no-device-selected').style.display = 'none';
             document.getElementById('device-details').style.display = 'block';
             resetDevicePanes();
+            resetSmsView();
             resetSettings();
             loadDevices(); // update active state in sidebar
             
@@ -609,7 +654,6 @@
         let lastNotifications = {};
         function resetDevicePanes() {
             paneResets++;
-            resetSmsView();
             resetCallsView();
             document.getElementById('battery-level').textContent = '--%';
             document.getElementById('battery-charging').textContent = 'Unknown';
@@ -1186,8 +1230,9 @@
             if (!currentDeviceId) return;
             const everyPhone = plugin === 'notifications' || plugin === 'clipboard';
             // The daemon may still be forgetting what a phone that has left
-            // had told it. Its mount can outlast it, and is ours to show.
-            if (awayDevices.has(currentDeviceId) && !everyPhone && plugin !== 'sftp') return;
+            // had told it. Its mount can outlast it, and is ours to show;
+            // its messages are kept.
+            if (awayDevices.has(currentDeviceId) && !everyPhone && plugin !== 'sftp' && plugin !== 'sms') return;
             const resets = paneResets;
             const linked = linkedNote;
             const sftpTurn = plugin === 'sftp' ? ++sftpSeq : 0;
@@ -1207,6 +1252,7 @@
                     if (seq <= smsListShown || currentDeviceId !== device) return;
                     smsListShown = seq;
                     renderPluginData('sms', list);
+                    loadSmsContacts();
                     if (openSmsThreadId !== null) await renderSmsThread(openSmsThreadId);
                     return;
                 }
@@ -1537,59 +1583,9 @@
                 renderNotifications(data);
             }
             if (plugin === 'sms') {
-                // security-audit-2026-08-20 P1: `t.thread_id` is peer-
-                // controlled and the old code interpolated it unescaped
-                // into a single-quoted inline handler. Same shape as the
-                // MPRIS bug — DOM construction + addEventListener, no
-                // peer data through the HTML parser.
-                const threads = data.threads || [];
-                const container = document.getElementById('sms-threads');
-                container.replaceChildren();
-                if (!threads.length) {
-                    const empty = document.createElement('div');
-                    empty.className = 'empty';
-                    empty.textContent = 'No threads found';
-                    container.appendChild(empty);
-                } else {
-                    threads.forEach(t => {
-                        const numbers = (t.addresses || []).map(a => a.address).filter(Boolean).join(', ') || 'Unknown';
-                        const name = t.name || numbers;
-                        smsThreadNames[t.thread_id] = name;
-                        const row = document.createElement('div');
-                        row.className = 'log-entry';
-                        row.style.cursor = 'pointer';
-                        // Close over the per-row thread id; click handler
-                        // gets the value without it ever touching HTML.
-                        row.addEventListener('click', () => viewSmsThread(t.thread_id));
-
-                        const strong = document.createElement('strong');
-                        strong.textContent = name;
-                        row.appendChild(strong);
-                        row.appendChild(document.createTextNode(' '));
-
-                        if (t.name) {
-                            const phoneSpan = document.createElement('span');
-                            phoneSpan.style.color = '#888';
-                            phoneSpan.style.fontSize = '0.75rem';
-                            phoneSpan.textContent = numbers;
-                            row.appendChild(phoneSpan);
-                            row.appendChild(document.createTextNode(' '));
-                        }
-
-                        const dateSpan = document.createElement('span');
-                        dateSpan.className = 'log-time';
-                        dateSpan.textContent = smsTime(t.date);
-                        row.appendChild(dateSpan);
-                        row.appendChild(document.createElement('br'));
-
-                        const snippetSpan = document.createElement('span');
-                        snippetSpan.style.color = '#666';
-                        snippetSpan.textContent = t.snippet || '(picture or attachment)';
-                        row.appendChild(snippetSpan);
-
-                        container.appendChild(row);
-                    });
-                }
+                smsThreads = data.threads || [];
+                renderSmsList();
+                openSentConversation();
             }
             if (plugin === 'mpris') {
                 // security-audit-2026-08-20 P1: `p.player` is peer-controlled
@@ -1711,19 +1707,598 @@
             } catch(e) { alert(e.message); }
         }
 
-        async function sendSms() {
-            if (!currentDeviceId) return;
-            const phone = document.getElementById('sms-phone').value;
-            const body = document.getElementById('sms-msg').value;
-            if (!phone || !body) return alert("Number and message required");
+        function scheduleCallsRefresh() {
+            clearTimeout(callsRefreshTimer);
+            callsRefreshTimer = setTimeout(() => {
+                callsRefreshTimer = null;
+                // A hidden pane is reloaded when its tab opens.
+                if (document.getElementById('pane-telephony').classList.contains('active')) {
+                    refreshData('telephony');
+                }
+            }, 300);
+        }
+
+        // A phone switch: forget the other phone's calls and its loads.
+        function resetCallsView() {
+            clearTimeout(callsRefreshTimer);
+            callsRefreshTimer = null;
+            callsShown = callsSeq;
+            document.getElementById('telephony-state').replaceChildren();
+        }
+
+        // --- Messages ---
+
+        function smsNumber(text) {
+            return String(text ?? '').replace(/[\s()+.-]/g, '').replace(/^0+/, '');
+        }
+
+        // As the daemon matches a number to a contact: the longer ends with
+        // the shorter, and a short code is only itself.
+        function isSameNumber(a, b) {
+            if (String(a).includes('@') || String(b).includes('@')) {
+                return String(a).toLowerCase() === String(b).toLowerCase();
+            }
+            const [short, long] = [smsNumber(a), smsNumber(b)].sort((x, y) => x.length - y.length);
+            return short === long || (short.length > 6 && long.endsWith(short));
+        }
+
+        function smsContactOf(address) {
+            return smsContacts.find((c) => [...c.phoneNumbers, ...c.emails].some((n) => isSameNumber(n, address)));
+        }
+
+        function smsNameOf(address) {
+            return smsContactOf(address)?.name || address;
+        }
+
+        async function loadSmsContacts() {
+            if (!smsContactsOld) return;
+            smsContactsOld = false;
+            const device = currentDeviceId;
+            let contacts;
             try {
-                await fetchAPI('POST', `/devices/${currentDeviceId}/sms/send`, {
-                    phoneNumber: phone,
-                    messageBody: body
+                contacts = (await fetchAPI('GET', `/devices/${device}/contacts`)).data.contacts;
+            } catch {
+                // fetchAPI has said so; numbers stay numbers.
+                if (currentDeviceId === device) smsContactsOld = true;
+                return;
+            }
+            if (currentDeviceId !== device) return;
+            const named = contacts.filter((c) => c.name && (c.phoneNumbers.length || c.emails.length));
+            // The list has the whole cards in it: pictures are read one by one.
+            smsContacts = named.map(({ uid, name, phoneNumbers, emails, hasPhoto }) => ({ uid, name, phoneNumbers, emails, hasPhoto }));
+            // Other people may have the same numbers here now.
+            forgetSmsPhotos();
+            const options = smsContacts.flatMap((c) => c.phoneNumbers.map((number) => {
+                const option = document.createElement('option');
+                option.value = `${c.name} <${number}>`;
+                return option;
+            }));
+            document.getElementById('sms-contacts').replaceChildren(...options);
+            renderSmsList();
+        }
+
+        // A file behind the key, as an address an element can show.
+        async function smsBlob(path) {
+            const resp = await fetch(API_BASE + path, { headers: { 'X-API-Key': apiKey } });
+            if (resp.ok) return resp.blob();
+            const said = await resp.json().catch(() => null);
+            throw new Error(said?.error?.message || `HTTP ${resp.status}`);
+        }
+
+        async function showSmsPhoto(img, contact) {
+            const photos = smsPhotos;
+            const device = currentDeviceId;
+            if (!photos.has(contact.uid)) {
+                photos.set(contact.uid, smsBlob(`/devices/${device}/contacts/${encodeURIComponent(contact.uid)}/photo`)
+                    .then((blob) => {
+                        const url = URL.createObjectURL(blob);
+                        // Another phone was chosen: nobody would let go of it.
+                        if (photos !== smsPhotos) URL.revokeObjectURL(url);
+                        else photos.set(contact.uid, url);
+                        return url;
+                    })
+                    .catch(() => null));
+            }
+            const url = await photos.get(contact.uid);
+            if (url && photos === smsPhotos) img.src = url;
+        }
+
+        function forgetSmsPhotos() {
+            for (const url of smsPhotos.values()) if (typeof url === 'string') URL.revokeObjectURL(url);
+            smsPhotos = new Map();
+        }
+
+        function renderSmsList() {
+            const container = document.getElementById('sms-threads');
+            const wanted = (document.getElementById('sms-search').value || '').trim().toLowerCase();
+            const rows = [];
+            for (const t of smsThreads) {
+                const numbers = (t.addresses || []).map((a) => a.address).filter(Boolean).join(', ') || 'Unknown';
+                const name = t.name || numbers;
+                smsThreadNames[t.thread_id] = name;
+                const text = [name, numbers, t.snippet].join('\n').toLowerCase();
+                if (!text.includes(wanted)) continue;
+                rows.push(smsThreadRow(t, name, numbers));
+            }
+            container.replaceChildren(...rows);
+            if (rows.length) return;
+            const empty = document.createElement('div');
+            empty.className = 'empty';
+            empty.textContent = wanted ? 'No conversation found' : 'No conversations yet';
+            container.appendChild(empty);
+        }
+
+        function smsThreadRow(t, name, numbers) {
+            // A peer's words reach the page as text only, and its ids as
+            // values: nothing of it goes through the HTML parser.
+            const row = document.createElement('div');
+            row.className = 'log-entry';
+            row.style.cursor = 'pointer';
+            row.style.display = 'flex';
+            row.style.gap = '0.5rem';
+            row.tabIndex = 0;
+            row.setAttribute('role', 'button');
+            const open = () => viewSmsThread(t.thread_id);
+            row.addEventListener('click', open);
+            row.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                open();
+            });
+            const contact = t.addresses?.length === 1 && smsContactOf(t.addresses[0].address);
+            if (contact && contact.hasPhoto) {
+                const img = document.createElement('img');
+                img.alt = '';
+                img.style.width = img.style.height = '2.5rem';
+                img.style.borderRadius = '50%';
+                img.style.objectFit = 'cover';
+                showSmsPhoto(img, contact);
+                row.appendChild(img);
+            }
+            const words = document.createElement('div');
+            words.style.flex = '1';
+            words.style.minWidth = '0';
+            const unread = t.unread && !(smsSeen.get(t.thread_id) >= t.date);
+            const title = document.createElement('div');
+            title.textContent = name;
+            title.title = numbers;
+            title.style.fontWeight = unread ? 'bold' : 'normal';
+            title.style.color = unread ? '#fff' : '#ccc';
+            const snippet = document.createElement('div');
+            snippet.textContent = t.snippet || '(picture or attachment)';
+            snippet.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+            snippet.style.color = unread ? '#ddd' : '#888';
+            const date = document.createElement('div');
+            date.className = 'log-time';
+            date.textContent = smsTime(t.date);
+            words.append(title, snippet, date);
+            row.appendChild(words);
+            return row;
+        }
+
+        function markSmsSeen(threadId, messages) {
+            const newest = messages.at(-1)?.date;
+            if (!newest || smsSeen.get(threadId) >= newest) return;
+            smsSeen.set(threadId, newest);
+            renderSmsList();
+        }
+
+        // Text with its web addresses as links.
+        function appendLinked(el, text) {
+            let at = 0;
+            for (const found of text.matchAll(/https?:\/\/[^\s<>"]+/gi)) {
+                // A sentence can end after one, or a bracket around it.
+                let url = found[0].replace(/[.,;:!?'*]+$/, '');
+                if (url.endsWith(')') && !url.includes('(')) url = url.slice(0, -1);
+                if (at < found.index) el.appendChild(document.createTextNode(text.slice(at, found.index)));
+                const link = document.createElement('a');
+                link.href = url;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.style.color = '#00d4ff';
+                link.textContent = url;
+                el.appendChild(link);
+                at = found.index + url.length;
+            }
+            if (at < text.length) el.appendChild(document.createTextNode(text.slice(at)));
+        }
+
+        function smsBubble(isSent) {
+            const bubble = document.createElement('div');
+            bubble.style.cssText = 'margin:0 0 0.75rem; padding:0.5rem 0.75rem; border-radius:8px; width:fit-content; max-width:85%;';
+            bubble.style.background = isSent ? '#0b3a4a' : '#1a1a2e';
+            if (isSent) bubble.style.marginLeft = 'auto';
+            return bubble;
+        }
+
+        function smsMessageRow(m, isGroup) {
+            // Android's MESSAGE_TYPE_SENT, OUTBOX, FAILED and QUEUED.
+            const isSent = [2, 4, 5, 6].includes(m.type);
+            const bubble = smsBubble(isSent);
+            if (isGroup && !isSent) {
+                const sender = document.createElement('strong');
+                sender.style.color = '#00d4ff';
+                // In a group the first address is who wrote it.
+                sender.textContent = smsNameOf(m.addresses?.[0]?.address || 'Unknown');
+                bubble.appendChild(sender);
+            }
+            const body = document.createElement('div');
+            body.style.cssText = 'white-space:pre-wrap; overflow-wrap:anywhere;';
+            appendLinked(body, m.body || '');
+            bubble.appendChild(body);
+            for (const a of m.attachments || []) if (a) bubble.appendChild(smsFileRow(a));
+            const foot = document.createElement('div');
+            foot.style.cssText = 'display:flex; gap:0.75rem; align-items:center; color:#888; font-size:0.7rem;';
+            const when = document.createElement('span');
+            when.textContent = smsTime(m.date) + ({ 4: ' · sending', 5: ' · not sent', 6: ' · waiting' }[m.type] || '');
+            foot.appendChild(when);
+            if (m.body) {
+                const copy = document.createElement('button');
+                copy.className = 'secondary';
+                copy.style.cssText = 'padding:0 0.4rem; font-size:0.7rem;';
+                copy.textContent = 'Copy';
+                copy.addEventListener('click', async () => {
+                    try {
+                        await navigator.clipboard.writeText(m.body);
+                        copy.textContent = 'Copied';
+                    } catch (e) { copy.textContent = 'Could not copy'; }
                 });
-                logEvent('ACTION', `Sent SMS to ${phone}`);
-                document.getElementById('sms-msg').value = '';
-            } catch(e) { alert(e.message); }
+                foot.appendChild(copy);
+            }
+            bubble.appendChild(foot);
+            return bubble;
+        }
+
+        // A picture small, anything else by its kind. A click gets it in
+        // full from the phone.
+        function smsFileRow(a) {
+            const button = document.createElement('button');
+            button.className = 'secondary';
+            button.style.cssText = 'display:block; margin-top:0.25rem; padding:0.25rem;';
+            const thumb = a.encoded_thumbnail;
+            // Android sends a PNG for each (SmsMmsUtils.bitMapToBase64).
+            // Only plain base64 reaches the data: URL. Real ones run to
+            // ~40 KB (S21, 2026-12-11); a peer-sent giant is not decoded.
+            if (typeof thumb === 'string' && thumb.length <= 256 * 1024 && /^[A-Za-z0-9+/=]+$/.test(thumb)) {
+                const img = document.createElement('img');
+                img.src = `data:image/png;base64,${thumb}`;
+                img.alt = a.mime_type || 'File';
+                img.style.cssText = 'max-width:200px; display:block;';
+                button.appendChild(img);
+            } else {
+                button.textContent = `Open ${a.mime_type || 'file'}`;
+            }
+            button.title = 'Open in full';
+            button.addEventListener('click', () => openSmsFile(a, button));
+            return button;
+        }
+
+        let smsFileShown = null; // its blob: URL
+        async function openSmsFile(a, button) {
+            const device = currentDeviceId;
+            const thread = openSmsThreadId;
+            button.disabled = true;
+            setSmsStatus('Getting it from the phone…');
+            try {
+                const blob = await smsBlob(`/devices/${device}/sms/attachments/${encodeURIComponent(a.part_id)}`);
+                if (currentDeviceId !== device || openSmsThreadId !== thread) return;
+                setSmsStatus('');
+                closeSmsFile();
+                smsFileShown = URL.createObjectURL(blob);
+                const kind = blob.type.split('/')[0];
+                const tag = { image: 'img', audio: 'audio', video: 'video' }[kind];
+                const shown = document.createElement(tag || 'p');
+                if (tag) {
+                    shown.src = smsFileShown;
+                    shown.style.cssText = 'max-width:90vw; max-height:80vh;';
+                    if (tag !== 'img') shown.controls = true;
+                } else {
+                    shown.textContent = `A file of the kind ${a.mime_type || 'unknown'}`;
+                }
+                document.getElementById('sms-viewer-content').replaceChildren(shown);
+                const save = document.getElementById('sms-viewer-save');
+                save.href = smsFileShown;
+                save.download = a.unique_identifier || 'file';
+                document.getElementById('sms-viewer').showModal();
+            } catch (e) {
+                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(e.message);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        function closeSmsFile() {
+            if (smsFileShown) URL.revokeObjectURL(smsFileShown);
+            smsFileShown = null;
+            document.getElementById('sms-viewer-content').replaceChildren();
+        }
+
+        function setSmsStatus(text) {
+            document.getElementById('sms-status').textContent = text;
+        }
+
+        // 160 characters to a message in the basic alphabet, 70 in any
+        // other, and a few fewer in each part of a longer one.
+        function smsLength(text) {
+            const basic = '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+            const double = '^{}\\[~]|€';
+            let used = 0;
+            let isBasic = true;
+            for (const c of text) {
+                if (double.includes(c)) used += 2;
+                else if (basic.includes(c)) used += 1;
+                else isBasic = false;
+            }
+            if (!isBasic) used = text.length;
+            const [one, part] = isBasic ? [160, 153] : [70, 67];
+            const parts = used <= one ? 1 : Math.ceil(used / part);
+            return { used, parts, room: parts === 1 ? one : parts * part };
+        }
+
+        function countSms() {
+            const text = document.getElementById('sms-msg').value;
+            const { used, parts, room } = smsLength(text);
+            document.getElementById('sms-count').textContent = !text ? ''
+                : `${used}/${room}${parts > 1 ? ` in ${parts} messages` : ''}`;
+        }
+
+        // What is being written in a conversation stays with it.
+        function leaveSmsThread() {
+            if (openSmsThreadId === null && smsRecipients === null) return;
+            const text = document.getElementById('sms-msg').value;
+            const key = openSmsThreadId ?? 'new';
+            const to = smsRecipients || [];
+            if (text || smsFiles.length) smsDrafts.set(key, { text, files: smsFiles, to });
+            else smsDrafts.delete(key);
+        }
+
+        function startSmsDraft(key) {
+            const draft = smsDrafts.get(key);
+            smsRecipients = key === 'new' ? draft?.to || [] : null;
+            smsFiles = draft?.files || [];
+            document.getElementById('sms-msg').value = draft?.text || '';
+            document.getElementById('sms-to').value = '';
+            document.getElementById('sms-to-row').style.display = key === 'new' ? '' : 'none';
+            document.getElementById('sms-forget').style.display = key === 'new' ? 'none' : '';
+            setSmsStatus('');
+            countSms();
+            renderSmsFiles();
+            offerSims(key);
+        }
+
+        // Which SIM: asked only where there is a choice. A conversation
+        // starts with its own.
+        async function offerSims(key) {
+            const select = document.getElementById('sms-sim');
+            const device = currentDeviceId;
+            select.style.display = 'none';
+            select.replaceChildren();
+            let sims;
+            try {
+                sims = (await fetchAPI('GET', `/devices/${device}/connectivity`)).data.sims || [];
+            } catch { return; /* fetchAPI has said so */ }
+            const isStill = currentDeviceId === device && (openSmsThreadId ?? 'new') === key;
+            sims = sims.filter((sim) => sim.id <= 0x7fffffff);
+            if (!isStill || sims.length < 2) return;
+            const own = smsThreads.find((t) => t.thread_id === key)?.subscription_id;
+            select.replaceChildren(...sims.map((sim, i) => {
+                const option = document.createElement('option');
+                option.value = sim.id;
+                option.textContent = sim.name || `SIM ${i + 1}`;
+                option.selected = sim.id === own;
+                return option;
+            }));
+            if (!sims.some((sim) => sim.id === own)) {
+                const any = document.createElement('option');
+                any.value = '';
+                any.textContent = "The phone's choice";
+                any.selected = true;
+                select.prepend(any);
+            }
+            select.style.display = '';
+        }
+
+        function newSms() {
+            if (!currentDeviceId) return;
+            leaveSmsThread();
+            openSmsThreadId = null;
+            startSmsDraft('new');
+            clearSmsThreadPane('New message', '');
+            renderSmsRecipients();
+            document.getElementById('sms-thread-detail').style.display = 'block';
+            document.getElementById('sms-to').focus();
+        }
+
+        function addSmsRecipient() {
+            const field = document.getElementById('sms-to');
+            const text = field.value.trim();
+            if (!text || !smsRecipients) return true;
+            const picked = text.match(/<([^<>]+)>$/)?.[1];
+            const named = smsContacts.filter((c) => c.name.toLowerCase() === text.toLowerCase());
+            let number = picked;
+            if (!number && named.length === 1 && named[0].phoneNumbers.length === 1) number = named[0].phoneNumbers[0];
+            if (!number && /^(\+?[\d\s().*#-]*\d[\d\s().*#-]*|[^\s@]+@[^\s@]+)$/.test(text)) number = text;
+            if (!number) {
+                setSmsStatus(named.length ? 'Pick one of their numbers from the list.' : `No contact is called ${text}.`);
+                return false;
+            }
+            setSmsStatus('');
+            field.value = '';
+            if (!smsRecipients.some((r) => isSameNumber(r, number))) smsRecipients.push(number);
+            renderSmsRecipients();
+            return true;
+        }
+
+        function renderSmsRecipients() {
+            document.getElementById('sms-recipients').replaceChildren(...(smsRecipients || []).map((number) => {
+                const chip = document.createElement('button');
+                chip.className = 'secondary';
+                chip.style.cssText = 'margin:0 0.5rem 0.5rem 0;';
+                chip.textContent = `${smsNameOf(number)} ✕`;
+                chip.title = `${number}: click to remove`;
+                chip.addEventListener('click', () => {
+                    smsRecipients = smsRecipients.filter((r) => r !== number);
+                    renderSmsRecipients();
+                });
+                return chip;
+            }));
+        }
+
+        function addSmsFiles(files) {
+            smsFiles = [...smsFiles, ...files];
+            renderSmsFiles();
+        }
+
+        function renderSmsFiles() {
+            document.getElementById('sms-files').replaceChildren(...smsFiles.map((file) => {
+                const chip = document.createElement('button');
+                chip.className = 'secondary';
+                chip.style.cssText = 'margin:0 0.5rem 0.5rem 0;';
+                chip.textContent = `${file.name} ✕`;
+                chip.title = 'Click to remove';
+                chip.addEventListener('click', () => {
+                    smsFiles = smsFiles.filter((f) => f !== file);
+                    renderSmsFiles();
+                });
+                return chip;
+            }));
+        }
+
+        function base64Of(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+                reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function sendSms() {
+            const device = currentDeviceId;
+            const thread = openSmsThreadId;
+            const field = document.getElementById('sms-msg');
+            const button = document.getElementById('sms-send');
+            if (!device || button.disabled) return;
+            // Somebody typed and not yet added is meant too.
+            if (thread === null && !addSmsRecipient()) return;
+            const asked = smsRecipients;
+            // Who is added from now on is not one of them.
+            const to = asked && [...asked];
+            const text = field.value;
+            const files = smsFiles;
+            if (thread === null && !to?.length) return setSmsStatus('Who is it for?');
+            if (!text.trim() && !files.length) return setSmsStatus('There is nothing to send.');
+            // Not read for nothing: the daemon takes no more than this.
+            if (files.reduce((sum, file) => sum + (file.size || 0), 0) > 20 * 1024 * 1024) {
+                return setSmsStatus('The files are larger than 20 MB together.');
+            }
+            const isStill = () => currentDeviceId === device && openSmsThreadId === thread && smsRecipients === asked;
+            button.disabled = true;
+            setSmsStatus('Sending…');
+            try {
+                const message = { messageBody: text };
+                if (thread === null) message.addresses = to;
+                else message.threadId = thread;
+                const sim = document.getElementById('sms-sim').value;
+                if (sim) message.subId = Number(sim);
+                if (files.length) {
+                    message.attachments = await Promise.all(files.map(async (file) => ({
+                        fileName: file.name,
+                        mimeType: file.type || 'application/octet-stream',
+                        base64EncodedFile: await base64Of(file),
+                    })));
+                }
+                const after = smsThreads.reduce((newest, t) => Math.max(newest, t.date || 0), 0);
+                await fetchAPI('POST', `/devices/${device}/sms/send`, message);
+                logEvent('ACTION', 'Sent a message');
+                const sent = { device, thread, to, asked, text, files: files.length, after };
+                smsSending.push(sent);
+                if (!isStill()) return;
+                // What was written meanwhile is for the next one.
+                if (field.value === text) field.value = '';
+                if (smsFiles === files) smsFiles = [];
+                countSms();
+                renderSmsFiles();
+                setSmsStatus('');
+                document.getElementById('sms-thread-messages').appendChild(smsSendingRow(sent)).scrollIntoView?.();
+            } catch (e) {
+                if (isStill()) setSmsStatus(e.message);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        // The phone says nothing about a message until it has sent it.
+        function smsSendingRow(sent) {
+            const bubble = smsBubble(true);
+            bubble.style.opacity = '0.6';
+            const body = document.createElement('div');
+            body.style.cssText = 'white-space:pre-wrap; overflow-wrap:anywhere;';
+            body.textContent = sent.text || `${sent.files} file${sent.files === 1 ? '' : 's'}`;
+            const note = document.createElement('div');
+            note.style.cssText = 'color:#888; font-size:0.7rem;';
+            note.textContent = 'given to the phone';
+            bubble.append(body, note);
+            return bubble;
+        }
+
+        // Each sent message that came back stands for one that was given to
+        // the phone.
+        function forgetSentSms(threadId, messages) {
+            const back = new Set();
+            smsSending = smsSending.filter((sent) => {
+                if (sent.device !== currentDeviceId || sent.thread !== threadId) return true;
+                const found = messages.find((m) => !back.has(m) && m.date > sent.after
+                    && [2, 4, 5, 6].includes(m.type) && (m.body || '').trim() === sent.text.trim());
+                if (found) back.add(found);
+                return !found;
+            });
+        }
+
+        // A new conversation has its number only once the phone has sent it.
+        function openSentConversation() {
+            for (const sent of smsSending) {
+                if (sent.device !== currentDeviceId || sent.thread !== null) continue;
+                const thread = smsThreads.find((t) => t.date > sent.after && t.addresses?.length === sent.to.length
+                    && sent.to.every((to) => t.addresses.some((a) => isSameNumber(a.address, to))));
+                if (!thread) continue;
+                sent.thread = thread.thread_id;
+                if (smsRecipients === sent.asked) viewSmsThread(thread.thread_id);
+            }
+        }
+
+        async function olderSms() {
+            const device = currentDeviceId;
+            const thread = openSmsThreadId;
+            const oldest = smsMessages[0]?.date;
+            const button = document.getElementById('sms-older');
+            if (!device || thread === null || !oldest) return;
+            const had = smsMessages.length;
+            button.disabled = true;
+            try {
+                await fetchAPI('POST', `/devices/${device}/sms/threads/${thread}/request?before=${oldest}`);
+                setSmsStatus('Asking the phone…');
+                setTimeout(() => {
+                    if (currentDeviceId !== device || openSmsThreadId !== thread) return;
+                    setSmsStatus(smsMessages.length > had ? '' : 'The phone has sent nothing older.');
+                }, 5000);
+            } catch (e) {
+                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(e.message);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        async function forgetSmsThread() {
+            const device = currentDeviceId;
+            const thread = openSmsThreadId;
+            if (!device || thread === null) return;
+            try {
+                await fetchAPI('DELETE', `/devices/${device}/sms/threads/${thread}`);
+                if (currentDeviceId === device && openSmsThreadId === thread) closeSmsThread();
+            } catch (e) {
+                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(e.message);
+            }
         }
 
         // The thread list, every page of it: the API pages (default 50)
@@ -1746,25 +2321,6 @@
         // conversation (hundreds on connect), each an SmsThreadsUpdate:
         // re-read once they stop arriving, not once per packet.
         let smsRefreshTimer = null;
-        function scheduleCallsRefresh() {
-            clearTimeout(callsRefreshTimer);
-            callsRefreshTimer = setTimeout(() => {
-                callsRefreshTimer = null;
-                // A hidden pane is reloaded when its tab opens.
-                if (document.getElementById('pane-telephony').classList.contains('active')) {
-                    refreshData('telephony');
-                }
-            }, 300);
-        }
-
-        // A phone switch: forget the other phone's calls and its loads.
-        function resetCallsView() {
-            clearTimeout(callsRefreshTimer);
-            callsRefreshTimer = null;
-            callsShown = callsSeq;
-            document.getElementById('telephony-state').replaceChildren();
-        }
-
         function scheduleSmsRefresh() {
             clearTimeout(smsRefreshTimer);
             smsRefreshTimer = setTimeout(() => refreshData('sms'), 400);
@@ -1784,12 +2340,15 @@
         async function viewSmsThread(threadId) {
             if (!currentDeviceId) return;
             const device = currentDeviceId;
+            leaveSmsThread();
             openSmsThreadId = threadId;
+            startSmsDraft(threadId);
             clearSmsThreadPane(smsThreadNames[threadId] || `Thread ${threadId}`, 'Loading...');
             document.getElementById('sms-thread-detail').style.display = 'block';
             // Ask first, from the phone this click was for; nothing after
-            // an await may assume the selection is unchanged.
-            fetchAPI('POST', `/devices/${device}/sms/threads/${threadId}/request`)
+            // an await may assume the selection is unchanged. One that is
+            // away has nobody to ask.
+            if (!awayDevices.has(device)) fetchAPI('POST', `/devices/${device}/sms/threads/${threadId}/request`)
                 .catch(() => { /* logged by fetchAPI; stored messages still show */ });
             await renderSmsThread(threadId);
         }
@@ -1811,81 +2370,29 @@
                 const messages = data.messages || [];
                 const name = smsThreadNames[threadId] || `Thread ${threadId}`;
                 document.getElementById('sms-thread-title').textContent = `${name} (${messages.length} messages)`;
-                // security-audit-2026-08-20 P1: peer fields (addr, body)
-                // were already escapeHtml'd; `${time}` came from
-                // formatTime (peer input → Date → toLocaleTimeString,
-                // which collapses bad inputs to "Invalid Date"/""). Swap
-                // to DOM construction so the safe path is the literal
-                // path and the static fallback markup stays
-                // innerHTML-only.
+                const wasEmpty = !smsMessages.length;
                 const container = document.getElementById('sms-thread-messages');
+                // What is read further up stays where it is.
+                const below = container.scrollHeight - container.scrollTop;
+                const atEnd = wasEmpty || below - container.clientHeight < 40;
+                smsMessages = messages;
+                const older = messages.length > 0 && messages[0].date;
+                document.getElementById('sms-older').style.display = older ? '' : 'none';
+                markSmsSeen(threadId, messages);
+                forgetSentSms(threadId, messages);
                 container.replaceChildren();
-                if (!messages.length) {
+                const thread = smsThreads.find((t) => t.thread_id === threadId);
+                const isGroup = (thread?.addresses || messages.at(-1)?.addresses || []).length > 1;
+                for (const m of messages) container.appendChild(smsMessageRow(m, isGroup));
+                const sending = smsSending.filter((m) => m.device === device && m.thread === threadId);
+                for (const m of sending) container.appendChild(smsSendingRow(m));
+                if (!messages.length && !sending.length) {
                     const empty = document.createElement('div');
                     empty.className = 'empty';
                     empty.textContent = 'No messages stored for this conversation yet.';
                     container.appendChild(empty);
-                } else {
-                    messages.forEach(m => {
-                        const addr = m.addresses?.[0]?.address || 'Unknown';
-                        const type = [2, 4, 5, 6].includes(m.type) ? 'Sent' : 'Received';
-                        const time = smsTime(m.date);
-
-                        const msg = document.createElement('div');
-                        msg.style.marginBottom = '0.75rem';
-                        msg.style.padding = '0.5rem';
-                        msg.style.background = '#1a1a2e';
-                        msg.style.borderRadius = '4px';
-
-                        const header = document.createElement('div');
-                        header.style.display = 'flex';
-                        header.style.justifyContent = 'space-between';
-                        header.style.marginBottom = '0.25rem';
-
-                        const addrEl = document.createElement('strong');
-                        addrEl.style.color = '#00d4ff';
-                        addrEl.textContent = addr;
-                        header.appendChild(addrEl);
-
-                        const meta = document.createElement('span');
-                        meta.style.color = '#888';
-                        meta.style.fontSize = '0.75rem';
-                        meta.textContent = `${type} ${time}`;
-                        header.appendChild(meta);
-
-                        msg.appendChild(header);
-
-                        const body = document.createElement('div');
-                        body.style.color = '#eee';
-                        body.textContent = m.body || '';
-                        msg.appendChild(body);
-
-                        // MMS: the phone sends a PNG thumbnail per part
-                        // (SmsMmsUtils.bitMapToBase64). Only plain base64
-                        // reaches the data: URL.
-                        (m.attachments || []).forEach(a => {
-                            const thumb = a && a.encoded_thumbnail;
-                            // Real thumbnails run to ~40 KB (S21, 2026-12-11);
-                            // a peer-sent giant is not decoded.
-                            if (typeof thumb === 'string' && thumb.length <= 256 * 1024 && /^[A-Za-z0-9+/=]+$/.test(thumb)) {
-                                const img = document.createElement('img');
-                                img.src = `data:image/png;base64,${thumb}`;
-                                img.style.maxWidth = '160px';
-                                img.style.display = 'block';
-                                img.style.marginTop = '0.25rem';
-                                msg.appendChild(img);
-                            } else if (a && a.mime_type) {
-                                const tag = document.createElement('div');
-                                tag.style.color = '#888';
-                                tag.textContent = `[${a.mime_type}]`;
-                                msg.appendChild(tag);
-                            }
-                        });
-
-                        container.appendChild(msg);
-                    });
                 }
-                container.scrollTop = container.scrollHeight;
+                container.scrollTop = atEnd ? container.scrollHeight : container.scrollHeight - below;
             } catch(e) {
                 console.warn(e);
                 // Keep what is on screen for this thread; only an empty
@@ -1911,11 +2418,20 @@
             document.getElementById('sms-threads').replaceChildren();
             for (const id of Object.keys(smsThreadNames)) delete smsThreadNames[id];
             closeSmsThread();
+            smsThreads = [];
+            smsContacts = [];
+            smsContactsOld = true;
+            smsDrafts.clear();
+            smsSeen.clear();
+            forgetSmsPhotos();
+            document.getElementById('sms-search').value = '';
         }
 
         function clearSmsThreadPane(title, note) {
             smsThreadShown = smsThreadSeq;
             smsThreadShownId = null;
+            smsMessages = [];
+            document.getElementById('sms-older').style.display = 'none';
             document.getElementById('sms-thread-title').textContent = title;
             const container = document.getElementById('sms-thread-messages');
             container.replaceChildren();
@@ -1926,10 +2442,14 @@
         }
 
         function closeSmsThread() {
+            leaveSmsThread();
             clearSmsThreadPane('', '');
             openSmsThreadId = null;
+            smsRecipients = null;
             document.getElementById('sms-thread-detail').style.display = 'none';
         }
+
+        // --- Media ---
 
         async function mprisAction(player, action) {
             if (!currentDeviceId) return;
@@ -2177,7 +2697,7 @@
         // Sends a live event for the selected phone to its pane.
         function routePluginEvent(eventType, payload) {
             // Sent before the phone left, or by the daemon clearing up.
-            if (awayDevices.has(payload.device_id) && !['SftpUpdate', 'TransferUpdate'].includes(eventType)) return;
+            if (awayDevices.has(payload.device_id) && !['SftpUpdate', 'TransferUpdate', 'SmsThreadsUpdate', 'ContactsUpdate'].includes(eventType)) return;
             if (eventType === 'Battery') {
                 renderPluginData('battery', payload);
             }
@@ -2191,6 +2711,7 @@
                 refreshData('mpris');
             }
             // Conversations are named from the phone's contacts.
+            if (eventType === 'ContactsUpdate' && payload.device_id === currentDeviceId) smsContactsOld = true;
             if (eventType === 'SmsThreadsUpdate' || eventType === 'ContactsUpdate') {
                 scheduleSmsRefresh();
             }
