@@ -29,6 +29,15 @@ pub enum PluginEvent {
         device_id: String,
         current_charge: i32,
         is_charging: bool,
+        /// The device says so.
+        is_low: bool,
+        /// Until it is empty, or full if it charges.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        seconds_left: Option<u64>,
+    },
+    ConnectivityUpdate {
+        device_id: String,
+        sims: Vec<crate::plugins::connectivity::Sim>,
     },
     MprisUpdate {
         device_id: String,
@@ -168,6 +177,8 @@ mod tests {
             device_id: "phone-1".to_string(),
             current_charge: 85,
             is_charging: true,
+            is_low: false,
+            seconds_left: None,
         });
 
         let event = rx.recv().await.expect("Value expected to be present");
@@ -219,6 +230,8 @@ mod tests {
             device_id: "x".to_string(),
             current_charge: 50,
             is_charging: false,
+            is_low: false,
+            seconds_left: None,
         });
     }
 

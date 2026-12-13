@@ -41,6 +41,29 @@ test('the form has every setting, and each field saves the one it shows', () => 
   for (const [, shown, changed] of saved) assert.equal(changed, shown);
 });
 
+// As a browser does: what a field holds is text.
+const asText = (field) => {
+  let text = '';
+  Object.defineProperty(field, 'value', { get: () => text, set: (v) => { text = String(v); } });
+};
+
+test('a number changed elsewhere is shown, and what is no number goes back', async () => {
+  let at = 80;
+  const { ctx, set, save } = open(async () => settings({ battery_at: at }));
+  asText(set.battery_at);
+  await save(null);
+  at = 70;
+  await save({ battery_low: true });
+  assert.equal(set.battery_at.value, '70');
+  set.battery_at.value = '';
+  assert.equal(ctx.isNumber(set.battery_at), false);
+  assert.equal(set.battery_at.value, '70');
+  set.battery_at.value = '0';
+  assert.equal(ctx.isNumber(set.battery_at), true);
+  const numbers = [...page.matchAll(/<input type="number"[^>]*onchange="([^"]*)"/g)];
+  for (const [, changed] of numbers) assert.match(changed, /^if \(isNumber\(this\)\) /);
+});
+
 test('the tab shows what the daemon holds', async () => {
   const { els, set, save } = open(async (method, path) => {
     assert.deepEqual([method, path], ['GET', '/devices/a/settings']);
@@ -148,9 +171,9 @@ test('saving one setting keeps what is typed in another, and shows what changed 
   await save(null);
   assert.equal(set.ring_sound.value, '/old.ogg');
   ring = '/by/cli.ogg';
-  await save({ call_mute: true });
+  await save({ call_resume: true });
   assert.equal(set.ring_sound.value, '/by/cli.ogg');
-  assert.equal(set.call_mute.checked, true);
+  assert.equal(set.call_resume.checked, true);
 });
 
 test('applications are listed as text, and changed one by one', async () => {

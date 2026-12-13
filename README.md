@@ -322,12 +322,21 @@ Set on the web page's Settings tab, or with
   KeePassXC and `wl-copy --sensitive` set). `pass` does not mark its copies, so
   they are sent like any other text. On X11 only `xclip` can see the mark;
   with `xsel`, `off` holds back every copy.
-- During a call on the device: `--call-pause-media on|off` pauses what plays
-  here (on), `--call-mute on|off` mutes every output (off),
-  `--call-only-when-answered on|off` waits until the call is answered (off),
-  and `--call-resume on|off` plays and unmutes again afterwards (on). If the
-  device disconnects during the call, what was muted is unmuted under the same
-  setting, and what was paused stays paused.
+- `--call-popup on|off`: show who is calling, with a button that silences the
+  device, and tell you about a missed call (on).
+- During a call on the device, with a choice for while it rings and another for
+  once it is answered: `--call-ringing-pause on|off` and
+  `--call-talking-pause on|off` pause what plays here (on), and
+  `--call-ringing-volume keep|lower|mute` and
+  `--call-talking-volume keep|lower|mute` keep this computer's volume, lower it
+  or mute it (keep). `--call-talking-microphone on|off`
+  mutes this computer's microphone (off). `--call-resume on|off` puts it all
+  back afterwards (on). If the device disconnects during the call, the sound
+  comes back under the same setting, and what was paused stays paused.
+- Battery of the device: `--battery-low on|off` tells you when the device says
+  it is low (on), `--battery-full on|off` when it is fully charged (off), and
+  `--battery-at <percent>` when it has charged that far (0, do not). Each popup
+  goes away once it is no longer true.
 - `--ring-sound <file>`: what this computer plays when the device looks for
   it, `""` for the default. A full path, or one that starts with `~/`. That is KDE Connect's own ring if the Oxygen
   sound theme is installed (`oxygen-sounds` on Fedora), and an alarm that

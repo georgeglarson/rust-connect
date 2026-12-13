@@ -96,6 +96,7 @@ fn kind(event: &ServerEvent) -> &'static str {
         ServerEvent::Plugin(p) => match &**p {
             PluginEvent::Notification { .. } => "plugin.notification",
             PluginEvent::Battery { .. } => "plugin.battery",
+            PluginEvent::ConnectivityUpdate { .. } => "plugin.connectivity_update",
             PluginEvent::MprisUpdate { .. } => "plugin.mpris_update",
             PluginEvent::TelephonyUpdate { .. } => "plugin.telephony_update",
             PluginEvent::ClipboardUpdate { .. } => "plugin.clipboard_update",
@@ -131,6 +132,7 @@ pub(crate) const ALL_KINDS: &[&str] = &[
     "device.removed",
     "plugin.notification",
     "plugin.battery",
+    "plugin.connectivity_update",
     "plugin.mpris_update",
     "plugin.telephony_update",
     "plugin.clipboard_update",
@@ -667,10 +669,10 @@ mod tests {
 
     /// Every name in `ALL_KINDS` is what `kind` returns for a sample of
     /// constructible events, and the two lists have the same size as the
-    /// arms in `kind` (25).
+    /// arms in `kind` (26).
     #[test]
     fn test_all_kinds_matches_kind_fn_samples() {
-        assert_eq!(ALL_KINDS.len(), 25);
+        assert_eq!(ALL_KINDS.len(), 26);
         let samples: Vec<(ServerEvent, &str)> = vec![
             (
                 ServerEvent::Device(state_changed("d")),
@@ -696,6 +698,8 @@ mod tests {
                     device_id: "d".to_string(),
                     current_charge: 1,
                     is_charging: true,
+                    is_low: false,
+                    seconds_left: None,
                 })),
                 "plugin.battery",
             ),
@@ -704,6 +708,13 @@ mod tests {
                     device_id: "d".to_string(),
                 })),
                 "plugin.sms_threads_update",
+            ),
+            (
+                ServerEvent::Plugin(Box::new(PluginEvent::ConnectivityUpdate {
+                    device_id: "d".to_string(),
+                    sims: vec![],
+                })),
+                "plugin.connectivity_update",
             ),
             (
                 ServerEvent::Plugin(Box::new(PluginEvent::ContactsUpdate {

@@ -14,8 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Settings per device for what happens here during a call: pause what plays,
-  mute the computer, wait until the call is answered, and whether it all
-  resumes afterwards.
+  lower or mute the sound, mute the microphone, and whether it is all put back
+  afterwards. Ringing and talking have choices of their own.
+- A popup for a call on the phone, with the caller's name and photo and a
+  button that silences it, and one for a missed call.
+- Popups when a device's battery is low, full, or has charged to a level you
+  choose. They go away once that is no longer true, and a button makes the
+  device ring.
+- How long a device's battery lasts, or takes to be full, on the web page and
+  in the API.
+- This computer's battery is sent to the devices.
+- The mobile signal on the web page, with both SIMs of a phone that has two.
 - A sound of your own for when a device looks for this computer, with a
   button on the web page to try it.
 - Settings per device for the desktop notifications it is sent: with or

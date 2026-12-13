@@ -13,7 +13,7 @@ use tracing::{info, warn};
 
 use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId, PairingFailure};
-use crate::plugins::desktop_popup::Popup;
+use crate::plugins::desktop_popup::{Popup, Stays};
 use crate::protocol::pairing::Asked;
 use crate::protocol::types::Packet;
 use crate::utils::errors::{Error, Result};
@@ -307,6 +307,8 @@ async fn show_request(
         summary: format!("{name} wants to pair"),
         body,
         buttons: vec![(ACCEPT, "Accept"), (REJECT, "Reject")],
+        stays: Stays::OnScreen,
+        ..Popup::default()
     };
     let Some(mut popup) = state.popups.post(&device_id, popup).await else {
         return;

@@ -179,6 +179,7 @@ impl AppState {
         self.wire_packet_router().await;
         self.end_commands_of_unpaired_devices();
         crate::services::pairing::watch(self);
+        crate::services::device_popups::watch(self);
     }
 
     fn end_commands_of_unpaired_devices(&self) {

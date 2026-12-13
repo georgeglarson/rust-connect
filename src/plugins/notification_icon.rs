@@ -185,13 +185,48 @@ pub(crate) fn png(icons: Vec<Icon>, data_dirs: &[PathBuf]) -> Option<Vec<u8>> {
     Some(png.into_inner())
 }
 
+/// A picture for a popup, as the server takes it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Picture {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+}
+
+impl Picture {
+    /// The picture in these bytes of a file, made small. Decodes: not for
+    /// an async task.
+    pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
+        let picture = decode(ImageReader::new(Cursor::new(bytes)))?;
+        let small = picture.thumbnail(MAX_SIDE, MAX_SIDE).into_rgba8();
+        Some(Self {
+            width: small.width(),
+            height: small.height(),
+            rgba: small.into_raw(),
+        })
+    }
+
+    /// The `image-data` hint: the notification specification, "Icons and
+    /// Images".
+    pub(crate) fn hint(&self) -> Variant<'static> {
+        let side = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+        let row = side(self.width * 4);
+        let (width, height) = (side(self.width), side(self.height));
+        Variant::from((width, height, row, true, 8i32, 4i32, self.rgba.clone()))
+    }
+}
+
 fn open(file: &Path) -> Option<DynamicImage> {
     // Asked first: opening a pipe would wait for someone to write to it.
     let metadata = std::fs::metadata(file).ok()?;
     if !metadata.is_file() || metadata.len() > MAX_FILE_BYTES {
         return None;
     }
-    let mut reader = ImageReader::open(file).ok()?.with_guessed_format().ok()?;
+    decode(ImageReader::open(file).ok()?)
+}
+
+fn decode<R: std::io::BufRead + std::io::Seek>(reader: ImageReader<R>) -> Option<DynamicImage> {
+    let mut reader = reader.with_guessed_format().ok()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_FILE_SIDE);
     limits.max_image_height = Some(MAX_FILE_SIDE);

@@ -20,6 +20,9 @@ pub struct BatteryResponse {
     pub current_charge: i32,
     pub is_charging: bool,
     pub threshold_event: i32,
+    /// Until it is empty, or full if it charges. Not known at first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seconds_left: Option<u64>,
 }
 
 impl From<&crate::plugins::battery::BatteryInfo> for BatteryResponse {
@@ -28,6 +31,7 @@ impl From<&crate::plugins::battery::BatteryInfo> for BatteryResponse {
             current_charge: info.current_charge,
             is_charging: info.is_charging,
             threshold_event: info.threshold_event,
+            seconds_left: None,
         }
     }
 }
@@ -53,7 +57,10 @@ pub async fn get_device_battery(
     validate_device_id(&device_id).map_err(api_err)?;
 
     match state.plugins.battery.get_battery(&device_id) {
-        Some(info) => Ok(Json(ApiResponse::ok(BatteryResponse::from(&info)))),
+        Some(info) => Ok(Json(ApiResponse::ok(BatteryResponse {
+            seconds_left: state.plugins.battery.seconds_left(&device_id),
+            ..BatteryResponse::from(&info)
+        }))),
         None => Err(api_err(Error::not_found("battery data", Some(device_id)))),
     }
 }

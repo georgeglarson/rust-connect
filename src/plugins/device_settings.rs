@@ -31,14 +31,23 @@ pub struct DeviceSettings {
     pub clipboard_send: bool,
     // Whether that includes what a password manager marked as secret.
     pub clipboard_send_passwords: bool,
-    // During a call on the device: pause what plays here.
-    pub call_pause_media: bool,
-    // Mute every output.
-    pub call_mute: bool,
-    // Do so only once the call is answered, not as it rings.
-    pub call_only_when_answered: bool,
-    // Play and unmute again when the call ends.
+    // A popup for a call on the device, and for a missed one.
+    pub call_popup: bool,
+    // While the device rings: pause what plays here, and the outputs.
+    pub call_ringing_pause: bool,
+    pub call_ringing_volume: CallVolume,
+    // The same once the call is answered, and the microphone muted.
+    pub call_talking_pause: bool,
+    pub call_talking_volume: CallVolume,
+    pub call_talking_microphone: bool,
+    // Put it all back when the call ends.
     pub call_resume: bool,
+    // Popups about the device's battery: when it says it is low, when it is
+    // full, and when it has charged to this many percent (0 for none).
+    pub battery_low: bool,
+    pub battery_full: bool,
+    #[schema(minimum = 0, maximum = 99)]
+    pub battery_at: u8,
     // The sound file for "find this computer"; none is KDE Connect's own.
     pub ring_sound: Option<String>,
     // Desktop notifications sent to the device: with their picture.
@@ -77,6 +86,27 @@ pub enum Urgency {
     Low,
     Normal,
     Critical,
+}
+
+// What a call does to this computer's outputs.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum CallVolume {
+    #[default]
+    Keep,
+    Lower,
+    Mute,
 }
 
 #[derive(
@@ -133,10 +163,16 @@ impl Default for DeviceSettings {
             receive_folder: None,
             clipboard_send: true,
             clipboard_send_passwords: true,
-            call_pause_media: true,
-            call_mute: false,
-            call_only_when_answered: false,
+            call_popup: true,
+            call_ringing_pause: true,
+            call_ringing_volume: CallVolume::Keep,
+            call_talking_pause: true,
+            call_talking_volume: CallVolume::Keep,
+            call_talking_microphone: false,
             call_resume: true,
+            battery_low: true,
+            battery_full: false,
+            battery_at: 0,
             ring_sound: None,
             notify_icon: true,
             notify_text: true,
@@ -170,18 +206,50 @@ pub struct DeviceSettingsChange {
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send copies a password manager marked as secret, too")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clipboard_send_passwords: Option<bool>,
-    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Pause what plays here during a call on the device")]
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Show a popup for a call on the device")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub call_pause_media: Option<bool>,
-    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Mute this computer during a call on the device")]
+    pub call_popup: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Pause what plays here while the device rings")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub call_mute: Option<bool>,
-    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Pause and mute once a call is answered, not as it rings")]
+    pub call_ringing_pause: Option<bool>,
+    #[arg(
+        long,
+        value_enum,
+        help = "This computer's outputs while the device rings"
+    )]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub call_only_when_answered: Option<bool>,
-    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Play and unmute again when the call ends")]
+    pub call_ringing_volume: Option<CallVolume>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Pause what plays here once the call is answered")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_talking_pause: Option<bool>,
+    #[arg(
+        long,
+        value_enum,
+        help = "This computer's outputs once the call is answered"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_talking_volume: Option<CallVolume>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Mute this computer's microphone once the call is answered")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_talking_microphone: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Put it all back when the call ends")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call_resume: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Show a popup when the device's battery is low")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery_low: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Show a popup when the device is fully charged")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub battery_full: Option<bool>,
+    #[arg(
+        long,
+        value_name = "PERCENT",
+        value_parser = clap::value_parser!(u8).range(0..100),
+        help = "Show a popup when the device has charged to this much; 0 for none"
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 0, maximum = 99)]
+    pub battery_at: Option<u8>,
     #[arg(
         long,
         value_name = "PATH",
@@ -279,12 +347,18 @@ impl DeviceSettingsChange {
             &mut settings.clipboard_send_passwords,
             self.clipboard_send_passwords,
         );
-        set(&mut settings.call_pause_media, self.call_pause_media);
-        set(&mut settings.call_mute, self.call_mute);
+        set(&mut settings.call_popup, self.call_popup);
+        set(&mut settings.call_ringing_pause, self.call_ringing_pause);
+        set(&mut settings.call_ringing_volume, self.call_ringing_volume);
+        set(&mut settings.call_talking_pause, self.call_talking_pause);
+        set(&mut settings.call_talking_volume, self.call_talking_volume);
         set(
-            &mut settings.call_only_when_answered,
-            self.call_only_when_answered,
+            &mut settings.call_talking_microphone,
+            self.call_talking_microphone,
         );
+        set(&mut settings.battery_low, self.battery_low);
+        set(&mut settings.battery_full, self.battery_full);
+        set(&mut settings.battery_at, self.battery_at);
         set(&mut settings.call_resume, self.call_resume);
         set(&mut settings.ring_sound, text(self.ring_sound));
         set(&mut settings.notify_icon, self.notify_icon);
@@ -319,6 +393,49 @@ impl DeviceSettings {
 
 type Devices = BTreeMap<String, DeviceSettings>;
 
+fn read(bytes: &[u8]) -> serde_json::Result<Devices> {
+    let devices: BTreeMap<String, serde_json::Value> = serde_json::from_slice(bytes)?;
+    let devices = devices.into_iter().map(|(device, mut settings)| {
+        translate_call_settings(&mut settings);
+        Ok((device, serde_json::from_value(settings)?))
+    });
+    devices.collect()
+}
+
+/// Up to 0.4.0 one setting each said whether a call pauses and mutes, and a
+/// third that it does so only once it is answered.
+fn translate_call_settings(settings: &mut serde_json::Value) {
+    let Some(settings) = settings.as_object_mut() else {
+        return;
+    };
+    let mut old = |name: &str| settings.remove(name).and_then(|value| value.as_bool());
+    let (pause, mute) = (old("call_pause_media"), old("call_mute"));
+    let only_talking = old("call_only_when_answered");
+    if (pause, mute, only_talking) == (None, None, None) {
+        return;
+    }
+    let volume = |mute| {
+        if mute {
+            CallVolume::Mute
+        } else {
+            CallVolume::Keep
+        }
+    };
+    let (pause, mute) = (pause.unwrap_or(true), mute.unwrap_or(false));
+    let ringing = !only_talking.unwrap_or(false);
+    for (name, value) in [
+        ("call_ringing_pause", serde_json::json!(pause && ringing)),
+        (
+            "call_ringing_volume",
+            serde_json::json!(volume(mute && ringing)),
+        ),
+        ("call_talking_pause", serde_json::json!(pause)),
+        ("call_talking_volume", serde_json::json!(volume(mute))),
+    ] {
+        settings.entry(name).or_insert(value);
+    }
+}
+
 #[derive(Default)]
 pub struct DeviceSettingsStore {
     devices: RwLock<Devices>,
@@ -334,7 +451,7 @@ impl DeviceSettingsStore {
     /// The settings kept at `persist_path`. A missing file is empty.
     pub fn new(persist_path: PathBuf) -> Self {
         let read = match std::fs::read(&persist_path) {
-            Ok(bytes) => serde_json::from_slice::<Devices>(&bytes).map_err(|e| e.to_string()),
+            Ok(bytes) => read(&bytes).map_err(|e| e.to_string()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Devices::default()),
             Err(e) => Err(e.to_string()),
         };
@@ -478,6 +595,33 @@ mod tests {
             DeviceSettingsStore::new(path).get("a"),
             DeviceSettings::default()
         );
+    }
+
+    #[tokio::test]
+    async fn what_a_call_did_up_to_0_4_0_it_does_still() {
+        use CallVolume::{Keep, Mute};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("device-settings.json");
+        for (old, ringing, talking) in [
+            ((true, false, false), (true, Keep), (true, Keep)),
+            ((false, true, false), (false, Mute), (false, Mute)),
+            ((true, true, true), (false, Keep), (true, Mute)),
+        ] {
+            let file = serde_json::json!({ "a": {
+                "call_pause_media": old.0, "call_mute": old.1, "call_only_when_answered": old.2,
+                "call_resume": false, "clipboard_send": false,
+            }});
+            std::fs::write(&path, file.to_string()).expect("write");
+            let store = DeviceSettingsStore::new(path.clone());
+            let now = store.get("a");
+            assert_eq!((now.call_ringing_pause, now.call_ringing_volume), ringing);
+            assert_eq!((now.call_talking_pause, now.call_talking_volume), talking);
+            assert!(!now.call_resume && !now.clipboard_send);
+            // Saved as it is now, it is read as that.
+            let saved = store.change("a", |s| s.call_talking_pause = false).await;
+            let again = DeviceSettingsStore::new(path.clone());
+            assert_eq!(again.get("a"), saved.expect("saved"));
+        }
     }
 
     #[tokio::test]

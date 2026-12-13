@@ -68,19 +68,42 @@ test('a phone that leaves takes its data off the page, and nothing is read back'
 test('a device without a battery shows no level', () => {
   const o = open('battery');
   o.ctx.console.log = () => {};
-  vm.runInContext(cut('renderPluginData') + '\n;globalThis.__r = renderPluginData;', o.ctx);
+  const parts = ['batteryLeft', 'signalLines', 'renderPluginData'].map(cut).join('\n');
+  vm.runInContext(parts + '\n;globalThis.__r = renderPluginData;', o.ctx);
+  o.ctx.__r('battery', { current_charge: 60, is_charging: false, seconds_left: 8100 });
+  assert.equal(o.els['battery-left'].textContent, 'About 2 h 15 min left');
+  o.ctx.__r('battery', { current_charge: 60, is_charging: true, seconds_left: 1800 });
+  assert.equal(o.els['battery-left'].textContent, 'Full in about 30 min');
   o.ctx.__r('battery', { current_charge: 0, is_charging: false });
+  assert.equal(o.els['battery-left'].textContent, '');
   assert.equal(o.els['battery-level'].textContent, '0%');
   o.ctx.__r('battery', { current_charge: -1, is_charging: false });
   assert.equal(o.els['battery-level'].textContent, '--%');
   assert.equal(o.els['battery-charging'].textContent, 'Unknown');
 });
 
+test('every SIM has a line of its own, written as text', () => {
+  const o = open('battery');
+  const rows = [];
+  o.el('signal').replaceChildren = (...shown) => rows.push(shown.map((row) => row.textContent));
+  o.ctx.document.createElement = () => ({});
+  o.ctx.console.log = () => {};
+  const parts = ['batteryLeft', 'signalLines', 'renderPluginData'].map(cut).join('\n');
+  vm.runInContext(parts + '\n;globalThis.renderPluginData = renderPluginData;', o.ctx);
+  const sims = [{ name: '<b>Work', network_type: '5G', signal_strength: 4 }, { network_type: 'LTE', signal_strength: 0 }];
+  for (const some of [sims, sims.slice(1), []]) o.f.routePluginEvent('ConnectivityUpdate', { device_id: 'a', sims: some });
+  assert.deepEqual(rows, [
+    ['<b>Work: 5G, signal 4 of 4', 'SIM 2: LTE, signal 0 of 4'],
+    ['LTE, signal 0 of 4'],
+    ['No SIM'],
+  ]);
+});
+
 test('a phone that comes back fills the open tab', () => {
-  for (const [tab, path] of [['battery', 'battery'], ['mpris', 'mpris'], ['files', 'sftp']]) {
+  for (const [tab, path, more = []] of [['battery', 'battery', ['/devices/a/connectivity']], ['mpris', 'mpris'], ['files', 'sftp']]) {
     const { linked, seen } = open(tab);
     linked('a', true);
-    assert.deepEqual(seen.asked, [`/devices/a/${path}`]);
+    assert.deepEqual(seen.asked, [`/devices/a/${path}`, ...more]);
     assert.deepEqual(seen.resets, ['sms', 'calls'], 'the page may have missed it leaving');
   }
   const { linked, seen } = open('core');
@@ -210,7 +233,7 @@ test('a page that was cut off catches up from the snapshot', () => {
     return o;
   };
   assert.equal(at('disconnected').els['battery-level'].textContent, '--%');
-  assert.deepEqual(at('connected').seen.asked, ['/devices/a/battery']);
+  assert.deepEqual(at('connected').seen.asked, ['/devices/a/battery', '/devices/a/connectivity']);
   const other = at('disconnected', 'b');
   assert.deepEqual([other.seen.resets, other.seen.asked], [[], []], 'nothing selected on that phone');
 });

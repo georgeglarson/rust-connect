@@ -57,6 +57,10 @@ pub struct LocalSinkState {
     pub muted: Option<bool>,
     #[serde(default)]
     pub enabled: Option<bool>,
+    /// The volume of each channel, in the sink's order: a balance is kept
+    /// when a volume is lowered and put back. Not for the other device.
+    #[serde(skip)]
+    pub channels: Vec<i64>,
 }
 
 /// Delta from `pactl subscribe`. The subscription only emits a short event
@@ -112,6 +116,16 @@ pub trait VolumeBackend: Send + Sync {
     /// at which a fraction would belong, and pactl accepts the integer
     /// scale directly.
     async fn set_volume(&self, name: &str, volume: i64) -> Result<()>;
+
+    /// Set the volume of each channel.
+    async fn set_channels(&self, name: &str, channels: &[i64]) -> Result<()>;
+
+    /// Mute the default microphone, and say which that is. `None` if it
+    /// was muted already.
+    async fn mute_microphone(&self) -> Result<Option<String>>;
+
+    /// Unmute the microphone [`Self::mute_microphone`] muted.
+    async fn unmute_microphone(&self, name: &str) -> Result<()>;
 
     /// Toggle mute on the sink.
     async fn set_muted(&self, name: &str, muted: bool) -> Result<()>;
@@ -243,15 +257,55 @@ struct PactlSink {
     #[serde(default)]
     description: Option<String>,
     #[serde(default)]
-    volume: Option<std::collections::BTreeMap<String, PactlChannelVolume>>,
+    volume: Option<Channels>,
     #[serde(default)]
     mute: Option<bool>,
+}
+
+/// The channels by name, in the order pactl lists them, which is the order
+/// `set-sink-volume` takes them in.
+#[derive(Debug, Clone)]
+struct Channels(Vec<PactlChannelVolume>);
+
+impl<'de> Deserialize<'de> for Channels {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> std::result::Result<Self, D::Error> {
+        struct InOrder;
+        impl<'de> serde::de::Visitor<'de> for InOrder {
+            type Value = Channels;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a volume for each channel")
+            }
+
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                mut map: M,
+            ) -> std::result::Result<Channels, M::Error> {
+                let mut channels = Vec::new();
+                while let Some((_, volume)) =
+                    map.next_entry::<serde::de::IgnoredAny, PactlChannelVolume>()?
+                {
+                    channels.push(volume);
+                }
+                Ok(Channels(channels))
+            }
+        }
+        from.deserialize_map(InOrder)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
 struct PactlChannelVolume {
     #[serde(default)]
     value: Option<i64>,
+}
+
+/// A microphone, or what an output plays.
+#[derive(Debug, Deserialize)]
+struct PactlSource {
+    name: String,
+    #[serde(default)]
+    mute: bool,
 }
 
 /// Default fallback normal volume for PA. PulseAudioQt::normalVolume()
@@ -266,11 +320,10 @@ impl PactlSink {
         // `maxVolume` (systemvolumeplugin-pulse.cpp:90-95). PA's sink volume
         // is the max across channels, and `pactl set-sink-volume` applies one
         // value to every channel, so max is the honest representative.
-        let volume = self
-            .volume
-            .as_ref()
-            .map(|chans| chans.values().filter_map(|c| c.value).max().unwrap_or(0))
-            .unwrap_or(0);
+        let channels: Vec<i64> = self.volume.as_ref().map_or_else(Vec::new, |channels| {
+            channels.0.iter().map(|c| c.value.unwrap_or(0)).collect()
+        });
+        let volume = channels.iter().copied().max().unwrap_or(0);
         LocalSinkState {
             name: self.name.clone(),
             description: self.description.clone(),
@@ -280,6 +333,7 @@ impl PactlSink {
             // Filled in by `mark_default` from `pactl get-default-sink`;
             // pactl sink entries themselves carry no default flag.
             enabled: None,
+            channels,
         }
     }
 }
@@ -340,6 +394,35 @@ impl VolumeBackend for PactlBackend {
         let volume_str = volume.to_string();
         self.run(&["set-sink-volume", name, &volume_str]).await?;
         Ok(())
+    }
+
+    async fn set_channels(&self, name: &str, channels: &[i64]) -> Result<()> {
+        let channels: Vec<String> = channels.iter().map(i64::to_string).collect();
+        let mut args = vec!["set-sink-volume", name];
+        args.extend(channels.iter().map(String::as_str));
+        self.run(&args).await.map(drop)
+    }
+
+    async fn mute_microphone(&self) -> Result<Option<String>> {
+        let name = self.run(&["get-default-source"]).await?.trim().to_string();
+        let sources: Vec<PactlSource> = serde_json::from_str(
+            &self.run(&["--format=json", "list", "sources"]).await?,
+        )
+        .map_err(|e| {
+            crate::utils::errors::Error::io(
+                format!("pactl list sources JSON parse failed: {e}"),
+                None::<String>,
+            )
+        })?;
+        if sources.iter().any(|s| s.name == name && s.mute) {
+            return Ok(None);
+        }
+        self.run(&["set-source-mute", &name, "1"]).await?;
+        Ok(Some(name))
+    }
+
+    async fn unmute_microphone(&self, name: &str) -> Result<()> {
+        self.run(&["set-source-mute", name, "0"]).await.map(drop)
     }
 
     async fn set_muted(&self, name: &str, muted: bool) -> Result<()> {
@@ -549,6 +632,11 @@ pub struct MockBackend {
     pub calls: Mutex<Vec<String>>,
     pub available: AtomicBool,
     pub force_subscribe_error: AtomicBool,
+    pub microphone_muted: AtomicBool,
+    /// After so many more, changing the channels fails.
+    pub channel_changes_left: std::sync::atomic::AtomicUsize,
+    /// Muting and unmuting fail.
+    pub keeps_mutes: AtomicBool,
     pub event_tx: Mutex<Option<UnboundedSender<SubscribeEvent>>>,
     pub name: &'static str,
 }
@@ -561,9 +649,20 @@ impl MockBackend {
             calls: Mutex::new(Vec::new()),
             available: AtomicBool::new(true),
             force_subscribe_error: AtomicBool::new(false),
+            microphone_muted: AtomicBool::new(false),
+            channel_changes_left: usize::MAX.into(),
+            keeps_mutes: AtomicBool::new(false),
             event_tx: Mutex::new(None),
             name: "mock",
         })
+    }
+
+    fn may_mute(&self) -> Result<()> {
+        if self.keeps_mutes.load(Ordering::SeqCst) {
+            let failed = "mock backend refuses".to_string();
+            return Err(crate::utils::errors::Error::io(failed, None::<String>));
+        }
+        Ok(())
     }
 
     pub fn with_sinks(self: &Arc<Self>, sinks: Vec<LocalSinkState>) -> Arc<Self> {
@@ -655,7 +754,35 @@ impl VolumeBackend for MockBackend {
         Ok(())
     }
 
+    async fn set_channels(&self, name: &str, channels: &[i64]) -> Result<()> {
+        let left = self.channel_changes_left.load(Ordering::SeqCst);
+        self.channel_changes_left
+            .store(left.saturating_sub(1), Ordering::SeqCst);
+        if left == 0 {
+            let failed = "mock backend refuses".to_string();
+            return Err(crate::utils::errors::Error::io(failed, None::<String>));
+        }
+        let mut sinks = self.sinks.lock().unwrap_or_else(|e| e.into_inner());
+        for sink in sinks.iter_mut().filter(|sink| sink.name == name) {
+            sink.channels = channels.to_vec();
+            sink.volume = channels.iter().copied().max();
+        }
+        Ok(())
+    }
+
+    async fn mute_microphone(&self) -> Result<Option<String>> {
+        let was_muted = self.microphone_muted.swap(true, Ordering::SeqCst);
+        Ok((!was_muted).then(|| "microphone".to_string()))
+    }
+
+    async fn unmute_microphone(&self, _name: &str) -> Result<()> {
+        self.may_mute()?;
+        self.microphone_muted.store(false, Ordering::SeqCst);
+        Ok(())
+    }
+
     async fn set_muted(&self, name: &str, muted: bool) -> Result<()> {
+        self.may_mute()?;
         let mut sinks = self.sinks.lock().unwrap_or_else(|e| e.into_inner());
         let mut found = false;
         for s in sinks.iter_mut() {
@@ -918,6 +1045,7 @@ mod tests {
                 max_volume: Some(65_536),
                 muted: None,
                 enabled: None,
+                channels: vec![],
             },
             LocalSinkState {
                 name: "b".to_string(),
@@ -926,6 +1054,7 @@ mod tests {
                 max_volume: Some(65_536),
                 muted: None,
                 enabled: None,
+                channels: vec![],
             },
         ];
         mark_default(&mut states, Some("b"));
@@ -977,6 +1106,7 @@ mod tests {
             max_volume: Some(65_536),
             muted: Some(false),
             enabled: Some(true),
+            channels: vec![],
         }];
         let backend = MockBackend::new().with_sinks(sinks).with_default("foo");
         let got = backend.list_sinks().await.expect("list");
