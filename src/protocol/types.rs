@@ -261,6 +261,13 @@ impl Identity {
         tcp_identity.to_packet()
     }
 
+    /// For one device only. Any other that gets it hangs up.
+    pub fn addressed_to(mut self, device_id: &str, protocol_version: u32) -> Self {
+        self.target_device_id = Some(device_id.to_string());
+        self.target_protocol_version = Some(protocol_version);
+        self
+    }
+
     pub fn from_packet(packet: Packet) -> crate::utils::errors::Result<Self> {
         if packet.packet_type != "kdeconnect.identity" {
             return Err(crate::utils::errors::Error::InvalidPacket(format!(

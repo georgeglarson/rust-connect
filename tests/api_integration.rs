@@ -521,7 +521,7 @@ async fn a_device_out_of_reach_is_not_asked_to_pair() {
         DeviceType::Phone,
         8,
     );
-    state.registry.upsert_device(device).await.unwrap();
+    state.registry.add_announced(device).await.unwrap();
     assert_eq!(pair("POST").await, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(pair("DELETE").await, StatusCode::CONFLICT);
     let pairing = &state.pairing_handler;

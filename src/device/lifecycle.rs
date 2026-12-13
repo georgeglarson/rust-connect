@@ -153,28 +153,21 @@ impl LifecycleManager {
             // A device we already know is reconnecting with a CURRENT identity.
             // Adopt its identity-derived fields, or a record created before
             // capabilities were captured keeps its empty lists forever — which is
-            // exactly what the live daemon showed after only the UDP-discovery
-            // site was fixed. Same field split as DeviceRegistry::upsert_device:
-            // the lifecycle owns state and pairing, the identity owns this.
+            // exactly what the live daemon once showed.
+            // The lifecycle owns state and pairing, the identity owns this.
             // Same single-lock shape as `transition` (audit C2).
             // Propagate a miss: if the record was removed between the
             // `contains` check and this refresh, the caller must not see
             // Ok(()) for an identity it never applied (PR #39 review).
             self.registry
                 .modify(device_id, |existing| {
-                    existing.name = identity.device_name.clone();
-                    existing.device_type = DeviceType::parse_device_type(&identity.device_type);
-                    existing.protocol_version = identity.protocol_version;
-                    // Same empty-cap guard as the UDP-discovery site — this
-                    // reconnect path bypassed it when the guard lived inline
-                    // in upsert_device (PR #12 review finding): a crafted
-                    // empty-cap identity arriving over the connection path
-                    // could still wipe learned capabilities.
-                    existing.apply_capability_update(
+                    existing.describe(
+                        identity.device_name.clone(),
+                        DeviceType::parse_device_type(&identity.device_type),
+                        identity.protocol_version,
                         identity.incoming_capabilities.clone(),
                         identity.outgoing_capabilities.clone(),
                     );
-                    existing.update_last_seen();
                     Ok(())
                 })
                 .await?;
@@ -821,12 +814,8 @@ mod inbound_capability_tests {
         Ok(())
     }
 
-    /// Gap 3's guard must hold on THIS path too (PR #12 review): the
-    /// reconnect leg assigned both capability lists directly, bypassing the
-    /// empty-cap guard that upsert_device applies — so a crafted empty-cap
-    /// identity arriving over the connection path could still wipe learned
-    /// capabilities. Both identity-update paths now route through
-    /// Device::apply_capability_update.
+    /// An identity without capabilities does not wipe the known ones
+    /// (Device::apply_capability_update).
     #[tokio::test]
     async fn test_reconnect_empty_capabilities_do_not_clobber_known_ones() -> anyhow::Result<()> {
         let (registry, _b, manager) = setup();

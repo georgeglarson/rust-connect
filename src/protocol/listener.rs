@@ -234,6 +234,13 @@ impl TcpListenerService {
                     return;
                 }
 
+                cm.record_peer_capabilities(
+                    &device_id,
+                    &remote_identity.incoming_capabilities,
+                    &remote_identity.outgoing_capabilities,
+                )
+                .await;
+
                 if let Err(e) = state
                     .lifecycle
                     .ensure_and_transition(&device_id, &remote_identity, DeviceState::Connected)
@@ -360,13 +367,6 @@ impl TcpListenerService {
         }
 
         debug!(device_id = %device_id, event = "encrypted_identity_received", "Received encrypted identity from device");
-
-        cm.record_peer_capabilities(
-            device_id,
-            &enc_identity.incoming_capabilities,
-            &enc_identity.outgoing_capabilities,
-        )
-        .await;
 
         trace!(device_id = %device_id, event = "sending_our_encrypted_identity", "Sending our encrypted identity to device");
         let our_identity_packet = our_identity.to_tcp_packet()?;

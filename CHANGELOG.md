@@ -65,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A device's name, type and features are taken from what it says over the
   encrypted connection, not from what came before it, which anyone on the
   network can write.
+- An announcement in the name of a paired device, but with an older protocol
+  version, is refused. It was meant to be, and was not.
 
 ## [0.4.0] - 2026-12-12
 

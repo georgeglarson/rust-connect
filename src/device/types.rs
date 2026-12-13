@@ -204,16 +204,30 @@ impl Device {
     /// empty list must not wipe capabilities already learned (adversary
     /// class A/B — parity-checklist.md § Robustness gap 3, vk #997).
     ///
-    /// This is THE single guard site — both identity-update paths
-    /// (`DeviceRegistry::upsert_device` for UDP discovery re-announces and
-    /// `DeviceLifecycle::ensure_and_transition` for connection-time
-    /// reconnects) route through it. PR #12 review caught the lifecycle
-    /// path bypassing the guard when it lived inline in the registry.
     pub fn apply_capability_update(&mut self, incoming: Vec<String>, outgoing: Vec<String>) {
         if !incoming.is_empty() && !outgoing.is_empty() {
             self.incoming_capabilities = incoming;
             self.outgoing_capabilities = outgoing;
         }
+    }
+
+    /// Take over what the device now says of itself. What it leaves out
+    /// stays as it was.
+    pub fn describe(
+        &mut self,
+        name: String,
+        device_type: DeviceType,
+        protocol_version: u32,
+        incoming: Vec<String>,
+        outgoing: Vec<String>,
+    ) {
+        self.name = name;
+        if device_type != DeviceType::Unknown {
+            self.device_type = device_type;
+        }
+        self.protocol_version = protocol_version;
+        self.apply_capability_update(incoming, outgoing);
+        self.update_last_seen();
     }
 
     /// Carry the identity packet's advertised capabilities onto the device.

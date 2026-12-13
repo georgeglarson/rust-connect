@@ -499,9 +499,8 @@ pub struct ConnectDeviceRequest {
 }
 
 /// Acknowledgement for `POST /api/v1/devices/{device_id}/connect`. The
-/// returned `device_id` is the resolved identifier the daemon paired to;
-/// the caller-supplied path parameter is treated as a hint, not an
-/// authoritative identity.
+/// returned `device_id` is what the device itself says. Another device at
+/// that address hangs up, as the connection is not for it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DeviceConnectedResponse {
     pub device_id: String,
@@ -565,7 +564,8 @@ pub async fn connect_device(
     let identity = state
         .connection_manager
         .get_identity()
-        .ok_or_else(|| api_err(Error::Internal("No device identity configured".to_string())))?;
+        .ok_or_else(|| api_err(Error::Internal("No device identity configured".to_string())))?
+        .addressed_to(&device_id, crate::protocol::types::PROTOCOL_VERSION);
 
     let (connected_id, generation) =
         crate::services::connection_orchestrator::connect_and_spawn_loop(state, identity, addr)

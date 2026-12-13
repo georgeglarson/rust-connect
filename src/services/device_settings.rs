@@ -290,7 +290,7 @@ mod tests {
         paired.write().await.insert(PEER_ID.to_string(), now);
         let kind = crate::device::DeviceType::Phone;
         let phone = crate::device::Device::new(PEER_ID.into(), "Phone".into(), kind, 8);
-        state.registry.upsert_device(phone).await.expect("added");
+        state.registry.add_announced(phone).await.expect("added");
         for (change, expected) in [
             (
                 r#"{ "commands": { "k": { "name": "Hi", "command": "echo hi" } } }"#,

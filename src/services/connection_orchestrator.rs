@@ -859,7 +859,10 @@ mod tests {
         let mut identity = peer_identity();
         identity.protocol_version = 7;
         identity.tcp_port = Some(addr.port());
-        spawn_discovered_connection(state.clone(), identity, addr);
+        identity.device_name = "Somebody else".to_string();
+        identity.incoming_capabilities = vec!["kdeconnect.spoofed".to_string()];
+        identity.outgoing_capabilities = vec!["kdeconnect.spoofed".to_string()];
+        crate::services::discovery_handlers::on_device_discovered(state.clone(), identity, addr);
 
         let dial =
             tokio::time::timeout(std::time::Duration::from_millis(500), listener.accept()).await;
@@ -867,6 +870,13 @@ mod tests {
             dial.is_err(),
             "a paired device announcing a lower protocolVersion must never be dialed"
         );
+        let known = state
+            .registry
+            .get(&PEER_ID.to_string())
+            .await
+            .expect("known");
+        assert_eq!((known.name.as_str(), known.protocol_version), ("Peer", 8));
+        assert!(known.incoming_capabilities.is_empty());
     }
 
     /// Control for the self-guard: a real peer identity IS dialed, so the

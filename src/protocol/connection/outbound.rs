@@ -185,11 +185,10 @@ impl ConnectionManager {
         // recovery.
         // It says who it is for, so that a device which got this one's
         // address meanwhile turns it away (LanLinkProvider.kt, udpPacketReceived).
-        let addressed = Identity {
-            target_device_id: expected_identity.map(|peer| peer.device_id.clone()),
-            target_protocol_version: expected_identity.map(|peer| peer.protocol_version),
-            ..our_identity.clone()
-        };
+        let mut addressed = our_identity.clone();
+        if let Some(peer) = expected_identity {
+            addressed = addressed.addressed_to(&peer.device_id, peer.protocol_version);
+        }
         let identity_packet = addressed.to_tcp_packet()?;
         let identity_bytes = PacketSerializer::serialize(&identity_packet)?;
         let mut tcp_stream = tcp_stream;
