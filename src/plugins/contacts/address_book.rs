@@ -345,6 +345,7 @@ mod tests {
             let before = computer.contacts(move || {
                 let _ = tell.send(());
             });
+            computer.contacts(|| panic!("somebody is at it"));
             // Only what is new is told; an error is the sender gone.
             let is_new = told.await.is_ok();
             computer.contacts(|| panic!("it is fresh"));
