@@ -89,6 +89,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             "/api/v1/computer/choose-folder",
             post(handlers::choose_folder),
         )
+        .route("/api/v1/computer/found", post(handlers::computer_found))
         .route("/api/v1/search", post(handlers::search))
         .route("/api/v1/ping", post(handlers::send_ping))
         .route("/api/v1/plugins", get(handlers::list_plugins))

@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A device that looks for this computer has it ring until somebody presses
+  Stop, presses a key, moves the mouse or looks for it again, where the sound
+  was played once. The volume goes up for it and back after. A setting per
+  device goes back to once (`ring_until_found`).
+- `rust-connect found` and `POST /computer/found` stop the ringing, the computer
+  says in `ringing_for` who it rings for, and the event `plugin.ringing` says
+  when that changes.
 - Another computer can lock this one, through logind or the screen saver, and is
   told whether that worked and when this one is locked or unlocked. It can
   unlock it only where its settings allow that (`unlock_computer`, off).

@@ -123,10 +123,12 @@ pub fn load_default_plugins(
             super::SystemVolumePlugin::new()
                 .with_connection_manager(connection_manager.clone(), plugin_events.clone()),
         ),
-        ping: Arc::new(super::PingPlugin::new().with_popups(popups)),
+        ping: Arc::new(super::PingPlugin::new().with_popups(popups.clone())),
         findmyphone: Arc::new(super::FindMyPhonePlugin::new()),
         findthisdevice: Arc::new(
             super::FindThisDevicePlugin::new()
+                .with_popups(popups.clone())
+                .with_events(plugin_events.clone())
                 .with_device_settings(device_settings.clone())
                 .with_output_mutes(output_mutes),
         ),

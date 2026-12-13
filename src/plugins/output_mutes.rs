@@ -15,6 +15,10 @@ use super::systemvolume::backend::VolumeBackend;
 /// pulseaudio.js:206).
 const LOWERED: i64 = 15;
 
+/// What an output is raised to for the ring, in percent (GSConnect
+/// findmyphone.js:174).
+const RAISED: i64 = 85;
+
 /// Lowering takes this many steps, this far apart.
 const FADE_STEPS: i64 = 6;
 const FADE_STEP: std::time::Duration = std::time::Duration::from_millis(50);
@@ -32,6 +36,9 @@ struct Held {
     /// The devices with a call, and what it does to the outputs.
     calls: BTreeMap<String, CallVolume>,
     ringing: bool,
+    /// The channels of an output that is raised for the ring: before, and
+    /// since.
+    raised: BTreeMap<String, [Vec<i64>; 2]>,
     /// The channels of an output that is lowered: before, and since.
     lowered: BTreeMap<String, [Vec<i64>; 2]>,
     /// A call that ended during the ring leaves them lowered after it.
@@ -181,6 +188,48 @@ impl Held {
         }
     }
 
+    /// Make every output loud enough for the ring.
+    async fn raise(&mut self, volume: &dyn VolumeBackend) {
+        let Ok(sinks) = volume.list_sinks().await else {
+            return;
+        };
+        for sink in sinks {
+            let Some(loudest) = sink.volume else {
+                continue;
+            };
+            let high = sink.max_volume.unwrap_or(65_536) * RAISED / 100;
+            if loudest >= high || self.raised.contains_key(&sink.name) {
+                continue;
+            }
+            let louder = |channel: &i64| match loudest {
+                ..=0 => high,
+                loudest => channel * high / loudest,
+            };
+            let raised: Vec<i64> = sink.channels.iter().map(louder).collect();
+            if set_channels(volume, &sink.name, &raised).await {
+                self.raised.insert(sink.name, [sink.channels, raised]);
+            }
+        }
+    }
+
+    /// Put back what was raised. One the user has set since stays as it is.
+    async fn unraise(&mut self, volume: &dyn VolumeBackend) {
+        if self.raised.is_empty() {
+            return;
+        }
+        let Ok(sinks) = volume.list_sinks().await else {
+            return;
+        };
+        for (sink, [before, since]) in std::mem::take(&mut self.raised) {
+            if sinks.iter().any(|s| s.name == sink && s.channels == since)
+                && !set_channels(volume, &sink, &before).await
+            {
+                // Tried again after the next ring.
+                self.raised.insert(sink, [before, since]);
+            }
+        }
+    }
+
     /// Mute the microphone while a call asks for it, and unmute it after,
     /// unless it was muted before.
     async fn hush(&mut self, volume: &dyn VolumeBackend, undo: bool) {
@@ -302,17 +351,20 @@ impl OutputMutes {
         );
     }
 
-    /// Unmute every output for the ring (findthisdeviceplugin.cpp:46-60).
+    /// Unmute every output for the ring (findthisdeviceplugin.cpp:46-60),
+    /// and turn up the quiet ones.
     pub(crate) async fn begin_ring(&self, volume: &dyn VolumeBackend) {
         let mut held = self.held.lock().await;
         held.ringing = true;
         held.begin(volume).await;
         held.level(volume).await;
+        held.raise(volume).await;
     }
 
     pub(crate) async fn end_ring(&self, volume: &dyn VolumeBackend) {
         let mut held = self.held.lock().await;
         held.ringing = false;
+        held.unraise(volume).await;
         held.settle(volume).await;
         held.level(volume).await;
         if std::mem::take(&mut held.stays_low) {
@@ -495,9 +547,10 @@ mod tests {
         mutes.call(v, "b", CallVolume::Lower, false).await;
         mutes.end_call(v, "a", true).await;
         assert_eq!(channels(&volume).await, quiet);
-        // The ring is heard at the volume there was.
+        // The ring is heard at the volume there was, or louder.
         mutes.begin_ring(v).await;
-        assert_eq!(channels(&volume).await, loud);
+        let rings = [loud[0].clone(), vec![55_705, 55_705]];
+        assert_eq!(channels(&volume).await, rings);
         mutes.end_ring(v).await;
         assert_eq!(channels(&volume).await, quiet);
         mutes.end_call(v, "b", true).await;
@@ -585,7 +638,7 @@ mod tests {
             let low = channels(&volume).await;
             mutes.begin_ring(v).await;
             mutes.end_call(v, "a", undo).await;
-            assert_eq!(channels(&volume).await, loud, "the ring is heard");
+            assert_eq!(channels(&volume).await[0], loud[0], "the ring is heard");
             mutes.end_ring(v).await;
             let after = if undo { &loud } else { &low };
             assert_eq!(&channels(&volume).await, after);
@@ -639,5 +692,36 @@ mod tests {
             assert_eq!(channels(&volume).await, loud);
             assert_eq!(muted(&volume).await, ["tv"]);
         }
+    }
+
+    #[tokio::test]
+    async fn a_quiet_output_is_turned_up_for_the_ring() {
+        let (mutes, volume) = (OutputMutes::default(), levels().await);
+        let v: &dyn VolumeBackend = volume.as_ref();
+        volume
+            .set_channels("desk", &[20_000, 10_000])
+            .await
+            .unwrap();
+        volume.set_channels("tv", &[0, 0]).await.unwrap();
+        mutes.begin_ring(v).await;
+        let loud = [vec![55_705, 27_852], vec![55_705, 55_705]];
+        assert_eq!(channels(&volume).await, loud);
+        // Turned down by the user while it rings.
+        volume.set_channels("tv", &[9, 9]).await.unwrap();
+        mutes.end_ring(v).await;
+        assert_eq!(channels(&volume).await, [vec![20_000, 10_000], vec![9, 9]]);
+        // One that is loud enough is left alone.
+        volume.set_channels("desk", &[60_000, 1]).await.unwrap();
+        mutes.begin_ring(v).await;
+        assert_eq!(channels(&volume).await[0], [60_000, 1]);
+        mutes.end_ring(v).await;
+
+        // Lowered for a call, it rings, and is as low again after.
+        mutes.call(v, "a", CallVolume::Lower, false).await;
+        let low = channels(&volume).await;
+        mutes.begin_ring(v).await;
+        assert_eq!(channels(&volume).await[0], [60_000, 1]);
+        mutes.end_ring(v).await;
+        assert_eq!(channels(&volume).await, low);
     }
 }

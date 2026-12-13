@@ -73,6 +73,11 @@
             <span id="daemon-status" class="status">Connecting...</span>
         </header>
 
+        <div id="ringing" role="alert" style="display:none; padding:1rem; background:#ffc800; color:#1a1a2e;">
+            <span id="ringing-for"></span>
+            <button class="danger" onclick="found()">Stop</button>
+        </div>
+
         <div class="layout">
             <div class="sidebar">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -363,6 +368,7 @@
                                 <button onclick="saveSettings({ ring_sound: this.previousElementSibling.value.trim() })">Save</button>
                                 <button onclick="tryRingSound()">Try it</button>
                             </div>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="ring_until_found" onchange="saveSettings({ ring_until_found: this.checked })"> Ring until somebody is here, not once</label></p>
                             </fieldset>
                             <p id="settings-status" role="status" style="margin-top:1rem;"></p>
                         </div>
@@ -1149,6 +1155,32 @@
                 }
                 return false;
             }
+        }
+
+        // While this computer rings for a device that looks for it.
+        let ringingSeq = 0;
+
+        function showRinging(device) {
+            ringingSeq++;
+            document.getElementById('ringing').style.display = device ? '' : 'none';
+            const name = knownDevices.find((d) => d.id === device)?.name || 'A device';
+            document.getElementById('ringing-for').textContent = device ? `${name} is looking for this computer.` : '';
+        }
+
+        async function askRinging() {
+            const turn = ringingSeq;
+            const { data } = await fetchAPI('GET', '/computer');
+            // An event since then knows better.
+            if (turn === ringingSeq) showRinging(data.ringing_for);
+        }
+
+        async function found() {
+            try {
+                const turn = ringingSeq;
+                await fetchAPI('POST', '/computer/found');
+                // It may ring again by now.
+                if (turn === ringingSeq) showRinging(null);
+            } catch (e) { alert(e.message); }
         }
 
         async function addAddress() {
@@ -2789,6 +2821,8 @@
                     // Two a second, for each file on its way.
                     if (eventType !== 'TransferUpdate') logEvent('SSE', `Event: ${eventType} (Device: ${payload.device_id || 'Global'})`);
 
+                    if (eventType === 'Ringing') showRinging(payload.ringing ? payload.device_id : null);
+
                     // Core UI Refresh triggers
                     if (['discovered', 'state_changed', 'paired', 'connected', 'disconnected', 'removed', 'pair_requested', 'pairing_failed'].includes(eventType)) {
                         loadDevices();
@@ -2818,6 +2852,7 @@
             // browser only delivers named events to a matching
             // `addEventListener`, which is why the frame is named.
             eventSource.addEventListener('snapshot', (e) => {
+                askRinging().catch(() => {});
                 try {
                     const snapshot = JSON.parse(e.data);
                     if (snapshot && Array.isArray(snapshot.devices)) {

@@ -35,6 +35,12 @@ pub enum PluginEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         seconds_left: Option<u64>,
     },
+    /// This computer rings so that it is found, or stopped.
+    Ringing {
+        /// The device that looks for it.
+        device_id: String,
+        ringing: bool,
+    },
     /// A device was locked or unlocked.
     LockUpdate {
         device_id: String,

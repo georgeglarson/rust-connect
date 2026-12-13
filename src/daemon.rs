@@ -73,6 +73,7 @@ impl Daemon {
             "Shutting down Rust Connect daemon"
         );
         shutdown.cancel();
+        self.state.plugins.findthisdevice.end().await;
 
         service_manager::stop_services(handles, &self.state).await;
 

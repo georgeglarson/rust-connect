@@ -63,6 +63,8 @@ pub struct DeviceSettings {
     pub battery_at: u8,
     // The sound file for "find this computer"; none is KDE Connect's own.
     pub ring_sound: Option<String>,
+    // Ring until somebody is there, not once.
+    pub ring_until_found: bool,
     // Desktop notifications sent to the device: with their picture.
     pub notify_icon: bool,
     // With their text, or the title alone.
@@ -237,6 +239,7 @@ impl Default for DeviceSettings {
             battery_full: false,
             battery_at: 0,
             ring_sound: None,
+            ring_until_found: true,
             notify_icon: true,
             notify_text: true,
             notify_min_urgency: Urgency::Low,
@@ -353,6 +356,9 @@ pub struct DeviceSettingsChange {
     )]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ring_sound: Option<String>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Ring until somebody is at this computer, not once")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ring_until_found: Option<bool>,
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send a notification's picture with it")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notify_icon: Option<bool>,
@@ -474,6 +480,7 @@ impl DeviceSettingsChange {
         set(&mut settings.battery_at, self.battery_at);
         set(&mut settings.call_resume, self.call_resume);
         set(&mut settings.ring_sound, text(self.ring_sound));
+        set(&mut settings.ring_until_found, self.ring_until_found);
         set(&mut settings.notify_icon, self.notify_icon);
         set(&mut settings.notify_text, self.notify_text);
         set(&mut settings.notify_min_urgency, self.notify_min_urgency);

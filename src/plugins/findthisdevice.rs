@@ -12,9 +12,8 @@
 //! findmyphoneplugin.cpp:17-21 sends `{}` and findthisdeviceplugin.cpp:25
 //! ignores the contents entirely, so we do too.
 //!
-//! Action (findthisdeviceplugin.cpp:29-80): play a sound at full player
-//! volume, temporarily UNMUTING muted PulseAudio sinks and re-muting them
-//! when playback ends. The sound is the device's `ring_sound` setting; by
+//! Action (findthisdeviceplugin.cpp:29-80): play a sound, with the outputs
+//! unmuted and loud enough, and as they were afterwards. The sound is the device's `ring_sound` setting; by
 //! default it is KDE Connect's own, the Oxygen theme's phone ring, looked up
 //! where upstream looks (findthisdevicehelper.cpp:27-54). Differences from
 //! upstream, documented:
@@ -22,24 +21,29 @@
 //!   that was set, the Oxygen ring, and an alarm built into the daemon
 //!   (assets/findthisdevice-alarm.wav, generated in-repo). Upstream stays
 //!   silent, which does not help to find a computer.
-//! - Single-flight: upstream spawns one QMediaPlayer per packet, so a
-//!   packet flood stacks overlapping alarms. A paired device is trusted but
-//!   not infallible; a second request while an alarm is playing is logged
-//!   and dropped instead of amplifying.
+//! - It rings until the computer is found, as GSConnect does
+//!   (src/service/plugins/findmyphone.js:144-202): until somebody presses
+//!   Stop in the popup or on the web page, presses a key, moves the mouse,
+//!   or asks for it again on the device. Upstream plays the sound once,
+//!   which the `ring_until_found` setting goes back to.
 //!
 //! The player is the first available of pw-play / paplay / ffplay / aplay;
 //! with none of them (or no pactl/PA at all) the plugin degrades to a log
 //! event, mousepad/clipboard-style.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock as StdRwLock};
+use std::sync::{Arc, OnceLock, RwLock as StdRwLock};
+use std::time::Duration;
 
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
+use super::desktop_popup::{DesktopPopups, Popup, Stays};
+use super::events::{PluginEvent, PluginEventBroadcaster};
 use super::plugin::Plugin;
 use super::systemvolume::backend;
 
@@ -53,16 +57,34 @@ const ALARM_WAV: &[u8] = include_bytes!("../../assets/findthisdevice-alarm.wav")
 /// split: detection is lazy and everything degrades to a log event.
 #[async_trait::async_trait]
 pub(crate) trait RingBackend: Send + Sync {
-    /// Play `sound`, or the default one, once, handling unmute/restore.
-    /// Returns false when nothing could be played.
-    async fn ring(&self, sound: Option<&Path>) -> bool;
+    /// Play `sound`, or the default one, once or again and again, with the
+    /// outputs loud enough, until `stop`. Returns false when nothing could
+    /// be played.
+    async fn ring(&self, sound: Option<&Path>, again: bool, stop: &CancellationToken) -> bool;
 }
+
+/// Who may be at this computer.
+#[async_trait::async_trait]
+pub(crate) trait Finder: Send + Sync {
+    /// Resolves when somebody touches keyboard or mouse.
+    async fn touched(&self);
+}
+
+/// Between one time and the next, as a phone rings.
+const PAUSE: Duration = Duration::from_secs(1);
+const STOP: &str = "stop";
 
 pub struct FindThisDevicePlugin {
     backend: StdRwLock<Option<Arc<dyn RingBackend>>>,
-    /// Single-flight guard: one alarm at a time (see module docs).
-    ringing: Arc<AtomicBool>,
+    /// The device it rings for, and what stops it: one alarm at a time.
+    /// Whoever changes it says so before another can.
+    ringing: watch::Sender<Option<(String, CancellationToken)>>,
     device_settings: Arc<super::DeviceSettingsStore>,
+    popups: Arc<DesktopPopups>,
+    events: Arc<PluginEventBroadcaster>,
+    /// None until [`Self::enable_session_backend`]: the tests do not listen
+    /// to the keyboard of whoever runs them.
+    finder: OnceLock<Arc<dyn Finder>>,
 }
 
 impl Default for FindThisDevicePlugin {
@@ -75,9 +97,27 @@ impl FindThisDevicePlugin {
     pub fn new() -> Self {
         Self {
             backend: StdRwLock::new(Some(Arc::new(ProcessRingBackend::new(Arc::default())))),
-            ringing: Arc::new(AtomicBool::new(false)),
+            ringing: watch::Sender::new(None),
             device_settings: Arc::default(),
+            popups: Arc::default(),
+            events: Arc::new(PluginEventBroadcaster::new(1, "plugin")),
+            finder: OnceLock::new(),
         }
+    }
+
+    pub fn with_popups(mut self, popups: Arc<DesktopPopups>) -> Self {
+        self.popups = popups;
+        self
+    }
+
+    pub fn with_events(mut self, events: Arc<PluginEventBroadcaster>) -> Self {
+        self.events = events;
+        self
+    }
+
+    /// Called from the production entry point only.
+    pub fn enable_session_backend(&self) {
+        let _ = self.finder.set(Arc::new(super::desktop_session::Touched));
     }
 
     pub fn with_device_settings(mut self, settings: Arc<super::DeviceSettingsStore>) -> Self {
@@ -106,9 +146,12 @@ impl FindThisDevicePlugin {
             .clone()
     }
 
-    /// Ring as `device_id` asked for it, without waiting for the end. False
-    /// when this computer is ringing already, or cannot.
-    pub fn ring_for(&self, device_id: &str) -> bool {
+    /// Ring as `device_id` is set to, `until_found` or once, without waiting
+    /// for the end. False when this computer is ringing already, or cannot.
+    pub async fn ring_for(&self, device_id: &str, until_found: bool) -> bool {
+        // What was stopped may still be putting the outputs back.
+        let mut ringing = self.ringing.subscribe();
+        let _ = ringing.wait_for(|now| now.is_none() || rings(now)).await;
         let Some(backend) = self.backend() else {
             warn!(
                 device_id = %device_id,
@@ -117,51 +160,134 @@ impl FindThisDevicePlugin {
             );
             return false;
         };
-
-        // Single-flight: compare-and-swap so concurrent packets can't both
-        // pass the gate.
-        if self.ringing.swap(true, Ordering::SeqCst) {
-            debug!(
-                device_id = %device_id,
-                event = "findthisdevice_already_ringing",
-                "Alarm already playing, dropping duplicate request"
-            );
+        let stop = CancellationToken::new();
+        let begins = self.ringing.send_if_modified(|ringing| {
+            // Looked at again: the daemon may have ended since.
+            if ringing.is_some() || self.backend().is_none() {
+                return false;
+            }
+            *ringing = Some((device_id.to_string(), stop.clone()));
+            self.events.broadcast(PluginEvent::Ringing {
+                device_id: device_id.to_string(),
+                ringing: true,
+            });
+            true
+        });
+        if !begins {
+            debug!(device_id = %device_id, event = "findthisdevice_already_ringing", "Already ringing");
             return false;
         }
-
         info!(
             device_id = %device_id,
+            until_found,
             event = "findthisdevice_ring",
             "Find-this-device requested, playing alarm"
         );
-
-        let ringing = self.ringing.clone();
+        // Also after a panic: else it could never ring again.
+        let over = Over {
+            ringing: self.ringing.clone(),
+            events: self.events.clone(),
+        };
         let sound = self.device_settings.get(device_id).ring_sound;
+        if until_found {
+            self.stop_when_found(device_id, &stop);
+        }
         tokio::spawn(async move {
-            struct RingGuard(Arc<AtomicBool>);
-            impl Drop for RingGuard {
-                fn drop(&mut self) {
-                    self.0.store(false, Ordering::SeqCst);
-                }
-            }
-            let _guard = RingGuard(ringing);
-
-            let played = backend.ring(sound.as_deref().map(Path::new)).await;
-            if !played {
+            // Whatever waits for it to end sees that it did.
+            let _ended = stop.clone().drop_guard();
+            let _over = over;
+            let sound = sound.as_deref().map(Path::new);
+            if !backend.ring(sound, until_found, &stop).await {
                 warn!(
                     event = "findthisdevice_ring_failed",
                     "The alarm did not play"
                 );
             }
         });
-
         true
     }
 
-    /// Test-visible single-flight state.
-    #[cfg(test)]
-    pub(crate) fn is_ringing(&self) -> bool {
-        self.ringing.load(Ordering::SeqCst)
+    fn stop_when_found(&self, device_id: &str, stop: &CancellationToken) {
+        let popups = self.popups.clone();
+        let (device_id, ended) = (device_id.to_string(), stop.clone());
+        tokio::spawn(async move {
+            let Some(name) = popups.device_name(&device_id).await else {
+                return;
+            };
+            let popup = Popup {
+                summary: format!("{name} is looking for this computer"),
+                body: "It rings until it is found.".to_string(),
+                buttons: vec![(STOP, "Stop")],
+                stays: Stays::OnScreen,
+                ..Popup::default()
+            };
+            let pressed = popups.ask(&device_id, popup, ended.clone()).await;
+            if pressed.as_deref() == Some(STOP) {
+                ended.cancel();
+            }
+        });
+        if let Some(finder) = self.finder.get().cloned() {
+            let stop = stop.clone();
+            tokio::spawn(async move {
+                tokio::select! {
+                    () = finder.touched() => stop.cancel(),
+                    () = stop.cancelled() => {}
+                }
+            });
+        }
+    }
+
+    /// The device this computer rings for.
+    pub fn ringing_for(&self) -> Option<String> {
+        let ringing = self.ringing.borrow();
+        if !rings(&ringing) {
+            return None;
+        }
+        ringing.as_ref().map(|(device_id, _)| device_id.clone())
+    }
+
+    /// It is found. Whether it was ringing.
+    pub fn stop(&self) -> bool {
+        let ringing = self.ringing.borrow();
+        let rang = rings(&ringing);
+        if let Some((_, stop)) = ringing.as_ref() {
+            stop.cancel();
+        }
+        rang
+    }
+
+    /// The daemon ends: nothing rings any more, and the outputs are as they
+    /// were before.
+    pub async fn end(&self) {
+        *self.backend.write().unwrap_or_else(|e| e.into_inner()) = None;
+        self.stop();
+        let _ = self.ringing.subscribe().wait_for(Option::is_none).await;
+    }
+}
+
+/// Whether it can be heard: a moment after it was stopped it is over too.
+fn rings(ringing: &Option<(String, CancellationToken)>) -> bool {
+    ringing
+        .as_ref()
+        .is_some_and(|(_, stop)| !stop.is_cancelled())
+}
+
+/// Dropped when the ringing is over.
+struct Over {
+    ringing: watch::Sender<Option<(String, CancellationToken)>>,
+    events: Arc<PluginEventBroadcaster>,
+}
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        self.ringing.send_modify(|ringing| {
+            if let Some((device_id, _)) = ringing.take() {
+                self.events.broadcast(PluginEvent::Ringing {
+                    device_id,
+                    ringing: false,
+                });
+            }
+        });
     }
 }
 
@@ -184,9 +310,22 @@ impl Plugin for FindThisDevicePlugin {
 
     async fn handle_packet(&self, device_id: &str, _packet: Packet) -> Result<Option<Vec<Packet>>> {
         // The body is ignored, as upstream (findthisdeviceplugin.cpp:29
-        // takes the packet as unused).
-        self.ring_for(device_id);
+        // takes the packet as unused). Asked for while it rings, it stops
+        // (findmyphone.js:60-66): the way out when the screen is locked.
+        if !self.stop() {
+            let until_found = self.device_settings.get(device_id).ring_until_found;
+            self.ring_for(device_id, until_found).await;
+        }
         Ok(None)
+    }
+
+    /// Nothing rings for a device that is not to ring this computer.
+    async fn forget(&self, device_id: &str) {
+        if let Some((by, stop)) = self.ringing.borrow().as_ref() {
+            if by == device_id {
+                stop.cancel();
+            }
+        }
     }
 }
 
@@ -333,6 +472,20 @@ async fn play_first(sounds: &[PathBuf], players: &[Player]) -> bool {
     false
 }
 
+/// Play the first of `sounds` that can be, `again` and again if so. False
+/// as soon as none can.
+async fn play_until(sounds: &[PathBuf], players: &[Player], again: bool) -> bool {
+    loop {
+        if !play_first(sounds, players).await {
+            return false;
+        }
+        if !again {
+            return true;
+        }
+        tokio::time::sleep(PAUSE).await;
+    }
+}
+
 /// Play `file` with each player in turn until one is heard. A player can be
 /// installed and still fail: pw-play was killed by the service sandbox
 /// while paplay worked (2026-12-11).
@@ -352,6 +505,8 @@ async fn play_with_first_working(players: &[Player], file: &std::path::Path) -> 
             .arg(file)
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
+            // Stopped in the middle of the sound.
+            .kill_on_drop(true)
             .status()
             .await;
         match status {
@@ -393,7 +548,7 @@ fn which_exists(bin: &str) -> bool {
 
 #[async_trait::async_trait]
 impl RingBackend for ProcessRingBackend {
-    async fn ring(&self, sound: Option<&Path>) -> bool {
+    async fn ring(&self, sound: Option<&Path>, again: bool, stop: &CancellationToken) -> bool {
         // Both lookups are blocking (`which_exists` shells out to `which`
         // per candidate; the alarm path may create + write a temp file):
         // run them on the blocking thread pool instead of inline on this
@@ -421,7 +576,10 @@ impl RingBackend for ProcessRingBackend {
         if let Some(volume) = &volume {
             self.mutes.begin_ring(volume).await;
         }
-        let played = play_first(&sounds, &players).await;
+        let played = tokio::select! {
+            played = play_until(&sounds, &players, again) => played,
+            () = stop.cancelled() => true,
+        };
         if let Some(volume) = &volume {
             self.mutes.end_ring(volume).await;
         }
@@ -434,7 +592,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Returns immediately; `completed` counts finished rings.
     struct FastMock {
@@ -443,23 +601,8 @@ mod tests {
 
     #[async_trait::async_trait]
     impl RingBackend for FastMock {
-        async fn ring(&self, _sound: Option<&Path>) -> bool {
+        async fn ring(&self, _: Option<&Path>, _: bool, _: &CancellationToken) -> bool {
             self.completed.fetch_add(1, Ordering::SeqCst);
-            true
-        }
-    }
-
-    /// Blocks until released; `started` counts entered rings.
-    struct GatedMock {
-        started: AtomicUsize,
-        gate: tokio::sync::Notify,
-    }
-
-    #[async_trait::async_trait]
-    impl RingBackend for GatedMock {
-        async fn ring(&self, _sound: Option<&Path>) -> bool {
-            self.started.fetch_add(1, Ordering::SeqCst);
-            self.gate.notified().await;
             true
         }
     }
@@ -514,36 +657,188 @@ mod tests {
         assert!(wait_until(|| backend.completed.load(Ordering::SeqCst) == 1).await);
     }
 
+    /// Rings until it is stopped, or until the test's finder has touched
+    /// the keyboard.
+    #[derive(Default)]
+    struct Rings {
+        began: std::sync::Mutex<Vec<bool>>,
+        touched: tokio::sync::Notify,
+    }
+
+    #[async_trait::async_trait]
+    impl RingBackend for Rings {
+        async fn ring(&self, _: Option<&Path>, again: bool, stop: &CancellationToken) -> bool {
+            self.began.lock().unwrap().push(again);
+            stop.cancelled().await;
+            true
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Finder for Rings {
+        async fn touched(&self) {
+            self.touched.notified().await;
+        }
+    }
+
     #[tokio::test]
-    async fn test_single_flight_drops_duplicate_while_ringing() {
-        let backend = Arc::new(GatedMock {
-            started: AtomicUsize::new(0),
-            gate: tokio::sync::Notify::new(),
+    async fn it_rings_for_one_device_until_it_is_found() {
+        let rings = Arc::new(Rings::default());
+        let events = Arc::new(PluginEventBroadcaster::new(16, "plugin"));
+        let plugin = FindThisDevicePlugin::new()
+            .with_backend(rings.clone())
+            .with_events(events.clone());
+        assert!(plugin.finder.set(rings.clone()).is_ok());
+        let mut told = events.subscribe();
+        let asks = |device| plugin.handle_packet(device, request_packet());
+        let over = || plugin.ringing_for().is_none();
+
+        // On the device that looks, or another one.
+        asks("device1").await.unwrap();
+        assert!(wait_until(|| rings.began.lock().unwrap().len() == 1).await);
+        assert_eq!(plugin.ringing_for().unwrap(), "device1");
+        assert!(!plugin.ring_for("device2", false).await, "one at a time");
+        plugin.forget("device2").await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(plugin.ringing_for().unwrap(), "device1");
+        asks("device2").await.unwrap();
+        assert!(wait_until(over).await);
+
+        // By a key or the mouse.
+        asks("device1").await.unwrap();
+        assert!(wait_until(|| rings.began.lock().unwrap().len() == 2).await);
+        rings.touched.notify_one();
+        assert!(wait_until(over).await);
+
+        // Unpaired.
+        asks("device1").await.unwrap();
+        assert!(wait_until(|| rings.began.lock().unwrap().len() == 3).await);
+        plugin.forget("device1").await;
+        assert!(wait_until(over).await);
+        assert!(!plugin.stop());
+
+        // A sound that is only tried is not stopped by whoever tries it.
+        assert!(plugin.ring_for("device1", false).await);
+        assert!(wait_until(|| rings.began.lock().unwrap().len() == 4).await);
+        rings.touched.notify_one();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(plugin.stop());
+        assert!(wait_until(over).await);
+        assert_eq!(*rings.began.lock().unwrap(), [true, true, true, false]);
+        for _ in 0..4 {
+            for expected in [true, false] {
+                let Ok(PluginEvent::Ringing { device_id, ringing }) = told.recv().await else {
+                    panic!("not told");
+                };
+                assert_eq!((device_id.as_str(), ringing), ("device1", expected));
+            }
+        }
+    }
+
+    /// Else they stay at the volume of the alarm.
+    #[tokio::test]
+    async fn the_daemon_does_not_end_before_the_outputs_are_put_back() {
+        #[derive(Default)]
+        struct PutsBack(std::sync::atomic::AtomicBool);
+        #[async_trait::async_trait]
+        impl RingBackend for PutsBack {
+            async fn ring(&self, _: Option<&Path>, _: bool, stop: &CancellationToken) -> bool {
+                stop.cancelled().await;
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                self.0.store(true, Ordering::SeqCst);
+                true
+            }
+        }
+        let rings = Arc::new(PutsBack::default());
+        let plugin = FindThisDevicePlugin::new().with_backend(rings.clone());
+        assert!(plugin.ring_for("device1", true).await);
+        plugin.end().await;
+        assert!(rings.0.load(Ordering::SeqCst));
+        assert!(!plugin.ring_for("device1", true).await, "it has ended");
+        plugin.end().await;
+    }
+
+    /// Whoever looks again right after it was stopped is not left without.
+    #[tokio::test]
+    async fn it_rings_again_once_the_outputs_are_put_back() {
+        struct Slow {
+            began: AtomicUsize,
+            put_back: tokio::sync::Semaphore,
+        }
+        #[async_trait::async_trait]
+        impl RingBackend for Slow {
+            async fn ring(&self, _: Option<&Path>, _: bool, stop: &CancellationToken) -> bool {
+                self.began.fetch_add(1, Ordering::SeqCst);
+                stop.cancelled().await;
+                self.put_back.acquire().await.unwrap().forget();
+                true
+            }
+        }
+        let rings = Arc::new(Slow {
+            began: AtomicUsize::new(0),
+            put_back: tokio::sync::Semaphore::new(0),
         });
-        let plugin = FindThisDevicePlugin::new().with_backend(backend.clone());
-        plugin
-            .handle_packet("device1", request_packet())
-            .await
-            .unwrap();
-        assert!(wait_until(|| backend.started.load(Ordering::SeqCst) == 1).await);
-        assert!(plugin.is_ringing());
+        let plugin = FindThisDevicePlugin::new().with_backend(rings.clone());
+        let began = || rings.began.load(Ordering::SeqCst);
+        let asks = || plugin.handle_packet("device1", request_packet());
+        asks().await.unwrap();
+        assert!(wait_until(|| began() == 1).await);
+        asks().await.unwrap();
+        assert!(plugin.ringing_for().is_none(), "nobody hears it any more");
 
-        // Second request while the first alarm is still playing: dropped.
-        plugin
-            .handle_packet("device1", request_packet())
-            .await
-            .unwrap();
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        assert_eq!(backend.started.load(Ordering::SeqCst), 1);
+        let again = async {
+            asks().await.unwrap();
+        };
+        let put_back = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert_eq!(began(), 1, "not both at once");
+            rings.put_back.add_permits(1);
+        };
+        tokio::join!(again, put_back);
+        assert!(wait_until(|| began() == 2).await);
+        assert_eq!(plugin.ringing_for().unwrap(), "device1");
+    }
 
-        // Release the first alarm; the NEXT request rings again.
-        backend.gate.notify_one();
-        assert!(wait_until(|| !plugin.is_ringing()).await);
-        plugin
-            .handle_packet("device1", request_packet())
-            .await
-            .unwrap();
-        assert!(wait_until(|| backend.started.load(Ordering::SeqCst) == 2).await);
+    #[tokio::test]
+    async fn the_popup_says_who_looks_and_stops_it() {
+        use crate::plugins::desktop_popup::fake::{until, Desktop};
+        let registry = Arc::new(crate::device::DeviceRegistry::default());
+        let phone = crate::device::DeviceType::Phone;
+        let device = crate::device::Device::new("device1".into(), "S21".into(), phone, 8);
+        registry.add(device).await.unwrap();
+        let popups = Arc::new(DesktopPopups::default());
+        let desktop = Desktop::start().await;
+        desktop.show(&popups, registry).await;
+        let plugin = FindThisDevicePlugin::new()
+            .with_backend(Arc::new(Rings::default()))
+            .with_popups(popups);
+        assert!(plugin.ring_for("device1", true).await);
+        let popup = desktop.popup(1).await;
+        assert_eq!(popup.summary, "S21 is looking for this computer");
+        desktop.press(1, STOP).await;
+        assert!(wait_until(|| plugin.ringing_for().is_none()).await);
+
+        // Found in another way, the popup goes.
+        assert!(plugin.ring_for("device1", true).await);
+        desktop.popup(2).await;
+        plugin.stop();
+        until(|| desktop.closed().contains(&2)).await;
+    }
+
+    /// Again and again if so, and no longer than it can be heard.
+    #[tokio::test]
+    async fn a_sound_is_played_again_until_it_cannot_be() {
+        let dir = tempfile::tempdir().unwrap();
+        let sound = dir.path().join("ring.wav");
+        std::fs::write(&sound, "x").unwrap();
+        let works: [Player; 1] = [("true", &[])];
+        assert!(play_until(std::slice::from_ref(&sound), &works, false).await);
+        let (sounds, once) = ([sound.clone()], [("rm", &[][..])]);
+        assert!(!play_until(&sounds, &once, true).await, "it is gone");
+        assert!(!sound.exists());
+        let wait = PAUSE + Duration::from_millis(200);
+        let ringing = tokio::time::timeout(wait, play_until(&sounds, &works, true));
+        assert!(ringing.await.is_err(), "it goes on");
     }
 
     #[tokio::test]
@@ -691,7 +986,7 @@ mod tests {
         struct Heard(std::sync::Mutex<Vec<Option<PathBuf>>>);
         #[async_trait::async_trait]
         impl RingBackend for Heard {
-            async fn ring(&self, sound: Option<&Path>) -> bool {
+            async fn ring(&self, sound: Option<&Path>, _: bool, _: &CancellationToken) -> bool {
                 self.0.lock().unwrap().push(sound.map(Path::to_path_buf));
                 true
             }
@@ -714,7 +1009,7 @@ mod tests {
                 .handle_packet(device, request_packet())
                 .await
                 .unwrap();
-            assert!(wait_until(|| !plugin.is_ringing()).await);
+            assert!(wait_until(|| !plugin.ringing_for().is_some()).await);
         }
         let expected = [Some(PathBuf::from("/data/ring.ogg")), None];
         assert_eq!(*heard.0.lock().unwrap(), expected);
@@ -725,7 +1020,7 @@ mod tests {
     // crashes, exits non-zero, or was never found all collapse to the
     // SAME event above ProcessRingBackend — `ring()` returning `false` —
     // so a mock returning `false` exercises the identical code path
-    // (RingGuard's unconditional Drop) a real crashed/killed player would.
+    // (Over's unconditional Drop) a real crashed/killed player would.
     // -----------------------------------------------------------------
 
     /// Returns immediately with `false` — simulates any of "no player on
@@ -740,7 +1035,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl RingBackend for FailingMock {
-        async fn ring(&self, _sound: Option<&Path>) -> bool {
+        async fn ring(&self, _: Option<&Path>, _: bool, _: &CancellationToken) -> bool {
             self.attempts.fetch_add(1, Ordering::SeqCst);
             false
         }
@@ -748,7 +1043,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_no_player_and_crashed_player_release_the_latch() {
-        // The single-flight latch releases via RingGuard's Drop
+        // The single-flight latch releases via Over's Drop
         // (handle_packet, spawned task) regardless of ring()'s return
         // value. If this DID stick, a real player crash would leave the
         // daemon permanently unable to ring again — read the code: Drop
@@ -770,7 +1065,7 @@ mod tests {
         );
         assert!(wait_until(|| backend.attempts.load(Ordering::SeqCst) == 1).await);
         assert!(
-            wait_until(|| !plugin.is_ringing()).await,
+            wait_until(|| !plugin.ringing_for().is_some()).await,
             "latch must release after a failed ring, not just a successful one"
         );
 

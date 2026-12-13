@@ -76,6 +76,8 @@ pub struct Computer {
     pub addresses: Vec<String>,
     /// The port devices connect to.
     pub port: Option<u16>,
+    /// The device that looks for it and has it ring.
+    pub ringing_for: Option<String>,
 }
 
 /// What is `None` stays as it is.
@@ -169,6 +171,7 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         visible: settings.visible,
         addresses: settings.addresses,
         port: identity.tcp_port,
+        ringing_for: state.plugins.findthisdevice.ringing_for(),
     })
 }
 
