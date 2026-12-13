@@ -7,6 +7,7 @@ use std::time::Duration;
 use super::files::{self, PACKET_TYPE};
 use super::tests::{plain, MockClipboard};
 use super::*;
+use crate::plugins::desktop_popup::fake::until;
 use crate::plugins::{DeviceSettings, DeviceSettingsStore};
 use crate::protocol::ConnectionManager;
 use crate::utils::test_support::{live_link_pair, pin_link};
@@ -244,9 +245,55 @@ async fn a_file_takes_its_turn_when_it_is_announced() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 
-    let first = here.plugin.core.expect_file();
-    let second = here.plugin.core.expect_file();
+    let first = here.plugin.core.expect_file(PEER);
+    let second = here.plugin.core.expect_file(PEER);
     assert!(first.is_cancelled() && !second.is_cancelled());
+}
+
+/// Nor is it once the device is gone, or its plugin or its setting off.
+#[tokio::test]
+async fn a_file_on_its_way_ends_with_what_let_it_in() {
+    let (here, there, _dir) = computers().await;
+    let arriving = here.plugin.core.expect_file(PEER);
+    here.plugin.on_disconnected("another").await;
+    assert!(!arriving.is_cancelled());
+    here.plugin.on_disconnected(PEER).await;
+    assert!(arriving.is_cancelled());
+
+    // The setting changes while the file arrives.
+    let (mut source, content) = tokio::io::duplex(1);
+    let name = serde_json::json!({ "filename": "a" });
+    let packet = Packet::new(PACKET_TYPE.to_string(), name);
+    let link = there.link.clone();
+    let sending = tokio::spawn(async move {
+        let watch = crate::protocol::payload_transfer::Watch::default();
+        let sent = link.send_packet_with_payload(PLUGIN_NAME, PEER, packet, 2, content, watch);
+        sent.await
+    });
+    let offered = here.link.recv_packet(&PEER.to_string()).await.unwrap();
+    here.plugin.handle_packet(PEER, offered).await.unwrap();
+    let write = tokio::io::AsyncWriteExt::write_all;
+    write(&mut source, b"1").await.unwrap();
+    let files = || std::fs::read_dir(&here.files).map_or(0, Iterator::count);
+    until(|| files() == 1).await;
+    here.set(|s| s.clipboard_receive = false).await;
+    write(&mut source, b"2").await.unwrap();
+    sending.await.unwrap().unwrap();
+    until(|| files() == 0).await;
+    assert!(here.plugin.current().is_none());
+}
+
+/// A device can offer what is refused again and again, and telling it so
+/// takes a connection.
+#[tokio::test]
+async fn a_device_is_told_of_one_refusal_at_a_time() {
+    let (here, _there, _dir) = computers().await;
+    let refusing = here.plugin.refusing(PEER);
+    assert!(refusing.is_some());
+    assert!(here.plugin.refusing(PEER).is_none());
+    assert!(here.plugin.refusing("another").is_some());
+    drop(refusing);
+    assert!(here.plugin.refusing(PEER).is_some());
 }
 
 /// What a device has replaced before it was written is not written any more.
@@ -288,12 +335,12 @@ async fn the_newest_copy_stays() {
     gone.expect("the file is still offered");
 
     let core = &here.plugin.core;
-    let arriving = core.expect_file();
+    let arriving = core.expect_file("phone");
     core.apply_remote("phone", "newest".to_string(), false);
     let late = core.apply_remote_file("phone", "/b".into(), &arriving);
     assert_eq!(late, None);
     assert_eq!(here.plugin.get_content().as_deref(), Some("newest"));
-    let arriving = core.expect_file();
+    let arriving = core.expect_file("phone");
     let arrived = core.apply_remote_file("phone", "/b".into(), &arriving);
     assert!(arrived.is_some());
 }

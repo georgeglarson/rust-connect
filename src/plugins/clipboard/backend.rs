@@ -586,18 +586,20 @@ async fn run_x11_poll_watcher(tool: X11Tool, tx: UnboundedSender<Copied>) -> Wat
     let mut picture_from: Option<Vec<u8>> = None;
     loop {
         tokio::time::sleep(X11_POLL_INTERVAL).await;
-        let taken_at = match tool {
-            X11Tool::Xclip => tool.source().taken_at().await,
-            X11Tool::Xsel => None,
+        // Asking when it was copied takes a program too, so only a picture is
+        // asked that. The first time it is not known, and it is read again.
+        let taken_at = match (tool, &picture_from) {
+            (X11Tool::Xclip, Some(_)) => tool.source().taken_at().await,
+            _ => None,
         };
-        if picture_from.is_some() && picture_from == taken_at {
+        if taken_at.is_some() && picture_from == taken_at {
             continue;
         }
         picture_from = None;
         match tool.source().read(false).await {
             Ok(Some(copied)) => {
                 if matches!(copied.content, Content::Picture(_)) {
-                    picture_from = taken_at;
+                    picture_from = Some(taken_at.unwrap_or_default());
                 }
                 let hash = content_hash(&copied);
                 if last_hash != Some(hash) {

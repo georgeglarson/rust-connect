@@ -213,6 +213,13 @@ pub(super) async fn receive(
     }
 }
 
+/// Remove a file that arrived, with the folder it has for itself.
+pub(super) async fn forget(file: &Path) {
+    if let Some(own) = file.parent() {
+        let _ = tokio::fs::remove_dir_all(own).await;
+    }
+}
+
 async fn make_private(folder: &Path) -> Result<()> {
     let mut builder = tokio::fs::DirBuilder::new();
     builder.recursive(true).mode(0o700);

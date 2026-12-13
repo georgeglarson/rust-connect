@@ -31,7 +31,7 @@
 //!
 //! Watcher mechanism: a supervised `wl-paste --watch <notifier>` subprocess
 //! whose notifier prints one line per clipboard change; each line triggers a
-//! fresh text-only `wl-paste --no-newline --type text` read (timeout-guarded). This is GSConnect's
+//! fresh read of what is there (timeout-guarded). This is GSConnect's
 //! mechanism verbatim
 //! (`wl-paste -w dbus-send ...` + on-demand `wl-paste -n`, gsconnect
 //! src/wl_clipboard.js:67-74 and :208) with the dbus notifier swapped for
@@ -77,10 +77,10 @@
 //! production entry point (bootstrap.rs `create_state`); AppState::new, which
 //! the test suite exercises, never touches the real session clipboard.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
@@ -127,6 +127,8 @@ struct ClipboardState {
     turn: u64,
     /// Ends the file that is on its way, once something newer is here.
     arriving: CancellationToken,
+    /// The device it comes from.
+    arriving_from: String,
     /// The last text each device sent, also one that was not let in.
     received: HashMap<String, String>,
 }
@@ -257,11 +259,20 @@ impl ClipboardCore {
     }
 
     /// A file begins to arrive, and takes the place of one that still does.
-    fn expect_file(&self) -> CancellationToken {
+    fn expect_file(&self, device_id: &str) -> CancellationToken {
         let mut state = self.write_state();
         state.arriving.cancel();
+        state.arriving_from = device_id.to_string();
         state.arriving = CancellationToken::new();
         state.arriving.clone()
+    }
+
+    /// Nothing more comes from the device.
+    fn expect_nothing(&self, device_id: &str) {
+        let state = self.read_state();
+        if state.arriving_from == device_id {
+            state.arriving.cancel();
+        }
     }
 
     /// The file that was `arriving` is here. `None` when something newer is.
@@ -356,6 +367,18 @@ pub struct ClipboardPlugin {
     watcher_started: AtomicBool,
     /// Where received files are kept; without it they are refused.
     files: Option<PathBuf>,
+    /// The devices being told that a file of theirs is not wanted.
+    refusing: Arc<Mutex<HashSet<String>>>,
+}
+
+/// Until it is dropped, the device is being told.
+struct Refusing(Arc<Mutex<HashSet<String>>>, String);
+
+impl Drop for Refusing {
+    fn drop(&mut self) {
+        let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        all.remove(&self.1);
+    }
 }
 
 impl ClipboardPlugin {
@@ -371,7 +394,15 @@ impl ClipboardPlugin {
             device_settings: Arc::default(),
             watcher_started: AtomicBool::new(false),
             files: None,
+            refusing: Arc::default(),
         }
+    }
+
+    /// `None` while the device is still being told of one before.
+    fn refusing(&self, device_id: &str) -> Option<Refusing> {
+        let mut all = self.refusing.lock().unwrap_or_else(|e| e.into_inner());
+        let is_first = all.insert(device_id.to_string());
+        is_first.then(|| Refusing(self.refusing.clone(), device_id.to_string()))
     }
 
     /// Keep the files that arrive for the clipboard in `folder`.
@@ -523,9 +554,16 @@ impl ClipboardPlugin {
                         let cancel = sending.clone();
                         let limit = settings.clipboard_limit();
                         tokio::spawn(async move {
+                            let newer = cancel.clone();
                             let sent = files::send(&cm, &device_id, &content, limit, cancel);
-                            if let Err(e) = sent.await {
-                                warn_not_sent(&device_id, &e);
+                            match sent.await {
+                                Err(_) if newer.is_cancelled() => debug!(
+                                    device_id = %device_id,
+                                    event = "clipboard_send_superseded",
+                                    "Something newer was copied than the file being sent"
+                                ),
+                                Err(e) => warn_not_sent(&device_id, &e),
+                                Ok(()) => {}
                             }
                         });
                         continue;
@@ -620,11 +658,18 @@ impl ClipboardPlugin {
                 event = "clipboard_file_refused",
                 "Not taking a file for the clipboard: this device's settings, or its size"
             );
-            tokio::spawn(async move { files::refuse(&connections, &device_id, offer).await });
+            let Some(refusing) = self.refusing(&device_id) else {
+                return;
+            };
+            tokio::spawn(async move {
+                files::refuse(&connections, &device_id, offer).await;
+                drop(refusing);
+            });
             return;
         };
-        let arriving = self.core.expect_file();
+        let arriving = self.core.expect_file(&device_id);
         let (core, backend) = (self.core.clone(), self.backend());
+        let settings = self.device_settings.clone();
         tokio::spawn(async move {
             let cancel = arriving.clone();
             let received = files::receive(&connections, &device_id, offer, &folder, cancel);
@@ -648,6 +693,11 @@ impl ClipboardPlugin {
                     return;
                 }
             };
+            // It may have been turned off since.
+            if !settings.get(&device_id).clipboard_receive {
+                files::forget(&path).await;
+                return;
+            }
             let applied = core.apply_remote_file(&device_id, path.clone(), &arriving);
             let Some(turn) = applied else { return };
             let file = path.clone();
@@ -782,6 +832,11 @@ impl Plugin for ClipboardPlugin {
         ]
     }
 
+    /// What it sent stays for [`Self::take_from`]: a phone comes and goes.
+    async fn on_disconnected(&self, device_id: &str) {
+        self.core.expect_nothing(device_id);
+    }
+
     fn is_backend_available(&self) -> bool {
         self.backend.read().map(|b| b.is_some()).unwrap_or(false)
     }
@@ -860,9 +915,7 @@ impl Plugin for ClipboardPlugin {
             "kdeconnect.clipboard.connect" => {
                 // The timestamp gates acceptance; content is optional —
                 // Android leaves the clipboard untouched when the key is
-                // absent (ClipboardPlugin.kt:53). Our own REST API uses a
-                // content-less {timestamp: 1} as a pull trigger
-                // (api/handlers/plugins/clipboard.rs:106-109).
+                // absent (ClipboardPlugin.kt:53).
                 // Both gate a write to the clipboard: an unusable one refuses
                 // the packet (plugins::peer_value).
                 let timestamp = super::peer_value::action(
