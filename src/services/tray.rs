@@ -22,7 +22,7 @@ use zbus::wire::{ObjectPath, OwnedVariant, Variant};
 
 use crate::app::AppState;
 use crate::config::alerts::Occasion;
-use crate::device::types::DeviceId;
+use crate::device::types::{Device, DeviceId};
 use crate::device::{DeviceState, DeviceType};
 use crate::plugins::desktop_popup::Popup;
 use crate::plugins::events::PluginEvent;
@@ -31,7 +31,8 @@ use crate::plugins::share::{UrlOpener, XdgOpenUrlOpener};
 use crate::plugins::Plugin;
 use crate::protocol::types::Packet;
 use crate::utils::errors::{Error, Result};
-use menu::{Action, Entry, Node, Numbers};
+pub(super) use menu::{Action, Entry};
+use menu::{Node, Numbers};
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
@@ -242,34 +243,43 @@ async fn look(state: &AppState) -> Shown {
         {
             continue;
         }
-        let takes = |plugin: &dyn Plugin, packet: &str| {
-            state.plugin_switches.is_enabled(plugin.name(), &device.id)
-                && device.incoming_capabilities.iter().any(|c| c == packet)
-        };
-        let plugins = &state.plugins;
-        let remote = &plugins.remotecommands;
-        let runs = takes(&**remote, "kdeconnect.runcommand.request");
-        let is_phone = matches!(device.device_type, DeviceType::Phone | DeviceType::Tablet);
         devices.push(Entry {
             about: about(state, &device.id),
-            browse: takes(&*plugins.sftp, "kdeconnect.sftp.request"),
-            share: takes(&*plugins.share, "kdeconnect.share.request"),
-            clipboard: takes(&*plugins.clipboard, "kdeconnect.clipboard"),
-            messages: is_phone && takes(&*plugins.sms, "kdeconnect.sms.request"),
-            ring: takes(&*plugins.findmyphone, "kdeconnect.findmyphone.request"),
-            commands: if runs {
-                commands(state, &device.id)
-            } else {
-                Vec::new()
-            },
-            edit_commands: runs && remote.can_add_command(&device.id),
-            ..entry
+            ..offers(state, &device)
         });
     }
     devices.sort_by_cached_key(|device| (device.name.to_lowercase(), device.id.clone()));
     Shown {
         devices,
         ringing: state.plugins.findthisdevice.ringing_for().is_some(),
+    }
+}
+
+/// What can be done with a paired device.
+pub(super) fn offers(state: &AppState, device: &Device) -> Entry {
+    let takes = |plugin: &dyn Plugin, packet: &str| {
+        state.plugin_switches.is_enabled(plugin.name(), &device.id)
+            && device.incoming_capabilities.iter().any(|c| c == packet)
+    };
+    let plugins = &state.plugins;
+    let remote = &plugins.remotecommands;
+    let runs = takes(&**remote, "kdeconnect.runcommand.request");
+    let is_phone = matches!(device.device_type, DeviceType::Phone | DeviceType::Tablet);
+    Entry {
+        id: device.id.clone(),
+        name: device.name.clone(),
+        browse: takes(&*plugins.sftp, "kdeconnect.sftp.request"),
+        share: takes(&*plugins.share, "kdeconnect.share.request"),
+        clipboard: takes(&*plugins.clipboard, "kdeconnect.clipboard"),
+        messages: is_phone && takes(&*plugins.sms, "kdeconnect.sms.request"),
+        ring: takes(&*plugins.findmyphone, "kdeconnect.findmyphone.request"),
+        commands: if runs {
+            commands(state, &device.id)
+        } else {
+            Vec::new()
+        },
+        edit_commands: runs && remote.can_add_command(&device.id),
+        ..Entry::default()
     }
 }
 
@@ -484,7 +494,8 @@ impl Menu {
         -> zbus::Result<()>;
 }
 
-fn start(state: &Arc<AppState>, action: Action) {
+/// Do it, and say on the desktop if that did not work.
+pub(super) fn start(state: &Arc<AppState>, action: Action) {
     let state = state.clone();
     tokio::spawn(async move {
         if let Err(error) = act(&state, action).await {

@@ -9,7 +9,7 @@ const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url
 const start = page.indexOf('// --- This computer ---');
 const section = page.slice(start, page.indexOf('// --- Pairing ---', start));
 
-const desk = { name: 'desk', visible: true, tray: true, addresses: ['100.64.0.7'], alerts: {} };
+const desk = { name: 'desk', visible: true, tray: true, addresses: ['100.64.0.7'], alerts: {}, shortcuts: { state: 'off', keys: [] } };
 
 function open(answer) {
   const els = {};
@@ -86,6 +86,26 @@ test('an answer that comes late does not replace a newer one', async () => {
   waiting[0](desk);
   await first;
   assert.equal(p.el('computer-name').value, 'new');
+});
+
+test('shortcuts show their keys once the desktop has them', async () => {
+  let shortcuts = { state: 'asked', keys: [] };
+  const p = open(() => ({ ...desk, shortcuts }));
+  await p.ctx.saveComputer({ shortcuts: true });
+  assert.deepEqual(p.asked.at(-1), ['PUT', '/computer', { shortcuts: true }]);
+  assert.ok(p.el('computer-shortcuts').checked);
+  shortcuts = { state: 'on', keys: [{ does: 'Ring S21', keys: 'Meta+R' }] };
+  p.el('computer-name').value = 'being typed';
+  await p.ctx.askShortcuts();
+  const lines = p.el('computer-shortcut-keys').children.map((line) => line.textContent);
+  assert.equal(lines[1], 'Meta+R: Ring S21');
+  assert.equal(p.el('computer-name').value, 'being typed');
+  shortcuts = { state: 'refused', keys: [] };
+  await p.ctx.askShortcuts();
+  assert.equal(p.el('computer-shortcuts').checked, false);
+  p.el('computer').open = false;
+  await p.ctx.askShortcuts();
+  assert.equal(p.asked.length, 3);
 });
 
 test('each kind of event has its popup and its sound', async () => {

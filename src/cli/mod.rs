@@ -116,6 +116,16 @@ pub enum Command {
             value_parser = on_off()
         )]
         tray: Option<bool>,
+        /// Have the desktop ask you for keys that ring a device, send it the
+        /// clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind
+        /// commands like `rust-connect ring NAME` in the desktop's settings
+        #[arg(
+            long,
+            value_name = "on|off",
+            action = clap::ArgAction::Set,
+            value_parser = on_off()
+        )]
+        shortcuts: Option<bool>,
         /// What tells you of a kind of event: popup, sound, both or
         /// nothing, and a sound file if you like (call=both:/path/ring.ogg)
         #[arg(long, value_name = "KIND=HOW", value_parser = alert)]

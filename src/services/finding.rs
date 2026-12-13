@@ -26,6 +26,7 @@ use crate::protocol::types::{peer_udp_ports, Identity};
 use crate::protocol::udp_unicast::unicast_identity;
 use crate::protocol::{DiscoveryService, PairState};
 use crate::services::device_settings::readable_file;
+use crate::services::shortcuts::Shortcuts;
 use crate::utils::errors::{Error, Result};
 
 /// How often a paired device that is away is told we are here.
@@ -61,6 +62,7 @@ pub struct Finding {
     announcers: OnceLock<Announcers>,
     /// Whether the tray icon is wanted.
     tray: tokio::sync::watch::Sender<bool>,
+    shortcuts: tokio::sync::watch::Sender<bool>,
 }
 
 struct Announcers {
@@ -80,6 +82,7 @@ pub struct Computer {
     pub addresses: Vec<String>,
     /// Whether there is an icon in the desktop's tray.
     pub tray: bool,
+    pub shortcuts: Shortcuts,
     /// What tells the user of each kind of event.
     pub alerts: Alerts,
     /// The port devices connect to.
@@ -103,6 +106,10 @@ pub struct ComputerChange {
     pub addresses: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tray: Option<bool>,
+    /// Keys for what can be done with each device. Turned on, the desktop
+    /// asks which.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shortcuts: Option<bool>,
     /// The kinds that are left out stay as they are.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alerts: Option<Alerts>,
@@ -117,6 +124,7 @@ impl Finding {
         let settings = ComputerStore::new(settings.data_dir.join("computer.json"));
         Self {
             tray: tokio::sync::watch::Sender::new(settings.get().tray),
+            shortcuts: tokio::sync::watch::Sender::new(settings.get().shortcuts),
             settings,
             default_name,
             name_given: AtomicBool::new(false),
@@ -145,6 +153,10 @@ impl Finding {
 
     pub(crate) fn alerts(&self) -> Alerts {
         self.settings.get().alerts
+    }
+
+    pub(crate) fn shortcuts(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.shortcuts.subscribe()
     }
 
     pub(crate) fn tray(&self) -> tokio::sync::watch::Receiver<bool> {
@@ -194,6 +206,7 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         visible: settings.visible,
         addresses: settings.addresses,
         tray: settings.tray,
+        shortcuts: state.shortcuts.now(),
         alerts: alerts::all(&settings.alerts),
         port: identity.tcp_port,
         ringing_for: state.plugins.findthisdevice.ringing_for(),
@@ -242,10 +255,17 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
                 if let Some(tray) = change.tray {
                     settings.tray = tray;
                 }
+                if let Some(shortcuts) = change.shortcuts {
+                    settings.shortcuts = shortcuts;
+                }
                 settings.alerts.extend(change.alerts.unwrap_or_default());
             })
             .await?;
         state.finding.tray.send_replace(now.tray);
+        if before.shortcuts != now.shortcuts {
+            state.shortcuts.wanted(now.shortcuts);
+            state.finding.shortcuts.send_replace(now.shortcuts);
+        }
         state.popups.set_alerts(now.alerts.clone());
         if let Some(name) = renamed {
             let name = name.unwrap_or_else(|| state.finding.default_name.clone());

@@ -37,6 +37,8 @@ pub struct ComputerSettings {
     pub addresses: Vec<String>,
     /// Whether there is an icon in the desktop's tray.
     pub tray: bool,
+    /// Whether the desktop is asked for keys for what can be done here.
+    pub shortcuts: bool,
     /// What tells the user of each kind of event.
     pub alerts: Alerts,
 }
@@ -48,6 +50,7 @@ impl Default for ComputerSettings {
             visible: true,
             addresses: Vec::new(),
             tray: true,
+            shortcuts: false,
             alerts: Alerts::new(),
         }
     }

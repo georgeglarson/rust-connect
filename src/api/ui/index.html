@@ -100,6 +100,8 @@
                         <label><input type="checkbox" id="computer-visible" style="width:auto;" onchange="saveComputer({ visible: this.checked })"> New devices can find it</label>
                         <p style="color:#888; font-size:0.8rem;">Paired devices find it either way.</p>
                         <label><input type="checkbox" id="computer-tray" style="width:auto;" onchange="saveComputer({ tray: this.checked })"> Icon in the desktop's tray</label>
+                        <label><input type="checkbox" id="computer-shortcuts" style="width:auto;" onchange="saveComputer({ shortcuts: this.checked })"> Keyboard shortcuts</label>
+                        <div id="computer-shortcut-keys" style="color:#888; font-size:0.8rem;"></div>
                         <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
                         <div id="computer-addresses"></div>
                         <div class="row">
@@ -1262,6 +1264,32 @@
 
         // --- This computer ---
 
+        const SHORTCUTS = {
+            off: 'Keys that ring a device, send it the clipboard, run its commands and more.',
+            asked: 'Your desktop may be asking you for the keys now.',
+            on: "Change the keys in your desktop's settings, under this program's shortcuts.",
+            refused: 'Turned off, as the dialog for the keys was closed.',
+            unavailable: 'This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME',
+        };
+
+        function showShortcuts({ state, keys }) {
+            document.getElementById('computer-shortcuts').checked = state !== 'off' && state !== 'refused';
+            const lines = [SHORTCUTS[state], ...keys.map((s) => `${s.keys}: ${s.does}`)];
+            document.getElementById('computer-shortcut-keys').replaceChildren(...lines.map((line) => {
+                const row = document.createElement('div');
+                row.textContent = line;
+                return row;
+            }));
+        }
+
+        // The desktop's dialog is answered outside of the page.
+        async function askShortcuts() {
+            if (!document.getElementById('computer').open) return;
+            const turn = computerSeq;
+            const { data } = await fetchAPI('GET', '/computer');
+            if (turn === computerSeq) showShortcuts(data.shortcuts);
+        }
+
         const EVENTS = {
             pairing: 'A device wants to pair',
             call: 'Incoming call',
@@ -1282,6 +1310,7 @@
             document.getElementById('computer-name').value = computer.name;
             document.getElementById('computer-visible').checked = computer.visible;
             document.getElementById('computer-tray').checked = computer.tray;
+            showShortcuts(computer.shortcuts);
             document.getElementById('computer-alerts').replaceChildren(
                 ...Object.entries(computer.alerts).map(([kind, alert]) => alertRow(kind, alert)));
             computerAddresses = computer.addresses;
@@ -1342,7 +1371,7 @@
                 status.textContent = e.message;
                 // What was typed stays, to be corrected; a box goes back.
                 if (change) form.disabled = false;
-                for (const box of ['visible', 'tray']) {
+                for (const box of ['visible', 'tray', 'shortcuts']) {
                     if (change && box in change) document.getElementById(`computer-${box}`).checked = !change[box];
                 }
                 return false;
@@ -3323,6 +3352,8 @@
         }
 
         // --- Init ---
+
+        addEventListener('focus', () => { if (apiKey) askShortcuts().catch(() => {}); });
         
         signIn().then(() => {
             if (apiKey) {

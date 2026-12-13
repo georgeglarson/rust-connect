@@ -1842,6 +1842,7 @@ fn computer(addresses: &[&str]) -> serde_json::Value {
     serde_json::json!({
         "id": "ours", "name": "desk", "device_type": "laptop",
         "visible": false, "port": 1717, "addresses": addresses, "tray": true,
+        "shortcuts": { "state": "on", "keys": [{ "does": "Ring S21", "keys": "Meta+R" }] },
         "alerts": { "ping": { "popup": false, "sound": true, "sound_file": "/a.ogg" } }
     })
 }
@@ -1875,6 +1876,8 @@ fn test_computer_shows_what_is_set() {
         "ours",
         "visible    off",
         "tray       on",
+        "shortcuts  on",
+        "Meta+R: Ring S21",
         "alert      ping=sound:/a.ogg",
         "1717",
         "192.0.2.7",
@@ -1888,6 +1891,10 @@ fn test_computer_changes_only_what_is_named() {
     let (result, sent, _) = run_computer(&["--name", "", "--visible", "on"]);
     result.expect("changed");
     assert_eq!(sent, [r#"PUT /api/v1/computer {"name":"","visible":true}"#]);
+
+    let (result, sent, _) = run_computer(&["--shortcuts", "on"]);
+    result.expect("changed");
+    assert_eq!(sent, [r#"PUT /api/v1/computer {"shortcuts":true}"#]);
 
     let (result, sent, _) = run_computer(&["--tray", "off"]);
     result.expect("changed");

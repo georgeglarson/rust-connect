@@ -17,6 +17,7 @@ use crate::plugins::{
 };
 use crate::protocol::{CertificateManager, ConnectionManager, PacketRouter, PairingHandler};
 use crate::services::finding::Finding;
+use crate::services::shortcuts::ShortcutsNow;
 use crate::services::web_page::WebPage;
 
 pub struct AppState {
@@ -33,6 +34,7 @@ pub struct AppState {
     pub plugin_switches: Arc<PluginSwitches>,
     pub device_settings: Arc<DeviceSettingsStore>,
     pub popups: Arc<DesktopPopups>,
+    pub shortcuts: ShortcutsNow,
     pub finding: Finding,
     /// The web page, unless it is turned off.
     pub page: Option<Arc<WebPage>>,
@@ -170,6 +172,7 @@ impl AppState {
             plugin_switches,
             device_settings,
             popups,
+            shortcuts: ShortcutsNow::default(),
             finding,
             page,
             shutdown,

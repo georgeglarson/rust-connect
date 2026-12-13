@@ -11,7 +11,7 @@ use crate::protocol::pairing::Asked;
 
 /// What choosing something in the menu does.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Action {
+pub(in crate::services) enum Action {
     OpenPage,
     StopRinging,
     Browse(DeviceId),
@@ -28,20 +28,20 @@ pub(super) enum Action {
 
 /// A device as the menu shows it.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(super) struct Entry {
-    pub(super) id: DeviceId,
-    pub(super) name: String,
+pub(in crate::services) struct Entry {
+    pub(in crate::services) id: DeviceId,
+    pub(in crate::services) name: String,
     /// It wants to pair. Nothing else is offered then.
-    pub(super) asked: Option<Asked>,
-    pub(super) about: Vec<String>,
-    pub(super) browse: bool,
-    pub(super) share: bool,
-    pub(super) clipboard: bool,
-    pub(super) messages: bool,
-    pub(super) ring: bool,
+    pub(in crate::services) asked: Option<Asked>,
+    pub(in crate::services) about: Vec<String>,
+    pub(in crate::services) browse: bool,
+    pub(in crate::services) share: bool,
+    pub(in crate::services) clipboard: bool,
+    pub(in crate::services) messages: bool,
+    pub(in crate::services) ring: bool,
     /// Key and name.
-    pub(super) commands: Vec<(String, String)>,
-    pub(super) edit_commands: bool,
+    pub(in crate::services) commands: Vec<(String, String)>,
+    pub(in crate::services) edit_commands: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

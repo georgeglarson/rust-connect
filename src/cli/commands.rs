@@ -25,6 +25,7 @@ use super::output::{self, format_uptime, DeviceRow};
 use super::{Cli, CliError, ClipboardAction, Command, CommandsChange, DeviceList};
 use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
 use crate::services::finding::{Computer, ComputerChange};
+use crate::services::shortcuts::ShortcutsState;
 pub(super) use device::special_keys;
 
 /// Android closes its pairing window after ~30s; poll a little past it.
@@ -97,6 +98,7 @@ pub fn execute(
             name,
             visible,
             tray,
+            shortcuts,
             alert,
             add_address,
             remove_address,
@@ -106,6 +108,7 @@ pub fn execute(
                 visible: *visible,
                 addresses: None,
                 tray: *tray,
+                shortcuts: *shortcuts,
                 alerts: (!alert.is_empty()).then(|| alert.iter().cloned().collect()),
             };
             cmd_computer(client, change, add_address, remove_address, json, out)
@@ -424,6 +427,17 @@ fn cmd_computer(
     let on_off = |on| if on { "on" } else { "off" };
     writeln!(out, "visible    {}", on_off(computer.visible))?;
     writeln!(out, "tray       {}", on_off(computer.tray))?;
+    let shortcuts = match computer.shortcuts.state {
+        ShortcutsState::Off => "off",
+        ShortcutsState::Asked => "on, the desktop may be asking for the keys",
+        ShortcutsState::On => "on",
+        ShortcutsState::Refused => "off, its dialog was closed",
+        ShortcutsState::Unavailable => "this desktop takes none from programs",
+    };
+    writeln!(out, "shortcuts  {shortcuts}")?;
+    for shortcut in &computer.shortcuts.keys {
+        writeln!(out, "           {}: {}", shortcut.keys, shortcut.does)?;
+    }
     if let Some(port) = computer.port {
         writeln!(out, "port       {port}")?;
     }
