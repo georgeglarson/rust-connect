@@ -381,7 +381,7 @@ mod tests {
             .expect("certificate");
         let (peer, server, peer_dir) = connect_peer(&state).await;
         let device = Device::new(peer_id(), "My phone".to_string(), DeviceType::Phone, 8);
-        state.registry.upsert_device(device).await.expect("device");
+        state.registry.add_announced(device).await.expect("device");
         let desktop = Desktop::start().await;
         desktop.show(&state.popups, state.registry.clone()).await;
         watch(&state);

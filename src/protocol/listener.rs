@@ -167,7 +167,7 @@ impl TcpListenerService {
                 )
                 .await;
 
-                match exchange_result {
+                let remote_identity = match exchange_result {
                     Err(_) => {
                         warn!(device_id = %device_id, event = "identity_exchange_timeout", "Identity exchange timed out");
                         // Teardown only when THIS generation owns the link:
@@ -210,8 +210,8 @@ impl TcpListenerService {
                         }
                         return;
                     }
-                    Ok(Ok(())) => {}
-                }
+                    Ok(Ok(identity)) => identity,
+                };
 
                 trace!(device_id = %device_id, event = "identity_exchange_success", "Identity exchange completed successfully");
 
@@ -231,6 +231,13 @@ impl TcpListenerService {
                         event = "stale_generation_after_identity_exchange",
                         "Connection replaced during identity exchange; aborting stale setup"
                     );
+                    return;
+                }
+
+                if !cm
+                    .record_capabilities_if_current(&remote_identity, generation)
+                    .await
+                {
                     return;
                 }
 
@@ -315,14 +322,15 @@ impl TcpListenerService {
     /// protocolVersion change (LanLinkProvider.java:316-321). The read is
     /// generation-scoped: a redial that replaced this connection mid-exchange
     /// turns the read into a fast stale-generation error instead of stealing
-    /// packets from the replacement's TLS stream.
+    /// packets from the replacement's TLS stream. Returns what the device
+    /// said encrypted, which replaces what it said before.
     async fn identity_exchange(
         cm: &crate::protocol::ConnectionManager,
         our_identity: &Identity,
         plaintext_identity: &Identity,
         device_id: &DeviceId,
         generation: u64,
-    ) -> crate::utils::errors::Result<()> {
+    ) -> crate::utils::errors::Result<Identity> {
         trace!(device_id = %device_id, event = "identity_exchange_waiting_for_encrypted", "Waiting for encrypted identity packet from device");
 
         let encrypted_identity = cm
@@ -370,7 +378,7 @@ impl TcpListenerService {
         trace!(device_id = %device_id, event = "our_encrypted_identity_sent", "Our encrypted identity sent successfully");
 
         info!(device_id = %device_id, event = "identity_exchange_complete", "Identity exchange complete");
-        Ok(())
+        Ok(enc_identity)
     }
 }
 
@@ -739,13 +747,17 @@ mod handle_connection_tests {
         addr: std::net::SocketAddr,
         peer_certs: Arc<CertificateManager>,
     ) -> tls::TlsStream {
+        let hello = make_identity().to_tcp_packet().expect("packet");
+        peer_say_hello(addr, peer_certs, &hello).await
+    }
+
+    async fn peer_say_hello(
+        addr: std::net::SocketAddr,
+        peer_certs: Arc<CertificateManager>,
+        hello: &Packet,
+    ) -> tls::TlsStream {
         let mut tcp = tokio::net::TcpStream::connect(addr).await.expect("connect");
-        let bytes = PacketSerializer::serialize(
-            &make_identity()
-                .to_tcp_packet()
-                .expect("Value expected to be present"),
-        )
-        .expect("serialize");
+        let bytes = PacketSerializer::serialize(hello).expect("serialize");
         tcp.write_all(&bytes).await.expect("write identity");
         tcp.flush().await.expect("flush");
         tls::tls_accept(peer_certs, None, tcp)
@@ -1190,6 +1202,53 @@ mod handle_connection_tests {
             matches!(&early, Err(Error::ConnectionError(e)) if e.contains("still connecting")),
             "{early:?}"
         );
+    }
+
+    /// The next KDE Connect says little before the link is encrypted
+    /// (kdeconnect-kde deviceinfo.h, toConnectionPacket), and the rest after.
+    /// Nothing but the encrypted part is proof of who says it, so that is
+    /// what counts, also when both are there.
+    #[tokio::test]
+    async fn test_what_a_device_says_encrypted_is_what_counts() {
+        let short = serde_json::json!({
+            "deviceId": PEER_ID, "deviceName": "Old name", "protocolVersion": 8,
+            "targetDeviceId": OUR_ID, "targetProtocolVersion": 8,
+        });
+        let mut long = make_identity();
+        long.device_name = "Old name".to_string();
+        long.incoming_capabilities = vec!["kdeconnect.spoofed".to_string()];
+        long.outgoing_capabilities = vec!["kdeconnect.spoofed".to_string()];
+        let long = long.to_tcp_packet().expect("packet").body;
+        for hello in [short, long] {
+            let (state, _t) = test_state();
+            let (peer_certs, _pt) = peer_cert_manager();
+            let listener = Arc::new(
+                tokio::net::TcpListener::bind("127.0.0.1:0")
+                    .await
+                    .expect("bind"),
+            );
+            let addr = listener.local_addr().expect("addr");
+            let _handler = spawn_handler(&state, &listener);
+
+            let hello = Packet::new("kdeconnect.identity".to_string(), hello);
+            let mut peer = peer_say_hello(addr, peer_certs, &hello).await;
+            let mut identity = make_identity();
+            identity.device_type = "laptop".to_string();
+            identity.incoming_capabilities = vec!["kdeconnect.ping".to_string()];
+            identity.outgoing_capabilities = vec!["kdeconnect.battery".to_string()];
+            peer_send(&mut peer, &identity.to_tcp_packet().expect("packet")).await;
+
+            assert!(wait_lifecycle(&state, DeviceState::Connected).await);
+            let id = PEER_ID.to_string();
+            let device = state.registry.get(&id).await.expect("registered");
+            assert_eq!(device.name, "Peer");
+            assert_eq!(device.device_type, crate::device::DeviceType::Laptop);
+            assert_eq!(device.incoming_capabilities, ["kdeconnect.ping"]);
+            assert_eq!(device.outgoing_capabilities, ["kdeconnect.battery"]);
+            let manager = &state.connection_manager;
+            let recorded = manager.peer_incoming_capabilities(PEER_ID).await;
+            assert_eq!(recorded.expect("recorded"), ["kdeconnect.ping"]);
+        }
     }
 
     /// The generation that OWNS the link must tear lifecycle down when its

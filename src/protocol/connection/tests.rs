@@ -1492,6 +1492,36 @@ async fn test_outbound_rejects_device_id_change_vs_broadcast_identity() {
     peer.await.expect("Value expected to be present");
 }
 
+/// The same for an address the user gave for a device, where nothing is
+/// known beforehand but which one it should be.
+#[tokio::test]
+async fn test_outbound_rejects_another_device_than_the_one_addressed() {
+    init_crypto();
+    let (cm, _t) = setup();
+    cm.set_device_identity(INBOUND_OUR_ID, "Us");
+    let (peer_certs, _pt) = peer_cert_manager(IMPOSTOR_CERT_ID);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("address");
+    let other = Identity::new(
+        IMPOSTOR_CERT_ID.to_string(),
+        "Other".to_string(),
+        crate::device::DeviceType::Phone,
+        vec![],
+        vec![],
+    );
+    let peer = spawn_outbound_tls_peer(listener, peer_certs, other).await;
+
+    let us = cm.get_identity().expect("identity");
+    let us = us.addressed_to(INBOUND_PEER_ID, 8);
+    let error = cm.connect_to_device(&us, addr, None).await;
+    let error = error.expect_err("another device").to_string();
+    assert!(error.contains("Another device answered"), "{error}");
+    assert!(!cm.is_connected(&IMPOSTOR_CERT_ID.to_string()).await);
+    peer.await.expect("peer");
+}
+
 #[tokio::test]
 async fn test_outbound_rejects_protocol_version_change_vs_broadcast_identity() {
     init_crypto();
@@ -3499,6 +3529,34 @@ async fn test_capability_update_re_allows_previously_refused_type() {
         .await
         .expect("Value expected to be present");
     assert_eq!(received.packet_type, "kdeconnect.mousepad.request");
+}
+
+/// A link that was replaced while it said who it is must not speak for the
+/// one that replaced it.
+#[tokio::test]
+async fn test_a_replaced_link_does_not_record_its_capabilities() {
+    let (client_cm, _server_cm, peer_id, _t) = setup_gated_pair().await;
+    let generation = client_cm.connections.read().await[&peer_id].generation;
+    let says = |what: &str| {
+        let what = vec![what.to_string()];
+        Identity::new(
+            peer_id.clone(),
+            "Peer".to_string(),
+            crate::device::types::DeviceType::Phone,
+            what.clone(),
+            what,
+        )
+    };
+    for (what, generation, is_current) in [
+        ("kdeconnect.ping", generation, true),
+        ("kdeconnect.old", generation - 1, false),
+    ] {
+        let identity = says(what);
+        let recorded = client_cm.record_capabilities_if_current(&identity, generation);
+        assert_eq!(recorded.await, is_current);
+    }
+    let recorded = client_cm.peer_incoming_capabilities(&peer_id).await;
+    assert_eq!(recorded.expect("recorded"), ["kdeconnect.ping"]);
 }
 
 /// A subsequent empty-caps identity (legitimate or hostile) must NOT wipe

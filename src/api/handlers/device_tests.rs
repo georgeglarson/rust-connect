@@ -102,7 +102,7 @@ async fn test_list_devices_renders_live_link_as_connected() {
     let (_peer_cm, server_handle, _pt) = connect_peer(&state).await;
     state
         .registry
-        .upsert_device(crate::device::Device::new(
+        .add_announced(crate::device::Device::new(
             PEER_ID.to_string(),
             "Peer".to_string(),
             crate::device::DeviceType::Phone,
@@ -145,7 +145,7 @@ async fn test_get_device_renders_dead_link_as_disconnected() {
     device.state = DeviceState::Connected;
     state
         .registry
-        .upsert_device(device)
+        .add_announced(device)
         .await
         .expect("Value expected to be present");
 
@@ -456,7 +456,7 @@ async fn test_pair_initiate_surfaces_verification_key() {
     // And it reaches the API surface via get_device.
     state
         .registry
-        .upsert_device(crate::device::Device::new(
+        .add_announced(crate::device::Device::new(
             PEER_ID.to_string(),
             "Peer".to_string(),
             crate::device::DeviceType::Phone,
@@ -479,7 +479,7 @@ async fn test_pair_accept_unreachable_peer_does_not_mark_paired() {
     let (state, _t) = test_state();
     let (_peer_cm, server_handle, _pt) = connect_peer(&state).await;
     let device = Device::new(PEER_ID.to_string(), "Phone".into(), DeviceType::Phone, 8);
-    state.registry.upsert_device(device).await.expect("device");
+    state.registry.add_announced(device).await.expect("device");
     state
         .pairing_handler
         .receive_pair_request(&PEER_ID.to_string(), Some(1_700_000_000))
@@ -516,6 +516,36 @@ async fn test_pair_accept_unreachable_peer_does_not_mark_paired() {
     );
 
     server_handle.abort();
+}
+
+/// The next KDE Connect hangs up on a connection that does not say which
+/// device it is for.
+#[tokio::test]
+async fn test_connecting_by_address_says_which_device_it_is_for() {
+    use tokio::io::AsyncBufReadExt;
+    let (state, _t) = test_state();
+    let kind = crate::device::DeviceType::Phone;
+    let known = crate::device::Device::new(PEER_ID.to_string(), "Peer".to_string(), kind, 7);
+    state.registry.add(known).await.expect("added");
+    state.connection_manager.set_device_identity(OUR_ID, "Us");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let address = listener.local_addr().expect("address").to_string();
+    let peer = tokio::spawn(async move {
+        let (link, _) = listener.accept().await.expect("dialed");
+        let mut hello = String::new();
+        let mut link = tokio::io::BufReader::new(link);
+        link.read_line(&mut hello).await.expect("a hello");
+        serde_json::from_str::<serde_json::Value>(&hello).expect("JSON")
+    });
+    let body = crate::api::extractors::ApiJson(serde_json::json!({ "address": address }));
+    let result = connect_device(State(state), Path(PEER_ID.to_string()), body).await;
+    assert!(result.is_err(), "it hung up");
+    assert!(peer.is_finished(), "dialed");
+    let hello = peer.await.expect("peer");
+    assert_eq!(hello["body"]["targetDeviceId"], PEER_ID);
+    assert_eq!(hello["body"]["targetProtocolVersion"], 7);
 }
 
 /// disconnect_device against a REPLACED connection: the handler owns the
@@ -877,7 +907,7 @@ async fn test_delete_of_a_connected_device_tells_the_plugins() {
     let (_peer_cm, server_handle, _pt) = connect_peer(&state).await;
     state
         .registry
-        .upsert_device(crate::device::Device::new(
+        .add_announced(crate::device::Device::new(
             PEER_ID.to_string(),
             "Peer".to_string(),
             crate::device::types::DeviceType::Phone,
@@ -1074,7 +1104,7 @@ async fn test_unpair_ends_a_waiting_request() {
     let (state, _t) = test_state();
     let peer = PEER_ID.to_string();
     let device = Device::new(PEER_ID.to_string(), "Phone".into(), DeviceType::Phone, 8);
-    state.registry.upsert_device(device).await.expect("device");
+    state.registry.add_announced(device).await.expect("device");
     state
         .pairing_handler
         .receive_pair_request(&peer, Some(1_700_000_000))
@@ -1104,7 +1134,7 @@ async fn test_the_encryption_of_a_paired_device() {
         crate::device::DeviceType::Phone,
         8,
     );
-    state.registry.upsert_device(device).await.expect("device");
+    state.registry.add_announced(device).await.expect("device");
     let ask = || get_device_encryption(State(state.clone()), Path(peer.clone()));
     assert_eq!(ask().await.expect_err("not paired").0, 409);
 

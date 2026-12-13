@@ -98,6 +98,9 @@ pub const MAX_PORT: u16 = 1764;
 pub struct Identity {
     pub device_id: DeviceId,
     pub device_name: String,
+    /// Empty when the device has not said: KDE Connect 27.04 does only once
+    /// the link is encrypted (deviceinfo.h, toConnectionPacket).
+    #[serde(default)]
     pub device_type: String,
     pub protocol_version: u32,
     #[serde(default)]
@@ -256,6 +259,13 @@ impl Identity {
         let mut tcp_identity = self.clone();
         tcp_identity.tcp_port = None;
         tcp_identity.to_packet()
+    }
+
+    /// For one device only. Any other that gets it hangs up.
+    pub fn addressed_to(mut self, device_id: &str, protocol_version: u32) -> Self {
+        self.target_device_id = Some(device_id.to_string());
+        self.target_protocol_version = Some(protocol_version);
+        self
     }
 
     pub fn from_packet(packet: Packet) -> crate::utils::errors::Result<Self> {
@@ -679,6 +689,25 @@ mod tests {
         assert_eq!(identity.device_type, "phone");
         assert_eq!(identity.protocol_version, PROTOCOL_VERSION);
         assert_eq!(identity.tcp_port, Some(DEFAULT_TCP_PORT));
+    }
+
+    /// kdeconnect-kde deviceinfo.h, toUdpDiscoveryPacket.
+    #[test]
+    fn test_a_short_announcement_is_an_identity() {
+        let packet = Packet::new(
+            "kdeconnect.identity".to_string(),
+            serde_json::json!({
+                "deviceId": "test-idaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "deviceName": "Desk",
+                "protocolVersion": 8,
+                "tcpPort": 1716,
+            }),
+        );
+        let identity = Identity::from_packet(packet).expect("enough to connect");
+        assert_eq!(
+            DeviceType::parse_device_type(&identity.device_type),
+            DeviceType::Unknown
+        );
     }
 
     #[test]

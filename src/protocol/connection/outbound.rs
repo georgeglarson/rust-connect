@@ -183,7 +183,13 @@ impl ConnectionManager {
         // tcpSocketConnected's write-failure leg, :395-399): the dial
         // succeeded but the plaintext identity write itself failed — same
         // recovery.
-        let identity_packet = our_identity.to_tcp_packet()?;
+        // It says who it is for, so that a device which got this one's
+        // address meanwhile turns it away (LanLinkProvider.kt, udpPacketReceived).
+        let mut addressed = our_identity.clone();
+        if let Some(peer) = expected_identity {
+            addressed = addressed.addressed_to(&peer.device_id, peer.protocol_version);
+        }
+        let identity_packet = addressed.to_tcp_packet()?;
         let identity_bytes = PacketSerializer::serialize(&identity_packet)?;
         let mut tcp_stream = tcp_stream;
         if let Err(e) = tcp_stream.write_all(&identity_bytes).await {
@@ -309,6 +315,12 @@ impl ConnectionManager {
                 )));
             }
         }
+        // A peer that does not read whom we addressed would stay otherwise.
+        if addressed.target_device_id.is_some_and(|id| id != device_id) {
+            return Err(Error::InvalidPacket(format!(
+                "Another device answered at {addr}: '{device_id}'"
+            )));
+        }
 
         if let Some(ref cert_der) = peer_cert_der {
             let cert_cn = crate::protocol::crypto::extract_cn_from_der(cert_der)?;
@@ -383,6 +395,9 @@ impl ConnectionManager {
             let mut connections = self.connections.write().await;
             connections.insert(device_id.clone(), Arc::new(connection));
         }
+        // Again: the link this one replaced may have recorded its own.
+        self.record_capabilities_if_current(&remote_identity, generation)
+            .await;
 
         self.cleanup_stale_generations().await;
 

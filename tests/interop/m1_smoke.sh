@@ -83,7 +83,7 @@ grep -m1 "Using mdnsh\|Using Avahi" "$KDE_LOG" 2>/dev/null | sed 's/^/[m1] kde m
 # Informational: the CLI view with the per-instance env (brief's alt oracle).
 if [[ "$KDE_SEES_RUST" == "0" ]]; then
     log "--- kdeconnect-cli -l (per-instance env) ---"
-    env "${KDE_ENV[@]}" kdeconnect-cli -l 2>&1 | sed 's/^/[kdeconnect-cli] /' || true
+    env "${KDE_ENV[@]}" "$KDE_CLI" -l 2>&1 | sed 's/^/[kdeconnect-cli] /' || true
 fi
 
 # ---------------------------------------------------------------- verdict

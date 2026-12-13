@@ -201,7 +201,7 @@ pub(super) fn on_device_discovered(
     );
 
     tokio::spawn(async move {
-        if let Err(e) = state.registry.upsert_device(device).await {
+        if let Err(e) = state.registry.add_announced(device).await {
             warn!(error = %e, device_id = %device_id, event = "device_upsert_failed", "Failed to upsert discovered device");
         }
 

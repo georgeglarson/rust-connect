@@ -119,7 +119,7 @@ impl DeviceRegistry {
     }
 
     /// Enforce `MAX_UNPAIRED_DEVICES` before a NEW record is inserted
-    /// (`add()` / the insert branch of `upsert_device()`). Caller must
+    /// (`add()` / the insert branch of `add_announced()`). Caller must
     /// already hold the write lock on `devices` and `incoming` must not yet
     /// be present in it.
     ///
@@ -218,41 +218,18 @@ impl DeviceRegistry {
         }
     }
 
-    pub async fn upsert_device(&self, device: Device) -> Result<()> {
+    /// Add a device that announced itself. Of one already known only
+    /// `last_seen` changes: anyone on the network can send an announcement
+    /// in its name. What it says of itself over its own encrypted link
+    /// counts ([`Device::describe`]).
+    pub async fn add_announced(&self, device: Device) -> Result<()> {
         let should_save = {
             let mut devices = self.devices.write().await;
             if let Some(existing) = devices.get_mut(&device.id) {
-                // A known device re-announcing itself carries a CURRENT identity.
-                // Refresh what the identity owns and keep what the lifecycle owns.
-                // Only bumping last_seen froze name, protocol version and
-                // capabilities at first-discovery values forever: observed
-                // 2026-07-30, a phone first seen in April still reported empty
-                // capability lists while connected and paired.
-                existing.name = device.name;
-                existing.device_type = device.device_type;
-                existing.protocol_version = device.protocol_version;
-                // kde's empty-cap guard lives in ONE place —
-                // Device::apply_capability_update (types.rs) — shared with
-                // the lifecycle reconnect path. See its doc for the
-                // upstream cite and the PR #12 finding that split-site
-                // guards invite.
-                existing.apply_capability_update(
-                    device.incoming_capabilities,
-                    device.outgoing_capabilities,
-                );
-                // Discovery re-announces carry no address of their own; don't
-                // erase one we already learned.
-                if device.address.is_some() {
-                    existing.address = device.address;
-                }
-                // state, state_since, paired_at, certificate_fingerprint,
-                // verification_key and discovered_at belong to the lifecycle and
-                // to history. Copying the incoming record wholesale would unpair
-                // the device on every discovery packet.
                 existing.update_last_seen();
             } else {
                 self.enforce_unpaired_cap(&mut devices, &device).await;
-                info!(device_id = %device.id, event = "device_upserted", "Adding new device via upsert");
+                info!(device_id = %device.id, event = "device_announced", "Adding a device that announced itself");
                 devices.insert(device.id.clone(), device);
             }
             self.persist_path.is_some()
@@ -990,11 +967,11 @@ mod tests {
 
         let failure_logs = capture_logs_async(|| async {
             registry
-                .upsert_device(test_device("dev-1"))
+                .add_announced(test_device("dev-1"))
                 .await
                 .expect("upsert");
             registry
-                .upsert_device(test_device("dev-2"))
+                .add_announced(test_device("dev-2"))
                 .await
                 .expect("upsert");
         })
@@ -1016,7 +993,7 @@ mod tests {
 
         let recovery_logs = capture_logs_async(|| async {
             registry
-                .upsert_device(test_device("dev-3"))
+                .add_announced(test_device("dev-3"))
                 .await
                 .expect("upsert");
         })
@@ -1048,14 +1025,31 @@ mod device_record_accuracy_tests {
         )
     }
 
-    /// A device we already know re-announces itself on every discovery. Its
+    /// What `device` says of itself over its own link.
+    async fn says(registry: &DeviceRegistry, device: Device) -> Result<()> {
+        let id = device.id.clone();
+        registry
+            .modify(&id, |known| {
+                known.describe(
+                    device.name,
+                    device.device_type,
+                    device.protocol_version,
+                    device.incoming_capabilities,
+                    device.outgoing_capabilities,
+                );
+                Ok(())
+            })
+            .await
+    }
+
+    /// A device we already know says who it is on every connection. Its
     /// identity-derived fields (name, type, protocol version, capabilities) are
     /// whatever the CURRENT identity packet says; keeping the values captured the
     /// first time we ever saw it means a record that can never self-correct. Seen
     /// live 2026-07-30: a phone discovered in April still reported empty
     /// capability lists while connected and paired.
     #[tokio::test]
-    async fn test_upsert_refreshes_identity_derived_fields() -> anyhow::Result<()> {
+    async fn test_described_refreshes_identity_derived_fields() -> anyhow::Result<()> {
         let registry = DeviceRegistry::new();
         registry
             .add(dev("aaaabbbbccccddddeeeeffff00001111"))
@@ -1066,7 +1060,7 @@ mod device_record_accuracy_tests {
         fresh.protocol_version = 9;
         fresh.incoming_capabilities = vec!["kdeconnect.notification".to_string()];
         fresh.outgoing_capabilities = vec!["kdeconnect.battery".to_string()];
-        registry.upsert_device(fresh).await?;
+        says(&registry, fresh).await?;
 
         let got = registry
             .get(&"aaaabbbbccccddddeeeeffff00001111".to_string())
@@ -1075,6 +1069,13 @@ mod device_record_accuracy_tests {
         assert_eq!(got.protocol_version, 9);
         assert_eq!(got.incoming_capabilities, vec!["kdeconnect.notification"]);
         assert_eq!(got.outgoing_capabilities, vec!["kdeconnect.battery"]);
+
+        let mut silent = got.clone();
+        silent.device_type = DeviceType::Unknown;
+        says(&registry, silent).await?;
+        let after = registry.get(&got.id).await?;
+        assert_eq!(after.device_type, got.device_type);
+        assert_ne!(after.device_type, DeviceType::Unknown);
         Ok(())
     }
 
@@ -1086,7 +1087,7 @@ mod device_record_accuracy_tests {
     /// send both (this is hostile-input hardening, adversary class A/B —
     /// reachable via a crafted UDP identity, not via normal operation).
     #[tokio::test]
-    async fn test_upsert_empty_capabilities_do_not_clobber_known_ones() -> anyhow::Result<()> {
+    async fn test_described_empty_capabilities_do_not_clobber_known_ones() -> anyhow::Result<()> {
         let registry = DeviceRegistry::new();
         let mut known = dev("aaaabbbbccccddddeeeeffff00003333");
         known.incoming_capabilities = vec!["kdeconnect.notification".to_string()];
@@ -1097,7 +1098,7 @@ mod device_record_accuracy_tests {
         empty_caps.name = "test phone (renamed)".to_string();
         empty_caps.incoming_capabilities = vec![];
         empty_caps.outgoing_capabilities = vec![];
-        registry.upsert_device(empty_caps).await?;
+        says(&registry, empty_caps).await?;
 
         let got = registry
             .get(&"aaaabbbbccccddddeeeeffff00003333".to_string())
@@ -1124,7 +1125,7 @@ mod device_record_accuracy_tests {
     /// list (not just the empty one) — matching kde's all-or-nothing pair
     /// update, not a per-field one.
     #[tokio::test]
-    async fn test_upsert_one_empty_one_populated_still_does_not_update() -> anyhow::Result<()> {
+    async fn test_described_one_empty_one_populated_still_does_not_update() -> anyhow::Result<()> {
         let registry = DeviceRegistry::new();
         let mut known = dev("aaaabbbbccccddddeeeeffff00004444");
         known.incoming_capabilities = vec!["kdeconnect.notification".to_string()];
@@ -1134,7 +1135,7 @@ mod device_record_accuracy_tests {
         let mut half_empty = dev("aaaabbbbccccddddeeeeffff00004444");
         half_empty.incoming_capabilities = vec!["kdeconnect.ping".to_string()];
         half_empty.outgoing_capabilities = vec![]; // outgoing empty
-        registry.upsert_device(half_empty).await?;
+        says(&registry, half_empty).await?;
 
         let got = registry
             .get(&"aaaabbbbccccddddeeeeffff00004444".to_string())
@@ -1152,7 +1153,7 @@ mod device_record_accuracy_tests {
     /// the guard's negative-space check, pinning that the fix doesn't
     /// accidentally freeze capabilities forever.
     #[tokio::test]
-    async fn test_upsert_both_non_empty_still_updates() -> anyhow::Result<()> {
+    async fn test_described_both_non_empty_still_updates() -> anyhow::Result<()> {
         let registry = DeviceRegistry::new();
         let mut known = dev("aaaabbbbccccddddeeeeffff00005555");
         known.incoming_capabilities = vec!["kdeconnect.notification".to_string()];
@@ -1162,7 +1163,7 @@ mod device_record_accuracy_tests {
         let mut fresh = dev("aaaabbbbccccddddeeeeffff00005555");
         fresh.incoming_capabilities = vec!["kdeconnect.ping".to_string()];
         fresh.outgoing_capabilities = vec!["kdeconnect.sms".to_string()];
-        registry.upsert_device(fresh).await?;
+        says(&registry, fresh).await?;
 
         let got = registry
             .get(&"aaaabbbbccccddddeeeeffff00005555".to_string())
@@ -1187,7 +1188,7 @@ mod device_record_accuracy_tests {
         registry.add(known).await?;
 
         registry
-            .upsert_device(dev("aaaabbbbccccddddeeeeffff00002222"))
+            .add_announced(dev("aaaabbbbccccddddeeeeffff00002222"))
             .await?;
 
         let got = registry
@@ -1221,7 +1222,7 @@ mod unpaired_cap_tests {
 
     fn unpaired_device(id: &str) -> Device {
         // Discovered is the state `Device::new` produces and the state a
-        // device is in at the moment `registry.add()`/`upsert_device()` is
+        // device is in at the moment `registry.add()`/`add_announced()` is
         // called on the real insertion path (lifecycle.rs:110-120) —
         // transition to Connected happens strictly AFTER the insert, via
         // `update()`, which this fix does not touch.
@@ -1451,7 +1452,7 @@ mod unpaired_cap_tests {
 
     /// Test 5: fallback. With no `paired_ids` handle wired (`None` — the
     /// state older test setups are in), the unpaired cap still bounds
-    /// growth on both insert paths (`add()` and `upsert_device()`). The
+    /// growth on both insert paths (`add()` and `add_announced()`). The
     /// persistence filter degrades to `Device::is_paired()` in this mode
     /// (documented, accepted: production always wires the handle in
     /// app.rs) — this test covers the cap, not the persistence gate.
@@ -1461,7 +1462,7 @@ mod unpaired_cap_tests {
 
         for i in 0..200 {
             registry
-                .upsert_device(unpaired_device(&format!("flood-{i}")))
+                .add_announced(unpaired_device(&format!("flood-{i}")))
                 .await
                 .expect("upsert device");
         }
