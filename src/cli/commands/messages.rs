@@ -1,0 +1,206 @@
+//! Messages on the command line
+//!
+//! Single Responsibility: a phone's conversations: list them, read one,
+//! send a message, and save a file that came with one.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde::de::DeserializeOwned;
+use serde_json::json;
+
+use super::{device_path, envelope_data, resolve_device_id};
+use crate::cli::client::ApiClient;
+use crate::cli::{CliError, MessagesAction};
+use crate::plugins::sms::{SmsMessage, SmsThread};
+
+/// As many conversations as the API gives at once.
+const PAGE: usize = 200;
+
+pub(super) fn run(
+    client: &ApiClient,
+    device_id: &str,
+    action: Option<&MessagesAction>,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device = device_path(&resolve_device_id(client, device_id)?);
+    match action {
+        None => list(client, &device, json, out),
+        Some(MessagesAction::Show { conversation, last }) => {
+            show(client, &device, *conversation, *last, json, out)
+        }
+        Some(MessagesAction::Send {
+            text,
+            to,
+            conversation,
+            file,
+            sim,
+        }) => {
+            let mut message = json!({ "messageBody": text });
+            match conversation {
+                Some(conversation) => message["threadId"] = json!(conversation),
+                None => message["addresses"] = json!(to),
+            }
+            if let Some(sim) = sim {
+                message["subId"] = json!(sim);
+            }
+            let files = file.iter().map(|path| read(path));
+            message["attachments"] = files.collect::<Result<_, _>>()?;
+            // Pictures go to the phone before this is answered.
+            let path = format!("{device}/sms/send");
+            let body = client.post_json_within(&path, &message, None)?;
+            if json {
+                writeln!(out, "{body}")?;
+            } else {
+                // Whether it went on to the network, only the phone knows.
+                writeln!(out, "Given to the phone to send.")?;
+            }
+            Ok(())
+        }
+        Some(MessagesAction::Save { file, path }) => save(client, &device, *file, path, out),
+    }
+}
+
+/// `data[key]` of what the daemon answers.
+fn fetch<T: DeserializeOwned>(client: &ApiClient, path: &str, key: &str) -> Result<T, CliError> {
+    let data = envelope_data(&client.get(path)?)?;
+    let value = data.get(key).cloned().unwrap_or_default();
+    serde_json::from_value(value)
+        .map_err(|e| CliError::Api(format!("daemon reply has no \"{key}\": {e}")))
+}
+
+fn list(
+    client: &ApiClient,
+    device: &str,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let mut threads: Vec<SmsThread> = Vec::new();
+    for page in 1.. {
+        let path = format!("{device}/sms/threads?page={page}&limit={PAGE}");
+        let more: Vec<SmsThread> = fetch(client, &path, "threads")?;
+        let last = more.len() < PAGE;
+        threads.extend(more);
+        if last {
+            break;
+        }
+    }
+    if json {
+        let threads = json!({ "conversations": threads });
+        writeln!(out, "{threads}")?;
+        return Ok(());
+    }
+    if threads.is_empty() {
+        writeln!(out, "No conversations yet.")?;
+    }
+    for thread in threads {
+        let addresses = thread.addresses.iter().filter_map(|a| a.address.as_deref());
+        let who = match &thread.name {
+            Some(name) => name.clone(),
+            None => addresses.collect::<Vec<_>>().join(", "),
+        };
+        let new = if thread.unread { "new " } else { "" };
+        let said = match thread.snippet.as_deref() {
+            None | Some("") => "(picture or file)",
+            Some(text) => text,
+        };
+        let (id, date) = (thread.thread_id, date(thread.date.unwrap_or_default()));
+        writeln!(
+            out,
+            "{id:>6}  {date}  {new}{}: {}",
+            one_line(&who),
+            one_line(said)
+        )?;
+    }
+    Ok(())
+}
+
+fn show(
+    client: &ApiClient,
+    device: &str,
+    conversation: i64,
+    last: usize,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let path = format!("{device}/sms/threads/{conversation}");
+    let messages: Vec<SmsMessage> = fetch(client, &path, "messages")?;
+    let messages = &messages[messages.len().saturating_sub(last)..];
+    if json {
+        let messages = json!({ "messages": messages });
+        writeln!(out, "{messages}")?;
+        return Ok(());
+    }
+    if messages.is_empty() {
+        writeln!(out, "Nothing here of conversation {conversation}.")?;
+    }
+    for message in messages {
+        // The first address is who wrote it, also in a group.
+        let from = message.addresses.first().and_then(|a| a.address.as_deref());
+        let who = if message.is_received() {
+            from.unwrap_or("unknown")
+        } else {
+            "me"
+        };
+        let (date, who) = (date(message.date.unwrap_or_default()), one_line(who));
+        let body = message.body.as_deref().unwrap_or_default();
+        writeln!(out, "{date}  {who}: {}", shown(body))?;
+        for file in message.attachments.iter().flatten() {
+            let kind = file["mime_type"].as_str().unwrap_or("unknown");
+            if let Some(id) = file["part_id"].as_i64() {
+                writeln!(out, "    file {id} ({})", one_line(kind))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn one_line(text: &str) -> String {
+    text.replace(char::is_control, "\u{fffd}")
+}
+
+/// Text from the phone, without what would command the terminal.
+fn shown(text: &str) -> String {
+    let lines = text.lines().map(one_line);
+    lines.collect::<Vec<_>>().join("\n    ")
+}
+
+fn date(ms: i64) -> String {
+    let date = jiff::Timestamp::from_millisecond(ms).unwrap_or_default();
+    let local = date.to_zoned_datetime(jiff::tz::TimeZone::system());
+    local.strftime("%Y-%m-%d %H:%M").to_string()
+}
+
+fn read(path: &Path) -> Result<serde_json::Value, CliError> {
+    use base64::Engine;
+    let content = std::fs::read(path)
+        .map_err(|e| CliError::Usage(format!("cannot read {}: {e}", path.display())))?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    Ok(json!({
+        "fileName": name,
+        "mimeType": mime_guess::from_path(path).first_or_octet_stream().essence_str(),
+        "base64EncodedFile": base64::engine::general_purpose::STANDARD.encode(content),
+    }))
+}
+
+fn save(
+    client: &ApiClient,
+    device: &str,
+    file: i64,
+    path: &PathBuf,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let failed =
+        |e: std::io::Error| CliError::Usage(format!("cannot write {}: {e}", path.display()));
+    let folder = match path.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
+    // Only a whole file gets the name, and none is written over.
+    let mut part = tempfile::NamedTempFile::new_in(folder).map_err(failed)?;
+    let size = client.get_file(&format!("{device}/sms/attachments/{file}"), &mut part)?;
+    part.persist_noclobber(path).map_err(|e| failed(e.error))?;
+    writeln!(out, "Saved {} ({size} bytes).", path.display())?;
+    Ok(())
+}

@@ -6,6 +6,7 @@
 //! resolution stay in `super`.
 
 mod files;
+mod messages;
 mod share;
 
 use std::io::Write;
@@ -115,6 +116,9 @@ pub fn execute(
             files,
             open,
         } => share::send(client, device_id, files, *open, json, out),
+        Command::Messages { device_id, action } => {
+            messages::run(client, device_id, action.as_ref(), json, out)
+        }
         Command::Transfers { cancel } => share::transfers(client, *cancel, json, out),
         Command::Browse { device_id, folder } => {
             files::mount(client, device_id, folder.as_deref(), true, json, out)

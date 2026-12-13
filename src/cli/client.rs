@@ -14,9 +14,10 @@ use crate::cli::CliError;
 /// forever.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Cap on response bodies read into memory; the daemon only returns small
-/// JSON envelopes, so anything past this is a malfunctioning endpoint.
-const MAX_RESPONSE_BODY_BYTES: u64 = 10 * 1024 * 1024;
+/// Cap on response bodies read into memory. The largest, a conversation with
+/// small copies of all its pictures, stays below; past it an endpoint
+/// malfunctions.
+const MAX_RESPONSE_BODY_BYTES: u64 = 256 * 1024 * 1024;
 
 pub struct ClientConfig {
     pub base_url: String,
@@ -147,6 +148,23 @@ impl ApiClient {
             .header("Expect", "100-continue")
             .send(ureq::SendBody::from_reader(&mut content));
         self.finish(url, resp)
+    }
+
+    /// Write what is at `path` to `to`, however long it takes: the daemon
+    /// may have to get it from a device first. Answers how much it was.
+    pub fn get_file(&self, path: &str, to: &mut impl std::io::Write) -> Result<u64, CliError> {
+        let url = self.url(path);
+        let request = self.file_agent.get(&url);
+        let resp = request.header("X-API-Key", &self.api_key).call();
+        match resp {
+            Ok(mut resp) if resp.status().is_success() => {
+                Ok(std::io::copy(&mut resp.body_mut().as_reader(), to)?)
+            }
+            resp => Err(match self.finish(url, resp) {
+                Err(error) => error,
+                Ok(body) => CliError::Api(body),
+            }),
+        }
     }
 
     fn url(&self, path: &str) -> String {

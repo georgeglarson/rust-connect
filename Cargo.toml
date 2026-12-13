@@ -79,7 +79,7 @@ ureq = { version = "3", default-features = false }
 
 # Utilities
 uuid = { version = "1", features = ["v4", "serde"] }
-jiff = { version = "1", default-features = false, features = ["std", "serde"] }
+jiff = { version = "1", default-features = false, features = ["std", "serde", "tz-system", "tzdb-zoneinfo"] }
 futures = "0.3"
 
 # Crypto

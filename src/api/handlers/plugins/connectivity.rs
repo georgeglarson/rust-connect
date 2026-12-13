@@ -74,6 +74,7 @@ mod tests {
     fn the_first_of_the_best_stands_for_all() {
         let sims = [(1, "LTE"), (3, "5G"), (3, "HSPA")];
         let sims = sims.map(|(signal_strength, network_type)| Sim {
+            id: 1,
             name: None,
             signal_strength,
             network_type: network_type.to_string(),
@@ -86,9 +87,9 @@ mod tests {
                 "signal_strength": 3,
                 "network_type": "5G",
                 "sims": [
-                    { "signal_strength": 1, "network_type": "LTE" },
-                    { "signal_strength": 3, "network_type": "5G" },
-                    { "signal_strength": 3, "network_type": "HSPA" },
+                    { "id": 1, "signal_strength": 1, "network_type": "LTE" },
+                    { "id": 1, "signal_strength": 3, "network_type": "5G" },
+                    { "id": 1, "signal_strength": 3, "network_type": "HSPA" },
                 ],
             })
         );

@@ -66,7 +66,7 @@ impl SmsMessage {
     }
 
     /// Android's MESSAGE_TYPE_INBOX.
-    fn is_received(&self) -> bool {
+    pub(crate) fn is_received(&self) -> bool {
         self.message_type == Some(1)
     }
 }

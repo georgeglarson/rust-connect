@@ -28,7 +28,6 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
     fetchAPI: (m, p) => { seen.asked.push(p); return fetchAPI(m, p); },
     renderPluginData: (p, d) => { seen.painted.push(p); seen.data = d; },
     renderDevices() {}, logEvent() {},
-    resetSmsView: () => seen.resets.push('sms'),
     resetCallsView: () => seen.resets.push('calls'),
     scheduleSmsRefresh: () => seen.asked.push('sms, shortly'), scheduleCallsRefresh() {},
     setTimeout: (f, ms) => seen.timers.push([f, ms]),
@@ -62,7 +61,7 @@ test('a phone that leaves takes its data off the page, and nothing is read back'
   assert.equal(els['sftp-info'].textContent, '');
   assert.equal(els['clipboard-result'].textContent, '');
   assert.equal(els['mpris-players'].cleared, 1);
-  assert.deepEqual(seen.resets, ['sms', 'calls']);
+  assert.deepEqual(seen.resets, ['calls']);
   assert.deepEqual(seen.asked, []);
 });
 
@@ -105,7 +104,7 @@ test('a phone that comes back fills the open tab', () => {
     const { linked, seen } = open(tab);
     linked('a', true);
     assert.deepEqual(seen.asked, [`/devices/a/${path}`, ...more]);
-    assert.deepEqual(seen.resets, ['sms', 'calls'], 'the page may have missed it leaving');
+    assert.deepEqual(seen.resets, ['calls'], 'the page may have missed it leaving');
   }
   const { linked, seen } = open('core');
   linked('a', true);
@@ -125,7 +124,7 @@ test('state changes are followed for every phone', () => {
   s.event(change('b', 'disconnected', 'connected'));
   s.event(change('a', 'connected', 'disconnected'));
   assert.deepEqual([...o.ctx.awayDevices], ['a']);
-  assert.equal(o.seen.resets.length, 2);
+  assert.equal(o.seen.resets.length, 1);
 });
 
 test('what was sent before the phone left does not come back', () => {
