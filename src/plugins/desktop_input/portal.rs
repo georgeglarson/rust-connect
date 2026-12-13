@@ -23,7 +23,9 @@ use crate::utils::screens::Screen;
 
 const REMOTE_DESKTOP: &str = "org.freedesktop.portal.RemoteDesktop";
 
-const KEYBOARD_AND_POINTER: u32 = 3;
+const KEYBOARD: u32 = 1;
+const POINTER: u32 = 2;
+const KEYBOARD_AND_POINTER: u32 = KEYBOARD | POINTER;
 
 /// Somebody who said no is not asked again at the next movement.
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60);
@@ -38,9 +40,12 @@ pub(crate) struct Portal {
 }
 
 enum State {
-    Closed { since: Option<Instant> },
+    Closed {
+        since: Option<Instant>,
+    },
     Asking,
-    Open(ObjectPath<'static>),
+    /// With what the user allows of it.
+    Open(ObjectPath<'static>, u32),
 }
 
 type Options = HashMap<&'static str, Variant<'static>>;
@@ -63,7 +68,7 @@ impl Portal {
 
     #[cfg(test)]
     pub(super) fn is_open(&self) -> bool {
-        matches!(&*self.lock(), State::Open(_))
+        matches!(&*self.lock(), State::Open(..))
     }
 
     #[cfg(test)]
@@ -81,12 +86,15 @@ impl Portal {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The session, when the user has agreed. Asks them if they have not
-    /// been: what comes before they answer is not for later.
-    fn session(&self) -> Option<ObjectPath<'static>> {
+    /// The session, when the user has agreed to input of this kind. Asks
+    /// them if they have not been: what comes before they answer is not for
+    /// later.
+    fn session(&self, kind: u32) -> Option<ObjectPath<'static>> {
         let mut state = self.lock();
         match &*state {
-            State::Open(session) => return Some(session.clone()),
+            State::Open(session, allowed) => {
+                return (allowed & kind != 0).then(|| session.clone());
+            }
             State::Asking => return None,
             State::Closed { since } => {
                 if since.is_some_and(|since| since.elapsed() < ASK_AGAIN_AFTER) {
@@ -100,9 +108,9 @@ impl Portal {
             let opened = this.open().await;
             let since = Some(Instant::now());
             *this.lock() = match opened {
-                Ok(session) => {
+                Ok((session, allowed)) => {
                     info!(event = "input_allowed", "The desktop takes input from devices");
-                    State::Open(session)
+                    State::Open(session, allowed)
                 }
                 Err(e) => {
                     warn!(error = %e, event = "input_not_allowed", "The desktop takes no input from devices");
@@ -113,7 +121,7 @@ impl Portal {
         None
     }
 
-    async fn open(&self) -> zbus::Result<ObjectPath<'static>> {
+    async fn open(&self) -> zbus::Result<(ObjectPath<'static>, u32)> {
         let options = Options::from([("session_handle_token", unique().into())]);
         let mut made = self.agreed("CreateSession", &options).await?;
         let session = made.remove("session_handle");
@@ -133,7 +141,8 @@ impl Portal {
         let start = (&session, "", Options::new());
         let mut started = self.agreed("Start", &start).await?;
         let allowed = started.remove("devices").map(u32::try_from).transpose()?;
-        if allowed.is_none_or(|kinds| kinds & KEYBOARD_AND_POINTER == 0) {
+        let allowed = allowed.unwrap_or_default() & KEYBOARD_AND_POINTER;
+        if allowed == 0 {
             return Err(failure("neither keys nor movements are allowed"));
         }
         // Each is good for one time.
@@ -143,7 +152,7 @@ impl Portal {
                 warn!(error = %e, event = "input_token_not_kept", "The desktop will ask again after a restart");
             }
         }
-        Ok(session)
+        Ok((session, allowed))
     }
 
     async fn agreed<B>(&self, method: &str, body: &B) -> zbus::Result<HashMap<String, OwnedVariant>>
@@ -175,7 +184,7 @@ impl Portal {
 
     /// False as long as the user has not agreed.
     pub(super) fn type_it(&self, ch: char, held: Modifiers) -> Result<bool> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.session(KEYBOARD) else {
             return Ok(false);
         };
         let sym = match ch {
@@ -225,18 +234,18 @@ fn failure(why: &str) -> zbus::Error {
 
 impl Desktop for Portal {
     fn keys(&mut self, keys: &[(KeyCode, bool)]) -> Result<()> {
-        let Some(session) = self.session() else {
-            return Ok(());
-        };
         let mut all = Ok(());
         for (key, pressed) in keys {
-            all = all.and(self.key(&session, *key, *pressed));
+            let kind = if is_button(*key) { POINTER } else { KEYBOARD };
+            if let Some(session) = self.session(kind) {
+                all = all.and(self.key(&session, *key, *pressed));
+            }
         }
         all
     }
 
     fn wheel(&mut self, horizontal: bool, clicks: i32) -> Result<()> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.session(POINTER) else {
             return Ok(());
         };
         // Down is the positive direction here.
@@ -246,7 +255,7 @@ impl Desktop for Portal {
     }
 
     fn move_by(&mut self, dx: i32, dy: i32) -> Result<()> {
-        let Some(session) = self.session() else {
+        let Some(session) = self.session(POINTER) else {
             return Ok(());
         };
         let event = (&session, Options::new(), f64::from(dx), f64::from(dy));

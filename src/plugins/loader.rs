@@ -139,7 +139,9 @@ pub fn load_default_plugins(
             })
         },
         shareinputdevicesremote: Arc::new(
-            super::ShareInputDevicesRemotePlugin::new(desktop_input).with_switches(plugin_switches),
+            super::ShareInputDevicesRemotePlugin::new(desktop_input)
+                .with_switches(plugin_switches)
+                .with_connection_manager(connection_manager.clone()),
         ),
         virtualmonitor: Arc::new(
             super::VirtualMonitorPlugin::new()

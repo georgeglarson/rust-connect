@@ -23,6 +23,9 @@ pub(super) const USER: &str = "user";
 
 const SERVER: &str = "krdpserver";
 
+/// KDE's own, which need not be the default for such links.
+const VIEWER: &str = "krdc";
+
 /// How often it looks whether the server is ready.
 const LOOK: Duration = Duration::from_millis(100);
 
@@ -39,7 +42,8 @@ pub(crate) enum Ended {
     },
 }
 
-pub(super) type Ready<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+/// Tells the device. Whether that worked.
+pub(super) type Ready<'a> = Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
 
 /// What the plugin needs of this computer.
 #[async_trait::async_trait]
@@ -76,19 +80,26 @@ impl Desktop for ThisDesktop {
     }
 
     async fn opens(&self, scheme: &str) -> bool {
-        // KDE's own, which need not be the default for them.
-        if outside::finds("krdc") {
-            return true;
-        }
-        let mut asks = Command::new("xdg-mime");
-        asks.args(["query", "default"]);
-        asks.arg(format!("x-scheme-handler/{scheme}"));
-        let answer = asks.stdin(Stdio::null()).output().await;
-        answer.is_ok_and(|answer| !answer.stdout.trim_ascii().is_empty())
+        outside::finds(VIEWER) || is_opened_by_default(scheme).await
     }
 
     async fn open(&self, url: &str) -> bool {
-        XdgOpenUrlOpener.open(url).await
+        let scheme = url.split(':').next().unwrap_or_default();
+        if !outside::finds(VIEWER) || is_opened_by_default(scheme).await {
+            return XdgOpenUrlOpener.open(url).await;
+        }
+        let mut viewer = Command::from(outside::command(VIEWER, &[url.into()]));
+        viewer.stdin(Stdio::null()).stdout(Stdio::null());
+        match viewer.stderr(Stdio::null()).spawn() {
+            Ok(mut child) => {
+                tokio::spawn(async move { child.wait().await });
+                true
+            }
+            Err(e) => {
+                warn!(error = %e, event = "viewer_not_started", "Could not start KRDC");
+                false
+            }
+        }
     }
 
     fn screens(&self) -> Result<Vec<Screen>> {
@@ -118,6 +129,14 @@ impl Desktop for ThisDesktop {
         let is_ready = || is_taken(port);
         run(command.into(), unit.as_deref(), is_ready, ready, stop).await
     }
+}
+
+async fn is_opened_by_default(scheme: &str) -> bool {
+    let mut asks = Command::new("xdg-mime");
+    asks.args(["query", "default"]);
+    asks.arg(format!("x-scheme-handler/{scheme}"));
+    let answer = asks.stdin(Stdio::null()).output().await;
+    answer.is_ok_and(|answer| !answer.stdout.trim_ascii().is_empty())
 }
 
 /// As virtualmonitorplugin.cpp:234-255. KRDP takes the password nowhere
@@ -157,8 +176,9 @@ async fn run(
         while !is_ready() {
             tokio::time::sleep(LOOK).await;
         }
-        ready.await;
-        std::future::pending::<()>().await;
+        if ready.await {
+            std::future::pending::<()>().await;
+        }
     };
     let status = tokio::select! {
         status = child.wait() => status,
@@ -166,7 +186,13 @@ async fn run(
             end(&mut child, unit).await;
             return Ended::Stopped;
         }
-        () = watch => return Ended::Stopped,
+        () = watch => {
+            end(&mut child, unit).await;
+            return Ended::Failed {
+                crashed: false,
+                why: "The device could not be told.".to_string(),
+            };
+        }
     };
     let said = said.await.unwrap_or_default();
     info!(?status, said, event = "krdp_ended", "KRDP ended");
@@ -279,11 +305,39 @@ mod tests {
             assert!(up.exists(), "too early");
             told.store(true, Ordering::SeqCst);
             stop.cancel();
+            true
         });
         let ended = run(shell(&script), None, || up.exists(), ready, &stop).await;
         assert_eq!(ended, Ended::Stopped);
         assert!(told.load(Ordering::SeqCst));
         assert!(down.exists(), "it could end in its own way");
+    }
+
+    /// Nobody would ever look at it.
+    #[tokio::test]
+    async fn it_ends_when_the_device_cannot_be_told() {
+        let folder = tempfile::tempdir().unwrap();
+        let down = folder.path().join("down");
+        let script = format!(
+            "trap 'touch {}; exit' TERM; while :; do sleep 0.05; done",
+            down.display()
+        );
+        let stop = CancellationToken::new();
+        let untold = Box::pin(async {
+            // Until the shell has read its first line.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            false
+        });
+        let ended = run(shell(&script), None, || true, untold, &stop).await;
+        let why = "The device could not be told.".to_string();
+        assert_eq!(
+            ended,
+            Ended::Failed {
+                crashed: false,
+                why
+            }
+        );
+        assert!(down.exists());
     }
 
     #[tokio::test]
@@ -303,7 +357,7 @@ mod tests {
             let why = why.to_string();
             assert_eq!(ended, Ended::Failed { crashed, why });
         }
-        let never = Box::pin(async {});
+        let never = Box::pin(async { true });
         let none = run(Command::new("/no/such"), None, || false, never, &stop).await;
         assert!(matches!(none, Ended::Failed { crashed: false, .. }));
     }

@@ -15,12 +15,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Deserialize;
 use serde_json::json;
-use tracing::info;
+use tracing::{debug, info};
 
 use super::desktop_input::{DesktopInput, InputAction, Queued, FULL_WIDTH, MAX_WAIT};
 use super::plugin::Plugin;
 use super::PluginSwitches;
 use crate::protocol::types::Packet;
+use crate::protocol::ConnectionManager;
 use crate::utils::errors::Result;
 use crate::utils::screens::{self, Screen};
 
@@ -159,6 +160,7 @@ pub struct ShareInputDevicesRemotePlugin {
     switches: Option<Arc<PluginSwitches>>,
     screens: Arc<Find>,
     guests: Mutex<HashMap<String, Guest>>,
+    connections: Option<Arc<ConnectionManager>>,
 }
 
 impl ShareInputDevicesRemotePlugin {
@@ -168,6 +170,28 @@ impl ShareInputDevicesRemotePlugin {
             switches: None,
             screens: Arc::new(screens::of_this_computer),
             guests: Mutex::default(),
+            connections: None,
+        }
+    }
+
+    pub fn with_connection_manager(mut self, connections: Arc<ConnectionManager>) -> Self {
+        self.connections = Some(connections);
+        self
+    }
+
+    /// Nothing more is done with its input here. A computer that is still
+    /// connected gets it back.
+    async fn leaves(&self, device_id: &str) {
+        let was_here = self.lock().remove(device_id).is_some();
+        let (Some(connections), true) = (&self.connections, was_here) else {
+            return;
+        };
+        let to = device_id.to_string();
+        for packet in release((0.0, 0.0)).into_iter().flatten() {
+            let sent = connections.send_farewell(&to, &packet);
+            if let Err(e) = sent.await {
+                debug!(device_id = %device_id, error = %e, event = "pointer_not_returned", "Could not tell the computer that its pointer is back");
+            }
         }
     }
 
@@ -219,11 +243,11 @@ impl Plugin for ShareInputDevicesRemotePlugin {
     }
 
     async fn on_disconnected(&self, device_id: &str) {
-        self.lock().remove(device_id);
+        self.leaves(device_id).await;
     }
 
     async fn forget(&self, device_id: &str) {
-        self.lock().remove(device_id);
+        self.leaves(device_id).await;
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
@@ -338,6 +362,42 @@ mod tests {
         assert_eq!(here.enters(2, 0.0, 100.0).await, None);
         here.plugin.forget(DESK).await;
         assert_eq!(here.moves(5000.0, 0.0).await, None);
+    }
+
+    /// The switch is off by the time the plugin hears of it.
+    #[tokio::test]
+    async fn the_other_computer_gets_its_pointer_back_when_this_is_turned_off() {
+        use crate::api::handlers::device_tests::{
+            connect_paired_peer, test_state, OUR_ID, PEER_ID,
+        };
+        let (state, _dirs) = test_state();
+        let (wire, ..) = connect_paired_peer(&state).await;
+        let mut here = here(&TWO);
+        here.plugin.connections = Some(state.connection_manager.clone());
+        let peer = PEER_ID.to_string();
+        let name = here.plugin.name();
+        state.plugin_switches.set(&peer, name, false).await.unwrap();
+        let enters = json!({ "exitEdge": 2, "deltax": 0.0, "deltay": 1.0 });
+        let enters = Packet::new(REQUEST.to_string(), enters);
+        assert!(here
+            .plugin
+            .handle_packet(PEER_ID, enters)
+            .await
+            .unwrap()
+            .is_none());
+        here.plugin.on_disconnected(PEER_ID).await;
+        // Once is enough.
+        here.plugin.forget(PEER_ID).await;
+        let end = Packet::new("kdeconnect.ping".to_string(), json!({}));
+        state
+            .connection_manager
+            .send_packet(&peer, &end)
+            .await
+            .unwrap();
+        for want in [RELEASE, "kdeconnect.ping"] {
+            let heard = wire.recv_packet(&OUR_ID.to_string()).await.unwrap();
+            assert_eq!(heard.packet_type, want);
+        }
     }
 
     #[tokio::test]

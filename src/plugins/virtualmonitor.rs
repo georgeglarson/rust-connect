@@ -214,6 +214,7 @@ impl VirtualMonitorPlugin {
             let ready = async {
                 let sent = self.request(device_id, port, &password).await;
                 info!(device_id = %device_id, port, sent, event = "virtual_monitor_started", "Asked the device to show a monitor of this computer");
+                sent
             };
             let ready = Box::pin(ready);
             match desktop.serve(screen, port, &password, ready, stop).await {

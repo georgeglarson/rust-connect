@@ -75,7 +75,12 @@ impl Desktop for Fake {
         if let Some(ended) = next {
             return ended;
         }
-        ready.await;
+        if !ready.await {
+            return Ended::Failed {
+                crashed: false,
+                why: "untold".to_string(),
+            };
+        }
         stop.cancelled().await;
         Ended::Stopped
     }

@@ -350,6 +350,8 @@ enum SendGate<'a> {
     ByPlugin(&'a str),
     /// Our identity, which belongs to the one link it was asked for on.
     OnLink(u64),
+    /// The last word of a plugin that is being turned off.
+    Farewell,
 }
 
 impl ConnectionManager {
@@ -875,6 +877,12 @@ impl ConnectionManager {
             .await
     }
 
+    /// For what a plugin has to take back when it is turned off for a
+    /// device, and for nothing else: its switch does not count any more.
+    pub(crate) async fn send_farewell(&self, device_id: &DeviceId, packet: &Packet) -> Result<()> {
+        self.send_gated(SendGate::Farewell, device_id, packet).await
+    }
+
     /// Send our identity on the link of `generation`, and on no other that
     /// has replaced it.
     pub(crate) async fn send_identity(
@@ -1058,7 +1066,7 @@ impl ConnectionManager {
             return Ok(());
         }
         match gate {
-            SendGate::OnLink(_) => Ok(()),
+            SendGate::OnLink(_) | SendGate::Farewell => Ok(()),
             SendGate::ByType => {
                 let Some(plugin) = self.plugin_blocking(device_id, packet) else {
                     return Ok(());

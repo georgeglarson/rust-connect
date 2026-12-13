@@ -426,7 +426,7 @@ fn every_character_gets_a_key_on_x11() {
         .unwrap()
         .success());
 
-    let mut characters = Characters::of(Place::X11(display));
+    let mut characters = Characters::of(Place::X11(display.clone()));
     assert_eq!(characters.find('z').0.unwrap().code, KeyCode::KEY_Y);
     let mut taken = Vec::new();
     for ch in "\u{436}\u{6f22}\u{1f389}".chars() {
@@ -444,6 +444,19 @@ fn every_character_gets_a_key_on_x11() {
         assert!(characters.find(ch).0.is_some());
     }
     assert!(characters.find('\u{436}').0.is_some());
+
+    // Of two layouts the one in use counts.
+    let both = ["-display", &display, "us,ru"];
+    let set = Command::new("setxkbmap").args(both).status();
+    assert!(set.unwrap().success());
+    let path = format!("/tmp/.X11-unix/X{}", number.trim());
+    let mut server = crate::utils::x11::Server::to(path.as_ref(), &[]).unwrap();
+    for (active, ch) in [(0, 'a'), (1, '\u{444}')] {
+        server.set_active_layout(active);
+        let mut characters = Characters::of(Place::X11(display.clone()));
+        let (key, is_sure) = characters.find(ch);
+        assert_eq!((key.unwrap().code, is_sure), (KeyCode::KEY_A, true), "{ch}");
+    }
 }
 
 /// Asks nobody, and says what was allowed and done.
@@ -451,6 +464,8 @@ fn every_character_gets_a_key_on_x11() {
 struct RemoteDesktop {
     seen: Arc<std::sync::Mutex<Vec<String>>>,
     refuses: Arc<std::sync::atomic::AtomicBool>,
+    /// What the user leaves out: 1 keys, 2 the pointer.
+    without: Arc<std::sync::atomic::AtomicU32>,
 }
 
 const SESSION: &str = "/org/freedesktop/portal/desktop/session/1_1/s";
@@ -529,7 +544,8 @@ impl RemoteDesktop {
             self.say("refused".to_string());
             return self.answer(bus, 1, HashMap::new()).await;
         }
-        let allowed = [("devices", 3u32.into()), ("restore_token", "next".into())];
+        let kinds = 3 & !self.without.load(Ordering::SeqCst);
+        let allowed = [("devices", kinds.into()), ("restore_token", "next".into())];
         self.answer(bus, 0, HashMap::from(allowed)).await
     }
 
@@ -669,4 +685,29 @@ async fn the_user_is_asked_once_and_what_comes_then_is_done() {
     fake_bus::until(|| !found.is_asking()).await;
     act(vec![InputAction::Move { dx: 1, dy: 1 }]).await.unwrap();
     assert!(!found.is_asking() && !found.is_open());
+
+    // Only part of it is allowed: the rest does not end that.
+    portal.refuses.store(false, Ordering::SeqCst);
+    let typed = || InputAction::Type {
+        ch: 'a',
+        mods: Modifiers::default(),
+    };
+    let click = || InputAction::Click(KeyCode::BTN_LEFT);
+    let key = || InputAction::KeyPress {
+        key: KeyCode::KEY_F5,
+        mods: Modifiers::default(),
+    };
+    for (without, want) in [
+        (1, &["button 272 1", "button 272 0"][..]),
+        (2, &["key 63 1", "key 63 0", "sym 0x61 1", "sym 0x61 0"][..]),
+    ] {
+        portal.without.store(without, Ordering::SeqCst);
+        found.a_minute_later();
+        act(vec![click()]).await.unwrap();
+        fake_bus::until(|| found.is_open()).await;
+        portal.said();
+        assert!(act(vec![key(), typed(), click()]).await.unwrap());
+        assert_eq!(portal.said(), want);
+        assert!(found.is_open());
+    }
 }

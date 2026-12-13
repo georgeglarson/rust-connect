@@ -14,6 +14,7 @@ use evdev::KeyCode;
 
 use super::layout::{Key, Layout};
 use crate::utils::wayland::{socket, Connection};
+use crate::utils::x11;
 
 /// Keys that desktops on X11 have no use for, which can get a character.
 pub(super) const SPARE_KEYS: [KeyCode; 12] = [
@@ -117,12 +118,13 @@ impl Characters {
 
 impl Place {
     fn layout(&self) -> Option<Layout> {
-        let keymap = match self {
-            Self::Wayland(socket) => Connection::to(socket).and_then(of_wayland).ok()?,
-            Self::X11(display) => of_x11(display)?,
+        let (keymap, active) = match self {
+            // Only the program that is typed in is told which one is active.
+            Self::Wayland(socket) => (Connection::to(socket).and_then(of_wayland).ok()?, None),
+            Self::X11(display) => (of_x11(display)?, x11::active_layout(display).ok()),
             Self::Unknown => return None,
         };
-        Layout::parse(&keymap)
+        Layout::parse(&keymap, active)
     }
 }
 

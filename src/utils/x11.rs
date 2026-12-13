@@ -15,11 +15,19 @@ use super::screens::Screen;
 /// A server that does not answer for this long is stuck.
 const STUCK: Duration = Duration::from_secs(2);
 
+/// What the keyboard extension calls the one that is typed on.
+const THE_KEYBOARD: u16 = 0x100;
+
 const COOKIE: &[u8] = b"MIT-MAGIC-COOKIE-1";
 
 /// Those of this session, the main one first.
 pub(crate) fn screens() -> Result<Vec<Screen>> {
     Server::of_this_session()?.monitors()
+}
+
+/// Which of the keyboard layouts that are set is in use, from 0.
+pub(crate) fn active_layout(display: &str) -> Result<u32> {
+    Server::of(display)?.active_layout()
 }
 
 /// A service with a `/tmp` of its own does not see the file, but a server
@@ -42,8 +50,11 @@ pub(crate) struct Server {
 
 impl Server {
     pub fn of_this_session() -> Result<Self> {
-        let display = std::env::var("DISPLAY").map_err(|_| ErrorKind::NotFound)?;
-        let number = local_number(&display).ok_or(ErrorKind::Unsupported)?;
+        Self::of(&std::env::var("DISPLAY").map_err(|_| ErrorKind::NotFound)?)
+    }
+
+    fn of(display: &str) -> Result<Self> {
+        let number = local_number(display).ok_or(ErrorKind::Unsupported)?;
         let path = PathBuf::from(format!("/tmp/.X11-unix/X{number}"));
         let keys = std::env::var_os("XAUTHORITY").map(PathBuf::from);
         let keys = keys.or_else(|| Some(dirs::home_dir()?.join(".Xauthority")));
@@ -127,6 +138,20 @@ impl Server {
         self.send(98, 0, &query)?;
         let answer = self.answer()?;
         Ok((answer[8] == 1).then_some(answer[9]))
+    }
+
+    fn keyboard(&mut self) -> Result<u8> {
+        let xkb = self.extension("XKEYBOARD")?.ok_or(ErrorKind::Unsupported)?;
+        // The version that is wanted, 1.0.
+        self.send(xkb, 0, &[1u16.to_ne_bytes(), [0, 0]].concat())?;
+        self.answer()?;
+        Ok(xkb)
+    }
+
+    fn active_layout(&mut self) -> Result<u32> {
+        let xkb = self.keyboard()?;
+        self.send(xkb, 4, &[THE_KEYBOARD.to_ne_bytes(), [0, 0]].concat())?;
+        Ok(self.answer()?[12].into())
     }
 
     /// The main one first. Never none.
@@ -384,6 +409,16 @@ pub(crate) mod tests {
     }
 
     impl Server {
+        /// As the user does with a shortcut.
+        pub(crate) fn set_active_layout(&mut self, number: u8) {
+            let xkb = self.keyboard().unwrap();
+            let mut change = THE_KEYBOARD.to_ne_bytes().to_vec();
+            // No modifiers; the layout locked, and nothing latched.
+            change.extend([0, 0, 1, number, 0, 0, 0, 0, 0, 0]);
+            self.send(xkb, 5, &change).unwrap();
+            self.settle().unwrap();
+        }
+
         /// What is to be seen at a place.
         fn pixel(&mut self, x: u16, y: u16) -> u32 {
             let mut image = words(&[self.root]);

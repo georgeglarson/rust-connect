@@ -34,22 +34,23 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    /// The first layout of a keymap in the text format of xkb.
-    pub fn parse(keymap: &str) -> Option<Self> {
+    /// Layout number `active` of a keymap in the text format of xkb, or the
+    /// first where that is not known.
+    pub fn parse(keymap: &str, active: Option<u32>) -> Option<Self> {
         let keymap = xkb::Keymap::new_from_string(
             &quiet(),
             keymap.to_string(),
             xkb::KEYMAP_FORMAT_TEXT_V1,
             xkb::KEYMAP_COMPILE_NO_FLAGS,
         )?;
-        Some(Self::of(&keymap))
+        Some(Self::of(&keymap, active))
     }
 
     /// The one on keyboards in the US.
     pub fn us() -> &'static Self {
         static US: OnceLock<Layout> = OnceLock::new();
         US.get_or_init(|| {
-            Self::parse(&of_our_own(&[])).unwrap_or(Self {
+            Self::parse(&of_our_own(&[]), None).unwrap_or(Self {
                 keys: HashMap::new(),
                 used: HashSet::new(),
                 one_of_several: false,
@@ -57,7 +58,12 @@ impl Layout {
         })
     }
 
-    fn of(keymap: &xkb::Keymap) -> Self {
+    fn of(keymap: &xkb::Keymap, active: Option<u32>) -> Self {
+        // A key that has fewer of them starts over.
+        let group = |raw: u32| {
+            let count = keymap.num_layouts_for_key(raw.into()).max(1);
+            active.unwrap_or(0) % count
+        };
         let mut keys = HashMap::from([
             ('\n', KeyCode::KEY_ENTER),
             ('\t', KeyCode::KEY_TAB),
@@ -83,16 +89,16 @@ impl Layout {
             .flat_map(|r| (0..4).map(move |l| (r, l)))
         {
             for &raw in codes.iter().filter(|raw| (**raw == rare) == is_rare) {
-                if level >= keymap.num_levels_for_key(raw.into(), 0) {
+                if level >= keymap.num_levels_for_key(raw.into(), group(raw)) {
                     continue;
                 }
-                let Some((shift, alt_gr)) = held(keymap, raw, level) else {
+                let Some((shift, alt_gr)) = held(keymap, raw, group(raw), level) else {
                     continue;
                 };
                 let Ok(code) = u16::try_from(raw - EVDEV_OFFSET) else {
                     continue;
                 };
-                for sym in keymap.key_get_syms_by_level(raw.into(), 0, level) {
+                for sym in keymap.key_get_syms_by_level(raw.into(), group(raw), level) {
                     // The number block depends on NumLock.
                     if (0xff80..=0xffbf).contains(&sym.raw()) {
                         continue;
@@ -115,7 +121,7 @@ impl Layout {
         Self {
             keys,
             used: used.collect(),
-            one_of_several: keymap.num_layouts() > 1,
+            one_of_several: active.is_none() && keymap.num_layouts() > 1,
         }
     }
 
@@ -131,9 +137,9 @@ impl Layout {
 
 /// Whether Shift and AltGr are held for this level of a key. `None` when it
 /// takes anything else.
-fn held(keymap: &xkb::Keymap, raw: u32, level: u32) -> Option<(bool, bool)> {
+fn held(keymap: &xkb::Keymap, raw: u32, group: u32, level: u32) -> Option<(bool, bool)> {
     let mut masks = [0; 16];
-    let count = keymap.key_get_mods_for_level(raw.into(), 0, level, &mut masks);
+    let count = keymap.key_get_mods_for_level(raw.into(), group, level, &mut masks);
     let usable = |mask: &&u32| **mask & !(SHIFT | THIRD_LEVEL) == 0;
     let mask = masks[..count].iter().filter(usable).min()?;
     Some((mask & SHIFT != 0, mask & THIRD_LEVEL != 0))
@@ -255,7 +261,11 @@ mod tests {
             None,
             xkb::KEYMAP_COMPILE_NO_FLAGS,
         );
-        Layout::parse(&keymap.unwrap().get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)).unwrap()
+        Layout::parse(
+            &keymap.unwrap().get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1),
+            None,
+        )
+        .unwrap()
     }
 
     fn key(code: KeyCode, held: &str) -> Option<Key> {
@@ -305,7 +315,7 @@ mod tests {
         let two = named("ru,us");
         assert!(two.one_of_several);
         assert_eq!(two.key('ф'), key(K::KEY_A, ""));
-        assert!(Layout::parse("nonsense").is_none());
+        assert!(Layout::parse("nonsense", None).is_none());
     }
 
     #[test]
@@ -316,7 +326,7 @@ mod tests {
             let (typed, new) = own.key(ch).unwrap();
             assert!(new);
             assert_eq!(own.key(ch), Some((typed, false)));
-            let layout = Layout::parse(&own.keymap()).unwrap();
+            let layout = Layout::parse(&own.keymap(), None).unwrap();
             assert_eq!(layout.key(ch), Some(typed), "{ch}");
             assert_eq!(layout.key('A'), Layout::us().key('A'));
         }
@@ -331,7 +341,7 @@ mod tests {
                 .iter()
                 .any(|e| *e == (e.0, *ch) && e.0.code == typed.code.0));
         }
-        let layout = Layout::parse(&own.keymap()).unwrap();
+        let layout = Layout::parse(&own.keymap(), None).unwrap();
         assert_eq!(layout.key('ü'), None);
         for last in many.iter().rev().take(20) {
             assert!(layout.key(*last).is_some());

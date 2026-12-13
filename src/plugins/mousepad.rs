@@ -4,8 +4,9 @@
 //! for remote input (keyboard/mouse) from the phone.
 //! What is to be done goes to `desktop_input`, which does it.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use evdev::KeyCode;
@@ -430,6 +431,8 @@ fn key_actions(req: &MousepadRequest, has_key: bool, special: i32) -> Vec<InputA
 pub struct MousepadPlugin {
     events_received: AtomicUsize,
     input: Arc<DesktopInput>,
+    /// The devices that hold the left button down.
+    dragging: Mutex<HashSet<String>>,
 }
 
 impl MousepadPlugin {
@@ -437,6 +440,20 @@ impl MousepadPlugin {
         Self {
             events_received: AtomicUsize::new(0),
             input,
+            dragging: Mutex::default(),
+        }
+    }
+
+    fn dragging(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.dragging.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The device can no longer let go of the button itself.
+    fn lets_go(&self, device_id: &str) {
+        let mut dragging = self.dragging();
+        if dragging.remove(device_id) && dragging.is_empty() {
+            self.input
+                .send(vec![InputAction::ButtonUp(KeyCode::BTN_LEFT)], MAX_WAIT);
         }
     }
 
@@ -488,6 +505,10 @@ impl Plugin for MousepadPlugin {
             "kdeconnect.mousepad.keyboardstate".to_string(),
             serde_json::json!({ "state": state }),
         )]
+    }
+
+    async fn on_disconnected(&self, device_id: &str) {
+        self.lets_go(device_id);
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
@@ -572,8 +593,18 @@ impl Plugin for MousepadPlugin {
         } else {
             ("input", MAX_WAIT)
         };
+        let drags = match actions[..] {
+            [InputAction::ButtonDown(_)] => Some(true),
+            [InputAction::ButtonUp(_)] => Some(false),
+            _ => None,
+        };
         match self.input.send(actions, limit) {
             Queued::Yes => {
+                match drags {
+                    Some(true) => drop(self.dragging().insert(device_id.to_string())),
+                    Some(false) => drop(self.dragging().remove(device_id)),
+                    None => {}
+                }
                 info!(
                     device_id = %device_id,
                     event = "mousepad_queued",
@@ -985,6 +1016,35 @@ mod tests {
 
     fn mousepad_packet(body: serde_json::Value) -> Packet {
         Packet::new("kdeconnect.mousepad.request".to_string(), body)
+    }
+
+    /// A drag ends with the device that began it.
+    #[tokio::test]
+    async fn a_button_is_let_go_when_the_device_is_gone() {
+        let (plugin, seen, go) = recording_plugin();
+        drop(go);
+        let hold = || mousepad_packet(serde_json::json!({ "singlehold": true }));
+        let release = || mousepad_packet(serde_json::json!({ "singlerelease": true }));
+        plugin.handle_packet("a", hold()).await.unwrap();
+        plugin.handle_packet("b", hold()).await.unwrap();
+        // The other one still holds it, and one that let go does nothing.
+        plugin.on_disconnected("a").await;
+        plugin.on_disconnected("a").await;
+        plugin.on_disconnected("b").await;
+        plugin.handle_packet("a", hold()).await.unwrap();
+        plugin.handle_packet("a", release()).await.unwrap();
+        plugin.on_disconnected("a").await;
+        drop(plugin);
+        let did = seen.iter().filter_map(|step| match step {
+            Step::Did(action) => Some(action),
+            Step::Paused(_) => None,
+        });
+        let (down, up) = (
+            InputAction::ButtonDown(KeyCode::BTN_LEFT),
+            InputAction::ButtonUp(KeyCode::BTN_LEFT),
+        );
+        let want = [&down, &down, &up, &down, &up];
+        assert_eq!(did.collect::<Vec<_>>().iter().collect::<Vec<_>>(), want);
     }
 
     /// Keys, moves and clicks are applied in the order they came, each
