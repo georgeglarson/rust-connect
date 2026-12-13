@@ -20,5 +20,10 @@ set -e
 systemctl daemon-reload || true
 systemctl --global disable rust-connect.service 2>/dev/null || true
 
+# Input for X11 and drawing tablets, now and not after the next start.
+modprobe uinput 2>/dev/null || true
+udevadm control --reload 2>/dev/null || true
+udevadm trigger --sysname-match=uinput 2>/dev/null || true
+
 echo "rust-connect: enable it for your own session with:"
 echo "    systemctl --user enable --now rust-connect.service"

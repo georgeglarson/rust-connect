@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Typing any character from the phone, whatever the keyboard layout: accents,
+  other scripts, emoji. Before, only what a US keyboard has arrived, and on
+  other layouts some of it as another character.
+- The phone's mouse and keyboard without setting anything up: through the
+  compositor on sway and its relatives, and after the desktop's permission
+  prompt on GNOME and KDE Plasma. The `.deb` now sets up `/dev/uinput`, which
+  X11 needs.
 - The D-Bus interface of KDE Connect, so programs made for it work with this
   daemon: KDE's Plasma widget, its messages app and main app, `kdeconnect-cli`,
   and scripts that call `org.kde.kdeconnect`.

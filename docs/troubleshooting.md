@@ -75,26 +75,41 @@ adb shell pm revoke org.kde.kdeconnect_tp android.permission.READ_LOGS
 adb shell appops set org.kde.kdeconnect_tp SYSTEM_ALERT_WINDOW default
 ```
 
-## Remote input (mousepad/presenter) does nothing
+## The phone's mouse and keyboard do nothing
 
-The daemon can't open `/dev/uinput`. The user unit already permits it
-(`DeviceAllow=/dev/uinput rw`), but your user still needs filesystem access:
+The daemon takes the first of these that the computer has:
+
+1. The compositor's own way (sway, Hyprland and others built like them, also
+   KDE Plasma where it allows it). Nothing to set up.
+2. `/dev/uinput`, on X11 and where the first is missing. The `.deb` sets it up.
+3. The desktop's permission prompt (GNOME, KDE Plasma). It comes up when the
+   phone first moves the mouse or types. Say yes, and do it again on the phone.
+   After a no it asks again at the earliest a minute later.
+
+See which one it found, and what went wrong:
+
+```bash
+journalctl --user -u rust-connect EVENT=input_ready EVENT=input_unavailable EVENT=input_failed -n 5
+```
+
+To allow `/dev/uinput` without the `.deb`, also for a phone's drawing tablet:
 
 ```bash
 sudo modprobe uinput
 echo uinput | sudo tee /etc/modules-load.d/uinput.conf   # persist across boots
-echo 'KERNEL=="uinput", GROUP="input", MODE="0660"' | sudo tee /etc/udev/rules.d/99-uinput.rules
-sudo udevadm control --reload-rules && sudo udevadm trigger /dev/uinput
-sudo usermod -aG input "$USER"
+sudo cp packaging/udev/70-rust-connect.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger --sysname-match=uinput
 ```
 
-Group membership only applies to new sessions: **log out and back in**, then
-`systemctl --user restart rust-connect`. Everything else works without this; only
-input injection fails.
+This lets every program of whoever is logged in type and move the mouse. The
+daemon looks for it again every 3 s, so nothing has to be started again.
 
-On many desktops your login grants the access, and the service can start
-before it. The daemon logs `mousepad_uinput_unavailable`, keeps trying every
-3 s, and logs `mousepad_uinput_ready` once it has the device.
+### Some characters are missing
+
+The daemon types with the keyboard layout that is set. On X11 it gives a
+character without a key one (needs `xmodmap` and `xkbcomp`). With `/dev/uinput`
+on Wayland it asks the desktop's prompt for those. `input_untypable` in
+the log means that neither was there.
 
 ## Clipboard sync does nothing on the desktop
 

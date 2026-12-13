@@ -68,10 +68,11 @@ session:
 A system unit with `ProtectHome=yes` cannot see any of that, so it would mint a
 fresh identity on every start and silently drop every pairing.
 
-The mousepad and presenter plugins additionally need access to `/dev/uinput`
-to inject input. The unit permits the device, but your user still needs
-filesystem access to it, via the `input` group or a udev rule. Without it the
-rest of the daemon works and remote input does not.
+The phone's mouse and keyboard reach the desktop through the compositor where
+it allows that (sway and its relatives), else through `/dev/uinput`, else after
+the desktop's permission prompt (GNOME, KDE Plasma). The `.deb` sets up
+`/dev/uinput`; from source, see
+[troubleshooting](docs/troubleshooting.md#the-phones-mouse-and-keyboard-do-nothing).
 
 The clipboard plugin syncs the desktop's clipboard in both directions, on
 Wayland through `wl-copy`/`wl-paste` (the `wl-clipboard` package) and on X11
