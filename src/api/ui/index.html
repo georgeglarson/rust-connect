@@ -412,6 +412,13 @@
                             <div id="volume-outputs"></div>
                         </div>
                         
+                        <!-- The device's commands -->
+                        <div id="pane-remotecommands" class="tab-pane card">
+                            <h3>Commands it runs when asked</h3>
+                            <div id="remote-commands"></div>
+                            <p><button id="edit-remote-commands" class="secondary" onclick="editRemoteCommands()">Change them on the device</button></p>
+                        </div>
+                        
                         <!-- Live Event Stream -->
                         <div id="pane-events" class="tab-pane card">
                             <h3>Live Event Stream (SSE)</h3>
@@ -467,6 +474,7 @@
             { id: 'mpris', label: 'Media' },
             { id: 'telephony', label: 'Telephony' },
             { id: 'volume', label: 'Volume' },
+            { id: 'remotecommands', label: 'Commands' },
             { id: 'files', label: 'Files & SFTP' },
             { id: 'settings', label: 'Settings' },
             { id: 'events', label: 'Live Events' }
@@ -670,6 +678,8 @@
             document.getElementById('signal').textContent = 'Unknown';
             document.getElementById('mpris-players').replaceChildren();
             document.getElementById('volume-outputs').replaceChildren();
+            document.getElementById('remote-commands').replaceChildren();
+            document.getElementById('edit-remote-commands').style.display = 'none';
             document.getElementById('sftp-info').textContent = '';
             document.getElementById('share-text-status').textContent = '';
             document.getElementById('clipboard-result').textContent = '';
@@ -718,6 +728,7 @@
             if (tabId === 'sms') refreshData('sms');
             if (tabId === 'mpris') refreshData('mpris');
             if (tabId === 'volume') refreshData('volume');
+            if (tabId === 'remotecommands') loadRemoteCommands();
             if (tabId === 'telephony') refreshData('telephony');
             if (tabId === 'files') { refreshData('sftp'); loadTransfers(); saveSettings(null); }
             if (tabId === 'settings') { saveSettings(null); loadNotifyApps(); loadCommands(); }
@@ -2932,6 +2943,52 @@
             return row;
         }
 
+        // --- The device's commands ---
+
+        let remoteCommandsSeq = 0;
+        async function loadRemoteCommands() {
+            const device = currentDeviceId;
+            if (!device) return;
+            const turn = ++remoteCommandsSeq;
+            const res = await fetchAPI('GET', `/devices/${device}/remotecommands`).catch(() => null);
+            if (res && turn === remoteCommandsSeq && currentDeviceId === device) showRemoteCommands(device, res.data);
+        }
+
+        // Also of a device that is away: then none of them can be run.
+        function showRemoteCommands(device, { commands, can_add_command }) {
+            const away = knownDevices.find((d) => d.id === device)?.state !== 'connected';
+            const list = document.getElementById('remote-commands');
+            const byName = Object.entries(commands).sort(([, a], [, b]) => a.name.localeCompare(b.name));
+            list.replaceChildren(...byName.map(([key, { name, command }]) => {
+                const row = document.createElement('div');
+                row.className = 'row';
+                const run = document.createElement('button');
+                run.textContent = name;
+                run.disabled = away;
+                run.onclick = () => askForCommand(device, `${encodeURIComponent(key)}/trigger`, `Asked for ${name}`);
+                const what = document.createElement('code');
+                what.style.overflowWrap = 'anywhere';
+                what.textContent = command;
+                row.append(run, what);
+                return row;
+            }));
+            if (!byName.length) list.textContent = 'It offers none. Phones never do.';
+            const edit = document.getElementById('edit-remote-commands');
+            edit.style.display = can_add_command ? '' : 'none';
+            edit.disabled = away;
+        }
+
+        function editRemoteCommands() {
+            return askForCommand(currentDeviceId, 'edit', 'Its list of commands opens on its own screen');
+        }
+
+        async function askForCommand(device, what, done) {
+            try {
+                await fetchAPI('POST', `/devices/${device}/remotecommands/${what}`);
+                logEvent('ACTION', done);
+            } catch (e) { alert(e.message); }
+        }
+
         // --- SSE & Event Log ---
 
         // Sends a live event for the selected phone to its pane.
@@ -2949,6 +3006,9 @@
             }
             if (eventType === 'ClipboardUpdate' || eventType === 'ClipboardFile') {
                 renderPluginData('clipboard', payload);
+            }
+            if (eventType === 'RemoteCommandsUpdate' && payload.device_id === currentDeviceId) {
+                loadRemoteCommands();
             }
             if (eventType === 'DeviceVolumeUpdate') {
                 refreshData('volume');

@@ -199,7 +199,7 @@ working is the last group.
 **Commands**
 
 - [x] Lock, restart, log out, power off and suspend to choose from.
-- [ ] The other device's commands: a list to run, kept while it is away, and
+- [x] The other device's commands: a list to run, kept while it is away, and
       opening its editor.
 - [x] A command can tell which device started it, and stops when that device is
       unpaired.

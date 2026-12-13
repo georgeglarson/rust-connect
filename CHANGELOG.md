@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The commands another device offers, on the web page: run them, and open its
+  list of commands on its own screen (`POST /devices/{id}/remotecommands/edit`).
+  They are listed while it is away too.
 - The outputs of another computer on the web page, each with its volume, mute
   and whether it is the one in use, in place of a slider that did nothing.
   `GET /devices/{id}/volume`, `enabled` in `POST /devices/{id}/volume`, and the

@@ -174,6 +174,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(handlers::get_remotecommands),
         )
         .route(
+            "/api/v1/devices/{device_id}/remotecommands/edit",
+            post(handlers::edit_remotecommands),
+        )
+        .route(
             "/api/v1/devices/{device_id}/remotecommands/{key}/trigger",
             post(handlers::trigger_remotecommand),
         )
