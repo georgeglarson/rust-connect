@@ -195,7 +195,8 @@ pub async fn ring_this_computer(
 ) -> Result<Json<ApiResponse<RingingResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
     require_known_device(&state, &device_id).await?;
-    let ringing = state.plugins.findthisdevice.ring_for(&device_id, false);
+    let plugin = &state.plugins.findthisdevice;
+    let ringing = plugin.ring_for(&device_id, false).await;
     Ok(Json(ApiResponse::ok(RingingResponse {
         device_id,
         ringing,

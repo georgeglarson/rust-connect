@@ -16,6 +16,8 @@ use tokio::net::UnixStream;
 use tracing::debug;
 
 const AGAIN_AFTER: Duration = Duration::from_secs(30);
+/// While somebody waits for a touch.
+const BACK_WITHIN: Duration = Duration::from_secs(1);
 
 // What the objects of this connection are numbered. 1 is given.
 const DISPLAY: u32 = 1;
@@ -69,18 +71,26 @@ pub(crate) async fn touched(after: Duration) {
 async fn touched_at(socket: &Path, after: Duration) {
     let back = tokio::sync::Notify::new();
     let mut was_idle = false;
-    let tell = |now: bool| {
+    let mut tell = |now: bool| {
         if was_idle && !now {
             back.notify_one();
         }
         was_idle = now;
     };
+    let watching = async {
+        loop {
+            let Err(error) = connect_and_watch(socket, after, Counts::Input, &mut tell).await;
+            if error.kind() == ErrorKind::Unsupported {
+                return std::future::pending().await;
+            }
+            // It was started again, perhaps.
+            tokio::time::sleep(BACK_WITHIN).await;
+        }
+    };
     tokio::select! {
-        _ = connect_and_watch(socket, after, Counts::Input, tell) => {}
-        () = back.notified() => return,
+        () = watching => {}
+        () = back.notified() => {}
     }
-    // It may have said so, and ended before that was noticed.
-    back.notified().await;
 }
 
 async fn connect_and_watch(
@@ -324,6 +334,28 @@ mod tests {
             .await
             .unwrap();
         touched.await;
+    }
+
+    /// The compositor may be started again while the alarm goes on.
+    #[tokio::test]
+    async fn a_touch_counts_also_after_the_compositor_was_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("wayland");
+        let compositor = tokio::net::UnixListener::bind(&socket).unwrap();
+        let told = async {
+            let mut answer = global_event(1, b"wl_seat\0");
+            answer.extend(global_event(2, b"ext_idle_notifier_v1\0"));
+            answer.extend(request(LISTED, 0, &[0; 4]));
+            answer.extend(request(NOTIFICATION, 0, &[]));
+            let (mut ours, _) = compositor.accept().await.unwrap();
+            ours.write_all(&answer).await.unwrap();
+            drop(ours);
+            let (mut ours, _) = compositor.accept().await.unwrap();
+            answer.extend(request(NOTIFICATION, 1, &[]));
+            ours.write_all(&answer).await.unwrap();
+            ours
+        };
+        tokio::join!(told, touched_at(&socket, Duration::from_secs(1)));
     }
 
     /// A video that keeps the screen on does not hold off who comes to stop

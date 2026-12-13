@@ -80,11 +80,7 @@ pub async fn search(State(state): State<Arc<AppState>>) -> Answer {
 pub async fn computer_found(State(state): State<Arc<AppState>>) -> Answer {
     state.plugins.findthisdevice.stop();
     let computer = finding::computer(&state).map_err(api_err)?;
-    Ok(Json(ApiResponse::ok(Computer {
-        // The sound ends a moment after it was told to.
-        ringing_for: None,
-        ..computer
-    })))
+    Ok(Json(ApiResponse::ok(computer)))
 }
 
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]
