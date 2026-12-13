@@ -719,14 +719,13 @@ mod tests {
             .await
             .unwrap();
         let before = (channels(&volume).await, muted(&volume).await);
-        for refuses in [true, false] {
+        for fails in ["levels", "mutes", "all"] {
             mutes.begin_ring(v).await;
             assert_ne!(channels(&volume).await, before.0);
-            if refuses {
-                volume.channel_changes_left.store(0, SeqCst);
-                volume.keeps_mutes.store(true, SeqCst);
-            } else {
-                volume.set_available(false);
+            match fails {
+                "levels" => volume.channel_changes_left.store(0, SeqCst),
+                "mutes" => volume.keeps_mutes.store(true, SeqCst),
+                _ => volume.set_available(false),
             }
             let works_again = async {
                 tokio::time::sleep(AGAIN_AFTER * 2).await;
@@ -736,7 +735,7 @@ mod tests {
             };
             tokio::join!(mutes.end_ring(v), works_again);
             let after = (channels(&volume).await, muted(&volume).await);
-            assert_eq!(after, before, "refuses: {refuses}");
+            assert_eq!(after, before, "{fails}");
         }
         // It does not wait for one that never comes back.
         mutes.begin_ring(v).await;
