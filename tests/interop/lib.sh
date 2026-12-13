@@ -354,6 +354,11 @@ KDE_ENV=(
     # captured log is the actual evidence artifact.
     "QT_FORCE_STDERR_LOGGING=1"
 )
+# A source build has its own command-line tool, and its own list of the
+# notifications it may show; without the list it shows none.
+KDE_PREFIX="$(dirname "$(dirname "$(readlink -f "$KDECONNECTD")")")"
+KDE_CLI="$KDE_PREFIX/bin/kdeconnect-cli"
+KDE_ENV+=("XDG_DATA_DIRS=$KDE_PREFIX/share:/usr/local/share:/usr/share")
 
 # D-Bus signal oracle, started BEFORE either daemon so no deviceAdded can
 # be missed (brief: oracles are D-Bus signals, not pcaps).

@@ -286,8 +286,10 @@ async fn reconnect_loop(
     );
 }
 
+/// How long until a device that hung up is dialed again, past our own limit.
+const HUNG_UP_RETRY: std::time::Duration = std::time::Duration::from_millis(1500);
+
 /// Spawns a connection task for a discovered device.
-/// Includes a 2-second delay to avoid connecting to devices that are already connecting.
 pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, addr: SocketAddr) {
     let device_id = identity.device_id.clone();
 
@@ -341,17 +343,13 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
             None => return,
         };
 
-        if !state
-            .connection_manager
-            .add_pending_connection(&device_id)
-            .await
-        {
-            return;
-        }
-
-        let connect_result = {
+        let dial = async || {
+            let connections = &state.connection_manager;
+            if !connections.add_pending_connection(&device_id).await {
+                return None;
+            }
             let _guard = PendingGuard {
-                pending: state.connection_manager.pending_connections.clone(),
+                pending: connections.pending_connections.clone(),
                 id: device_id.clone(),
             };
 
@@ -362,13 +360,28 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
                 "Initiating outgoing connection to discovered device"
             );
 
-            state
-                .connection_manager
-                .connect_to_device(&our_identity, connect_addr, Some(&identity))
-                .await
+            let expected = Some(&identity);
+            Some(
+                connections
+                    .connect_to_device(&our_identity, connect_addr, expected)
+                    .await,
+            )
         };
 
-        match connect_result {
+        let mut result = dial().await;
+        // kdeconnect-kde hangs up on a second connection within 500 ms
+        // (lanlinkprovider.cpp, rateLimitByIp). When both sides dial at once
+        // and its own try comes to nothing, there would be no link at all.
+        if matches!(result, Some(Err(crate::utils::errors::Error::TlsError(_)))) {
+            tokio::time::sleep(HUNG_UP_RETRY).await;
+            if state.connection_manager.is_connected(&device_id).await {
+                return;
+            }
+            result = dial().await;
+        }
+
+        let Some(result) = result else { return };
+        match result {
             Ok((connected_id, remote_identity, generation)) => {
                 info!(
                     device_id = %connected_id,
@@ -890,7 +903,9 @@ mod tests {
         // (plaintext identity, then TLS-server role), so the peer answers
         // with the matching test helper — accept_test_as_client, not the
         // raw-TLS accept_test that pairs with the connect() helper.
+        // It hangs up the first time, as KDE Connect does when busy.
         let server_handle = tokio::spawn(async move {
+            drop(listener.accept().await.expect("the first dial"));
             let (stream, _) = listener
                 .accept()
                 .await
@@ -909,7 +924,7 @@ mod tests {
         spawn_discovered_connection(state.clone(), identity, addr);
 
         let mut connected = false;
-        for _ in 0..80 {
+        for _ in 0..200 {
             if state
                 .connection_manager
                 .is_connected(&PEER_ID.to_string())

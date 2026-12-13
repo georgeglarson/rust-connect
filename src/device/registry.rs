@@ -229,7 +229,10 @@ impl DeviceRegistry {
                 // 2026-07-30, a phone first seen in April still reported empty
                 // capability lists while connected and paired.
                 existing.name = device.name;
-                existing.device_type = device.device_type;
+                // Announcements may leave it out, see Identity::device_type.
+                if device.device_type != super::DeviceType::Unknown {
+                    existing.device_type = device.device_type;
+                }
                 existing.protocol_version = device.protocol_version;
                 // kde's empty-cap guard lives in ONE place —
                 // Device::apply_capability_update (types.rs) — shared with
@@ -1075,6 +1078,13 @@ mod device_record_accuracy_tests {
         assert_eq!(got.protocol_version, 9);
         assert_eq!(got.incoming_capabilities, vec!["kdeconnect.notification"]);
         assert_eq!(got.outgoing_capabilities, vec!["kdeconnect.battery"]);
+
+        let mut silent = got.clone();
+        silent.device_type = DeviceType::Unknown;
+        registry.upsert_device(silent).await?;
+        let after = registry.get(&got.id).await?;
+        assert_eq!(after.device_type, got.device_type);
+        assert_ne!(after.device_type, DeviceType::Unknown);
         Ok(())
     }
 

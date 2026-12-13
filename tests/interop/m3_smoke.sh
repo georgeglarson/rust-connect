@@ -156,7 +156,7 @@ else
     # kde→rust: kdeconnect-cli -d <id> --ping (M1 precedent, M3 brief).
     # Oracle: rust daemon log captured the packet receipt (event: "ping"
     # per src/plugins/ping.rs:41-45).
-    env "${KDE_ENV[@]}" kdeconnect-cli -d "$RUST_ID" --ping >/dev/null 2>&1 \
+    env "${KDE_ENV[@]}" "$KDE_CLI" -d "$RUST_ID" --ping >/dev/null 2>&1 \
         || log "  kdeconnect-cli --ping returned non-zero (non-fatal)"
     if wait_for 10 "rust log to show ping_received" \
         bash -c "sed 's/\x1b\[[0-9;]*m//g' '$RUST_LOG' | grep -qE 'event: \"ping(_received)?\"'"; then

@@ -145,6 +145,7 @@ fi
 # worktree (since deleted), so the install's lib64 must ride
 # LD_LIBRARY_PATH — set explicitly here because sudo's env_reset strips
 # it from the invoking shell before the exec'd env(1) could inherit it.
+# Without QT_PLUGIN_PATH it runs, pairs, and has no plugin at all.
 if [[ -n "${RC_KDECONNECTD:-}" ]]; then
     KDE_LIB_PATH="$(dirname "$(dirname "$(readlink -f "$RC_KDECONNECTD")")")/lib64"
     [[ -d "$KDE_LIB_PATH" ]] \
@@ -160,4 +161,5 @@ exec "${SUDO[@]}" env \
     "RC_RUST_DISPLAY=${RC_RUST_DISPLAY:-}" \
     "RC_MPRIS_FAKE=${RC_MPRIS_FAKE:-}" \
     ${KDE_LIB_PATH:+"LD_LIBRARY_PATH=$KDE_LIB_PATH"} \
+    ${KDE_LIB_PATH:+"QT_PLUGIN_PATH=$KDE_LIB_PATH/plugins"} \
     bash "$SMOKE"

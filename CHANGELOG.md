@@ -68,6 +68,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Connecting to the KDE Connect that is now in development (27.04). It says
+  less about itself before the connection is encrypted, which was refused.
+- A device that hangs up because both sides connected at the same moment is
+  tried once more.
+- A device's name, type and features are taken from what it says over the
+  encrypted connection, not from what came before it, which anyone on the
+  network can write.
 - A packet that needs longer than 100 ms to send no longer ends the
   connection, as long as the phone keeps taking it. Copying a very long text,
   or a slow network, could drop the link.
