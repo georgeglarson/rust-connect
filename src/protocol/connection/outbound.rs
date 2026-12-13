@@ -183,7 +183,14 @@ impl ConnectionManager {
         // tcpSocketConnected's write-failure leg, :395-399): the dial
         // succeeded but the plaintext identity write itself failed — same
         // recovery.
-        let identity_packet = our_identity.to_tcp_packet()?;
+        // It says who it is for, so that a device which got this one's
+        // address meanwhile turns it away (LanLinkProvider.kt, udpPacketReceived).
+        let addressed = Identity {
+            target_device_id: expected_identity.map(|peer| peer.device_id.clone()),
+            target_protocol_version: expected_identity.map(|peer| peer.protocol_version),
+            ..our_identity.clone()
+        };
+        let identity_packet = addressed.to_tcp_packet()?;
         let identity_bytes = PacketSerializer::serialize(&identity_packet)?;
         let mut tcp_stream = tcp_stream;
         if let Err(e) = tcp_stream.write_all(&identity_bytes).await {

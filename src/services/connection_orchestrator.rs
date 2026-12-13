@@ -905,7 +905,18 @@ mod tests {
         // raw-TLS accept_test that pairs with the connect() helper.
         // It hangs up the first time, as KDE Connect does when busy.
         let server_handle = tokio::spawn(async move {
-            drop(listener.accept().await.expect("the first dial"));
+            let (first, _) = listener.accept().await.expect("the first dial");
+            let mut hello = String::new();
+            let mut first = tokio::io::BufReader::new(first);
+            tokio::io::AsyncBufReadExt::read_line(&mut first, &mut hello)
+                .await
+                .expect("a hello");
+            drop(first);
+            // Without these the next KDE Connect hangs up every time
+            // (deviceinfo.h, isValidConnectionPacket).
+            let hello: serde_json::Value = serde_json::from_str(&hello).expect("JSON");
+            assert_eq!(hello["body"]["targetDeviceId"], PEER_ID);
+            assert_eq!(hello["body"]["targetProtocolVersion"], 8);
             let (stream, _) = listener
                 .accept()
                 .await
