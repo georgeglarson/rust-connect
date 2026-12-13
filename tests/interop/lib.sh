@@ -606,12 +606,15 @@ kde_is_unpaired() {
     [[ -z "$ps" || "$ps" == "0" ]]
 }
 rust_is_unpaired() {
-    local ps
+    local ps list
     ps=$(rust_pair_state "$1")
     # The rust API surfaces PairState::NotPaired as the underscore form
     # (src/protocol/pairing/mod.rs:as_api_str) — the human form "unpaired"
     # is not what the wire emits. Compare against the wire form.
-    [[ "$ps" == "not_paired" ]]
+    [[ "$ps" == "not_paired" ]] && return 0
+    # One that is neither paired nor connected is not listed at all.
+    list=$(rc_api "/api/v1/devices") || return 1
+    [[ -n "$list" && "$list" != *"$1"* ]]
 }
 
 # Wait for the rust side to surface an incoming pair request. The handler
