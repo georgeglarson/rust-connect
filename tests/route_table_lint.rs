@@ -335,7 +335,7 @@ async fn test_plugins_with_device_routes_advertise_tools_ratchet() {
 /// `GET /api/v1/tools` and must be intentional — update the pin in the
 /// same change.
 #[tokio::test]
-async fn test_list_tools_yields_today_nine_names_sorted() {
+async fn test_list_tools_yields_todays_names_sorted() {
     const EXPECTED: &[&str] = &[
         "browse_sftp",
         "get_battery",
@@ -346,6 +346,8 @@ async fn test_list_tools_yields_today_nine_names_sorted() {
         "get_telephony",
         "list_local_sinks",
         "ping_device",
+        "start_virtual_monitor",
+        "stop_virtual_monitor",
     ];
 
     let plugins = every_registered_plugin().await;

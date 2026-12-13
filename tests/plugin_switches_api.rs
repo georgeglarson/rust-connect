@@ -791,6 +791,7 @@ fn send_routes() -> Vec<SendRoute> {
             Some(r#"{"action": "lock"}"#.to_string()),
         ),
         json("post", "/api/v1/devices/{device_id}/findmyphone", None),
+        json("post", "/api/v1/devices/{device_id}/virtualmonitor", None),
         json("post", "/api/v1/devices/{device_id}/contacts/sync", None),
         json(
             "post",
@@ -948,6 +949,7 @@ fn owner_of(route: &SendRoute) -> &'static str {
         "/api/v1/devices/{device_id}/telephony/mute" => "telephony",
         "/api/v1/devices/{device_id}/lock" => "lock",
         "/api/v1/devices/{device_id}/findmyphone" => "findmyphone",
+        "/api/v1/devices/{device_id}/virtualmonitor" => "virtualmonitor",
         "/api/v1/devices/{device_id}/contacts/sync" => "contacts",
         "/api/v1/devices/{device_id}/volume" => "systemvolume",
         "/api/v1/devices/{device_id}/remotecommands/{key}/trigger" => "remotecommands",

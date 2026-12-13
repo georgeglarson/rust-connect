@@ -1,0 +1,713 @@
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+
+use super::*;
+use std::collections::HashMap;
+use std::time::Instant;
+
+use evdev::raw_stream::RawDevice;
+use evdev::{uinput::VirtualDevice, EventType};
+use xkbcommon::xkb;
+use zbus::wire::{OwnedObjectPath, OwnedVariant, Variant};
+
+use super::characters::{Characters, Place};
+use super::compositor::Compositor;
+use super::kernel::Kernel;
+use super::layout::Layout;
+use crate::plugins::desktop_popup::fake as fake_bus;
+use crate::utils::wayland::fake;
+
+fn typed(text: &str) -> Vec<InputAction> {
+    let mods = Modifiers::default();
+    text.chars()
+        .map(|ch| InputAction::Type { ch, mods })
+        .collect()
+}
+
+/// The only reader of a device, so that what it does never reaches the
+/// desktop of whoever runs the tests.
+fn grabbed(device: &mut VirtualDevice) -> RawDevice {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut nodes = device.enumerate_dev_nodes_blocking().unwrap();
+    let node = nodes.next().expect("a device node").unwrap();
+    // udev grants access to the new node a moment after it appears.
+    let start = Instant::now();
+    let mut reader = loop {
+        let opened = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&node)
+            .and_then(RawDevice::try_from);
+        match opened {
+            Ok(r) => break r,
+            Err(e) => assert!(start.elapsed() < Duration::from_secs(5), "{node:?}: {e}"),
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    reader.grab().expect("grab, or the keys reach the desktop");
+    reader
+}
+
+/// A stopped input thread is always reported as that; input it will
+/// never play out does not add up to a full queue.
+#[test]
+fn test_a_stopped_thread_is_never_reported_as_a_full_queue() {
+    let (queue, jobs) = std::sync::mpsc::channel();
+    drop(jobs);
+    let writer = InputWriter {
+        queue,
+        waiting_us: Arc::new(AtomicU64::new(0)),
+    };
+    let step = InputAction::Move { dx: 1, dy: 0 };
+    for _ in 0..3 {
+        let half = vec![step; 6000];
+        assert_eq!(writer.send(half, MAX_WAIT), Queued::Stopped);
+    }
+}
+
+/// Pointer input has a limit too, so a flood cannot grow the queue
+/// without end; a button release is taken even then.
+#[test]
+fn test_a_pointer_flood_is_refused_but_a_release_is_not() {
+    let (input, seen, _go) = DesktopInput::recording();
+    let writer = input.writer.get().unwrap();
+    let step = InputAction::Move { dx: 1, dy: 0 };
+    let most = (MAX_WAIT.as_micros() / POINTER_GAP.as_micros()) as usize;
+    assert_eq!(writer.send(vec![step; most], MAX_WAIT), Queued::Yes);
+    assert_eq!(seen.recv().unwrap(), Step::Did(step));
+    assert_eq!(seen.recv().unwrap(), Step::Paused(POINTER_GAP));
+    assert_eq!(writer.send(vec![step], MAX_WAIT), Queued::Yes);
+    assert_eq!(writer.send(vec![step], MAX_WAIT), Queued::Full(MAX_WAIT));
+    let release = InputAction::ButtonUp(KeyCode::BTN_LEFT);
+    assert_eq!(writer.send(vec![release], MAX_WAIT), Queued::Yes);
+}
+
+/// A sentence sent in one packet arrives whole on a real uinput device
+/// whose reader stalls for 60 ms at a time, longer than a slow frame.
+/// The device is grabbed before anything is typed, so no key reaches
+/// the desktop.
+#[test]
+#[ignore = "Requires read access to /dev/uinput and /dev/input"]
+fn test_a_long_sentence_survives_a_slow_reader() {
+    let mut kernel = Kernel::open(Characters::of(Place::Unknown), Arc::default()).expect("uinput");
+    let mut reader = grabbed(kernel.device());
+
+    let on_device = reader.supported_keys().expect("keys");
+    for key in kernel::registered_keys() {
+        assert!(on_device.contains(key), "{key:?} is not on the device");
+    }
+
+    let text = "Can You Send Me The Link Before 5:00 PM? ".repeat(4);
+    let keys = text.chars().map(|ch| Layout::us().key(ch).unwrap().code);
+    let want: Vec<KeyCode> = keys.collect();
+    // Held to the end: dropping it removes the device, unread keys and all.
+    let writer = InputWriter::spawn(Box::new(kernel)).unwrap();
+    assert_eq!(writer.send(typed(&text), MAX_WAIT), Queued::Yes);
+
+    let mut got = Vec::new();
+    let mut dropped = 0;
+    let mut last = Instant::now();
+    while got.len() < want.len() && last.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(60));
+        // Everything waiting, as a desktop does; one read is 32 events.
+        while let Ok(events) = reader.fetch_events() {
+            for e in events {
+                last = Instant::now();
+                if e.event_type() == EventType::SYNCHRONIZATION && e.code() == 3 {
+                    dropped += 1;
+                }
+                if e.event_type() == EventType::KEY
+                    && e.value() == 1
+                    && e.code() != KeyCode::KEY_LEFTSHIFT.0
+                {
+                    got.push(KeyCode(e.code()));
+                }
+            }
+        }
+    }
+    assert_eq!(
+        (got.len(), dropped),
+        (want.len(), 0),
+        "keys arrived, overflows"
+    );
+    assert_eq!(got, want);
+}
+
+/// Where a place on the screen goes to: a device of its own.
+#[test]
+#[ignore = "Requires read access to /dev/uinput and /dev/input"]
+fn test_a_place_on_the_screen_reaches_the_kernel() {
+    let mut kernel = Kernel::open(Characters::of(Place::Unknown), Arc::default()).expect("uinput");
+    let mut reader = grabbed(kernel.tablet());
+    carry_out(&mut kernel, InputAction::MoveTo { x: 1000, y: 70 }).unwrap();
+    let start = Instant::now();
+    let mut seen = Vec::new();
+    while seen.len() < 2 && start.elapsed() < Duration::from_secs(2) {
+        let events = reader.fetch_events().into_iter().flatten();
+        let places = events.filter(|e| e.event_type() == EventType::ABSOLUTE);
+        seen.extend(places.map(|e| (e.code(), e.value())));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(seen, [(0, 1000), (1, 70)]);
+}
+
+const VIRTUAL: [&str; 3] = [
+    "wl_seat",
+    "zwp_virtual_keyboard_manager_v1",
+    "zwlr_virtual_pointer_manager_v1",
+];
+
+fn makes(of: &str, opcode: u16) -> Option<(usize, &'static str)> {
+    match (of, opcode) {
+        ("zwp_virtual_keyboard_manager_v1", 0) => Some((1, "keyboard")),
+        ("zwlr_virtual_pointer_manager_v1", 0) => Some((1, "pointer")),
+        _ => None,
+    }
+}
+
+/// What a program there reads, and what the mouse did.
+fn read_by_a_program(compositor: fake::Compositor) -> (String, Vec<(u16, Vec<i32>)>) {
+    let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    let mut state: Option<xkb::State> = None;
+    let (mut text, mut mouse) = (String::new(), Vec::new());
+    while let Ok(asked) = compositor.asked.recv_timeout(Duration::from_millis(200)) {
+        let arguments = asked.arguments;
+        match (asked.of.as_str(), asked.opcode) {
+            ("keyboard", 0) => {
+                use std::os::unix::fs::FileExt;
+                let mut keymap = vec![0; arguments[1] as usize];
+                let file = std::fs::File::from(asked.file.unwrap());
+                file.read_exact_at(&mut keymap, 0).unwrap();
+                assert_eq!(keymap.pop(), Some(0));
+                let keymap = xkb::Keymap::new_from_string(
+                    &context,
+                    String::from_utf8(keymap).unwrap(),
+                    xkb::KEYMAP_FORMAT_TEXT_V1,
+                    xkb::KEYMAP_COMPILE_NO_FLAGS,
+                );
+                state = Some(xkb::State::new(&keymap.unwrap()));
+            }
+            ("keyboard", 1) if arguments[2] == 1 => {
+                let state = state.as_ref().expect("a keymap before the keys");
+                let key = (arguments[1] + 8).into();
+                let held = |what: &str, name| {
+                    let held = state.mod_name_is_active(name, xkb::STATE_MODS_EFFECTIVE);
+                    if held {
+                        what.to_string()
+                    } else {
+                        String::new()
+                    }
+                };
+                let sym = state.key_get_one_sym(key);
+                if !xkb::keysym_get_name(sym).ends_with("_L") {
+                    text.push_str(&held("ctrl+", xkb::MOD_NAME_CTRL));
+                    text.push_str(&held("alt+", xkb::MOD_NAME_ALT));
+                    text.push_str(&held("super+", xkb::MOD_NAME_LOGO));
+                    text.extend(char::from_u32(xkb::keysym_to_utf32(sym)));
+                }
+            }
+            ("keyboard", 2) => {
+                let state = state.as_mut().unwrap();
+                state.update_mask(arguments[0], arguments[1], arguments[2], 0, 0, arguments[3]);
+            }
+            ("pointer", opcode) => {
+                // Without the time, which the first three and the wheel have.
+                let from = usize::from([0, 1, 2, 7].contains(&opcode));
+                let rest = arguments[from..].iter().map(|word| word.cast_signed());
+                mouse.push((opcode, rest.collect()));
+            }
+            _ => {}
+        }
+    }
+    (text, mouse)
+}
+
+#[test]
+fn a_compositor_gets_every_character_and_shortcut() {
+    let compositor = fake::compositor(&VIRTUAL, makes, usize::MAX, "");
+    let mut way = Compositor::open(compositor.path.clone()).unwrap();
+    let text = "Hi, \u{e9}t\u{e9}! \u{43f}\u{440}\u{438}\u{432}\u{435}\u{442} \u{1f389}\tOkay?";
+    for action in typed(text) {
+        assert!(carry_out(&mut way, action).unwrap());
+    }
+    let mods = Modifiers {
+        ctrl: true,
+        super_key: true,
+        shift: true,
+        alt: false,
+    };
+    carry_out(&mut way, InputAction::Type { ch: 'c', mods }).unwrap();
+    // Not a shortcut: the phone says only how it made the character.
+    let mods = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    carry_out(&mut way, InputAction::Type { ch: '1', mods }).unwrap();
+    assert!(!carry_out(&mut way, typed("\u{7}")[0]).unwrap());
+    let (read, mouse) = read_by_a_program(compositor);
+    assert_eq!(read, format!("{text}ctrl+super+C1"));
+    assert_eq!(mouse, []);
+}
+
+#[test]
+fn a_compositor_gets_the_mouse() {
+    let compositor = fake::compositor(&VIRTUAL, makes, usize::MAX, "");
+    let mut way = Compositor::open(compositor.path.clone()).unwrap();
+    let (left, right) = (KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT);
+    let start = Instant::now();
+    for action in [
+        InputAction::Move { dx: 3, dy: -2 },
+        InputAction::MoveTo { x: 70000, y: 5 },
+        InputAction::ButtonDown(right),
+        InputAction::ButtonUp(right),
+        InputAction::DoubleClick(left),
+        InputAction::Wheel {
+            horizontal: false,
+            clicks: 1,
+        },
+        InputAction::Wheel {
+            horizontal: true,
+            clicks: 1,
+        },
+    ] {
+        carry_out(&mut way, action).unwrap();
+    }
+    assert!(start.elapsed() >= BETWEEN_CLICKS);
+    let button = |key: KeyCode, pressed| (2, vec![i32::from(key.0), pressed]);
+    let frame = (4, vec![]);
+    let mut want = vec![(0, vec![3 * 256, -2 * 256]), frame.clone()];
+    want.extend([(1, vec![65535, 5, 65535, 65535]), frame.clone()]);
+    for (key, pressed) in [
+        (right, 1),
+        (right, 0),
+        (left, 1),
+        (left, 0),
+        (left, 1),
+        (left, 0),
+    ] {
+        want.extend([button(key, pressed), frame.clone()]);
+    }
+    // Up is less, right is more.
+    want.extend([(5, vec![0]), (7, vec![0, -15 * 256, -1]), frame.clone()]);
+    want.extend([(5, vec![0]), (7, vec![1, 15 * 256, 1]), frame]);
+    assert_eq!(read_by_a_program(compositor).1, want);
+}
+
+/// It was started again: the next key is on its new keyboard.
+#[test]
+fn a_compositor_that_comes_back_gets_the_input() {
+    // Two devices, the keymap, and one key down and up.
+    let compositor = fake::compositor(&VIRTUAL, makes, 5, "");
+    let mut way = Compositor::open(compositor.path.clone()).unwrap();
+    for action in typed("ab") {
+        carry_out(&mut way, action).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(read_by_a_program(compositor).0, "ab");
+}
+
+#[test]
+fn a_compositor_without_such_devices_is_left_alone() {
+    let compositor = fake::compositor(&VIRTUAL[..2], makes, usize::MAX, "");
+    assert!(Compositor::open(compositor.path.clone()).is_err());
+}
+
+/// What was left out, and what failed, is said once and not again for each.
+#[test]
+fn what_cannot_be_done_is_said_once() {
+    struct Broken(Arc<std::sync::atomic::AtomicBool>);
+    impl Desktop for Broken {
+        fn keys(&mut self, _: &[(KeyCode, bool)]) -> Result<()> {
+            if self.0.load(Ordering::SeqCst) {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            Ok(())
+        }
+        fn wheel(&mut self, _: bool, _: i32) -> Result<()> {
+            Ok(())
+        }
+        fn move_by(&mut self, _: i32, _: i32) -> Result<()> {
+            Ok(())
+        }
+        fn move_to(&mut self, _: i32, _: i32) -> Result<()> {
+            Ok(())
+        }
+        fn character(&mut self, ch: char, _: Modifiers) -> Result<bool> {
+            Ok(ch.is_ascii())
+        }
+    }
+    let broken = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let mut carrier = Carrier {
+        desktop: Box::new(Broken(broken.clone())),
+        fails: false,
+        left_out: false,
+    };
+    let click = InputAction::Click(KeyCode::BTN_LEFT);
+    carrier.carry_out(click);
+    assert!(carrier.fails);
+    broken.store(false, Ordering::SeqCst);
+    carrier.carry_out(click);
+    assert!(!carrier.fails);
+    for (ch, left_out) in [('\u{e9}', true), ('a', false)] {
+        carrier.carry_out(typed(&ch.to_string())[0]);
+        assert_eq!(carrier.left_out, left_out);
+    }
+}
+
+fn german() -> &'static str {
+    let keymap = xkb::Keymap::new_from_names(
+        &xkb::Context::new(xkb::CONTEXT_NO_FLAGS),
+        "evdev",
+        "pc105",
+        "de",
+        "",
+        None,
+        xkb::KEYMAP_COMPILE_NO_FLAGS,
+    );
+    let keymap = keymap.unwrap().get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1);
+    format!("{keymap}\0").leak()
+}
+
+/// What comes from the kernel goes through the layout that is set.
+#[test]
+fn the_keys_of_a_wayland_desktop_are_known() {
+    let compositor = fake::compositor(&VIRTUAL[..1], |_, _| None, usize::MAX, german());
+    let mut characters = Characters::of(Place::Wayland(compositor.path.clone()));
+    for _ in 0..2 {
+        let (key, is_sure) = characters.find('z');
+        assert_eq!((key.unwrap().code, is_sure), (KeyCode::KEY_Y, true));
+    }
+    assert_eq!(characters.find('\u{436}'), (None, false));
+    // Asked once for all that is typed in one go.
+    assert_eq!(compositor.asked.try_iter().count(), 1);
+    let mut unknown = Characters::of(Place::Unknown);
+    // A guess: the desktop itself is asked first, where it can be.
+    let (key, is_sure) = unknown.find('z');
+    assert_eq!((key.unwrap().code, is_sure), (KeyCode::KEY_Z, false));
+    assert_eq!(unknown.find('\u{fc}'), (None, false));
+}
+
+struct Xvfb(std::process::Child);
+
+impl Drop for Xvfb {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// On X11 a character without a key gets one. Passes without these programs.
+#[test]
+fn every_character_gets_a_key_on_x11() {
+    use std::process::{Command, Stdio};
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let is_there = |name: &str| std::env::split_paths(&path).any(|dir| dir.join(name).is_file());
+    if !["Xvfb", "xkbcomp", "xmodmap", "setxkbmap"]
+        .into_iter()
+        .all(is_there)
+    {
+        return;
+    }
+    let mut server = Command::new("Xvfb")
+        .args(["-displayfd", "1", "-nolisten", "tcp", "-noreset"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut number = String::new();
+    let said = server.stdout.take().unwrap();
+    let _server = Xvfb(server);
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(said), &mut number).unwrap();
+    let display = format!(":{}", number.trim());
+    let german = ["-display", &display, "de"];
+    assert!(Command::new("setxkbmap")
+        .args(german)
+        .status()
+        .unwrap()
+        .success());
+
+    let mut characters = Characters::of(Place::X11(display.clone()));
+    assert_eq!(characters.find('z').0.unwrap().code, KeyCode::KEY_Y);
+    let mut taken = Vec::new();
+    for ch in "\u{436}\u{6f22}\u{1f389}".chars() {
+        let (key, is_sure) = characters.find(ch);
+        let key = key.expect("a key of its own");
+        assert!(is_sure && !key.shift && !key.alt_gr);
+        assert!(characters::SPARE_KEYS.contains(&key.code));
+        assert!(!taken.contains(&key.code));
+        taken.push(key.code);
+        // It keeps it, also for the next time the layout is read.
+        assert_eq!(characters.find(ch).0, Some(key));
+    }
+    // More than there are: the first gives way.
+    for ch in ('\u{4e00}'..).take(characters::SPARE_KEYS.len()) {
+        assert!(characters.find(ch).0.is_some());
+    }
+    assert!(characters.find('\u{436}').0.is_some());
+
+    // Of two layouts the one in use counts.
+    let both = ["-display", &display, "us,ru"];
+    let set = Command::new("setxkbmap").args(both).status();
+    assert!(set.unwrap().success());
+    let path = format!("/tmp/.X11-unix/X{}", number.trim());
+    let mut server = crate::utils::x11::Server::to(path.as_ref(), &[]).unwrap();
+    for (active, ch) in [(0, 'a'), (1, '\u{444}')] {
+        server.set_active_layout(active);
+        let mut characters = Characters::of(Place::X11(display.clone()));
+        let (key, is_sure) = characters.find(ch);
+        assert_eq!((key.unwrap().code, is_sure), (KeyCode::KEY_A, true), "{ch}");
+    }
+}
+
+/// Asks nobody, and says what was allowed and done.
+#[derive(Clone, Default)]
+struct RemoteDesktop {
+    seen: Arc<std::sync::Mutex<Vec<String>>>,
+    refuses: Arc<std::sync::atomic::AtomicBool>,
+    /// What the user leaves out: 1 keys, 2 the pointer.
+    without: Arc<std::sync::atomic::AtomicU32>,
+}
+
+const SESSION: &str = "/org/freedesktop/portal/desktop/session/1_1/s";
+
+impl RemoteDesktop {
+    fn say(&self, what: String) {
+        self.seen.lock().unwrap().push(what);
+    }
+
+    fn said(&self) -> Vec<String> {
+        std::mem::take(&mut self.seen.lock().unwrap())
+    }
+
+    async fn answer(
+        &self,
+        bus: &zbus::Connection,
+        code: u32,
+        results: HashMap<&'static str, Variant<'static>>,
+    ) -> OwnedObjectPath {
+        let path = "/org/freedesktop/portal/desktop/request/1_1/t";
+        let request = "org.freedesktop.portal.Request";
+        let answer = (code, results);
+        bus.emit_signal(None::<&str>, path, request, "Response", &answer)
+            .await
+            .unwrap();
+        path.try_into().unwrap()
+    }
+}
+
+type Given = HashMap<String, OwnedVariant>;
+
+#[zbus::interface(name = "org.freedesktop.portal.RemoteDesktop")]
+impl RemoteDesktop {
+    #[zbus(property)]
+    fn available_device_types(&self) -> u32 {
+        7
+    }
+
+    async fn create_session(
+        &self,
+        _options: Given,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> OwnedObjectPath {
+        let session = HashMap::from([("session_handle", SESSION.into())]);
+        self.answer(bus, 0, session).await
+    }
+
+    async fn select_devices(
+        &self,
+        session: OwnedObjectPath,
+        options: Given,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> OwnedObjectPath {
+        assert_eq!(session.as_str(), SESSION);
+        let number = |key: &str| u32::try_from(options[key].try_clone().unwrap()).unwrap();
+        let token = options
+            .get("restore_token")
+            .map(|token| token.try_clone().unwrap());
+        let token = token.map(|token| String::try_from(token).unwrap());
+        self.say(format!(
+            "{} {} {token:?}",
+            number("types"),
+            number("persist_mode")
+        ));
+        self.answer(bus, 0, HashMap::new()).await
+    }
+
+    async fn start(
+        &self,
+        _session: OwnedObjectPath,
+        _parent: String,
+        _options: Given,
+        #[zbus(connection)] bus: &zbus::Connection,
+    ) -> OwnedObjectPath {
+        if self.refuses.load(Ordering::SeqCst) {
+            self.say("refused".to_string());
+            return self.answer(bus, 1, HashMap::new()).await;
+        }
+        let kinds = 3 & !self.without.load(Ordering::SeqCst);
+        let allowed = [("devices", kinds.into()), ("restore_token", "next".into())];
+        self.answer(bus, 0, HashMap::from(allowed)).await
+    }
+
+    fn notify_pointer_motion(&self, _s: OwnedObjectPath, _o: Given, dx: f64, dy: f64) {
+        self.say(format!("move {dx} {dy}"));
+    }
+
+    fn notify_pointer_button(
+        &self,
+        _s: OwnedObjectPath,
+        _o: Given,
+        button: i32,
+        pressed: u32,
+    ) -> zbus::fdo::Result<()> {
+        if self.refuses.load(Ordering::SeqCst) {
+            return Err(zbus::fdo::Error::Failed("Invalid session".to_string()));
+        }
+        self.say(format!("button {button} {pressed}"));
+        Ok(())
+    }
+
+    fn notify_pointer_axis_discrete(&self, _s: OwnedObjectPath, _o: Given, axis: u32, steps: i32) {
+        self.say(format!("wheel {axis} {steps}"));
+    }
+
+    fn notify_keyboard_keycode(&self, _s: OwnedObjectPath, _o: Given, key: i32, pressed: u32) {
+        self.say(format!("key {key} {pressed}"));
+    }
+
+    fn notify_keyboard_keysym(
+        &self,
+        _s: OwnedObjectPath,
+        _o: Given,
+        sym: i32,
+        pressed: u32,
+    ) -> zbus::fdo::Result<()> {
+        if self.refuses.load(Ordering::SeqCst) {
+            return Err(zbus::fdo::Error::Failed("Invalid session".to_string()));
+        }
+        self.say(format!("sym {sym:#x} {pressed}"));
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_user_is_asked_once_and_what_comes_then_is_done() {
+    let desktop = fake_bus::Desktop::start().await;
+    let folder = tempfile::tempdir().unwrap();
+    let token = folder.path().join("token");
+    let bus = desktop.connect().await;
+    assert!(Portal::find(bus.clone(), token.clone()).await.is_none());
+    let portal = RemoteDesktop::default();
+    let objects = desktop.server().object_server();
+    objects
+        .at(crate::utils::portal::PATH, portal.clone())
+        .await
+        .unwrap();
+    desktop
+        .server()
+        .request_name(crate::utils::portal::PORTAL)
+        .await
+        .unwrap();
+    let found = Portal::find(bus, token.clone()).await.expect("a portal");
+
+    let act = |actions: Vec<InputAction>| {
+        let mut way = found.clone();
+        tokio::task::spawn_blocking(move || {
+            let acted = actions
+                .into_iter()
+                .map(|action| carry_out(&mut way, action));
+            acted.collect::<Result<Vec<bool>>>().is_ok()
+        })
+    };
+    // Dropped: it was not meant for later.
+    assert!(act(vec![InputAction::Move { dx: 9, dy: 9 }]).await.unwrap());
+    fake_bus::until(|| token.exists()).await;
+    fake_bus::until(|| found.is_open()).await;
+    assert_eq!(portal.said(), ["3 2 None"]);
+    assert_eq!(std::fs::read_to_string(&token).unwrap(), "next");
+
+    let ctrl = Modifiers {
+        ctrl: true,
+        ..Modifiers::default()
+    };
+    let done = act(vec![
+        InputAction::Move { dx: 3, dy: -2 },
+        InputAction::Click(KeyCode::BTN_LEFT),
+        InputAction::Wheel {
+            horizontal: false,
+            clicks: 1,
+        },
+        InputAction::KeyPress {
+            key: KeyCode::KEY_F5,
+            mods: ctrl,
+        },
+        InputAction::Type {
+            ch: '\u{436}',
+            mods: Modifiers::default(),
+        },
+        InputAction::Type {
+            ch: '\n',
+            mods: Modifiers::default(),
+        },
+    ]);
+    assert!(done.await.unwrap());
+    let want = [
+        "move 3 -2",
+        "button 272 1",
+        "button 272 0",
+        "wheel 0 -1",
+        "key 29 1",
+        "key 63 1",
+        "key 63 0",
+        "key 29 0",
+        "sym 0x6d6 1",
+        "sym 0x6d6 0",
+        "sym 0xff0d 1",
+        "sym 0xff0d 0",
+    ];
+    assert_eq!(portal.said(), want);
+
+    // The user takes it back, and is not asked at once again.
+    portal.refuses.store(true, Ordering::SeqCst);
+    let refused = InputAction::Type {
+        ch: 'a',
+        mods: ctrl,
+    };
+    assert!(!act(vec![refused]).await.unwrap());
+    // No key stays down.
+    assert_eq!(portal.said(), ["key 29 1", "key 29 0"]);
+    assert!(act(vec![InputAction::Move { dx: 1, dy: 1 }]).await.unwrap());
+    assert!(!found.is_asking());
+    found.a_minute_later();
+    act(vec![InputAction::Move { dx: 1, dy: 1 }]).await.unwrap();
+    fake_bus::until(|| portal.seen.lock().unwrap().len() == 2).await;
+    assert_eq!(portal.said(), ["3 2 Some(\"next\")", "refused"]);
+    fake_bus::until(|| !found.is_asking()).await;
+    act(vec![InputAction::Move { dx: 1, dy: 1 }]).await.unwrap();
+    assert!(!found.is_asking() && !found.is_open());
+
+    // Only part of it is allowed: the rest does not end that.
+    portal.refuses.store(false, Ordering::SeqCst);
+    let typed = || InputAction::Type {
+        ch: 'a',
+        mods: Modifiers::default(),
+    };
+    let click = || InputAction::Click(KeyCode::BTN_LEFT);
+    let key = || InputAction::KeyPress {
+        key: KeyCode::KEY_F5,
+        mods: Modifiers::default(),
+    };
+    for (without, want) in [
+        (1, &["button 272 1", "button 272 0"][..]),
+        (2, &["key 63 1", "key 63 0", "sym 0x61 1", "sym 0x61 0"][..]),
+    ] {
+        portal.without.store(without, Ordering::SeqCst);
+        found.a_minute_later();
+        act(vec![click()]).await.unwrap();
+        fake_bus::until(|| found.is_open()).await;
+        portal.said();
+        assert!(act(vec![key(), typed(), click()]).await.unwrap());
+        assert_eq!(portal.said(), want);
+        assert!(found.is_open());
+    }
+}

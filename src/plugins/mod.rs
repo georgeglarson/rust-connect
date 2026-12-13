@@ -16,7 +16,9 @@ pub mod contacts;
 pub(crate) mod desktop_entry;
 pub(crate) mod desktop_popup;
 pub(crate) mod desktop_session;
+pub use desktop_input::DesktopInput;
 pub use desktop_popup::DesktopPopups;
+pub(crate) mod desktop_input;
 pub mod device_settings;
 pub mod digitizer;
 pub mod events;
@@ -46,6 +48,7 @@ pub mod sendnotifications;
 pub mod sftp;
 pub mod share;
 pub mod shareinputdevices;
+pub mod shareinputdevicesremote;
 pub mod sms;
 pub mod switches;
 #[cfg(test)]
@@ -53,6 +56,7 @@ mod switches_tests;
 pub mod systemvolume;
 pub mod telephony;
 pub mod tool;
+pub mod virtualmonitor;
 mod wayland_idle;
 
 use std::sync::Arc;
@@ -63,7 +67,7 @@ pub use connectivity::ConnectivityPlugin;
 pub use contacts::ContactsPlugin;
 pub use device_settings::{
     CallVolume, CommandEntry, DeviceSettings, DeviceSettingsChange, DeviceSettingsStore, NotifyApp,
-    NotifyAppChange, OpenLinks, ScreenEdge, Urgency,
+    NotifyAppChange, OpenLinks, PresenterPointer, ScreenEdge, Urgency,
 };
 pub use digitizer::DigitizerPlugin;
 pub use events::{PluginEvent, PluginEventBroadcaster};
@@ -88,11 +92,13 @@ pub use sendnotifications::SendNotificationsPlugin;
 pub use sftp::SftpPlugin;
 pub use share::SharePlugin;
 pub use shareinputdevices::ShareInputDevicesPlugin;
+pub use shareinputdevicesremote::ShareInputDevicesRemotePlugin;
 pub use sms::SmsPlugin;
 pub use switches::{PluginSwitches, SwitchSource, DEFAULT_OFF};
 pub use systemvolume::SystemVolumePlugin;
 pub use telephony::TelephonyPlugin;
 pub use tool::{Tool, ToolParameter};
+pub use virtualmonitor::{MonitorStatus, VirtualMonitorPlugin};
 
 /// Typed accessor for all plugin instances.
 /// Replaces individual plugin fields on AppState.
@@ -107,6 +113,8 @@ pub struct PluginAccess {
     pub pausemusic: Arc<PausemusicPlugin>,
     pub connectivity: Arc<ConnectivityPlugin>,
     pub sftp: Arc<SftpPlugin>,
+    /// The way to the desktop for what types and moves the pointer.
+    pub desktop_input: Arc<DesktopInput>,
     pub mousepad: Arc<crate::plugins::mousepad::MousepadPlugin>,
     pub lock: Arc<LockPlugin>,
     pub systemvolume: Arc<SystemVolumePlugin>,
@@ -122,6 +130,8 @@ pub struct PluginAccess {
     pub screensaver_inhibit: Arc<ScreensaverInhibitPlugin>,
     pub remotecommands: Arc<RemoteCommandsPlugin>,
     pub shareinputdevices: Arc<ShareInputDevicesPlugin>,
+    pub shareinputdevicesremote: Arc<ShareInputDevicesRemotePlugin>,
+    pub virtualmonitor: Arc<VirtualMonitorPlugin>,
 }
 
 impl PluginAccess {
@@ -153,6 +163,8 @@ impl PluginAccess {
             self.screensaver_inhibit.clone(),
             self.remotecommands.clone(),
             self.shareinputdevices.clone(),
+            self.shareinputdevicesremote.clone(),
+            self.virtualmonitor.clone(),
         ]
     }
 }

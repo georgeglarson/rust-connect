@@ -142,6 +142,9 @@ pub fn execute(
         }
         Command::Lock { device_id } => device::lock(client, device_id, true, json, out),
         Command::Unlock { device_id } => device::lock(client, device_id, false, json, out),
+        Command::Monitor { device_id, stop } => {
+            device::monitor(client, device_id, *stop, json, out)
+        }
         Command::Battery { device_id } => device::battery(client, device_id, json, out),
         Command::Signal { device_id } => device::signal(client, device_id, json, out),
         Command::Calls { device_id, mute } => device::calls(client, device_id, *mute, json, out),

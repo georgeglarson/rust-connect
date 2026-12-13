@@ -274,12 +274,15 @@ mod tests {
         folders.set(true).unwrap_err();
         assert!(at(firefox).exists() && at(brave).exists());
         // Nor does one whose file cannot be removed.
-        let hosts = at(firefox).parent().unwrap().to_path_buf();
-        let may = |mode| std::fs::set_permissions(&hosts, PermissionsExt::from_mode(mode)).unwrap();
-        may(0o500);
-        folders.set(false).unwrap_err();
-        may(0o700);
-        assert!(at(firefox).exists() && !at(brave).exists());
+        if !crate::utils::test_support::bypasses_readonly_dir() {
+            let hosts = at(firefox).parent().unwrap().to_path_buf();
+            let may =
+                |mode| std::fs::set_permissions(&hosts, PermissionsExt::from_mode(mode)).unwrap();
+            may(0o500);
+            folders.set(false).unwrap_err();
+            may(0o700);
+            assert!(at(firefox).exists() && !at(brave).exists());
+        }
         // GSConnect came back for one of them.
         std::fs::write(at(brave), r#"{"path":"/gsconnect"}"#).unwrap();
         folders.set(false).unwrap();

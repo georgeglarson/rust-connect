@@ -62,6 +62,7 @@ plugins:
       - kdeconnect.mousepad.request
     outgoing_capabilities:
       - kdeconnect.mousepad.keyboardstate
+      - kdeconnect.mousepad.echo
   - name: mpris
     incoming_capabilities:
       - kdeconnect.mpris
@@ -133,6 +134,12 @@ plugins:
       - kdeconnect.shareinputdevices
     outgoing_capabilities:
       []
+  - name: shareinputdevicesremote
+    incoming_capabilities:
+      - kdeconnect.mousepad.request
+      - kdeconnect.shareinputdevices.request
+    outgoing_capabilities:
+      - kdeconnect.shareinputdevices
   - name: sms
     incoming_capabilities:
       - kdeconnect.sms.messages
@@ -152,3 +159,10 @@ plugins:
       - kdeconnect.telephony
     outgoing_capabilities:
       - kdeconnect.telephony.request_mute
+  - name: virtualmonitor
+    incoming_capabilities:
+      - kdeconnect.virtualmonitor
+      - kdeconnect.virtualmonitor.request
+    outgoing_capabilities:
+      - kdeconnect.virtualmonitor
+      - kdeconnect.virtualmonitor.request

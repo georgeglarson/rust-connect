@@ -68,10 +68,11 @@ session:
 A system unit with `ProtectHome=yes` cannot see any of that, so it would mint a
 fresh identity on every start and silently drop every pairing.
 
-The mousepad and presenter plugins additionally need access to `/dev/uinput`
-to inject input. The unit permits the device, but your user still needs
-filesystem access to it, via the `input` group or a udev rule. Without it the
-rest of the daemon works and remote input does not.
+The phone's mouse and keyboard reach the desktop through the compositor where
+it allows that (sway and its relatives), else through `/dev/uinput`, else after
+the desktop's permission prompt (GNOME, KDE Plasma). The `.deb` sets up
+`/dev/uinput`; from source, see
+[troubleshooting](docs/troubleshooting.md#the-phones-mouse-and-keyboard-do-nothing).
 
 The clipboard plugin syncs the desktop's clipboard in both directions, on
 Wayland through `wl-copy`/`wl-paste` (the `wl-clipboard` package) and on X11
@@ -161,6 +162,7 @@ rust-connect settings <device-id> # show them; `--help` lists what can be change
 rust-connect share <device-id> <file or link>... [--open]
 rust-connect share <device-id> --text "text"
 rust-connect lock <device-id>   # Another computer; or: unlock
+rust-connect monitor <device-id> # Another computer, as an extra monitor; --stop
 rust-connect battery <device-id>
 rust-connect signal <device-id> # Of each SIM
 rust-connect calls <device-id>  # Those since it connected; --mute stops it ringing
@@ -450,6 +452,8 @@ Set on the web page's Settings tab, or with
   goes through to use the device with this computer's mouse and keyboard
   (left), once its `shareinputdevices` plugin is on. Give each device an edge
   of its own: two behind the same one both get what is typed.
+- `--presenter-pointer red_dot|electric|mouse`: what the device moves here when
+  it points at slides (a red dot).
 
 `rust-connect notify-apps <device-id>` lists the applications that have shown
 a notification here. With a name from that list, `--send off` keeps that
@@ -515,7 +519,7 @@ src/
   cli/               clap CLI and the client-mode subcommands
   device/            Device registry, lifecycle, event broadcasting
   protocol/          KDE Connect protocol (discovery, connection, pairing, packet, router, crypto, connection_loop, listener, payload_transfer)
-  plugins/           Plugin system, 25 plugins (ping, battery, notification, sms, clipboard, share, mpris, telephony, pausemusic, connectivity, sftp, mousepad, lock, systemvolume, findmyphone, findthisdevice, presenter, contacts, runcommand, sendnotifications, remotekeyboard, digitizer, screensaver_inhibit, remotecommands, shareinputdevices)
+  plugins/           Plugin system, 27 plugins (ping, battery, notification, sms, clipboard, share, mpris, telephony, pausemusic, connectivity, sftp, mousepad, lock, systemvolume, findmyphone, findthisdevice, presenter, contacts, runcommand, sendnotifications, remotekeyboard, digitizer, screensaver_inhibit, remotecommands, shareinputdevices, shareinputdevicesremote, virtualmonitor)
   services/          Service manager and connection orchestration
   config/            Settings
   utils/             Errors, logging

@@ -177,9 +177,9 @@ fn every_object_has_what_kdeconnect_has() {
         Notifications
     );
     same!(Ping, Players, RemoteCommands, RemoteControl, RemoteKeyboard);
-    same!(RemoteVolume, Sftp, Share, Sms, Telephony);
+    same!(RemoteVolume, Sftp, Share, Sms, Telephony, VirtualMonitor);
     let missing: Vec<_> = theirs.into_keys().collect();
-    assert_eq!(missing, ["org.kde.kdeconnect.device.virtualmonitor"]);
+    assert!(missing.is_empty(), "{missing:?}");
 }
 
 #[tokio::test]

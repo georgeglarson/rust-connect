@@ -294,6 +294,8 @@ fn offers_for(devices: &[Entry]) -> Vec<Offer> {
             format!("Messages of {name}"),
             action,
         );
+        let action = Action::Control(id.clone());
+        add(device.control, "control", format!("Control {name}"), action);
         for (key, command) in &device.commands {
             let action = Action::Run(id.clone(), key.clone());
             let does = format!("{command} on {name}");

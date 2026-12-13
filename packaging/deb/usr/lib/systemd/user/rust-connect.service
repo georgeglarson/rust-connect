@@ -78,9 +78,9 @@ SystemCallFilter=~@privileged
 # as they start and carry on without it. A kill silenced the find-my-device
 # alarm (2026-12-11).
 SystemCallFilter=~@resources:EPERM
-# The mousepad plugin injects input through /dev/uinput (evdev). This permits
-# the device under systemd's policy; the user still needs filesystem access to
-# it (input group or a udev rule) or the plugin fails to open it at runtime.
+# Where the desktop has no way of its own, a phone's mouse, keyboard and
+# drawing tablet go through /dev/uinput. This permits the device under
+# systemd's policy; the user needs access to it too (packaging/udev).
 DeviceAllow=/dev/uinput rw
 
 [Install]

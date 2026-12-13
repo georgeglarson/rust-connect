@@ -63,6 +63,11 @@ install -D -m 644 "${SCRIPT_DIR}/firewall/rust-connect.xml" \
 install -D -m 644 "${SCRIPT_DIR}/firewall/ufw" \
     "${DEB_DIR}/etc/ufw/applications.d/rust-connect"
 
+install -D -m 644 "${SCRIPT_DIR}/udev/70-rust-connect.rules" \
+    "${DEB_DIR}/usr/lib/udev/rules.d/70-rust-connect.rules"
+install -D -m 644 "${SCRIPT_DIR}/udev/rust-connect.conf" \
+    "${DEB_DIR}/usr/lib/modules-load.d/rust-connect.conf"
+
 # rust-connect is a USER service (session DBus, $HOME, ~/Downloads — see the
 # unit's own comment), so the unit ships to /usr/lib/systemd/user/, not
 # /lib/systemd/system/. The shipped unit's ExecStart points at ~/.local/bin,

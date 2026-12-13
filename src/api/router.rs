@@ -188,6 +188,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(handlers::trigger_remotecommand),
         )
         .route(
+            "/api/v1/devices/{device_id}/remotekeyboard",
+            get(handlers::get_remotekeyboard),
+        )
+        .route(
             "/api/v1/devices/{device_id}/remotekeyboard/keypress",
             post(handlers::send_remotekeyboard_keypress),
         )
@@ -214,6 +218,12 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v1/devices/{device_id}/lock",
             get(handlers::get_device_lock).post(handlers::lock_device),
+        )
+        .route(
+            "/api/v1/devices/{device_id}/virtualmonitor",
+            get(handlers::get_virtual_monitor)
+                .post(handlers::start_virtual_monitor)
+                .delete(handlers::stop_virtual_monitor),
         )
         .route(
             "/api/v1/devices/{device_id}/findmyphone",

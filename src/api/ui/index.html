@@ -28,6 +28,7 @@
         .tab:hover { color: #eee; background: #333; }
         .tab.active { color: #00d4ff; background: rgba(0, 212, 255, 0.1); }
         .tab-pane { display: none; }
+        .touchpad { height: 260px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; margin-bottom: 0.5rem; background: #0f172a; border: 1px solid #333; border-radius: 4px; color: #888; touch-action: none; user-select: none; }
         .tab-pane.active { display: block; }
         
         .card { background: #16213e; border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; }
@@ -163,6 +164,7 @@
                                 <button id="connect-device" onclick="action('connect')" class="secondary">Connect</button>
                                 <button id="disconnect-device" onclick="action('disconnect')" class="secondary">Disconnect</button>
                                 <button id="lock-device" onclick="lockDevice(!deviceLocked)" class="secondary" style="display:none;"></button>
+                                <button id="use-as-monitor" onclick="useAsMonitor(!isMonitor)" class="secondary" style="display:none;"></button>
                                 <button id="unpair-device" onclick="action('unpair')" class="danger">Unpair</button>
                             </div>
                             <div id="sas-display" style="display:none; margin:1rem 0; padding:1rem; background:rgba(255,200,0,0.1); border-left:4px solid #ffc800; border-radius:4px;">
@@ -363,6 +365,12 @@
                                     <option value="top">top edge</option>
                                     <option value="bottom">bottom edge</option>
                                 </select></label></p>
+                            <p><label>When it points at slides, it moves
+                                <select data-setting="presenter_pointer" onchange="saveSettings({ presenter_pointer: this.value })" style="width:auto;">
+                                    <option value="red_dot">a red dot</option>
+                                    <option value="electric">an electric spark</option>
+                                    <option value="mouse">the mouse pointer</option>
+                                </select></label></p>
                             <h4 style="margin-top: 1.5rem;">During a call on this device</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_popup" onchange="saveSettings({ call_popup: this.checked })"> Show who is calling</label></p>
                             <p>While it rings:</p>
@@ -451,6 +459,30 @@
                             <p><button id="edit-remote-commands" class="secondary" onclick="editRemoteCommands()">Change them on the device</button></p>
                         </div>
                         
+                        <!-- Mouse and keyboard of the device -->
+                        <div id="pane-control" class="tab-pane card">
+                            <h3>Use it from here</h3>
+                            <div id="touchpad" class="touchpad">Drag here to move its pointer. Click, hold and scroll as usual.</div>
+                            <div class="row">
+                                <button class="secondary" onclick="pointer({ action: 'click', button: 'single' })">Left click</button>
+                                <button class="secondary" onclick="pointer({ action: 'click', button: 'middle' })">Middle click</button>
+                                <button class="secondary" onclick="pointer({ action: 'click', button: 'right' })">Right click</button>
+                                <button class="secondary" onclick="document.getElementById('touchpad').requestPointerLock()">Use the whole mouse</button>
+                            </div>
+                            <p id="pointer-hint" style="font-size:0.75rem; color:#888;"></p>
+                            <h4 style="margin-top: 1.5rem;">Keyboard</h4>
+                            <input type="text" id="typed-there" aria-label="Type on the device" placeholder="What you type here is typed there" autocomplete="off" spellcheck="false">
+                            <p id="keyboard-hint" role="status" style="font-size:0.75rem; color:#888;"></p>
+                            <h4 style="margin-top: 1.5rem;">Slides</h4>
+                            <div class="row">
+                                <button class="secondary" onclick="pressThere('F5')">Start</button>
+                                <button onclick="pressThere('PageUp')">Previous</button>
+                                <button onclick="pressThere('PageDown')">Next</button>
+                                <button class="secondary" onclick="pressThere('Escape')">End</button>
+                            </div>
+                            <p id="control-status" role="status"></p>
+                        </div>
+                        
                         <!-- Live Event Stream -->
                         <div id="pane-events" class="tab-pane card">
                             <h3>What happened since this page was opened</h3>
@@ -507,6 +539,7 @@
             { id: 'mpris', label: 'Media' },
             { id: 'volume', label: 'Volume' },
             { id: 'remotecommands', label: 'Commands' },
+            { id: 'control', label: 'Control' },
             { id: 'battery', label: 'Battery & signal' },
             { id: 'settings', label: 'Settings' },
             { id: 'events', label: 'Log' }
@@ -535,6 +568,8 @@
             sendnotifications: ['Notifications from this computer', 'They are shown on the device too'],
             sftp: ["The device's files", 'Browse them in the file manager'],
             share: ['Files, links and text', 'Send them to each other'],
+            virtualmonitor: ['Extra monitor', 'Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other'],
+            shareinputdevicesremote: ["Its mouse and keyboard on this computer", 'Through an edge of its screen'],
             shareinputdevices: ["Use it with this computer's mouse and keyboard", 'Through an edge of the screen'],
             sms: ['Messages', "Read and write the phone's SMS here"],
             systemvolume: ['Volume', 'The device changes the volume here'],
@@ -795,6 +830,9 @@
             document.getElementById('volume-outputs').replaceChildren();
             document.getElementById('remote-commands').replaceChildren();
             document.getElementById('edit-remote-commands').style.display = 'none';
+            document.getElementById('typed-there').value = '';
+            document.getElementById('control-status').textContent = '';
+            document.getElementById('keyboard-hint').textContent = '';
             document.getElementById('sftp-info').textContent = '';
             document.getElementById('share-text-status').textContent = '';
             document.getElementById('clipboard-result').textContent = '';
@@ -826,6 +864,7 @@
                 if (connected && pane === 'battery') refreshData('connectivity');
                 // Kept while it is away.
                 if (open === 'pane-remotecommands') loadRemoteCommands();
+                if (connected && open === 'pane-control') loadControl();
             }
             // This list is every phone's.
             if (open === 'pane-notifications') {
@@ -848,6 +887,7 @@
             if (tabId === 'mpris') refreshData('mpris');
             if (tabId === 'volume') refreshData('volume');
             if (tabId === 'remotecommands') loadRemoteCommands();
+            if (tabId === 'control') loadControl();
             if (tabId === 'telephony') refreshData('telephony');
             if (tabId === 'files') { refreshData('sftp'); loadTransfers(); saveSettings(null); }
             if (tabId === 'settings') { loadFeatures(); saveSettings(null); loadNotifyApps(); loadCommands(); }
@@ -1148,7 +1188,7 @@
         // `#conversation=<device>/<id>` for a popup that was clicked. Once:
         // after that the page is like any other.
         function openLinked(devices) {
-            const link = location.hash.match(/^#(commands|messages|notification|conversation|write)=([\w-]+)(?:\/(.+))?$/);
+            const link = location.hash.match(/^#(commands|messages|control|notification|conversation|write)=([\w-]+)(?:\/(.+))?$/);
             if (!link || !devices.some((d) => d.id === link[2])) return;
             const [, what, device, note] = link;
             history.replaceState(null, '', location.pathname);
@@ -1158,6 +1198,8 @@
                 document.getElementById('commands-heading').scrollIntoView();
             } else if (what === 'messages') {
                 openTab('sms');
+            } else if (what === 'control') {
+                openTab('control');
             } else if (what === 'write') {
                 writeSms(...(note ?? '').split('/').map(decodeURIComponent));
             } else {
@@ -1243,6 +1285,7 @@
 
             renderPairing(d);
             offerLock(d);
+            offerMonitor(d);
             // Only what can be done now.
             const there = d.state === 'connected';
             const paired = d.pair_state === 'paired';
@@ -1293,6 +1336,38 @@
             if (!device) return;
             try {
                 await fetchAPI('POST', `/devices/${device}/lock`, { action: lock ? 'lock' : 'unlock' });
+            } catch (e) { alert(e.message); }
+        }
+
+        // --- Extra monitor ---
+
+        let isMonitor = false;
+        let monitorSeq = 0;
+
+        function showMonitor(active) {
+            monitorSeq++;
+            isMonitor = active;
+            document.getElementById('use-as-monitor').textContent = active ? 'Stop using it as a monitor' : 'Use it as an extra monitor';
+        }
+
+        // Only another computer can be one.
+        async function offerMonitor(device) {
+            const can = device.state === 'connected' && device.pair_state === 'paired'
+                && (device.incoming_capabilities || []).includes('kdeconnect.virtualmonitor.request');
+            document.getElementById('use-as-monitor').style.display = can ? '' : 'none';
+            showMonitor(false);
+            if (!can) return;
+            const seq = monitorSeq;
+            const { data } = await fetchAPI('GET', `/devices/${device.id}/virtualmonitor`).catch(() => ({}));
+            if (data && device.id === currentDeviceId && seq === monitorSeq) showMonitor(data.active);
+        }
+
+        // If it ends, that comes as an event, and why as a popup.
+        async function useAsMonitor(use) {
+            const device = currentDeviceId;
+            if (!device) return;
+            try {
+                await fetchAPI(use ? 'POST' : 'DELETE', `/devices/${device}/virtualmonitor`);
             } catch (e) { alert(e.message); }
         }
 
@@ -1923,6 +1998,187 @@
                 showPlayers(data.players || []);
             }
             if (plugin === 'volume') showOutputs(data.outputs || []);
+        }
+
+        // --- Control ---
+
+        // One at a time, so that no key overtakes another. Moves that wait
+        // for their turn become one.
+        let inputWaiting = [];
+        let inputGoes = false;
+        async function sendInput(path, body, alone = false) {
+            const device = currentDeviceId;
+            const last = inputWaiting.at(-1);
+            if (!alone && last?.device === device && body.dx !== undefined && last.body.action === body.action) {
+                last.body.dx += body.dx;
+                last.body.dy += body.dy;
+                return;
+            }
+            inputWaiting.push({ device, path, body: { ...body } });
+            if (inputGoes) return;
+            inputGoes = true;
+            const status = document.getElementById('control-status');
+            let failed;
+            while (inputWaiting.length) {
+                const next = inputWaiting.shift();
+                try {
+                    await fetchAPI('POST', `/devices/${next.device}/${next.path}`, next.body);
+                } catch (error) {
+                    failed = error;
+                    // Nothing after it goes, but no button stays held there.
+                    inputWaiting = inputWaiting.filter(({ body }) => body.button === 'release');
+                }
+            }
+            inputGoes = false;
+            if (!failed) status.textContent = '';
+            else if (device === currentDeviceId) status.textContent = `That did not arrive: ${failed.message}`;
+        }
+
+        function pointer(body) {
+            sendInput('remotecontrol/pointer', body);
+        }
+        const SPECIAL_KEYS = {
+            Backspace: 1, Tab: 2, ArrowLeft: 4, ArrowUp: 5, ArrowRight: 6, ArrowDown: 7, PageUp: 8, PageDown: 9,
+            Home: 10, End: 11, Enter: 12, Delete: 13, Escape: 14, PrintScreen: 15, ScrollLock: 16,
+        };
+        for (let i = 1; i <= 12; i++) SPECIAL_KEYS[`F${i}`] = 20 + i;
+
+        function typeThere(key, held = {}) {
+            const special = SPECIAL_KEYS[key];
+            sendInput('remotekeyboard/keypress', {
+                key: special ? '' : key, special_key: special || 0,
+                shift: !!held.shiftKey, ctrl: !!held.ctrlKey, alt: !!held.altKey, super_key: !!held.metaKey,
+            });
+        }
+        function pressThere(key) {
+            typeThere(key);
+        }
+
+        // Text goes as it appears in the field, so that accents, other
+        // input methods and pasting work. The rest goes as keys.
+        function keyDownThere(event) {
+            if (event.isComposing || (event.key === 'Tab' && event.shiftKey)) return;
+            // AltGr is for characters, and some browsers say it is Ctrl and Alt.
+            const isShortcut = (event.ctrlKey || event.altKey || event.metaKey) && !event.getModifierState?.('AltGraph');
+            const isCharacter = [...event.key].length === 1;
+            if (isShortcut && isCharacter && event.key.toLowerCase() === 'v' && event.ctrlKey) return;
+            if (!SPECIAL_KEYS[event.key] && !(isShortcut && isCharacter)) return;
+            typeThere(isCharacter ? event.key.toLowerCase() : event.key, event);
+            if (event.key === 'Enter' || event.key === 'Escape') event.target.value = '';
+            // Those that do something to the text do it here too.
+            if (!['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) event.preventDefault();
+        }
+        function textThere(event) {
+            if (event.type === 'input' && (event.isComposing || ['insertCompositionText', 'insertFromComposition', 'insertFromPaste'].includes(event.inputType))) return;
+            if (event.data) typeThere(event.data);
+        }
+        // Not every browser says in its input event what was pasted.
+        function pasteThere(event) {
+            const text = event.clipboardData.getData('text/plain').replace(/[\r\n]+/g, ' ').trim();
+            if (text) typeThere(text);
+        }
+
+        // A short press is a click. One that is held, or that moves with the
+        // whole mouse, holds the button there until it ends.
+        const HELD_AFTER = 500;
+        let press = null;
+        const isLocked = () => document.pointerLockElement === document.getElementById('touchpad');
+        function holdThere() {
+            if (!press || press.holds) return;
+            clearTimeout(press.timer);
+            press.holds = true;
+            pointer({ action: 'click', button: 'hold' });
+        }
+        function padDown(event) {
+            endPress();
+            press = { button: event.button, x: event.clientX, y: event.clientY, moved: 0, holds: false };
+            if (event.button === 0) press.timer = setTimeout(() => { if (press.moved < 4) holdThere(); }, HELD_AFTER);
+            if (!isLocked()) event.target.setPointerCapture?.(event.pointerId);
+        }
+        function padMove(event) {
+            if (!press && !isLocked()) return;
+            const [dx, dy] = isLocked() ? [event.movementX, event.movementY] : [event.clientX - press.x, event.clientY - press.y];
+            if (!dx && !dy) return;
+            if (press) {
+                press.x = event.clientX;
+                press.y = event.clientY;
+                press.moved += Math.abs(dx) + Math.abs(dy);
+                if (isLocked() && press.button === 0 && press.moved >= 4) holdThere();
+            }
+            pointer({ action: 'move', dx, dy });
+        }
+        function padUp() {
+            const done = press;
+            if (!endPress() && done && done.moved < 4) {
+                pointer({ action: 'click', button: ['single', 'middle', 'right'][done.button] ?? 'single' });
+            }
+        }
+        // Also when the browser takes the pointer away. True if a button was
+        // held there.
+        function endPress() {
+            const held = press?.holds ?? false;
+            clearTimeout(press?.timer);
+            press = null;
+            if (held) pointer({ action: 'click', button: 'release' });
+            return held;
+        }
+        // A phone adds up what comes until it is a page or so, and down is
+        // more. A computer scrolls by a notch for each that comes, and down
+        // is less.
+        const A_NOTCH = 60;
+        let scrollsPhone = false;
+        let scrolled = [0, 0];
+        function padWheel(event) {
+            event.preventDefault();
+            const step = [1, 40, 400][event.deltaMode] ?? 1;
+            const [x, y] = [event.deltaX * step, event.deltaY * step];
+            if (scrollsPhone) return pointer({ action: 'scroll', dx: x * 2, dy: y * 2 });
+            scrolled = [scrolled[0] + x, scrolled[1] + y];
+            for (const i of [0, 1]) {
+                if (Math.abs(scrolled[i]) < A_NOTCH) continue;
+                const notch = Math.sign(scrolled[i]) * 120;
+                scrolled[i] = 0;
+                sendInput('remotecontrol/pointer', { action: 'scroll', dx: i ? 0 : notch, dy: i ? -notch : 0 }, true);
+            }
+        }
+
+        function showKeyboardReady(ready) {
+            document.getElementById('keyboard-hint').textContent = ready
+                ? 'Tab goes there too. Shift and Tab leaves this field.'
+                : 'Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard.';
+        }
+
+        async function loadControl() {
+            const device = currentDeviceId;
+            const [about, keyboard] = await Promise.all([
+                fetchAPI('GET', `/devices/${device}`).catch(() => ({})),
+                fetchAPI('GET', `/devices/${device}/remotekeyboard`).catch(() => ({})),
+            ]);
+            if (device !== currentDeviceId) return;
+            const isPhone = ['phone', 'tablet'].includes(about.data?.device_type);
+            scrollsPhone = isPhone;
+            scrolled = [0, 0];
+            document.getElementById('pointer-hint').textContent = isPhone
+                ? 'Android needs "Remote mouse" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps.'
+                : 'The whole mouse is given back with Escape.';
+            if (keyboard.data) showKeyboardReady(keyboard.data.ready);
+        }
+
+        {
+            const pad = document.getElementById('touchpad');
+            pad.addEventListener('pointerdown', padDown);
+            pad.addEventListener('pointermove', padMove);
+            pad.addEventListener('pointerup', padUp);
+            pad.addEventListener('pointercancel', endPress);
+            // Where a button is let go after that is not heard here.
+            document.addEventListener('pointerlockchange', () => { if (!isLocked()) endPress(); });
+            pad.addEventListener('contextmenu', (event) => event.preventDefault());
+            pad.addEventListener('wheel', padWheel, { passive: false });
+            const field = document.getElementById('typed-there');
+            field.addEventListener('keydown', keyDownThere);
+            field.addEventListener('input', textThere);
+            field.addEventListener('compositionend', textThere);
+            field.addEventListener('paste', pasteThere);
         }
 
         // --- Custom Forms ---
@@ -3256,6 +3512,9 @@
             if (eventType === 'LockUpdate' && payload.device_id === currentDeviceId) {
                 showLocked(payload.is_locked);
             }
+            if (eventType === 'VirtualMonitorUpdate' && payload.device_id === currentDeviceId) {
+                showMonitor(payload.active);
+            }
             if (eventType === 'ConnectivityUpdate') {
                 renderPluginData('connectivity', payload);
             }
@@ -3264,6 +3523,9 @@
             }
             if (eventType === 'RemoteCommandsUpdate' && payload.device_id === currentDeviceId) {
                 loadRemoteCommands();
+            }
+            if (eventType === 'RemoteKeyboardState' && payload.device_id === currentDeviceId) {
+                showKeyboardReady(payload.state);
             }
             if (eventType === 'DeviceVolumeUpdate') {
                 refreshData('volume');

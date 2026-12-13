@@ -114,7 +114,7 @@ async fn every_plugin_has_its_object() {
         }
     }
     // All but a notification, of which there is none.
-    assert_eq!(interfaces.len(), 20);
+    assert_eq!(interfaces.len(), 21);
 }
 
 #[tokio::test]

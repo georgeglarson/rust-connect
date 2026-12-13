@@ -242,7 +242,7 @@ feature_ledger:
     environment: UNVERIFIED
     status: UNVERIFIED
     cite: "tests/fixtures/upstream-wire/mousepad/presenter_slide_keys.json (kdeconnect-android PresenterPlugin.kt:53-74 + KeyListenerView.java:36-37,48,53); Task 1.6 Backend A absolute-axes implementation cites kdeconnect-kde x11remoteinput.cpp:191-206 + waylandremoteinput.cpp:394-401,521-524 (see the mousepad-absolute environment-matrix row). Task 2.5 (merged 2026-08-10) hostile-input evidence: test_android_typing_fixture, test_text_is_refused_while_too_much_is_waiting, test_a_pointer_flood_is_refused_but_a_release_is_not, test_special_key_code_ignores_unmapped_codes, test_plan_ignores_invented_button_field, test_scale_abs_coord_rounds_and_clamps (src/plugins/mousepad.rs)"
-    reason: "Slice 0B promotion: fixture_provenance now PASS via the upstream-derived presenter_slide_keys fixture. Task 1.6 Backend A closed the absolute-positioning code gap (src/plugins/mousepad.rs AbsoluteInputDevice). hostile_input promoted to PASS via Task 2.5 (merged 2026-08-10): characters outside the US layout and unmapped special-key codes are ignored, text past the typing limit is refused, an invented button field is ignored, and absolute coordinates are rounded + clamped. Remaining cells (desktop_effect, api_surface, lifecycle, live_device, environment) are still UNVERIFIED — they need a real X11/Wayland session and a live phone, not just the kernel-level uinput readback Task 1.6 added (tests/mousepad_uinput_absolute.rs)."
+    reason: "Slice 0B promotion: fixture_provenance now PASS via the upstream-derived presenter_slide_keys fixture. Absolute positions are built (src/plugins/desktop_input/kernel.rs, compositor.rs). hostile_input promoted to PASS via Task 2.5 (merged 2026-08-10): unmapped special-key codes are ignored, text past the typing limit is refused, an invented button field is ignored, and absolute coordinates are rounded + clamped. Remaining cells (desktop_effect, api_surface, lifecycle, live_device, environment) are still UNVERIFIED — they need a real X11/Wayland session and a live phone, not just the kernel-level readback and a private headless sway."
     owner: "Task 1.6"
 
   - feature: mpris
@@ -323,7 +323,7 @@ feature_ledger:
     environment: UNVERIFIED
     status: UNVERIFIED
     cite: "tests/fixtures/upstream-wire/presenter/{pointer,stop}.json (kdeconnect-android PresenterPlugin.kt:77-82,84-88 — dx/dy floats for relative pointer, stop:true to end the stroke). Task 2.5 (merged 2026-08-10) hostile-input evidence: test_bogus_legacy_fields_are_ignored (src/plugins/presenter.rs:295)"
-    reason: "Slice 0B follow-up: fixture_provenance now PASS via the two upstream-derived pointer fixtures. The bogus-legacy-fields test (src/plugins/presenter.rs:282) is a behavioral negative test — kept inline. hostile_input promoted to PASS via Task 2.5 (merged 2026-08-10) on that bogus-legacy-fields evidence (bogus legacy fields are ignored). Remaining cells (desktop_effect, api_surface, lifecycle, live_device, environment) owned by Sprint 3 / Task 3.1 alignment."
+    reason: "Slice 0B follow-up: fixture_provenance now PASS via the two upstream-derived pointer fixtures. The bogus-legacy-fields test (src/plugins/presenter.rs:282) is a behavioral negative test — kept inline. hostile_input promoted to PASS via Task 2.5 (merged 2026-08-10) on that bogus-legacy-fields evidence (bogus legacy fields are ignored). The pointer is drawn over the screen (src/plugins/presenter/pointer.rs, seen in a private headless sway and, as a window, in Xvfb), or is the mouse. Remaining cells (desktop_effect, api_surface, lifecycle, live_device, environment) owned by Sprint 3 / Task 3.1 alignment."
     owner: "Task 3.1"
 
   - feature: remotecommands
@@ -454,6 +454,38 @@ feature_ledger:
     cite: "tests/fixtures/upstream-wire/shareinputdevices/ (8 fixtures transcribed from shareinputdevicesplugin.cpp:71-138 + InputDevicesReceiver.kt:60-118, provenance.yaml); M1 wire-shape planners + M2 portal lifecycle (PRs #24/#25, vk #1042). Producer is armed at boot only when BOTH a passed probe AND a capability-gated consumer is connected: enable_session_backend probes the InputCapture portal AND wires the M4 EI receiver AND spawns the capability gate, but the gate is what fires the v1 sequence (CreateSession → ConnectToEIS → GetZones → SetPointerBarriers → Enable) when the first capable consumer lands — and tears it back down on the last disconnect. The capability goes advertised once activation completes (gated outgoing_capabilities). M4 panel round 1 closed the boot-path ordering (store(true) before watcher spawn), bounded the pump-delivery awaits with a timeout (silent EIS peer no longer hangs the daemon), and replayed the Enable-before-populate Activated id onto the receiver once populate_ei_receiver lands. M4 panel round 2 (this lane) closed the slot/pending race, wired the EI-disconnect watcher + portal Disabled signal back to do_deactivate, fixed the Lagged re-eval + post-activate consumer re-check edge cases, moved subscribe before eager snapshot, AND-matched consumer capabilities instead of OR, retained pending activation events when populate lands before start, deleted the dead is_capable_consumer/has_incoming_capability_any helpers, and narrowed the fake_connected hook in is_connected — see src/plugins/shareinputdevices/mod.rs:592-1658 + src/plugins/shareinputdevices/ei.rs + src/protocol/connection/mod.rs for the post-fix wiring."
     reason: "M1+M2+M3+M4-wiring landed 2026-08-22 (PRs #24/#25/#30, vk #1042): wire shapes, plugin skeleton, portal probe + v1 session lifecycle, EI transport + receiver, boot-time activation with bounded awaits + drain-before-relay ordering + race-free watcher. Capability honesty: plugin loader-registered and advertises once the v1 sequence passes; arming an InputCapture barrier with no event consumer is no longer reachable because the EI receiver is wired in the same boot sequence. Remaining cells still need M5 (interop + live leg on GNOME/KDE Wayland + Android peer)."
     owner: "vk #1042"
+
+  - feature: shareinputdevicesremote
+    rust_impl: true
+    upstream:
+    upstream_ref: "kdeconnect-kde plugins/shareinputdevicesremote/ / kdeconnect-android InputDevicesReceiver.kt"
+    desktop_effect: UNVERIFIED
+    api_surface: NOT-APPLICABLE
+    lifecycle: PASS
+    hostile_input: UNVERIFIED
+    fixture_provenance: UNVERIFIED
+    live_device: NOT-APPLICABLE
+    environment: UNVERIFIED
+    status: UNVERIFIED
+    cite: "src/plugins/shareinputdevicesremote.rs tests: it_comes_in_on_the_other_side_and_goes_back_over_it, it_stops_where_the_screens_end, it_goes_back_at_once_where_it_can_do_nothing, one_that_left_is_not_here_any_more (shareinputdevicesremoteplugin.cpp:31-101)"
+    reason: "Where the pointer comes in and when it goes back, worked out from the sizes of the screens (src/utils/screens.rs). Not tried with a KDE desktop on the other side."
+    owner: "vk #1041"
+
+  - feature: virtualmonitor
+    rust_impl: true
+    upstream:
+    upstream_ref: "kdeconnect-kde plugins/virtualmonitor/ (no android or gsconnect equivalent: between desktops)"
+    desktop_effect: UNVERIFIED
+    api_surface: PASS
+    lifecycle: PASS
+    hostile_input: PASS
+    fixture_provenance: UNVERIFIED
+    live_device: NOT-APPLICABLE
+    environment: UNVERIFIED
+    status: UNVERIFIED
+    cite: "src/plugins/virtualmonitor/tests.rs: a_device_becomes_a_monitor_and_stops_being_one, it_tries_again_after_a_crash_and_says_why_it_gave_up, it_gives_up_on_one_that_always_crashes, a_monitor_of_a_device_is_opened_at_its_address (which also refuses other kinds of links), only_a_sensible_screen_is_passed_on; src/plugins/virtualmonitor/server.rs tests run a shell script in KRDP's place (virtualmonitorplugin.cpp:99-261)"
+    reason: "The messages and what is done with them are tested; KRDP itself and KRDC have not been run with it, as they are not on the machine it was built on."
+    owner: "vk #1041"
 
   - feature: sms
     rust_impl: true
@@ -1010,16 +1042,16 @@ feature_ledger:
     rust_impl: false
     upstream: kdeconnect-kde
     upstream_ref: "kdeconnect-kde plugins/shareinputdevicesremote/kdeconnect_shareinputdevicesremote.json"
-    desktop_effect: UNVERIFIED
-    api_surface: UNVERIFIED
-    lifecycle: UNVERIFIED
-    hostile_input: UNVERIFIED
-    fixture_provenance: UNVERIFIED
+    desktop_effect: NOT-APPLICABLE
+    api_surface: NOT-APPLICABLE
+    lifecycle: NOT-APPLICABLE
+    hostile_input: NOT-APPLICABLE
+    fixture_provenance: NOT-APPLICABLE
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
-    status: FAIL
-    cite:
-    reason: "Not built. target-side barrier tracking — the SAME role as kdeconnect-android/inputdevicesreceiver on the other upstream. Implementation task (M): consume kdeconnect.shareinputdevices.request (enter: exitEdge/deltax/y), feed absolute mousepad.request into the existing local mousepad receiver, track cursor position, emit kdeconnect.shareinputdevices (releaseDeltax/y) on cursor exit — mirror shareinputdevicesremoteplugin.cpp:31-101 and InputDevicesReceiver.kt:70-118. Depends on the Task 3.2 kdeconnectd harness for end-to-end validation (only kde desktops produce shareinputdevices.request; the 2026 Android inputdevicesreceiver plugin is also a consumer). Without this, a kde peer sharing input into rust-connect gets its cursor trapped."
+    environment: NOT-APPLICABLE
+    status: NOT-APPLICABLE
+    cite: "row satisfied as the rust plugin `shareinputdevicesremote`"
+    reason: "rolled-up to rust plugin `shareinputdevicesremote`"
     owner: "vk #1041"
 
   - feature: kdeconnect-kde/sms
@@ -1074,16 +1106,16 @@ feature_ledger:
     rust_impl: false
     upstream: kdeconnect-kde
     upstream_ref: "kdeconnect-kde plugins/virtualmonitor/kdeconnect_virtualmonitor.json"
-    desktop_effect: UNVERIFIED
-    api_surface: UNVERIFIED
-    lifecycle: UNVERIFIED
-    hostile_input: UNVERIFIED
-    fixture_provenance: UNVERIFIED
+    desktop_effect: NOT-APPLICABLE
+    api_surface: NOT-APPLICABLE
+    lifecycle: NOT-APPLICABLE
+    hostile_input: NOT-APPLICABLE
+    fixture_provenance: NOT-APPLICABLE
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
-    status: FAIL
-    cite:
-    reason: "Not built (was filed as deferred until 2026-12-12; see ROADMAP.md). spawns KRDP (krdpserver --virtual-monitor) + RDP credentials (virtualmonitorplugin.cpp:92-261); desktop-to-desktop only (the pinned Android app has NO virtualmonitor plugin), environment-heavy, no Android test path. No capability advertised → nothing dishonest."
+    environment: NOT-APPLICABLE
+    status: NOT-APPLICABLE
+    cite: "row satisfied as the rust plugin `virtualmonitor`"
+    reason: "rolled-up to rust plugin `virtualmonitor`"
     owner: "Task 3.1 (classified 2026-08-14)"
 
   # Android-only roles not yet mapped to a Rust plugin.
@@ -1091,16 +1123,16 @@ feature_ledger:
     rust_impl: false
     upstream: kdeconnect-android
     upstream_ref: "kdeconnect-android src/main/java/.../inputdevicesreceiver/InputDevicesReceiver.kt"
-    desktop_effect: UNVERIFIED
-    api_surface: UNVERIFIED
-    lifecycle: UNVERIFIED
-    hostile_input: UNVERIFIED
-    fixture_provenance: UNVERIFIED
-    live_device: UNVERIFIED
-    environment: UNVERIFIED
-    status: FAIL
-    cite:
-    reason: "Not built. target-side barrier tracking — the SAME role as kdeconnect-kde/shareinputdevicesremote on the other upstream. Implementation task (M): consume kdeconnect.shareinputdevices.request (enter: exitEdge/deltax/y), feed absolute mousepad.request into the existing local mousepad receiver, track cursor position, emit kdeconnect.shareinputdevices (releaseDeltax/y) on cursor exit — mirror InputDevicesReceiver.kt:70-118 and shareinputdevicesremoteplugin.cpp:31-101. Depends on the Task 3.2 kdeconnectd harness for end-to-end validation (only kde desktops produce shareinputdevices.request; this 2026 Android plugin is also a consumer). Without this, a kde peer sharing input into rust-connect gets its cursor trapped. (The prior 'no packet types declared' note was an extraction artifact — InputDevicesReceiver.kt:120-121 declares in [mousepad.request, shareinputdevices.request] / out [shareinputdevices] as private companion-object consts; fixture corrected 2026-08-14.)"
+    desktop_effect: NOT-APPLICABLE
+    api_surface: NOT-APPLICABLE
+    lifecycle: NOT-APPLICABLE
+    hostile_input: NOT-APPLICABLE
+    fixture_provenance: NOT-APPLICABLE
+    live_device: NOT-APPLICABLE
+    environment: NOT-APPLICABLE
+    status: NOT-APPLICABLE
+    cite: "row satisfied as the rust plugin `shareinputdevicesremote`"
+    reason: "rolled-up to rust plugin `shareinputdevicesremote`"
     owner: "vk #1041"
 
   - feature: kdeconnect-android/mousereceiver
@@ -1880,7 +1912,7 @@ environment_matrix:
     session_dbus: NOT-APPLICABLE
     notification_server: NOT-APPLICABLE
     status: UNVERIFIED
-    cite: "src/plugins/mousepad.rs AbsoluteInputDevice + absolute_position/scale_abs_coord (Task 1.6 Backend A, vk #1010); tests/mousepad_uinput_absolute.rs live-verifies real ABS_X/ABS_Y + SYN_REPORT events reach the kernel through a second, lazily-created uinput device; upstream absolute-warp semantics cited in scale_abs_coord's divergence doc are kdeconnect-kde x11remoteinput.cpp:194-197 (XWarpPointer) and waylandremoteinput.cpp:394-401,521-524 (pointerMotionAbsolute)"
+    cite: "src/plugins/desktop_input/kernel.rs + absolute_position/scale_abs_coord (src/plugins/mousepad.rs); test_a_place_on_the_screen_reaches_the_kernel (src/plugins/desktop_input/tests.rs) reads ABS_X/ABS_Y back from a second, lazily-created uinput device; upstream absolute-warp semantics cited in scale_abs_coord's divergence doc are kdeconnect-kde x11remoteinput.cpp:194-197 (XWarpPointer) and waylandremoteinput.cpp:394-401,521-524 (pointerMotionAbsolute)"
     reason: "The absolute-axis code gap is closed: a fixed-range (0..65535) ABS_X/ABS_Y uinput device, scaled/clamped wire coordinates, kernel-level injection live-verified in this environment. `uinput` and `status` stay UNVERIFIED rather than PASS: no real X11/Wayland session ran here, so whether libinput actually maps the device's fixed range across a real screen and the cursor visibly warps is unconfirmed — that desktop_effect confirmation is the integrator's job (docs/live-validation.md is where it lands)."
     owner: "Task 1.6 integrator (live-desktop confirmation)"
 

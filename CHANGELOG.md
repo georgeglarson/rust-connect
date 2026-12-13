@@ -13,6 +13,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Typing any character from the phone, whatever the keyboard layout: accents,
+  other scripts, emoji. Before, only what a US keyboard has arrived, and on
+  other layouts some of it as another character.
+- A touchpad, a keyboard and a slide remote for the device: "Control" on the web
+  page, "Control it" in the tray, or a keyboard shortcut. It says when the
+  phone's keyboard is not ready, as does `GET /api/v1/devices/{id}/remotekeyboard`.
+- This computer used with the mouse and keyboard of another one: push its pointer
+  through the edge of its screen. That works from KDE Connect and Rust Connect.
+- Another computer as an extra monitor of this one, or this one as one of it, as
+  with KDE Connect: "Use it as an extra monitor" on the web page, or
+  `rust-connect monitor NAME`. The computer with the desktop needs KRDP, the one
+  that shows it a program for remote desktops, such as KRDC.
+- A pointer on the slides when the phone points at them: a red dot, an electric
+  one, or the mouse as before (`rust-connect settings NAME --presenter-pointer`).
+- A popup when the drawing tablet of a device cannot be used here.
+- Keys typed from a device are confirmed to it if it asks for that, as GSConnect
+  does.
+- The phone's mouse and keyboard without setting anything up: through the
+  compositor on sway and its relatives, and after the desktop's permission
+  prompt on GNOME and KDE Plasma. The `.deb` now sets up `/dev/uinput`, which
+  X11 needs.
 - The D-Bus interface of KDE Connect, so programs made for it work with this
   daemon: KDE's Plasma widget, its messages app and main app, `kdeconnect-cli`,
   and scripts that call `org.kde.kdeconnect`.

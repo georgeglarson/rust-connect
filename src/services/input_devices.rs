@@ -1,7 +1,7 @@
-//! Waiting for the desktop input device
+//! Waiting for a way to the desktop
 //!
-//! Single Responsibility: Open `/dev/uinput` for the plugins that inject
-//! input once the user may use it.
+//! Single Responsibility: find, once there is one, what takes keys and
+//! pointer movements, and tell the phones.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,31 +9,61 @@ use std::time::Duration;
 use tracing::debug;
 
 use crate::app::AppState;
+use crate::plugins::desktop_input::Portal;
 use crate::plugins::Plugin;
 
 /// How long to wait between tries.
 pub const RETRY: Duration = Duration::from_secs(3);
+/// And at most, for what most characters do without.
+const RARELY: Duration = Duration::from_secs(600);
 
 /// A user service can start before the user logs in, and the right to open
-/// `/dev/uinput` usually comes with the login. Tries until every plugin
-/// that wants a device has one, then returns. A phone that connected in
-/// the meantime was told there is no keyboard, so it is told again.
+/// `/dev/uinput` usually comes with the login. Tries until there is a way to
+/// the desktop, then for the desktop's permission prompt. A phone that connected in the meantime was
+/// told there is no keyboard, so it is told again.
 pub async fn wait_for_input_devices(state: Arc<AppState>, retry: Duration) {
-    let mousepad = &state.plugins.mousepad;
-    let presenter = &state.plugins.presenter;
-    while mousepad.needs_device() || presenter.needs_device() {
+    let input = &state.plugins.desktop_input;
+    find_portal(&state).await;
+    while input.is_missing() {
         tokio::select! {
             () = state.shutdown.cancelled() => return,
             () = tokio::time::sleep(retry) => {}
         }
-        presenter.open_device();
-        if mousepad.open_device() {
+        find_portal(&state).await;
+        if input.open() {
             // A phone that is connecting right now may still be sent the
             // "no keyboard" that was true a moment ago. Let that go first.
             tokio::time::sleep(retry).await;
             announce_keyboard(&state).await;
         }
     }
+    // What can type the characters no key has may come later, and not every
+    // desktop has it.
+    let mut wait = retry;
+    while !find_portal(&state).await {
+        tokio::select! {
+            () = state.shutdown.cancelled() => return,
+            () = tokio::time::sleep(wait) => {}
+        }
+        wait = (wait * 2).min(RARELY);
+    }
+}
+
+/// Where the desktop asks its user, it can take the input too. Whether there
+/// is nothing more to look for.
+async fn find_portal(state: &AppState) -> bool {
+    // Never the desktop of whoever runs the tests.
+    if cfg!(any(test, feature = "test-helpers")) || state.plugins.desktop_input.has_portal() {
+        return true;
+    }
+    let Ok(bus) = zbus::Connection::session().await else {
+        return false;
+    };
+    let token = state.settings.data_dir.join("input-permission");
+    if let Some(portal) = Portal::find(bus, token).await {
+        state.plugins.desktop_input.set_portal(portal);
+    }
+    state.plugins.desktop_input.has_portal()
 }
 
 async fn announce_keyboard(state: &AppState) {
@@ -62,14 +92,13 @@ mod tests {
 
     use super::*;
     use crate::config::settings::AppSettings;
-    use crate::plugins::{mousepad::MousepadPlugin, PresenterPlugin};
+    use crate::plugins::{mousepad::MousepadPlugin, DesktopInput};
     use crate::utils::test_support::live_link_pair;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     const US: &str = "input-self-aaaaaaaaaaaaaaaaaaaaaaaa";
     const PHONE: &str = "input-phone-aaaaaaaaaaaaaaaaaaaaaaa";
 
-    async fn state_with(mousepad: MousepadPlugin) -> (AppState, tempfile::TempDir) {
+    async fn state_with(input: DesktopInput) -> (AppState, tempfile::TempDir) {
         let temp = tempfile::TempDir::new().unwrap();
         let settings = AppSettings {
             data_dir: temp.path().to_path_buf(),
@@ -77,7 +106,9 @@ mod tests {
             ..Default::default()
         };
         let mut state = AppState::new_without_input(settings).unwrap();
-        state.plugins.mousepad = Arc::new(mousepad);
+        state.plugins.desktop_input = Arc::new(input);
+        let input = state.plugins.desktop_input.clone();
+        state.plugins.mousepad = Arc::new(MousepadPlugin::new(input));
         (state, temp)
     }
 
@@ -85,16 +116,16 @@ mod tests {
     /// keyboard, and told that there is one as soon as the device opens.
     #[tokio::test]
     async fn test_a_phone_hears_of_a_keyboard_that_becomes_available_later() {
-        let (mut state, _temp) = state_with(MousepadPlugin::opening_on_try(3)).await;
+        let (mut state, _temp) = state_with(DesktopInput::opening_on_try(3)).await;
         let (near, far, _certs) = live_link_pair(US, PHONE).await;
         state.connection_manager = near;
-        let mousepad = state.plugins.mousepad.clone();
+        let (mousepad, input) = (&state.plugins.mousepad, state.plugins.desktop_input.clone());
         // Captured while connecting, and sent only after the device opened.
         let stale = mousepad.on_connected(PHONE).remove(0);
         let cm = state.connection_manager.clone();
         let retry = Duration::from_millis(200);
         let waiting = tokio::spawn(wait_for_input_devices(Arc::new(state), retry));
-        while mousepad.needs_device() {
+        while input.is_missing() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         cm.send_packet(&PHONE.to_string(), &stale).await.unwrap();
@@ -107,32 +138,10 @@ mod tests {
         }
     }
 
-    /// The two devices open on their own: the presenter is still tried
-    /// once the mousepad has its device.
-    #[tokio::test]
-    async fn test_the_presenter_is_tried_after_the_mousepad_is_ready() {
-        static TRIES: AtomicUsize = AtomicUsize::new(0);
-        let (mut state, _temp) = state_with(MousepadPlugin::opening_on_try(1)).await;
-        state.plugins.presenter = Arc::new(PresenterPlugin::with_opener(|| {
-            TRIES.fetch_add(1, Ordering::SeqCst);
-            None
-        }));
-        assert!(!state.plugins.mousepad.needs_device());
-        let waiting = tokio::spawn(wait_for_input_devices(
-            Arc::new(state),
-            Duration::from_millis(1),
-        ));
-        while TRIES.load(Ordering::SeqCst) < 4 {
-            assert!(!waiting.is_finished());
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        waiting.abort();
-    }
-
     /// It keeps trying for as long as the service runs, and no longer.
     #[tokio::test]
     async fn test_waiting_ends_with_the_service() {
-        let (state, _temp) = state_with(MousepadPlugin::opening_on_try(usize::MAX)).await;
+        let (state, _temp) = state_with(DesktopInput::opening_on_try(usize::MAX)).await;
         let shutdown = state.shutdown.clone();
         let waiting = tokio::spawn(wait_for_input_devices(
             Arc::new(state),
@@ -147,7 +156,7 @@ mod tests {
     /// A state built without input never reaches for the device.
     #[tokio::test]
     async fn test_a_state_without_input_waits_for_nothing() {
-        let (state, _temp) = state_with(MousepadPlugin::new_without_input()).await;
+        let (state, _temp) = state_with(DesktopInput::default()).await;
         wait_for_input_devices(Arc::new(state), Duration::from_secs(3600)).await;
     }
 }

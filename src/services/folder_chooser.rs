@@ -6,16 +6,12 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use futures::StreamExt;
-use zbus::wire::{OwnedObjectPath, OwnedVariant, Variant};
+use zbus::wire::Variant;
 
 use crate::utils::errors::{Error, Result};
-use crate::utils::file_url;
+use crate::utils::{file_url, portal};
 
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-const PATH: &str = "/org/freedesktop/portal/desktop";
 const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
-const REQUEST: &str = "org.freedesktop.portal.Request";
 
 /// The folder the user chose, or `None` when they closed the dialog.
 pub async fn choose_folder() -> Result<Option<PathBuf>> {
@@ -51,96 +47,25 @@ async fn choose_on(bus: zbus::Connection, title: &str, how: &str) -> Result<Vec<
 }
 
 async fn ask(bus: zbus::Connection, title: &str, how: &str) -> zbus::Result<Vec<PathBuf>> {
-    let rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender(PORTAL)
-        .interface(REQUEST)
-        .member("Response")
-        .build()?;
-    // Before there is anything to answer.
-    let answers = zbus::MessageStream::for_match_rule(rule, &bus, None).await?;
-    let rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender("org.freedesktop.DBus")
-        .interface("org.freedesktop.DBus")
-        .member("NameOwnerChanged")
-        .arg(0, PORTAL)
-        .build()?;
-    let owners = zbus::MessageStream::for_match_rule(rule, &bus, None).await?;
-    let mut heard = futures::stream::select(answers, owners);
     let options = HashMap::from([(how, Variant::Bool(true))]);
-    let reply = bus
-        .call_method(
-            Some(PORTAL),
-            PATH,
-            Some(CHOOSER),
-            "OpenFile",
-            &("", title, options),
-        )
-        .await?;
-    let portal = reply.header().sender().map(|name| name.to_owned());
-    let mut dialog = Dialog {
-        request: reply.body().deserialize()?,
-        bus,
-        is_open: true,
-    };
-    while let Some(answer) = heard.next().await {
-        let answer = answer?;
-        let header = answer.header();
-        if header.member().is_some_and(|m| m == "NameOwnerChanged") {
-            let (_, old, _): (String, String, String) = answer.body().deserialize()?;
-            if portal.as_ref().is_some_and(|name| name.as_str() == old) {
-                break;
-            }
-            continue;
+    let body = ("", title, options);
+    let (code, mut chosen) = portal::ask(&bus, CHOOSER, "OpenFile", &body).await?;
+    match code {
+        0 => {}
+        CANCELLED => return Ok(Vec::new()),
+        _ => {
+            let why = "the dialog did not work".to_string();
+            return Err(zbus::Error::Failure(why));
         }
-        // Any program can send one.
-        if header.sender() != portal.as_ref() || header.path() != Some(&*dialog.request) {
-            continue;
-        }
-        dialog.is_open = false;
-        let body = answer.body();
-        let (code, mut chosen): (u32, HashMap<String, OwnedVariant>) = body.deserialize()?;
-        match code {
-            0 => {}
-            CANCELLED => return Ok(Vec::new()),
-            _ => {
-                let why = "the dialog did not work".to_string();
-                return Err(zbus::Error::Failure(why));
-            }
-        }
-        let uris = chosen.remove("uris").map(Vec::<String>::try_from);
-        let uris = uris.transpose()?.unwrap_or_default();
-        let paths = uris.iter().map(|uri| file_url::path(uri.as_bytes()));
-        let paths: Option<Vec<PathBuf>> = paths.collect();
-        let elsewhere = || zbus::Error::Failure("what was chosen is not on this computer".into());
-        return paths
-            .filter(|paths| !paths.is_empty())
-            .ok_or_else(elsewhere);
     }
-    Err(zbus::Error::Failure("the dialog is gone".to_string()))
-}
-
-/// Goes away when nobody waits for its answer any more.
-struct Dialog {
-    request: OwnedObjectPath,
-    bus: zbus::Connection,
-    is_open: bool,
-}
-
-impl Drop for Dialog {
-    fn drop(&mut self) {
-        if !self.is_open {
-            return;
-        }
-        let (bus, request) = (self.bus.clone(), self.request.clone());
-        tokio::spawn(async move {
-            let request = request.as_str();
-            let _ = bus
-                .call_method(Some(PORTAL), request, Some(REQUEST), "Close", &())
-                .await;
-        });
-    }
+    let uris = chosen.remove("uris").map(Vec::<String>::try_from);
+    let uris = uris.transpose()?.unwrap_or_default();
+    let paths = uris.iter().map(|uri| file_url::path(uri.as_bytes()));
+    let paths: Option<Vec<PathBuf>> = paths.collect();
+    let elsewhere = || zbus::Error::Failure("what was chosen is not on this computer".into());
+    paths
+        .filter(|paths| !paths.is_empty())
+        .ok_or_else(elsewhere)
 }
 
 #[cfg(test)]
@@ -148,7 +73,11 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
     use crate::plugins::desktop_popup::fake::{until, Desktop};
+    use crate::utils::portal::{PATH, PORTAL};
     use std::sync::{Arc, Mutex};
+    use zbus::wire::{OwnedObjectPath, OwnedVariant};
+
+    const REQUEST: &str = "org.freedesktop.portal.Request";
 
     const DIALOG: &str = "/org/freedesktop/portal/desktop/request/1_1/t";
 

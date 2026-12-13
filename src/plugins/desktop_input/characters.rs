@@ -1,0 +1,160 @@
+//! The keyboard layout of this desktop
+//!
+//! Single Responsibility: say which key types a character here. The desktop
+//! reads what comes from the kernel through the layout the user has set.
+
+use std::collections::VecDeque;
+use std::io::{ErrorKind, Result};
+use std::os::unix::fs::FileExt;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use evdev::KeyCode;
+
+use super::layout::{Key, Layout};
+use crate::utils::wayland::{socket, Connection};
+use crate::utils::x11;
+
+/// Keys that desktops on X11 have no use for, which can get a character.
+pub(super) const SPARE_KEYS: [KeyCode; 12] = [
+    KeyCode(112),
+    KeyCode(124),
+    KeyCode(141),
+    KeyCode(146),
+    KeyCode(160),
+    KeyCode(170),
+    KeyCode(175),
+    KeyCode(176),
+    KeyCode(211),
+    KeyCode(214),
+    KeyCode(222),
+    KeyCode(240),
+];
+
+/// After so long without typing the user may have set another layout.
+const READ_AGAIN_AFTER: Duration = Duration::from_secs(1);
+
+/// Who knows the layout.
+#[derive(Debug, Clone)]
+pub(super) enum Place {
+    /// The compositor at this socket.
+    Wayland(PathBuf),
+    /// This X11 display.
+    X11(String),
+    Unknown,
+}
+
+pub(super) struct Characters {
+    place: Place,
+    layout: Option<Layout>,
+    used: Option<Instant>,
+    /// The keys that got a character, the one that has waited longest first.
+    given: VecDeque<KeyCode>,
+}
+
+impl Characters {
+    pub fn of(place: Place) -> Self {
+        Self {
+            place,
+            layout: None,
+            used: None,
+            given: VecDeque::new(),
+        }
+    }
+
+    /// Of the desktop this program runs on.
+    pub fn here() -> Self {
+        let display = std::env::var("DISPLAY").ok().filter(|d| !d.is_empty());
+        Self::of(match (socket(), display) {
+            (Some(socket), _) => Place::Wayland(socket),
+            (None, Some(display)) => Place::X11(display),
+            (None, None) => Place::Unknown,
+        })
+    }
+
+    /// The key, and whether that is sure to be it.
+    pub fn find(&mut self, ch: char) -> (Option<Key>, bool) {
+        if self.used.is_none_or(|at| at.elapsed() > READ_AGAIN_AFTER) {
+            self.layout = self.place.layout();
+        }
+        self.used = Some(Instant::now());
+        // Without a word from the desktop the US one is as good a guess as
+        // any.
+        let Some(layout) = &self.layout else {
+            return (Layout::us().key(ch), false);
+        };
+        let key = layout.key(ch);
+        if key.is_some() || ch.is_control() {
+            return (key, !layout.one_of_several);
+        }
+        let key = self.give_a_key_to(ch);
+        (key, key.is_some())
+    }
+
+    /// On X11 any program may change the layout.
+    fn give_a_key_to(&mut self, ch: char) -> Option<Key> {
+        let Place::X11(display) = &self.place else {
+            return None;
+        };
+        let layout = self.layout.as_ref()?;
+        let unused = SPARE_KEYS.into_iter().find(|key| layout.has_no(*key));
+        let code = unused.or_else(|| self.given.pop_front())?;
+        self.given.push_back(code);
+        let change = format!("keycode {} = U{:04X}", code.0 + 8, u32::from(ch));
+        let given = Command::new("xmodmap")
+            .args(["-display", display, "-e", &change])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if !given.is_ok_and(|status| status.success()) {
+            return None;
+        }
+        self.layout = self.place.layout();
+        self.layout.as_ref()?.key(ch)
+    }
+}
+
+impl Place {
+    fn layout(&self) -> Option<Layout> {
+        let (keymap, active) = match self {
+            // Only the program that is typed in is told which one is active.
+            Self::Wayland(socket) => (Connection::to(socket).and_then(of_wayland).ok()?, None),
+            Self::X11(display) => (of_x11(display)?, x11::active_layout(display).ok()),
+            Self::Unknown => return None,
+        };
+        Layout::parse(&keymap, active)
+    }
+}
+
+/// Every program gets it with the keyboard.
+fn of_wayland(mut compositor: Connection) -> Result<String> {
+    let seat = compositor.bind("wl_seat")?;
+    let keyboard = compositor.new_object();
+    compositor.send(seat, 1, &[keyboard])?;
+    loop {
+        let event = compositor.next()?;
+        if (event.object, event.opcode) != (keyboard, 0) {
+            continue;
+        }
+        let size = event.body.get(4..8).and_then(|size| size.first_chunk());
+        let size = u32::from_ne_bytes(*size.ok_or(ErrorKind::InvalidData)?);
+        let file = compositor.take_file().ok_or(ErrorKind::InvalidData)?;
+        let mut keymap = vec![0; usize::try_from(size).unwrap_or_default()];
+        // Others read the same file, wherever they are in it.
+        std::fs::File::from(file).read_exact_at(&mut keymap, 0)?;
+        keymap.retain(|byte| *byte != 0);
+        return String::from_utf8(keymap).map_err(|_| ErrorKind::InvalidData.into());
+    }
+}
+
+fn of_x11(display: &str) -> Option<String> {
+    let keymap = Command::new("xkbcomp")
+        .args(["-w", "0", display, "-"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    String::from_utf8(keymap.stdout).ok()
+}

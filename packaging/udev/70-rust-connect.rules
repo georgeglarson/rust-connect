@@ -1,0 +1,4 @@
+# Whoever is logged in at this computer may make input devices: rust-connect
+# types and moves the mouse for a phone, and passes on its drawing tablet.
+# The number in this file's name must be below 73, where logind reads the tag.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

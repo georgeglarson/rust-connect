@@ -143,6 +143,7 @@ impl AppState {
             connection_manager.clone(),
             pairing_handler.clone(),
             device_settings.clone(),
+            plugin_switches.clone(),
             registry.clone(),
             &settings,
             enable_input,

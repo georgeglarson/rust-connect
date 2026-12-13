@@ -25,6 +25,24 @@ pub(super) fn lock(
     say(json, &body, &format!("Asked {device_id} to {action}."), out)
 }
 
+pub(super) fn monitor(
+    client: &ApiClient,
+    device_id: &str,
+    stop: bool,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let device_id = resolve_device_id(client, device_id)?;
+    let path = format!("{}/virtualmonitor", device_path(&device_id));
+    if stop {
+        let body = client.delete(&path)?;
+        return say(json, &body, &format!("{device_id} is no monitor."), out);
+    }
+    let body = client.post_empty(&path)?;
+    let done = format!("Asked {device_id} to be a monitor. A popup says it if that fails.");
+    say(json, &body, &done, out)
+}
+
 pub(super) fn battery(
     client: &ApiClient,
     device_id: &str,

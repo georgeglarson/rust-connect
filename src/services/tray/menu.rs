@@ -18,6 +18,8 @@ pub(in crate::services) enum Action {
     SendFiles(DeviceId),
     SendClipboard(DeviceId),
     Messages(DeviceId),
+    /// Its mouse and keyboard, from here.
+    Control(DeviceId),
     Ring(DeviceId),
     Run(DeviceId, String),
     EditCommands(DeviceId),
@@ -38,6 +40,7 @@ pub(in crate::services) struct Entry {
     pub(in crate::services) share: bool,
     pub(in crate::services) clipboard: bool,
     pub(in crate::services) messages: bool,
+    pub(in crate::services) control: bool,
     pub(in crate::services) ring: bool,
     /// Key and name.
     pub(in crate::services) commands: Vec<(String, String)>,
@@ -143,6 +146,8 @@ fn for_device(device: &Entry) -> Vec<Item> {
         "mail-message-new",
         Action::Messages(id()),
     );
+    let control = Action::Control(id());
+    offer(device.control, "Control it", "input-mouse", control);
     offer(
         device.ring,
         "Ring it",
@@ -358,6 +363,7 @@ mod tests {
             share: true,
             clipboard: true,
             messages: true,
+            control: true,
             edit_commands: true,
             ..Entry::default()
         };
@@ -366,7 +372,7 @@ mod tests {
             two[0].starts_with("My_phone [\"(Battery: 80%)\", "),
             "{two:?}"
         );
-        let all = "Tablet [\"Send files…\", \"Send the clipboard\", \"Messages\", \"Run a command [\\\"Change them on it\\\"]\"]";
+        let all = "Tablet [\"Send files…\", \"Send the clipboard\", \"Messages\", \"Control it\", \"Run a command [\\\"Change them on it\\\"]\"]";
         assert_eq!(two[1], all);
     }
 
