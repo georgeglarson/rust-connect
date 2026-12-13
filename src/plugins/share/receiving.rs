@@ -73,22 +73,32 @@ struct Batch {
     seen: u32,
     /// Their sizes, unless one has none.
     seen_bytes: Option<u64>,
-    totals: Option<BatchTotals>,
+    /// Zero for what was not announced.
+    announced_files: u32,
+    announced_bytes: u64,
     more: Arc<Notify>,
     ongoing: Arc<Ongoing>,
 }
 
 impl Batch {
     fn expected(&self) -> u32 {
-        let announced = self.totals.map_or(0, |totals| totals.number_of_files);
-        self.seen.max(announced)
+        self.seen.max(self.announced_files)
+    }
+
+    /// A packet may leave out either, which says nothing about it.
+    fn announced(&mut self, totals: BatchTotals) {
+        if totals.number_of_files > 0 {
+            self.announced_files = totals.number_of_files;
+        }
+        if totals.total_payload_size > 0 {
+            self.announced_bytes = totals.total_payload_size;
+        }
     }
 
     fn tell(&self) {
-        let announced = self.totals.map_or(0, |totals| totals.total_payload_size);
         self.ongoing.update(|t| {
             t.files = self.expected();
-            t.bytes = self.seen_bytes.map(|seen| seen.max(announced));
+            t.bytes = self.seen_bytes.map(|seen| seen.max(self.announced_bytes));
         });
     }
 }
@@ -168,7 +178,7 @@ impl Receiver {
     /// The batch on its way got larger.
     pub(super) fn expect(&self, device_id: &str, totals: BatchTotals) {
         if let Some(batch) = self.batches().get_mut(device_id) {
-            batch.totals = Some(totals);
+            batch.announced(totals);
             batch.tell();
         }
     }
@@ -183,7 +193,8 @@ impl Receiver {
                 waiting: VecDeque::new(),
                 seen: 0,
                 seen_bytes: Some(0),
-                totals: None,
+                announced_files: 0,
+                announced_bytes: 0,
                 more: Arc::default(),
                 ongoing: Arc::new(self.transfers.start(Transfer {
                     filename: offer.filename.clone(),
@@ -204,7 +215,9 @@ impl Receiver {
             .seen_bytes
             .zip(offer.size())
             .map(|(sum, size)| sum.saturating_add(size));
-        batch.totals = offer.totals.or(batch.totals);
+        if let Some(totals) = offer.totals {
+            batch.announced(totals);
+        }
         batch.waiting.push_back(offer);
         batch.tell();
         batch.more.notify_one();
@@ -577,7 +590,12 @@ mod tests {
         let phone = Phone::new().await;
         let (mut first, reader) = tokio::io::duplex(64);
         phone.share(json!({"filename": "a"}), 1, reader).await;
-        let more = json!({"numberOfFiles": 3, "totalPayloadSize": 30});
+        let more = json!({"numberOfFiles": 3});
+        phone
+            .say("kdeconnect.share.request.update", more, None)
+            .await;
+        // What an update leaves out stays as it was.
+        let more = json!({"totalPayloadSize": 30});
         phone
             .say("kdeconnect.share.request.update", more.clone(), None)
             .await;
