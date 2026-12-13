@@ -24,6 +24,8 @@ pub(super) struct MprisControl {
     pub(super) core: Arc<MprisCore>,
     pub(super) backend: StdRwLock<Option<Arc<dyn MprisBackend>>>,
     pub(super) connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
+    /// Whether a device may see and control this computer's players.
+    pub(super) device_settings: Arc<crate::plugins::DeviceSettingsStore>,
     pub(super) watcher_started: AtomicBool,
 }
 
@@ -96,6 +98,7 @@ impl MprisControl {
         self.watcher_started.store(true, Ordering::SeqCst);
 
         let core = self.core.clone();
+        let settings = self.device_settings.clone();
         tokio::spawn(async move {
             while let Some(event) = rx.recv().await {
                 let packet = match event {
@@ -136,6 +139,9 @@ impl MprisControl {
                 // in the plugin's name: the switch set for it is the one
                 // that decides, not who else sends the packet type.
                 for device_id in cm.connected_device_ids_with(super::PLUGIN_NAME).await {
+                    if !settings.get(&device_id).share_players {
+                        continue;
+                    }
                     if let Err(e) = cm
                         .send_packet_from(super::PLUGIN_NAME, &device_id, &packet)
                         .await
@@ -150,6 +156,25 @@ impl MprisControl {
                 }
             }
         });
+    }
+
+    pub(super) fn player_list_for(&self, device_id: &str) -> Packet {
+        if self.device_settings.get(device_id).share_players {
+            self.core.player_list_packet()
+        } else {
+            MprisCore::no_players_packet()
+        }
+    }
+
+    pub(super) async fn send_player_list(&self, device_id: &str) {
+        let (Some(cm), Some(_)) = (&self.connection_manager, self.backend()) else {
+            return;
+        };
+        let (device_id, list) = (device_id.to_string(), self.player_list_for(device_id));
+        let sent = cm.send_packet_from(super::PLUGIN_NAME, &device_id, &list);
+        if let Err(e) = sent.await {
+            debug!(device_id = %device_id, error = %e, event = "mpris_list_not_sent", "Could not tell a device which players there are");
+        }
     }
 
     /// Local (control-role) players by display name — for the REST API.
@@ -335,6 +360,11 @@ impl MprisControl {
         let want_now_playing =
             read(device_id, body, "requestNowPlaying", Value::as_bool)?.unwrap_or(false);
         let want_volume = read(device_id, body, "requestVolume", Value::as_bool)?.unwrap_or(false);
+
+        // Not shared: there are no players, whatever it asks of them.
+        if !self.device_settings.get(device_id).share_players {
+            return Ok(Some(vec![MprisCore::no_players_packet()]));
+        }
 
         // Album-art payload requests: phone asks with `{"player": ...,
         // "albumArtUrl": ...}` (kdeconnect-android MprisReceiverPlugin.java:

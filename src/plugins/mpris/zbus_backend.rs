@@ -69,6 +69,8 @@ pub(crate) trait MediaPlayer2Player {
     #[zbus(property)]
     fn set_volume(&self, volume: f64) -> zbus::Result<()>;
     #[zbus(property)]
+    fn rate(&self) -> zbus::Result<f64>;
+    #[zbus(property)]
     fn can_play(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn can_pause(&self) -> zbus::Result<bool>;
@@ -298,6 +300,7 @@ async fn read_state(
         // (mpriscontrolplugin.cpp:335-345 checks property validity).
         loop_status: player.loop_status().await.ok(),
         shuffle: player.shuffle().await.ok(),
+        rate: player.rate().await.ok().filter(|rate| rate.is_finite()),
     }
 }
 
@@ -487,6 +490,9 @@ async fn player_listener(
                     if let Ok(shuffle) = player.shuffle().await {
                         changed.shuffle = Some(shuffle);
                     }
+                }
+                if changed_map.contains_key("Rate") {
+                    changed.rate = player.rate().await.ok().filter(|rate| rate.is_finite());
                 }
                 if changed_map.contains_key("CanPause") {
                     if let Ok(v) = player.can_pause().await {

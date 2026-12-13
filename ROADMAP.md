@@ -188,11 +188,11 @@ working is the last group.
 
 **Media and volume**
 
-- [ ] The phone's players as players of this desktop: media keys, panel, lock
+- [x] The phone's players as players of this desktop: media keys, panel, lock
       screen, `playerctl`.
-- [ ] Album art of the phone's song; seek, position, volume, loop and shuffle.
-- [ ] The playback speed of this computer's players.
-- [ ] Hiding this computer's players while controlling the phone's.
+- [x] Album art of the phone's song; seek, position, volume, loop and shuffle.
+- [x] The playback speed of this computer's players.
+- [x] Hiding this computer's players while controlling the phone's.
 - [ ] Another computer's outputs, listed and changed. The web page's volume
       slider does nothing today.
 - [ ] Unplugged outputs left out.

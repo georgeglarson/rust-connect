@@ -65,8 +65,12 @@
 
 pub mod zbus_backend;
 
+mod album_art;
+mod command;
 mod control;
 mod remote;
+
+pub use command::PlayerCommand;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -133,7 +137,7 @@ fn build_album_art_envelope(
 }
 
 // =====================================================================
-// Remote role (phone is the player host) — pre-existing, unchanged.
+// Remote role (phone is the player host)
 // =====================================================================
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
@@ -155,12 +159,24 @@ pub struct MprisInfo {
     #[serde(default)]
     #[serde(rename = "pos")]
     pub position: Option<i64>,
+    /// How fast it plays: 1 is normal, and what is meant without it.
     #[serde(default)]
+    pub rate: Option<f64>,
+    // What a device does not say it cannot do, it can
+    // (mprisremoteplayer.cpp:27-32).
+    #[serde(default = "yes")]
     pub can_play: bool,
-    #[serde(default)]
+    #[serde(default = "yes")]
+    pub can_pause: bool,
+    #[serde(default = "yes")]
     pub can_go_next: bool,
-    #[serde(default)]
+    #[serde(default = "yes")]
     pub can_go_previous: bool,
+    /// For a player that cannot seek: it knows `FastForward` and `Rewind`.
+    #[serde(default)]
+    pub can_fast_forward: bool,
+    #[serde(default)]
+    pub can_rewind: bool,
     #[serde(default)]
     pub is_playing: bool,
     #[serde(default)]
@@ -176,20 +192,18 @@ pub struct MprisInfo {
     /// state; kdeconnect-kde's remote role reads it at
     /// `plugins/mprisremote/mprisremoteplayer.cpp:63`).
     ///
-    /// Parsing it is the prerequisite for fetching the bytes: kde asks the
-    /// peer with `{player, albumArtUrl}` on `kdeconnect.mpris.request`
-    /// (`mprisremoteplugin.cpp:106`) and caches the payload
-    /// (`plugins/mprisremote/albumart_cache.cpp`). rust-connect does not
-    /// request or cache yet — vk #1009 — so this field is currently
-    /// surfaced, not consumed. Storing a URL we can show beats dropping it.
+    /// It means something to the device only; the picture is fetched under
+    /// that name (album_art.rs).
     #[serde(default)]
     pub album_art_url: Option<String>,
     /// Set by a peer that is about to send art bytes in the payload slot
-    /// (`mpriscontrolplugin.cpp:246-251`). Parsed so such a packet is not
-    /// mistaken for an ordinary state update; the payload itself is not yet
-    /// collected (vk #1009).
+    /// (`mpriscontrolplugin.cpp:246-251`): not a state update.
     #[serde(default)]
     pub transferring_album_art: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 // =====================================================================
@@ -230,6 +244,8 @@ pub struct LocalPlayerState {
     /// property (mpriscontrolplugin.cpp:335-345).
     pub loop_status: Option<String>,
     pub shuffle: Option<bool>,
+    /// How fast it plays (mpriscontrolplugin.cpp:347-351).
+    pub rate: Option<f64>,
 }
 
 /// Which properties one PropertiesChanged signal carried. Mirrors the
@@ -247,6 +263,7 @@ pub struct PlayerPropsChanged {
     pub playback_status: Option<bool>,
     pub loop_status: Option<String>,
     pub shuffle: Option<bool>,
+    pub rate: Option<f64>,
     pub can_pause: Option<bool>,
     pub can_play: Option<bool>,
     pub can_go_next: Option<bool>,
@@ -468,7 +485,15 @@ impl MprisCore {
     /// mpriscontrolplugin.cpp:387-394 for the shape; we now answer art
     /// requests with a payload transfer (module docs).
     pub(crate) fn player_list_packet(&self) -> Packet {
-        let names = filtered_player_names(&self.read_players());
+        Self::list_packet(&filtered_player_names(&self.read_players()))
+    }
+
+    /// For a device that is not to see this computer's players.
+    pub(crate) fn no_players_packet() -> Packet {
+        Self::list_packet(&[])
+    }
+
+    fn list_packet(names: &[String]) -> Packet {
         Packet::new(
             "kdeconnect.mpris".to_string(),
             serde_json::json!({
@@ -546,6 +571,10 @@ impl MprisCore {
         }
         if let Some(shuffle) = changed.shuffle {
             body.insert("shuffle".to_string(), shuffle.into());
+            something_to_send = true;
+        }
+        if let Some(rate) = changed.rate {
+            body.insert("rate".to_string(), rate.into());
             something_to_send = true;
         }
         if let Some(can_pause) = changed.can_pause {
@@ -638,6 +667,9 @@ impl MprisCore {
         }
         if let Some(shuffle) = state.shuffle {
             body["shuffle"] = shuffle.into();
+        }
+        if let Some(rate) = state.rate {
+            body["rate"] = rate.into();
         }
         if include_volume {
             body["volume"] = state.volume.into();
@@ -743,7 +775,8 @@ impl MprisPlugin {
     pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
         Self {
             remote: RemoteMprisStore {
-                players: Arc::new(StdRwLock::new(HashMap::new())),
+                players: Arc::default(),
+                art: album_art::AlbumArt::default(),
                 plugin_events,
                 capped_warned: StdRwLock::new(HashMap::new()),
             },
@@ -753,9 +786,21 @@ impl MprisPlugin {
                 }),
                 backend: StdRwLock::new(None),
                 connection_manager: None,
+                device_settings: Arc::default(),
                 watcher_started: AtomicBool::new(false),
             },
         }
+    }
+
+    pub fn with_device_settings(mut self, settings: Arc<super::DeviceSettingsStore>) -> Self {
+        self.control.device_settings = settings;
+        self
+    }
+
+    /// Keep the pictures of what the devices play in `folder`.
+    pub fn with_album_art(mut self, folder: PathBuf) -> Self {
+        self.remote.art = album_art::AlbumArt::in_folder(folder);
+        self
     }
 
     /// Wire the daemon's connection manager — the fan-out path for local
@@ -787,8 +832,53 @@ impl MprisPlugin {
         self.remote.get_players(device_id)
     }
 
-    pub fn all_players(&self) -> HashMap<String, Vec<MprisInfo>> {
-        self.remote.all_players()
+    /// The devices whose players are known.
+    pub(crate) fn devices(&self) -> Vec<String> {
+        self.remote.devices()
+    }
+
+    pub fn player(&self, device_id: &str, player: &str) -> Option<MprisInfo> {
+        self.remote.player(device_id, player)
+    }
+
+    /// The picture of what this player of a device plays, once it is here.
+    pub fn album_art(&self, device_id: &str, player: &str) -> Option<PathBuf> {
+        self.art_of(device_id, &self.player(device_id, player)?)
+    }
+
+    /// The same, of a player as it was told of.
+    pub(crate) fn art_of(&self, device_id: &str, info: &MprisInfo) -> Option<PathBuf> {
+        self.remote
+            .art
+            .file(device_id, info.album_art_url.as_deref()?)
+    }
+
+    /// Have a player of a device do something.
+    pub async fn command(
+        &self,
+        device_id: &str,
+        player: &str,
+        command: &PlayerCommand,
+    ) -> Result<()> {
+        let now = self.player(device_id, player);
+        let packet = command.packet(player, now.as_ref())?;
+        let connections = self.control.connection_manager.as_ref().ok_or_else(|| {
+            crate::utils::errors::Error::ServiceUnavailable("no devices to ask".to_string())
+        })?;
+        connections
+            .send_packet_from(PLUGIN_NAME, &device_id.to_string(), &packet)
+            .await?;
+        if let Some(position) = command.position(now.as_ref()) {
+            // Phones say where they are only when something else changes
+            // too (mprisremoteplugin.cpp:148).
+            self.remote.went_to(device_id, player, position);
+        }
+        Ok(())
+    }
+
+    /// Tell the device which players of this computer it may control.
+    pub(crate) async fn send_player_list(&self, device_id: &str) {
+        self.control.send_player_list(device_id).await;
     }
 
     /// Local (control-role) players by display name — for the REST API.
@@ -852,7 +942,7 @@ impl Plugin for MprisPlugin {
         self.remote.forget_device(device_id);
     }
 
-    fn on_connected(&self, _device_id: &str) -> Vec<Packet> {
+    fn on_connected(&self, device_id: &str) -> Vec<Packet> {
         // GSConnect's connected() sends BOTH on one connect, request first
         // (gsconnect src/service/plugins/mpris.js:69-74): the remote-role
         // pull ({"requestPlayerList": true} — so the phone tells us about
@@ -865,14 +955,19 @@ impl Plugin for MprisPlugin {
         // Control-role list only when the session backend is live — degraded,
         // we send no list rather than a fabricated empty one.
         if self.control.backend().is_some() {
-            packets.push(self.control.core.player_list_packet());
+            packets.push(self.control.player_list_for(device_id));
         }
         packets
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
         match packet.packet_type.as_str() {
-            "kdeconnect.mpris" => self.remote.handle_remote_update(device_id, packet).await,
+            "kdeconnect.mpris" => {
+                let connections = self.control.connection_manager.as_ref();
+                self.remote
+                    .handle_remote_update(connections, device_id, packet)
+                    .await
+            }
             "kdeconnect.mpris.request" => {
                 self.control.handle_control_request(device_id, packet).await
             }
@@ -963,6 +1058,7 @@ mod tests {
             can_seek: true,
             loop_status: Some("None".to_string()),
             shuffle: Some(false),
+            rate: None,
         }
     }
 
@@ -1836,6 +1932,177 @@ mod tests {
             .is_none());
     }
 
+    #[tokio::test]
+    async fn a_device_that_is_not_to_see_the_players_sees_none() {
+        let store = Arc::new(crate::plugins::DeviceSettingsStore::default());
+        let hide = |settings: &mut crate::plugins::DeviceSettings| settings.share_players = false;
+        store.change("phone", hide).await.expect("kept");
+        let backend = MockMprisBackend::new().with_player(sample_state());
+        let (plugin, _) = setup();
+        let plugin = plugin.with_device_settings(store);
+        plugin.set_backend(backend.clone());
+        plugin.control.core.apply_player_added(sample_state());
+        for body in [
+            serde_json::json!({ "requestPlayerList": true }),
+            serde_json::json!({ "player": "VLC media player", "requestNowPlaying": true }),
+            serde_json::json!({ "player": "VLC media player", "action": "Pause" }),
+            serde_json::json!({ "player": "VLC media player", "albumArtUrl": "file:///tmp/art.png" }),
+        ] {
+            let lists = |device: &'static str| {
+                let asked = plugin.handle_packet(device, request_packet(body.clone()));
+                async { asked.await.expect("read").unwrap_or_default() }
+            };
+            let [list] = &lists("phone").await[..] else {
+                panic!("one answer to {body}");
+            };
+            assert_eq!(list.body["playerList"], serde_json::json!([]));
+            assert!(backend.calls().is_empty(), "{body}");
+        }
+        let lists = plugin.on_connected("phone");
+        assert_eq!(lists[1].body["playerList"], serde_json::json!([]));
+        let lists = plugin.on_connected("other");
+        assert_eq!(
+            lists[1].body["playerList"],
+            serde_json::json!(["VLC media player"])
+        );
+    }
+
+    /// Feed what a device says of its player.
+    async fn says(plugin: &MprisPlugin, body: serde_json::Value) -> Vec<Packet> {
+        let packet = Packet::new("kdeconnect.mpris".to_string(), body);
+        let answers = plugin.handle_packet("phone", packet).await.expect("read");
+        answers.unwrap_or_default()
+    }
+
+    #[tokio::test]
+    async fn what_a_device_does_not_say_again_stays() {
+        let (plugin, events) = setup();
+        let song = serde_json::json!({
+            "player": "Music", "title": "Song", "artist": "Somebody", "length": 60_000,
+            "pos": 10_000, "isPlaying": false, "volume": 40, "canGoNext": false,
+        });
+        says(&plugin, song).await;
+        let mut heard = events.subscribe();
+        says(
+            &plugin,
+            serde_json::json!({ "player": "Music", "volume": 70, "title": null, "canGoNext": null }),
+        )
+        .await;
+        let now = plugin.player("phone", "Music").expect("known");
+        assert_eq!(now.title.as_deref(), Some("Song"));
+        assert_eq!((now.volume, now.position), (Some(70.0), Some(10_000)));
+        assert!(!now.can_go_next && now.can_go_previous);
+        let Ok(crate::plugins::PluginEvent::MprisUpdate { info, .. }) = heard.try_recv() else {
+            panic!("it is told");
+        };
+        assert_eq!(info.title.as_deref(), Some("Song"));
+        says(
+            &plugin,
+            serde_json::json!({ "player": "Music", "title": "Next", "pos": 0 }),
+        )
+        .await;
+        let now = plugin.player("phone", "Music").expect("known");
+        assert_eq!(
+            (now.title.as_deref(), now.position),
+            (Some("Next"), Some(0))
+        );
+        assert_eq!(now.artist.as_deref(), Some("Somebody"));
+    }
+
+    #[tokio::test]
+    async fn what_plays_goes_on() {
+        let (plugin, _) = setup();
+        let at = || plugin.player("phone", "Music").expect("known").position;
+        let song = serde_json::json!({
+            "player": "Music", "pos": 1000, "length": 50_000_000, "isPlaying": true, "rate": 1000.0,
+        });
+        says(&plugin, song).await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        let before = at().expect("a position");
+        assert!((21_000..50_000_000).contains(&before), "{before}");
+        // No player plays at such a rate.
+        for rate in [0.0, -1.0] {
+            let odd = serde_json::json!({ "player": "Music", "rate": rate });
+            says(&plugin, odd).await;
+            let rate = plugin.player("phone", "Music").expect("known").rate;
+            assert_eq!(rate, Some(1000.0));
+        }
+        let before = at().expect("a position").max(before);
+        // It stops where it has come to.
+        says(
+            &plugin,
+            serde_json::json!({ "player": "Music", "isPlaying": false }),
+        )
+        .await;
+        let stopped = at().expect("a position");
+        assert!(stopped >= before);
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert_eq!(at(), Some(stopped));
+        // And goes no further than the end.
+        says(
+            &plugin,
+            serde_json::json!({ "player": "Music", "isPlaying": true, "length": stopped + 1 }),
+        )
+        .await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert_eq!(at(), Some(stopped + 1));
+    }
+
+    #[tokio::test]
+    async fn a_picture_is_asked_for_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (plugin, _) = setup();
+        let plugin = plugin.with_album_art(dir.path().join("art"));
+        let song = |url: &str| serde_json::json!({ "player": "Music", "albumArtUrl": url });
+        let asked = says(&plugin, song("content://1")).await;
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].packet_type, "kdeconnect.mpris.request");
+        assert_eq!(asked[0].body, song("content://1"));
+        for (url, asks) in [
+            ("content://1", 0),
+            ("", 0),
+            ("content://2", 1),
+            ("content://1", 0),
+        ] {
+            assert_eq!(says(&plugin, song(url)).await.len(), asks, "{url}");
+        }
+        // The first makes room for the last.
+        for i in 3..=41 {
+            says(&plugin, song(&format!("content://{i}"))).await;
+        }
+        assert_eq!(says(&plugin, song("content://41")).await.len(), 0);
+        assert_eq!(says(&plugin, song("content://1")).await.len(), 1);
+        plugin.on_disconnected("phone").await;
+        assert_eq!(says(&plugin, song("content://41")).await.len(), 1);
+
+        // One that is not shown needs none.
+        for i in 0..=MAX_PLAYERS_PER_DEVICE {
+            let player = format!("P{i}");
+            let body = serde_json::json!({ "player": player, "albumArtUrl": player });
+            let shown = i < MAX_PLAYERS_PER_DEVICE - 1;
+            assert_eq!(says(&plugin, body).await.len(), usize::from(shown), "{i}");
+        }
+    }
+
+    #[test]
+    fn how_fast_it_plays_is_said() {
+        let (plugin, _) = setup();
+        let core = &plugin.control.core;
+        let state = LocalPlayerState {
+            rate: Some(1.25),
+            ..sample_state()
+        };
+        assert_eq!(core.now_playing_answer(&state, false).body["rate"], 1.25);
+        let changed = PlayerPropsChanged {
+            rate: Some(2.0),
+            ..PlayerPropsChanged::default()
+        };
+        let told = core.apply_props_changed(state, &changed);
+        let body = told.expect("it is told").body;
+        assert_eq!(body["rate"], 2.0);
+        assert_eq!(body["player"], "VLC media player");
+    }
+
     #[test]
     fn test_now_playing_answer_wire_shape() {
         let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -2407,6 +2674,7 @@ mod tests {
             can_seek: true,
             loop_status: Some("None".to_string()),
             shuffle: Some(false),
+            rate: None,
         }
     }
 
@@ -3023,8 +3291,8 @@ mod tests {
         .expect("Value expected to be present");
         assert_eq!(info.player.as_deref(), Some("Test"));
         assert!(info.title.is_none());
-        assert!(!info.can_play);
-        assert!(!info.is_playing);
+        assert!(info.can_play && info.can_pause && info.can_go_next && info.can_go_previous);
+        assert!(!info.is_playing && !info.can_rewind && !info.can_fast_forward);
     }
 
     // -----------------------------------------------------------------

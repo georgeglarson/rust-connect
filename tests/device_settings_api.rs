@@ -45,6 +45,8 @@ fn settings_with(changed: Value) -> Value {
         "battery_at": 0,
         "ring_sound": null,
         "ring_until_found": true,
+        "show_players": true,
+        "share_players": true,
         "notify_icon": true,
         "notify_text": true,
         "notify_min_urgency": "low",

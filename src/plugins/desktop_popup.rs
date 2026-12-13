@@ -504,6 +504,10 @@ pub(crate) mod fake {
             behind
         }
 
+        pub(crate) fn address(&self) -> &str {
+            &self.address
+        }
+
         /// Another connection to this desktop's bus.
         pub(crate) async fn connect(&self) -> zbus::Connection {
             connect(&self.address).await
