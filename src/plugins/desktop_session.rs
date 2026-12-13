@@ -144,9 +144,14 @@ async fn a_locker_runs() -> bool {
     tokio::task::spawn_blocking(look).await.unwrap_or(false)
 }
 
+/// Whether this user runs one. Another's desktop is not this one.
 fn runs_one_of(proc: &std::path::Path, programs: &[&str]) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let user = |dir: &std::path::Path| std::fs::metadata(dir).map(|dir| dir.uid()).ok();
+    let own = user(&proc.join("self"));
     let processes = std::fs::read_dir(proc).into_iter().flatten().flatten();
     processes
+        .filter(|process| own.is_some() && user(&process.path()) == own)
         .filter_map(|process| std::fs::read_to_string(process.path().join("comm")).ok())
         .any(|name| programs.contains(&name.trim_end()))
 }
@@ -221,12 +226,21 @@ mod tests {
 
     #[test]
     fn a_program_that_locks_is_found() {
+        use std::os::unix::fs::MetadataExt;
         let proc = tempfile::tempdir().unwrap();
+        // This process is root's, and what is below another user's, unless
+        // root runs this.
+        let this = proc.path().join("self");
+        std::os::unix::fs::symlink("/proc/1", &this).unwrap();
         for (pid, name) in [("7", "swayidle\n"), ("8", "swaylock\n")] {
             assert!(!runs_one_of(proc.path(), &LOCKERS));
             std::fs::create_dir(proc.path().join(pid)).unwrap();
             std::fs::write(proc.path().join(pid).join("comm"), name).unwrap();
         }
+        let is_root = std::fs::metadata("/proc/self").unwrap().uid() == 0;
+        assert_eq!(runs_one_of(proc.path(), &LOCKERS), is_root);
+        std::fs::remove_file(&this).unwrap();
+        std::os::unix::fs::symlink(proc.path(), &this).unwrap();
         assert!(runs_one_of(proc.path(), &LOCKERS));
     }
 }

@@ -54,27 +54,33 @@ impl Sent {
         self.last
     }
 
-    /// The number of this one, and whether it is new.
+    /// The number of this one, and whether no device was sent it yet.
     pub(super) fn number(&mut self, here: &OnDesktop) -> (u32, bool) {
         if let Some(entry) = self.entries.iter().find(|entry| entry.here == *here) {
             return (entry.number, false);
         }
-        let number = self.next_number();
-        if self.entries.len() == MOST {
-            self.entries.pop_front();
-        }
-        self.entries.push_back(Entry {
-            here: here.clone(),
-            number,
-            devices: BTreeSet::new(),
-        });
-        (number, true)
+        (self.next_number(), true)
     }
 
-    /// These devices are sent it.
-    pub(super) fn goes_to(&mut self, number: u32, devices: impl Iterator<Item = String>) {
+    /// These devices are sent it under this number.
+    pub(super) fn goes_to(
+        &mut self,
+        here: &OnDesktop,
+        number: u32,
+        devices: impl Iterator<Item = String>,
+    ) {
+        let mut devices = devices.peekable();
         if let Some(entry) = self.entries.iter_mut().find(|e| e.number == number) {
             entry.devices.extend(devices);
+        } else if devices.peek().is_some() {
+            if self.entries.len() == MOST {
+                self.entries.pop_front();
+            }
+            self.entries.push_back(Entry {
+                here: here.clone(),
+                number,
+                devices: devices.collect(),
+            });
         }
     }
 
@@ -111,12 +117,14 @@ mod tests {
     #[test]
     fn a_notification_keeps_its_number_until_it_is_gone() {
         let mut sent = Sent::after(10);
-        assert_eq!(sent.number(&OnDesktop::Server(1)), (11, true));
-        assert_eq!(sent.number(&gtk("1")), (12, true));
-        assert_eq!(sent.number(&OnDesktop::Server(1)), (11, false));
+        let one = OnDesktop::Server(1);
+        assert_eq!(sent.number(&one), (11, true));
         for devices in [["a", "b"], ["b", "c"]] {
-            sent.goes_to(11, devices.map(str::to_string).into_iter());
+            sent.goes_to(&one, 11, devices.map(str::to_string).into_iter());
+            assert_eq!(sent.number(&one), (11, false));
         }
+        assert_eq!(sent.number(&gtk("1")), (12, true));
+        sent.goes_to(&gtk("1"), 12, ["b".to_string()].into_iter());
         assert_eq!(sent.dismissed_by("d", "11"), None, "it never had it");
         assert_eq!(sent.dismissed_by("a", "12"), None);
         assert_eq!(sent.dismissed_by("a", "x"), None);
@@ -125,9 +133,10 @@ mod tests {
         let left = ["b", "c"].map(str::to_string).into();
         assert_eq!(sent.gone(&OnDesktop::Server(1)), Some((11, left)));
         assert_eq!(sent.gone(&OnDesktop::Server(1)), None);
-        assert_eq!(sent.number(&OnDesktop::Server(1)), (13, true));
+        assert_eq!(sent.number(&one), (13, true));
+        sent.goes_to(&one, 13, ["b".to_string()].into_iter());
         sent.server_left();
-        assert_eq!(sent.number(&OnDesktop::Server(1)), (14, true));
+        assert_eq!(sent.number(&one), (14, true));
         assert_eq!(sent.number(&gtk("1")), (12, false));
     }
 
@@ -137,8 +146,14 @@ mod tests {
         assert_eq!(sent.next_number(), i32::MAX as u32);
         assert_eq!(sent.next_number(), 1);
         for n in 0..=MOST as u32 {
-            sent.number(&OnDesktop::Server(n));
+            let here = OnDesktop::Server(n);
+            let (number, _) = sent.number(&here);
+            sent.goes_to(&here, number, ["a".to_string()].into_iter());
         }
+        // One that no device gets is not worth forgetting another for.
+        let nobodys = OnDesktop::Server(9999);
+        let (number, _) = sent.number(&nobodys);
+        sent.goes_to(&nobodys, number, std::iter::empty());
         assert_eq!(sent.entries.len(), MOST);
         assert_eq!(sent.gone(&OnDesktop::Server(0)), None);
         assert!(sent.gone(&OnDesktop::Server(1)).is_some());

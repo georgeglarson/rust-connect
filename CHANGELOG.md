@@ -36,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Notifications of GTK programs that go straight to GNOME are sent to the
   devices as well.
 - A notification dismissed on this computer goes away on the devices that can
-  do that, and one dismissed on a device goes away here.
+  do that, and one dismissed on a device goes away here (on GNOME only those
+  of GTK programs: it lets no other program close the rest).
 - A setting per device for the screen edge that hands the mouse and keyboard
   over to it. Until now every device was behind the left one.
 - Commands per device, on the web page's Settings tab, with

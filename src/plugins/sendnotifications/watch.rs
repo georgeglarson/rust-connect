@@ -58,7 +58,8 @@ impl Shown {
     }
 
     /// The device dismissed what it got under this number: it goes here too.
-    /// The other devices hear of it when it is gone. Whether there was one.
+    /// The other devices hear of it when it is gone. Whether there was one
+    /// that could be closed: GNOME lets only the program that showed it.
     pub(super) async fn dismissed_by(&self, device_id: &str, number: &str) -> bool {
         let here = self.sent().dismissed_by(device_id, number);
         let Some((here, bus)) = here.zip(self.bus.get()) else {
@@ -76,7 +77,7 @@ impl Shown {
                     .await
             }
         };
-        if let Err(error) = closed {
+        if let Err(error) = &closed {
             // Gone already, say some servers.
             debug!(
                 device_id,
@@ -85,7 +86,7 @@ impl Shown {
                 "Could not close a notification a device dismissed"
             );
         }
-        true
+        closed.is_ok()
     }
 }
 
@@ -134,6 +135,7 @@ impl Watcher {
         let rules = [
             format!("type='method_call',interface='{SERVER}',member='Notify'"),
             format!("type='method_return',sender='{SERVER}'"),
+            format!("type='error',sender='{SERVER}'"),
             format!(
                 "type='signal',sender='{SERVER}',interface='{SERVER}',member='NotificationClosed'"
             ),
@@ -172,6 +174,8 @@ impl Watcher {
         match (header.message_type(), interface, member) {
             (Type::MethodCall, SERVER, "Notify") => self.asked(message).await,
             (Type::MethodReturn, ..) => self.answered(message).await,
+            // It is not shown.
+            (Type::Error, ..) => drop(self.was_waiting(&header)),
             (Type::Signal, SERVER, "NotificationClosed") => {
                 let Ok((id, reason)) = message.body().deserialize::<(u32, u32)>() else {
                     return;
@@ -181,13 +185,16 @@ impl Watcher {
                 }
             }
             (Type::Signal, _, "NameOwnerChanged") => {
-                let Ok((_, _, owner)) = message.body().deserialize::<(String, String, String)>()
+                let Ok((_, old, new)) = message.body().deserialize::<(String, String, String)>()
                 else {
                     return;
                 };
-                self.server = Some(owner).filter(|owner| !owner.is_empty());
-                self.waiting.clear();
-                self.shown.sent().server_left();
+                self.server = Some(new).filter(|new| !new.is_empty());
+                // The first one may have been started by a call that waits.
+                if !old.is_empty() {
+                    self.waiting.clear();
+                    self.shown.sent().server_left();
+                }
             }
             (Type::MethodCall, GTK, "AddNotification") => {
                 let Some((app, id, notice)) = read_gtk(message, &self.data_dirs).await else {
@@ -245,18 +252,18 @@ impl Watcher {
         });
     }
 
+    /// The call this is the answer to.
+    fn was_waiting(&mut self, answer: &zbus::message::Header<'_>) -> Option<Waiting> {
+        let serial = answer.reply_serial()?.get();
+        let caller = answer.destination()?.as_str();
+        let is_it = |w: &Waiting| w.serial == serial && w.caller == caller;
+        let at = self.waiting.iter().position(is_it)?;
+        self.waiting.remove(at)
+    }
+
     /// The server says which number the notification has.
     async fn answered(&mut self, message: &zbus::Message) {
-        let header = message.header();
-        let Some(serial) = header.reply_serial() else {
-            return;
-        };
-        let caller = header.destination().map(|to| to.as_str());
-        let is_it = |w: &Waiting| w.serial == serial.get() && Some(w.caller.as_str()) == caller;
-        let Some(at) = self.waiting.iter().position(is_it) else {
-            return;
-        };
-        let Some(Waiting { notice, .. }) = self.waiting.remove(at) else {
+        let Some(Waiting { notice, .. }) = self.was_waiting(&message.header()) else {
             return;
         };
         let here = message.body().deserialize().ok().map(OnDesktop::Server);
@@ -279,8 +286,10 @@ impl Watcher {
         };
         let targets = self.sender.targets(&notice, number).await;
         // Before they have it, and can dismiss it.
-        let devices = targets.iter().map(|target| target.device_id.clone());
-        self.shown.sent().goes_to(number, devices);
+        if let Some(here) = &here {
+            let devices = targets.iter().map(|target| target.device_id.clone());
+            self.shown.sent().goes_to(here, number, devices);
+        }
         self.sender.send(notice, targets, is_new).await;
     }
 
@@ -496,6 +505,18 @@ mod tests {
             setup
         }
 
+        /// One that hears only what the test tells it.
+        async fn watcher(&self) -> Watcher {
+            let plugin = &self.state.plugins.sendnotifications;
+            let bus = self.desktop.connect().await;
+            Watcher::new(
+                plugin.sender().unwrap(),
+                plugin.apps.clone(),
+                plugin.shown.clone(),
+                bus,
+            )
+        }
+
         fn names(&self) -> std::collections::BTreeSet<String> {
             self.state.plugins.sendnotifications.apps().names()
         }
@@ -705,6 +726,66 @@ mod tests {
         s.desktop.server().request_name(SERVER).await.unwrap();
         s.notify("Signal", here, "another", &[]).await;
         assert_ne!(s.at_both().await["id"], id);
+    }
+
+    /// The first call starts the server, and one the server refuses is not
+    /// shown.
+    #[tokio::test]
+    async fn a_call_waits_for_its_own_answer() {
+        let s = Setup::new().await;
+        let mut watcher = s.watcher().await;
+        let call = |title| {
+            zbus::Message::method_call(PATH, "Notify")
+                .destination(SERVER)
+                .sender(":1.7")
+                .interface(SERVER)
+                .build(&arguments("Signal", 0, title, &[]))
+                .unwrap()
+        };
+        let owner = |old: &str, new: &str| {
+            let signal = zbus::Message::signal(PATH, "org.freedesktop.DBus", "NameOwnerChanged");
+            signal.build(&(SERVER, old, new)).unwrap()
+        };
+        let (first, refused, lost) = (call("first"), call("refused"), call("lost"));
+        watcher.hear(&first).await;
+        watcher.hear(&refused).await;
+        watcher.hear(&owner("", ":1.9")).await;
+        assert_eq!(watcher.server.as_deref(), Some(":1.9"));
+        let error = "org.freedesktop.DBus.Error.Failed";
+        let no = zbus::Message::error(&refused.header(), error);
+        watcher.hear(&no.build(&"no").unwrap()).await;
+        assert_eq!(watcher.waiting.len(), 1);
+        let shown = zbus::Message::method_return(&first.header());
+        watcher.hear(&shown.build(&7u32).unwrap()).await;
+        assert_eq!(s.at_both().await["title"], "first");
+        watcher.hear(&lost).await;
+        watcher.hear(&owner(":1.9", "")).await;
+        assert!(watcher.waiting.is_empty() && watcher.server.is_none());
+    }
+
+    #[tokio::test]
+    async fn one_the_server_does_not_close_is_not_called_closed() {
+        let s = Setup::new().await;
+        let shown = &s.state.plugins.sendnotifications.shown;
+        s.notify("Signal", 0, "one", &[]).await;
+        let id = s.at_both().await["id"].as_str().unwrap().to_string();
+        assert!(shown.dismissed_by(PHONE, &id).await);
+        let server = s.desktop.server();
+        server
+            .object_server()
+            .remove::<GtkServer, _>(GTK_PATH)
+            .await
+            .unwrap();
+        let body = (
+            "org.x.Mail",
+            "7",
+            HashMap::from([("title", Variant::from("two"))]),
+        );
+        let program = &s.program;
+        let added = program.call_method(Some(GTK), GTK_PATH, Some(GTK), "AddNotification", &body);
+        added.await.unwrap_err();
+        let id = s.at_both().await["id"].as_str().unwrap().to_string();
+        assert!(!shown.dismissed_by(PHONE, &id).await);
     }
 
     /// `Notify` as `notify-send` calls it.
