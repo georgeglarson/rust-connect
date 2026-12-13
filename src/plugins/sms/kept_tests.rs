@@ -97,6 +97,7 @@ async fn what_the_answer_leaves_out_was_deleted_on_the_phone() {
     let mut other = message(9, 10);
     other["thread_id"] = json!(8);
     receives(&plugin, json!([message(5, 50), other])).await;
+    assert_eq!(ids(&plugin), [1, 2, 3, 4, 5]);
     // 3 is gone; before 2 and after 4 the answer does not say.
     receives(&plugin, json!([message(2, 20), message(4, 40)])).await;
     assert_eq!(ids(&plugin), [1, 2, 4, 5]);
@@ -299,15 +300,20 @@ async fn a_file_that_does_not_come_is_said_so() {
     // Not asked for.
     p.sends("a b.jpg", "").await;
     let (empty, _) = tokio::join!(p.plugin.attachment(PHONE, 11), async {
-        p.sends("another.jpg", "").await;
         p.answers(11, "").await;
     });
     assert!(empty.unwrap_err().to_string().contains("no longer has"));
-    let (left, _) = tokio::join!(p.plugin.attachment(PHONE, 11), async {
+    let (wanted, _) = tokio::join!(p.plugin.attachment(PHONE, 11), async {
+        p.phone.recv_packet(&PHONE.to_string()).await.unwrap();
+        p.sends("another.jpg", "").await;
+        p.sends("a b.jpg", "eleven").await;
+    });
+    assert_eq!(std::fs::read(wanted.unwrap().path).unwrap(), b"eleven");
+    let (left, _) = tokio::join!(p.plugin.attachment(PHONE, 12), async {
         p.phone.recv_packet(&PHONE.to_string()).await.unwrap();
         p.plugin.on_disconnected(PHONE).await;
     });
     assert!(left.unwrap_err().to_string().contains("left before"));
     let files = p.dir.path().join("messages").join(PHONE).join("files");
-    assert_eq!(std::fs::read_dir(files).unwrap().count(), 0);
+    assert_eq!(std::fs::read_dir(files).unwrap().count(), 1);
 }
