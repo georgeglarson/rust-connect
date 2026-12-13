@@ -49,9 +49,10 @@ impl Known {
     fn then(&self, body: &serde_json::Value, device_id: &str) -> Result<MprisInfo> {
         let mut all = serde_json::to_value(self.now())?;
         if let (Some(all), Some(new)) = (all.as_object_mut(), body.as_object()) {
-            // A rate that is none is what there was.
-            let says = |(key, value): &(&String, &serde_json::Value)| {
-                key.as_str() != "rate" || value.as_f64().is_some_and(|rate| rate > 0.0)
+            // Nothing is not said, and a rate that is none is what there was.
+            let says = |(key, value): &(&String, &serde_json::Value)| match key.as_str() {
+                "rate" => value.as_f64().is_some_and(|rate| rate > 0.0),
+                _ => !value.is_null(),
             };
             let new = new.iter().filter(says);
             all.extend(new.map(|(key, value)| (key.clone(), value.clone())));

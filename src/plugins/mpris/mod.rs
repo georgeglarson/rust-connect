@@ -1985,7 +1985,7 @@ mod tests {
         let mut heard = events.subscribe();
         says(
             &plugin,
-            serde_json::json!({ "player": "Music", "volume": 70 }),
+            serde_json::json!({ "player": "Music", "volume": 70, "title": null, "canGoNext": null }),
         )
         .await;
         let now = plugin.player("phone", "Music").expect("known");

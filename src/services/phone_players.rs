@@ -393,11 +393,11 @@ impl Player {
     }
     #[zbus(property)]
     fn minimum_rate(&self) -> f64 {
-        1.0
+        self.rate().min(1.0)
     }
     #[zbus(property)]
     fn maximum_rate(&self) -> f64 {
-        1.0
+        self.rate().max(1.0)
     }
     #[zbus(property)]
     fn volume(&self) -> f64 {
