@@ -3,6 +3,7 @@
 //! Single Responsibility: notice when it is locked or unlocked, and tell the
 //! devices that can show it.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,16 +30,18 @@ pub(crate) fn watch(state: &Arc<AppState>) {
 }
 
 async fn follow(state: &AppState, every: Duration) {
-    let mut told = None;
+    // What each device was told last.
+    let mut told: HashMap<DeviceId, bool> = HashMap::new();
     loop {
         let devices = who_shows_it(state).await;
+        told.retain(|device, _| devices.contains(device));
         // Nobody to tell, nothing to look for. Phones do not show it.
-        if devices.is_empty() {
-            told = None;
-        } else {
+        if !devices.is_empty() {
             let now = state.plugins.lock.own().await;
-            if told.replace(now) != Some(now) {
-                tell(state, &devices, now).await;
+            for device in devices {
+                if told.get(&device) != Some(&now) && tell(state, &device, now).await {
+                    told.insert(device, now);
+                }
             }
         }
         tokio::time::sleep(every).await;
@@ -58,14 +61,15 @@ async fn who_shows_it(state: &AppState) -> Vec<DeviceId> {
     who
 }
 
-async fn tell(state: &AppState, devices: &[DeviceId], locked: bool) {
+/// Whether it got there.
+async fn tell(state: &AppState, device: &DeviceId, locked: bool) -> bool {
     let packet = LockPlugin::own_packet(locked);
-    for device in devices {
-        let cm = &state.connection_manager;
-        if let Err(e) = cm.send_packet_from(PLUGIN_NAME, device, &packet).await {
-            debug!(device_id = %device, error = %e, event = "own_lock_not_sent", "Could not tell a device whether this computer is locked");
-        }
+    let cm = &state.connection_manager;
+    let sent = cm.send_packet_from(PLUGIN_NAME, device, &packet).await;
+    if let Err(e) = &sent {
+        debug!(device_id = %device, error = %e, event = "own_lock_not_sent", "Could not tell a device whether this computer is locked");
     }
+    sent.is_ok()
 }
 
 #[cfg(test)]
@@ -129,6 +133,17 @@ mod tests {
             assert_eq!(told.body, serde_json::json!({ "isLocked": expected }));
             tokio::time::sleep(soon * 10).await;
         }
+        // One that comes back does not know any more.
+        let switches = &state.plugin_switches;
+        let us = OUR_ID.to_string();
+        for on in [false, true] {
+            let peer = PEER_ID.to_string();
+            switches.set(&peer, PLUGIN_NAME, on).await.unwrap();
+            tokio::time::sleep(soon * 10).await;
+        }
+        let told = tokio::time::timeout(Duration::from_secs(5), peer.recv_packet(&us));
+        let told = told.await.unwrap().unwrap();
+        assert_eq!(told.body, serde_json::json!({ "isLocked": true }));
         following.abort();
         server.abort();
     }

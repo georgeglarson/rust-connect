@@ -7,6 +7,8 @@
 //! or nobody but the compositor, and the lockers of wlroots desktops are
 //! just programs.
 
+use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -65,11 +67,22 @@ pub(crate) trait Presence: Send + Sync {
 }
 
 /// The session this daemon runs in.
-#[derive(Default)]
 pub(crate) struct DesktopSession {
+    proc: PathBuf,
     idle: Arc<AtomicBool>,
     session_bus: OnceCell<Connection>,
     system_bus: OnceCell<Connection>,
+}
+
+impl Default for DesktopSession {
+    fn default() -> Self {
+        Self {
+            proc: "/proc".into(),
+            idle: Arc::default(),
+            session_bus: OnceCell::default(),
+            system_bus: OnceCell::default(),
+        }
+    }
 }
 
 impl DesktopSession {
@@ -88,13 +101,18 @@ impl DesktopSession {
         connected(&self.session_bus, zbus::connection::Builder::session).await
     }
 
-    async fn becomes(&self, locked: bool) -> bool {
-        let becomes = async {
-            while self.locked().await != locked {
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-        };
-        tokio::time::timeout(CARRIED_OUT, becomes).await.is_ok()
+    /// Without asking the screen savers. One may only show something, and
+    /// leave the desktop open to the next key.
+    async fn surely_locked(&self) -> bool {
+        let proc = self.proc.clone();
+        let look = move || runs_one_of(&proc, &LOCKERS, &our_display());
+        if tokio::task::spawn_blocking(look).await.unwrap_or(false) {
+            return true;
+        }
+        match self.system().await {
+            Some(bus) => logind_says(bus, "LockedHint").await,
+            None => false,
+        }
     }
 }
 
@@ -114,13 +132,8 @@ impl Presence for DesktopSession {
 #[async_trait::async_trait]
 impl Screen for DesktopSession {
     async fn locked(&self) -> bool {
-        if a_locker_runs().await {
+        if self.surely_locked().await {
             return true;
-        }
-        if let Some(bus) = self.system().await {
-            if logind_says(bus, "LockedHint").await {
-                return true;
-            }
         }
         match self.session().await {
             Some(bus) => a_screen_saver_is_on(bus).await,
@@ -131,26 +144,38 @@ impl Screen for DesktopSession {
     /// Through logind, which GNOME, Plasma and whoever runs `swayidle` or
     /// `xss-lock` listen to; then through the screen saver.
     async fn lock(&self) -> bool {
-        if self.locked().await {
+        if self.surely_locked().await {
             return true;
         }
         if let Some(bus) = self.system().await {
-            if ask_logind(bus, "Lock").await && self.becomes(true).await {
+            if ask_logind(bus, "Lock").await && soon(|| self.surely_locked()).await {
                 return true;
             }
         }
         match self.session().await {
-            Some(bus) => ask_a_screen_saver_to_lock(bus).await && self.becomes(true).await,
+            // One that took the call and is on has locked.
+            Some(bus) => ask_a_screen_saver_to_lock(bus).await && soon(|| self.locked()).await,
             None => false,
         }
     }
 
     async fn unlock(&self) -> bool {
         match self.system().await {
-            Some(bus) => ask_logind(bus, "Unlock").await && self.becomes(false).await,
+            Some(bus) => {
+                ask_logind(bus, "Unlock").await && soon(|| async { !self.locked().await }).await
+            }
             None => false,
         }
     }
+}
+
+async fn soon<F: Future<Output = bool>>(is: impl Fn() -> F) -> bool {
+    let becomes = async {
+        while !is().await {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    tokio::time::timeout(CARRIED_OUT, becomes).await.is_ok()
 }
 
 async fn connected(
@@ -236,21 +261,38 @@ async fn ask_a_screen_saver_to_lock(session: &Connection) -> bool {
     false
 }
 
-async fn a_locker_runs() -> bool {
-    let look = || runs_one_of(std::path::Path::new("/proc"), &LOCKERS);
-    tokio::task::spawn_blocking(look).await.unwrap_or(false)
+/// `WAYLAND_DISPLAY=…`, or `DISPLAY=…` on X11.
+fn our_display() -> Option<String> {
+    ["WAYLAND_DISPLAY", "DISPLAY"].iter().find_map(|name| {
+        let display = std::env::var(name).ok().filter(|d| !d.is_empty())?;
+        Some(format!("{name}={display}"))
+    })
 }
 
-/// Whether this user runs one. Another's desktop is not this one.
-fn runs_one_of(proc: &std::path::Path, programs: &[&str]) -> bool {
+/// Whether the process is known to be on another display than `ours`.
+fn is_elsewhere(process: &Path, ours: &Option<String>) -> bool {
+    let environ = std::fs::read(process.join("environ")).unwrap_or_default();
+    let environ = String::from_utf8_lossy(&environ);
+    let Some(ours) = ours else { return false };
+    let name = &ours[..=ours.find('=').unwrap_or(0)];
+    let mut theirs = environ.split('\0').filter(|var| var.starts_with(name));
+    theirs.next().is_some_and(|theirs| theirs != ours)
+}
+
+/// Whether this user runs one on this display. Another's desktop is not
+/// this one.
+fn runs_one_of(proc: &Path, programs: &[&str], display: &Option<String>) -> bool {
     use std::os::unix::fs::MetadataExt;
-    let user = |dir: &std::path::Path| std::fs::metadata(dir).map(|dir| dir.uid()).ok();
+    let user = |dir: &Path| std::fs::metadata(dir).map(|dir| dir.uid()).ok();
     let own = user(&proc.join("self"));
     let processes = std::fs::read_dir(proc).into_iter().flatten().flatten();
     processes
         .filter(|process| own.is_some() && user(&process.path()) == own)
-        .filter_map(|process| std::fs::read_to_string(process.path().join("comm")).ok())
-        .any(|name| programs.contains(&name.trim_end()))
+        .filter(|process| {
+            let name = std::fs::read_to_string(process.path().join("comm"));
+            name.is_ok_and(|name| programs.contains(&name.trim_end()))
+        })
+        .any(|process| !is_elsewhere(&process.path(), display))
 }
 
 #[cfg(test)]
@@ -315,7 +357,8 @@ mod tests {
         let session = DesktopSession {
             session_bus: OnceCell::new_with(Some(ours.clone())),
             system_bus: OnceCell::new_with(Some(ours)),
-            ..DesktopSession::default()
+            proc: "/nowhere".into(),
+            idle: Arc::default(),
         };
         (desktop, bus, session)
     }
@@ -360,7 +403,12 @@ mod tests {
         assert!(is(on) && !is(locked), "the screen saver did");
         assert!(!session.unlock().await, "it stays, and that is said");
 
-        on.store(false, Ordering::SeqCst);
+        // One that is on but has not locked is asked to.
+        listens.store(true, Ordering::SeqCst);
+        assert!(session.lock().await && is(locked));
+
+        listens.store(false, Ordering::SeqCst);
+        locked.store(false, Ordering::SeqCst);
         serves.release_name("org.mate.ScreenSaver").await.unwrap();
         assert!(!session.lock().await, "nobody locks");
     }
@@ -372,7 +420,8 @@ mod tests {
         let session = DesktopSession {
             session_bus: OnceCell::new_with(Some(bus.clone())),
             system_bus: OnceCell::new_with(Some(bus)),
-            ..DesktopSession::default()
+            proc: "/nowhere".into(),
+            idle: Arc::default(),
         };
         assert!(!session.locked().await && !session.lock().await && !session.unlock().await);
     }
@@ -386,14 +435,25 @@ mod tests {
         let this = proc.path().join("self");
         std::os::unix::fs::symlink("/proc/1", &this).unwrap();
         for (pid, name) in [("7", "swayidle\n"), ("8", "swaylock\n")] {
-            assert!(!runs_one_of(proc.path(), &LOCKERS));
+            assert!(!runs_one_of(proc.path(), &LOCKERS, &None));
             std::fs::create_dir(proc.path().join(pid)).unwrap();
             std::fs::write(proc.path().join(pid).join("comm"), name).unwrap();
         }
         let is_root = std::fs::metadata("/proc/self").unwrap().uid() == 0;
-        assert_eq!(runs_one_of(proc.path(), &LOCKERS), is_root);
+        assert_eq!(runs_one_of(proc.path(), &LOCKERS, &None), is_root);
         std::fs::remove_file(&this).unwrap();
         std::os::unix::fs::symlink(proc.path(), &this).unwrap();
-        assert!(runs_one_of(proc.path(), &LOCKERS));
+        assert!(runs_one_of(proc.path(), &LOCKERS, &None));
+
+        let environ = "A=1\0WAYLAND_DISPLAY=wayland-1\0B=2\0";
+        std::fs::write(proc.path().join("8/environ"), environ).unwrap();
+        for (display, here) in [
+            ("WAYLAND_DISPLAY=wayland-1", true),
+            ("WAYLAND_DISPLAY=wayland-2", false),
+            ("DISPLAY=:0", true),
+        ] {
+            let display = Some(display.to_string());
+            assert_eq!(runs_one_of(proc.path(), &LOCKERS, &display), here);
+        }
     }
 }

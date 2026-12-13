@@ -62,6 +62,23 @@ test('an answer about a device that is not shown any more changes nothing', asyn
   assert.match(p.button.textContent, /^Lock/);
 });
 
+test('what is known of one computer is not done to the next', async () => {
+  let answer = () => ({ is_locked: true });
+  const p = open(() => answer());
+  await p.ctx.offerLock(laptop);
+  assert.match(p.button.textContent, /^Unlock/);
+  p.ctx.currentDeviceId = 'b';
+  let reply;
+  answer = () => new Promise((resolve) => { reply = resolve; });
+  const asking = p.ctx.offerLock({ ...laptop, id: 'b' });
+  assert.match(p.button.textContent, /^Lock/, 'until it answers');
+  // It says so itself before the answer is here.
+  p.ctx.showLocked(true);
+  reply({ is_locked: false });
+  await asking;
+  assert.match(p.button.textContent, /^Unlock/);
+});
+
 test('why it could not be asked is said', async () => {
   const p = open(() => { throw new Error('The plugin is turned off'); });
   await p.ctx.lockDevice(true);

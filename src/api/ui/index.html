@@ -1059,8 +1059,11 @@
         // --- Locking ---
 
         let deviceLocked = false;
+        let lockedDevice = null; // the one that is about
+        let lockedSeq = 0;
 
         function showLocked(locked) {
+            lockedSeq++;
             deviceLocked = Boolean(locked);
             document.getElementById('lock-device').textContent = deviceLocked ? 'Unlock its screen' : 'Lock its screen';
         }
@@ -1071,8 +1074,12 @@
                 && (device.incoming_capabilities || []).includes('kdeconnect.lock.request');
             document.getElementById('lock-device').style.display = can ? '' : 'none';
             if (!can) return;
+            if (lockedDevice !== device.id) showLocked(false);
+            lockedDevice = device.id;
+            const seq = lockedSeq;
             const { data } = await fetchAPI('GET', `/devices/${device.id}/lock`).catch(() => ({}));
-            if (data && device.id === currentDeviceId) showLocked(data.is_locked);
+            // One that has told meanwhile knows better.
+            if (data && device.id === currentDeviceId && seq === lockedSeq) showLocked(data.is_locked);
         }
 
         // Whether it did comes as an event, and as a popup.
