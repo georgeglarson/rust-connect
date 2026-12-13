@@ -473,7 +473,8 @@ pub(crate) mod fake {
                 .stderr(std::process::Stdio::null())
                 .spawn()
                 .expect("this test needs dbus-daemon");
-            until(|| socket.exists()).await;
+            // Its file is there before it listens.
+            until(|| std::os::unix::net::UnixStream::connect(&socket).is_ok()).await;
             let server = connect(&address).await;
             let seen = Arc::default();
             server
