@@ -1176,8 +1176,10 @@
 
         async function found() {
             try {
+                const turn = ringingSeq;
                 await fetchAPI('POST', '/computer/found');
-                showRinging(null);
+                // It may ring again by now.
+                if (turn === ringingSeq) showRinging(null);
             } catch (e) { alert(e.message); }
         }
 
@@ -2812,7 +2814,6 @@
             const url = `${API_BASE}/events?api_key=${encodeURIComponent(apiKey)}`;
             eventSource = new EventSource(url);
             
-            eventSource.onopen = () => { askRinging().catch(() => {}); };
             eventSource.onmessage = (e) => {
                 try {
                     const payload = JSON.parse(e.data);
@@ -2851,6 +2852,7 @@
             // browser only delivers named events to a matching
             // `addEventListener`, which is why the frame is named.
             eventSource.addEventListener('snapshot', (e) => {
+                askRinging().catch(() => {});
                 try {
                     const snapshot = JSON.parse(e.data);
                     if (snapshot && Array.isArray(snapshot.devices)) {

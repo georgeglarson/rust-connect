@@ -32,9 +32,10 @@
 //! event, mousepad/clipboard-style.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex as StdMutex, OnceLock, RwLock as StdRwLock};
+use std::sync::{Arc, OnceLock, RwLock as StdRwLock};
 use std::time::Duration;
 
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
@@ -76,7 +77,8 @@ const STOP: &str = "stop";
 pub struct FindThisDevicePlugin {
     backend: StdRwLock<Option<Arc<dyn RingBackend>>>,
     /// The device it rings for, and what stops it: one alarm at a time.
-    ringing: Arc<StdMutex<Option<(String, CancellationToken)>>>,
+    /// Whoever changes it says so before another can.
+    ringing: watch::Sender<Option<(String, CancellationToken)>>,
     device_settings: Arc<super::DeviceSettingsStore>,
     popups: Arc<DesktopPopups>,
     events: Arc<PluginEventBroadcaster>,
@@ -95,7 +97,7 @@ impl FindThisDevicePlugin {
     pub fn new() -> Self {
         Self {
             backend: StdRwLock::new(Some(Arc::new(ProcessRingBackend::new(Arc::default())))),
-            ringing: Arc::default(),
+            ringing: watch::Sender::new(None),
             device_settings: Arc::default(),
             popups: Arc::default(),
             events: Arc::new(PluginEventBroadcaster::new(1, "plugin")),
@@ -156,13 +158,20 @@ impl FindThisDevicePlugin {
             return false;
         };
         let stop = CancellationToken::new();
-        {
-            let mut ringing = self.ringing.lock().unwrap_or_else(|e| e.into_inner());
+        let begins = self.ringing.send_if_modified(|ringing| {
             if ringing.is_some() {
-                debug!(device_id = %device_id, event = "findthisdevice_already_ringing", "Already ringing");
                 return false;
             }
             *ringing = Some((device_id.to_string(), stop.clone()));
+            self.events.broadcast(PluginEvent::Ringing {
+                device_id: device_id.to_string(),
+                ringing: true,
+            });
+            true
+        });
+        if !begins {
+            debug!(device_id = %device_id, event = "findthisdevice_already_ringing", "Already ringing");
+            return false;
         }
         info!(
             device_id = %device_id,
@@ -170,15 +179,10 @@ impl FindThisDevicePlugin {
             event = "findthisdevice_ring",
             "Find-this-device requested, playing alarm"
         );
-        self.events.broadcast(PluginEvent::Ringing {
-            device_id: device_id.to_string(),
-            ringing: true,
-        });
         // Also after a panic: else it could never ring again.
         let over = Over {
             ringing: self.ringing.clone(),
             events: self.events.clone(),
-            device_id: device_id.to_string(),
         };
         let sound = self.device_settings.get(device_id).ring_sound;
         if until_found {
@@ -231,33 +235,43 @@ impl FindThisDevicePlugin {
 
     /// The device this computer rings for.
     pub fn ringing_for(&self) -> Option<String> {
-        let ringing = self.ringing.lock().unwrap_or_else(|e| e.into_inner());
+        let ringing = self.ringing.borrow();
         ringing.as_ref().map(|(device_id, _)| device_id.clone())
     }
 
     /// It is found. Whether it was ringing.
     pub fn stop(&self) -> bool {
-        let ringing = self.ringing.lock().unwrap_or_else(|e| e.into_inner());
+        let ringing = self.ringing.borrow();
         if let Some((_, stop)) = ringing.as_ref() {
             stop.cancel();
         }
         ringing.is_some()
     }
+
+    /// The daemon ends: nothing rings any more, and the outputs are as they
+    /// were before.
+    pub async fn end(&self) {
+        *self.backend.write().unwrap_or_else(|e| e.into_inner()) = None;
+        self.stop();
+        let _ = self.ringing.subscribe().wait_for(Option::is_none).await;
+    }
 }
 
 /// Dropped when the ringing is over.
 struct Over {
-    ringing: Arc<StdMutex<Option<(String, CancellationToken)>>>,
+    ringing: watch::Sender<Option<(String, CancellationToken)>>,
     events: Arc<PluginEventBroadcaster>,
-    device_id: String,
 }
 
 impl Drop for Over {
     fn drop(&mut self) {
-        *self.ringing.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        self.events.broadcast(PluginEvent::Ringing {
-            device_id: std::mem::take(&mut self.device_id),
-            ringing: false,
+        self.ringing.send_modify(|ringing| {
+            if let Some((device_id, _)) = ringing.take() {
+                self.events.broadcast(PluginEvent::Ringing {
+                    device_id,
+                    ringing: false,
+                });
+            }
         });
     }
 }
@@ -292,8 +306,10 @@ impl Plugin for FindThisDevicePlugin {
 
     /// Nothing rings for a device that is not to ring this computer.
     async fn forget(&self, device_id: &str) {
-        if self.ringing_for().as_deref() == Some(device_id) {
-            self.stop();
+        if let Some((by, stop)) = self.ringing.borrow().as_ref() {
+            if by == device_id {
+                stop.cancel();
+            }
         }
     }
 }
@@ -702,6 +718,29 @@ mod tests {
                 assert_eq!((device_id.as_str(), ringing), ("device1", expected));
             }
         }
+    }
+
+    /// Else they stay at the volume of the alarm.
+    #[tokio::test]
+    async fn the_daemon_does_not_end_before_the_outputs_are_put_back() {
+        #[derive(Default)]
+        struct PutsBack(std::sync::atomic::AtomicBool);
+        #[async_trait::async_trait]
+        impl RingBackend for PutsBack {
+            async fn ring(&self, _: Option<&Path>, _: bool, stop: &CancellationToken) -> bool {
+                stop.cancelled().await;
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                self.0.store(true, Ordering::SeqCst);
+                true
+            }
+        }
+        let rings = Arc::new(PutsBack::default());
+        let plugin = FindThisDevicePlugin::new().with_backend(rings.clone());
+        assert!(plugin.ring_for("device1", true));
+        plugin.end().await;
+        assert!(rings.0.load(Ordering::SeqCst));
+        assert!(!plugin.ring_for("device1", true), "it has ended");
+        plugin.end().await;
     }
 
     #[tokio::test]

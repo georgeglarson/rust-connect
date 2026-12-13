@@ -97,7 +97,7 @@ test('searching says who was told', async () => {
 
 test('who looks for this computer is shown, and Stop ends it', async () => {
   let answer = { ...desk, ringing_for: 'a' };
-  const p = open(() => answer);
+  const p = open(() => (typeof answer === 'function' ? answer() : answer));
   p.ctx.knownDevices = [{ id: 'a', name: 'S21' }];
   await p.ctx.askRinging();
   assert.equal(p.el('ringing').style.display, '');
@@ -105,6 +105,11 @@ test('who looks for this computer is shown, and Stop ends it', async () => {
   await p.ctx.found();
   assert.deepEqual(p.asked.at(-1), ['POST', '/computer/found', null]);
   assert.equal(p.el('ringing').style.display, 'none');
+  // It rings again before Stop is answered.
+  answer = () => { p.ctx.showRinging('a'); return {}; };
+  await p.ctx.found();
+  assert.equal(p.el('ringing').style.display, '');
+  answer = { ...desk, ringing_for: 'a' };
   // An answer from before it stopped does not bring it back.
   const late = p.ctx.askRinging();
   p.ctx.showRinging(null);

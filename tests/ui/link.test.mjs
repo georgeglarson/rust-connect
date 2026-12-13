@@ -44,6 +44,7 @@ function stream(o) {
   const listeners = {};
   Object.assign(o.ctx, {
     eventSource: null, API_BASE: '', apiKey: '', loadDevices() {},
+    askRinging: async () => { o.seen.askedRinging = true; },
     EventSource: function () { this.addEventListener = (n, f) => { listeners[n] = f; }; },
   });
   vm.runInContext(cut('setupSSE') + '\n;setupSSE();', o.ctx);
@@ -293,10 +294,11 @@ test('the files tab shows its setting, and another device can be asked', () => {
   assert.equal(o.el('browse-files').disabled, false);
 });
 
-test('the snapshot names the devices', () => {
+test('the snapshot names the devices, and what it leaves out is asked', () => {
   const o = open('notifications');
   stream(o).snapshot({ id: 'b', state: 'connected', name: 'New' });
   assert.equal(o.ctx.knownDevices[0].name, 'New');
+  assert.ok(o.seen.askedRinging, 'nor does the page know whether it rings');
 });
 
 test('a notification that is gone is no longer looked for', async () => {
