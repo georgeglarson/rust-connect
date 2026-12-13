@@ -271,6 +271,7 @@ pub(super) fn offers(state: &AppState, device: &Device) -> Entry {
         browse: takes(&*plugins.sftp, "kdeconnect.sftp.request"),
         share: takes(&*plugins.share, "kdeconnect.share.request"),
         clipboard: takes(&*plugins.clipboard, "kdeconnect.clipboard"),
+        control: takes(&*plugins.remotekeyboard, "kdeconnect.mousepad.request"),
         messages: is_phone && takes(&*plugins.sms, "kdeconnect.sms.request"),
         ring: takes(&*plugins.findmyphone, "kdeconnect.findmyphone.request"),
         commands: if runs {
@@ -526,6 +527,7 @@ async fn act(state: &Arc<AppState>, action: Action) -> Result<()> {
     match action {
         Action::OpenPage => open_page(state, "").await,
         Action::Messages(device) => open_page(state, &format!("messages={device}")).await,
+        Action::Control(device) => open_page(state, &format!("control={device}")).await,
         Action::StopRinging => {
             plugins.findthisdevice.stop();
             Ok(())

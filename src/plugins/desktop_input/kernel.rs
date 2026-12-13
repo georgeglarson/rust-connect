@@ -41,7 +41,7 @@ impl Kernel {
 
     #[cfg(test)]
     pub(super) fn tablet(&mut self) -> &mut VirtualDevice {
-        self.tablet.get_or_insert_with(|| tablet().unwrap())
+        self.tablet.get_or_insert_with(|| tablet().expect("uinput"))
     }
 }
 

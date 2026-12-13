@@ -188,6 +188,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(handlers::trigger_remotecommand),
         )
         .route(
+            "/api/v1/devices/{device_id}/remotekeyboard",
+            get(handlers::get_remotekeyboard),
+        )
+        .route(
             "/api/v1/devices/{device_id}/remotekeyboard/keypress",
             post(handlers::send_remotekeyboard_keypress),
         )

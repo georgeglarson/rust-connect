@@ -208,9 +208,9 @@ working is the last group.
 - [x] Typing any character, on any keyboard layout, from the phone.
 - [x] Input through the desktop's own permission prompt, so nothing has to be set
       up by hand; the `uinput` rule in the package.
-- [ ] A touchpad, keyboard and slide remote on screen for controlling the phone,
+- [x] A touchpad, keyboard and slide remote on screen for controlling the phone,
       which says whether the phone's keyboard is ready.
-- [ ] Confirming keys to a device that asks for it.
+- [x] Confirming keys to a device that asks for it.
 - [ ] The presenter's on-screen pointer.
 - [ ] Being controlled by another device's mouse and keyboard across a screen
       edge (`shareinputdevicesremote`).

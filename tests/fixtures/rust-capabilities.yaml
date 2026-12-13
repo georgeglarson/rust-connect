@@ -62,6 +62,7 @@ plugins:
       - kdeconnect.mousepad.request
     outgoing_capabilities:
       - kdeconnect.mousepad.keyboardstate
+      - kdeconnect.mousepad.echo
   - name: mpris
     incoming_capabilities:
       - kdeconnect.mpris

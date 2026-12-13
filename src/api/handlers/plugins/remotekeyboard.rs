@@ -97,6 +97,38 @@ pub async fn send_remotekeyboard_keypress(
     })))
 }
 
+/// Whether what is typed for the device arrives anywhere.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RemoteKeyboardStatus {
+    /// The device has said that its keyboard is ready: on a phone, that a
+    /// text field is open with KDE Connect's keyboard.
+    pub ready: bool,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/devices/{device_id}/remotekeyboard",
+    tag = "remotekeyboard",
+    params(("device_id" = String, Path, description = "Device unique identifier")),
+    responses(
+        (status = 200, description = "Whether the device's keyboard is ready. Changes come as `plugin.remote_keyboard_state`", body = ApiResponse<RemoteKeyboardStatus>),
+        (status = 400, description = "Invalid device ID", body = ApiError),
+        (status = 401, description = "Invalid or missing API key", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
+    ),
+    security(("api_key" = []))
+)]
+pub async fn get_remotekeyboard(
+    State(state): State<Arc<AppState>>,
+    Path(device_id): Path<String>,
+) -> Result<Json<ApiResponse<RemoteKeyboardStatus>>, (axum::http::StatusCode, Json<ApiError>)> {
+    validate_device_id(&device_id).map_err(crate::api::extractors::api_err)?;
+    let known = state.registry.get(&device_id).await;
+    known.map_err(crate::api::extractors::api_err)?;
+    let ready = state.plugins.remotekeyboard.takes_keys(&device_id);
+    Ok(Json(ApiResponse::ok(RemoteKeyboardStatus { ready })))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]

@@ -457,7 +457,10 @@ impl Plugin for MousepadPlugin {
     }
 
     fn outgoing_capabilities(&self) -> Vec<String> {
-        vec!["kdeconnect.mousepad.keyboardstate".to_string()]
+        vec![
+            "kdeconnect.mousepad.keyboardstate".to_string(),
+            "kdeconnect.mousepad.echo".to_string(),
+        ]
     }
 
     fn on_connected(&self, device_id: &str) -> Vec<Packet> {
@@ -558,6 +561,9 @@ impl Plugin for MousepadPlugin {
             return Ok(None);
         }
 
+        let types =
+            |a: &InputAction| matches!(a, InputAction::Type { .. } | InputAction::KeyPress { .. });
+        let confirmed = actions.iter().any(types).then(|| echo(&packet.body));
         let keys = actions
             .iter()
             .filter(|a| matches!(a, InputAction::Type { .. }))
@@ -568,11 +574,14 @@ impl Plugin for MousepadPlugin {
             ("input", MAX_WAIT)
         };
         match self.input.send(actions, limit) {
-            Queued::Yes => info!(
-                device_id = %device_id,
-                event = "mousepad_queued",
-                "Queued mousepad input"
-            ),
+            Queued::Yes => {
+                info!(
+                    device_id = %device_id,
+                    event = "mousepad_queued",
+                    "Queued mousepad input"
+                );
+                return Ok(confirmed.flatten().map(|echo| vec![echo]));
+            }
             // Lengths only: the text itself never reaches the log.
             Queued::Full(waiting) => {
                 return Err(super::peer_value::refuse(
@@ -593,6 +602,23 @@ impl Plugin for MousepadPlugin {
 
         Ok(None)
     }
+}
+
+/// Keys confirmed to a device that asks for it, which shows them as typed.
+/// In the form both Android and GSConnect send; KDE Connect leaves out one
+/// without `key`.
+fn echo(request: &serde_json::Value) -> Option<Packet> {
+    if request["sendAck"] != true {
+        return None;
+    }
+    let mut body = serde_json::json!({ "key": "", "isAck": true });
+    for field in ["key", "specialKey", "shift", "ctrl", "alt", "super"] {
+        if let Some(value) = request.get(field) {
+            body[field] = value.clone();
+        }
+    }
+    let kind = "kdeconnect.mousepad.echo".to_string();
+    Some(Packet::new(kind, body))
 }
 
 #[cfg(test)]
@@ -1026,6 +1052,42 @@ mod tests {
             assert_eq!(seen.recv().unwrap(), Step::Paused(KEY_GAP));
         }
         assert!(plugin.handle_packet("phone", typed(1)).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_keys_are_confirmed_to_who_asks() {
+        let (input, _seen, _go) = DesktopInput::recording();
+        let plugin = MousepadPlugin::new(Arc::new(input));
+        let answer = |body| plugin.handle_packet("phone", mousepad_packet(body));
+        let asks = serde_json::json!({ "key": "a", "shift": true, "ctrl": false, "sendAck": true });
+        let echo = answer(asks).await.unwrap().expect("an echo");
+        assert_eq!(echo.len(), 1);
+        assert_eq!(echo[0].packet_type, "kdeconnect.mousepad.echo");
+        let expected =
+            serde_json::json!({ "key": "a", "shift": true, "ctrl": false, "isAck": true });
+        assert_eq!(echo[0].body, expected);
+        let special = serde_json::json!({ "specialKey": 12, "sendAck": true });
+        let echo = answer(special).await.unwrap().expect("an echo");
+        let expected = serde_json::json!({ "key": "", "specialKey": 12, "isAck": true });
+        assert_eq!(echo[0].body, expected);
+        for silent in [
+            serde_json::json!({ "key": "a" }),
+            serde_json::json!({ "key": "a", "sendAck": false }),
+            serde_json::json!({ "singleclick": true, "sendAck": true }),
+            serde_json::json!({ "dx": 1.0, "dy": 1.0, "sendAck": true }),
+            serde_json::json!({ "key": "", "sendAck": true }),
+        ] {
+            assert!(answer(silent.clone()).await.unwrap().is_none(), "{silent}");
+        }
+
+        // Nothing was typed.
+        let nowhere = MousepadPlugin::default();
+        let asks = mousepad_packet(serde_json::json!({ "key": "a", "sendAck": true }));
+        assert!(nowhere
+            .handle_packet("phone", asks)
+            .await
+            .unwrap()
+            .is_none());
     }
 
     /// The device registers every special key, or the kernel drops it.

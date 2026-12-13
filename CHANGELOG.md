@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Typing any character from the phone, whatever the keyboard layout: accents,
   other scripts, emoji. Before, only what a US keyboard has arrived, and on
   other layouts some of it as another character.
+- A touchpad, a keyboard and a slide remote for the device: "Control" on the web
+  page, "Control it" in the tray, or a keyboard shortcut. It says when the
+  phone's keyboard is not ready, as does `GET /devices/{id}/remotekeyboard`.
+- Keys typed from a device are confirmed to it if it asks for that, as GSConnect
+  does.
 - The phone's mouse and keyboard without setting anything up: through the
   compositor on sway and its relatives, and after the desktop's permission
   prompt on GNOME and KDE Plasma. The `.deb` now sets up `/dev/uinput`, which
