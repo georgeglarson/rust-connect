@@ -12,7 +12,9 @@ mod battery_estimate;
 pub mod clipboard;
 pub mod connectivity;
 pub mod contacts;
+pub(crate) mod desktop_entry;
 pub(crate) mod desktop_popup;
+pub(crate) mod desktop_session;
 pub use desktop_popup::DesktopPopups;
 pub mod device_settings;
 pub mod digitizer;
@@ -50,6 +52,7 @@ mod switches_tests;
 pub mod systemvolume;
 pub mod telephony;
 pub mod tool;
+mod wayland_idle;
 
 use std::sync::Arc;
 

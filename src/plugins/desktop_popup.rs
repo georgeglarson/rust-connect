@@ -337,6 +337,8 @@ pub(crate) mod fake {
         notified: Vec<Notified>,
         closed: Vec<u32>,
         abilities: Vec<String>,
+        about: (String, String),
+        inhibited: bool,
     }
 
     struct Server(Arc<std::sync::Mutex<Seen>>);
@@ -377,8 +379,28 @@ pub(crate) mod fake {
             self.0.lock().expect("lock").abilities.clone()
         }
 
+        fn get_server_information(&self) -> (String, String, String, String) {
+            let about = self.0.lock().expect("lock").about.clone();
+            let version = || "1".to_string();
+            (about.0, about.1, version(), version())
+        }
+
+        #[zbus(property)]
+        fn inhibited(&self) -> bool {
+            self.0.lock().expect("lock").inhibited
+        }
+
         fn close_notification(&self, id: u32) {
             self.0.lock().expect("lock").closed.push(id);
+        }
+    }
+
+    /// What the second server was asked for.
+    pub(crate) struct Behind(Arc<std::sync::Mutex<Seen>>);
+
+    impl Behind {
+        pub(crate) fn count(&self) -> usize {
+            self.0.lock().expect("lock").notified.len()
         }
     }
 
@@ -429,6 +451,17 @@ pub(crate) mod fake {
             }
         }
 
+        /// A second server on `bus`, under another name.
+        pub(crate) async fn serve_on(bus: &zbus::Connection) -> Behind {
+            let behind = Behind(Arc::default());
+            let server = Server(Arc::clone(&behind.0));
+            bus.object_server().at(PATH, server).await.expect("serve");
+            // Until it has a name, calls may go unanswered (zbus,
+            // `Connection::object_server`).
+            bus.request_name("org.gnome.Shell").await.expect("name");
+            behind
+        }
+
         /// Another connection to this desktop's bus.
         pub(crate) async fn connect(&self) -> zbus::Connection {
             connect(&self.address).await
@@ -459,6 +492,23 @@ pub(crate) mod fake {
         pub(crate) fn can(&self, abilities: &[&str]) {
             self.seen.lock().expect("lock").abilities =
                 abilities.iter().map(ToString::to_string).collect();
+        }
+
+        /// Which server this is, and whether it says to be quiet.
+        pub(crate) fn is(&self, name: &str, vendor: &str, inhibited: bool) {
+            let mut seen = self.seen.lock().expect("lock");
+            seen.about = (name.to_string(), vendor.to_string());
+            seen.inhibited = inhibited;
+        }
+
+        /// The server's connection, to serve more on.
+        pub(crate) fn server(&self) -> &zbus::Connection {
+            &self.server
+        }
+
+        /// The program that showed it closes it.
+        pub(crate) async fn withdraw(&self, id: u32) {
+            signal(&self.server, None, "NotificationClosed", &(id, 3u32)).await;
         }
 
         /// The user writes in the popup's reply field.

@@ -1,21 +1,23 @@
 //! Send Notifications plugin
 //!
-//! Single Responsibility: Monitor local desktop notifications via D-Bus and
-//! send them to connected devices.
+//! Single Responsibility: send the notifications of this desktop to the
+//! connected devices that want them, and take them back.
 
-use std::collections::HashMap;
+mod quiet;
+mod sent;
+mod watch;
+
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use futures::StreamExt;
 use sha2::Digest;
 use tracing::{debug, error, info, warn};
-use zbus::wire::Variant;
-use zbus::Connection;
 
+use crate::plugins::desktop_session::{DesktopSession, Presence};
 use crate::plugins::device_settings::{DeviceSettings, DeviceSettingsStore, Urgency};
 use crate::plugins::events::PluginEventBroadcaster;
-use crate::plugins::notification_icon;
+use crate::plugins::notification_icon::{self, Icon};
 use crate::plugins::notifying_apps::NotifyingApps;
 use crate::plugins::plugin::Plugin;
 use crate::protocol::payload_transfer::PayloadTransfer;
@@ -71,6 +73,8 @@ pub struct SendNotificationsPlugin {
     apps: Arc<NotifyingApps>,
     /// Places for pictures that wait to be fetched.
     pictures: Arc<tokio::sync::Semaphore>,
+    session: Arc<DesktopSession>,
+    shown: Arc<watch::Shown>,
 }
 
 /// A picture nobody fetches holds one of the 26 ports that files are sent
@@ -91,6 +95,8 @@ impl SendNotificationsPlugin {
             device_settings: Arc::default(),
             apps: Arc::default(),
             pictures: Arc::new(tokio::sync::Semaphore::new(PICTURES_AT_ONCE)),
+            session: Arc::default(),
+            shown: Arc::default(),
         }
     }
 
@@ -124,6 +130,7 @@ impl SendNotificationsPlugin {
             pairing_handler: self.pairing_handler.clone(),
             device_settings: self.device_settings.clone(),
             pictures: self.pictures.clone(),
+            presence: self.session.clone(),
         })
     }
 
@@ -144,9 +151,12 @@ impl SendNotificationsPlugin {
         }
 
         let watcher_started = self.watcher_started.clone();
-        let apps = self.apps.clone();
+        let (apps, shown) = (self.apps.clone(), self.shown.clone());
+        self.session.start();
+        // Before it runs: it may fail at once.
+        self.watcher_started.store(true, Ordering::SeqCst);
         tokio::spawn(async move {
-            if let Err(e) = monitor_notifications(sender, &apps).await {
+            if let Err(e) = watch_desktop(sender, apps, shown).await {
                 error!(
                     error = %e,
                     event = "sendnotifications_watcher_failed",
@@ -155,35 +165,26 @@ impl SendNotificationsPlugin {
                 watcher_started.store(false, Ordering::SeqCst);
             }
         });
-        self.watcher_started.store(true, Ordering::SeqCst);
     }
 }
 
-/// A desktop notification, as `Notify` was called with it.
+/// A desktop notification.
 struct Notice {
     app: String,
-    app_icon: String,
+    /// The name of its `.desktop` file, if it says so.
+    app_id: Option<String>,
+    /// Shown here for a device: it is on no list of what to send.
+    from_a_device: bool,
+    /// 0 low, 1 normal, 2 critical.
+    urgency: i64,
+    /// Its picture, best first.
+    icons: Vec<Icon>,
     summary: String,
     text: String,
     expire_timeout: i32,
-    hints: HashMap<String, Variant<'static>>,
-    /// The notification this one takes the place of, or 0.
-    replaces_id: u32,
 }
 
 impl Notice {
-    /// The `urgency` hint. Normal if it names none: kdeconnect-kde sends
-    /// those whatever is set (dbusnotificationslistener.cpp:295-306), which
-    /// for "critical only" is most of what should stay here.
-    fn urgency(&self) -> i64 {
-        match self.hints.get("urgency") {
-            Some(Variant::U8(n)) => (*n).into(),
-            Some(Variant::I32(n)) => (*n).into(),
-            Some(Variant::U32(n)) => (*n).into(),
-            _ => 1,
-        }
-    }
-
     /// The `kdeconnect.notification` body for a device with `settings`, or
     /// none when it does not want this notification.
     ///
@@ -208,7 +209,7 @@ impl Notice {
             Urgency::Normal => 1,
             Urgency::Critical => 2,
         };
-        if self.urgency() < least {
+        if self.urgency < least {
             return None;
         }
         let text = if settings.notify_text {
@@ -262,90 +263,21 @@ pub(crate) fn ticker(summary: &str, text: &str) -> String {
     }
 }
 
-async fn monitor_notifications(sender: Sender, apps: &NotifyingApps) -> Result<()> {
-    // create a private/dedicated connection for monitoring
-    let conn = Connection::session().await?;
-
-    // Become a monitor
-    conn.call_method(
-        Some("org.freedesktop.DBus"),
-        "/org/freedesktop/DBus",
-        Some("org.freedesktop.DBus.Monitoring"),
-        "BecomeMonitor",
-        &(
-            vec!["type='method_call',interface='org.freedesktop.Notifications',member='Notify'"],
-            0u32,
-        ),
-    )
-    .await?;
-
-    let mut stream = zbus::MessageStream::from(conn);
-    let mut fake_id_counter: u32 = 1000;
-
-    while let Some(msg) = stream.next().await {
-        let msg = match msg {
-            Ok(m) => m,
-            Err(e) => {
-                warn!(error = %e, "Error reading from monitor stream");
-                continue;
-            }
-        };
-        let Some(notice) = read_notify(&msg) else {
-            continue;
-        };
-        // Drop notifications that rust-connect created from a remote device, to avoid echoing them back
-        if notice.hints.contains_key("x-kdeconnect-source-device") {
-            continue;
-        }
-        apps.add(&notice.app).await;
-
-        // Just use replaces_id if > 0, otherwise invent one
-        let id = if notice.replaces_id > 0 {
-            notice.replaces_id
-        } else {
-            fake_id_counter = fake_id_counter.wrapping_add(1);
-            fake_id_counter
-        };
-        sender.send(notice, id).await;
-    }
-
-    Ok(())
-}
-
-/// The call to `Notify` in `msg`, if it is one.
-fn read_notify(msg: &zbus::Message) -> Option<Notice> {
-    let header = msg.header();
-    if header.interface().map(|i| i.as_str()) != Some("org.freedesktop.Notifications")
-        || header.member().map(|m| m.as_str()) != Some("Notify")
-    {
-        return None;
-    }
-    let body = msg.body();
-    // DBus signature: (susssasa{sv}i)
-    let (app, replaces_id, app_icon, summary, text, _actions, hints, expire_timeout) = body
-        .deserialize::<(
-            String,
-            u32,
-            String,
-            String,
-            String,
-            Vec<String>,
-            HashMap<String, Variant>,
-            i32,
-        )>()
-        .ok()?;
-    Some(Notice {
-        app,
-        app_icon,
-        summary,
-        text,
-        expire_timeout,
-        hints: hints
-            .into_iter()
-            .filter_map(|(name, value)| Some((name, value.try_to_owned().ok()?.into())))
-            .collect(),
-        replaces_id,
-    })
+async fn watch_desktop(
+    sender: Sender,
+    apps: Arc<NotifyingApps>,
+    shown: Arc<watch::Shown>,
+) -> Result<()> {
+    // A program that does not answer holds up no more than this: what it is
+    // asked for is whether to be quiet, or to close a notification.
+    let bus = zbus::connection::Builder::session()
+        .method_timeout(std::time::Duration::from_secs(5))
+        .build()
+        .await?;
+    let monitor = zbus::Connection::session().await?;
+    watch::Watcher::new(sender, apps, shown, bus)
+        .watch(monitor)
+        .await
 }
 
 /// Sends what is shown on this desktop to the devices that want it.
@@ -354,16 +286,27 @@ struct Sender {
     pairing_handler: Arc<crate::protocol::pairing::PairingHandler>,
     device_settings: Arc<DeviceSettingsStore>,
     pictures: Arc<tokio::sync::Semaphore>,
+    presence: Arc<dyn Presence>,
+}
+
+/// A device that is sent a notification.
+struct Target {
+    device_id: String,
+    body: serde_json::Value,
+    /// With the picture.
+    icon: bool,
 }
 
 impl Sender {
-    /// Send `notice` to every connected device that is paired, has this
+    /// Whom `notice` goes to: every connected device that is paired, has this
     /// plugin turned on and is not set to leave it out. The targets come
     /// from the plugin's own switch and each send is made in the plugin's
     /// name (`ConnectionManager::send_packet_from`), so a device the plugin
     /// is off for is never attempted.
-    async fn send(&self, notice: Notice, id: u32) {
+    async fn targets(&self, notice: &Notice, id: u32) -> Vec<Target> {
         let mut targets = Vec::new();
+        // Asked once, and only if a device cares.
+        let mut away = None;
         for device_id in self.cm.connected_device_ids_with(PLUGIN_NAME).await {
             if !self.pairing_handler.is_paired(&device_id).await {
                 continue;
@@ -372,19 +315,43 @@ impl Sender {
             let Some(settings) = self.device_settings.known(&device_id) else {
                 continue;
             };
-            if let Some(body) = notice.body_for(&settings, id) {
-                targets.push((device_id, body, settings.notify_icon));
+            let Some(body) = notice.body_for(&settings, id) else {
+                continue;
+            };
+            if settings.notify_away_only {
+                let away = match away {
+                    Some(away) => away,
+                    None => *away.insert(self.presence.away().await),
+                };
+                if !away {
+                    continue;
+                }
             }
+            targets.push(Target {
+                device_id,
+                body,
+                icon: settings.notify_icon,
+            });
         }
+        targets
+    }
+
+    /// Send `notice` to its targets.
+    async fn send(&self, notice: Notice, targets: Vec<Target>, is_new: bool) {
         // The first time only: an update is the same picture
         // (dbusnotificationslistener.cpp:331).
-        let wanted = notice.replaces_id == 0 && targets.iter().any(|(_, _, icon)| *icon);
+        let wanted = is_new && targets.iter().any(|target| target.icon);
         let picture = if wanted {
-            picture_of(&notice).await
+            picture_of(notice.icons).await
         } else {
             None
         };
-        for (device_id, body, icon) in targets {
+        for target in targets {
+            let Target {
+                device_id,
+                body,
+                icon,
+            } = target;
             let packet = Packet::new("kdeconnect.notification".to_string(), body);
             let picture = picture.as_ref().filter(|_| icon);
             if let Err(e) = self.send_to(&device_id, packet, picture).await {
@@ -393,6 +360,26 @@ impl Sender {
                     error = %e,
                     event = "sendnotifications_send_failed",
                     "Failed to send notification packet"
+                );
+            }
+        }
+    }
+
+    /// The notification with this number is gone here: it goes on the
+    /// devices too. Android has no such thing and leaves it; KDE Connect and
+    /// GSConnect on a computer take it away
+    /// (kdeconnect-kde plugins/notifications/notificationsplugin.cpp:35-41).
+    async fn take_back(&self, number: u32, devices: BTreeSet<String>) {
+        let body = serde_json::json!({ "id": number.to_string(), "isCancel": true });
+        let packet = Packet::new("kdeconnect.notification".to_string(), body);
+        for device_id in devices {
+            let sent = self.cm.send_packet_from(PLUGIN_NAME, &device_id, &packet);
+            if let Err(error) = sent.await {
+                debug!(
+                    device_id = %device_id,
+                    error = %error,
+                    event = "sendnotifications_take_back_failed",
+                    "Could not take a notification back on a device"
                 );
             }
         }
@@ -488,9 +475,8 @@ type Held = (Arc<Picture>, tokio::sync::OwnedSemaphorePermit);
 /// The size of a picture, where to fetch it, and the task that hands it out.
 type Offer = (u64, serde_json::Value, tokio::task::JoinHandle<Result<()>>);
 
-/// The picture of `notice`.
-async fn picture_of(notice: &Notice) -> Option<Arc<Picture>> {
-    let icons = notification_icon::candidates(&notice.app_icon, &notice.hints);
+/// The first of `icons` there is.
+async fn picture_of(icons: Vec<Icon>) -> Option<Arc<Picture>> {
     if icons.is_empty() {
         return None;
     }
@@ -542,45 +528,22 @@ impl Plugin for SendNotificationsPlugin {
         if packet.packet_type != "kdeconnect.notification.request" {
             return Ok(None);
         }
-        // Nothing here acts on this machine: a cancel and a resend request
-        // are only logged (see below). So an unusable field takes its
-        // default, with a warning (plugins::peer_value), and a good field
+        // A resend request is only logged, and a cancel closes nothing but
+        // what this device was sent. So an unusable field takes its default, with a warning (plugins::peer_value), and a good field
         // beside it is still recorded.
         let req: NotificationRequest = super::peer_value::display_body(device_id, &packet.body)?;
 
         if let Some(dismissed_id) = req.cancel.as_deref() {
-            // The peer dismissed a notification we sent it. kdeconnect-android
-            // answers this by closing its local copy —
-            // `service.cancelNotification(dismissedId)`,
-            // .../plugins/notifications/NotificationsPlugin.kt:528-533.
-            //
-            // We deliberately stop at logging. Two reasons, both checked:
-            //
-            //  1. No upstream desktop implements the close, and no upstream
-            //     client sends the packet. kdeconnect-kde's
-            //     SendNotificationsPlugin declares this type incoming
-            //     (plugins/sendnotifications/kdeconnect_sendnotifications.json)
-            //     and has no receivePacket override at all
-            //     (sendnotificationsplugin.cpp, 43 lines). The only upstream
-            //     code that could send us one, Android's
-            //     ReceiveNotificationsPlugin, puts nothing but `request: true`
-            //     on it (ReceiveNotificationsPlugin.kt:37-43).
-            //
-            //  2. The ids we transmit are not org.freedesktop.Notifications
-            //     server ids, so closing by them would close the wrong popup.
-            //     `monitor_notifications` monitors Notify METHOD CALLS (see
-            //     BecomeMonitor above); it never sees the reply carrying the
-            //     server-assigned id, so when `replaces_id` is 0 it invents one
-            //     from `fake_id_counter`. Those invented numbers collide with
-            //     real ids belonging to unrelated notifications.
-            //
-            // Logging the id makes a peer that does start sending these visible
-            // before anyone writes the close path.
+            // kdeconnect-kde answers no such packet, and Android sends none;
+            // GSConnect does both (src/service/plugins/notification.js:
+            // 326-348, 643-651).
+            let closed = self.shown.dismissed_by(device_id, dismissed_id).await;
             info!(
                 device_id = %device_id,
                 notification_id = ?dismissed_id,
+                closed,
                 event = "notification_cancel_received",
-                "Peer dismissed a notification we sent; no local popup handle to close"
+                "The device dismissed a notification"
             );
         } else if req.request.unwrap_or(false) {
             // kdeconnect-kde does not re-send on request either; its
@@ -605,12 +568,13 @@ mod tests {
     fn notice(summary: &str, text: &str, expire_timeout: i32) -> Notice {
         Notice {
             app: "Signal".to_string(),
-            app_icon: String::new(),
+            app_id: None,
+            from_a_device: false,
+            urgency: 1,
+            icons: Vec::new(),
             summary: summary.to_string(),
             text: text.to_string(),
             expire_timeout,
-            hints: HashMap::new(),
-            replaces_id: 0,
         }
     }
 
@@ -649,19 +613,17 @@ mod tests {
         assert!(sent(&short, |s| s.notify_lasting_only = true).is_none());
         assert!(sent(&notice("", "text", -1), |_| ()).is_none());
 
-        let urgent = |urgency: Variant<'static>| {
-            let mut notice = notice("Camille", "", -1);
-            notice.hints.insert("urgency".to_string(), urgency);
+        let urgent = |urgency: i64| {
+            let notice = Notice {
+                urgency,
+                ..notice("Camille", "", -1)
+            };
             [Urgency::Low, Urgency::Normal, Urgency::Critical]
                 .map(|least| sent(&notice, |s| s.notify_min_urgency = least).is_some())
         };
-        assert_eq!(urgent(Variant::U8(0)), [true, false, false]);
-        assert_eq!(urgent(Variant::U8(1)), [true, true, false]);
-        assert_eq!(urgent(Variant::I32(2)), [true, true, true]);
-        // None, or one that cannot be read, is a normal one.
-        assert_eq!(urgent(Variant::from("high")), [true, true, false]);
-        assert!(sent(&short, |s| s.notify_min_urgency = Urgency::Normal).is_some());
-        assert!(sent(&short, |s| s.notify_min_urgency = Urgency::Critical).is_none());
+        assert_eq!(urgent(0), [true, false, false]);
+        assert_eq!(urgent(1), [true, true, false]);
+        assert_eq!(urgent(2), [true, true, true]);
     }
 
     #[test]
@@ -716,36 +678,6 @@ mod tests {
             s.notify_apps.insert("Signal".to_string(), app);
         });
         assert!(hidden.is_none());
-    }
-
-    /// `Notify` as `notify-send` calls it.
-    #[test]
-    fn test_a_call_to_notify_is_read() {
-        let call = |member: &str| {
-            let hints = HashMap::from([("urgency", Variant::U8(2))]);
-            zbus::Message::method_call("/org/freedesktop/Notifications", member)
-                .interface("org.freedesktop.Notifications")
-                .build(&(
-                    "Signal",
-                    7u32,
-                    "signal-desktop",
-                    "Camille",
-                    "on my way",
-                    vec!["default"],
-                    hints,
-                    5000i32,
-                ))
-                .unwrap()
-        };
-        let read = read_notify(&call("Notify")).unwrap();
-        assert_eq!((read.app.as_str(), read.replaces_id), ("Signal", 7));
-        assert_eq!(read.app_icon, "signal-desktop");
-        assert_eq!(
-            (read.summary.as_str(), read.text.as_str()),
-            ("Camille", "on my way")
-        );
-        assert_eq!((read.urgency(), read.expire_timeout), (2, 5000));
-        assert!(read_notify(&call("CloseNotification")).is_none());
     }
 
     fn field<'a>(body: &'a serde_json::Value, key: &str) -> Option<&'a str> {
@@ -959,8 +891,7 @@ mod notification_request_tests {
         );
     }
 
-    /// A real cancel is accepted and handled without error. We log it and stop;
-    /// see the decision note in `handle_packet` for why nothing is closed.
+    /// One for a notification this device was not sent closes nothing.
     #[tokio::test]
     async fn test_handle_cancel_packet_is_accepted() {
         let (plugin, _temp) = make_plugin();
@@ -978,7 +909,7 @@ mod notification_request_tests {
 }
 
 #[cfg(test)]
-mod send_targets_tests {
+pub(super) mod send_targets_tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
@@ -987,28 +918,31 @@ mod send_targets_tests {
     use crate::utils::test_support::{link_from, pin_link};
     use std::time::Duration;
 
-    const OUR_ID: &str = "notifier-aaaaaaaaaaaaaaaaaaaaaaaa";
-    const PHONE: &str = "sendtargets-phone-aaaaaaaaaaaaaaaa";
+    pub(in crate::plugins::sendnotifications) const OUR_ID: &str =
+        "notifier-aaaaaaaaaaaaaaaaaaaaaaaa";
+    pub(in crate::plugins::sendnotifications) const PHONE: &str =
+        "sendtargets-phone-aaaaaaaaaaaaaaaa";
 
     /// Long enough for a packet on a loopback link; short enough that
     /// three of them do not slow the suite.
     const SILENCE: Duration = Duration::from_millis(300);
 
-    fn notice(app_icon: &str, replaces_id: u32) -> Notice {
+    fn notice(icon: &str) -> Notice {
         Notice {
             app: "Signal".to_string(),
-            app_icon: app_icon.to_string(),
+            app_id: None,
+            from_a_device: false,
+            urgency: 1,
+            icons: vec![Icon::Named(icon.to_string())],
             summary: "Camille".to_string(),
             text: "on my way".to_string(),
             expire_timeout: 5000,
-            hints: HashMap::new(),
-            replaces_id,
         }
     }
 
     /// A daemon-shaped state with `PHONE` connected over a live link and
     /// paired. Every plugin is loaded, as in the daemon.
-    async fn state_with_phone(
+    pub(in crate::plugins::sendnotifications) async fn state_with_phone(
         plugins: PluginsConfig,
     ) -> (
         Arc<AppState>,
@@ -1025,7 +959,7 @@ mod send_targets_tests {
         (state, phone.0, temp)
     }
 
-    async fn pair(state: &AppState, device_id: &str) {
+    pub(in crate::plugins::sendnotifications) async fn pair(state: &AppState, device_id: &str) {
         pin_link(&state.connection_manager, device_id).await;
         state
             .pairing_handler
@@ -1036,17 +970,18 @@ mod send_targets_tests {
     }
 
     async fn send(state: &AppState) {
-        send_notice(state, notice("", 0)).await;
+        send_notice(state, notice(""), true).await;
     }
 
     /// As the watcher of `state`'s daemon does.
-    async fn send_notice(state: &AppState, notice: Notice) {
-        let plugin = &state.plugins.sendnotifications;
-        plugin.sender().unwrap().send(notice, 7).await;
+    async fn send_notice(state: &AppState, notice: Notice, is_new: bool) {
+        let sender = state.plugins.sendnotifications.sender().unwrap();
+        let targets = sender.targets(&notice, 7).await;
+        sender.send(notice, targets, is_new).await;
     }
 
     /// Read what `device` received, or `None` when nothing arrives.
-    async fn arrived(
+    pub(in crate::plugins::sendnotifications) async fn arrived(
         device: &crate::protocol::ConnectionManager,
         device_id: &str,
     ) -> Option<String> {
@@ -1141,7 +1076,7 @@ mod send_targets_tests {
         );
     }
 
-    const ON: fn() -> PluginsConfig = || PluginsConfig {
+    pub(in crate::plugins::sendnotifications) const ON: fn() -> PluginsConfig = || PluginsConfig {
         enable: vec![PLUGIN_NAME.to_string()],
         disable: Vec::new(),
     };
@@ -1163,7 +1098,7 @@ mod send_targets_tests {
         let file = temp.path().join("icon.png");
         image::RgbaImage::new(48, 48).save(&file).unwrap();
         let file = file.to_str().unwrap();
-        send_notice(&state, notice(file, 0)).await;
+        send_notice(&state, notice(file), true).await;
         let offered = phone.recv_packet(&PHONE.to_string()).await.unwrap();
         // KDE Connect fetches a picture only by its hash.
         let hash = offered.body["payloadHash"].as_str().expect("a hash");
@@ -1186,8 +1121,8 @@ mod send_targets_tests {
         assert_eq!(without.payload_transfer_info, None);
 
         // An update is the same picture; one that cannot be read is none.
-        for notice in [notice(file, 7), notice("/no/such.png", 0)] {
-            send_notice(&state, notice).await;
+        for (notice, is_new) in [(notice(file), false), (notice("/no/such.png"), true)] {
+            send_notice(&state, notice, is_new).await;
             let again = phone.recv_packet(&PHONE.to_string()).await.unwrap();
             assert_eq!(again.payload_transfer_info, None);
         }
@@ -1201,7 +1136,7 @@ mod send_targets_tests {
         image::RgbaImage::new(48, 48).save(&file).unwrap();
         let file = file.to_str().unwrap();
         for sent in 0..=PICTURES_AT_ONCE {
-            send_notice(&state, notice(file, 0)).await;
+            send_notice(&state, notice(file), true).await;
             let packet = phone.recv_packet(&PHONE.to_string()).await.unwrap();
             let offered = packet.payload_transfer_info.is_some();
             assert_eq!(offered, sent < PICTURES_AT_ONCE, "{sent}");
@@ -1231,7 +1166,42 @@ mod send_targets_tests {
             device_settings: Arc::new(DeviceSettingsStore::new(broken)),
             ..state.plugins.sendnotifications.sender().unwrap()
         };
-        sender.send(notice("", 0), 7).await;
-        assert_eq!(arrived(&phone, PHONE).await, None);
+        assert!(sender.targets(&notice(""), 7).await.is_empty());
+    }
+
+    /// Whether anybody is there is asked once for all, and only if a device
+    /// is set to it.
+    #[tokio::test]
+    async fn a_device_can_be_sent_them_only_while_nobody_is_there() {
+        struct Asked(std::sync::atomic::AtomicUsize, bool);
+        #[async_trait::async_trait]
+        impl Presence for Asked {
+            async fn away(&self) -> bool {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                self.1
+            }
+        }
+        const OTHER: &str = "sendtargets-other-aaaaaaaaaaaaaaaa";
+        let (state, _phone, _temp) = state_with_phone(ON()).await;
+        let (_other, _link) = link_from(&state.connection_manager, OUR_ID, OTHER).await;
+        pair(&state, OTHER).await;
+        let targets = |away: bool| {
+            let presence = Arc::new(Asked(0.into(), away));
+            let sender = Sender {
+                presence: presence.clone(),
+                ..state.plugins.sendnotifications.sender().unwrap()
+            };
+            async move {
+                let targets = sender.targets(&notice(""), 7).await;
+                (targets.len(), presence.0.load(Ordering::SeqCst))
+            }
+        };
+        assert_eq!(targets(false).await, (2, 0));
+        let set = |s: &mut DeviceSettings| s.notify_away_only = true;
+        state.device_settings.change(PHONE, set).await.unwrap();
+        assert_eq!(targets(false).await, (1, 1));
+        state.device_settings.change(OTHER, set).await.unwrap();
+        assert_eq!(targets(false).await, (0, 1));
+        assert_eq!(targets(true).await, (2, 1));
     }
 }

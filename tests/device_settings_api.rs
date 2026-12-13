@@ -42,6 +42,7 @@ fn settings_with(changed: Value) -> Value {
         "notify_text": true,
         "notify_min_urgency": "low",
         "notify_lasting_only": false,
+        "notify_away_only": false,
         "notify_apps": {},
         "commands": {},
         "screen_edge": "left",

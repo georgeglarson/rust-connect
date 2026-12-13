@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without their picture and text, the least urgency, without those that go
   away after a time of their own, and per application whether they are sent and which texts
   are not. The pictures are new: until now none was sent.
+- A setting per device that sends it desktop notifications only while nobody is
+  at this computer. None is sent while "do not disturb" is on.
+- Notifications of GTK programs that go straight to GNOME are sent to the
+  devices as well.
+- A notification dismissed on this computer goes away on the devices that can
+  do that, and one dismissed on a device goes away here (on GNOME only those
+  of GTK programs: it lets no other program close the rest).
 - A setting per device for the screen edge that hands the mouse and keyboard
   over to it. Until now every device was behind the left one.
 - Commands per device, on the web page's Settings tab, with

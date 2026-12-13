@@ -1,0 +1,248 @@
+//! Whether keyboard and mouse have been left alone, as a Wayland compositor
+//! tells it.
+//!
+//! Single Responsibility: be the smallest client of `ext-idle-notify-v1`
+//! there can be. It binds a seat and the notifier and listens; there is no
+//! window. A video that keeps the screen on counts as somebody watching.
+
+use std::io::{Error, ErrorKind, Result};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::UnixStream;
+use tracing::debug;
+
+const AGAIN_AFTER: Duration = Duration::from_secs(30);
+
+// What the objects of this connection are numbered. 1 is given.
+const DISPLAY: u32 = 1;
+const REGISTRY: u32 = 2;
+const LISTED: u32 = 3;
+const SEAT: u32 = 4;
+const NOTIFIER: u32 = 5;
+const NOTIFICATION: u32 = 6;
+
+/// Keeps `idle` up to date for as long as the compositor can tell.
+pub(crate) fn start(after: Duration, idle: Arc<AtomicBool>) {
+    let Some(socket) = socket() else {
+        return;
+    };
+    tokio::spawn(async move {
+        loop {
+            let ended = match UnixStream::connect(&socket).await {
+                Ok(compositor) => watch(compositor, after, &idle).await,
+                Err(error) => Err(error),
+            };
+            idle.store(false, Ordering::SeqCst);
+            let Err(error) = ended;
+            debug!(
+                error = %error,
+                event = "wayland_idle_ended",
+                "The Wayland compositor does not tell whether the user is idle"
+            );
+            if error.kind() == ErrorKind::Unsupported {
+                return;
+            }
+            tokio::time::sleep(AGAIN_AFTER).await;
+        }
+    });
+}
+
+fn socket() -> Option<PathBuf> {
+    let display = std::env::var_os("WAYLAND_DISPLAY").filter(|name| !name.is_empty())?;
+    // A display that is a whole path stays one.
+    Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default()).join(display))
+}
+
+async fn watch(
+    mut compositor: UnixStream,
+    after: Duration,
+    idle: &AtomicBool,
+) -> Result<std::convert::Infallible> {
+    let mut hello = request(DISPLAY, 1, &REGISTRY.to_ne_bytes());
+    hello.extend(request(DISPLAY, 0, &LISTED.to_ne_bytes()));
+    compositor.write_all(&hello).await?;
+    let (mut seat, mut notifier) = (None, None);
+    loop {
+        let (object, event, body) = read(&mut compositor).await?;
+        match (object, event) {
+            (DISPLAY, 0) => return Err(Error::other("the compositor reports an error")),
+            (REGISTRY, 0) => {
+                let (name, interface) = global(&body).ok_or(ErrorKind::InvalidData)?;
+                match interface {
+                    b"wl_seat" if seat.is_none() => seat = Some(name),
+                    b"ext_idle_notifier_v1" => notifier = Some(name),
+                    _ => {}
+                }
+            }
+            (LISTED, 0) => {
+                let (Some(seat), Some(notifier)) = (seat, notifier) else {
+                    return Err(ErrorKind::Unsupported.into());
+                };
+                let millis = u32::try_from(after.as_millis()).unwrap_or(u32::MAX);
+                let mut ask = bind(seat, b"wl_seat\0", SEAT);
+                ask.extend(bind(notifier, b"ext_idle_notifier_v1\0", NOTIFIER));
+                let arguments = [NOTIFICATION, millis, SEAT].map(u32::to_ne_bytes).concat();
+                ask.extend(request(NOTIFIER, 1, &arguments));
+                compositor.write_all(&ask).await?;
+            }
+            (NOTIFICATION, 0) => idle.store(true, Ordering::SeqCst),
+            (NOTIFICATION, 1) => idle.store(false, Ordering::SeqCst),
+            _ => {}
+        }
+    }
+}
+
+/// A message: the object, then the length and the request in one word, then
+/// the arguments.
+fn request(object: u32, opcode: u16, arguments: &[u8]) -> Vec<u8> {
+    let length = u32::try_from(8 + arguments.len()).unwrap_or(u32::MAX);
+    let mut message = object.to_ne_bytes().to_vec();
+    message.extend((length << 16 | u32::from(opcode)).to_ne_bytes());
+    message.extend(arguments);
+    message
+}
+
+/// Version 1 of the global called `name`, as `object`.
+fn bind(name: u32, interface: &[u8], object: u32) -> Vec<u8> {
+    let length = u32::try_from(interface.len()).unwrap_or(u32::MAX);
+    let mut arguments = [name, length].map(u32::to_ne_bytes).concat();
+    arguments.extend(interface);
+    arguments.resize(arguments.len().next_multiple_of(4), 0);
+    arguments.extend([1, object].map(u32::to_ne_bytes).concat());
+    request(REGISTRY, 0, &arguments)
+}
+
+/// The number and the interface of a `wl_registry.global`.
+fn global(body: &[u8]) -> Option<(u32, &[u8])> {
+    let (name, rest) = body.split_first_chunk()?;
+    let (length, rest) = rest.split_first_chunk()?;
+    let length = usize::try_from(u32::from_ne_bytes(*length)).ok()?;
+    // Without the 0 at its end.
+    let interface = rest.get(..length.checked_sub(1)?)?;
+    Some((u32::from_ne_bytes(*name), interface))
+}
+
+async fn read(compositor: &mut UnixStream) -> Result<(u32, u16, Vec<u8>)> {
+    let object = word(compositor).await?;
+    let size = word(compositor).await?;
+    let length = (size >> 16).checked_sub(8).ok_or(ErrorKind::InvalidData)?;
+    let mut body = vec![0; length as usize];
+    compositor.read_exact(&mut body).await?;
+    Ok((object, (size & 0xffff) as u16, body))
+}
+
+async fn word(compositor: &mut UnixStream) -> Result<u32> {
+    let mut bytes = [0; 4];
+    compositor.read_exact(&mut bytes).await?;
+    Ok(u32::from_ne_bytes(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    /// A message from the compositor.
+    fn global_event(name: u32, interface: &[u8]) -> Vec<u8> {
+        let mut body = [name, interface.len() as u32]
+            .map(u32::to_ne_bytes)
+            .concat();
+        body.extend(interface);
+        body.resize(body.len().next_multiple_of(4), 0);
+        body.extend(9u32.to_ne_bytes());
+        request(REGISTRY, 0, &body)
+    }
+
+    async fn until(idle: &AtomicBool, wanted: bool) {
+        while idle.load(Ordering::SeqCst) != wanted {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn the_compositor_says_when_the_user_is_gone_and_back() {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        let idle = Arc::new(AtomicBool::new(false));
+        let told = idle.clone();
+        let watching =
+            tokio::spawn(async move { watch(ours, Duration::from_secs(300), &told).await });
+
+        assert_eq!(
+            read(&mut theirs).await.unwrap(),
+            (1, 1, 2u32.to_ne_bytes().to_vec())
+        );
+        assert_eq!(
+            read(&mut theirs).await.unwrap(),
+            (1, 0, 3u32.to_ne_bytes().to_vec())
+        );
+        let mut answer = global_event(11, b"wl_compositor\0");
+        answer.extend(global_event(12, b"wl_seat\0"));
+        answer.extend(global_event(13, b"wl_seat\0"));
+        answer.extend(global_event(14, b"ext_idle_notifier_v1\0"));
+        answer.extend(request(LISTED, 0, &[0; 4]));
+        theirs.write_all(&answer).await.unwrap();
+
+        let bound = |name: u32, interface: &[u8], object: u32| {
+            let mut body = [name, interface.len() as u32]
+                .map(u32::to_ne_bytes)
+                .concat();
+            body.extend(interface);
+            body.resize(body.len().next_multiple_of(4), 0);
+            body.extend([1, object].map(u32::to_ne_bytes).concat());
+            (REGISTRY, 0, body)
+        };
+        assert_eq!(read(&mut theirs).await.unwrap(), bound(12, b"wl_seat\0", 4));
+        let notifier = bound(14, b"ext_idle_notifier_v1\0", 5);
+        assert_eq!(read(&mut theirs).await.unwrap(), notifier);
+        let asked = [6, 300_000, 4].map(u32::to_ne_bytes).concat();
+        assert_eq!(read(&mut theirs).await.unwrap(), (5, 1, asked));
+
+        // The seat says what it has; that is not about idling.
+        theirs.write_all(&request(SEAT, 0, &[0; 4])).await.unwrap();
+        theirs
+            .write_all(&request(NOTIFICATION, 0, &[]))
+            .await
+            .unwrap();
+        until(&idle, true).await;
+        theirs
+            .write_all(&request(NOTIFICATION, 1, &[]))
+            .await
+            .unwrap();
+        until(&idle, false).await;
+        theirs
+            .write_all(&request(DISPLAY, 0, &[0; 12]))
+            .await
+            .unwrap();
+        assert!(watching.await.unwrap().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_compositor_that_cannot_tell_is_not_asked_again() {
+        for known in [&b"wl_seat\0"[..], &b"ext_idle_notifier_v1\0"[..]] {
+            let (ours, mut theirs) = UnixStream::pair().unwrap();
+            let mut answer = global_event(1, known);
+            answer.extend(request(LISTED, 0, &[0; 4]));
+            theirs.write_all(&answer).await.unwrap();
+            let ended = watch(ours, Duration::ZERO, &AtomicBool::new(false)).await;
+            assert_eq!(ended.unwrap_err().kind(), ErrorKind::Unsupported);
+        }
+    }
+
+    #[tokio::test]
+    async fn nonsense_ends_it() {
+        for nonsense in [
+            [1u32, 7 << 16].map(u32::to_ne_bytes).concat(),
+            request(REGISTRY, 0, &[0; 8]),
+            request(REGISTRY, 0, &[0, 0, 0, 0, 255, 0, 0, 0, 1]),
+        ] {
+            let (ours, mut theirs) = UnixStream::pair().unwrap();
+            theirs.write_all(&nonsense).await.unwrap();
+            let ended = watch(ours, Duration::ZERO, &AtomicBool::new(false)).await;
+            assert_eq!(ended.unwrap_err().kind(), ErrorKind::InvalidData);
+        }
+    }
+}

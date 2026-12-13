@@ -12,7 +12,7 @@ mod shown_store;
 
 pub(crate) use shown_store::shown_memory_path_from_env;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -143,8 +143,8 @@ pub struct NotificationPlugin {
     /// The connection of that watch. The popups are shown through it: a
     /// server may tell only the one who showed a popup what became of it.
     bus: std::sync::Mutex<Option<zbus::Connection>>,
-    /// The popup whose button was pressed last, and when.
-    pressed: std::sync::Mutex<Option<(u32, std::time::Instant)>>,
+    /// The popups whose buttons were pressed just now, and when.
+    pressed: std::sync::Mutex<HashMap<u32, std::time::Instant>>,
     /// The web page, unless it is turned off.
     page: Option<String>,
     opener: Arc<dyn super::share::UrlOpener>,

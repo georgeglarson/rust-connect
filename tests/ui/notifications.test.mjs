@@ -96,12 +96,13 @@ test('a reply being written outlasts news, and one that failed stays', async () 
   reply.value = 'see y';
   reply.oninput();
   reply.selectionStart = 3;
+  reply.selectionEnd = 4;
   reply.focus();
   show(note({ id: 'other' }), note({ text: 'more' }));
   reply = list.all('input')[1];
   assert.equal(reply.value, 'see y');
   assert.equal(document.activeElement, reply);
-  assert.deepEqual(reply.selected, [3, 3]);
+  assert.deepEqual(reply.selected, [3, 4]);
   const send = list.all('button')[3];
   await send.onclick();
   assert.equal(send.disabled, false);

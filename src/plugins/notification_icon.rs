@@ -30,6 +30,8 @@ const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
 /// A picture as a notification names it.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Icon {
+    /// The bytes of a picture file.
+    File(Vec<u8>),
     /// Decoded already, from `image-data`.
     Pixels(Pixels),
     /// A file, a `file://` URL or the name of a themed icon.
@@ -165,11 +167,46 @@ pub(crate) fn candidates(app_icon: &str, hints: &HashMap<String, Variant<'_>>) -
     .collect()
 }
 
+/// What GLib makes of an icon, best first (gio/gicon.c, `g_icon_serialize`):
+/// its name or path, or `(kind, value)`.
+pub(crate) fn of_gtk(icon: &Variant<'_>) -> Vec<Icon> {
+    match icon {
+        Variant::Variant(inner) => of_gtk(inner),
+        Variant::Str(name) => vec![Icon::Named(name.to_string())],
+        Variant::Structure(pair) => match pair.fields() {
+            [Variant::Str(kind), value] => of_gtk_kind(kind, value),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+fn of_gtk_kind(kind: &str, value: &Variant<'_>) -> Vec<Icon> {
+    match (kind, value) {
+        (_, Variant::Variant(inner)) => of_gtk_kind(kind, inner),
+        ("file", Variant::Str(url)) => vec![Icon::Named(url.to_string())],
+        ("themed", Variant::Array(names)) => {
+            let names = names.iter().filter_map(|name| match name {
+                Variant::Str(name) => Some(Icon::Named(name.to_string())),
+                _ => None,
+            });
+            names.collect()
+        }
+        ("bytes", Variant::Array(bytes)) => {
+            let bytes = (0..bytes.len().min(MAX_FILE_BYTES as usize))
+                .map_while(|i| bytes.get::<u8>(i).ok().flatten());
+            vec![Icon::File(bytes.collect())]
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// The first of `icons` there is a picture for, as a PNG. Reads files and
 /// decodes: not for an async task.
 pub(crate) fn png(icons: Vec<Icon>, data_dirs: &[PathBuf]) -> Option<Vec<u8>> {
     let picture = icons.into_iter().find_map(|icon| match icon {
         Icon::Pixels(pixels) => pixels.image(),
+        Icon::File(bytes) => decode(ImageReader::new(Cursor::new(bytes))),
         Icon::Named(name) => open(&file_for(&name, data_dirs)?),
     })?;
     let small = if picture.width() > MAX_SIDE || picture.height() > MAX_SIDE {
@@ -408,6 +445,38 @@ mod tests {
         assert!(candidates("", &HashMap::new()).is_empty());
         let junk = HashMap::from([("image-data".to_string(), Variant::from(1u32))]);
         assert!(candidates("", &junk).is_empty());
+    }
+
+    /// As `g_icon_serialize` writes them, and as they come in a `{sv}`.
+    #[test]
+    fn gtk_icons_are_read() {
+        let named = |names: &[&str]| -> Vec<Icon> {
+            let names = names.iter().map(|name| Icon::Named(name.to_string()));
+            names.collect()
+        };
+        let kind = |kind: &str, value: Variant<'static>| {
+            Variant::from((kind.to_string(), Variant::Variant(Box::new(value))))
+        };
+        assert_eq!(of_gtk(&"mail-unread".into()), named(&["mail-unread"]));
+        let themed = vec!["a-b".to_string(), "a".to_string()];
+        let themed = kind("themed", themed.into());
+        assert_eq!(of_gtk(&themed), named(&["a-b", "a"]));
+        let inside = Variant::Variant(Box::new(themed));
+        assert_eq!(of_gtk(&inside), named(&["a-b", "a"]));
+        let file = kind("file", "file:///a.png".into());
+        assert_eq!(of_gtk(&file), named(&["file:///a.png"]));
+        for junk in [1u32.into(), kind("emblem", "a".into())] {
+            assert!(of_gtk(&junk).is_empty());
+        }
+
+        let mut file = Cursor::new(Vec::new());
+        let picture = DynamicImage::new_rgb8(3, 2);
+        picture
+            .write_to(&mut file, image::ImageFormat::Png)
+            .unwrap();
+        let bytes = of_gtk(&kind("bytes", file.into_inner().into()));
+        assert!(matches!(&bytes[..], [Icon::File(_)]));
+        assert!(png(bytes, &[]).is_some());
     }
 
     #[test]

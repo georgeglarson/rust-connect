@@ -253,6 +253,8 @@
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked })"> With their picture</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked })"> With their text, not only the title</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked })"> None that go away after a time of their own</label></p>
+                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_away_only" onchange="saveSettings({ notify_away_only: this.checked })"> Only while this computer is locked, or has been left alone for 5 minutes</label></p>
+                            <p style="font-size:0.75rem; color:#888;">None is sent while "do not disturb" is on here.</p>
                             <p><label>Least urgent one to send
                                 <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value })" style="width:auto;">
                                     <option value="low">Low: all of them</option>
@@ -575,6 +577,8 @@
         // Empties every pane that shows one phone's data, and abandons the
         // loads still running for them.
         let paneResets = 0;
+        let notesSeq = 0;
+        let notesShown = 0;
         let sftpSeq = 0;
         let sftpShown = 0;
         let lastNotifications = {};
@@ -1145,6 +1149,7 @@
             const resets = paneResets;
             const linked = linkedNote;
             const sftpTurn = plugin === 'sftp' ? ++sftpSeq : 0;
+            const notesTurn = plugin === 'notifications' ? ++notesSeq : 0;
             // The pane was emptied meanwhile, or shows something newer.
             const tooLate = () => resets !== paneResets || (plugin === 'sftp' && sftpTurn <= sftpShown);
             try {
@@ -1178,6 +1183,10 @@
                 const res = await fetchAPI('GET', path);
                 if (!everyPhone && tooLate()) return;
                 if (plugin === 'sftp') sftpShown = sftpTurn;
+                if (plugin === 'notifications') {
+                    if (notesTurn <= notesShown) return;
+                    notesShown = notesTurn;
+                }
                 renderPluginData(plugin, res.data || res);
                 // It is gone. Another may take its id.
                 if (plugin === 'notifications' && linkedNote === linked) linkedNote = null;
@@ -1207,7 +1216,7 @@
             const notes = (data.notifications || []).filter((n) => !n.isCancel && !awayDevices.has(n.deviceId));
             const list = document.getElementById('notifications-list');
             const typing = document.activeElement?.noteKey;
-            const caret = document.activeElement?.selectionStart;
+            const { selectionStart: from, selectionEnd: to } = document.activeElement ?? {};
             const there = new Set(notes.map(noteKey));
             for (const key of replyDrafts.keys()) if (!there.has(key)) replyDrafts.delete(key);
             const shown = new Set(notes.map((n) => n.iconUrl));
@@ -1226,7 +1235,7 @@
             const at = notes.findIndex((n) => noteKey(n) === typing);
             if (rows[at]?.reply) {
                 rows[at].reply.focus();
-                rows[at].reply.setSelectionRange(caret, caret);
+                rows[at].reply.setSelectionRange(from, to);
             }
             const linked = notes.findIndex((n) => noteKey(n) === linkedNote);
             if (linked < 0) return;

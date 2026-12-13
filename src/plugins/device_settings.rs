@@ -58,6 +58,8 @@ pub struct DeviceSettings {
     pub notify_min_urgency: Urgency,
     // None that go away after a time they set themselves.
     pub notify_lasting_only: bool,
+    // Only while nobody is at this computer.
+    pub notify_away_only: bool,
     // Applications that are treated differently, by name.
     pub notify_apps: BTreeMap<String, NotifyApp>,
     // What the device may run here, by the key it sends back.
@@ -178,6 +180,7 @@ impl Default for DeviceSettings {
             notify_text: true,
             notify_min_urgency: Urgency::Low,
             notify_lasting_only: false,
+            notify_away_only: false,
             notify_apps: BTreeMap::new(),
             commands: BTreeMap::new(),
             screen_edge: ScreenEdge::Left,
@@ -269,6 +272,9 @@ pub struct DeviceSettingsChange {
     #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send no notification that goes away after a time of its own")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notify_lasting_only: Option<bool>,
+    #[arg(long, value_name = "on|off", value_parser = on_off(), help = "Send notifications only while this computer is locked or has been left alone for 5 minutes")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notify_away_only: Option<bool>,
     // `rust-connect notify-apps` on the command line.
     #[arg(skip)]
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -365,6 +371,7 @@ impl DeviceSettingsChange {
         set(&mut settings.notify_text, self.notify_text);
         set(&mut settings.notify_min_urgency, self.notify_min_urgency);
         set(&mut settings.notify_lasting_only, self.notify_lasting_only);
+        set(&mut settings.notify_away_only, self.notify_away_only);
         for (name, change) in self.notify_apps {
             let app = settings.notify_apps.entry(name).or_default();
             set(&mut app.send, change.send);
