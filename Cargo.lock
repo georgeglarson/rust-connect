@@ -2245,6 +2245,7 @@ dependencies = [
  "jiff",
  "libc",
  "mdns-sd",
+ "mime_guess",
  "moka",
  "openssl",
  "proptest",

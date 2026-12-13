@@ -114,6 +114,7 @@ evdev = "0.13"
 moka = { version = "0.12", features = ["sync"] }
 async-trait = "0.1.89"
 tempfile = "3"
+mime_guess = { version = "2", default-features = false }
 
 # shareinputdevices M3 EI transport. reis is the pure-Rust libei/libeis
 # binding; the lan-mouse upstream uses ashpd+reis for the same portal half

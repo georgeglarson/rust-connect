@@ -5,6 +5,7 @@ pub mod errors;
 pub(crate) mod json_file;
 pub(crate) mod lock_file;
 pub mod logging;
+pub(crate) mod outside;
 #[cfg(test)]
 pub mod test_support;
 pub(crate) mod unique_file;

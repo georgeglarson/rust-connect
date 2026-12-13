@@ -284,8 +284,8 @@ async fn share_refuses_unusable_text_url_or_filename() {
     ] {
         assert_refused(&plugin, "kdeconnect.share.request", body).await;
         assert!(
-            plugin.batch_totals(DEVICE).is_none(),
-            "a refused packet records nothing, its batch totals included"
+            plugin.transfers().all().is_empty(),
+            "a refused packet starts nothing"
         );
     }
 }
@@ -482,7 +482,7 @@ async fn share_refuses_transfer_info_that_does_not_parse() {
     assert!(refused, "{lines:?}");
     assert!(has_event(&lines, "peer_value_refused"), "{lines:?}");
     assert!(!lines.join("\n").contains("secret-ish"), "{lines:?}");
-    assert!(plugin.batch_totals(DEVICE).is_none(), "nothing recorded");
+    assert!(plugin.transfers().all().is_empty(), "nothing started");
 }
 
 #[tokio::test]

@@ -24,6 +24,7 @@ use tracing::{debug, info, warn};
 
 use crate::protocol::connection::tls;
 use crate::protocol::crypto::CertificateManager;
+use crate::protocol::types::PayloadSize;
 use crate::utils::errors::{Error, Result};
 
 const TRANSFER_MIN_PORT: u16 = 1739;
@@ -201,6 +202,15 @@ impl PayloadTransfer {
         self.dial(transfer_info).await.map(drop)
     }
 
+    /// The announcement with the device's own address where it names none,
+    /// as Android does not.
+    pub(crate) fn with_address(&self, mut info: PayloadTransferInfo) -> PayloadTransferInfo {
+        if info.ip.is_none() {
+            info.ip = self.link_peer.map(|link| link.ip().to_string());
+        }
+        info
+    }
+
     async fn dial(&self, transfer_info: &PayloadTransferInfo) -> Result<TcpStream> {
         let ip = transfer_info.ip.as_deref().ok_or_else(|| {
             Error::ConnectionError(
@@ -269,59 +279,57 @@ impl PayloadTransfer {
         Ok(tls_stream)
     }
 
+    /// Receive into `file`, at `path`. It stays only if it is complete.
     async fn receive_into(
         &self,
-        tls_stream: tls::TlsStream,
+        transfer_info: &PayloadTransferInfo,
+        size: PayloadSize,
         mut file: tokio::fs::File,
-        payload_size: u64,
-        dest_path: &std::path::Path,
+        path: &std::path::Path,
     ) -> Result<u64> {
-        // Read EXACTLY payload_size bytes. `io::copy` to EOF would let a
-        // sender write unboundedly to disk.
-        let mut limited = tls_stream.take(payload_size);
-        let bytes_written = match copy_with_idle_timeout(
-            &mut limited,
-            &mut file,
-            "receive",
-            IO_IDLE_TIMEOUT,
-            &self.watch,
-        )
-        .await
-        {
-            Ok(bytes) => bytes,
-            Err(e) => {
-                drop(file);
-                let _ = tokio::fs::remove_file(dest_path).await;
-                return Err(e);
+        let received = async {
+            let stream = self.connect_receiver(transfer_info).await?;
+            // Never more than was announced. The sender of an endless stream
+            // (`payloadSize: -1`, core/networkpacket.h:85) says it is over
+            // by ending the connection.
+            let mut stream = stream.take(size.known().unwrap_or(u64::MAX));
+            let bytes = copy_with_idle_timeout(
+                &mut stream,
+                &mut file,
+                "receive",
+                IO_IDLE_TIMEOUT,
+                &self.watch,
+            )
+            .await?;
+            if size.known().is_some_and(|size| bytes < size) {
+                return Err(Error::ConnectionError(format!(
+                    "Payload truncated: expected {size} bytes, got {bytes}"
+                )));
             }
-        };
-
-        if bytes_written < payload_size {
-            drop(file);
-            let _ = tokio::fs::remove_file(dest_path).await;
-            return Err(Error::ConnectionError(format!(
-                "Payload truncated: expected {} bytes, got {} — partial file deleted",
-                payload_size, bytes_written
-            )));
+            file.flush().await.map_err(|e| {
+                Error::io(
+                    format!("Failed to flush received payload: {e}"),
+                    Some(format!("{path:?}")),
+                )
+            })?;
+            Ok(bytes)
         }
-
-        if let Err(error) = file.flush().await {
-            drop(file);
-            let _ = tokio::fs::remove_file(dest_path).await;
-            return Err(Error::io(
-                format!("Failed to flush received payload: {error}"),
-                Some(format!("{dest_path:?}")),
-            ));
+        .await;
+        drop(file);
+        match &received {
+            Ok(bytes) => {
+                info!(
+                    bytes,
+                    ?path,
+                    event = "payload_received",
+                    "Received payload file over TLS"
+                );
+            }
+            Err(_) => {
+                let _ = tokio::fs::remove_file(path).await;
+            }
         }
-
-        info!(
-            bytes = bytes_written,
-            path = ?dest_path,
-            event = "payload_received",
-            "Received payload file over TLS"
-        );
-
-        Ok(bytes_written)
+        received
     }
 
     /// Receive a payload at one exact path, refusing any existing entry.
@@ -332,15 +340,9 @@ impl PayloadTransfer {
         dest_path: &std::path::Path,
     ) -> Result<u64> {
         let file = crate::utils::unique_file::create_destination(dest_path).await?;
-        let tls_stream = match self.connect_receiver(transfer_info).await {
-            Ok(stream) => stream,
-            Err(error) => {
-                drop(file);
-                let _ = tokio::fs::remove_file(dest_path).await;
-                return Err(error);
-            }
-        };
-        self.receive_into(tls_stream, file, payload_size, dest_path).await
+        let size = PayloadSize::Known(payload_size);
+        self.receive_into(transfer_info, size, file, dest_path)
+            .await
     }
 
     /// Receive a user-facing download without overwriting. Filename
@@ -349,133 +351,13 @@ impl PayloadTransfer {
     pub async fn receive_file_unique(
         &self,
         transfer_info: &PayloadTransferInfo,
-        payload_size: u64,
+        size: PayloadSize,
         desired_path: &std::path::Path,
     ) -> Result<(u64, std::path::PathBuf)> {
-        let (file, destination) =
+        let (file, path) =
             crate::utils::unique_file::create_unique_destination(desired_path).await?;
-        let tls_stream = match self.connect_receiver(transfer_info).await {
-            Ok(stream) => stream,
-            Err(error) => {
-                drop(file);
-                let _ = tokio::fs::remove_file(&destination).await;
-                return Err(error);
-            }
-        };
-        let bytes = self.receive_into(tls_stream, file, payload_size, &destination).await?;
-        Ok((bytes, destination))
-    }
-
-    /// Receive an endless-stream payload (`payloadSize: -1`,
-    /// `core/networkpacket.h:85`) with no declared byte count: read until
-    /// the sender's clean TLS EOF instead of an exact `.take(N)`. Bounded
-    /// by `max_bytes` regardless — a stream that never ends can't fill the
-    /// disk. This is an intentional DIVERGENCE from upstream:
-    /// `filetransferjob.cpp:108-122` has no incomplete-file check for a
-    /// stream and keeps reading (and keeps) whatever arrives, unbounded;
-    /// this project's standing DoS posture (`max_file_size_bytes` already
-    /// caps every other transfer) applies here too — see
-    /// parity-checklist.md gap 7's documented divergence. A peer that
-    /// keeps sending past `max_bytes` gets an error and the partial file
-    /// deleted, same failure shape as a truncated known-size transfer.
-    async fn receive_into_streaming(
-        &self,
-        tls_stream: tls::TlsStream,
-        mut file: tokio::fs::File,
-        max_bytes: u64,
-        dest_path: &std::path::Path,
-    ) -> Result<u64> {
-        // Read one byte past the cap: a peer that stops EXACTLY at
-        // max_bytes (clean EOF) must be told apart from one still sending
-        // — capping the reader at max_bytes itself would silently accept
-        // the (max_bytes+1)-th byte as "not there yet".
-        let probe_limit = max_bytes.saturating_add(1);
-        let mut limited = tls_stream.take(probe_limit);
-        let bytes_written = match copy_with_idle_timeout(
-            &mut limited,
-            &mut file,
-            "receive",
-            IO_IDLE_TIMEOUT,
-            &self.watch,
-        )
-        .await
-        {
-            Ok(bytes) => bytes,
-            Err(e) => {
-                drop(file);
-                let _ = tokio::fs::remove_file(dest_path).await;
-                return Err(e);
-            }
-        };
-
-        if bytes_written > max_bytes {
-            drop(file);
-            let _ = tokio::fs::remove_file(dest_path).await;
-            return Err(Error::ConnectionError(format!(
-                "Endless-stream payload exceeded the {} byte cap — partial file deleted",
-                max_bytes
-            )));
-        }
-
-        if let Err(error) = file.flush().await {
-            drop(file);
-            let _ = tokio::fs::remove_file(dest_path).await;
-            return Err(Error::io(
-                format!("Failed to flush received payload: {error}"),
-                Some(format!("{dest_path:?}")),
-            ));
-        }
-
-        info!(
-            bytes = bytes_written,
-            path = ?dest_path,
-            event = "payload_received_stream",
-            "Received endless-stream payload over TLS (clean EOF)"
-        );
-
-        Ok(bytes_written)
-    }
-
-    /// Streaming counterpart to `receive_file`: no declared size, refuses
-    /// any existing destination entry.
-    pub async fn receive_file_streaming(
-        &self,
-        transfer_info: &PayloadTransferInfo,
-        max_bytes: u64,
-        dest_path: &std::path::Path,
-    ) -> Result<u64> {
-        let file = crate::utils::unique_file::create_destination(dest_path).await?;
-        let tls_stream = match self.connect_receiver(transfer_info).await {
-            Ok(stream) => stream,
-            Err(error) => {
-                drop(file);
-                let _ = tokio::fs::remove_file(dest_path).await;
-                return Err(error);
-            }
-        };
-        self.receive_into_streaming(tls_stream, file, max_bytes, dest_path).await
-    }
-
-    /// Streaming counterpart to `receive_file_unique`: no declared size,
-    /// collision-resolved destination path.
-    pub async fn receive_file_unique_streaming(
-        &self,
-        transfer_info: &PayloadTransferInfo,
-        max_bytes: u64,
-        desired_path: &std::path::Path,
-    ) -> Result<(u64, std::path::PathBuf)> {
-        let (file, destination) =
-            crate::utils::unique_file::create_unique_destination(desired_path).await?;
-        let tls_stream = match self.connect_receiver(transfer_info).await {
-            Ok(stream) => stream,
-            Err(error) => {
-                drop(file);
-                let _ = tokio::fs::remove_file(&destination).await;
-                return Err(error);
-            }
-        };
-        let bytes = self.receive_into_streaming(tls_stream, file, max_bytes, &destination).await?;
-        Ok((bytes, destination))
+        let bytes = self.receive_into(transfer_info, size, file, &path).await?;
+        Ok((bytes, path))
     }
 
     /// `local_ip` is our address on the link to the receiving device
@@ -966,7 +848,6 @@ mod tests {
         cancel.cancel();
         assert!(copy.await.expect("join").is_err());
     }
-
 }
 
 #[cfg(test)]
@@ -1196,12 +1077,8 @@ mod tls_tests {
     }
 
     /// Gap 7 (parity-checklist.md § Payload transfers, vk #998 Task 2.3):
-    /// the streaming receive path — no declared size, read to clean EOF,
-    /// bounded by `max_bytes`.
-    async fn roundtrip_streaming(
-        content: &[u8],
-        max_bytes: u64,
-    ) -> (Result<u64>, Vec<u8>, PathBuf) {
+    /// the streaming receive path — no declared size, read to clean EOF.
+    async fn roundtrip_streaming(content: &[u8]) -> (Result<u64>, Vec<u8>, PathBuf) {
         let (cm_a, cm_b, t_a, t_b) = paired_pair();
 
         let src = t_a.path().join("src.bin");
@@ -1218,8 +1095,9 @@ mod tls_tests {
         let receiver = PayloadTransfer::new(cm_b, SENDER_ID.to_string())
             .with_link_peer(Some("127.0.0.1:1716".parse().expect("addr")));
         let result = receiver
-            .receive_file_streaming(&info, max_bytes, &dest)
-            .await;
+            .receive_file_unique(&info, PayloadSize::Stream, &dest)
+            .await
+            .map(|(bytes, _)| bytes);
 
         let send_result = tokio::time::timeout(std::time::Duration::from_secs(5), send_handle)
             .await
@@ -1233,7 +1111,7 @@ mod tls_tests {
     #[tokio::test]
     async fn test_streaming_receive_clean_eof_lands_complete_byte_identical() {
         let content: Vec<u8> = (0..20_000u32).map(|i| (i % 251) as u8).collect();
-        let (result, got, _dest) = roundtrip_streaming(&content, /* max_bytes */ 1024 * 1024).await;
+        let (result, got, _dest) = roundtrip_streaming(&content).await;
         assert_eq!(
             result.expect("streaming receive must succeed on clean EOF"),
             content.len() as u64
@@ -1241,34 +1119,6 @@ mod tls_tests {
         assert_eq!(
             got, content,
             "endless-stream payload must arrive byte-identical on clean EOF"
-        );
-    }
-
-    #[tokio::test]
-    async fn test_streaming_receive_exactly_at_cap_succeeds() {
-        // The peer stops EXACTLY at max_bytes with a clean EOF — this must
-        // NOT be treated as "exceeded the cap" (off-by-one guard).
-        let content = vec![0x11u8; 4096];
-        let (result, got, _dest) = roundtrip_streaming(&content, 4096).await;
-        assert_eq!(result.expect("exactly-at-cap must succeed"), 4096);
-        assert_eq!(got.len(), 4096);
-    }
-
-    #[tokio::test]
-    async fn test_streaming_receive_exceeding_cap_errors_and_deletes_partial() {
-        // A stream that keeps sending past max_bytes must be cut off,
-        // erred, and its partial file deleted — our standing DoS posture
-        // beats upstream's keep-the-extra behavior (filetransferjob.cpp
-        // has no cap for the -1 case at all).
-        let content = vec![0x22u8; 4096];
-        let (result, _got, dest) = roundtrip_streaming(&content, 1024).await;
-        assert!(
-            result.is_err(),
-            "a stream exceeding the cap must error, not silently truncate"
-        );
-        assert!(
-            !dest.exists(),
-            "partial file must be deleted when the stream exceeds the cap"
         );
     }
 
