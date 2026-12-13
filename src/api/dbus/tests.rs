@@ -283,8 +283,6 @@ async fn what_changes_is_said() {
     assert!(asked.is_err());
 }
 
-/// Another computer with this daemon has hyphens in its id, and a path takes
-/// none.
 /// Nothing happens to a device or a plugin then.
 #[tokio::test]
 async fn another_name_for_this_computer_is_said_at_once() {
@@ -300,6 +298,8 @@ async fn another_name_for_this_computer_is_said_at_once() {
     assert_eq!(client.hears().await, expected);
 }
 
+/// Another computer with this daemon has hyphens in its id, and a path takes
+/// none.
 #[tokio::test]
 async fn a_device_with_hyphens_in_its_id_is_there() {
     let (state, _data) = test_state();
@@ -312,6 +312,114 @@ async fn a_device_with_hyphens_in_its_id_is_there() {
     let path = format!("{ROOT}/devices/{}", devices[0]);
     let all = client.all(&path, device::NAME).await;
     assert_eq!(String::try_from(all["name"].clone()).unwrap(), "Desk");
+}
+
+/// Anyone on the network can say it has the id of a paired device, with
+/// something else for its hyphens.
+#[tokio::test]
+async fn a_stranger_does_not_take_the_place_of_a_paired_device() {
+    let (state, _data) = test_state();
+    state.connection_manager.set_device_identity(OUR_ID, "desk");
+    let (ours, stranger) = ("b07052cf_ce40", "b07052cf-ce40");
+    let paired = state.pairing_handler.paired_handle();
+    let now = jiff::Timestamp::now();
+    paired.write().await.insert(ours.to_string(), now);
+    state.registry.add(phone(ours, "Phone")).await.unwrap();
+    let stranger = phone(stranger, "Stranger");
+    state.registry.add(stranger).await.unwrap();
+    let client = Client::of(&state).await;
+    let devices: Vec<String> = client.ask(ROOT, Daemon::NAME, "devices", &()).await;
+    assert_eq!(devices, [ours]);
+    let all = client.all(&device::path(ours), device::NAME).await;
+    assert_eq!(String::try_from(all["name"].clone()).unwrap(), "Phone");
+}
+
+/// It is said of an object that is not there yet.
+#[tokio::test]
+async fn what_a_device_says_as_it_comes_is_not_lost() {
+    let (state, _data) = test_state();
+    state.connection_manager.set_device_identity(OUR_ID, "desk");
+    let mut client = Client::of(&state).await;
+    state.registry.add(phone(PEER_ID, "Phone")).await.unwrap();
+    let reason = crate::device::types::PairingFailure::ClocksDiffer;
+    let device_id = PEER_ID.to_string();
+    state
+        .broadcaster
+        .broadcast(DeviceEvent::PairingFailed { device_id, reason });
+    let mut heard = Vec::new();
+    while heard.last().is_none_or(|last| last != "pairingFailed") {
+        heard.push(client.hears().await.1);
+    }
+    assert_eq!(heard, ["deviceAdded", "deviceListChanged", "pairingFailed"]);
+}
+
+#[tokio::test]
+async fn asking_to_pair_is_said() {
+    let (state, _data) = test_state();
+    state.connection_manager.set_device_identity(OUR_ID, "desk");
+    state.registry.add(phone(PEER_ID, "Phone")).await.unwrap();
+    let mut client = Client::of(&state).await;
+    let device = PEER_ID.to_string();
+    state
+        .pairing_handler
+        .initiate_pairing(&device)
+        .await
+        .unwrap();
+    let (_, name, says) = client.hears().await;
+    assert_eq!((name.as_str(), says.as_str()), ("pairStateChanged", "1"));
+}
+
+/// KDE's settings page writes to the file it is told of, and says nothing.
+#[tokio::test]
+async fn plugins_are_switched_in_the_file_kdes_settings_write() {
+    let (state, _data) = test_state();
+    state.connection_manager.set_device_identity(OUR_ID, "desk");
+    state.registry.add(phone(PEER_ID, "Phone")).await.unwrap();
+    let plugins = &state.plugin_registry;
+    plugins.register(state.plugins.battery.clone()).await;
+    plugins.register(state.plugins.ping.clone()).await;
+    let client = Client::of(&state).await;
+    let path = device::path(PEER_ID);
+    let ask = async || {
+        let file = client.ask(&path, device::NAME, "pluginsConfigFile", &());
+        let file: String = file.await;
+        (std::fs::read_to_string(&file).unwrap(), file)
+    };
+    let (text, file) = ask().await;
+    assert!(!file.ends_with(".json"), "{file}");
+    assert!(text.starts_with("[Plugins]\n"));
+    let is_on = || {
+        let on = |plugin| state.plugin_switches.is_enabled(plugin, PEER_ID);
+        (on("battery"), on("ping"))
+    };
+    assert_eq!(is_on(), (true, true));
+    assert!(text.contains("\nkdeconnect_batteryEnabled=true\n"));
+    // Switched elsewhere after it was told: that stays.
+    let ping = (("kdeconnect_ping", false),);
+    let _: () = client
+        .ask(&path, device::NAME, "setPluginEnabled", &ping.0)
+        .await;
+    let off = text.replace("batteryEnabled=true", "batteryEnabled=false");
+    std::fs::write(&file, off).unwrap();
+    let _: () = client.ask(&path, device::NAME, "reloadPlugins", &()).await;
+    assert_eq!(is_on(), (false, false));
+    let (text, _) = ask().await;
+    for plugin in ["battery", "ping"] {
+        assert!(text.contains(&format!("\nkdeconnect_{plugin}Enabled=false\n")));
+    }
+    // Also when nobody says so, with the next thing that happens.
+    std::fs::write(&file, text.replace("=false", "=true")).unwrap();
+    let device_id = PEER_ID.to_string();
+    let address = "10.0.0.2:1716".parse().unwrap();
+    state
+        .broadcaster
+        .broadcast(DeviceEvent::Connected { device_id, address });
+    let on = async {
+        while is_on() != (true, true) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(WAIT, on).await.unwrap();
 }
 
 #[tokio::test]

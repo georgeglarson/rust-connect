@@ -164,8 +164,8 @@ fn of_qt(event: &serde_json::Value, send_ack: bool) -> Option<SendKeypressReques
     }
     let mut text = event["text"].as_str().unwrap_or_default().to_string();
     // With Ctrl held the text is a control character, and no letter.
-    let types = |first: char| first.is_alphanumeric() || text == " ";
-    if text.chars().next().is_some_and(|first| !types(first)) {
+    let is_held = held & CONTROL != 0 && text.is_empty();
+    if is_held || text.starts_with(char::is_control) {
         let letter = u32::try_from(key).ok().filter(|_| special_key(key) == 0);
         let letter = letter.and_then(char::from_u32);
         text = letter
@@ -348,6 +348,10 @@ mod tests {
             (0x20, 0, " ", " ", 0, false, false),
             (0x43, CONTROL, "\u{3}", "c", 0, false, true),
             (0x21, SHIFT, "!", "!", 0, true, false),
+            (0, 0, "\u{1f600}", "\u{1f600}", 0, false, false),
+            (0x32, 0, "@", "@", 0, false, false),
+            (0x43, CONTROL, "", "c", 0, false, true),
+            (0x0102_0000, SHIFT, "", "", 0, true, false),
             (0x0100_0004, 0, "\r", "", 12, false, false),
             (BACKTAB, 0, "", "", 2, true, false),
         ] {

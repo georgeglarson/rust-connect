@@ -100,6 +100,10 @@ pub async fn change_device_settings(
             state.plugins.mpris.send_player_list(&device_id).await;
         }
         for (plugin, changed) in [
+            (
+                "clipboard",
+                settings.clipboard_send != before.clipboard_send,
+            ),
             (SHARE_INPUT, settings.screen_edge != before.screen_edge),
             (MPRIS, settings.show_players != before.show_players),
         ] {

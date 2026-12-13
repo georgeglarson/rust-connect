@@ -110,22 +110,38 @@ impl Share {
     /// Files go on their own, one after the other. What becomes of them is
     /// shown as it is for all files.
     async fn files(&self, paths: Vec<PathBuf>, open: bool) -> fdo::Result<()> {
-        let mut files = Vec::new();
+        // Each is opened again when it is its turn: a process has only so
+        // many files open.
+        let mut bytes = 0;
         for path in &paths {
             let file = FileToSend::at(path, open).await;
-            files.push(file.map_err(|e| {
+            let (file, _) = file.map_err(|e| {
                 fdo::Error::Failed(format!("{} cannot be sent: {e}", path.display()))
-            })?);
+            })?;
+            bytes += file.size;
         }
         let batch = BatchOf {
             name: format!("{:016x}", rand::random::<u64>()),
-            files: u32::try_from(files.len()).unwrap_or(u32::MAX),
-            bytes: files.iter().map(|(file, _)| file.size).sum(),
+            files: u32::try_from(paths.len()).unwrap_or(u32::MAX),
+            bytes,
         };
         let of = self.0.clone();
         tokio::spawn(async move {
-            let is_batch = files.len() > 1;
-            for (mut file, content) in files {
+            let is_batch = paths.len() > 1;
+            for path in paths {
+                let (mut file, content) = match FileToSend::at(&path, open).await {
+                    Ok(file) => file,
+                    Err(error) => {
+                        tracing::warn!(
+                            device_id = %of.id,
+                            path = %path.display(),
+                            %error,
+                            event = "dbus_file_not_sent",
+                            "A file that was to be sent is gone"
+                        );
+                        continue;
+                    }
+                };
                 file.batch = is_batch.then(|| batch.clone());
                 let sender = of.state.plugins.share.sender();
                 let connections = &of.state.connection_manager;
@@ -195,9 +211,18 @@ impl Object for Share {
             let files = files.and_then(|files| Vec::<String>::try_from(files).ok());
             files.unwrap_or_default()
         };
-        let before = files(before);
-        let came = files(now).into_iter().filter(|file| !before.contains(file));
-        came.map(|file| (Self::CAME, vec![Value::from(file)]))
+        // One of the same name may come after the first was moved away.
+        let mut before = files(before);
+        let mut came = files(now);
+        came.retain(|file| match before.iter().position(|was| was == file) {
+            Some(at) => {
+                before.swap_remove(at);
+                false
+            }
+            None => true,
+        });
+        came.into_iter()
+            .map(|file| (Self::CAME, vec![Value::from(file)]))
             .collect()
     }
 }

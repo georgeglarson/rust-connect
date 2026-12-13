@@ -18,6 +18,7 @@ use crate::api::extractors::ApiJson;
 use crate::api::handlers;
 use crate::api::types::SendSmsRequest;
 use crate::plugins::events::PluginEvent;
+use crate::plugins::sms::attachments::part_id;
 use crate::plugins::sms::sending::{SmsFile, MAX_FILES_BYTES};
 use crate::plugins::sms::SmsMessage;
 use crate::utils::file_url;
@@ -42,7 +43,7 @@ fn message(message: &SmsMessage) -> Value {
         .map(|part| {
             let text = |what: &str| part[what].as_str().unwrap_or_default().to_string();
             (
-                part["part_id"].as_i64().unwrap_or(-1),
+                part_id(part).unwrap_or(-1),
                 text("mime_type"),
                 text("encoded_thumbnail"),
                 text("unique_identifier"),
@@ -167,7 +168,12 @@ impl Messages {
         let answered = async {
             loop {
                 match news.recv().await {
-                    Ok(PluginEvent::SmsThreadsUpdate { device_id }) if device_id == *self.0.id => {
+                    // One that had none waits for its own: another may
+                    // have changed.
+                    Ok(PluginEvent::SmsThreadsUpdate { device_id })
+                        if device_id == *self.0.id
+                            && (oldest.is_some() || !self.known(thread).is_empty()) =>
+                    {
                         return
                     }
                     Err(RecvError::Closed) => return,

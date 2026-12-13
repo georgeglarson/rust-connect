@@ -2,12 +2,14 @@
 //!
 //! Single Responsibility: kdeconnect-kde's `Device` (core/device.h).
 
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use axum::extract::Path;
 use zbus::fdo;
 
 use super::object::{differing, Asked, Member, Object, Properties, Said, Value};
-use super::{answered, done, texts, Of, ROOT};
+use super::{answered, done, failed, plugins_file, texts, Of, ROOT};
 use crate::api::extractors::ApiJson;
 use crate::api::handlers::{self, DevicePluginSwitchRequest};
 use crate::app::AppState;
@@ -19,11 +21,11 @@ use Member::{Method, Property, Signal};
 pub(super) const NAME: &str = "org.kde.kdeconnect.device";
 
 /// What kdeconnect-kde calls a plugin.
-struct Kind {
+pub(super) struct Kind {
     name: &'static str,
     icon: &'static str,
     /// The plugin that does the same here.
-    ours: &'static str,
+    pub(super) ours: &'static str,
     /// What the device sends it.
     hears: &'static [&'static str],
     /// What the device gets from it.
@@ -48,7 +50,7 @@ const fn kind(
 
 /// From the kdeconnect_*.json of each plugin there.
 #[rustfmt::skip]
-const KINDS: &[Kind] = &[
+pub(super) const KINDS: &[Kind] = &[
     kind("battery", "preferences-system-power-management", "battery", &["battery"], &["battery"]),
     kind("clipboard", "klipper", "clipboard", &["clipboard", "clipboard.connect", "clipboard.file"], &["clipboard", "clipboard.connect", "clipboard.file"]),
     kind("connectivity_report", "network-wireless", "connectivity", &["connectivity_report"], &[]),
@@ -80,7 +82,7 @@ const KINDS: &[Kind] = &[
 ];
 
 impl Kind {
-    fn id(&self) -> String {
+    pub(super) fn id(&self) -> String {
         format!("kdeconnect_{}", self.name)
     }
 
@@ -99,7 +101,7 @@ impl Kind {
             || among(&device.incoming_capabilities, self.sends)
     }
 
-    fn is_on(&self, state: &AppState, device: &DeviceId) -> bool {
+    pub(super) fn is_on(&self, state: &AppState, device: &DeviceId) -> bool {
         state.plugin_switches.is_enabled(self.ours, device)
     }
 }
@@ -147,12 +149,21 @@ pub(super) fn reachable(device: &Device) -> bool {
 /// once it cannot be reached.
 pub(super) async fn listed(state: &AppState) -> Vec<Device> {
     let mut listed = Vec::new();
+    let mut paired = HashSet::new();
     for device in state.registry.list().await {
         let pairing = state.pairing_handler.pair_state(&device.id).await;
         if reachable(&device) || pairing != PairState::NotPaired {
+            if pairing == PairState::Paired {
+                paired.insert(device.id.clone());
+            }
             listed.push(device);
         }
     }
+    // Two ids can come to the same path. A stranger does not get that of a
+    // paired device.
+    listed.sort_by_key(|device| !paired.contains(&device.id));
+    let mut places = HashSet::new();
+    listed.retain(|device| places.insert(known_as(&device.id)));
     listed.sort_by(|a, b| a.id.cmp(&b.id));
     listed
 }
@@ -331,7 +342,7 @@ impl Object for KnownDevice {
                 &loaded(&self.0.state, &self.device().await?).await,
             )),
             "pluginsConfigFile" => {
-                let file = self.0.state.settings.data_dir.join("plugin-settings.json");
+                let file = plugins_file::give(&self.0).await.map_err(failed)?;
                 Value::from(file.to_string_lossy().into_owned())
             }
             "setPluginEnabled" => {
@@ -358,8 +369,10 @@ impl Object for KnownDevice {
             }
             "cancelPairing" => return done(handlers::cancel_pairing(state, device).await),
             "unpair" => return done(handlers::unpair_device(state, device).await),
-            // They are as they are set, at all times.
-            "reloadPlugins" => return Ok(None),
+            "reloadPlugins" => {
+                plugins_file::take(&self.0).await;
+                return Ok(None);
+            }
             "pluginIconName" => Value::from(named.map_or("", |kind| kind.icon)),
             _ => return Err(fdo::Error::UnknownMethod(method.into())),
         }))

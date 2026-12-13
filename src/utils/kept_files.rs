@@ -147,7 +147,7 @@ fn say_failed(path: &Path, error: &std::io::Error) {
 }
 
 /// Whoever reads it finds the old content or the new, never half of it.
-fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, content: &[u8]) -> std::io::Result<()> {
     if let Some(folder) = path.parent() {
         make_private_folder(folder)?;
     }

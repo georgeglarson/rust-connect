@@ -15,6 +15,7 @@ mod media;
 mod messages;
 mod notifications;
 mod object;
+mod plugins_file;
 mod remote;
 mod status;
 
@@ -97,6 +98,7 @@ async fn serve(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<()
     let mut plugins = state.plugin_events.subscribe();
     let mut devices = state.broadcaster.subscribe();
     let mut computer = state.finding.changed.subscribe();
+    let mut pairing = state.pairing_handler.asked.subscribe();
     let mut gone = std::pin::pin!(zbus::MessageStream::from(bus));
     let (says, mut said) = mpsc::unbounded_channel();
     let mut tree = Tree::new(says);
@@ -119,11 +121,12 @@ async fn serve(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<()
             },
             // `tree` has the sender too, so there is always one.
             Some(news) = said.recv() => {
-                tree.tell(bus, news).await?;
+                tree.tell(state, bus, news).await?;
                 continue;
             }
             // `state` has the sender.
             Ok(()) = computer.changed() => Vec::new(),
+            Ok(()) = pairing.changed() => Vec::new(),
             event = plugins.recv() => match event {
                 Ok(event) => plugin_news(state, event).await,
                 Err(RecvError::Lagged(_)) => Vec::new(),
@@ -136,7 +139,7 @@ async fn serve(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<()
             },
         };
         for news in news {
-            tree.tell(bus, news).await?;
+            tree.tell(state, bus, news).await?;
         }
         due.get_or_insert_with(|| Instant::now() + SETTLE);
     }
@@ -221,17 +224,30 @@ struct Tree {
 
 impl Tree {
     fn new(says: UnboundedSender<News>) -> Self {
-        let numbers = Mutex::default();
+        let shared = Shared {
+            says,
+            numbers: Mutex::default(),
+            files: tokio::sync::Mutex::default(),
+        };
         Self {
             all: BTreeMap::new(),
-            shared: Arc::new(Shared { says, numbers }),
+            shared: Arc::new(shared),
         }
     }
 
     /// Say it, unless the object is not there.
-    async fn tell(&self, bus: &zbus::Connection, news: News) -> zbus::Result<()> {
+    async fn tell(
+        &mut self,
+        state: &Arc<AppState>,
+        bus: &zbus::Connection,
+        news: News,
+    ) -> zbus::Result<()> {
         let (path, interface, said) = news;
         let place = (path, interface);
+        if !self.all.contains_key(&place) {
+            // Its device may have come just now.
+            self.follow(state, bus).await?;
+        }
         if !self.all.contains_key(&place) {
             return Ok(());
         }
@@ -288,12 +304,13 @@ async fn objects(state: &Arc<AppState>, shared: &Arc<Shared>) -> Objects {
     let mut all = vec![served(ROOT.to_string(), Daemon(state.clone()))];
     let mut notify = Vec::new();
     for device in device::listed(state).await {
-        let plugins = device::loaded(state, &device).await;
         let of = Of {
             state: state.clone(),
-            id: device.id,
+            id: device.id.clone(),
             shared: shared.clone(),
         };
+        plugins_file::take(&of).await;
+        let plugins = device::loaded(state, &device).await;
         if plugins.contains(&"notifications") {
             notify.push(of.id.to_string());
         }
@@ -363,6 +380,7 @@ struct Shared {
     /// For a signal that is not the change of a property.
     says: UnboundedSender<News>,
     numbers: Mutex<Numbers>,
+    files: tokio::sync::Mutex<plugins_file::Given>,
 }
 
 impl Shared {

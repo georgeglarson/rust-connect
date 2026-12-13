@@ -102,6 +102,8 @@ pub struct PairingHandler {
     /// device paired with no pin. Taken first, before any map lock, and
     /// never while one is held.
     pair_ops: tokio::sync::Mutex<()>,
+    /// This computer asks a device to pair.
+    pub(crate) asked: tokio::sync::watch::Sender<()>,
     /// See [`Self::one_answer_at_a_time`].
     answering: tokio::sync::Mutex<()>,
     /// See [`Self::one_step_at_a_time`].
@@ -161,6 +163,7 @@ impl PairingHandler {
             pending_certs: Arc::new(RwLock::new(HashMap::new())),
             next_generation: std::sync::atomic::AtomicU64::new(1),
             pair_ops: tokio::sync::Mutex::new(()),
+            asked: tokio::sync::watch::Sender::default(),
             answering: tokio::sync::Mutex::new(()),
             steps: std::sync::Mutex::default(),
             timeout: SignedDuration::from_secs(PAIR_REQUEST_TIMEOUT_SECS),
@@ -553,6 +556,7 @@ impl PairingHandler {
             event = "pairing_initiated",
             "Initiated outgoing pairing request"
         );
+        self.asked.send_replace(());
 
         Ok(pair_timestamp)
     }

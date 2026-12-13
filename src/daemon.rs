@@ -62,6 +62,9 @@ impl Daemon {
 
     pub async fn run(self) -> Result<()> {
         self.load_identity().await?;
+        // Not before the identity and the devices are there: what it has is
+        // looked at when something happens.
+        crate::api::dbus::watch(&self.state);
         let shutdown = self.state.shutdown.clone();
 
         let handles = service_manager::start_services(self.state.clone(), shutdown.clone()).await?;

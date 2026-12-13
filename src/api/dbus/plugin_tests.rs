@@ -350,6 +350,66 @@ async fn conversations_are_read_and_answered() {
     );
 }
 
+/// What comes of another conversation meanwhile is not what is waited for.
+#[tokio::test]
+async fn a_reply_waits_for_its_own_conversation() {
+    let p = phone_with(async |_| {}).await;
+    let none: Vec<Variant<'_>> = Vec::new();
+    let reply = (7i64, "Yes", &none);
+    p.asks("", Conversations::NAME, "replyToConversation", &reply)
+        .await;
+    assert_eq!(p.gets("sms.request_conversation").await["threadID"], 7);
+    texted(&p.state, &[sms(3, 8, 5, "else")]).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    texted(&p.state, &[sms(1, 7, 10, "one")]).await;
+    assert_eq!(p.gets("sms.request").await["messageBody"], "Yes");
+}
+
+/// The first was moved away, and another came with its name.
+#[test]
+fn a_file_of_the_same_name_is_told_again() {
+    let came = |files: &[&str]| vec![("received", texts(files.iter().copied()))];
+    let told = |before: &[&str], now: &[&str]| {
+        let said = Share::changed(&came(before), &came(now));
+        said.into_iter().map(|(_, says)| says).collect::<Vec<_>>()
+    };
+    let a = || vec![Value::from("file:///a")];
+    assert_eq!(told(&["file:///a"], &["file:///a", "file:///a"]), [a()]);
+    assert_eq!(told(&["file:///b"], &["file:///b", "file:///a"]), [a()]);
+    assert_eq!(told(&["file:///b", "file:///a"], &["file:///a"]).len(), 0);
+}
+
+#[tokio::test]
+async fn whether_the_clipboard_is_shared_is_said() {
+    let mut p = phone_with(async |_| {}).await;
+    let change = serde_json::from_str(r#"{"clipboard_send":false}"#).unwrap();
+    let device = PEER_ID.to_string();
+    crate::services::device_settings::change_device_settings(&p.state, &device, change)
+        .await
+        .unwrap();
+    let heard = p.hears_until("autoShareDisabledChanged").await;
+    assert!(heard[0].ends_with("(true)"), "{heard:?}");
+}
+
+/// Some phones send the number as text.
+#[tokio::test]
+async fn a_picture_is_told_with_its_number() {
+    let mut picture = sms(1, 7, 10, "one");
+    picture["attachments"] = json!([{
+        "part_id": "42", "mime_type": "image/png",
+        "encoded_thumbnail": "", "unique_identifier": "a.png",
+    }]);
+    let p = phone_with(async |state| texted(state, &[picture]).await).await;
+    let (path, interface) = (device::path(PEER_ID), Conversations::NAME);
+    let active = p.client.ask(&path, interface, "activeConversations", &());
+    let active: Vec<zbus::wire::OwnedVariant> = active.await;
+    assert!(
+        active[0].to_string().contains("42, \"image/png\""),
+        "{}",
+        *active[0]
+    );
+}
+
 #[tokio::test]
 async fn a_new_message_is_told_once() {
     let first = [sms(1, 7, 10, "one")];
