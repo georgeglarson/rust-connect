@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+use tokio::time::Instant;
+
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
@@ -179,7 +181,10 @@ async fn hold(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<End
         };
         show(state, &offered, &bound);
         // A session takes shortcuts once. Others need another.
+        let mut look_at = None;
         offered = loop {
+            // Not asleep meanwhile: keys are pressed at any time.
+            let settled = tokio::time::sleep_until(look_at.unwrap_or_else(Instant::now));
             tokio::select! {
                 heard = portal.hears(&session) => match heard? {
                     Heard::Pressed(id) => {
@@ -202,12 +207,16 @@ async fn hold(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<End
                 event = devices.recv() => if matches!(event, Err(RecvError::Closed)) {
                     return Ok(Ended::Over);
                 },
+                () = settled, if look_at.is_some() => {
+                    look_at = None;
+                    let now = offer(state).await;
+                    if now != offered {
+                        break now;
+                    }
+                    continue;
+                }
             }
-            tokio::time::sleep(SETTLE).await;
-            let now = offer(state).await;
-            if now != offered {
-                break now;
-            }
+            look_at.get_or_insert_with(|| Instant::now() + SETTLE);
         };
         portal.close(&session).await;
     }

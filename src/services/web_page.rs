@@ -74,23 +74,29 @@ fn is_own_user(peer: SocketAddr) -> bool {
     let Ok(own) = std::fs::metadata("/proc/self").map(|me| me.uid()) else {
         return false;
     };
-    ["/proc/net/tcp", "/proc/net/tcp6"]
+    let tables = ["/proc/net/tcp", "/proc/net/tcp6"]
         .iter()
-        .filter_map(|table| std::fs::read_to_string(table).ok())
-        .any(|table| user_of(&table, peer) == Some(own))
+        .filter_map(|table| std::fs::read_to_string(table).ok());
+    let users: Vec<u32> = tables.flat_map(|table| users_of(&table, peer)).collect();
+    !users.is_empty() && users.iter().all(|user| *user == own)
 }
 
-/// Who has the open connection that comes from `peer`, by the kernel's table.
-fn user_of(table: &str, peer: SocketAddr) -> Option<u32> {
-    const ESTABLISHED: &str = "01";
-    table.lines().skip(1).find_map(|line| {
+/// Who has the connections that come from `peer`, by the kernel's table.
+/// There can be several, to different places, and which one is ours is not
+/// asked: one of another user is one too many, also if it is half closed.
+fn users_of(table: &str, peer: SocketAddr) -> Vec<u32> {
+    // Nobody reads from it any more, and it is nobody's.
+    const TIME_WAIT: &str = "06";
+    let peer = (peer.ip().to_canonical(), peer.port());
+    let user = |line: &str| {
         let mut fields = line.split_whitespace().skip(1);
         let local = fields.next()?;
         let state = fields.nth(1)?;
         let user = fields.nth(3)?;
-        let is_it = state == ESTABLISHED && address_of(local)? == (peer.ip(), peer.port());
+        let is_it = state != TIME_WAIT && address_of(local)? == peer;
         is_it.then(|| user.parse().ok())?
-    })
+    };
+    table.lines().skip(1).filter_map(user).collect()
 }
 
 /// `0100007F:1F90`: each 32 bits of the address in this computer's order.
@@ -185,10 +191,13 @@ mod tests {
             0: 0100007F:2382 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1 1\n\
             1: 0100007F:A000 0100007F:2382 06 00000000:00000000 00:00000000 00000000     7        0 1 1\n\
             2: 0100007F:A000 0100007F:2382 01 00000000:00000000 00:00000000 00000000  1001        0 1 1\n\
-            3: 0000000000000000FFFF00000100007F:A001 0000000000000000FFFF00000100007F:2382 01 00000000:00000000 00:00000000 00000000  1002        0 1 1\n";
-        let user = |port| user_of(table, SocketAddr::from(([127, 0, 0, 1], port)));
-        assert_eq!(user(0xA000), Some(1001), "not a connection that is over");
-        assert_eq!(user(0xA001), Some(1002));
-        assert_eq!(user(0xA002), None);
+            3: 0000000000000000FFFF00000100007F:A001 0000000000000000FFFF00000100007F:2382 01 00000000:00000000 00:00000000 00000000  1002        0 1 1\n\
+            4: 0100007F:A001 0100007F:0050 04 00000000:00000000 00:00000000 00000000  1003        0 1 1\n";
+        let users = |port| users_of(table, SocketAddr::from(([127, 0, 0, 1], port)));
+        assert_eq!(users(0xA000), [1001], "not a connection that is over");
+        assert_eq!(users(0xA001), [1002, 1003], "to two places");
+        assert_eq!(users(0xA002), [0; 0]);
+        let mapped = "[::ffff:127.0.0.1]:40960".parse().expect("an address");
+        assert_eq!(users_of(table, mapped), [1001]);
     }
 }

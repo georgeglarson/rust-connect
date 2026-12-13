@@ -441,8 +441,15 @@ impl Menu {
         numbers: Vec<i32>,
         names: Vec<String>,
     ) -> Vec<(i32, HashMap<String, OwnedVariant>)> {
-        let found = numbers.iter().filter_map(|number| self.root.find(*number));
+        // None named is all of them.
+        let found = if numbers.is_empty() {
+            self.root.family()
+        } else {
+            let find = |number: &i32| self.root.find(*number);
+            numbers.iter().filter_map(find).collect()
+        };
         found
+            .into_iter()
             .map(|node| (node.number, node.properties(&names)))
             .collect()
     }
@@ -719,6 +726,13 @@ mod tests {
             tell();
         };
         assert_eq!(status(&bus, &name).await, "Active");
+        type Items = Vec<(i32, HashMap<String, OwnedVariant>)>;
+        let labels = || vec!["label".to_string()];
+        let ask = |numbers: Vec<i32>| call(&bus, &name, "GetGroupProperties", (numbers, labels()));
+        let one: Items = ask(vec![ring]).await;
+        assert_eq!(one.len(), 1);
+        let all: Items = ask(Vec::new()).await;
+        assert!(all.len() > 2 && all.iter().any(|(number, _)| *number == ring));
 
         let no_data = || Variant::from(0i32);
         let _: () = call(&bus, &name, "Event", (ring, "hovered", no_data(), 0u32)).await;

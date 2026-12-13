@@ -28,10 +28,10 @@ pub struct ReportChange {
 }
 
 pub(crate) fn report(state: &AppState) -> Report {
-    let kept = state.recorder.now();
+    let (recording, since) = state.recorder.status();
     Report {
-        recording: kept.recording,
-        since: kept.since.map(|since| since.to_string()),
+        recording,
+        since: since.map(|since| since.to_string()),
     }
 }
 
@@ -85,6 +85,18 @@ pub(crate) async fn log(state: &Arc<AppState>) -> String {
     if let Some(home) = dirs::home_dir() {
         hidden.hide(&home.to_string_lossy(), "~");
     }
+    // Also of those that have left, or had another name then.
+    for (number, (field, said)) in kept.named.iter().enumerate() {
+        let name = match hidden.behind(said) {
+            Some(name) => name.to_string(),
+            None if *field == "device_name" => "<another name>".to_string(),
+            None => format!("<other device {}>", number + 1),
+        };
+        hidden.hide(said, &name);
+        hidden
+            .0
+            .push((format!("{field}={said}"), format!("{field}={name}")));
+    }
     if let Some(since) = kept.since {
         about.push(format!("Recorded since {since}"));
     }
@@ -117,6 +129,11 @@ impl Hidden {
         if what.chars().count() > 2 {
             self.0.push((what.to_string(), behind.to_string()));
         }
+    }
+
+    fn behind(&self, what: &str) -> Option<&str> {
+        let known = self.0.iter().find(|(known, _)| known == what);
+        known.map(|(_, behind)| behind.as_str())
     }
 
     fn from(mut self, text: &str) -> String {
@@ -160,13 +177,15 @@ mod tests {
             "{OUR_ID} sent Phone of Ann {}/a.jpg, not {PEER_ID}",
             home.display()
         );
+        tracing::debug!(device_id = "c0c0", device_name = %"Bo", "Bo is away");
+        tracing::debug!(device_id = %PEER_ID, device_name = %"Old name", "Old name is here");
         assert!(!change(&state, &recording(false)).unwrap().recording);
 
         let log = log(&state).await;
         let says = "<this computer> sent <device";
         let line = log.lines().find(|line| line.contains(says)).unwrap();
         assert!(line.contains("> ~/a.jpg, not <device"), "{line}");
-        for hidden in [OUR_ID, PEER_ID, "Ann"] {
+        for hidden in [OUR_ID, PEER_ID, "Ann", "c0c0", "=Bo", "Old name"] {
             assert!(!log.contains(hidden), "{hidden} in {log}");
         }
         assert!(log.starts_with("Rust Connect "), "{log}");

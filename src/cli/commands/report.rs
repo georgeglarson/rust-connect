@@ -30,8 +30,14 @@ pub(super) fn run(
     // Not over what is there: it may be an earlier one.
     let mut to = std::fs::File::create_new(file)
         .map_err(|e| CliError::Usage(format!("cannot write {}: {e}", file.display())))?;
-    let body = record(false)?;
-    client.get_file("/api/v1/report/log", &mut to)?;
+    let saved = record(false).and_then(|body| {
+        client.get_file("/api/v1/report/log", &mut to)?;
+        Ok(body)
+    });
+    let body = saved.inspect_err(|_| {
+        // Half of one is no use, and would be in the way of the next.
+        let _ = std::fs::remove_file(file);
+    })?;
     if json {
         writeln!(out, "{body}")?;
     } else {

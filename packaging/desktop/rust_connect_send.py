@@ -22,27 +22,32 @@ PROGRAM = shutil.which("rust-connect") or os.path.expanduser("~/.local/bin/rust-
 class RustConnectSend(GObject.GObject, Manager.MenuProvider):
     # The menu is asked for at every change of the selection.
     KEEP_SECONDS = 3
+    # Each time the file manager waits for a daemon that does not answer.
+    AGAIN_SECONDS = 60
 
     def __init__(self):
         super().__init__()
         self.known = []
-        self.asked = None
+        self.ask_at = 0
 
     def devices(self):
         """The devices that are there, each an id and a name."""
-        now = time.monotonic()
-        if self.asked is None or now - self.asked > self.KEEP_SECONDS:
+        if time.monotonic() >= self.ask_at:
+            keep = self.KEEP_SECONDS
             command = [PROGRAM, "devices", "--available", "--ids", "--names"]
             try:
                 # A daemon that hangs must not hang the file manager.
                 answer = subprocess.run(
-                    command, capture_output=True, text=True, timeout=2, check=True
+                    command, capture_output=True, text=True, timeout=1, check=True
                 )
                 lines = answer.stdout.splitlines()
                 self.known = [tuple(line.split(" ", 1)) for line in lines if " " in line]
+            except subprocess.TimeoutExpired:
+                self.known = []
+                keep = self.AGAIN_SECONDS
             except (OSError, ValueError, subprocess.SubprocessError):
                 self.known = []
-            self.asked = time.monotonic()
+            self.ask_at = time.monotonic() + keep
         return self.known
 
     def item(self, name, label):

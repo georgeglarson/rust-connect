@@ -265,6 +265,12 @@ impl Node {
         self.children.iter().find_map(|child| child.find(number))
     }
 
+    /// This one and all below it.
+    pub(super) fn family(&self) -> Vec<&Self> {
+        let below = self.children.iter().flat_map(Self::family);
+        std::iter::once(self).chain(below).collect()
+    }
+
     /// Those asked for, or all where none is named.
     pub(super) fn properties(&self, names: &[String]) -> Properties {
         let wanted = |name: &String| names.is_empty() || names.contains(name);

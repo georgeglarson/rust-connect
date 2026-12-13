@@ -1894,6 +1894,23 @@ fn test_report_is_started_and_saved() {
     // An earlier one stays, and the log goes on.
     run(&["save", path]).expect_err("there is one");
     assert_eq!(server.recorded().len(), 3);
+    assert!(file.exists());
+
+    let broken = MockServer::start(|line, _| match line.starts_with("GET") {
+        true => (500, "{}".to_string()),
+        false => (200, envelope(serde_json::json!({ "recording": false }))),
+    });
+    let other = temp.path().join("other.txt");
+    let words = [
+        "rust-connect",
+        "report",
+        "save",
+        other.to_str().expect("utf8"),
+    ];
+    let cli = <rust_connect::cli::Cli as clap::Parser>::try_parse_from(words).expect("parses");
+    let command = cli.command.expect("a command");
+    execute(&broken.client(), &command, false, &mut Vec::new()).expect_err("no log");
+    assert!(!other.exists(), "not in the way of the next one");
 }
 
 #[test]
