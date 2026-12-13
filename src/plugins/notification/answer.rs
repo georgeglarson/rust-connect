@@ -509,19 +509,18 @@ mod tests {
             let alerts = Alerts::from([(Occasion::Notification, alert)]);
             s.plugin.popups.set_alerts(alerts);
         };
-        set(false);
-        let says = |id: &str, silent: bool| {
+        let says = |id: &str, text: &str, silent: bool| {
             serde_json::json!({
-                "id": id, "appName": "Clock", "title": "Timer", "text": "3", "silent": silent,
+                "id": id, "appName": "Clock", "title": "Timer", "text": text, "silent": silent,
             })
         };
-        s.arrives(says("a", true)).await;
-        assert!(s.plugin.popups.played().is_empty());
-        s.arrives(says("b", false)).await;
-        assert_eq!((s.desktop.count(), s.plugin.popups.played().len()), (0, 1));
+        s.arrives(says("a", "3", false)).await;
         set(true);
-        s.arrives(says("c", false)).await;
-        assert_eq!(s.desktop.count(), 1);
+        s.arrives(says("a", "2", true)).await;
+        assert_eq!((s.desktop.count(), s.plugin.popups.played().len()), (2, 0));
+        set(false);
+        s.arrives(says("b", "3", false)).await;
+        assert_eq!((s.desktop.count(), s.plugin.popups.played().len()), (2, 1));
     }
 
     /// What the phone does not let go of is not dismissed there.
