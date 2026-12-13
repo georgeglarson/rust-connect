@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use tokio::io::AsyncRead;
+use tokio::sync::OwnedMutexGuard;
 
 use super::showing;
 use super::transfers::{Direction, Ongoing, Transfer, Transfers};
@@ -50,7 +51,25 @@ struct Batch {
     running: u32,
     /// How many came so far.
     seen: u64,
+    turn: Turn,
 }
+
+/// One of a batch's `running`, however it ends.
+struct Joined {
+    sender: Arc<Sender>,
+    key: Key,
+}
+
+impl Drop for Joined {
+    fn drop(&mut self) {
+        self.sender.leave(self.key.clone());
+    }
+}
+
+/// A device's turn, while one has it. The files of a batch have it together,
+/// from the first to the last: the device tells them from others only by when
+/// they come.
+type Turn = Arc<tokio::sync::Mutex<Option<OwnedMutexGuard<()>>>>;
 
 /// Device and name.
 type Key = (String, String);
@@ -90,20 +109,23 @@ impl Sender {
             .batch
             .as_ref()
             .map(|b| (device_id.to_string(), b.name.clone()));
-        let ongoing = match &key {
-            Some(key) => self.join(key, &file),
-            None => self.start(device_id, &file),
+        let (ongoing, turn, joined) = match key {
+            Some(key) => {
+                let (ongoing, turn) = self.join(&key, &file);
+                let sender = self.clone();
+                (ongoing, turn, Some(Joined { sender, key }))
+            }
+            None => (self.start(device_id, &file), Turn::default(), None),
         };
         let sent = self
-            .send_one(connections, device_id, &file, content, &ongoing)
+            .send_one(connections, device_id, &file, content, &ongoing, &turn)
             .await;
         match &sent {
             Ok(()) => ongoing.file_done(),
             Err(e) => ongoing.file_failed(e.to_string()),
         }
-        match key {
-            Some(key) => self.leave(key),
-            None => self.finish(&ongoing),
+        if joined.is_none() {
+            self.finish(&ongoing);
         }
         sent
     }
@@ -121,22 +143,23 @@ impl Sender {
         ongoing
     }
 
-    fn join(&self, key: &Key, file: &FileToSend) -> Arc<Ongoing> {
+    fn join(&self, key: &Key, file: &FileToSend) -> (Arc<Ongoing>, Turn) {
         let mut batches = self.batches();
         let batch = batches.entry(key.clone()).or_insert_with(|| Batch {
             ongoing: self.start(&key.0, file),
             running: 0,
             seen: 0,
+            turn: Turn::default(),
         });
         batch.running += 1;
         batch.seen += 1;
-        batch.ongoing.clone()
+        (batch.ongoing.clone(), batch.turn.clone())
     }
 
     /// A file of the batch is through. The last one ends it, and so does
     /// waiting for a next one that does not come.
     fn leave(self: &Arc<Self>, key: Key) {
-        let seen = {
+        let (ongoing, seen, turn) = {
             let mut batches = self.batches();
             let Some(batch) = batches.get_mut(&key) else {
                 return;
@@ -152,13 +175,29 @@ impl Sender {
                 drop(batches);
                 return self.finish(&ongoing);
             }
-            batch.seen
+            (batch.ongoing.clone(), batch.seen, batch.turn.clone())
         };
         let this = self.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(NEXT_WITHIN).await;
+        // None is left when the daemon ends.
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        runtime.spawn(async move {
+            let too_late = tokio::time::sleep(NEXT_WITHIN);
+            tokio::pin!(too_late);
+            tokio::select! {
+                () = &mut too_late => {}
+                // Nothing more of it goes there, and the next one may.
+                () = ongoing.cancel.cancelled() => {
+                    turn.lock().await.take();
+                    too_late.await;
+                }
+            }
+            drop(turn);
             let mut batches = this.batches();
-            if batches.get(&key).is_some_and(|b| b.seen == seen) {
+            // Another may have the name by now.
+            let is_it = |b: &Batch| Arc::ptr_eq(&b.ongoing, &ongoing) && b.seen == seen;
+            if batches.get(&key).is_some_and(is_it) {
                 let batch = batches.remove(&key);
                 drop(batches);
                 if let Some(batch) = batch {
@@ -173,6 +212,23 @@ impl Sender {
         showing::sent(&self.popups, ongoing);
     }
 
+    /// Wait until it is this file's turn, in its batch and at the device.
+    async fn turn_of<'a>(
+        &self,
+        device_id: &str,
+        turn: &'a Turn,
+    ) -> tokio::sync::MutexGuard<'a, Option<OwnedMutexGuard<()>>> {
+        let mut has = turn.lock().await;
+        if has.is_none() {
+            let device = {
+                let mut turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
+                turns.entry(device_id.to_string()).or_default().clone()
+            };
+            *has = Some(device.lock_owned().await);
+        }
+        has
+    }
+
     async fn send_one(
         &self,
         connections: &ConnectionManager,
@@ -180,17 +236,14 @@ impl Sender {
         file: &FileToSend,
         content: impl AsyncRead + Send + Unpin + 'static,
         ongoing: &Arc<Ongoing>,
+        turn: &Turn,
     ) -> Result<()> {
-        let turn = {
-            let mut turns = self.turns.lock().unwrap_or_else(|e| e.into_inner());
-            turns.entry(device_id.to_string()).or_default().clone()
-        };
         let _turn = tokio::select! {
             biased;
             () = ongoing.cancel.cancelled() => {
                 return Err(cancelled());
             }
-            turn = turn.lock() => turn,
+            turn = self.turn_of(device_id, turn) => turn,
         };
         ongoing.update(|t| t.filename.clone_from(&file.filename));
         let packet = announcement(file);
@@ -476,6 +529,75 @@ mod tests {
         assert!(error.contains("cancelled"), "{error}");
         assert_eq!(phone.transfers().len(), 1);
         assert_eq!(phone.transfers()[0].state, TransferState::Cancelled);
+    }
+
+    /// The device would count another's file as one of the batch.
+    #[tokio::test]
+    async fn another_file_waits_for_the_whole_batch() {
+        let phone = Phone::new().await;
+        let first = phone.send(in_batch("a", 1, 2, 2), b"a");
+        let a = phone.packet().await;
+        let other = phone.send(named("z", 1), b"z");
+        until(|| phone.transfers().len() == 2).await;
+        phone.get(&a).await.unwrap();
+        first.await.unwrap().unwrap();
+        let second = phone.send(in_batch("b", 1, 2, 2), b"b");
+        for (name, sent) in [("b", second), ("z", other)] {
+            let packet = phone.packet().await;
+            assert_eq!(packet.body["filename"], name);
+            phone.get(&packet).await.unwrap();
+            sent.await.unwrap().unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_batch_that_ends_early_lets_the_next_one_go() {
+        let phone = Phone::new().await;
+        let sender = phone.state.plugins.share.sender().clone();
+        let first = phone.send(in_batch("a", 1, 2, 2), b"a");
+        let a = phone.packet().await;
+        phone.get(&a).await.unwrap();
+        first.await.unwrap().unwrap();
+        let transfers = phone.state.plugins.share.transfers();
+        assert!(transfers.cancel(phone.transfers()[0].id));
+        let next = phone.send(named("z", 1), b"z");
+        let packet = phone.packet().await;
+        assert_eq!(sender.batches().len(), 1, "not only when it was too late");
+        phone.get(&packet).await.unwrap();
+        next.await.unwrap().unwrap();
+        until(|| sender.batches().is_empty()).await;
+
+        // Whoever was handing it over went away in the middle of it.
+        let gone = phone.send(in_batch("c", 1, 2, 2), b"c");
+        phone.packet().await;
+        gone.abort();
+        let next = phone.send(named("y", 1), b"y");
+        let packet = phone.packet().await;
+        assert_eq!(packet.body["filename"], "y");
+        assert!(sender.batches().is_empty());
+        phone.get(&packet).await.unwrap();
+        next.await.unwrap().unwrap();
+    }
+
+    /// A batch may be called what an earlier one was.
+    #[tokio::test]
+    async fn a_batch_is_not_ended_for_an_earlier_one_of_its_name() {
+        let phone = Phone::new().await;
+        for _ in 0..2 {
+            let a = phone.send(in_batch("a", 1, 2, 2), b"a");
+            let packet = phone.packet().await;
+            phone.get(&packet).await.unwrap();
+            a.await.unwrap().unwrap();
+            if phone.transfers().len() == 1 {
+                let b = phone.send(in_batch("b", 1, 2, 2), b"b");
+                let packet = phone.packet().await;
+                phone.get(&packet).await.unwrap();
+                b.await.unwrap().unwrap();
+                tokio::time::sleep(NEXT_WITHIN * 2 / 3).await;
+            }
+        }
+        tokio::time::sleep(NEXT_WITHIN * 2 / 3).await;
+        assert_eq!(phone.transfers()[1].state, TransferState::Running);
     }
 
     #[tokio::test]

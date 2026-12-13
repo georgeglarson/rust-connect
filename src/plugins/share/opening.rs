@@ -109,46 +109,24 @@ pub(crate) fn url_of(path: &Path) -> String {
     url
 }
 
-/// Whether opening the file may run it, or install something. Such a file
-/// is never opened because the device says so; the user may still do it.
-pub(super) fn may_run(file: &Path) -> bool {
-    const TYPES: &[&str] = &[
-        "apk",
-        "appimage",
-        "bat",
-        "bin",
-        "class",
-        "com",
-        "cmd",
-        "deb",
-        "desktop",
-        "exe",
-        "flatpak",
-        "flatpakref",
-        "flatpakrepo",
-        "jar",
-        "jnlp",
-        "js",
-        "kdesktop",
-        "lnk",
-        "msi",
-        "pl",
-        "ps1",
-        "py",
-        "pyc",
-        "rb",
-        "rpm",
-        "run",
-        "scr",
-        "service",
-        "sh",
-        "snap",
-        "url",
-        "vbs",
-        "wsf",
+/// Whether the file is of a kind that is only looked at or listened to. No
+/// other is opened because the device says so: it might run, or install
+/// something. The user may still do it.
+pub(super) fn is_only_shown(file: &Path) -> bool {
+    const DOCUMENTS: &[&str] = &[
+        "csv", "docx", "epub", "ics", "log", "md", "odp", "ods", "odt", "pdf", "pptx", "txt",
+        "vcf", "xlsx",
     ];
     let extension = file.extension().map(|e| e.to_string_lossy().to_lowercase());
-    extension.is_some_and(|e| TYPES.contains(&e.as_str()))
+    if extension.is_some_and(|e| DOCUMENTS.contains(&e.as_str())) {
+        return true;
+    }
+    // A drawing may hold a script, which a browser runs.
+    let mime = mime_guess::from_path(file).first();
+    mime.is_some_and(|mime| match mime.type_().as_str() {
+        "image" => mime.essence_str() != "image/svg+xml",
+        kind => matches!(kind, "audio" | "video"),
+    })
 }
 
 /// A file that arrived, and what its popup's buttons do with it.
@@ -177,12 +155,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_could_run_is_known_by_its_name() {
-        for name in ["a.sh", "a.AppImage", "x.tar.desktop", "/tmp/B.EXE"] {
-            assert!(may_run(Path::new(name)), "{name}");
+    fn what_is_opened_unasked_is_known_by_its_name() {
+        for name in [
+            "a.jpg", "B.HEIC", "a.mp4", "a.ogg", "a.pdf", "a.sh.txt", "a.docx",
+        ] {
+            assert!(is_only_shown(Path::new(name)), "{name}");
         }
-        for name in ["a.jpg", "sh", "a.pdf", "a.sh.txt"] {
-            assert!(!may_run(Path::new(name)), "{name}");
+        for name in [
+            "a.sh",
+            "a.AppImage",
+            "x.jpg.desktop",
+            "/tmp/B.EXE",
+            "a.html",
+            "a.svg",
+            "a.py",
+            "a.docm",
+            "a.unknown",
+            "pdf",
+        ] {
+            assert!(!is_only_shown(Path::new(name)), "{name}");
         }
     }
 

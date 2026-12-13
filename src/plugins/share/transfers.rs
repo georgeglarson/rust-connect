@@ -138,23 +138,25 @@ impl Transfers {
         running.is_some()
     }
 
+    /// Forget the oldest of those that are over.
+    fn forget(&self) {
+        let mut entries = self.entries();
+        let over = |e: &Entry| e.transfer.borrow().state != TransferState::Running;
+        if entries.iter().filter(|e| over(e)).count() > KEPT {
+            if let Some(oldest) = entries.iter().position(over) {
+                entries.remove(oldest);
+            }
+        }
+    }
+
     pub(crate) fn start(self: &Arc<Self>, transfer: Transfer) -> Ongoing {
         let id = self.last_id.fetch_add(1, Ordering::Relaxed) + 1;
         let transfer = watch::Sender::new(Transfer { id, ..transfer });
         let cancel = CancellationToken::new();
-        {
-            let mut entries = self.entries();
-            let over = |e: &Entry| e.transfer.borrow().state != TransferState::Running;
-            if entries.iter().filter(|e| over(e)).count() >= KEPT {
-                if let Some(oldest) = entries.iter().position(over) {
-                    entries.remove(oldest);
-                }
-            }
-            entries.push_back(Entry {
-                transfer: transfer.clone(),
-                cancel: cancel.clone(),
-            });
-        }
+        self.entries().push_back(Entry {
+            transfer: transfer.clone(),
+            cancel: cancel.clone(),
+        });
         let ongoing = Ongoing {
             transfers: self.clone(),
             transfer,
@@ -252,6 +254,7 @@ impl Ongoing {
         if !changed {
             return;
         }
+        self.transfers.forget();
         self.tell();
         let t = self.now();
         let device_id = &t.device_id;
@@ -280,9 +283,10 @@ impl Ongoing {
     fn tell(&self) {
         *self.told.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
         if let Some(events) = &self.transfers.events {
+            let transfer = self.now();
             events.broadcast(PluginEvent::TransferUpdate {
-                device_id: self.transfer.borrow().device_id.clone(),
-                transfer: self.now(),
+                device_id: transfer.device_id.clone(),
+                transfer,
             });
         }
     }
@@ -373,7 +377,10 @@ mod tests {
     fn the_oldest_that_are_over_are_forgotten() {
         let (transfers, _heard) = transfers();
         let running = start(&transfers, 1);
-        for _ in 0..KEPT + 5 {
+        // All at once, and then one after the other.
+        let many: Vec<_> = (0..KEPT + 3).map(|_| start(&transfers, 1)).collect();
+        drop(many);
+        for _ in 0..2 {
             drop(start(&transfers, 1));
         }
         let all = transfers.all();

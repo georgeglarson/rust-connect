@@ -1938,12 +1938,14 @@
         const transfers = new Map();
 
         async function loadTransfers() {
+            // Not one that an event tells of meanwhile.
+            const before = [...transfers.keys()];
             try {
                 const { data } = await fetchAPI('GET', '/transfers');
                 for (const transfer of data.transfers) transferChanged(transfer, true);
                 // A restarted daemon counts from one again.
                 const known = new Set(data.transfers.map((t) => t.id));
-                for (const id of transfers.keys()) if (!known.has(id)) transfers.delete(id);
+                for (const id of before) if (!known.has(id)) transfers.delete(id);
                 renderTransfers();
             } catch (e) { console.warn(e); }
             return [...transfers.values()];

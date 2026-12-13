@@ -25,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files keep their date, both ways, and received ones are listed under the
   desktop's recent files.
 - "Open when done": sent with `rust-connect share --open`, on the web page and
-  in the API, and done for files from a device that asks for it. Files that
-  could run something are never opened by themselves.
+  in the API, and done for files from a device that asks for it. Only pictures,
+  sound, video and common documents are ever opened by themselves.
 - Settings per device for what happens here during a call: pause what plays,
   lower or mute the sound, mute the microphone, and whether it is all put back
   afterwards. Ringing and talking have choices of their own.

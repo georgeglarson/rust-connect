@@ -58,7 +58,10 @@ pub(super) fn send(
                 path.push_str(&format!("&{key}={}", since.as_millis()));
             }
         }
-        let content = std::fs::File::open(&file.path).map_err(|e| unreadable(&file.path, &e))?;
+        let content = std::fs::File::open(&file.path).map_err(|e| {
+            let e = CliError::Api(e.to_string());
+            why(client, &batch, &file.name, done, files.len(), e)
+        })?;
         progress.start(&file.name);
         let sent = client.post_file(&path, file.size, progress.of(content));
         progress.clear();
@@ -84,6 +87,7 @@ fn look_at(file: &Path) -> Result<Sending, CliError> {
         let path = path.display();
         return Err(CliError::Usage(format!("{path} is not a regular file")));
     }
+    std::fs::File::open(&path).map_err(|e| unreadable(&path, &e))?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     Ok(Sending {
         name: name.into_owned(),

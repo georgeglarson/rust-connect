@@ -36,7 +36,10 @@ pub(super) fn remember(files: &[PathBuf]) {
     args.extend(files.iter().map(OsString::from));
     let mut command = tokio::process::Command::from(crate::utils::outside::command(program, &args));
     command.stdin(std::process::Stdio::null());
+    // Each reads the list and replaces it: two at once would lose one's files.
+    static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     tokio::spawn(async move {
+        let _turn = ONE_AT_A_TIME.lock().await;
         let ended = command.output().await;
         if !ended.as_ref().is_ok_and(|output| output.status.success()) {
             debug!(

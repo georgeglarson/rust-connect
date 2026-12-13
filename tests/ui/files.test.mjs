@@ -125,6 +125,16 @@ test('an answer that comes late does not undo an event', async () => {
   assert.equal(all.rows()[0].text, 'From the device: x.jpg, done');
 });
 
+test('a transfer that comes and goes while the list is loaded stays in it', async () => {
+  const p = open({ transfers: () => {
+    p.ctx.transferChanged(transfer({ id: 2, state: 'done', files_done: 1 }));
+    return [];
+  } });
+  p.ctx.transferChanged(transfer({ id: 1 }));
+  await p.ctx.loadTransfers();
+  assert.deepEqual(p.rows().map((row) => row.text), ['From the device: x.jpg, done'], 'the first is of an earlier daemon');
+});
+
 test('one of unknown size has a bar without a value', async () => {
   const p = open({ transfers: [transfer({ bytes: undefined, bytes_done: 99 })] });
   await p.ctx.loadTransfers();

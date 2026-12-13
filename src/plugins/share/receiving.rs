@@ -254,7 +254,7 @@ impl Receiver {
             match self.receive(device_id, &offer, ongoing).await {
                 Ok(path) => {
                     ongoing.file_done();
-                    if offer.open && opened < MAX_OPENED && !opening::may_run(&path) {
+                    if offer.open && opened < MAX_OPENED && opening::is_only_shown(&path) {
                         opened += 1;
                         self.opener.open(&path.to_string_lossy()).await;
                     }
