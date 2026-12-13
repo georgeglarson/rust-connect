@@ -189,13 +189,13 @@ impl SharePlugin {
         self
     }
 
-    /// Show on the desktop what arrives.
     /// The devices, for their names.
     pub fn with_devices(mut self, devices: Arc<crate::device::DeviceRegistry>) -> Self {
         self.receiver.devices = Some(devices);
         self
     }
 
+    /// Show on the desktop what arrives.
     pub fn with_popups(mut self, popups: Arc<super::desktop_popup::DesktopPopups>) -> Self {
         self.receiver.popups = popups;
         self.renew_sender();

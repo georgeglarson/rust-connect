@@ -130,6 +130,7 @@ async fn each_setting_changes_alone() {
             _ if name == "notify_min_urgency" => (json!("critical"), default.clone()),
             Value::Number(_) => (json!(99), default.clone()),
             _ if name.ends_with("_volume") => (json!("lower"), default.clone()),
+            _ if name == "open_links" => (json!("never"), default.clone()),
             _ if name == "screen_edge" => (json!("top"), default.clone()),
             _ if name == "notify_apps" => (
                 json!({ "Signal": { "send": false, "except": null } }),
