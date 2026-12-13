@@ -9,7 +9,9 @@ pub(crate) mod sending;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError, RwLock as StdRwLock};
+use std::time::Duration;
 
+use tokio::time::Instant;
 use tracing::{info, trace, warn};
 
 use crate::protocol::types::Packet;
@@ -17,6 +19,10 @@ use crate::utils::errors::Result;
 use crate::utils::kept_files::KeptFiles;
 
 use super::plugin::Plugin;
+
+/// What comes later is not the answer to a request for a conversation, but
+/// new messages.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct SmsAddress {
@@ -216,8 +222,9 @@ pub struct SmsPlugin {
     events: Option<Arc<crate::plugins::events::PluginEventBroadcaster>>,
     /// The conversations as files, one each. None in most tests.
     kept: Option<KeptFiles>,
-    /// Conversations whose messages were asked for and have not come yet.
-    asked: Mutex<HashSet<ThreadKey>>,
+    /// Conversations whose messages were asked for and have not come yet,
+    /// and when that was.
+    asked: Mutex<HashMap<ThreadKey, Instant>>,
     attachments: attachments::Attachments,
 }
 
@@ -329,11 +336,11 @@ impl SmsPlugin {
     /// `until`.
     pub fn request_thread(&self, device_id: &str, thread_id: i64, until: Option<i64>) -> Packet {
         let key = (device_id.to_string(), thread_id);
-        self.lock_asked().insert(key);
+        self.lock_asked().insert(key, Instant::now());
         conversation_request_packet(thread_id, until)
     }
 
-    fn lock_asked(&self) -> std::sync::MutexGuard<'_, HashSet<ThreadKey>> {
+    fn lock_asked(&self) -> std::sync::MutexGuard<'_, HashMap<ThreadKey, Instant>> {
         self.asked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -443,7 +450,7 @@ impl Plugin for SmsPlugin {
 
     /// The conversations stay, to be read while the phone is away.
     async fn on_disconnected(&self, device_id: &str) {
-        self.lock_asked().retain(|(of, _)| of != device_id);
+        self.lock_asked().retain(|(of, _), _| of != device_id);
         self.attachments.call_off(device_id);
     }
 
@@ -533,7 +540,11 @@ impl SmsPlugin {
             .all(|m| m.thread_id == messages[0].thread_id);
         // One message is between nothing. It may come with the list of
         // conversations, before the answer.
-        if messages.len() < 2 || !is_one_thread || !self.lock_asked().remove(&key) {
+        if messages.len() < 2 || !is_one_thread {
+            return HashSet::new();
+        }
+        let asked = self.lock_asked().remove(&key);
+        if asked.is_none_or(|asked| asked.elapsed() > ANSWERS_WITHIN) {
             return HashSet::new();
         }
         let dates = || messages.iter().filter_map(|m| m.date);

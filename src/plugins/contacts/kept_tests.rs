@@ -1,10 +1,9 @@
 #![allow(clippy::unwrap_used)]
 
-use std::time::Duration;
-
 use serde_json::{json, Value};
 
 use super::*;
+use crate::plugins::desktop_popup::fake::until;
 
 const PHONE: &str = "contacts-phone-aaaaaaaaaaaaaaaaaaa";
 
@@ -28,13 +27,14 @@ fn names(plugin: &ContactsPlugin) -> Vec<String> {
 
 /// The files are written in the background.
 async fn next_run(folder: &std::path::Path, wanted: &[&str]) -> ContactsPlugin {
-    loop {
-        let plugin = ContactsPlugin::new().with_folder(folder.to_path_buf());
-        if names(&plugin) == wanted {
-            return plugin;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    let run = || ContactsPlugin::new().with_folder(folder.to_path_buf());
+    let mut plugin = run();
+    until(|| {
+        plugin = run();
+        names(&plugin) == wanted
+    })
+    .await;
+    plugin
 }
 
 #[tokio::test]
@@ -69,9 +69,7 @@ async fn contacts_are_files_that_the_next_run_starts_with() {
 
     plugin.forget(PHONE).await;
     assert!(names(&plugin).is_empty());
-    while file.exists() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    until(|| !file.exists()).await;
 }
 
 struct Book;

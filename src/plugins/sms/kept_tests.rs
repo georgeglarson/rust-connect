@@ -5,6 +5,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::*;
+use crate::plugins::desktop_popup::fake::until;
 use crate::protocol::ConnectionManager;
 use crate::utils::errors::Error;
 
@@ -31,13 +32,14 @@ fn ids(plugin: &SmsPlugin) -> Vec<i64> {
 
 /// The files are written in the background.
 async fn next_run(folder: &std::path::Path, wanted: &[i64]) -> SmsPlugin {
-    loop {
-        let plugin = SmsPlugin::new().with_folder(folder.to_path_buf());
-        if ids(&plugin) == wanted {
-            return plugin;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    let run = || SmsPlugin::new().with_folder(folder.to_path_buf());
+    let mut plugin = run();
+    until(|| {
+        plugin = run();
+        ids(&plugin) == wanted
+    })
+    .await;
+    plugin
 }
 
 #[tokio::test]
@@ -98,6 +100,19 @@ async fn what_the_answer_leaves_out_was_deleted_on_the_phone() {
     // That was the answer.
     receives(&plugin, json!([message(1, 10), message(5, 50)])).await;
     assert_eq!(ids(&plugin), [1, 2, 4, 5]);
+}
+
+/// Such as that of a conversation of one message, which looks like a new
+/// message.
+#[tokio::test(start_paused = true)]
+async fn what_comes_long_after_a_request_is_not_its_answer() {
+    let plugin = SmsPlugin::new();
+    let all: Vec<Value> = (1..=3).map(|i| message(i, i * 10)).collect();
+    receives(&plugin, json!(all)).await;
+    let _ = plugin.request_thread(PHONE, 7, None);
+    tokio::time::sleep(ANSWERS_WITHIN + Duration::from_secs(1)).await;
+    receives(&plugin, json!([message(1, 10), message(3, 30)])).await;
+    assert_eq!(ids(&plugin), [1, 2, 3]);
 }
 
 #[tokio::test]
@@ -244,9 +259,7 @@ async fn a_file_is_fetched_once_and_gone_when_the_device_is() {
 
     std::fs::write(&one.path, "left").unwrap();
     p.plugin.forget(PHONE).await;
-    while one.path.exists() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    until(|| !one.path.exists()).await;
 }
 
 /// Whether the phone says how large it is or not.

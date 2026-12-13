@@ -385,7 +385,10 @@ fn shown_type(mime_type: &str) -> &str {
     let is_media = ["image/", "audio/", "video/"]
         .iter()
         .any(|kind| mime_type.starts_with(kind));
-    if is_media && !mime_type.contains("svg") && mime_type.chars().all(is_plain) {
+    if is_media
+        && !mime_type.to_ascii_lowercase().contains("svg")
+        && mime_type.chars().all(is_plain)
+    {
         mime_type
     } else {
         "application/octet-stream"
@@ -456,6 +459,7 @@ mod tests {
         for other in [
             "text/html",
             "image/svg+xml",
+            "image/SVG+xml",
             "image/png\nX: y",
             "",
             "image/a;b",
