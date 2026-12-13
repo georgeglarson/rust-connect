@@ -2054,6 +2054,10 @@ async fn test_inbound_same_cert_duplicate_replaces_when_healthy() {
         .expect("first accept must succeed");
     assert!(cm.is_connected(&INBOUND_PEER_ID.to_string()).await);
 
+    let id = INBOUND_PEER_ID.to_string();
+    let loop_token = CancellationToken::new();
+    cm.register_cancel_token(&id, loop_token.clone()).await;
+
     // Second inbound connection from the same device, same certificate,
     // while the first link is HEALTHY: Android LanLink.reset semantics —
     // the NEW socket is adopted and the old link evicted, always.
@@ -2070,6 +2074,8 @@ async fn test_inbound_same_cert_duplicate_replaces_when_healthy() {
         .expect("duplicate accept must not error");
 
     assert!(gen2 > gen1, "the replacement must take a new generation");
+    assert!(loop_token.is_cancelled(), "the old link's loop must end");
+    assert_eq!(cm.cancel_token_count().await, 0, "and its token must go");
     assert!(cm.is_connected(&INBOUND_PEER_ID.to_string()).await);
     assert_eq!(
         cm.get_generation(&INBOUND_PEER_ID.to_string()).await,
