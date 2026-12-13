@@ -402,6 +402,7 @@ async fn test_volume_control_refuses_a_phone_that_is_not_connected() {
     let app = build_router(state);
 
     let body = serde_json::json!({
+        "name": "speakers",
         "volume": 75,
         "muted": false
     });

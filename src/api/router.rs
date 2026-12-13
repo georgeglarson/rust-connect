@@ -174,6 +174,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(handlers::get_remotecommands),
         )
         .route(
+            "/api/v1/devices/{device_id}/remotecommands/edit",
+            post(handlers::edit_remotecommands),
+        )
+        .route(
             "/api/v1/devices/{device_id}/remotecommands/{key}/trigger",
             post(handlers::trigger_remotecommand),
         )
@@ -235,7 +239,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/v1/devices/{device_id}/volume",
-            post(handlers::set_volume),
+            get(handlers::get_device_volume).post(handlers::set_volume),
         )
         .route("/api/v1/systemvolume/sinks", get(handlers::get_local_sinks))
         .route(

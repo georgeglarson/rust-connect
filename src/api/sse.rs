@@ -111,6 +111,7 @@ fn kind(event: &ServerEvent) -> &'static str {
             PluginEvent::ShareUrl { .. } => "plugin.share_url",
             PluginEvent::TransferUpdate { .. } => "plugin.transfer_update",
             PluginEvent::SystemVolumeUpdate { .. } => "plugin.system_volume_update",
+            PluginEvent::DeviceVolumeUpdate { .. } => "plugin.device_volume_update",
             PluginEvent::SmsThreadsUpdate { .. } => "plugin.sms_threads_update",
             PluginEvent::ContactsUpdate { .. } => "plugin.contacts_update",
         },
@@ -150,6 +151,7 @@ pub(crate) const ALL_KINDS: &[&str] = &[
     "plugin.share_url",
     "plugin.transfer_update",
     "plugin.system_volume_update",
+    "plugin.device_volume_update",
     "plugin.sms_threads_update",
     "plugin.contacts_update",
 ];
@@ -675,10 +677,10 @@ mod tests {
 
     /// Every name in `ALL_KINDS` is what `kind` returns for a sample of
     /// constructible events, and the two lists have the same size as the
-    /// arms in `kind` (28).
+    /// arms in `kind` (30).
     #[test]
     fn test_all_kinds_matches_kind_fn_samples() {
-        assert_eq!(ALL_KINDS.len(), 29);
+        assert_eq!(ALL_KINDS.len(), 30);
         let samples: Vec<(ServerEvent, &str)> = vec![
             (
                 ServerEvent::Device(state_changed("d")),
@@ -748,6 +750,12 @@ mod tests {
                     device_id: "d".to_string(),
                 })),
                 "plugin.contacts_update",
+            ),
+            (
+                ServerEvent::Plugin(Box::new(PluginEvent::DeviceVolumeUpdate {
+                    device_id: "d".to_string(),
+                })),
+                "plugin.device_volume_update",
             ),
         ];
         for (event, expected) in samples {

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
-use super::{device_path, envelope_data, resolve_device_id};
+use super::{device_path, envelope_data, output, resolve_device_id};
 use crate::cli::client::ApiClient;
 use crate::cli::{CliError, MessagesAction};
 use crate::plugins::sms::attachments::part_id;
@@ -108,12 +108,15 @@ fn list(
             None | Some("") => "(picture or file)",
             Some(text) => text,
         };
-        let (id, date) = (thread.thread_id, date(thread.date.unwrap_or_default()));
+        let (id, date) = (
+            thread.thread_id,
+            output::local_time(thread.date.unwrap_or_default()),
+        );
         writeln!(
             out,
             "{id:>6}  {date}  {new}{}: {}",
-            one_line(&who),
-            one_line(said)
+            output::one_line(&who),
+            output::one_line(said)
         )?;
     }
     Ok(())
@@ -146,33 +149,20 @@ fn show(
         } else {
             "me"
         };
-        let (date, who) = (date(message.date.unwrap_or_default()), one_line(who));
+        let (date, who) = (
+            output::local_time(message.date.unwrap_or_default()),
+            output::one_line(who),
+        );
         let body = message.body.as_deref().unwrap_or_default();
-        writeln!(out, "{date}  {who}: {}", shown(body))?;
+        writeln!(out, "{date}  {who}: {}", output::lines(body))?;
         for file in message.attachments.iter().flatten() {
             let kind = file["mime_type"].as_str().unwrap_or("unknown");
             if let Some(id) = part_id(file) {
-                writeln!(out, "    file {id} ({})", one_line(kind))?;
+                writeln!(out, "    file {id} ({})", output::one_line(kind))?;
             }
         }
     }
     Ok(())
-}
-
-fn one_line(text: &str) -> String {
-    text.replace(char::is_control, "\u{fffd}")
-}
-
-/// Text from the phone, without what would command the terminal.
-fn shown(text: &str) -> String {
-    let lines = text.lines().map(one_line);
-    lines.collect::<Vec<_>>().join("\n    ")
-}
-
-fn date(ms: i64) -> String {
-    let date = jiff::Timestamp::from_millisecond(ms).unwrap_or_default();
-    let local = date.to_zoned_datetime(jiff::tz::TimeZone::system());
-    local.strftime("%Y-%m-%d %H:%M").to_string()
 }
 
 fn unreadable(path: &Path, e: &std::io::Error) -> CliError {

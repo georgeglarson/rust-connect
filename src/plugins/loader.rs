@@ -158,7 +158,10 @@ pub fn load_default_plugins(
         // Session D-Bus screensaver backend is enabled only at the
         // production entry point (bootstrap.rs create_state).
         screensaver_inhibit: Arc::new(super::ScreensaverInhibitPlugin::new()),
-        remotecommands: Arc::new(super::RemoteCommandsPlugin::new(plugin_events.clone())),
+        remotecommands: Arc::new(
+            super::RemoteCommandsPlugin::new(plugin_events.clone())
+                .with_folder(settings.data_dir.join("remote-commands")),
+        ),
         // Session portal backend is enabled only at the production
         // entry point (bootstrap.rs create_state), same gate as
         // clipboard/mpris/screensaver_inhibit/pausemusic/systemvolume.

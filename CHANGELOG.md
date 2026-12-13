@@ -13,6 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Commands for what only the API or the web page could do: `lock`, `unlock`,
+  `battery`, `signal`, `calls`, `contacts`, `notifications` (reply, press a
+  button, dismiss), `notify`, `run` (another device's commands), `type`,
+  `media`, `volume` and `id`. `share` takes links and, with `--text`, a text;
+  `ping` a message; `devices` has `--available`, `--ids` and `--names`.
+- The command line takes a device by its name.
+- Completion in bash, zsh and fish, of device names too. The package and the
+  install script put it in place; `rust-connect completion <shell>` prints it.
+- `message` in `POST /ping`: what the device shows instead of "Ping!".
+- The commands another device offers, on the web page: run them, and open its
+  list of commands on its own screen (`POST /devices/{id}/remotecommands/edit`).
+  They are listed while it is away too.
+- The outputs of another computer on the web page, each with its volume, mute
+  and whether it is the one in use, in place of a slider that did nothing.
+  `GET /devices/{id}/volume`, `enabled` in `POST /devices/{id}/volume`, and the
+  event `plugin.device_volume_update`.
 - What plays on the phone is a player of this desktop: media keys, the panel,
   the lock screen and `playerctl` control it. A setting per device turns that
   off (`show_players`).
@@ -153,6 +169,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Outputs with nothing plugged in, such as a screen's, are not offered to the
+  phone.
+- `POST /devices/{id}/volume` needs the `name` of the output. Without it nothing
+  happened.
 - `POST /devices/{id}/clipboard/request` is gone: it asked the device for its
   clipboard in a way no device answers. `POST /devices/{id}/clipboard/take`
   puts what the device sent last on the clipboard.

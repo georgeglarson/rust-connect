@@ -77,6 +77,9 @@ pub const PLUGIN_NAME: &str = "systemvolume";
 /// `max_volume` is not yet known (kde reports it per sink, pulse.cpp:71).
 const DEFAULT_MAX_VOLUME: i64 = 65_536;
 
+/// Far more outputs than a computer has.
+const MAX_SINKS: usize = 256;
+
 /// One PulseAudio sink as the desktop peer describes it.
 ///
 /// Keys match the object kdeconnect-kde puts in `sinkList`
@@ -343,6 +346,14 @@ impl Plugin for SystemVolumePlugin {
 // ---------------------------------------------------------------------------
 
 impl SystemVolumePlugin {
+    /// Whoever shows the device's outputs hears that they changed.
+    fn tell(&self, device_id: &str) {
+        let event = crate::plugins::events::PluginEvent::DeviceVolumeUpdate {
+            device_id: device_id.to_string(),
+        };
+        self.provider.plugin_events.broadcast(event);
+    }
+
     async fn handle_controller_state(
         &self,
         device_id: &str,
@@ -359,7 +370,7 @@ impl SystemVolumePlugin {
         use serde_json::Value;
         if let Some(list) = display(device_id, body, "sinkList", Value::as_array) {
             let mut parsed: HashMap<String, SinkState> = HashMap::new();
-            for entry in list {
+            for entry in list.iter().take(MAX_SINKS) {
                 // Each entry is read like a display body: an unusable
                 // optional field takes its default, as if absent, and the
                 // sink is kept. An entry that cannot be read is left out
@@ -390,6 +401,7 @@ impl SystemVolumePlugin {
                 .write()
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(device_id.to_string(), parsed);
+            self.tell(device_id);
             return Ok(None);
         }
 
@@ -435,6 +447,8 @@ impl SystemVolumePlugin {
             event = "systemvolume_update",
             "Received system volume update"
         );
+        drop(guard);
+        self.tell(device_id);
 
         Ok(None)
     }
@@ -458,7 +472,7 @@ async fn handle_subscribe_event(
         SubscribeEvent::SinkAdded { .. }
         | SubscribeEvent::SinkRemoved { .. }
         | SubscribeEvent::SinkChanged { .. }
-        | SubscribeEvent::DefaultSinkChanged { .. } => match backend.list_sinks().await {
+        | SubscribeEvent::DefaultSinkChanged { .. } => match backend.plugged_sinks().await {
             Ok(list) => Some(list),
             Err(e) => {
                 warn!(
@@ -862,6 +876,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn each_change_of_another_computers_outputs_is_told() {
+        let plugin = SystemVolumePlugin::new();
+        let mut heard = plugin.provider.plugin_events.subscribe();
+        let mut says = async |body: serde_json::Value| {
+            let said = plugin.handle_packet("laptop", controller_state_packet(body));
+            said.await.expect("read");
+            heard.try_recv().ok()
+        };
+        let list: Vec<_> = (0..300)
+            .map(|i| json!({ "name": format!("s{i}") }))
+            .collect();
+        for body in [
+            json!({ "sinkList": list }),
+            json!({ "name": "s0", "volume": 5 }),
+        ] {
+            let told = says(body.clone()).await;
+            let Some(crate::plugins::PluginEvent::DeviceVolumeUpdate { device_id }) = told else {
+                panic!("{body} gave {told:?}");
+            };
+            assert_eq!(device_id, "laptop");
+        }
+        assert!(says(json!({ "name": "unknown", "volume": 5 }))
+            .await
+            .is_none());
+        assert_eq!(plugin.get_sinks("laptop").len(), MAX_SINKS);
+    }
+
+    #[tokio::test]
     async fn test_sink_list_replaces_previous_set() {
         let plugin = SystemVolumePlugin::new();
         plugin
@@ -1030,6 +1072,7 @@ mod tests {
                 muted: Some(false),
                 enabled: Some(true),
                 channels: vec![],
+                unplugged: false,
             },
             LocalSinkState {
                 name: "s2".to_string(),
@@ -1039,6 +1082,7 @@ mod tests {
                 muted: Some(true),
                 enabled: Some(false),
                 channels: vec![],
+                unplugged: false,
             },
         ];
         let backend = MockBackend::new()
@@ -1079,6 +1123,7 @@ mod tests {
             enabled: Some(true),
             description: Some("d".to_string()),
             channels: vec![],
+            unplugged: false,
         }]);
         let backend_arc = backend.clone();
         let plugin = SystemVolumePlugin::new();
@@ -1121,6 +1166,7 @@ mod tests {
                 enabled: Some(true),
                 description: Some("d".to_string()),
                 channels: vec![],
+                unplugged: false,
             }]);
             let backend_arc = backend.clone();
             let plugin = SystemVolumePlugin::new();
@@ -1168,6 +1214,7 @@ mod tests {
             enabled: Some(true),
             description: Some("d".to_string()),
             channels: vec![],
+            unplugged: false,
         }]);
         let backend_arc = backend.clone();
         let plugin = SystemVolumePlugin::new();
@@ -1320,6 +1367,7 @@ mod tests {
             muted: Some(true),
             enabled: Some(true),
             channels: vec![],
+            unplugged: false,
         }]);
         let got = plugin.get_local_sinks();
         assert_eq!(got.len(), 1);
@@ -1365,6 +1413,7 @@ mod tests {
             muted: Some(false),
             enabled: Some(true),
             channels: vec![],
+            unplugged: false,
         }
     }
 
@@ -1870,6 +1919,7 @@ mod tests {
             max_volume: Some(65_536),
             description: Some("d".to_string()),
             channels: vec![],
+            unplugged: false,
         }];
         let deltas = build_deltas(&old_map, &new_sinks);
         assert_eq!(deltas.len(), 3);
@@ -1897,6 +1947,7 @@ mod tests {
             enabled: Some(true),
             description: Some("d".to_string()),
             channels: vec![],
+            unplugged: false,
         }]);
         let inner: Arc<dyn VolumeBackend> = backend;
         let list = handle_subscribe_event(
@@ -2074,6 +2125,7 @@ mod tests {
             muted: upstream_entry["muted"].as_bool(),
             enabled: upstream_entry["enabled"].as_bool(),
             channels: vec![],
+            unplugged: false,
         }];
         let backend = MockBackend::new()
             .with_sinks(sinks.clone())

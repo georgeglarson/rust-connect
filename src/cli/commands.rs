@@ -5,9 +5,13 @@
 //! write. The clap surface, the error type and the client-option
 //! resolution stay in `super`.
 
+mod complete;
+mod device;
 mod files;
 mod messages;
+mod notifications;
 mod share;
+mod sound;
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -16,9 +20,10 @@ use serde_json::json;
 
 use super::client::{self, ApiClient, ClientConfig};
 use super::output::{self, format_uptime, DeviceRow};
-use super::{Cli, CliError, ClipboardAction, Command, CommandsChange};
+use super::{Cli, CliError, ClipboardAction, Command, CommandsChange, DeviceList};
 use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
 use crate::services::finding::{Computer, ComputerChange};
+pub(super) use device::special_keys;
 
 /// Android closes its pairing window after ~30s; poll a little past it.
 const PAIR_TIMEOUT: Duration = Duration::from_secs(35);
@@ -52,6 +57,12 @@ pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), Cli
     if let Command::SidePanel { root, folders } = command {
         return Ok(crate::plugins::sftp::side_panel::write(root, folders)?);
     }
+    if let Command::Complete { words } = command {
+        return complete::complete(cli, words, out);
+    }
+    if let Command::Completion { shell } = command {
+        return Ok(write!(out, "{}", complete::script(*shell))?);
+    }
     let opts = cli.resolve_client_opts()?;
     let client = ApiClient::new(ClientConfig {
         base_url: opts.api_url,
@@ -69,7 +80,8 @@ pub fn execute(
 ) -> Result<(), CliError> {
     match command {
         Command::Status => cmd_status(client, json, out),
-        Command::Devices => cmd_devices(client, json, out),
+        Command::Devices(list) => cmd_devices(client, list, json, out),
+        Command::Id => cmd_id(client, json, out),
         Command::Search => cmd_search(client, json, out),
         Command::Found => cmd_found(client, json, out),
         Command::Computer {
@@ -93,7 +105,38 @@ pub fn execute(
         Command::Pair { device_id, yes, .. } => cmd_pair(client, device_id, *yes, json, out),
         Command::Encryption { device_id } => cmd_encryption(client, device_id, json, out),
         Command::Unpair { device_id } => cmd_unpair(client, device_id, json, out),
-        Command::Ping { device_id } => cmd_ping(client, device_id, json, out),
+        Command::Ping { device_id, message } => {
+            cmd_ping(client, device_id, message.as_deref(), json, out)
+        }
+        Command::Lock { device_id } => device::lock(client, device_id, true, json, out),
+        Command::Unlock { device_id } => device::lock(client, device_id, false, json, out),
+        Command::Battery { device_id } => device::battery(client, device_id, json, out),
+        Command::Signal { device_id } => device::signal(client, device_id, json, out),
+        Command::Calls { device_id, mute } => device::calls(client, device_id, *mute, json, out),
+        Command::Contacts { device_id, search } => {
+            device::contacts(client, device_id, search.as_deref(), json, out)
+        }
+        Command::Notifications { device_id, action } => {
+            notifications::run(client, device_id, action.as_ref(), json, out)
+        }
+        Command::Notify {
+            device_id,
+            title,
+            text,
+            app,
+        } => notifications::notify(client, device_id, title, text, app, json, out),
+        Command::Run {
+            device_id,
+            command,
+            edit,
+        } => device::run(client, device_id, command.as_deref(), *edit, json, out),
+        Command::Type(keys) => device::keys(client, &keys.device_id, keys, json, out),
+        Command::Media { device_id, change } => sound::media(client, device_id, change, json, out),
+        Command::Volume { device_id, change } => {
+            sound::volume(client, device_id, change, json, out)
+        }
+        // They need no daemon's answer (`run`).
+        Command::Completion { .. } | Command::Complete { .. } => Ok(()),
         Command::Ring { device_id } => cmd_ring(client, device_id, json, out),
         Command::Plugins { device_id } => cmd_plugins(client, device_id, json, out),
         Command::Plugin {
@@ -114,8 +157,14 @@ pub fn execute(
         }
         Command::Share {
             device_id,
+            text: Some(text),
+            ..
+        } => share::text(client, device_id, text, json, out),
+        Command::Share {
+            device_id,
             files,
             open,
+            text: None,
         } => share::send(client, device_id, files, *open, json, out),
         Command::Messages { device_id, action } => {
             messages::run(client, device_id, action.as_ref(), json, out)
@@ -140,6 +189,40 @@ fn envelope_data(body: &str) -> Result<serde_json::Value, CliError> {
     let value: serde_json::Value = serde_json::from_str(body)
         .map_err(|e| CliError::Api(format!("invalid JSON from daemon: {e}")))?;
     Ok(value.get("data").cloned().unwrap_or(value))
+}
+
+/// The list called `field` in an answer. One without it is no empty list.
+fn list_in(data: &serde_json::Value, field: &str) -> Result<Vec<serde_json::Value>, CliError> {
+    let list = data[field].as_array().cloned();
+    list.ok_or_else(|| CliError::Api(format!("daemon reply has no {field}")))
+}
+
+/// The one of `names` that is `wanted`, or the only one it is a part of.
+fn match_one<'a>(
+    names: impl Iterator<Item = &'a str>,
+    wanted: &str,
+    what: &str,
+) -> Result<&'a str, CliError> {
+    let names: Vec<&str> = names.collect();
+    if let Some(name) = names.iter().find(|name| **name == wanted) {
+        return Ok(name);
+    }
+    let part = wanted.trim().to_lowercase();
+    let has = |name: &&&str| !part.is_empty() && name.to_lowercase().contains(&part);
+    let found: Vec<&&str> = names.iter().filter(has).collect();
+    match found[..] {
+        [name] => Ok(name),
+        [] => Err(CliError::Usage(format!("no {what} matches '{wanted}'"))),
+        _ => Err(CliError::Usage(format!(
+            "'{wanted}' matches more than one {what}"
+        ))),
+    }
+}
+
+/// What came of it: the daemon's answer with `--json`, else `words`.
+fn say(json: bool, body: &str, words: &str, out: &mut impl Write) -> Result<(), CliError> {
+    writeln!(out, "{}", if json { body } else { words })?;
+    Ok(())
 }
 
 fn device_path(device_id: &str) -> String {
@@ -180,51 +263,51 @@ fn fetch_all_devices(client: &ApiClient) -> Result<serde_json::Value, CliError> 
     }
 }
 
-/// Resolve a CLI device argument to a full device ID. `devices` prints
-/// truncated IDs, so commands accept a unique (case-sensitive) prefix of a
-/// known device's full ID; full IDs keep working as exact matches.
-fn resolve_device_id(client: &ApiClient, id_or_prefix: &str) -> Result<String, CliError> {
-    let data = fetch_all_devices(client)?;
-    let ids: Vec<&str> = data
-        .get("devices")
-        .and_then(|d| d.as_array())
-        .map(|devices| {
-            devices
-                .iter()
-                .filter_map(|d| d.get("id").and_then(|v| v.as_str()))
-                .collect()
-        })
-        .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
-    match_device_id(&ids, id_or_prefix)
+/// Resolve a CLI device argument to a full device ID: a device's ID, its
+/// name in any case, or the start of its ID, which is all that `devices`
+/// prints.
+fn resolve_device_id(client: &ApiClient, wanted: &str) -> Result<String, CliError> {
+    let devices = list_in(&fetch_all_devices(client)?, "devices")?;
+    let text = |device: &'_ serde_json::Value, key: &str| {
+        device[key].as_str().unwrap_or_default().to_string()
+    };
+    let devices: Vec<(String, String)> = devices
+        .iter()
+        .map(|device| (text(device, "id"), text(device, "name")))
+        .collect();
+    match_device_id(&devices, wanted)
 }
 
-/// Pure matching behind `resolve_device_id`: exact match wins, otherwise a
-/// unique prefix; an empty argument, ambiguity and no-match are usage
-/// errors.
-fn match_device_id(ids: &[&str], id_or_prefix: &str) -> Result<String, CliError> {
+/// Pure matching behind `resolve_device_id`, on each device's ID and name.
+/// An empty argument, ambiguity and no match are usage errors.
+fn match_device_id(devices: &[(String, String)], wanted: &str) -> Result<String, CliError> {
     // "" is a prefix of every id: with one device known, an empty argument
     // would pick it.
-    if id_or_prefix.trim().is_empty() {
-        return Err(CliError::Usage("a device id is required".to_string()));
+    if wanted.trim().is_empty() {
+        return Err(CliError::Usage(
+            "a device name or id is required".to_string(),
+        ));
     }
-    if let Some(exact) = ids.iter().find(|id| **id == id_or_prefix) {
-        return Ok(exact.to_string());
+    if devices.iter().any(|(id, _)| id == wanted) {
+        return Ok(wanted.to_string());
     }
-    let matches: Vec<&str> = ids
-        .iter()
-        .filter(|id| id.starts_with(id_or_prefix))
-        .copied()
-        .collect();
-    match matches.len() {
-        1 => Ok(matches[0].to_string()),
-        0 => Err(CliError::Usage(format!(
-            "no device matches '{id_or_prefix}'"
-        ))),
-        _ => Err(CliError::Usage(format!(
-            "'{id_or_prefix}' is ambiguous — matches: {}",
-            matches.join(", ")
-        ))),
+    let name = wanted.to_lowercase();
+    let by_name = devices.iter().filter(|(_, n)| n.to_lowercase() == name);
+    let by_start = devices.iter().filter(|(id, _)| id.starts_with(wanted));
+    for matches in [by_name.collect::<Vec<_>>(), by_start.collect()] {
+        match matches[..] {
+            [] => {}
+            [(id, _)] => return Ok(id.clone()),
+            _ => {
+                let ids: Vec<&str> = matches.iter().map(|(id, _)| id.as_str()).collect();
+                return Err(CliError::Usage(format!(
+                    "'{wanted}' is ambiguous — matches: {}",
+                    ids.join(", ")
+                )));
+            }
+        }
     }
+    Err(CliError::Usage(format!("no device matches '{wanted}'")))
 }
 
 fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(), CliError> {
@@ -338,8 +421,27 @@ fn cmd_computer(
     Ok(())
 }
 
-fn cmd_devices(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(), CliError> {
-    let data = fetch_all_devices(client)?;
+fn cmd_id(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(), CliError> {
+    let body = client.get("/api/v1/computer")?;
+    let data = envelope_data(&body)?;
+    let id = data["id"]
+        .as_str()
+        .ok_or_else(|| CliError::Api("daemon reply has no id".to_string()))?;
+    say(json, &json!({ "id": id }).to_string(), id, out)
+}
+
+fn cmd_devices(
+    client: &ApiClient,
+    list: &DeviceList,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let mut data = fetch_all_devices(client)?;
+    if list.available {
+        let mut devices = list_in(&data, "devices")?;
+        devices.retain(|device| is_paired(device) && device["state"] == "connected");
+        data = json!({ "total": devices.len(), "devices": devices });
+    }
     if json {
         writeln!(
             out,
@@ -355,6 +457,17 @@ fn cmd_devices(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(
         .and_then(|d| d.as_array())
         .cloned()
         .ok_or_else(|| CliError::Api(NO_DEVICES_LIST.to_string()))?;
+
+    if list.ids || list.names {
+        for device in &devices {
+            let wanted = [(list.ids, "id"), (list.names, "name")];
+            let parts = wanted.iter().filter(|(wanted, _)| *wanted);
+            let parts = parts.map(|(_, key)| device[*key].as_str().unwrap_or_default());
+            let line = parts.collect::<Vec<_>>().join(" ");
+            writeln!(out, "{}", output::one_line(&line))?;
+        }
+        return Ok(());
+    }
 
     let mut rows = Vec::with_capacity(devices.len());
     for device in &devices {
@@ -684,11 +797,16 @@ fn cmd_unpair(
 fn cmd_ping(
     client: &ApiClient,
     device_id: &str,
+    message: Option<&str>,
     json: bool,
     out: &mut impl Write,
 ) -> Result<(), CliError> {
     let device_id = resolve_device_id(client, device_id)?;
-    let body = client.post_json("/api/v1/ping", &json!({ "device_id": device_id }))?;
+    let ping = match message {
+        Some(message) => json!({ "device_id": device_id, "message": message }),
+        None => json!({ "device_id": device_id }),
+    };
+    let body = client.post_json("/api/v1/ping", &ping)?;
     if json {
         writeln!(out, "{body}")?;
     } else {
@@ -862,7 +980,7 @@ fn cmd_notify_apps(
         let on = if app["send"] == false { "off" } else { "on" };
         // Other programs chose the name; it must not steer the terminal.
         let name = app["name"].as_str().unwrap_or_default();
-        let name = name.replace(char::is_control, "\u{fffd}");
+        let name = output::one_line(name);
         match app["except"].as_str() {
             Some(except) => writeln!(out, "{on:<3}  {name}  except {except:?}")?,
             None => writeln!(out, "{on:<3}  {name}")?,
@@ -1078,9 +1196,51 @@ mod tests {
         assert!(envelope_data("not json").is_err());
     }
 
+    fn nameless(ids: &[&str]) -> Vec<(String, String)> {
+        ids.iter()
+            .map(|id| (id.to_string(), String::new()))
+            .collect()
+    }
+
+    /// A name in any case is enough, but for two devices that share it.
+    #[test]
+    fn test_match_device_id_by_name() {
+        let device = |id: &str, name: &str| (id.to_string(), name.to_string());
+        let devices = [
+            device("abc1", "Pixel 8"),
+            device("abc2", "Desk"),
+            device("ddd", "desk"),
+            device("eee", "abc2"),
+            device("fff", "ddde"),
+        ];
+        let wanted = |name: &str| match_device_id(&devices, name).map_err(|e| e.to_string());
+        assert_eq!(wanted("pixel 8").expect("by name"), "abc1");
+        assert_eq!(wanted("abc2").expect("the id first"), "abc2");
+        assert_eq!(wanted("ddde").expect("by name"), "fff");
+        let two = wanted("Desk").expect_err("two");
+        assert!(two.contains("abc2, ddd"), "{two}");
+        assert!(wanted("pixel").is_err(), "a part of a name");
+    }
+
+    #[test]
+    fn test_match_one() {
+        let names = ["0|app|1", "0|app|12", "Spotify"];
+        let one = |wanted: &str| match_one(names.into_iter(), wanted, "player").ok();
+        assert_eq!(
+            one("0|app|1"),
+            Some("0|app|1"),
+            "also when it starts another"
+        );
+        assert_eq!(one("|12"), Some("0|app|12"));
+        assert_eq!(one("spot"), Some("Spotify"));
+        assert_eq!(one("app"), None);
+        assert_eq!(one(" "), None);
+        assert_eq!(one("x"), None);
+    }
+
     #[test]
     fn test_match_device_id_exact_match_wins() {
-        let ids = ["abcdef1234567890", "abcdef9999999999"];
+        let ids = nameless(&["abcdef1234567890", "abcdef9999999999"]);
         // An exact full ID resolves even when it prefixes another ID.
         assert_eq!(
             match_device_id(&ids, "abcdef1234567890").expect("exact match"),
@@ -1090,7 +1250,7 @@ mod tests {
 
     #[test]
     fn test_match_device_id_unique_prefix() {
-        let ids = ["0123456789abcdef0123456789abcdef", "f00d00baa1"];
+        let ids = nameless(&["0123456789abcdef0123456789abcdef", "f00d00baa1"]);
         assert_eq!(
             match_device_id(&ids, "01234567").expect("unique prefix"),
             "0123456789abcdef0123456789abcdef"
@@ -1099,7 +1259,7 @@ mod tests {
 
     #[test]
     fn test_match_device_id_ambiguous_prefix_lists_candidates() {
-        let ids = ["abcdef1234567890", "abcdef9999999999", "f00d00baa1"];
+        let ids = nameless(&["abcdef1234567890", "abcdef9999999999", "f00d00baa1"]);
         let err = match_device_id(&ids, "abcdef").expect_err("ambiguous prefix");
         let msg = err.to_string();
         assert!(msg.contains("ambiguous"), "{msg}");
@@ -1110,7 +1270,7 @@ mod tests {
 
     #[test]
     fn test_match_device_id_no_match() {
-        let ids = ["0123456789abcdef0123456789abcdef"];
+        let ids = nameless(&["0123456789abcdef0123456789abcdef"]);
         let err = match_device_id(&ids, "zzzz").expect_err("no match");
         assert!(err.to_string().contains("no device matches 'zzzz'"));
         assert!(match_device_id(&[], "anything").is_err());
@@ -1131,7 +1291,7 @@ mod tests {
     /// prefix match: "" is a prefix of every id.
     #[test]
     fn test_match_device_id_refuses_an_empty_argument() {
-        let ids = ["abcdef1234567890"];
+        let ids = nameless(&["abcdef1234567890"]);
         for empty in ["", "   ", "\t"] {
             let err = match_device_id(&ids, empty).expect_err("empty argument");
             assert!(

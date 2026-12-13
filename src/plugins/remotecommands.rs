@@ -1,7 +1,7 @@
 //! Remote Commands plugin
 //!
-//! Single Responsibility: Receive command list from the connected device and
-//! send commands to trigger them.
+//! Single Responsibility: know the commands a device offers, also while it
+//! is away. Running one is a request to the device (the API's).
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -13,6 +13,16 @@ use crate::plugins::plugin::Plugin;
 use crate::plugins::tool::{Tool, ToolParameter};
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
+use crate::utils::kept_files::KeptFiles;
+
+/// What is kept of a device, for when it is away.
+const FILE: &str = "commands.json";
+
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    commands: HashMap<String, RemoteCommand>,
+    can_add_command: bool,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RemoteCommand {
@@ -29,6 +39,7 @@ pub struct RemoteCommandsPlugin {
     /// list by kde's own consumer
     /// (plugins/remotecommands/remotecommandsplugin.cpp:29-32).
     can_add_command: RwLock<HashMap<String, bool>>,
+    kept: Option<KeptFiles>,
 }
 
 impl RemoteCommandsPlugin {
@@ -37,7 +48,26 @@ impl RemoteCommandsPlugin {
             plugin_events,
             commands: RwLock::new(HashMap::new()),
             can_add_command: RwLock::new(HashMap::new()),
+            kept: None,
         }
+    }
+
+    /// Keep the lists below `folder`, and start with those of the last run.
+    pub fn with_folder(mut self, folder: std::path::PathBuf) -> Self {
+        let kept = KeptFiles::new(folder);
+        let mut commands = HashMap::new();
+        let mut can_add = HashMap::new();
+        for (device_id, _, content) in kept.load() {
+            // Without it the device is asked again anyway.
+            if let Ok(last) = serde_json::from_slice::<Kept>(&content) {
+                commands.insert(device_id.clone(), last.commands);
+                can_add.insert(device_id, last.can_add_command);
+            }
+        }
+        self.commands = RwLock::new(commands);
+        self.can_add_command = RwLock::new(can_add);
+        self.kept = Some(kept);
+        self
     }
 
     pub fn get_commands(&self, device_id: &str) -> Option<HashMap<String, RemoteCommand>> {
@@ -116,7 +146,10 @@ impl Plugin for RemoteCommandsPlugin {
         )]
     }
 
-    async fn on_disconnected(&self, device_id: &str) {
+    async fn forget(&self, device_id: &str) {
+        if let Some(kept) = &self.kept {
+            kept.forget(device_id);
+        }
         match self.commands.write() {
             Ok(mut commands) => {
                 commands.remove(device_id);
@@ -195,6 +228,13 @@ impl Plugin for RemoteCommandsPlugin {
             "Received remote command list"
         );
 
+        if let Some(kept) = &self.kept {
+            let last = Kept {
+                commands: commands.clone(),
+                can_add_command: can_add,
+            };
+            kept.set(device_id, FILE, serde_json::to_vec(&last).ok());
+        }
         match self.commands.write() {
             Ok(mut cmds) => {
                 cmds.insert(device_id.to_string(), commands.clone());
@@ -460,8 +500,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_on_disconnected_clears_state() {
-        let (plugin, _) = setup();
+    async fn test_the_list_outlasts_the_link_and_the_run_but_not_the_pairing() {
+        let dir = tempfile::tempdir().unwrap();
+        let plugin = setup().0.with_folder(dir.path().to_path_buf());
         plugin
             .handle_packet(
                 "device1",
@@ -473,7 +514,23 @@ mod tests {
             .await
             .unwrap();
         plugin.on_disconnected("device1").await;
-        assert!(plugin.get_commands("device1").is_none());
-        assert!(!plugin.can_add_command("device1"));
+        assert_eq!(plugin.get_commands("device1").unwrap()["a"].name, "Kill");
+
+        // The files are written in the background.
+        let next_run = async |there: bool| loop {
+            let plugin = setup().0.with_folder(dir.path().to_path_buf());
+            if plugin.get_commands("device1").is_some() == there {
+                return plugin;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        };
+        let next = next_run(true).await;
+        assert_eq!(next.get_commands("device1").unwrap()["a"].name, "Kill");
+        assert!(next.can_add_command("device1"));
+
+        next.forget("device1").await;
+        assert!(next.get_commands("device1").is_none());
+        assert!(!next.can_add_command("device1"));
+        next_run(false).await;
     }
 }

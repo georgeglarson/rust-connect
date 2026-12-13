@@ -128,6 +128,10 @@ pub enum PluginEvent {
     SystemVolumeUpdate {
         sinks: Vec<crate::plugins::systemvolume::SinkState>,
     },
+    /// The outputs of another computer changed, or how loud they are.
+    DeviceVolumeUpdate {
+        device_id: String,
+    },
     /// The phone's stored contacts changed: names shown next to numbers
     /// may be different now.
     ContactsUpdate {

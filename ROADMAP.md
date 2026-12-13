@@ -32,9 +32,8 @@ the existing KDE Connect Android app.
   device's own setting wins). KDE Connect's defaults apply:
   screensaver-inhibit, sendnotifications and shareinputdevices start off
   (#102).
-- A CLI client on top of that API (`status`, `devices`, `pair`, `unpair`,
-  `ping`, `share`, `clipboard`, `plugins`, `plugin`), so the API is not
-  curl-only.
+- A CLI client on top of that API, for all it does that fits in a terminal,
+  with completion in bash, zsh and fish. It takes a device by its name.
 - An embedded troubleshooting web UI served from the binary at `/ui`.
 - cargo-fuzz targets over the packet deserializer and the UDP identity
   decode path, with a seeded corpus and a CI smoke pass on every PR that
@@ -193,14 +192,13 @@ working is the last group.
 - [x] Album art of the phone's song; seek, position, volume, loop and shuffle.
 - [x] The playback speed of this computer's players.
 - [x] Hiding this computer's players while controlling the phone's.
-- [ ] Another computer's outputs, listed and changed. The web page's volume
-      slider does nothing today.
-- [ ] Unplugged outputs left out.
+- [x] Another computer's outputs, listed and changed.
+- [x] Unplugged outputs left out.
 
 **Commands**
 
 - [x] Lock, restart, log out, power off and suspend to choose from.
-- [ ] The other device's commands: a list to run, kept while it is away, and
+- [x] The other device's commands: a list to run, kept while it is away, and
       opening its editor.
 - [x] A command can tell which device started it, and stops when that device is
       unpaired.
@@ -226,11 +224,6 @@ working is the last group.
 - [ ] A tray icon: pairing, battery, signal, the device's actions, on and off.
 - [ ] Keyboard shortcuts for a device's actions.
 - [ ] Sound, popup or nothing, per kind of event.
-- [ ] Commands for what so far only the API or the web page does, at least all
-      that `kdeconnect-cli` and GSConnect's have: send an SMS, list and run the
-      phone's commands, send and list notifications, mount, lock and unlock, send
-      keys, share texts and links, ping with a message, search again, own id. A
-      device by its name; shell completion.
 - [ ] "Send to device" in file managers; `tel:` links and any other link.
 - [ ] A browser extension that sends pages and links.
 - [ ] A panel widget for Plasma.

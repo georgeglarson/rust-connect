@@ -1,0 +1,19 @@
+#compdef rust-connect
+# zsh completion for rust-connect
+_rust_connect() {
+    local line
+    local -a offers
+    for line in "${(@f)$(rust-connect complete -- "${(@)words[2,CURRENT]}" 2>/dev/null)}"; do
+        [[ -n $line ]] && offers+=("${${line%%$'\t'*}//:/\\:}:${line#*$'\t'}")
+    done
+    if (( $#offers )); then
+        _describe 'rust-connect' offers
+    else
+        _files
+    fi
+}
+if [[ $funcstack[1] == _rust-connect ]]; then
+    _rust_connect "$@"
+else
+    compdef _rust_connect rust-connect
+fi

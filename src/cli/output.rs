@@ -69,6 +69,25 @@ pub fn format_uptime(secs: u64) -> String {
     }
 }
 
+/// Text another device or program chose, on one line and without what would
+/// command the terminal.
+pub fn one_line(text: &str) -> String {
+    text.replace(char::is_control, "\u{fffd}")
+}
+
+/// The same with its lines kept, those after the first set in.
+pub fn lines(text: &str) -> String {
+    let lines = text.lines().map(one_line);
+    lines.collect::<Vec<_>>().join("\n    ")
+}
+
+/// Milliseconds since the epoch as the time here.
+pub fn local_time(ms: i64) -> String {
+    let date = jiff::Timestamp::from_millisecond(ms).unwrap_or_default();
+    let local = date.to_zoned_datetime(jiff::tz::TimeZone::system());
+    local.strftime("%Y-%m-%d %H:%M").to_string()
+}
+
 /// Maximum width of the NAME column before truncation.
 const MAX_NAME_WIDTH: usize = 30;
 

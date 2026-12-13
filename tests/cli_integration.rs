@@ -178,7 +178,13 @@ fn test_devices_table_request_shape_and_output() {
     });
 
     let mut out = Vec::new();
-    execute(&server.client(), &Command::Devices, false, &mut out).expect("devices succeeds");
+    execute(
+        &server.client(),
+        &Command::Devices(Default::default()),
+        false,
+        &mut out,
+    )
+    .expect("devices succeeds");
     let output = String::from_utf8(out).expect("utf8");
 
     let requests = server.recorded();
@@ -214,7 +220,13 @@ fn test_devices_json_merged_output() {
     });
 
     let mut out = Vec::new();
-    execute(&server.client(), &Command::Devices, true, &mut out).expect("devices succeeds");
+    execute(
+        &server.client(),
+        &Command::Devices(Default::default()),
+        true,
+        &mut out,
+    )
+    .expect("devices succeeds");
     let output = String::from_utf8(out).expect("utf8");
     let parsed: serde_json::Value = serde_json::from_str(&output).expect("valid JSON output");
     // --json prints the merged (all-pages) data object, not one page's
@@ -231,8 +243,13 @@ fn test_devices_reply_without_a_devices_list_is_an_error() {
     let server = MockServer::start(|_, _| (200, envelope(serde_json::json!({}))));
 
     let mut out = Vec::new();
-    let err = execute(&server.client(), &Command::Devices, false, &mut out)
-        .expect_err("a daemon reply without a devices list must be an error");
+    let err = execute(
+        &server.client(),
+        &Command::Devices(Default::default()),
+        false,
+        &mut out,
+    )
+    .expect_err("a daemon reply without a devices list must be an error");
     assert!(
         err.to_string().contains("no \"devices\" list"),
         "unexpected error: {err}"
@@ -245,8 +262,13 @@ fn test_devices_reply_without_a_total_is_an_error() {
     let server = MockServer::start(|_, _| (200, envelope(serde_json::json!({ "devices": [] }))));
 
     let mut out = Vec::new();
-    let err = execute(&server.client(), &Command::Devices, false, &mut out)
-        .expect_err("a daemon reply without a total must be an error");
+    let err = execute(
+        &server.client(),
+        &Command::Devices(Default::default()),
+        false,
+        &mut out,
+    )
+    .expect_err("a daemon reply without a total must be an error");
     assert!(
         err.to_string().contains("no \"total\""),
         "unexpected error: {err}"
@@ -788,6 +810,7 @@ fn test_share_resolves_prefix_and_streams_file_body() {
             device_id: "01234567".to_string(),
             files: vec![file_path],
             open: true,
+            text: None,
         },
         false,
         &mut out,
@@ -852,6 +875,7 @@ fn test_share_sends_several_files_until_one_fails() {
         device_id: FULL_ID.to_string(),
         files,
         open: false,
+        text: None,
     };
     let error = execute(&server.client(), &share, false, &mut out).expect_err("b fails");
     let error = error.to_string();
@@ -885,6 +909,7 @@ fn test_share_rejects_unreadable_file_before_any_request() {
             device_id: "any".to_string(),
             files: vec!["/nonexistent/definitely-missing.bin".into()],
             open: false,
+            text: None,
         },
         false,
         &mut out,
@@ -1381,8 +1406,13 @@ fn test_api_error_maps_to_exit_1() {
     });
 
     let mut out = Vec::new();
-    let err = execute(&server.client(), &Command::Devices, false, &mut out)
-        .expect_err("404 envelope must fail");
+    let err = execute(
+        &server.client(),
+        &Command::Devices(Default::default()),
+        false,
+        &mut out,
+    )
+    .expect_err("404 envelope must fail");
     assert_eq!(err.exit_code(), 1);
     assert!(
         err.to_string()
@@ -1402,8 +1432,13 @@ fn test_unauthorized_maps_to_exit_1_with_message() {
     });
 
     let mut out = Vec::new();
-    let err = execute(&server.client(), &Command::Devices, false, &mut out)
-        .expect_err("401 envelope must fail");
+    let err = execute(
+        &server.client(),
+        &Command::Devices(Default::default()),
+        false,
+        &mut out,
+    )
+    .expect_err("401 envelope must fail");
     assert_eq!(err.exit_code(), 1);
     assert!(
         err.to_string().contains("UNAUTHORIZED: Invalid API key"),
@@ -2021,4 +2056,347 @@ fn test_messages_saves_a_file_once() {
     let why = result.expect_err("gone").to_string();
     assert!(why.contains("gone"), "{why}");
     assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 1);
+}
+
+/// What a command asks the daemon, which knows two devices, and prints.
+fn run_cli(
+    args: &[&str],
+    answer: serde_json::Value,
+) -> (Result<(), CliError>, Vec<String>, String) {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    let server = MockServer::start(move |line, body| {
+        let line = line.trim_end_matches(" HTTP/1.1");
+        if line.starts_with("GET /api/v1/devices?") {
+            let paired = "2026-07-30T12:34:56Z";
+            let devices = serde_json::json!({ "total": 3, "devices": [
+                { "id": "dev-a", "name": "Pixel 8", "state": "connected", "paired_at": paired },
+                { "id": "dev-b", "name": "Desk", "state": "disconnected", "paired_at": paired },
+                { "id": "dev-c", "name": "New", "state": "connected", "paired_at": null },
+            ] });
+            return (200, envelope(devices));
+        }
+        let asked = format!("{line} {body}");
+        seen.lock()
+            .expect("lock")
+            .push(asked.trim_end().to_string());
+        (200, envelope(answer.clone()))
+    });
+    let args = [&["rust-connect"], args].concat();
+    let cli = <rust_connect::cli::Cli as clap::Parser>::try_parse_from(args).expect("parses");
+    let mut out = Vec::new();
+    let command = cli.command.expect("one");
+    let result = execute(&server.client(), &command, cli.json, &mut out);
+    let asked = asked.lock().expect("lock").clone();
+    (result, asked, String::from_utf8(out).expect("utf8"))
+}
+
+/// The last request of a command that works.
+fn asks(args: &[&str], answer: serde_json::Value) -> String {
+    let (result, asked, _) = run_cli(args, answer);
+    result.expect("works");
+    asked.last().expect("a request").clone()
+}
+
+/// What a command that works prints.
+fn prints(args: &[&str], answer: serde_json::Value) -> String {
+    let (result, _, out) = run_cli(args, answer);
+    result.expect("works");
+    out
+}
+
+#[test]
+fn test_devices_for_scripts() {
+    let devices = |args: &[&str]| prints(&[&["devices"], args].concat(), serde_json::json!({}));
+    assert_eq!(devices(&["--ids"]), "dev-a\ndev-b\ndev-c\n");
+    assert_eq!(devices(&["--available", "--names"]), "Pixel 8\n");
+    assert_eq!(
+        devices(&["--available", "--ids", "--names"]),
+        "dev-a Pixel 8\n"
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&devices(&["--available", "--json"])).expect("json");
+    assert_eq!(json["total"], 1);
+    assert_eq!(prints(&["id"], serde_json::json!({ "id": "me" })), "me\n");
+}
+
+#[test]
+fn test_what_a_device_is_asked() {
+    let nothing = || serde_json::json!({});
+    for (args, request) in [
+        (
+            vec!["ping", "pixel 8", "Lunch"],
+            r#"POST /api/v1/ping {"device_id":"dev-a","message":"Lunch"}"#,
+        ),
+        (
+            vec!["ping", "dev-a"],
+            r#"POST /api/v1/ping {"device_id":"dev-a"}"#,
+        ),
+        (
+            vec!["lock", "desk"],
+            r#"POST /api/v1/devices/dev-b/lock {"action":"lock"}"#,
+        ),
+        (
+            vec!["unlock", "desk"],
+            r#"POST /api/v1/devices/dev-b/lock {"action":"unlock"}"#,
+        ),
+        (
+            vec!["calls", "dev-a", "--mute"],
+            "POST /api/v1/devices/dev-a/telephony/mute",
+        ),
+        (
+            vec!["notify", "dev-a", "Done", "It works", "--app", "make"],
+            r#"POST /api/v1/devices/dev-a/notification {"appName":"make","text":"It works","title":"Done"}"#,
+        ),
+        (
+            vec!["share", "dev-a", "--text", "a b"],
+            r#"POST /api/v1/devices/dev-a/share/text {"text":"a b"}"#,
+        ),
+        (
+            vec!["share", "dev-a", "https://example.org/?a=b"],
+            r#"POST /api/v1/devices/dev-a/share/url {"url":"https://example.org/?a=b"}"#,
+        ),
+        (
+            vec!["run", "desk", "--edit"],
+            "POST /api/v1/devices/dev-b/remotecommands/edit",
+        ),
+    ] {
+        assert_eq!(asks(&args, nothing()), request);
+    }
+    let (result, asked, _) = run_cli(&["share", "dev-a", "--open", "tel:1"], nothing());
+    assert!(matches!(result, Err(CliError::Usage(_))) && asked.is_empty());
+}
+
+#[test]
+fn test_battery_signal_calls_and_contacts_are_shown() {
+    let battery = |charge: i64, charging: bool, left: Option<u64>| {
+        let mut battery = serde_json::json!({ "current_charge": charge, "is_charging": charging });
+        if let Some(left) = left {
+            battery["seconds_left"] = left.into();
+        }
+        prints(&["battery", "dev-a"], battery)
+    };
+    assert_eq!(
+        battery(80, true, Some(3660)),
+        "80%, charging, 1h 1m until full\n"
+    );
+    assert_eq!(battery(80, false, Some(60)), "80%, 1m 0s until empty\n");
+    assert_eq!(battery(-1, false, None), "It has not said.\n");
+
+    let sims = serde_json::json!({ "sims": [
+        { "id": 1, "name": "One", "signal_strength": 3, "network_type": "LTE" },
+        { "id": 2, "signal_strength": 0, "network_type": "5G" },
+    ] });
+    assert_eq!(
+        prints(&["signal", "dev-a"], sims),
+        "3 of 4  LTE  One\n0 of 4  5G  \n"
+    );
+
+    let calls = serde_json::json!({ "calls": [
+        { "event": "missedCall", "phoneNumber": "+1555", "contactName": "", "receivedAt": 1 },
+        { "event": "talking", "phoneNumber": "+1555", "contactName": "A\u{1b}n", "receivedAt": 1 },
+    ] });
+    let calls = prints(&["calls", "dev-a"], calls);
+    let calls: Vec<&str> = calls.lines().collect();
+    assert!(calls[0].ends_with("  missed  +1555"), "{calls:?}");
+    assert!(calls[1].ends_with("  talking  A\u{fffd}n"), "{calls:?}");
+
+    let contacts = || {
+        serde_json::json!({ "contacts": [
+            { "name": "Zed", "phoneNumbers": ["+1555", "+1556"], "emails": [] },
+            { "name": "ann", "phoneNumbers": [], "emails": ["Ann@example.org"] },
+        ] })
+    };
+    let contacts = |args: &[&str]| prints(&[&["contacts", "dev-a"], args].concat(), contacts());
+    assert_eq!(contacts(&[]), "ann  Ann@example.org\nZed  +1555, +1556\n");
+    assert_eq!(contacts(&["556"]), "Zed  +1555, +1556\n");
+    assert_eq!(contacts(&["ZED"]), "Zed  +1555, +1556\n");
+    assert_eq!(contacts(&["nobody"]), "None.\n");
+}
+
+#[test]
+fn test_notifications_are_shown_and_answered() {
+    let notes = || {
+        serde_json::json!({ "notifications": [
+            {
+                "id": "0|chat|1", "appName": "Chat", "title": "Ann", "text": "a\nb", "isCancel": false,
+                "replyId": "r", "actions": ["Mark as read"], "isClearable": true,
+            },
+            { "id": "0|gone|1", "appName": "Gone", "isCancel": true },
+            {
+                "id": "0|timer|1", "appName": "Clock", "title": "Timer", "text": "", "isCancel": false,
+                "groupName": "Group", "isClearable": false,
+                "conversation": [{ "sender": "Bob", "content": "hi" }],
+            },
+        ] })
+    };
+    let run = |args: &[&str]| run_cli(&[&["notifications", "dev-a"], args].concat(), notes());
+    let (result, asked, out) = run(&[]);
+    result.expect("listed");
+    assert_eq!(
+        asked,
+        ["GET /api/v1/notifications?device_id=dev-a&limit=200"]
+    );
+    assert_eq!(
+        out,
+        "Chat: Ann\n    a\n    b\n    id 0|chat|1\n    reply, press \"Mark as read\", dismiss\n\
+         Clock: Group\n    Bob: hi\n    id 0|timer|1\n"
+    );
+    let path = "POST /api/v1/devices/dev-a/notification/0%7Cchat%7C1";
+    for (args, request) in [
+        (
+            ["reply", "chat", "see you"].as_slice(),
+            format!(r#"{path}/reply {{"message":"see you"}}"#),
+        ),
+        (
+            &["press", "chat", "Mark as read"],
+            format!(r#"{path}/action {{"action":"Mark as read"}}"#),
+        ),
+        (&["dismiss", "chat"], format!("{path}/dismiss {{}}")),
+    ] {
+        let (result, asked, _) = run(args);
+        result.expect("sent");
+        assert_eq!(asked[1], request);
+    }
+    for id in ["gone", "0|"] {
+        let (result, asked, _) = run(&["dismiss", id]);
+        assert!(matches!(result, Err(CliError::Usage(_))) && asked.len() == 1);
+    }
+}
+
+#[test]
+fn test_another_computers_commands_are_listed_and_run() {
+    let commands = || {
+        serde_json::json!({ "can_add_command": true, "commands": {
+            "k1": { "name": "Sleep", "command": "zzz" },
+            "k/2": { "name": "lights", "command": "off" },
+            "k3": { "name": "Twin", "command": "1" },
+            "k4": { "name": "twin", "command": "2" },
+        } })
+    };
+    let listed = prints(&["run", "desk"], commands());
+    assert!(
+        listed.starts_with("k/2  lights: off\nk1  Sleep: zzz\n"),
+        "{listed}"
+    );
+    let path = "POST /api/v1/devices/dev-b/remotecommands";
+    for (wanted, key) in [("Lights", "k%2F2"), ("k1", "k1")] {
+        assert_eq!(
+            asks(&["run", "desk", wanted], commands()),
+            format!("{path}/{key}/trigger")
+        );
+    }
+    for wanted in ["twin", "nothing"] {
+        let (result, asked, _) = run_cli(&["run", "desk", wanted], commands());
+        assert!(matches!(result, Err(CliError::Usage(_))) && asked.len() == 1);
+    }
+}
+
+#[test]
+fn test_typing_sends_lines_and_keys() {
+    let nothing = run_cli(&["type", "dev-a", ""], serde_json::json!({}));
+    assert!(matches!(nothing.0, Err(CliError::Usage(_))) && nothing.1.is_empty());
+    let pressed = |args: &[&str]| {
+        let args = [&["type", "dev-a"], args].concat();
+        let (result, asked, _) = run_cli(&args, serde_json::json!({}));
+        result.expect("typed");
+        let body = |request: &String| {
+            let body = request
+                .split_once("/remotekeyboard/keypress ")
+                .expect("a key")
+                .1;
+            serde_json::from_str::<serde_json::Value>(body).expect("json")
+        };
+        asked.iter().map(body).collect::<Vec<_>>()
+    };
+    let keys = pressed(&["one\n\ntwo", "--key", "tab", "--key", "f12"]);
+    let keys: Vec<_> = keys
+        .iter()
+        .map(|k| (k["key"].as_str().unwrap_or("?"), k["special_key"].as_i64()))
+        .collect();
+    let special = |number| ("", Some(number));
+    assert_eq!(
+        keys,
+        [
+            ("one", Some(0)),
+            special(12),
+            special(12),
+            ("two", Some(0)),
+            special(2),
+            special(32)
+        ]
+    );
+    let copy = &pressed(&["c", "--ctrl"])[0];
+    let held = ["ctrl", "alt", "shift", "super_key"].map(|key| copy[key] == true);
+    assert_eq!(held, [true, false, false, false]);
+}
+
+#[test]
+fn test_players_are_shown_and_controlled() {
+    let players = || {
+        serde_json::json!({ "players": [
+            { "player": "Radio", "isPlaying": false },
+            {
+                "player": "Music", "isPlaying": true, "artist": "Ann", "title": "Song",
+                "length": 65000, "pos": 5000, "volume": 50.0,
+            },
+        ] })
+    };
+    assert_eq!(
+        prints(&["media", "dev-a"], players()),
+        "Radio  paused  \nMusic  plays  Ann - Song\n    0:05 of 1:05, volume 50\n"
+    );
+    let path = "POST /api/v1/devices/dev-a/mpris";
+    for (args, request) in [
+        (
+            ["play-pause"].as_slice(),
+            r#"Music/action {"action":"PlayPause"}"#,
+        ),
+        (&["--seek", "-1.5"], r#"Music/action {"seek_ms":-1500}"#),
+        (
+            &["next", "--player", "radio", "--volume", "30"],
+            r#"Radio/action {"action":"Next","volume":30}"#,
+        ),
+        (
+            &["--position", "2", "--repeat", "list", "--shuffle", "off"],
+            r#"Music/action {"loop_status":"Playlist","position_ms":2000,"shuffle":false}"#,
+        ),
+    ] {
+        let asked = asks(&[&["media", "dev-a"], args].concat(), players());
+        assert_eq!(asked, format!("{path}/{request}"));
+    }
+    let none = run_cli(
+        &["media", "dev-a", "stop"],
+        serde_json::json!({ "players": [] }),
+    );
+    assert!(matches!(none.0, Err(CliError::Usage(_))));
+}
+
+#[test]
+fn test_outputs_are_shown_and_changed() {
+    let outputs = || {
+        serde_json::json!({ "outputs": [
+            { "name": "hdmi", "description": "Screen", "volume": 50, "maxVolume": 100, "muted": true },
+            { "name": "alsa", "description": "Speakers", "volume": 65536, "maxVolume": 65536, "enabled": true },
+        ] })
+    };
+    assert_eq!(
+        prints(&["volume", "desk"], outputs()),
+        "hdmi  50%  muted  Screen\nalsa  100%  in use  Speakers\n"
+    );
+    let path = "POST /api/v1/devices/dev-b/volume";
+    for (args, request) in [
+        (["50"].as_slice(), r#"{"name":"alsa","volume":32768}"#),
+        (
+            &["30", "--output", "hdmi", "--mute", "off", "--use"],
+            r#"{"enabled":true,"muted":false,"name":"hdmi","volume":30}"#,
+        ),
+    ] {
+        let asked = asks(&[&["volume", "desk"], args].concat(), outputs());
+        assert_eq!(asked, format!("{path} {request}"));
+    }
+    let most = i64::MAX;
+    let huge = serde_json::json!({ "outputs": [{ "name": "x", "volume": 1, "maxVolume": most }] });
+    let asked = asks(&["volume", "desk", "100"], huge);
+    assert_eq!(asked, format!(r#"{path} {{"name":"x","volume":{most}}}"#));
 }
