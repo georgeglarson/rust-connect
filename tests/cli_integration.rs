@@ -2623,6 +2623,7 @@ fn test_a_browser_is_told_of_the_devices_there_are() {
         available("desk", "Desk", "desktop"),
         away,
         available("deaf", "Deaf", "tv"),
+        available("gone", "Gone since", "phone"),
     ]);
     let (heard, _) = browser_host(
         &[serde_json::json!({ "type": "devices" })],
@@ -2632,6 +2633,7 @@ fn test_a_browser_is_told_of_the_devices_there_are() {
                 Some("pixel") => &["kdeconnect.share.request", "kdeconnect.sms.request"],
                 Some("desk") => &["kdeconnect.share.request"],
                 Some("deaf") => &[],
+                Some("gone") => return (404, String::new()),
                 _ => {
                     let list = serde_json::json!({ "total": 4, "devices": devices.clone() });
                     return (200, envelope(list));

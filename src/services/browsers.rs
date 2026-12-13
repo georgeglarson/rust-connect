@@ -186,7 +186,8 @@ impl Folders {
     }
 
     /// Have it reach this daemon, or nothing any more. What GSConnect put
-    /// there is replaced when turned on, and left alone when turned off.
+    /// there is replaced when turned on, and left alone when turned off. A
+    /// browser that cannot be told does not keep the others from it.
     pub fn set(&self, on: bool) -> io::Result<()> {
         if !on {
             for (file, ..) in self.files() {
@@ -196,6 +197,7 @@ impl Folders {
             }
             return Ok(());
         }
+        let mut all = Ok(());
         for (file, who, extension) in self.files() {
             let host = serde_json::json!({
                 "name": NAME,
@@ -204,9 +206,9 @@ impl Folders {
                 "type": "stdio",
                 who: [extension],
             });
-            replace_file(&file, &format!("{host:#}\n"))?;
+            all = all.and(replace_file(&file, &format!("{host:#}\n")));
         }
-        Ok(())
+        all
     }
 }
 
@@ -247,6 +249,18 @@ mod tests {
         assert_eq!(read(firefox)["name"], NAME);
         assert_eq!(read(brave)["allowed_origins"][0], CHROME);
         assert!(read(brave).get("allowed_extensions").is_none());
+        // One that cannot be told does not keep the others from it.
+        folders.set(false).unwrap();
+        std::fs::create_dir_all(at("config/google-chrome")).unwrap();
+        for browser in ["google-chrome", "BraveSoftware/Brave-Browser"] {
+            let hosts = at(&format!("config/{browser}/NativeMessagingHosts"));
+            let _ = std::fs::remove_dir_all(&hosts);
+            if browser == "google-chrome" {
+                std::fs::write(&hosts, "no folder").unwrap();
+            }
+        }
+        folders.set(true).unwrap_err();
+        assert!(at(firefox).exists() && at(brave).exists());
         // GSConnect came back for one of them.
         std::fs::write(at(brave), r#"{"path":"/gsconnect"}"#).unwrap();
         folders.set(false).unwrap();

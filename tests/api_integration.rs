@@ -1510,8 +1510,11 @@ async fn this_computer_is_renamed_hidden_and_searched_from() {
 
     // Browsers are told only where there is one.
     let on = r#"{"browser":true}"#;
-    let refused = ask("PUT", "/api/v1/computer", on).await;
+    let with_name = r#"{"browser":true,"name":"Table"}"#;
+    let refused = ask("PUT", "/api/v1/computer", with_name).await;
     assert_eq!(refused.0, StatusCode::SERVICE_UNAVAILABLE);
+    let now = ask("GET", "/api/v1/computer", "").await.1;
+    assert_eq!(now["name"], "Table", "the rest is done");
     let firefox = state.settings.data_dir.join("home/.mozilla");
     std::fs::create_dir_all(&firefox).unwrap();
     assert_eq!(ask("PUT", "/api/v1/computer", on).await.1["browser"], true);

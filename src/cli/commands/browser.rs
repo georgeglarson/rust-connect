@@ -82,12 +82,11 @@ fn devices(client: &ApiClient) -> Result<Vec<Value>, CliError> {
         .iter()
         .filter(|d| is_paired(d) && d["state"] == "connected");
     // The list does not say what they take.
-    let there = there.filter_map(|device| {
+    // One that is gone since is left out.
+    let listed = there.filter_map(|device| {
         let path = format!("/api/v1/devices/{}", percent_encode(device["id"].as_str()?));
-        Some(client.get(&path).and_then(|device| envelope_data(&device)))
-    });
-    let there: Vec<Value> = there.collect::<Result<_, _>>()?;
-    let listed = there.iter().filter_map(|device| {
+        let device = client.get(&path).and_then(|device| envelope_data(&device));
+        let device = device.ok()?;
         let takes = |what: &str| {
             let takes = device["incoming_capabilities"].as_array();
             takes.is_some_and(|takes| takes.iter().any(|one| one == what))
@@ -128,7 +127,8 @@ fn share(
         Some("telephony") => format!("sms:?body={}", percent_encode(url)),
         _ => url.to_string(),
     };
-    // A web page may be where this is from: no path.
+    // An address as a browser has it, also of a file that is open there. No
+    // path.
     let scheme = item.split_once(':').map(|(scheme, _)| scheme);
     if scheme.is_none_or(|scheme| scheme.contains('/')) {
         return;
@@ -186,9 +186,13 @@ fn read(mut from: impl Read, says: &Sender<News>) {
         let length = Some(u32::from_ne_bytes(length)).filter(|l| *l <= MAX_MESSAGE)?;
         let mut message = vec![0; length.try_into().ok()?];
         from.read_exact(&mut message).ok()?;
-        serde_json::from_slice(&message).ok()
+        // One that cannot be read is none of those known.
+        Some(serde_json::from_slice(&message).unwrap_or_default())
     };
     while let Some(message) = next() {
+        if message.is_null() {
+            continue;
+        }
         if says.send(News::Asked(message)).is_err() {
             return;
         }
@@ -224,6 +228,21 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn what_cannot_be_read_does_not_end_it() {
+        let mut from = Vec::new();
+        for message in [&b"{"[..], b"{\"type\":\"devices\"}"] {
+            from.extend(u32::try_from(message.len()).unwrap().to_ne_bytes());
+            from.extend(message);
+        }
+        let (says, news) = std::sync::mpsc::channel();
+        read(&from[..], &says);
+        let heard: Vec<News> = news.try_iter().collect();
+        assert!(
+            matches!(&heard[..], [News::Asked(asked), News::Closed] if asked["type"] == "devices")
+        );
     }
 
     /// The daemon itself, and not what a test believes it answers.

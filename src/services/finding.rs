@@ -248,9 +248,6 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
     // In a task of its own: a client that hangs up does not stop it halfway.
     tokio::spawn(async move {
         let _one_at_a_time = state.finding.changing.lock().await;
-        if let Some(browser) = change.browser {
-            super::browsers::set(&state.settings, browser).await?;
-        }
         let announced_as = own_identity(&state).map(|us| us.device_name).ok();
         let renamed = name.clone();
         let [before, now] = state
@@ -294,6 +291,11 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
                 .unwrap_or_else(|e| e.into_inner());
             asked.clear();
         }
+        // The rest stands, also when this cannot be done.
+        let browser = match change.browser {
+            Some(browser) => super::browsers::set(&state.settings, browser).await,
+            None => Ok(()),
+        };
         let computer = computer(&state)?;
         let changed = before != now || announced_as.as_ref() != Some(&computer.name);
         info!(
@@ -307,7 +309,7 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
             let state = state.clone();
             tokio::spawn(async move { announce(&state).await });
         }
-        Ok(computer)
+        browser.map(|()| computer)
     })
     .await
     .map_err(|e| Error::Internal(format!("the change was cut off: {e}")))?
