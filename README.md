@@ -30,7 +30,7 @@ too.
 
 [docs/live-validation.md](docs/live-validation.md) says what was tried, with
 real phones and with a virtual one, and
-[docs/functional-coverage.md](docs/functional-coverage.md) what still has to be.
+[docs/functional-coverage.md](docs/functional-coverage.md) where every feature stands.
 
 ## Quick Start
 
