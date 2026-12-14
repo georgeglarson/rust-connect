@@ -299,6 +299,15 @@ fixtures:
     extraction_date: "2026-08-06"
     used_by: "src/plugins/telephony.rs::test_ringing_real_wire_shape"
 
+  - file: telephony/request_mute.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/telephony/telephonyplugin.cpp
+    source_lines: "87-91"
+    extraction_date: "2026-12-14"
+    used_by: "src/plugins/telephony.rs::test_mute_request_wire_shape_matches_upstream"
+
   - file: contacts/request_all_uids_timestamps.json
     kind: upstream-derived
     upstream_repo: kdeconnect-kde

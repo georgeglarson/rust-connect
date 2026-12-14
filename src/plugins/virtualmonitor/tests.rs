@@ -424,7 +424,7 @@ async fn the_request_it_hears_and_the_request_it_sends_have_the_same_keys() {
 
     assert!(plugin.request(PEER_ID, 47010, "secret").await);
     let sent = next(&peer, REQUEST).await;
-    assert_eq!(keys(&sent), keys(&wire["body"]));
+    assert_eq!(sent, wire["body"], "the port is text");
 }
 
 /// The number 0 of a failure is heard while nothing runs: nothing panics.

@@ -4,6 +4,68 @@ Results from hands-on testing against real hardware, newest first. The
 point of this file: protocol-conformance claims in this repo are backed by
 observed behavior against real devices, not only by loopback tests.
 
+## 2026-12-14 — a virtual Android phone with the stock app, over Wi-Fi
+
+**What this is, and is not.** An Android 14 emulator (`sdk_gphone64_x86_64`)
+with KDE Connect 1.37.6, the released application, copied from a phone. It
+joined a network of its own as a separate device (phone `192.168.77.95`,
+computer `192.168.77.1`, IPv6 beside it), so finding, pairing, TLS and files
+took the same way as with a phone. The computer was a private desktop: sway
+without a screen, D-Bus, PipeWire with a pretend loudspeaker, and a notification
+server that writes down what it is asked to show. It is neither a Galaxy phone
+nor a Plasma or GNOME desktop: the cells of those devices stay open. The daemon
+was a release build of `077cebc` and, for what that run found, of the fixes.
+
+### Finding and pairing
+
+| Checked | Observed |
+|---|---|
+| Finding each other | By themselves in seconds; with broadcasts and mDNS blocked, at the last known address, IPv4 or IPv6; with IPv4 blocked, over IPv6, and a file was sent over it |
+| Asked on the phone | Popup with the key the phone shows (`88E45FCE` refused: the phone says "Canceled by other peer"; the next one accepted) |
+| Asked here | The phone shows the key; refused: "the device refused"; accepted: paired; not answered: both give up |
+| Unpairing on either side | Both unpaired, a mounted file system gone, still connected, paired again at once |
+| Packets of an unpaired phone | Dropped, and the phone is told `pair: false` once |
+| Connection | Wi-Fi off is noticed within 34 s; on again, or the app restarted: back in 1 to 4 s. "Network off" here ends it and closes the ports. Hidden, the paired phone still connects |
+| What the phone does not take | `POST /lock` answers `CAPABILITY_NOT_SUPPORTED`; nothing is sent and the connection stays |
+
+### What the phone offers
+
+| Feature | Observed |
+|---|---|
+| Battery, signal | Level, charging, network type; popup at 11%, and its "Make it ring" rings the phone |
+| Contacts | Names from the phone's book on messages and calls |
+| Notifications | Shown with picture, closed on either side, an action pressed, answered with umlauts, a code copied |
+| Messages | SMS received, listed and answered; a group conversation with a picture, the saved picture equal byte for byte; a picture to two people handed to Android's MMS service (no MMS in the emulated network) |
+| Calls | Popups for an incoming, an ongoing and a missed call; "Mute" silences the phone and it is restored; music pauses and goes on |
+| Files | Three to the phone, one of 300 MB and an empty one, and several back: SHA-256 equal; refused and cancelled from both sides; links and text both ways |
+| Browsing | Mounted; read, written (3 x 300 MB, equal), renamed and deleted |
+| Clipboard | Both ways, also from the phone's menu |
+| Ring the phone | Rings until "FOUND IT" |
+| Its player here | Title, art, play, pause and next over MPRIS |
+| Typing and pointing on the phone | Text with emoji in its text field; the pointer drawn on its screen, and a click opened the application under it |
+
+### What this computer offers
+
+| Feature | Observed |
+|---|---|
+| Touchpad and keyboard | A window on the desktop got movement, left, right and middle clicks, letters, umlauts and emoji |
+| Slides | Next and previous as keys in that window; the red pointer drawn, and gone afterwards |
+| Player | Title, art, play, pause, next, previous, seek, loop, shuffle, stop, position and volume from the phone |
+| Volume | Set to 50%, muted and not, another output chosen; an output added here appears there |
+| Commands | Listed and run, with what they print; "Add a command" opens the page here |
+| Ring this computer | Played until `rust-connect found` |
+| Notifications | Arrive on the phone with picture, once its "Receive notifications" plugin is on (it is off at first) |
+| Drawing tablet | Pen strokes with position, pressure and tool, recorded by a stand-in for `/dev/uinput`; the tablet goes away with the page or the phone |
+
+### Found and fixed in this run
+
+- The player's state on the phone was one step behind.
+- After an unpairing on this side the two did not see each other any more.
+- Files of the mounted phone belonged to nobody here, and the user's ssh settings
+  could keep it from mounting.
+- `rust-connect messages <device-id> show` showed only the newest message.
+- A loudspeaker called "Kopfhörer" was "(null)" on the phone.
+
 ## 2026-08-06 — SFTP second-device leg (Galaxy S21 Ultra 5G)
 
 Lane-4 follow-up open item closed: same lifecycle on the second handset,

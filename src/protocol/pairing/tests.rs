@@ -3251,9 +3251,10 @@ fn keys(body: &serde_json::Value) -> std::collections::BTreeSet<String> {
         .collect()
 }
 
-/// The pair packets this program builds are the ones upstream sends: the same type and the same set of keys.
+/// The pair packets this program builds are the ones upstream sends. Its
+/// answers have the time besides: to a device that forgot having asked, an
+/// acceptance is a request, and one without the time is refused.
 #[tokio::test]
-#[ignore = "the acceptance and the rejection this program builds carry a timestamp the upstream wire has none of"]
 async fn the_pair_packets_it_builds_have_the_upstream_keys() {
     let request = crate::protocol::types::Packet::pair_request();
     let wire = upstream("request.json");
@@ -3270,6 +3271,9 @@ async fn the_pair_packets_it_builds_have_the_upstream_keys() {
         let answer = crate::protocol::types::Packet::pair_response(accepted);
         let wire = upstream(name);
         assert_eq!(answer.packet_type, wire["type"], "{name}");
-        assert_eq!(keys(&answer.body), keys(&wire["body"]), "{name}");
+        assert_eq!(answer.body["pair"], wire["body"]["pair"], "{name}");
+        let mut expected = keys(&wire["body"]);
+        expected.extend(keys(&request.body));
+        assert_eq!(keys(&answer.body), expected, "{name}");
     }
 }
