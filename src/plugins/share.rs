@@ -146,17 +146,6 @@ impl SharePlugin {
         }
     }
 
-    /// Wire the daemon's certificate manager — required for payload TLS.
-    /// Without it, incoming file transfers are refused (never silently
-    /// plaintext, never a throwaway cert store).
-    pub fn with_cert_manager(
-        mut self,
-        cert_manager: Arc<crate::protocol::crypto::CertificateManager>,
-    ) -> Self {
-        self.receiver.certs = Some(cert_manager);
-        self
-    }
-
     /// Wire the daemon's connection manager — used to resolve the sender's
     /// address when Android sends a `{port}`-only payloadTransferInfo.
     pub fn with_connection_manager(
@@ -499,15 +488,13 @@ impl Plugin for SharePlugin {
         // The transfer info decides what is dialled and written: one that
         // does not parse refuses the packet, before anything is recorded.
         let transfer_info = match packet.payload_transfer_info.clone() {
-            Some(value) => Some(
-                serde_json::from_value::<PayloadTransferInfo>(value).map_err(|_| {
-                    super::peer_value::refuse(
-                        device_id,
-                        "payloadTransferInfo",
-                        "not the expected type or range",
-                    )
-                })?,
-            ),
+            Some(value) => Some(PayloadTransferInfo::announced(value).map_err(|_| {
+                super::peer_value::refuse(
+                    device_id,
+                    "payloadTransferInfo",
+                    "not the expected type or range",
+                )
+            })?),
             None => None,
         };
 
@@ -678,7 +665,6 @@ mod tests {
         let port = transfer_listener.local_addr().expect("addr").port();
         let plugin = SharePlugin::new()
             .with_download_dir(temp.path().join("downloads"))
-            .with_cert_manager(cm.cert_manager.clone())
             .with_connection_manager(cm);
 
         let announcement = Packet::new(
@@ -1291,7 +1277,6 @@ mod tests {
         std::fs::create_dir_all(&download_dir).expect("Value expected to be present");
         let plugin = SharePlugin::new()
             .with_download_dir(download_dir.clone())
-            .with_cert_manager(cert_manager)
             .with_connection_manager(cm.clone());
 
         // The hostile announcement: payloadSize + `{port}`-only transfer

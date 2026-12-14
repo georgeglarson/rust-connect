@@ -11,7 +11,6 @@ use std::sync::Arc;
 #[allow(clippy::too_many_arguments)]
 pub fn load_default_plugins(
     plugin_events: Arc<PluginEventBroadcaster>,
-    cert_manager: Arc<crate::protocol::crypto::CertificateManager>,
     connection_manager: Arc<crate::protocol::ConnectionManager>,
     pairing_handler: Arc<crate::protocol::pairing::PairingHandler>,
     device_settings: Arc<super::DeviceSettingsStore>,
@@ -49,7 +48,6 @@ pub fn load_default_plugins(
             super::SharePlugin::new()
                 .with_devices(registry.clone())
                 .with_popups(popups.clone())
-                .with_cert_manager(cert_manager.clone())
                 .with_connection_manager(connection_manager.clone())
                 .with_events(plugin_events.clone())
                 .with_clipboard(clipboard.clone())
@@ -75,7 +73,6 @@ pub fn load_default_plugins(
             super::NotificationPlugin::with_storage(
                 plugin_events.clone(),
                 settings.data_dir.clone(),
-                cert_manager.clone(),
                 connection_manager.clone(),
             )
             // Remember what we showed, so a daemon restart does not pop

@@ -100,6 +100,10 @@
                         </div>
                         <label><input type="checkbox" id="computer-visible" style="width:auto;" onchange="saveComputer({ visible: this.checked })"> New devices can find it</label>
                         <p style="color:#888; font-size:0.8rem;">Paired devices find it either way.</p>
+                        <label><input type="checkbox" id="computer-lan" style="width:auto;" onchange="saveComputer({ lan: this.checked })"> Connect over the network</label>
+                        <label><input type="checkbox" id="computer-bluetooth" style="width:auto;" onchange="saveComputer({ bluetooth: this.checked })"> Connect over Bluetooth</label>
+                        <p style="color:#888; font-size:0.8rem;">For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way.</p>
+                        <div id="computer-bluetooth-problem" role="status" style="color:#ffc800;"></div>
                         <label><input type="checkbox" id="computer-tray" style="width:auto;" onchange="saveComputer({ tray: this.checked })"> Icon in the desktop's tray</label>
                         <label><input type="checkbox" id="computer-shortcuts" style="width:auto;" onchange="saveComputer({ shortcuts: this.checked })"> Keyboard shortcuts</label>
                         <div id="computer-shortcut-keys" style="color:#888; font-size:0.8rem;"></div>
@@ -1392,12 +1396,21 @@
             }));
         }
 
-        // The desktop's dialog is answered outside of the page.
-        async function askShortcuts() {
+        function showWays(computer) {
+            document.getElementById('computer-lan').checked = computer.lan;
+            document.getElementById('computer-bluetooth').checked = computer.bluetooth;
+            document.getElementById('computer-bluetooth-problem').textContent = computer.bluetooth_problem || '';
+        }
+
+        // What changes outside of the page: the desktop's dialog for the keys
+        // is answered, Bluetooth is turned off in the system.
+        async function askComputer() {
             if (!document.getElementById('computer').open) return;
             const turn = computerSeq;
             const { data } = await fetchAPI('GET', '/computer');
-            if (turn === computerSeq) showShortcuts(data.shortcuts);
+            if (turn !== computerSeq) return;
+            showShortcuts(data.shortcuts);
+            showWays(data);
         }
 
         const EVENTS = {
@@ -1422,6 +1435,7 @@
             document.getElementById('computer-tray').checked = computer.tray;
             document.getElementById('computer-browser').checked = computer.browser;
             showShortcuts(computer.shortcuts);
+            showWays(computer);
             document.getElementById('computer-alerts').replaceChildren(
                 ...Object.entries(computer.alerts).map(([kind, alert]) => alertRow(kind, alert)));
             computerAddresses = computer.addresses;
@@ -1475,6 +1489,8 @@
                 if (turn !== computerSeq) return true;
                 showComputer(res.data);
                 status.textContent = change ? 'Saved' : '';
+                // Whether it works is known a moment later.
+                if (change?.bluetooth) setTimeout(() => askComputer().catch(() => {}), 2000);
                 form.disabled = false;
                 return true;
             } catch (e) {
@@ -1482,7 +1498,7 @@
                 status.textContent = e.message;
                 // What was typed stays, to be corrected; a box goes back.
                 if (change) form.disabled = false;
-                for (const box of ['visible', 'tray', 'shortcuts', 'browser']) {
+                for (const box of ['visible', 'lan', 'bluetooth', 'tray', 'shortcuts', 'browser']) {
                     if (change && box in change) document.getElementById(`computer-${box}`).checked = !change[box];
                 }
                 return false;
@@ -1525,7 +1541,9 @@
             const status = document.getElementById('search-status');
             try {
                 const res = await fetchAPI('POST', '/search');
-                status.textContent = res.data.visible
+                status.textContent = !res.data.lan
+                    ? 'Not on the network: that is turned off under "This computer".'
+                    : res.data.visible
                     ? 'Announced. Devices that hear it appear within seconds.'
                     : 'Only paired devices and the addresses above were told: this computer is hidden.';
             } catch (e) { status.textContent = e.message; }
@@ -3651,7 +3669,7 @@
 
         // --- Init ---
 
-        addEventListener('focus', () => { if (apiKey) askShortcuts().catch(() => {}); });
+        addEventListener('focus', () => { if (apiKey) askComputer().catch(() => {}); });
         
         signIn().then(() => {
             if (apiKey) {

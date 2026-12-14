@@ -9,6 +9,7 @@
 //! - Crypto: Certificate management
 
 pub mod address;
+pub(crate) mod bluetooth;
 pub mod connection;
 pub mod connection_loop;
 pub mod crypto;

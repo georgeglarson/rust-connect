@@ -126,6 +126,23 @@ pub enum Command {
             value_parser = on_off()
         )]
         shortcuts: Option<bool>,
+        /// Have devices connect over the network
+        #[arg(
+            long,
+            value_name = "on|off",
+            action = clap::ArgAction::Set,
+            value_parser = on_off()
+        )]
+        lan: Option<bool>,
+        /// Have devices that are paired in your Bluetooth settings also
+        /// connect over Bluetooth
+        #[arg(
+            long,
+            value_name = "on|off",
+            action = clap::ArgAction::Set,
+            value_parser = on_off()
+        )]
+        bluetooth: Option<bool>,
         /// Have the GSConnect extension of Firefox, Chrome and the like send
         /// pages, links and pictures with this program
         #[arg(

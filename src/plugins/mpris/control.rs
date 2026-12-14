@@ -239,12 +239,8 @@ impl MprisControl {
         }
 
         let cm = self.connection_manager.clone()?;
-        let transfer = crate::protocol::payload_transfer::PayloadTransfer::new(
-            cm.cert_manager.clone(),
-            device_id.to_string(),
-        );
-        let local_ip = cm.get_local_addr(&device_id.to_string()).await?.ip();
-        let (transfer_info, handle) = match transfer.send_file(&source.path, local_ip).await {
+        let transfer = cm.transfer(device_id).await;
+        let (transfer_info, handle) = match transfer.send_file(&source.path).await {
             Ok(result) => result,
             Err(e) => {
                 warn!(

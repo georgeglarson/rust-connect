@@ -1841,7 +1841,8 @@ fn test_encryption_shows_the_key_and_both_fingerprints() {
 fn computer(addresses: &[&str]) -> serde_json::Value {
     serde_json::json!({
         "id": "ours", "name": "desk", "device_type": "laptop",
-        "visible": false, "port": 1717, "addresses": addresses, "tray": true,
+        "visible": false, "lan": true, "bluetooth": true,
+        "bluetooth_problem": "Bluetooth is not running on this computer.", "port": 1717, "addresses": addresses, "tray": true,
         "shortcuts": { "state": "on", "keys": [{ "does": "Ring S21", "keys": "Meta+R" }] },
         "browser": false, "alerts": { "ping": { "popup": false, "sound": true, "sound_file": "/a.ogg" } }
     })
@@ -1923,6 +1924,8 @@ fn test_computer_shows_what_is_set() {
         "laptop",
         "ours",
         "visible    off",
+        "network    on",
+        "Bluetooth is not running",
         "tray       on",
         "shortcuts  on",
         "Meta+R: Ring S21",
@@ -1943,6 +1946,11 @@ fn test_computer_changes_only_what_is_named() {
     let (result, sent, _) = run_computer(&["--shortcuts", "on"]);
     result.expect("changed");
     assert_eq!(sent, [r#"PUT /api/v1/computer {"shortcuts":true}"#]);
+
+    let (result, sent, _) = run_computer(&["--lan", "off", "--bluetooth", "on"]);
+    result.expect("changed");
+    let ways = r#"PUT /api/v1/computer {"bluetooth":true,"lan":false}"#;
+    assert_eq!(sent, [ways]);
 
     let (result, sent, _) = run_computer(&["--tray", "off"]);
     result.expect("changed");

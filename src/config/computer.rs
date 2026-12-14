@@ -39,6 +39,10 @@ pub struct ComputerSettings {
     pub tray: bool,
     /// Whether the desktop is asked for keys for what can be done here.
     pub shortcuts: bool,
+    /// Whether devices connect over the network.
+    pub lan: bool,
+    /// Whether devices also connect over Bluetooth.
+    pub bluetooth: bool,
     /// What tells the user of each kind of event.
     pub alerts: Alerts,
 }
@@ -51,6 +55,8 @@ impl Default for ComputerSettings {
             addresses: Vec::new(),
             tray: true,
             shortcuts: false,
+            lan: true,
+            bluetooth: false,
             alerts: Alerts::new(),
         }
     }

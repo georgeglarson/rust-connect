@@ -99,7 +99,7 @@ fn on_mdns_device_resolved_with_udp_ports(
 
         // Already linked: nothing to tell them (Android MdnsDiscovery.kt
         // onServiceFound: visibleDevices guard).
-        if state.connection_manager.is_connected(&device_id).await
+        if state.connection_manager.is_on_network(&device_id).await
             || !super::finding::admits(&state, &device_id, peer.address.ip()).await
         {
             return;

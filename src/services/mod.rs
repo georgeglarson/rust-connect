@@ -2,6 +2,7 @@
 //!
 //! Single Responsibility: High-level orchestration of protocol components.
 
+pub(crate) mod bluetooth;
 pub mod broadcast_fallback;
 pub(crate) mod browsers;
 pub mod computer_type;

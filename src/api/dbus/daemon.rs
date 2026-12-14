@@ -16,7 +16,7 @@ use crate::api::extractors::ApiJson;
 use crate::api::handlers;
 use crate::app::AppState;
 use crate::plugins::desktop_popup::{Popup, Stays};
-use crate::services::finding::{self, ComputerChange};
+use crate::services::finding::{self, Computer, ComputerChange};
 use Member::{Method, Property, Setting, Signal};
 
 pub(super) struct Daemon(pub(super) Arc<AppState>);
@@ -24,6 +24,11 @@ pub(super) struct Daemon(pub(super) Arc<AppState>);
 /// The devices and whether each is reachable: for [`Object::changed`].
 const DEVICES: &str = "devices";
 const ANNOUNCED: &str = "announcedName";
+const WAYS: &str = "linkProviders";
+
+/// What kdeconnect-kde calls the ways to connect, and their ids there.
+const BLUETOOTH: (&str, &str) = ("Bluetooth (beta)", "bluetooth");
+const LAN: (&str, &str) = ("LAN", "lan");
 
 #[async_trait]
 impl Object for Daemon {
@@ -65,8 +70,9 @@ impl Object for Daemon {
             let there = if there { "+" } else { "-" };
             format!("{there}{id}")
         });
-        let us = finding::computer(state).map(|us| (us.name, us.addresses));
-        let (name, addresses) = us.unwrap_or_default();
+        let us = finding::computer(state).map(|us| (ways(&us), us.name, us.addresses));
+        let (ways, name, addresses) =
+            us.unwrap_or_else(|_| (texts([""; 0]), String::new(), Vec::new()));
         vec![
             (
                 "pairingRequests",
@@ -75,6 +81,7 @@ impl Object for Daemon {
             ("customDevices", texts(addresses)),
             (DEVICES, texts(reached)),
             (ANNOUNCED, Value::from(name)),
+            (WAYS, ways),
         ]
     }
 
@@ -131,10 +138,22 @@ impl Object for Daemon {
                 let device = devices.find(|device| device.name == name);
                 Value::from(device.map(|d| known_as(&d.id)).unwrap_or_default())
             }
-            "linkProviders" => texts(["LAN|lan|enabled"]),
+            WAYS => ways(&us()?),
             "setLinkProviderState" => {
-                let why = "Devices connect over the network here, and over nothing else";
-                return Err(fdo::Error::NotSupported(why.into()));
+                let (asked_for, on) = (asked.text(0), Some(asked.flag(1)));
+                let is = |(name, id): (&str, &str)| {
+                    asked_for.eq_ignore_ascii_case(name) || asked_for.eq_ignore_ascii_case(id)
+                };
+                let mut change = ComputerChange::default();
+                if is(LAN) {
+                    change.lan = on;
+                } else if is(BLUETOOTH) {
+                    change.bluetooth = on;
+                } else {
+                    let why = format!("There is no way to connect called {asked_for}");
+                    return Err(fdo::Error::InvalidArgs(why));
+                }
+                return self.change(change).await;
             }
             "sendSimpleNotification" => {
                 let popup = Popup {
@@ -181,6 +200,7 @@ impl Object for Daemon {
         let told = [
             (ANNOUNCED, "announcedNameChanged"),
             ("customDevices", "customDevicesChanged"),
+            (WAYS, "linkProvidersChanged"),
         ];
         let told = differing(before, now, &told).into_iter();
         said.extend(told.map(|(signal, value)| (signal, vec![value])));
@@ -193,6 +213,16 @@ impl Daemon {
         let changed = handlers::change_computer(State(self.0.clone()), ApiJson(change)).await;
         answered(changed).map(|_| None)
     }
+}
+
+/// The ways devices connect, as kdeconnect-kde lists them: by name.
+fn ways(us: &Computer) -> Value {
+    texts(
+        [(BLUETOOTH, us.bluetooth), (LAN, us.lan)].map(|((name, id), on)| {
+            let state = if on { "enabled" } else { "disabled" };
+            format!("{name}|{id}|{state}")
+        }),
+    )
 }
 
 /// The devices, and whether each is reachable.

@@ -107,6 +107,26 @@ impl Browsed {
     }
 }
 
+/// Its file server is at an address, and there is none.
+#[tokio::test]
+async fn the_files_of_a_device_on_bluetooth_are_not_waited_for() {
+    use crate::protocol::connection::over_bluetooth::Side;
+    use std::future::ready;
+    let mut b = phone().await;
+    let (near, _near_dir) = crate::utils::test_support::lone_end(US);
+    let (far, _far_dir) = crate::utils::test_support::lone_end(PHONE);
+    let (one, two) = tokio::io::duplex(1024);
+    let (called, calling) = tokio::join!(
+        near.greet_over_bluetooth(one, Side::Called, |_| ready(true)),
+        far.greet_over_bluetooth(two, Side::Calling, |_| ready(true)),
+    );
+    called.unwrap();
+    calling.unwrap();
+    b.plugin = b.plugin.with_connection_manager(near);
+    let refused = b.plugin.browse(PHONE).await.unwrap_err();
+    assert!(refused.contains("Bluetooth"), "{refused}");
+}
+
 #[tokio::test]
 async fn one_step_from_asking_to_the_files() {
     let b = phone().await;

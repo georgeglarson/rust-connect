@@ -252,7 +252,11 @@ mod tests {
                 std::fs::write(&file, &bytes).unwrap();
                 let transfer = PayloadTransfer::new(peer.cert_manager.clone(), OUR_ID.to_string());
                 let here = "127.0.0.1".parse().unwrap();
-                let (info, sending) = transfer.send_file(&file, here).await.unwrap();
+                let (info, sending) = transfer
+                    .with_own_address(Some(here))
+                    .send_file(&file)
+                    .await
+                    .unwrap();
                 let body = serde_json::json!({ "player": "Music", "transferringAlbumArt": true, "albumArtUrl": url });
                 let mut packet = Packet::new("kdeconnect.mpris".to_string(), body);
                 packet.payload_size = Some(PayloadSize::Known(size));

@@ -223,6 +223,20 @@ Settings that KDE's programs write to its configuration files do not count
 here: use the web page. One daemon at a time can have the name, so stop
 `kdeconnectd` first; the two cannot share the network port either.
 
+### Bluetooth
+
+A device connects over Bluetooth where there is no network in common. Pair the
+two in the Bluetooth settings of both, turn it on in KDE Connect on the device,
+and here with:
+
+```bash
+rust-connect computer --bluetooth on
+```
+
+or under "This computer" on the web page. The network is used wherever there is
+one: it is much faster, and the files of a phone can only be browsed over it.
+It needs BlueZ, which Linux desktops have. `--lan off` turns the network off.
+
 ### Links from the browser
 
 The GSConnect extension, for
@@ -253,7 +267,7 @@ v2.)
 
 ```
 GET    /api/v1/computer                         This computer's name, type, port, whether it can be found, extra addresses
-PUT    /api/v1/computer                         Change name, visible or addresses; announced at once
+PUT    /api/v1/computer                         Change name, visible, addresses, or the ways to connect (lan, bluetooth); announced at once
 POST   /api/v1/computer/found                   Stop the ringing of this computer
 GET    /api/v1/report                           Whether a detailed log is being kept
 PUT    /api/v1/report                           {"recording": bool} starts a new one, or ends it

@@ -426,8 +426,15 @@ impl SftpPlugin {
 
     async fn send_request(&self, device_id: &str) -> Result<()> {
         let request = self.request_sftp(device_id);
+        let device = device_id.to_string();
         match &self.connection_manager {
-            Some(links) => links.send_packet(&device_id.to_string(), &request).await,
+            Some(links)
+                if links.is_connected(&device).await && !links.is_on_network(&device).await =>
+            {
+                let why = "over Bluetooth, the files of a device cannot be browsed";
+                Err(Error::ConnectionError(why.to_string()))
+            }
+            Some(links) => links.send_packet(&device, &request).await,
             None => Err(Error::Internal("no connection manager".to_string())),
         }
     }

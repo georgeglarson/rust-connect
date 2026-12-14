@@ -964,7 +964,9 @@ impl Plugin for ClipboardPlugin {
                     super::peer_value::action(device_id, &packet.body, "filename", |v| {
                         super::SharePlugin::sanitize_filename(v.as_str()?)
                     })?;
-                let info = packet.payload_transfer_info.map(serde_json::from_value);
+                let info = packet
+                    .payload_transfer_info
+                    .map(crate::protocol::payload_transfer::PayloadTransferInfo::announced);
                 let info = info.transpose().map_err(|_| {
                     let what = "not the expected type or range";
                     super::peer_value::refuse(device_id, "payloadTransferInfo", what)

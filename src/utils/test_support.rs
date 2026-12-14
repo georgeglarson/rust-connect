@@ -92,6 +92,27 @@ pub(crate) async fn live_link(
     (client_cm, handle, temp)
 }
 
+/// A computer called `id` that is connected to nothing.
+pub(crate) fn lone_end(
+    id: &str,
+) -> (
+    std::sync::Arc<crate::protocol::ConnectionManager>,
+    tempfile::TempDir,
+) {
+    use crate::protocol::{CertificateManager, ConnectionManager};
+    use std::sync::Arc;
+
+    let folder = tempfile::tempdir().expect("tempdir");
+    let certs = Arc::new(CertificateManager::new(folder.path().to_path_buf()));
+    certs.init().expect("init certificates");
+    certs
+        .ensure_own_certificate(id, "A computer")
+        .expect("a certificate");
+    let cm = Arc::new(ConnectionManager::new(certs).expect("cm"));
+    cm.set_device_identity(id, "A computer");
+    (cm, folder)
+}
+
 /// Like [`live_link`], but the far end's ConnectionManager is handed back
 /// too, so a test can read what was sent over the link
 /// (`recv_packet(peer_id)` on the far end).

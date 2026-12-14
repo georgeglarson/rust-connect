@@ -151,7 +151,7 @@ async fn start_discovery(
     let mdns_healthy = Arc::new(AtomicBool::new(mdns.is_some()));
 
     let mdns_handle = mdns.clone().map(|mdns| {
-        let state_clone = state.clone();
+        let (state, state_clone) = (state.clone(), state.clone());
         let mdns_shutdown = shutdown.clone();
         let mdns_healthy = mdns_healthy.clone();
         tokio::spawn(async move {
@@ -159,6 +159,7 @@ async fn start_discovery(
                 move |peer| {
                     super::discovery_handlers::on_mdns_device_resolved(state_clone.clone(), peer)
                 },
+                state.connection_manager.network.subscribe(),
                 mdns_shutdown.clone(),
             )
             .await;

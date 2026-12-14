@@ -939,7 +939,8 @@ async fn usb_send_file_to_android() {
         android_device_id.clone(),
     );
     let (transfer_info, send_handle) = transfer
-        .send_file(&src, "127.0.0.1".parse().expect("ip"))
+        .with_own_address(Some("127.0.0.1".parse().expect("ip")))
+        .send_file(&src)
         .await
         .unwrap();
 
@@ -961,7 +962,7 @@ async fn usb_send_file_to_android() {
     eprintln!(
         "Share request sent: {} bytes on port {}",
         content.len(),
-        transfer_info.port
+        transfer_info.port.unwrap()
     );
 
     // The phone connects back over TLS and pulls the file.

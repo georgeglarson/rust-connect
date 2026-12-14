@@ -62,7 +62,7 @@ impl ConnectionManager {
             }
         }
 
-        let (read_half, write_half) = tokio::io::split(tls_stream);
+        let (read_half, write_half) = super::halves(tls_stream);
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
             packets_begun: std::sync::atomic::AtomicU64::new(0),
@@ -72,6 +72,7 @@ impl ConnectionManager {
             peer_cert: peer_cert_der,
             peer_addr: Some(addr),
             local_addr,
+            channels: None,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
@@ -133,6 +134,11 @@ impl ConnectionManager {
         expected_identity: Option<&Identity>,
         fallback_ports: &[u16],
     ) -> Result<(DeviceId, Identity, u64)> {
+        if !self.uses_network() {
+            return Err(Error::ConnectionError(
+                "connections over the network are turned off".to_string(),
+            ));
+        }
         {
             let remote_ip = addr.ip().to_string();
             let mut attempts = self.last_connection_attempt.write().await;
@@ -269,7 +275,7 @@ impl ConnectionManager {
 
         // Kept for the link: the phone's first packet can arrive together
         // with its identity, and is in this buffer then.
-        let (read_half, write_half) = tokio::io::split(tls_stream);
+        let (read_half, write_half) = super::halves(tls_stream);
         let mut reader = BufReader::new(read_half);
         let mut line = Vec::new();
         let len = tokio::time::timeout(
@@ -368,6 +374,7 @@ impl ConnectionManager {
             peer_cert: peer_cert_der,
             peer_addr: Some(addr),
             local_addr,
+            channels: None,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),

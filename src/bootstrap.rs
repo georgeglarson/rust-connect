@@ -241,6 +241,9 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // Same gate for calls on its modem.
     crate::services::own_calls::watch(&state);
 
+    // Same gate for its Bluetooth.
+    crate::services::bluetooth::watch(&state);
+
     // Same gate for the icon in its tray.
     crate::services::tray::watch(&state);
 

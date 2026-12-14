@@ -23,7 +23,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tracing::{debug, info, warn};
 
 use crate::protocol::address::{listen, with_port};
-use crate::protocol::connection::tls;
+use crate::protocol::bluetooth::{ChannelStream, Channels};
+use crate::protocol::connection::{tls, Duplex, LinkStream};
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::types::PayloadSize;
 use crate::utils::errors::{Error, Result};
@@ -67,22 +68,13 @@ impl super::ConnectionManager {
         watch: Watch,
     ) -> Result<()> {
         let device_id = device_id.to_string();
-        let local = self.get_local_addr(&device_id).await.ok_or_else(|| {
-            Error::ConnectionError(format!("No live link to {device_id} to send the file over"))
-        })?;
-        let transfer =
-            PayloadTransfer::new(self.cert_manager.clone(), device_id.clone()).with_watch(watch);
-        let (info, sent) = transfer.send_from(content, size, local.ip()).await?;
+        let transfer = self.transfer(&device_id).await.with_watch(watch);
+        let (info, sent) = transfer.send_from(content, size).await?;
         // payloadSize and payloadTransferInfo are fields of the packet, not
         // of its body (NetworkPacket.kt).
         let packet = packet
             .with_payload_size(size)
-            .with_payload_transfer_info(serde_json::json!({
-                "ip": info.ip,
-                "port": info.port,
-                "availableStreams": info.available_streams,
-                "totalStreams": info.total_streams,
-            }));
+            .with_payload_transfer_info(serde_json::to_value(info)?);
         if let Err(e) = self.send_packet_from(plugin, &device_id, &packet).await {
             sent.abort();
             return Err(e);
@@ -149,19 +141,98 @@ where
     }
 }
 
+/// The first `size` bytes of `reader`, and that there are no more.
+async fn send_over(
+    mut stream: impl Duplex,
+    reader: impl AsyncRead + Send + Unpin,
+    size: u64,
+    watch: Watch,
+) -> Result<()> {
+    let mut reader = reader.take(size);
+    let bytes_sent =
+        copy_with_idle_timeout(&mut reader, &mut stream, "send", IO_IDLE_TIMEOUT, &watch).await?;
+    if bytes_sent < size {
+        return Err(Error::ConnectionError(format!(
+            "Only {bytes_sent} of {size} bytes were there to send"
+        )));
+    }
+    tokio::time::timeout(CONNECT_TIMEOUT, stream.flush())
+        .await
+        .map_err(|_| Error::ConnectionTimeout("Timed out flushing payload".to_string()))?
+        .map_err(|e| Error::io(format!("Failed to flush payload: {}", e), None))?;
+    // Send the TLS close_notify alert instead of just letting
+    // the socket drop. Without it a receiver sees "peer
+    // closed connection without sending TLS close_notify"
+    // (rustls's truncation-attack guard) instead of a clean
+    // EOF. A Known-size receive never noticed — its `.take(N)`
+    // is satisfied before the connection close matters — but
+    // the payloadSize=-1 endless-stream receive (gap 7) has
+    // no declared length and depends entirely on a genuine
+    // clean EOF to know the sender is done. Best-effort: the
+    // payload itself already transferred, so a shutdown
+    // hiccup here is logged, not fatal.
+    match tokio::time::timeout(CONNECT_TIMEOUT, stream.shutdown()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => debug!(
+            error = %e,
+            event = "payload_send_shutdown_failed",
+            "Failed to cleanly shut down payload TLS stream (payload already sent)"
+        ),
+        Err(_) => debug!(
+            event = "payload_send_shutdown_timeout",
+            "Timed out shutting down payload TLS stream (payload already sent)"
+        ),
+    }
+    info!(
+        bytes = bytes_sent,
+        event = "payload_sent",
+        "Sent payload file over TLS"
+    );
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PayloadTransferInfo {
     /// Sender's address. Optional on the wire: Android may send a
     /// `{port}`-only `payloadTransferInfo`, in which case the receiver falls
     /// back to the peer address of the existing link (the sender is
     /// necessarily the connected peer).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ip: Option<String>,
-    pub port: u16,
-    #[serde(rename = "availableStreams", default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    /// The channel it comes on, over Bluetooth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uuid: Option<uuid::Uuid>,
+    #[serde(
+        rename = "availableStreams",
+        default,
+        skip_serializing_if = "is_none_at_all"
+    )]
     pub available_streams: usize,
-    #[serde(rename = "totalStreams", default)]
+    #[serde(
+        rename = "totalStreams",
+        default,
+        skip_serializing_if = "is_none_at_all"
+    )]
     pub total_streams: usize,
+}
+
+fn is_none_at_all(streams: &usize) -> bool {
+    *streams == 0
+}
+
+impl PayloadTransferInfo {
+    /// As a device announced it.
+    pub(crate) fn announced(value: serde_json::Value) -> Result<Self> {
+        let info: Self = serde_json::from_value(value)?;
+        if info.port.is_none() && info.uuid.is_none() {
+            return Err(Error::InvalidPacket(
+                "It does not say where its file is".to_string(),
+            ));
+        }
+        Ok(info)
+    }
 }
 
 pub struct PayloadTransfer {
@@ -172,6 +243,10 @@ pub struct PayloadTransfer {
     /// the check a paired phone could point the daemon at any host on the
     /// LAN.
     link_peer: Option<SocketAddr>,
+    /// Our own address on that link, where the receiver connects to.
+    own_address: Option<std::net::IpAddr>,
+    /// Of a link over Bluetooth, which has no addresses.
+    channels: Option<Channels>,
     watch: Watch,
 }
 
@@ -181,6 +256,8 @@ impl PayloadTransfer {
             cert_manager,
             device_id,
             link_peer: None,
+            own_address: None,
+            channels: None,
             watch: Watch::default(),
         }
     }
@@ -198,6 +275,16 @@ impl PayloadTransfer {
         self
     }
 
+    pub fn with_own_address(mut self, address: Option<std::net::IpAddr>) -> Self {
+        self.own_address = address;
+        self
+    }
+
+    pub(crate) fn over_bluetooth(mut self, channels: Channels) -> Self {
+        self.channels = Some(channels);
+        self
+    }
+
     /// Log a refused transfer address, naming the device, and build the
     /// error to return.
     fn refuse_address(&self, transfer_ip: &str, reason: String) -> Error {
@@ -212,38 +299,41 @@ impl PayloadTransfer {
         Error::ConnectionError(reason)
     }
 
-    async fn connect_receiver(
-        &self,
-        transfer_info: &PayloadTransferInfo,
-    ) -> Result<tls::TlsStream> {
+    async fn connect_receiver(&self, transfer_info: &PayloadTransferInfo) -> Result<LinkStream> {
+        if let Some(channels) = &self.channels {
+            return Ok(Box::new(Self::channel(channels, transfer_info)?));
+        }
         tokio::select! {
             biased;
             () = self.watch.cancel.cancelled() => Err(cancelled()),
-            stream = self.connect_to_sender(transfer_info) => stream,
+            stream = self.connect_to_sender(transfer_info) => Ok(Box::new(stream?)),
         }
     }
 
     /// Have the sender know at once that its file is not wanted: it sees
     /// the connection end.
     pub async fn refuse(&self, transfer_info: &PayloadTransferInfo) -> Result<()> {
-        self.dial(transfer_info).await.map(drop)
+        match &self.channels {
+            Some(channels) => Self::channel(channels, transfer_info).map(drop),
+            None => self.dial(transfer_info).await.map(drop),
+        }
     }
 
-    /// The announcement with the device's own address where it names none,
-    /// as Android does not.
-    pub(crate) fn with_address(&self, mut info: PayloadTransferInfo) -> PayloadTransferInfo {
-        if info.ip.is_none() {
-            info.ip = self.link_peer.map(|link| link.ip().to_string());
-        }
-        info
+    fn channel(channels: &Channels, info: &PayloadTransferInfo) -> Result<ChannelStream> {
+        info.uuid
+            .and_then(|uuid| channels.take(uuid))
+            .ok_or_else(|| Error::ConnectionError("There is no such file on this link".to_string()))
     }
 
     async fn dial(&self, transfer_info: &PayloadTransferInfo) -> Result<TcpStream> {
-        let ip = transfer_info.ip.as_deref().ok_or_else(|| {
-            Error::ConnectionError(
+        // Android names no address: it is the one of the link.
+        let of_link = self.link_peer.map(|link| link.ip().to_string());
+        let ip = transfer_info.ip.as_ref().or(of_link.as_ref());
+        let (Some(ip), Some(port)) = (ip, transfer_info.port) else {
+            return Err(Error::ConnectionError(
                 "Payload transfer info has no address (no ip, no peer fallback)".to_string(),
-            )
-        })?;
+            ));
+        };
         // Parse the ip and port SEPARATELY and build the SocketAddr: a bare
         // IPv6 literal ("::1") is valid `ip` text (the link peer-address
         // fallback produces exactly that) but "ip:port" string interpolation
@@ -268,7 +358,7 @@ impl PayloadTransfer {
                 ),
             ));
         };
-        let addr = with_port(link_peer, transfer_info.port);
+        let addr = with_port(link_peer, port);
 
         tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
             .await
@@ -379,14 +469,13 @@ impl PayloadTransfer {
         Ok((bytes, path))
     }
 
-    /// `local_ip` is our address on the link to the receiving device
-    /// (`ConnectionManager::get_local_addr`), which is what the receiver
-    /// dials back to. A route probe was used before (2026-09-02 audit, D3)
-    /// and picked the default-route address — wrong under a VPN exit node.
+    /// On a network the receiver connects to our address on the link to it
+    /// ([`Self::with_own_address`]). A route probe was used before
+    /// (2026-09-02 audit, D3) and picked the default-route address, which is
+    /// wrong under a VPN exit node.
     pub async fn send_file(
         &self,
         file_path: &std::path::Path,
-        local_ip: std::net::IpAddr,
     ) -> Result<(PayloadTransferInfo, tokio::task::JoinHandle<Result<()>>)> {
         let file_size = tokio::fs::metadata(file_path)
             .await
@@ -395,7 +484,7 @@ impl PayloadTransfer {
         let file = tokio::fs::File::open(file_path)
             .await
             .map_err(|e| Error::io(format!("Cannot open file for transfer: {}", e), None))?;
-        self.send_from(file, file_size, local_ip).await
+        self.send_from(file, file_size).await
     }
 
     /// Send the first `size` bytes of `reader`, as they come. Fewer are an
@@ -404,16 +493,32 @@ impl PayloadTransfer {
         &self,
         reader: impl AsyncRead + Send + Unpin + 'static,
         size: u64,
-        local_ip: std::net::IpAddr,
     ) -> Result<(PayloadTransferInfo, tokio::task::JoinHandle<Result<()>>)> {
+        if let Some(channels) = &self.channels {
+            let (uuid, stream) = channels.open();
+            let info = PayloadTransferInfo {
+                ip: None,
+                port: None,
+                uuid: Some(uuid),
+                available_streams: 0,
+                total_streams: 0,
+            };
+            let sent = send_over(stream, reader, size, self.watch.clone());
+            return Ok((info, self.unless_cancelled(sent)));
+        }
+        let own_address = self.own_address.ok_or_else(|| {
+            let device_id = &self.device_id;
+            Error::ConnectionError(format!("No live link to {device_id} to send the file over"))
+        })?;
         let listener = self.find_free_port().await?;
         let local_addr = listener
             .local_addr()
             .map_err(|e| Error::ConnectionError(format!("Cannot get listener address: {}", e)))?;
 
         let transfer_info = PayloadTransferInfo {
-            ip: Some(local_ip.to_string()),
-            port: local_addr.port(),
+            ip: Some(own_address.to_string()),
+            port: Some(local_addr.port()),
+            uuid: None,
             available_streams: 1,
             total_streams: 1,
         };
@@ -421,8 +526,6 @@ impl PayloadTransfer {
         let cert_manager = self.cert_manager.clone();
         let device_id = self.device_id.clone();
         let watch = self.watch.clone();
-        let cancel = watch.cancel.clone();
-        let mut reader = reader.take(size);
         let send = async move {
             match tokio::time::timeout(ACCEPT_TIMEOUT, listener.accept()).await {
                 Ok(Ok((tcp_stream, _addr))) => {
@@ -433,7 +536,7 @@ impl PayloadTransfer {
                     // TLS server role (LanLink.java convertToSslSocket server
                     // mode): the receiver is a paired device and must present
                     // its cert.
-                    let (mut stream, _peer_cert) = tokio::time::timeout(
+                    let (stream, _peer_cert) = tokio::time::timeout(
                         CONNECT_TIMEOUT,
                         tls::tls_accept(cert_manager, Some(&device_id), tcp_stream),
                     )
@@ -441,54 +544,7 @@ impl PayloadTransfer {
                     .map_err(|_| {
                         Error::ConnectionTimeout("Timed out establishing payload TLS".to_string())
                     })??;
-                    let bytes_sent = copy_with_idle_timeout(
-                        &mut reader,
-                        &mut stream,
-                        "send",
-                        IO_IDLE_TIMEOUT,
-                        &watch,
-                    )
-                    .await?;
-                    if bytes_sent < size {
-                        return Err(Error::ConnectionError(format!(
-                            "Only {bytes_sent} of {size} bytes were there to send"
-                        )));
-                    }
-                    tokio::time::timeout(CONNECT_TIMEOUT, stream.flush())
-                        .await
-                        .map_err(|_| {
-                            Error::ConnectionTimeout("Timed out flushing payload".to_string())
-                        })?
-                        .map_err(|e| Error::io(format!("Failed to flush payload: {}", e), None))?;
-                    // Send the TLS close_notify alert instead of just letting
-                    // the socket drop. Without it a receiver sees "peer
-                    // closed connection without sending TLS close_notify"
-                    // (rustls's truncation-attack guard) instead of a clean
-                    // EOF. A Known-size receive never noticed — its `.take(N)`
-                    // is satisfied before the connection close matters — but
-                    // the payloadSize=-1 endless-stream receive (gap 7) has
-                    // no declared length and depends entirely on a genuine
-                    // clean EOF to know the sender is done. Best-effort: the
-                    // payload itself already transferred, so a shutdown
-                    // hiccup here is logged, not fatal.
-                    match tokio::time::timeout(CONNECT_TIMEOUT, stream.shutdown()).await {
-                        Ok(Ok(())) => {}
-                        Ok(Err(e)) => debug!(
-                            error = %e,
-                            event = "payload_send_shutdown_failed",
-                            "Failed to cleanly shut down payload TLS stream (payload already sent)"
-                        ),
-                        Err(_) => debug!(
-                            event = "payload_send_shutdown_timeout",
-                            "Timed out shutting down payload TLS stream (payload already sent)"
-                        ),
-                    }
-                    info!(
-                        bytes = bytes_sent,
-                        event = "payload_sent",
-                        "Sent payload file over TLS"
-                    );
-                    Ok(())
+                    send_over(stream, reader, size, watch).await
                 }
                 Ok(Err(e)) => Err(Error::ConnectionError(format!(
                     "Failed to accept payload connection: {}",
@@ -499,15 +555,21 @@ impl PayloadTransfer {
                 )),
             }
         };
-        let handle = tokio::spawn(async move {
+        Ok((transfer_info, self.unless_cancelled(send)))
+    }
+
+    fn unless_cancelled(
+        &self,
+        send: impl std::future::Future<Output = Result<()>> + Send + 'static,
+    ) -> tokio::task::JoinHandle<Result<()>> {
+        let cancel = self.watch.cancel.clone();
+        tokio::spawn(async move {
             tokio::select! {
                 biased;
                 () = cancel.cancelled() => Err(cancelled()),
                 sent = send => sent,
             }
-        });
-
-        Ok((transfer_info, handle))
+        })
     }
 
     async fn find_free_port(&self) -> Result<TcpListener> {
@@ -558,7 +620,8 @@ mod tests {
         let path = temp.path().join("payload.bin");
         std::fs::write(&path, b"hello").expect("write");
         let (info, handle) = transfer
-            .send_file(&path, "127.0.0.1".parse().expect("ip"))
+            .with_own_address(Some("127.0.0.1".parse().expect("ip")))
+            .send_file(&path)
             .await
             .expect("send_file");
         assert_eq!(info.ip.as_deref(), Some("127.0.0.1"));
@@ -569,7 +632,8 @@ mod tests {
     fn test_payload_transfer_info_serialization() {
         let info = PayloadTransferInfo {
             ip: Some("192.168.1.1".to_string()),
-            port: 1740,
+            port: Some(1740),
+            uuid: None,
             available_streams: 1,
             total_streams: 1,
         };
@@ -586,7 +650,7 @@ mod tests {
         let info: PayloadTransferInfo =
             serde_json::from_str(json).expect("Value expected to be present");
         assert_eq!(info.ip.as_deref(), Some("10.0.0.1"));
-        assert_eq!(info.port, 1750);
+        assert_eq!(info.port, Some(1750));
         assert_eq!(info.available_streams, 1);
         assert_eq!(info.total_streams, 1);
     }
@@ -600,15 +664,23 @@ mod tests {
         let info: PayloadTransferInfo =
             serde_json::from_str(json).expect("port-only payloadTransferInfo must parse");
         assert_eq!(info.ip, None);
-        assert_eq!(info.port, 1740);
+        assert_eq!(info.port, Some(1740));
         assert_eq!(info.available_streams, 0);
         assert_eq!(info.total_streams, 0);
 
-        let no_port = r#"{"ip":"10.0.0.1"}"#;
-        assert!(
-            serde_json::from_str::<PayloadTransferInfo>(no_port).is_err(),
-            "port remains required"
-        );
+        // Either a port or a channel.
+        let channel = serde_json::json!({ "uuid": "a0d0aaf4-1072-4d81-aa35-902a954b1266" });
+        for (value, is_enough) in [
+            (serde_json::json!({ "ip": "10.0.0.1" }), false),
+            (serde_json::json!({ "port": 1740 }), true),
+            (channel.clone(), true),
+        ] {
+            let announced = PayloadTransferInfo::announced(value.clone());
+            assert_eq!(announced.is_ok(), is_enough, "{value}");
+        }
+        // And nothing else is said of a channel, as from the others.
+        let info = PayloadTransferInfo::announced(channel.clone()).expect("a channel");
+        assert_eq!(serde_json::to_value(info).expect("JSON"), channel);
     }
 
     #[tokio::test]
@@ -633,13 +705,15 @@ mod tests {
             .expect("Value expected to be present");
 
         let result = transfer
-            .send_file(&file_path, "127.0.0.1".parse().expect("ip"))
+            .with_own_address(Some("127.0.0.1".parse().expect("ip")))
+            .send_file(&file_path)
             .await;
         assert!(result.is_ok());
         let (info, handle) = result.expect("Value expected to be present");
         assert_eq!(info.available_streams, 1);
         assert_eq!(info.total_streams, 1);
-        assert!(info.port >= TRANSFER_MIN_PORT && info.port <= TRANSFER_MAX_PORT);
+        let port = info.port.expect("a port");
+        assert!((TRANSFER_MIN_PORT..=TRANSFER_MAX_PORT).contains(&port));
 
         handle.abort();
     }
@@ -670,7 +744,8 @@ mod tests {
             .expect("write test file");
 
         let (_info, handle) = transfer
-            .send_file(&file_path, "127.0.0.1".parse().expect("ip"))
+            .with_own_address(Some("127.0.0.1".parse().expect("ip")))
+            .send_file(&file_path)
             .await
             .expect("send_file must set up the listener");
         // Nobody connects to the advertised port — the spawned task's
@@ -698,10 +773,8 @@ mod tests {
     async fn test_send_file_nonexistent_fails() {
         let (transfer, _temp) = setup();
         let result = transfer
-            .send_file(
-                std::path::Path::new("/nonexistent/file.txt"),
-                "127.0.0.1".parse().expect("ip"),
-            )
+            .with_own_address("127.0.0.1".parse().ok())
+            .send_file(std::path::Path::new("/nonexistent/file.txt"))
             .await;
         assert!(result.is_err());
     }
@@ -711,7 +784,8 @@ mod tests {
         let (transfer, _temp) = setup();
         let info = PayloadTransferInfo {
             ip: Some("not-an-ip".to_string()),
-            port: 1740,
+            port: Some(1740),
+            uuid: None,
             available_streams: 1,
             total_streams: 1,
         };
@@ -728,7 +802,8 @@ mod tests {
         let info = PayloadTransferInfo {
             // TEST-NET-1 (RFC 5737): routable-looking, but not local.
             ip: Some("192.0.2.1".to_string()),
-            port: 1740,
+            port: Some(1740),
+            uuid: None,
             available_streams: 1,
             total_streams: 1,
         };
@@ -765,7 +840,8 @@ mod tests {
         drop(listener);
         let info = PayloadTransferInfo {
             ip: Some("::1".to_string()),
-            port,
+            port: Some(port),
+            uuid: None,
             available_streams: 1,
             total_streams: 1,
         };
@@ -785,7 +861,8 @@ mod tests {
         let (transfer, _temp) = setup();
         let info = PayloadTransferInfo {
             ip: Some("127.0.0.1".to_string()),
-            port: 1740,
+            port: Some(1740),
+            uuid: None,
             available_streams: 1,
             total_streams: 1,
         };
@@ -801,17 +878,16 @@ mod tests {
     async fn test_send_file_directory_as_path_sets_up_listener() {
         let (transfer, _temp) = setup();
         let result = transfer
-            .send_file(
-                std::path::Path::new("/tmp"),
-                "127.0.0.1".parse().expect("ip"),
-            )
+            .with_own_address("127.0.0.1".parse().ok())
+            .send_file(std::path::Path::new("/tmp"))
             .await;
         assert!(
             result.is_ok(),
             "send_file should succeed in setting up listener even for directory"
         );
         let (info, handle) = result.expect("Value expected to be present");
-        assert!(info.port >= TRANSFER_MIN_PORT && info.port <= TRANSFER_MAX_PORT);
+        let port = info.port.expect("a port");
+        assert!((TRANSFER_MIN_PORT..=TRANSFER_MAX_PORT).contains(&port));
         handle.abort();
     }
 
@@ -928,7 +1004,8 @@ mod tls_tests {
 
         let sender = PayloadTransfer::new(cm_a, RECEIVER_ID.to_string());
         let (mut info, send_handle) = sender
-            .send_file(&src, "127.0.0.1".parse().expect("ip"))
+            .with_own_address(Some("127.0.0.1".parse().expect("ip")))
+            .send_file(&src)
             .await
             .expect("send_file");
         info.ip = Some("127.0.0.1".to_string()); // loopback for the test
@@ -978,7 +1055,8 @@ mod tls_tests {
         };
         let info = PayloadTransferInfo {
             ip: Some(transfer_ip.to_string()),
-            port,
+            port: Some(port),
+            uuid: None,
             available_streams: 0,
             total_streams: 0,
         };
@@ -1042,7 +1120,8 @@ mod tls_tests {
         let (_cm_a, cm_b, _t_a, t_b) = paired_pair();
         let info = PayloadTransferInfo {
             ip: Some("8.8.8.8".to_string()),
-            port: 1739,
+            port: Some(1739),
+            uuid: None,
             available_streams: 0,
             total_streams: 0,
         };
@@ -1137,7 +1216,8 @@ mod tls_tests {
 
         let sender = PayloadTransfer::new(cm_a, RECEIVER_ID.to_string());
         let (mut info, send_handle) = sender
-            .send_file(&src, "127.0.0.1".parse().expect("ip"))
+            .with_own_address(Some("127.0.0.1".parse().expect("ip")))
+            .send_file(&src)
             .await
             .expect("send_file");
         info.ip = Some("127.0.0.1".to_string());

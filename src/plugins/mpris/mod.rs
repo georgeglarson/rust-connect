@@ -2524,7 +2524,8 @@ mod tests {
         };
         let transfer_info = crate::protocol::payload_transfer::PayloadTransferInfo {
             ip: upstream_transfer["ip"].as_str().map(String::from),
-            port: upstream_transfer["port"].as_u64().expect("port") as u16,
+            port: Some(upstream_transfer["port"].as_u64().expect("port") as u16),
+            uuid: None,
             available_streams: upstream_transfer["availableStreams"]
                 .as_u64()
                 .expect("streams") as usize,

@@ -21,7 +21,6 @@ use crate::plugins::events::PluginEventBroadcaster;
 use crate::plugins::notification_icon::{self, Icon};
 use crate::plugins::notifying_apps::NotifyingApps;
 use crate::plugins::plugin::Plugin;
-use crate::protocol::payload_transfer::PayloadTransfer;
 use crate::protocol::types::Packet;
 use crate::utils::errors::Result;
 
@@ -438,11 +437,10 @@ impl Sender {
     ) -> Option<(Held, Offer)> {
         let picture = picture?.clone();
         let place = self.pictures.clone().try_acquire_owned().ok()?;
-        let local_ip = self.cm.get_local_addr(device_id).await?.ip();
-        let transfer = PayloadTransfer::new(self.cm.cert_manager.clone(), device_id.clone());
+        let transfer = self.cm.transfer(device_id).await;
         let offer = async {
             let size = tokio::fs::metadata(picture.file.path()).await?.len();
-            let (info, handle) = transfer.send_file(picture.file.path(), local_ip).await?;
+            let (info, handle) = transfer.send_file(picture.file.path()).await?;
             Ok::<_, crate::utils::errors::Error>((size, serde_json::to_value(info)?, handle))
         };
         match offer.await {
@@ -1111,11 +1109,14 @@ pub(super) mod send_targets_tests {
             .expect("a size");
         let got = temp.path().join("got");
         let from_us = std::net::SocketAddr::from(([127, 0, 0, 1], 1));
-        PayloadTransfer::new(phone.cert_manager.clone(), OUR_ID.to_string())
-            .with_link_peer(Some(from_us))
-            .receive_file(&serde_json::from_value(info).unwrap(), size, &got)
-            .await
-            .unwrap();
+        crate::protocol::payload_transfer::PayloadTransfer::new(
+            phone.cert_manager.clone(),
+            OUR_ID.to_string(),
+        )
+        .with_link_peer(Some(from_us))
+        .receive_file(&serde_json::from_value(info).unwrap(), size, &got)
+        .await
+        .unwrap();
         let picture = image::load_from_memory(&std::fs::read(&got).unwrap()).unwrap();
         assert_eq!((picture.width(), picture.height()), (48, 48));
         let without = plain.recv_packet(&PLAIN.to_string()).await.unwrap();

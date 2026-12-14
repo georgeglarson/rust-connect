@@ -55,9 +55,14 @@ pub struct Finding {
     /// Held while mDNS is told to announce this computer or to stop.
     announcing: tokio::sync::Mutex<()>,
     announcers: OnceLock<Announcers>,
+    /// Told when the devices are looked for at once.
+    pub(crate) looking: tokio::sync::Notify,
     /// Whether the tray icon is wanted.
     tray: tokio::sync::watch::Sender<bool>,
     shortcuts: tokio::sync::watch::Sender<bool>,
+    bluetooth: tokio::sync::watch::Sender<bool>,
+    /// Why there is no Bluetooth although it is wanted.
+    bluetooth_problem: std::sync::Mutex<Option<String>>,
     /// Told each time something set for this computer was changed.
     pub(crate) changed: tokio::sync::watch::Sender<()>,
 }
@@ -80,6 +85,12 @@ pub struct Computer {
     /// Whether there is an icon in the desktop's tray.
     pub tray: bool,
     pub shortcuts: Shortcuts,
+    /// Whether devices connect over the network.
+    pub lan: bool,
+    /// Whether devices also connect over Bluetooth.
+    pub bluetooth: bool,
+    /// Why they cannot now, although it is turned on.
+    pub bluetooth_problem: Option<String>,
     /// Whether the GSConnect extension of a browser sends pages with this
     /// daemon.
     pub browser: bool,
@@ -110,6 +121,14 @@ pub struct ComputerChange {
     /// asks which.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts: Option<bool>,
+    /// Have devices connect over the network. Off, this computer neither
+    /// looks for any there nor listens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lan: Option<bool>,
+    /// Have devices that are paired in the Bluetooth settings also connect
+    /// that way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bluetooth: Option<bool>,
     /// Have the GSConnect extension of the user's browsers send pages with
     /// this daemon.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -129,6 +148,9 @@ impl Finding {
         Self {
             tray: tokio::sync::watch::Sender::new(settings.get().tray),
             shortcuts: tokio::sync::watch::Sender::new(settings.get().shortcuts),
+            bluetooth: tokio::sync::watch::Sender::new(settings.get().bluetooth),
+            bluetooth_problem: std::sync::Mutex::default(),
+            looking: tokio::sync::Notify::new(),
             changed: tokio::sync::watch::Sender::new(()),
             settings,
             default_name,
@@ -155,12 +177,38 @@ impl Finding {
         self.settings.get().visible
     }
 
+    pub(crate) fn lan(&self) -> bool {
+        self.settings.get().lan
+    }
+
     pub(crate) fn alerts(&self) -> Alerts {
         self.settings.get().alerts
     }
 
     pub(crate) fn shortcuts(&self) -> tokio::sync::watch::Receiver<bool> {
         self.shortcuts.subscribe()
+    }
+
+    pub(crate) fn bluetooth(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.bluetooth.subscribe()
+    }
+
+    pub(crate) fn set_bluetooth_problem(&self, problem: Option<String>) {
+        let mut now = self
+            .bluetooth_problem
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if *now != problem {
+            *now = problem;
+            self.changed.send_replace(());
+        }
+    }
+
+    fn bluetooth_problem(&self) -> Option<String> {
+        self.bluetooth_problem
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub(crate) fn tray(&self) -> tokio::sync::watch::Receiver<bool> {
@@ -187,6 +235,9 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         addresses: settings.addresses,
         tray: settings.tray,
         shortcuts: state.shortcuts.now(),
+        lan: settings.lan,
+        bluetooth: settings.bluetooth,
+        bluetooth_problem: state.finding.bluetooth_problem(),
         browser: super::browsers::is_on(&state.settings),
         alerts: alerts::all(&settings.alerts),
         port: identity.tcp_port,
@@ -239,6 +290,12 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
                 if let Some(shortcuts) = change.shortcuts {
                     settings.shortcuts = shortcuts;
                 }
+                if let Some(lan) = change.lan {
+                    settings.lan = lan;
+                }
+                if let Some(bluetooth) = change.bluetooth {
+                    settings.bluetooth = bluetooth;
+                }
                 settings.alerts.extend(change.alerts.unwrap_or_default());
             })
             .await?;
@@ -247,6 +304,11 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
             state.shortcuts.wanted(now.shortcuts);
             state.finding.shortcuts.send_replace(now.shortcuts);
         }
+        let turn = |to: &tokio::sync::watch::Sender<bool>, now| {
+            to.send_if_modified(|was| std::mem::replace(was, now) != now);
+        };
+        turn(&state.connection_manager.network, now.lan);
+        turn(&state.finding.bluetooth, now.bluetooth);
         state.popups.set_alerts(now.alerts.clone());
         if let Some(name) = renamed {
             let name = name.unwrap_or_else(|| state.finding.default_name.clone());
@@ -351,12 +413,14 @@ pub async fn announce(state: &AppState) {
 }
 
 async fn announce_everywhere(state: &AppState) {
+    // Also over Bluetooth, if that is on.
+    state.finding.looking.notify_one();
     if let Some(announcers) = state.finding.announcers.get() {
         if let Some(mdns) = &announcers.mdns {
             // What is announced is read once it is our turn: of two at
             // once, the last says what is set now.
             let _one_at_a_time = state.finding.announcing.lock().await;
-            if !state.finding.visible() {
+            if !is_announced(state) {
                 mdns.stop_announcing();
             } else if let Err(e) = own_identity(state).and_then(|us| mdns.announce(&us)) {
                 warn!(error = %e, event = "mdns_announce_failed", "Could not announce this computer over mDNS");
@@ -367,9 +431,14 @@ async fn announce_everywhere(state: &AppState) {
     reach(state, true).await;
 }
 
+/// Whether everyone on its networks may know of this computer.
+fn is_announced(state: &AppState) -> bool {
+    state.finding.visible() && state.connection_manager.uses_network()
+}
+
 /// Announce this computer to everyone on its networks, unless it is hidden.
 pub async fn broadcast(state: &AppState) {
-    if !state.finding.visible() {
+    if !is_announced(state) {
         return;
     }
     let (Ok(identity), Some(announcers)) = (own_identity(state), state.finding.announcers.get())
@@ -385,6 +454,9 @@ pub async fn broadcast(state: &AppState) {
 /// that they connect: those set by address, and paired ones. The ones that
 /// are connected hear it too if `connected`.
 async fn reach(state: &AppState, connected: bool) {
+    if !state.connection_manager.uses_network() {
+        return;
+    }
     let Ok(identity) = own_identity(state) else {
         return;
     };
@@ -472,13 +544,18 @@ async fn look_up(address: &str) -> (Vec<SocketAddr>, Option<u16>) {
 /// Whether this device may connect. Hidden, this computer talks to paired
 /// devices, to one it is pairing with, and to what it asked itself.
 pub(crate) async fn admits(state: &AppState, device_id: &DeviceId, address: IpAddr) -> bool {
+    let cm = &state.connection_manager;
+    cm.uses_network() && (cm.asked.holds(address) || may_meet(state, device_id).await)
+}
+
+/// [`admits`], wherever it is.
+pub(crate) async fn may_meet(state: &AppState, device_id: &DeviceId) -> bool {
     if state.finding.visible() || state.pairing_handler.is_paired(device_id).await {
         return true;
     }
-    let admitted = state.connection_manager.asked.holds(address)
-        || state.pairing_handler.pair_state(device_id).await != PairState::NotPaired;
+    let admitted = state.pairing_handler.pair_state(device_id).await != PairState::NotPaired;
     if !admitted {
-        debug!(device_id = %device_id, address = %address, event = "stranger_ignored", "This computer is hidden; not talking to a device that is not paired");
+        debug!(device_id = %device_id, event = "stranger_ignored", "This computer is hidden; not talking to a device that is not paired");
     }
     admitted
 }
@@ -848,6 +925,24 @@ mod tests {
         assert_eq!(heard(&paired).await.len(), 1);
         broadcast(&state).await;
         assert!(heard(&everyone).await.is_empty());
+
+        // Off the network nobody is told, and nobody let in.
+        let network = |lan| ComputerChange {
+            visible: Some(true),
+            lan: Some(lan),
+            ..ComputerChange::default()
+        };
+        change(&state, network(false)).await.expect("off");
+        announce(&state).await;
+        assert!(heard(&everyone).await.is_empty());
+        assert!(heard(&paired).await.is_empty());
+        let here = "127.0.0.1".parse().expect("address");
+        assert!(!admits(&state, &AWAY.to_string(), here).await);
+        // That of Bluetooth is another matter.
+        assert!(may_meet(&state, &AWAY.to_string()).await);
+        change(&state, network(true)).await.expect("on");
+        assert_eq!(heard(&paired).await.len(), 1);
+        assert!(admits(&state, &AWAY.to_string(), here).await);
     }
 
     /// The regular look is for devices that are away.
