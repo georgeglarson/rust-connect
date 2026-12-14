@@ -10,13 +10,22 @@ PlasmaComponents.ItemDelegate {
 
     required property var notification
     property bool isReplying: false
+    property bool isSending: false
 
     signal dismissed
     signal replied(said: string)
 
     function send() {
-        if (answer.text !== "") {
+        if (answer.text !== "" && !isSending) {
+            isSending = true;
             replied(answer.text);
+        }
+    }
+
+    /// One that did not go can be sent again.
+    function answered(went: bool) {
+        isSending = false;
+        if (went) {
             stop();
         }
     }
@@ -102,6 +111,7 @@ PlasmaComponents.ItemDelegate {
             PlasmaComponents.TextArea {
                 id: answer
                 Layout.fillWidth: true
+                readOnly: root.isSending
                 placeholderText: i18nc("@info:placeholder", "Reply to %1…", root.notification?.app ?? "")
                 wrapMode: TextEdit.Wrap
                 Keys.onPressed: event => {
@@ -116,7 +126,7 @@ PlasmaComponents.ItemDelegate {
                 }
             }
             PlasmaComponents.ToolButton {
-                enabled: answer.text !== ""
+                enabled: answer.text !== "" && !root.isSending
                 icon.name: "document-send"
                 text: i18n("Send")
                 onClicked: root.send()

@@ -94,6 +94,13 @@ test('an id that is no path has the one the daemon gives it', () => {
   assert.equal(pathOf('a-b.c'), '/modules/kdeconnect/devices/a_b_c');
 });
 
+test('files that cannot be opened say why', async () => {
+  const no = (why) => bus({ startBrowsing: () => false, getMountError: () => why }).browse('phone');
+  assert.equal(await no('no sshfs'), 'no sshfs');
+  assert.notEqual(await no(''), '');
+  assert.equal(await bus({ startBrowsing: () => true }).browse('phone'), '');
+});
+
 test('a monitor that does not start says why', async () => {
   const why = { requestVirtualMonitor: () => false, GetAll: () => ({ lastError: 'no krfb' }) };
   assert.equal(await bus(why).monitor('phone', true), 'no krfb');
@@ -145,6 +152,8 @@ test('it has a handler for each signal of what it listens to', () => {
   const listener = readFileSync(new URL(`${at}ui/Listener.qml`, import.meta.url), 'utf8');
   const handled = new Set(Array.from(listener.matchAll(/function dbus(\w+)\(/g), (m) => m[1]));
   const there = known();
-  const said = new Set(watched([{ id: 'phone' }]).flatMap(({ iface }) => [...there[iface].signals]));
+  const said = new Set(watched([{ id: 'phone', notifications: [{ id: '7' }] }]).flatMap(({ iface }) => [...there[iface].signals]));
   assert.deepEqual([...handled].sort(), [...said].sort());
+  // Its text may change while its number stays.
+  assert.ok(watched([{ id: 'phone', notifications: [{ id: '7' }] }]).some(({ path }) => path === `${PHONE}/notifications/7`));
 });

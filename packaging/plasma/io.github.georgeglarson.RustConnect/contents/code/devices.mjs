@@ -128,7 +128,13 @@ export function ask(call) {
         share: (id, urls) => call(partOf(id, 'share'), `${DEVICE}.share`, 'shareUrls', [Array.from(new Set(urls.map(String)))], '(as)'),
         ring: (id) => call(partOf(id, 'findmyphone'), `${DEVICE}.findmyphone`, 'ring', [], ''),
         sendClipboard: (id) => call(partOf(id, 'clipboard'), `${DEVICE}.clipboard`, 'sendClipboard', [], ''),
-        browse: (id) => call(partOf(id, 'sftp'), `${DEVICE}.sftp`, 'startBrowsing', [], ''),
+        /// Promises why they could not be opened, or nothing.
+        browse: (id) => {
+            const [path, iface] = [partOf(id, 'sftp'), `${DEVICE}.sftp`];
+            return call(path, iface, 'startBrowsing', [], '').then((opened) => opened
+                ? ''
+                : call(path, iface, 'getMountError', [], '').then((why) => why || 'The files could not be opened.'));
+        },
         messages: (id) => call(partOf(id, 'sms'), `${DEVICE}.sms`, 'launchApp', [], ''),
         run: (id, command) => call(partOf(id, 'remotecommands'), `${DEVICE}.remotecommands`, 'triggerCommand', [command], '(s)'),
         editCommands: (id) => call(partOf(id, 'remotecommands'), `${DEVICE}.remotecommands`, 'editCommands', [], ''),
@@ -152,10 +158,14 @@ export function watched(here) {
     return [
         { path: ROOT, iface: DAEMON },
         // Plasma's JavaScript has no flatMap.
-        ...here.reduce((all, { id }) => [
+        ...here.reduce((all, { id, notifications }) => [
             ...all,
             { path: pathOf(id), iface: DEVICE },
             ...parts.map((plugin) => ({ path: partOf(id, plugin), iface: `${DEVICE}.${plugin}` })),
+            ...notifications.map((one) => ({
+                path: `${partOf(id, 'notifications')}/${one.id}`,
+                iface: `${DEVICE}.notifications.notification`,
+            })),
         ], []),
     ];
 }

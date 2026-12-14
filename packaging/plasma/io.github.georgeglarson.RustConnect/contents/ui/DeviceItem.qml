@@ -20,10 +20,22 @@ PlasmaComponents.ItemDelegate {
     property bool showsNotifications: false
     property string problem: ""
 
-    /// Show why, if it does not work.
+    /// Show why, if it does not work. Promises whether it did.
     function tell(asked) {
         problem = "";
-        asked.catch(error => problem = error.message);
+        return asked.then(() => true, error => {
+            problem = error.message;
+            return false;
+        });
+    }
+
+    /// The same for what answers with why it did not work.
+    function tellWhy(asked) {
+        return tell(asked.then(why => {
+            if (why) {
+                throw new Error(why);
+            }
+        }));
     }
 
     hoverEnabled: false
@@ -67,7 +79,7 @@ PlasmaComponents.ItemDelegate {
             icon: "document-open-folder"
             visible: root.device?.canBrowse ?? false
             text: i18n("Browse this device")
-            onClicked: root.tell(root.bus.browse(root.deviceId))
+            onClicked: root.tellWhy(root.bus.browse(root.deviceId))
         }
         PlasmaExtras.MenuItem {
             icon: "message-new"
@@ -111,11 +123,7 @@ PlasmaComponents.ItemDelegate {
                 checked: root.device?.monitor?.active ?? false
                 PlasmaComponents.ToolTip.text: text
                 PlasmaComponents.ToolTip.visible: hovered
-                onClicked: root.tell(root.bus.monitor(root.deviceId, !root.device.monitor.active).then(why => {
-                    if (why) {
-                        throw new Error(why);
-                    }
-                }))
+                onClicked: root.tellWhy(root.bus.monitor(root.deviceId, !root.device.monitor.active))
             }
 
             Kirigami.Icon {
@@ -211,16 +219,17 @@ PlasmaComponents.ItemDelegate {
                 keys: root.showsNotifications ? root.notifications.map(one => one.id) : []
             }
             delegate: NotificationItem {
+                id: item
                 required property string key
                 Layout.fillWidth: true
                 notification: root.notifications.find(one => one.id === key) ?? null
                 onDismissed: root.tell(root.bus.dismiss(root.deviceId, key))
-                onReplied: said => root.tell(root.bus.reply(root.deviceId, key, said))
+                onReplied: said => root.tell(root.bus.reply(root.deviceId, key, said)).then(went => item.answered(went))
             }
         }
 
         RowLayout {
-            visible: (root.device?.commands.length ?? 0) > 0
+            visible: (root.device?.commands.length ?? 0) > 0 || (root.device?.canAddCommand ?? false)
 
             PlasmaComponents.Label {
                 Layout.fillWidth: true

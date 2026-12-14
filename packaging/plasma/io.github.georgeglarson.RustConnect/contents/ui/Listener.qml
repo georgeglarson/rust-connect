@@ -22,6 +22,7 @@ DBus.SignalWatcher {
     function dbuspairStateChanged() { heard(); }
     function dbuspluginsChanged() { heard(); }
     function dbusreachableChanged() { heard(); }
+    function dbusready() { heard(); }
     function dbusrefreshed() { heard(); }
     function dbusremoteStateChanged() { heard(); }
 

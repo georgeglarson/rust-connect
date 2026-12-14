@@ -62,7 +62,10 @@ PlasmoidItem {
             if (JSON.stringify(now.here) !== JSON.stringify(here)) {
                 here = now.here;
             }
-        }).catch(error => console.warn("Rust Connect:", error.message));
+        }).catch(error => {
+            console.warn("Rust Connect:", error.message);
+            later.restart();
+        });
     }
 
     function openPage() {
@@ -81,6 +84,13 @@ PlasmoidItem {
     Timer {
         id: soon
         interval: 100
+        onTriggered: root.refresh()
+    }
+
+    // It did not answer, and may say nothing that has this asked again.
+    Timer {
+        id: later
+        interval: 5000
         onTriggered: root.refresh()
     }
 

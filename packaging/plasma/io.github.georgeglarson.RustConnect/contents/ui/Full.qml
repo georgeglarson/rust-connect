@@ -26,6 +26,8 @@ PlasmaExtras.Representation {
         contentItem: ListView {
             id: list
             clip: true
+            // All of them stay, with what is being typed in them.
+            cacheBuffer: 100000
             model: Kept {
                 keys: root.widget.here.map(one => one.id)
             }
