@@ -1,0 +1,8 @@
+{
+  "id": 1754400000200,
+  "type": "kdeconnect.mousepad.request",
+  "body": {
+    "dx": 3.0,
+    "dy": -4.0
+  }
+}
