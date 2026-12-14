@@ -167,6 +167,12 @@ Open a GitHub issue. Bug reports and feature requests both have templates.
 Protocol questions are welcome as issues too; the answer often improves
 `KDECONNECT_PROTOCOL.md` for the next person.
 
+## Credit
+
+Whoever takes part is named under "Thanks" in `README.md`, for a report or a
+correction as much as for code. Say so if you would rather not be, or want
+another name there.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under
