@@ -1,6 +1,7 @@
 #!/bin/bash
-# Put the launcher, its icon and the file managers' "Send to" entries below a
-# data directory: install.sh <data directory> [<path of the program>]
+# Put the launcher, its icon, the file managers' "Send to" entries and the
+# widget for Plasma below a data directory:
+# install.sh <data directory> [<path of the program>]
 set -euo pipefail
 
 DATA="$1"
@@ -27,3 +28,15 @@ for manager in nautilus nemo caja; do
     install -D -m 644 "${HERE}/rust_connect_send.py" \
         "${DATA}/${manager}-python/extensions/rust_connect_send.py"
 done
+
+# The widget for Plasma's panel. Nothing of an older one stays, and that one
+# only goes when the new one is all there.
+WIDGET=plasma/plasmoids/io.github.georgeglarson.RustConnect
+OURS="${HERE}/../plasma/io.github.georgeglarson.RustConnect"
+NEW="${DATA}/${WIDGET}.new"
+rm -rf "${NEW}"
+(cd "${OURS}" && find . -type f) | while read -r file; do
+    install -D -m 644 "${OURS}/${file}" "${NEW}/${file}"
+done
+rm -rf "${DATA:?}/${WIDGET}"
+mv "${NEW}" "${DATA}/${WIDGET}"

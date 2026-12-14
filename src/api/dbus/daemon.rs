@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use axum::extract::State;
 use zbus::fdo;
 
-use super::device::{known_as, listed, reachable};
+use super::device::{known_as, listed, number, reachable};
 use super::object::{differing, one, Asked, Member, Object, Properties, Said, Value};
 use super::{answered, done, texts};
 use crate::api::extractors::ApiJson;
@@ -64,12 +64,12 @@ impl Object for Daemon {
         let state = &self.0;
         let mut asking = state.pairing_handler.incoming_requests().await;
         asking.sort();
-        let devices = listed(state).await.into_iter();
-        let devices: Vec<_> = devices.map(|d| (reachable(&d), known_as(&d.id))).collect();
-        let reached = devices.into_iter().map(|(there, id)| {
-            let there = if there { "+" } else { "-" };
-            format!("{there}{id}")
-        });
+        let mut reached = Vec::new();
+        for device in listed(state).await {
+            let there = if reachable(&device) { "+" } else { "-" };
+            let pairing = number(state.pairing_handler.pair_state(&device.id).await);
+            reached.push(format!("{there}{pairing}{}", known_as(&device.id)));
+        }
         let us = finding::computer(state).map(|us| (ways(&us), us.name, us.addresses));
         let (ways, name, addresses) =
             us.unwrap_or_else(|_| (texts([""; 0]), String::new(), Vec::new()));
@@ -173,19 +173,20 @@ impl Object for Daemon {
         let mut said = Vec::new();
         let then = reached(before);
         let now_there = reached(now);
-        for (id, _) in &then {
-            if !now_there.iter().any(|(known, _)| known == id) {
+        for (id, ..) in &then {
+            if !now_there.iter().any(|(known, ..)| known == id) {
                 said.push(("deviceRemoved", vec![Value::from(id.clone())]));
             }
         }
-        for (id, there) in &now_there {
+        for (id, there, pairing) in &now_there {
             let id = || Value::from(id.clone());
             match then
                 .iter()
-                .find(|(known, _)| Value::from(known.clone()) == id())
+                .find(|(known, ..)| Value::from(known.clone()) == id())
             {
                 None => said.push(("deviceAdded", vec![id()])),
-                Some((_, was)) if was != there => {
+                // Of its pairing too, as KDE Connect does.
+                Some((_, was, paired)) if (was, paired) != (there, pairing) => {
                     said.push(("deviceVisibilityChanged", vec![id(), Value::from(*there)]))
                 }
                 Some(_) => {}
@@ -225,14 +226,15 @@ fn ways(us: &Computer) -> Value {
     )
 }
 
-/// The devices, and whether each is reachable.
-fn reached(properties: &Properties) -> Vec<(String, bool)> {
+/// The devices, whether each is reachable, and the state of its pairing.
+fn reached(properties: &Properties) -> Vec<(String, bool, String)> {
     let devices = one(properties, DEVICES).and_then(super::object::copy);
     let devices = devices.and_then(|devices| Vec::<String>::try_from(devices).ok());
     let devices = devices.unwrap_or_default().into_iter();
     let split = devices.filter_map(|device| {
-        let (there, id) = device.split_at_checked(1)?;
-        Some((id.to_string(), there == "+"))
+        let (there, of) = device.split_at_checked(1)?;
+        let (pairing, id) = of.split_at_checked(1)?;
+        Some((id.to_string(), there == "+", pairing.to_string()))
     });
     split.collect()
 }

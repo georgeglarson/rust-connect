@@ -79,3 +79,34 @@ fn the_file_managers_offer_the_devices_that_are_there() {
         assert!(tried.status.success(), "{manager}: {told}");
     }
 }
+
+/// Where Plasma looks for widgets, and every file of it.
+#[test]
+fn the_panel_widget_is_where_plasma_finds_it() {
+    const ID: &str = "io.github.georgeglarson.RustConnect";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let old = dir.path().join("plasma/plasmoids").join(ID);
+    let gone = old.join("contents/ui/Renamed.qml");
+    std::fs::create_dir_all(gone.parent().expect("has one")).expect("made");
+    std::fs::write(&gone, "of an older version").expect("written");
+    install(dir.path(), &[]);
+    let ours = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("packaging/plasma")
+        .join(ID);
+    for part in ["", "contents/ui", "contents/code"] {
+        let names = |of: &Path| {
+            let files = std::fs::read_dir(of.join(part)).expect("there");
+            let mut names: Vec<_> = files.map(|f| f.expect("read").file_name()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(&old), names(&ours), "{part}");
+    }
+    let about = std::fs::read_to_string(old.join("metadata.json")).expect("installed");
+    let about: serde_json::Value = serde_json::from_str(&about).expect("is JSON");
+    assert_eq!(about["KPlugin"]["Id"], ID);
+    // `org.kde.plasma.workspace.dbus` is as the widget needs it since then.
+    assert_eq!(about["X-Plasma-API-Minimum-Version"], "6.2");
+    let mode = std::fs::metadata(old.join("metadata.json")).expect("there");
+    assert_eq!(mode.permissions().mode() & 0o777, 0o644);
+}

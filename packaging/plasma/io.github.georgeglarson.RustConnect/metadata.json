@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "George Larson" }],
+        "Category": "System Information",
+        "Description": "Use your phone, tablet and other computers from this one",
+        "EnabledByDefault": true,
+        "Icon": "rust-connect",
+        "Id": "io.github.georgeglarson.RustConnect",
+        "License": "GPL-2.0-or-later",
+        "Name": "Rust Connect",
+        "Website": "https://github.com/georgeglarson/rust-connect"
+    },
+    "X-Plasma-API-Minimum-Version": "6.2",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}

@@ -227,7 +227,7 @@ working is the last group.
 - [x] "Send to device" in file managers; `tel:` links and any other link.
 - [x] A browser extension that sends pages and links: GSConnect's works with
       this daemon.
-- [ ] A panel widget for Plasma.
+- [x] A panel widget for Plasma.
 - [x] The D-Bus interface existing scripts and widgets use.
 - [ ] Other languages.
 - [x] Firewall profiles for firewalld and ufw; an entry in software centres.

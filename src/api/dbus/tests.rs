@@ -231,6 +231,36 @@ async fn the_computer_and_its_devices_are_there() {
 }
 
 #[tokio::test]
+async fn a_device_on_bluetooth_is_not_said_to_be_on_the_network() {
+    use crate::protocol::connection::over_bluetooth::Side;
+    use std::future::ready;
+    let (state, _data) = test_state();
+    let cm = &state.connection_manager;
+    cm.set_device_identity(OUR_ID, "desk");
+    let (far, _far_dir) = crate::utils::test_support::lone_end(PEER_ID);
+    let (one, two) = tokio::io::duplex(1024);
+    let (called, calling) = tokio::join!(
+        cm.greet_over_bluetooth(one, Side::Called, |_| ready(true)),
+        far.greet_over_bluetooth(two, Side::Calling, |_| ready(true)),
+    );
+    called.unwrap();
+    calling.unwrap();
+    let mut device = phone(PEER_ID, "Phone");
+    // Where it was the last time.
+    device.address = Some("192.0.2.7:1716".parse().unwrap());
+    state.registry.add(device).await.unwrap();
+    let client = Client::of(&state).await;
+    let all = client.all(&device::path(PEER_ID), device::NAME).await;
+    let of = |name: &str| all[name].try_clone().unwrap();
+    let names = Vec::<String>::try_from(of("activeProviderNames")).unwrap();
+    assert_eq!(names, ["Bluetooth"]);
+    let described = String::try_from(of("connectionDescription")).unwrap();
+    assert_eq!(described, "Bluetooth");
+    let addresses = Vec::<String>::try_from(of("reachableAddresses")).unwrap();
+    assert!(addresses.is_empty(), "{addresses:?}");
+}
+
+#[tokio::test]
 async fn what_changes_is_said() {
     let (state, _data) = test_state();
     state.connection_manager.set_device_identity(OUR_ID, "desk");
@@ -282,6 +312,29 @@ async fn what_changes_is_said() {
         .try_ask::<bool>(&path, device::NAME, "isPaired", &())
         .await;
     assert!(asked.is_err());
+}
+
+/// A widget that shows the paired ones has nothing else to go by: as KDE
+/// Connect has it (core/daemon.cpp, onDeviceStatusChanged).
+#[tokio::test]
+async fn a_device_that_is_unpaired_changes_the_list() {
+    let (state, _data) = test_state();
+    state.connection_manager.set_device_identity(OUR_ID, "desk");
+    let (_peer, _link, _dir) = connect_paired_peer(&state).await;
+    state.registry.add(phone(PEER_ID, "Phone")).await.unwrap();
+    let mut client = Client::of(&state).await;
+    let path = device::path(PEER_ID);
+    let _: () = client.ask(&path, device::NAME, "unpair", &()).await;
+    let mut missing = vec![
+        "deviceVisibilityChanged",
+        "deviceListChanged",
+        "pairStateChanged",
+    ];
+    // `hears` fails when nothing more comes.
+    while !missing.is_empty() {
+        let name = client.hears().await.1;
+        missing.retain(|one| *one != name);
+    }
 }
 
 /// Nothing happens to a device or a plugin then.
@@ -395,8 +448,20 @@ async fn asking_to_pair_is_said() {
         .initiate_pairing(&device)
         .await
         .unwrap();
-    let (_, name, says) = client.hears().await;
-    assert_eq!((name.as_str(), says.as_str()), ("pairStateChanged", "1"));
+    let mut heard = Vec::new();
+    for _ in 0..3 {
+        heard.push(client.hears().await.1);
+    }
+    let expected = [
+        "deviceVisibilityChanged",
+        "deviceListChanged",
+        "pairStateChanged",
+    ];
+    assert_eq!(heard, expected);
+    let state = client
+        .ask::<i32>(&device::path(PEER_ID), device::NAME, "pairStateAsInt", &())
+        .await;
+    assert_eq!(state, 1);
 }
 
 /// KDE's settings page writes to the file it is told of, and says nothing.

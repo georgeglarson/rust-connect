@@ -210,7 +210,7 @@ impl KnownDevice {
     }
 }
 
-const fn number(pairing: PairState) -> i32 {
+pub(super) const fn number(pairing: PairState) -> i32 {
     match pairing {
         PairState::NotPaired => 0,
         PairState::Requested => 1,
@@ -285,9 +285,16 @@ impl Object for KnownDevice {
         let pairing = self.pairing().await;
         let (kind, icon) = type_of(device.device_type);
         let is_reachable = reachable(&device);
-        let address = device.address.filter(|_| is_reachable);
+        let on_bluetooth = self.0.state.connection_manager.over_bluetooth().await;
+        let on_bluetooth = on_bluetooth.iter().any(|(id, _)| *id == device.id);
+        let way = if on_bluetooth { "Bluetooth" } else { "LAN" };
+        // Over Bluetooth, it is the one it had on a network before.
+        let address = device.address.filter(|_| is_reachable && !on_bluetooth);
         let address = address.map(|address| address.ip().to_string());
-        let described = address.as_ref().map(|address| format!("{address} (LAN)"));
+        let described = match &address {
+            Some(address) => Some(format!("{address} ({way})")),
+            None => on_bluetooth.then(|| way.to_string()),
+        };
         let works = KINDS.iter().filter(|kind| kind.works_with(&device));
         vec![
             ("type", Value::from(kind)),
@@ -297,7 +304,7 @@ impl Object for KnownDevice {
             ("statusIconName", Value::from(icon)),
             ("isReachable", Value::from(is_reachable)),
             ("reachableAddresses", texts(address)),
-            ("activeProviderNames", texts(is_reachable.then_some("LAN"))),
+            ("activeProviderNames", texts(is_reachable.then_some(way))),
             (
                 "connectionDescription",
                 Value::from(described.unwrap_or_default()),
