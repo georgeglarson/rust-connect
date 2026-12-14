@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+Tried with two Galaxy phones, and with KDE Connect's Android app and desktop program. Not tried on the real thing yet: Bluetooth, the browser extension, calls on this computer's own modem, and whole Plasma and GNOME desktops. Reports are welcome.
+
 ### Added
 
 - Typing any character from the phone, whatever the keyboard layout: accents,
@@ -780,7 +784,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/georgeglarson/rust-connect/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/georgeglarson/rust-connect/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/georgeglarson/rust-connect/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/georgeglarson/rust-connect/compare/v0.3.1...v0.3.2
