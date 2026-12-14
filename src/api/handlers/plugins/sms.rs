@@ -178,7 +178,8 @@ mod conversations_request_tests {
     params(
         ("device_id" = String, Path, description = "Device unique identifier"),
         ("thread_id" = i64, Path, description = "SMS thread ID"),
-        ("before" = Option<i64>, Query, description = "Ask for older messages: the newest up to this time, in milliseconds since the epoch")
+        ("before" = Option<i64>, Query, description = "Ask for older messages: the newest up to this time, in milliseconds since the epoch"),
+        ("wait" = Option<bool>, Query, description = "Answer once the phone has, or has not for 10 seconds, as for a conversation it does not have")
     ),
     responses(
         (status = 200, description = "Asked the phone for up to 500 messages of this conversation; they arrive as a plugin.sms_threads_update event, also when there are none that were not here", body = ApiResponse<SentResponse>),
@@ -198,12 +199,17 @@ pub async fn request_sms_thread(
     require_connected(&state, &device_id).await?;
 
     let sms = &state.plugins.sms;
+    let arrival = sms.arrival(&device_id, thread_id);
     let packet = sms.request_thread(&device_id, thread_id, history.before);
     state
         .connection_manager
         .send_packet(&device_id, &packet)
         .await
         .map_err(api_err)?;
+    if history.wait {
+        // A phone says nothing of a conversation it does not have.
+        let _ = tokio::time::timeout(ANSWERS_WITHIN, arrival).await;
+    }
 
     Ok(Json(ApiResponse::ok(SentResponse {
         device_id,
@@ -302,9 +308,14 @@ pub async fn send_sms(
     })))
 }
 
+/// How long one that waits for a conversation does.
+const ANSWERS_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+
 #[derive(Debug, Deserialize)]
 pub struct History {
     before: Option<i64>,
+    #[serde(default)]
+    wait: bool,
 }
 
 /// Forget a conversation on this computer. The phone keeps it, and sends
@@ -570,12 +581,42 @@ mod request_tests {
     }
 
     #[tokio::test]
+    async fn an_asker_can_wait_for_the_answer() {
+        let (state, _dir) = test_state();
+        let (peer, _server, _peer_dir) = connect_paired_peer(&state).await;
+        let newest = Query(History {
+            before: None,
+            wait: true,
+        });
+        let thread = Path((PEER_ID.to_string(), 5));
+        let asked = tokio::spawn(request_sms_thread(State(state.clone()), thread, newest));
+        let packet = peer.recv_packet(&OUR_ID.to_string()).await.unwrap();
+        assert_eq!(packet.packet_type, "kdeconnect.sms.request_conversation");
+
+        let others = (100..300)
+            .map(|n| json!({ "thread_id": n, "body": "x", "date": 1, "type": 1, "_id": n }));
+        let others: Vec<_> = others.collect();
+        let another = json!({ "version": 2, "messages": others });
+        let another = Packet::new("kdeconnect.sms.messages".to_string(), another);
+        let sms = &state.plugins.sms;
+        sms.handle_packet(PEER_ID, another).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(!asked.is_finished());
+
+        has_a_conversation(&state).await;
+        let _ = asked.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
     async fn older_messages_are_asked_for_and_a_conversation_is_forgotten() {
         let (state, _dir) = test_state();
         let (peer, _server, _peer_dir) = connect_paired_peer(&state).await;
         has_a_conversation(&state).await;
         let thread = || Path((PEER_ID.to_string(), 5));
-        let before = Query(History { before: Some(70) });
+        let before = Query(History {
+            before: Some(70),
+            wait: false,
+        });
         let asked = request_sms_thread(State(state.clone()), thread(), before);
         let _ = asked.await.unwrap();
         let packet = peer.recv_packet(&OUR_ID.to_string()).await.unwrap();

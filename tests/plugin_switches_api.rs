@@ -1224,3 +1224,117 @@ async fn the_history_route_sends_the_phone_a_conversation_request() {
         seen.push(packet.packet_type);
     }
 }
+
+/// Two JSON values with every number read as f64, so `3` and `3.0` are one.
+fn same_json(left: &serde_json::Value, right: &serde_json::Value) -> bool {
+    match (left, right) {
+        (serde_json::Value::Number(a), serde_json::Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (serde_json::Value::Object(a), serde_json::Value::Object(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(key, value)| b.get(key).is_some_and(|other| same_json(value, other)))
+        }
+        (serde_json::Value::Array(a), serde_json::Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_json(x, y))
+        }
+        _ => left == right,
+    }
+}
+
+/// A wire fixture as it is on disk: type and body.
+fn fixture(name: &str) -> serde_json::Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/upstream-wire")
+        .join(name);
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// Locking and unlocking ask the phone to lock and unlock: the request is
+/// `kdeconnect.lock.request` with `setLocked` saying which.
+#[tokio::test]
+async fn locking_sends_the_device_a_lock_request() {
+    let (app, state, api_key, _temp) = create_test_app(PluginsConfig::default()).await;
+    let (phone, _link) = connect_peer(&state, DEVICE).await;
+
+    for (action, set_locked) in [("lock", true), ("unlock", false)] {
+        let (status, json) = call(
+            &app,
+            Method::POST,
+            "/api/v1/devices/test-phone-aaaaaaaaaaaaaaaaaaaaaaa/lock",
+            Some(&api_key),
+            Some(&format!(r#"{{"action": "{action}"}}"#)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{action}: {json}");
+        let packet = received_by(&phone, DEVICE)
+            .await
+            .unwrap_or_else(|| panic!("the phone must get the {action} request"));
+        assert_eq!(packet.packet_type, "kdeconnect.lock.request", "{action}");
+        assert_eq!(
+            packet.body,
+            serde_json::json!({ "setLocked": set_locked }),
+            "{action}: {:?}",
+            packet.body
+        );
+    }
+}
+
+/// A move of the pointer is the mousepad request upstream sends: the
+/// packet is the one of tests/fixtures/upstream-wire/remotecontrol/pointer_motion.json.
+#[tokio::test]
+async fn the_pointer_route_sends_what_the_mouse_does() {
+    let wire = fixture("remotecontrol/pointer_motion.json");
+    let (app, state, api_key, _temp) = create_test_app(PluginsConfig::default()).await;
+    let (phone, _link) = connect_peer(&state, DEVICE).await;
+
+    let (status, json) = call(
+        &app,
+        Method::POST,
+        "/api/v1/devices/test-phone-aaaaaaaaaaaaaaaaaaaaaaa/remotecontrol/pointer",
+        Some(&api_key),
+        Some(r#"{"action": "move", "dx": 3, "dy": -4}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    let packet = received_by(&phone, DEVICE)
+        .await
+        .expect("the phone must get the move");
+    assert_eq!(packet.packet_type, wire["type"], "{:?}", packet);
+    assert!(
+        same_json(&packet.body, &wire["body"]),
+        "{:?} is not {:?}",
+        packet.body,
+        wire["body"]
+    );
+}
+
+/// A device that takes only pings must not be sent a lock request: the
+/// route says what it does not take, and sends nothing.
+#[tokio::test]
+async fn a_send_route_tells_what_the_device_does_not_take() {
+    let (app, state, api_key, _temp) = create_test_app(PluginsConfig::default()).await;
+    let (phone, _link) = connect_peer(&state, DEVICE).await;
+    state
+        .connection_manager
+        .record_peer_capabilities(
+            &DEVICE.to_string(),
+            &["kdeconnect.ping".to_string()],
+            &["kdeconnect.ping".to_string()],
+        )
+        .await;
+
+    let (status, json) = call(
+        &app,
+        Method::POST,
+        "/api/v1/devices/test-phone-aaaaaaaaaaaaaaaaaaaaaaa/lock",
+        Some(&api_key),
+        Some(r#"{"action": "lock"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+    assert_eq!(json["error"]["code"], "CAPABILITY_NOT_SUPPORTED", "{json}");
+    assert!(
+        received_by(&phone, DEVICE).await.is_none(),
+        "the peer must get nothing"
+    );
+}

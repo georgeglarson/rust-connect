@@ -111,6 +111,7 @@ impl ConnectionManager {
                 pinned: AtomicU64::new(0),
                 greeted: AtomicBool::new(true),
                 sending: SendState::default(),
+                network: self.network.subscribe(),
             };
             self.record_peer_capabilities(
                 &device_id,

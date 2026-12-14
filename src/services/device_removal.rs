@@ -30,6 +30,44 @@ pub(crate) async fn notify_peer_unpair(state: &AppState, device_id: &DeviceId) {
     }
 }
 
+/// Everything `DELETE /api/v1/devices/{device_id}/unpair` does. Run it in a
+/// task its caller cannot drop: cut off after the pairing ended, the files
+/// of the device would stay mounted. The link stays, to pair again over it
+/// (device.cpp:295-302).
+pub(crate) async fn unpair(state: &AppState, device_id: &DeviceId) -> Result<(), Error> {
+    let pairing = &state.pairing_handler;
+    // A request that comes now starts after this.
+    let _step = pairing.one_step_at_a_time(device_id).await;
+    notify_peer_unpair(state, device_id).await;
+    // The same no ends a request that was waiting.
+    if pairing.has_pending_request(device_id).await {
+        let _ = pairing.reject_pairing(device_id).await;
+    }
+
+    // The device may have unpaired just before: that it is unpaired is all
+    // that was asked for. Where an earlier unpair could not remove the pinned
+    // certificate, only a further one can, so it runs for leftovers too.
+    //
+    // The device's plugin switches stay, as in KDE Connect: paired again,
+    // it comes back with the plugins it had. Removing the device drops them.
+    let unpaired = match pairing.unpair(device_id).await {
+        Err(Error::DeviceNotPaired(_)) => Ok(()),
+        other => other,
+    };
+    let_go(state, device_id).await;
+    unpaired
+}
+
+/// Drop what a device sent while it was paired (its files' mount and login,
+/// notification history, lock state, …), connected as it may still be. Call
+/// it once the device is unpaired: until then it may send more.
+pub(crate) async fn let_go(state: &AppState, device_id: &DeviceId) {
+    // Told that the device is gone, the plugin leaves the mount of a
+    // connected one alone.
+    state.plugins.sftp.cleanup_device(device_id).await;
+    state.plugin_registry.notify_unpaired(device_id).await;
+}
+
 /// Everything `DELETE /api/v1/devices/{device_id}` does, in order. Run it
 /// in a task its caller cannot drop (the handler does): cut off between
 /// the device record and the switch drop, a device seen again would come

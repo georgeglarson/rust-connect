@@ -1,0 +1,9 @@
+{
+  "id": 1754400000206,
+  "type": "kdeconnect.shareinputdevices.request",
+  "body": {
+    "exitEdge": 2,
+    "deltax": 0.0,
+    "deltay": 300.0
+  }
+}

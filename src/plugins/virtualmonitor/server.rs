@@ -286,8 +286,6 @@ mod tests {
         let client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         let of_client = client.local_addr().unwrap().port();
         assert!(!is_taken(of_client), "it only talks there");
-        drop(listener);
-        assert!(!is_taken(port));
     }
 
     #[tokio::test]

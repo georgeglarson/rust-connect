@@ -844,6 +844,39 @@ mod inbound_capability_tests {
         assert_eq!(got.outgoing_capabilities, vec!["kdeconnect.battery"]);
         Ok(())
     }
+
+    /// The same with the identity of
+    /// tests/fixtures/upstream-wire/identity/no_capabilities.json: a known
+    /// device that announces itself with it keeps the capabilities it had.
+    #[tokio::test]
+    async fn a_known_device_announced_with_no_capabilities_keeps_the_ones_it_had(
+    ) -> anyhow::Result<()> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/upstream-wire/identity/no_capabilities.json");
+        let wire: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        let announced: Identity = serde_json::from_value(wire["body"].clone())?;
+        assert!(
+            announced.incoming_capabilities.is_empty()
+                && announced.outgoing_capabilities.is_empty(),
+            "{announced:?}"
+        );
+        let id = announced.device_id.clone();
+
+        let (registry, _b, manager) = setup();
+        manager
+            .ensure_and_transition(&id, &identity(&id), DeviceState::Connected)
+            .await?;
+        assert!(!registry.get(&id).await?.incoming_capabilities.is_empty());
+
+        manager
+            .ensure_and_transition(&id, &announced, DeviceState::Connected)
+            .await?;
+
+        let got = registry.get(&id).await?;
+        assert_eq!(got.incoming_capabilities, vec!["kdeconnect.notification"]);
+        assert_eq!(got.outgoing_capabilities, vec!["kdeconnect.battery"]);
+        Ok(())
+    }
 }
 
 #[cfg(test)]

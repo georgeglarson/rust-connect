@@ -9,9 +9,10 @@ use std::sync::Arc;
 use tracing::{debug, info, warn};
 
 use crate::app::AppState;
-use crate::device::types::{DeviceEvent, DeviceId, DeviceState, PairingFailure};
+use crate::device::types::{DeviceEvent, DeviceId, PairingFailure};
 use crate::protocol::types::Packet;
 use crate::protocol::ConnectionManager;
+use crate::services::device_removal::let_go;
 
 use super::PairState;
 
@@ -19,8 +20,6 @@ use super::PairState;
 pub(crate) enum PairOutcome {
     /// The packet was handled; the loop reads the next packet.
     Handled,
-    /// The link must be torn down.
-    Disconnect,
     /// The device is paired, and this link does not carry the certificate
     /// it was paired with: another device's link, which must not end the
     /// pairing.
@@ -49,8 +48,6 @@ pub(crate) async fn handle_pair_packet(
 ) -> PairOutcome {
     let cm = &state.connection_manager;
     let pairing = &state.pairing_handler;
-    let plugin_registry = &state.plugin_registry;
-    let lifecycle = &state.lifecycle;
 
     // Pair-packet activity starts a new pairing
     // stretch: the next unpaired stretch gets its
@@ -184,10 +181,18 @@ pub(crate) async fn handle_pair_packet(
             let cert_der = cm.get_peer_certificate(device_id).await;
             // The no to one that has just run out is not for this one.
             let _step = pairing.one_step_at_a_time(device_id).await;
-            if let Err(e) = pairing
+            // It may have been accepted here while this waited.
+            let was_paired = pairing.is_paired(device_id).await;
+            let received = pairing
                 .receive_pair_request_with_cert(device_id, pair_ts, cert_der)
-                .await
-            {
+                .await;
+            // It ended the pairing there was, also when it failed after that,
+            // but not when the request was refused.
+            let is_refused = received.is_err() && pairing.is_paired(device_id).await;
+            if was_paired && !is_refused {
+                let_go(&state, device_id).await;
+            }
+            if let Err(e) = received {
                 warn!(device_id = %device_id, error = %e, event = "pair_request_failed", "Failed to process pair request");
                 return PairOutcome::Handled;
             }
@@ -260,32 +265,21 @@ pub(crate) async fn handle_pair_packet(
     } else {
         match pair_state {
             PairState::Paired => {
-                warn!(
+                info!(
                     device_id = %device_id,
                     event = "pair_rejected_unpair",
-                    "Remote device unpaired, clearing pair state and disconnecting"
+                    "Remote device unpaired"
                 );
+                let _step = pairing.one_step_at_a_time(device_id).await;
                 if let Err(e) = pairing.unpair(device_id).await {
                     debug!(device_id = %device_id, error = %e, "Failed to unpair after rejection");
                 }
-                // B4 (2026-09-02 audit): same
-                // teardown as the read-error arm —
-                // lifecycle + plugin state — while
-                // this generation owns the link.
-                if let Ok(true) = cm.disconnect(device_id, generation).await {
-                    lifecycle
-                        .try_transition(device_id, DeviceState::Disconnected)
-                        .await;
-                    plugin_registry.notify_disconnected(device_id).await;
-                }
-                return PairOutcome::Disconnect;
+                // The link stays, to pair again over it (device.cpp:295-302).
+                let_go(&state, device_id).await;
             }
             // Requested: we started pairing and got
             // rejected. RequestedByPeer: they started,
-            // then cancelled. Android drops the link on
-            // both — staying connected would leave a
-            // live link to a device that just cut the
-            // pairing relationship.
+            // then cancelled.
             PairState::Requested | PairState::RequestedByPeer => {
                 if let Err(e) = pairing
                     .end_request(device_id, PairingFailure::CancelledThere)
@@ -296,9 +290,8 @@ pub(crate) async fn handle_pair_packet(
                 info!(
                     device_id = %device_id,
                     event = "pair_rejected",
-                    "Pairing rejected by remote device, disconnecting"
+                    "Pairing rejected by remote device"
                 );
-                return PairOutcome::Disconnect;
             }
             // Android PairingHandler.kt:100: an unpair
             // for a device we never paired is ignored.

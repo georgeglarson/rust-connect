@@ -61,3 +61,28 @@ impl Plugin for MmTelephonyPlugin {
         Ok(None)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn upstream(name: &str) -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/upstream-wire/mmtelephony")
+            .join(name);
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    /// What this says of a call on this computer's own modem is the packet
+    /// upstream sends, for one that rings and for one that is over.
+    #[test]
+    fn the_calls_it_tells_of_are_the_upstream_ones() {
+        for (is_over, name) in [(false, "ringing.json"), (true, "over.json")] {
+            let wire = upstream(name);
+            let packet = MmTelephonyPlugin::packet("ringing", "+15550100", is_over);
+            assert_eq!(packet.packet_type, wire["type"], "{name}");
+            assert_eq!(packet.body, wire["body"], "{name}");
+        }
+    }
+}

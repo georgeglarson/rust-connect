@@ -334,55 +334,12 @@ pub async fn unpair_device(
 ) -> Result<Json<ApiResponse<PairResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
 
-    crate::services::device_removal::notify_peer_unpair(&state, &device_id).await;
-    // The same no ends a request that was waiting.
-    if state.pairing_handler.has_pending_request(&device_id).await {
-        let _ = state.pairing_handler.reject_pairing(&device_id).await;
-    }
-
-    // Generation-scoped forced teardown (audit §C). The
-    // registry-level guard stands down `notify_disconnected` while a
-    // live generation exists for the device; unpair must NEVER skip the
-    // trust-boundary teardown, so mirror `delete_device`'s pattern —
-    // disconnect owns the slot, the guard then passes, plugins drop
-    // what the device sent while trusted.
-    if state.connection_manager.is_connected(&device_id).await {
-        let generation = state.connection_manager.get_generation(&device_id).await;
-        if let Some(gen) = generation {
-            let _ = state.connection_manager.disconnect(&device_id, gen).await;
-        }
-    }
-
-    // Unpair tears down the trust relationship; any SFTP credentials
-    // and mount belong to the previous pairing. Drop them on the way
-    // out so a fresh pairing starts clean.
-    state.plugins.sftp.cleanup_device(&device_id).await;
-    // B4 (2026-09-02 audit): every plugin drops what the device sent while
-    // trusted (notification history and icons, lock state, …).
-    state.plugin_registry.notify_disconnected(&device_id).await;
-
-    // Idempotent: a peer-initiated `pair=false` may already have cleared
-    // our local pair state by the time the harness's DELETE arrives — the
-    // desired outcome (the device is unpaired) is already achieved, so
-    // 200 is the honest response rather than 500. M2 surface (vk #991):
-    // the test calls `kde_unpair` first; the rust side's pair_rejected_
-    // unpair code path drops state before the harness's own DELETE
-    // roundtrips, and the previous 500 broke the M2 dance.
-    //
-    // An unpair whose certificate cleanup failed leaves the device
-    // unpaired in memory but its pin on disk, and only a further unpair
-    // can finish that cleanup, so it runs for leftover files too.
-    let has_work = state.pairing_handler.is_paired(&device_id).await
-        || state.pairing_handler.has_leftover_certificates(&device_id);
-    // The device's plugin switches stay, as in KDE Connect: paired again,
-    // it comes back with the plugins it had. Removing the device drops them.
-    if has_work {
-        match state.pairing_handler.unpair(&device_id).await {
-            Ok(()) => {}
-            Err(Error::DeviceNotPaired(_)) => {}
-            Err(e) => return Err(api_err(e)),
-        }
-    }
+    let id = device_id.clone();
+    // Apart from the request, as in `pair_device`.
+    tokio::spawn(async move { crate::services::device_removal::unpair(&state, &id).await })
+        .await
+        .map_err(|e| stopped_partway(&device_id, &e))?
+        .map_err(api_err)?;
 
     Ok(Json(ApiResponse::ok(PairResponse {
         device_id,

@@ -985,12 +985,12 @@ async fn test_connection_loop_pair_reject_clears_pending() {
         "Should not be paired after rejection"
     );
 
-    // A rejection while a pairing is pending drops the link (Android
-    // behavior), not just the state.
-    let loop_exited = tokio::time::timeout(std::time::Duration::from_secs(5), loop_handle).await;
+    // The link stays, to ask again over it (device.cpp:281-285).
+    let loop_exited =
+        tokio::time::timeout(std::time::Duration::from_millis(300), loop_handle).await;
     assert!(
-        loop_exited.is_ok(),
-        "the packet loop must disconnect after a pair rejection"
+        loop_exited.is_err(),
+        "a no to pairing does not end the link"
     );
 
     cancel.cancel();
@@ -1002,10 +1002,38 @@ async fn test_connection_loop_pair_reject_clears_pending() {
     server_handle.abort();
 }
 
+/// Notes the devices it was told are gone.
+#[derive(Default)]
+struct TornDown(tokio::sync::Mutex<Vec<String>>);
+
+#[async_trait::async_trait]
+impl rust_connect::plugins::Plugin for TornDown {
+    fn name(&self) -> &str {
+        "torn-down"
+    }
+    fn incoming_capabilities(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn outgoing_capabilities(&self) -> Vec<String> {
+        Vec::new()
+    }
+    async fn handle_packet(
+        &self,
+        _device_id: &str,
+        _packet: Packet,
+    ) -> rust_connect::utils::errors::Result<Option<Vec<Packet>>> {
+        Ok(None)
+    }
+    async fn on_disconnected(&self, device_id: &str) {
+        self.0.lock().await.push(device_id.to_string());
+    }
+}
+
 /// Android PairingHandler.kt validates the 1800s window only on pair=true:
-/// a pair=false with a stale timestamp must STILL unpair and drop the link
-/// (a clock-skewed peer's unpair is processed by Android). Regression test
-/// for the gate applying to every pair packet.
+/// a pair=false with a stale timestamp must STILL unpair (a clock-skewed
+/// peer's unpair is processed by Android). Regression test for the gate
+/// applying to every pair packet. What the plugins held ends, and the link
+/// stays, to pair again over it (device.cpp:295-302).
 #[tokio::test]
 async fn test_connection_loop_stale_pair_false_still_unpairs() {
     let (state, _temp) = create_test_state();
@@ -1027,6 +1055,10 @@ async fn test_connection_loop_stale_pair_false_still_unpairs() {
     assert!(state.pairing_handler.is_paired(&device_id).await);
 
     let (cancel, loop_handle) = spawn_real_packet_loop(&state, &device_id, generation);
+    let plugin = Arc::new(TornDown::default());
+    state.plugin_registry.register(plugin.clone()).await;
+
+    state.plugins.sftp.plant_mount_for_test(&device_id);
 
     // pair=false dated an hour ago: outside the window, but the window must
     // not apply to it.
@@ -1056,11 +1088,30 @@ async fn test_connection_loop_stale_pair_false_still_unpairs() {
         "a stale pair=false must still unpair (Android validates timestamps only on pair=true)"
     );
 
-    let loop_exited = tokio::time::timeout(std::time::Duration::from_secs(5), loop_handle).await;
-    assert!(
-        loop_exited.is_ok(),
-        "the packet loop must disconnect after an unpair"
-    );
+    let torn_down = wait_until(|| {
+        let plugin = plugin.clone();
+        async move { *plugin.0.lock().await == ["peeraaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
+    })
+    .await;
+    assert!(torn_down, "the plugins let go of an unpaired device");
+    let mount = state.plugins.sftp.get_mount_status(&device_id).state;
+    assert_eq!(mount, rust_connect::plugins::sftp::MountState::Unmounted);
+
+    peer_cm
+        .send_packet(
+            &"clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+            &Packet::pair_request_with_timestamp(jiff::Timestamp::now().as_second()),
+        )
+        .await
+        .unwrap();
+    let asks_again = wait_until(|| {
+        let state = state.clone();
+        let device_id = device_id.clone();
+        async move { state.pairing_handler.has_incoming_request(&device_id).await }
+    })
+    .await;
+    assert!(asks_again, "it can ask again over the same link");
+    assert!(!loop_handle.is_finished());
 
     cancel.cancel();
     state
@@ -1140,6 +1191,8 @@ async fn test_connection_loop_pair_while_paired_unpairs_and_starts_over() {
     assert!(state.pairing_handler.is_paired(&device_id).await);
 
     let (cancel, _loop_handle) = spawn_real_packet_loop(&state, &device_id, generation);
+    let plugin = Arc::new(TornDown::default());
+    state.plugin_registry.register(plugin.clone()).await;
 
     let pair_resp = Packet::pair_response(true);
     peer_cm
@@ -1161,6 +1214,12 @@ async fn test_connection_loop_pair_while_paired_unpairs_and_starts_over() {
         !state.pairing_handler.is_paired(&device_id).await,
         "Pair-while-paired must unpair (Android semantics), not silently reconfirm"
     );
+    let torn_down = wait_until(|| {
+        let plugin = plugin.clone();
+        async move { *plugin.0.lock().await == ["peeraaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
+    })
+    .await;
+    assert!(torn_down, "the plugins let go of what came before");
 
     cancel.cancel();
     state

@@ -284,11 +284,11 @@ mod tests {
         // verify, don't assume", and the assumption would have been wrong.
         let packet = TelephonyPlugin::mute_request_packet();
         assert_eq!(packet.packet_type, MUTE_REQUEST_PACKET_TYPE);
-        assert_eq!(
-            packet.body,
-            serde_json::json!({ "action": "mute" }),
-            "body must match telephonyplugin.cpp:89 exactly"
-        );
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/upstream-wire/telephony/request_mute.json");
+        let upstream = std::fs::read_to_string(path).expect("the fixture");
+        let upstream: serde_json::Value = serde_json::from_str(&upstream).expect("JSON");
+        assert_eq!(packet.body, upstream);
     }
 
     #[tokio::test]

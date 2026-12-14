@@ -279,6 +279,7 @@ impl ConnectionManager {
                 pinned: AtomicU64::new(0),
                 greeted: AtomicBool::new(false),
                 sending: SendState::default(),
+                network: self.network.subscribe(),
             };
 
             self.put_in_place(&mut connections, connection, &device_id)
@@ -340,6 +341,7 @@ impl ConnectionManager {
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
+            network: self.network.subscribe(),
         };
 
         let mut connections = self.connections.write().await;
@@ -390,6 +392,7 @@ impl ConnectionManager {
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
+            network: self.network.subscribe(),
         };
 
         let mut connections = self.connections.write().await;
@@ -510,6 +513,7 @@ impl ConnectionManager {
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
+            network: self.network.subscribe(),
         };
 
         let mut connections = self.connections.write().await;
@@ -640,6 +644,7 @@ impl ConnectionManager {
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
+            network: self.network.subscribe(),
         };
 
         let mut connections = self.connections.write().await;

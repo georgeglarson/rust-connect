@@ -1,0 +1,10 @@
+{
+  "id": 1754400000202,
+  "type": "kdeconnect.virtualmonitor.request",
+  "body": {
+    "protocol": "rdp",
+    "username": "user",
+    "password": "secret",
+    "port": "47010"
+  }
+}

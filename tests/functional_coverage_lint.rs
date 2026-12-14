@@ -805,3 +805,28 @@ fn a_missing_feature_is_not_called_a_divergence() {
         .collect();
     assert!(hidden.is_empty(), "not built, so FAIL: {hidden:?}");
 }
+
+/// A test that was renamed or removed proves nothing any more.
+#[test]
+fn the_tests_a_row_names_are_there() {
+    let blocks = extract_yaml_blocks(&read(LEDGER_PATH));
+    let mut named = 0;
+    for row in parse_block_rows(&blocks["feature_ledger"]) {
+        let Some(tests) = row.cells.get("tests") else {
+            continue;
+        };
+        for proof in tests.split("; ") {
+            let (column, tests) = proof.split_once(' ').unwrap_or((proof, ""));
+            let status = row.cells.get(column).map(String::as_str);
+            assert_eq!(status, Some("PASS"), "{}: {column}", row.feature);
+            assert!(!tests.is_empty(), "{}: {column}", row.feature);
+            for test in tests.split(' ') {
+                let (file, function) = test.split_once("::").expect(test);
+                let is_there = read(file).contains(&format!("fn {function}("));
+                assert!(is_there, "{}: {test} is not there", row.feature);
+                named += 1;
+            }
+        }
+    }
+    assert!(named > 0);
+}

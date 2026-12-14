@@ -287,6 +287,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A device stays connected when it is unpaired, here or on it, or when a pairing
+  is refused, as with KDE Connect. It can be paired again at once; before, it
+  could stay out of sight until it looked for this computer again.
+- A paired device that asks to pair anew starts afresh: the notifications,
+  players and mounted files it had here are let go of.
+- The phone shows what a player here is doing now. It could be one step behind:
+  "playing" after a pause.
+- `rust-connect messages <device-id> show` shows the whole conversation. Before,
+  it was only the newest message until the web page had opened it.
+- A loudspeaker whose name has an accent or is in another script is shown with it
+  on the phone, not as "(null)".
+- The files of a mounted phone belong to you, so that programs that check this can
+  save to them. Settings of your own for ssh no longer get in the way of mounting.
 - Several files from a desktop arrived only in part when one took longer than
   30 seconds: the next one was fetched too early and lost.
 - Connecting to the KDE Connect that is now in development (27.04). It says

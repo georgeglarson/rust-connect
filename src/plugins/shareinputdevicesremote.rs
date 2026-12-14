@@ -484,4 +484,47 @@ mod tests {
         here.plugin.on_disconnected(DESK).await;
         assert_eq!(here.moves(-5.0, 0.0).await, None);
     }
+
+    /// An upstream wire fixture: type and body.
+    fn upstream(name: &str) -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/upstream-wire")
+            .join(name);
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    /// The keys of a JSON object.
+    fn keys(body: &serde_json::Value) -> std::collections::BTreeSet<String> {
+        body.as_object().unwrap().keys().cloned().collect()
+    }
+
+    /// The ask to take the pointer puts it at the edge opposite the one it
+    /// left from: left there (exitEdge 2) is at the right edge here.
+    #[tokio::test]
+    async fn the_request_it_hears_enters_at_the_opposite_edge() {
+        let wire = upstream("shareinputdevicesremote/request.json");
+        let here = here(&TWO);
+        assert_eq!(here.hears(REQUEST, wire["body"].clone()).await, None);
+        let at = here.went_to();
+        let part = |part: i32| (f64::from(part) * 2000.0 / 65535.0).round() as i32;
+        assert_eq!((part(at.0), part(at.1)), (1999, 1600));
+    }
+
+    /// The pointer given back once it leaves where it came in is the packet
+    /// upstream sends: the same type and the same keys.
+    #[tokio::test]
+    async fn the_release_it_sends_has_the_upstream_keys() {
+        let wire = upstream("shareinputdevicesremote/release.json");
+        let here = here(&TWO);
+        assert_eq!(here.enters(2, 0.0, 100.0).await, None);
+        let back = Packet::new(INPUT.to_string(), json!({ "dx": 2.0, "dy": 0.0 }));
+        let answer = here
+            .plugin
+            .handle_packet(DESK, back)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(answer[0].packet_type, wire["type"]);
+        assert_eq!(keys(&answer[0].body), keys(&wire["body"]));
+    }
 }

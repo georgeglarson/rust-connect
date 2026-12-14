@@ -1,0 +1,13 @@
+{
+  "id": 1754400000211,
+  "type": "kdeconnect.identity",
+  "body": {
+    "deviceId": "test_device_id_a",
+    "deviceName": "Test Device",
+    "deviceType": "desktop",
+    "protocolVersion": 8,
+    "tcpPort": 1716,
+    "incomingCapabilities": [],
+    "outgoingCapabilities": []
+  }
+}

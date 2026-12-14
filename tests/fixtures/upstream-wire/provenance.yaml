@@ -299,6 +299,15 @@ fixtures:
     extraction_date: "2026-08-06"
     used_by: "src/plugins/telephony.rs::test_ringing_real_wire_shape"
 
+  - file: telephony/request_mute.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/telephony/telephonyplugin.cpp
+    source_lines: "87-91"
+    extraction_date: "2026-12-14"
+    used_by: "src/plugins/telephony.rs::test_mute_request_wire_shape_matches_upstream"
+
   - file: contacts/request_all_uids_timestamps.json
     kind: upstream-derived
     upstream_repo: kdeconnect-kde
@@ -615,3 +624,123 @@ fixtures:
     extraction_date: "2026-08-20"
     note: "Release packet the phone sends when the cursor exits the controlled region. Consumer reads it at shareinputdevicesplugin.cpp:129-138: barrier.p1() + releaseDelta becomes the position passed to portal Release. The producer's release seam (M1) is a store/callback; the portal release is M2."
     used_by: "src/plugins/shareinputdevices/mod.rs::test_handle_release_packet_parses_release_delta"
+
+  - file: remotecontrol/pointer_motion.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/remotecontrol/remotecontrolplugin.cpp
+    source_lines: "21-25"
+    extraction_date: "2026-12-13"
+    note: "The moveCursor body upstream sends: plain relative `{dx, dy}` floats, no scroll or special-key fields."
+    used_by: "tests/plugin_switches_api.rs::the_pointer_route_sends_what_the_mouse_does"
+
+  - file: virtualmonitor/about.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/virtualmonitor/virtualmonitorplugin.cpp
+    source_lines: "105-115"
+    extraction_date: "2026-12-13"
+    note: "What a device says of itself when it connects: one resolution with its scale, and the two support flags."
+    used_by: "src/plugins/virtualmonitor/tests.rs::the_about_it_hears_and_the_about_it_sends_have_the_same_keys"
+
+  - file: virtualmonitor/request.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/virtualmonitor/virtualmonitorplugin.cpp
+    source_lines: "254-259"
+    extraction_date: "2026-12-13"
+    note: "The ask to show a monitor of the other computer: protocol, user, password and port in one request."
+    used_by: "src/plugins/virtualmonitor/tests.rs::the_request_it_hears_and_the_request_it_sends_have_the_same_keys"
+
+  - file: virtualmonitor/failed.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/virtualmonitor/virtualmonitorplugin.cpp
+    source_lines: "145"
+    extraction_date: "2026-12-13"
+    note: "The number 0 is what upstream puts in `failed` when the monitor could not be shown but says no more."
+    used_by: "src/plugins/virtualmonitor/tests.rs::a_device_that_could_not_show_it_ends_it"
+
+  - file: mmtelephony/ringing.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/mmtelephony/mmtelephonyplugin.cpp
+    source_lines: "105-111"
+    extraction_date: "2026-12-13"
+    note: "A call on the other computer's own modem that is ringing now: event, number and the name of who is calling."
+    used_by: "src/plugins/mmtelephony.rs::the_calls_it_tells_of_are_the_upstream_ones"
+
+  - file: mmtelephony/over.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/mmtelephony/mmtelephonyplugin.cpp
+    source_lines: "118-123"
+    extraction_date: "2026-12-13"
+    note: "The same call once it is over: the body of the ringing one with `isCancel` set to true."
+    used_by: "src/plugins/mmtelephony.rs::the_calls_it_tells_of_are_the_upstream_ones"
+
+  - file: shareinputdevicesremote/request.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/shareinputdevices/shareinputdevicesplugin.cpp
+    source_lines: "71-75"
+    extraction_date: "2026-12-13"
+    note: "The ask to take the pointer: the edge it left from and how far along it was when it left."
+    used_by: "src/plugins/shareinputdevicesremote.rs::the_request_it_hears_enters_at_the_opposite_edge"
+
+  - file: shareinputdevicesremote/release.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: plugins/shareinputdevicesremote/shareinputdevicesremoteplugin.cpp
+    source_lines: "82-85"
+    extraction_date: "2026-12-13"
+    note: "The pointer back once it leaves where it came in: how far out of the edge it went, in both directions."
+    used_by: "src/plugins/shareinputdevicesremote.rs::the_release_it_sends_has_the_upstream_keys"
+
+  - file: pairing/request.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: core/backends/pairinghandler.cpp
+    source_lines: "114-118"
+    extraction_date: "2026-12-13"
+    note: "The ask to pair: `pair` set to true with the time it was made, in seconds."
+    used_by: "src/protocol/pairing/tests.rs::the_pair_packets_it_builds_have_the_upstream_keys"
+
+  - file: pairing/accept.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: core/backends/pairinghandler.cpp
+    source_lines: "132"
+    extraction_date: "2026-12-13"
+    note: "The answer that takes the offer: `pair` set to true and nothing else on the wire."
+    used_by: "src/protocol/pairing/tests.rs::the_pair_packets_it_builds_have_the_upstream_keys"
+
+  - file: pairing/reject.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: core/backends/pairinghandler.cpp
+    source_lines: "148"
+    extraction_date: "2026-12-13"
+    note: "The answer that turns the offer down: `pair` set to false and nothing else on the wire."
+    used_by: "src/protocol/pairing/tests.rs::the_pair_packets_it_builds_have_the_upstream_keys"
+
+  - file: identity/no_capabilities.json
+    kind: upstream-derived
+    upstream_repo: kdeconnect-kde
+    pinned_commit: f5ed3ed843032f61c25d7c1b589cff97ffc2edaa
+    source_file: core/backends/lan/lanlinkprovider.cpp
+    source_lines: "259-266"
+    extraction_date: "2026-12-13"
+    note: "The identity that goes out again once the first was too long for the network: the same keys with both capability lists empty."
+    used_by: "src/device/lifecycle.rs::a_known_device_announced_with_no_capabilities_keeps_the_ones_it_had,src/protocol/discovery.rs::the_identity_sent_again_after_message_too_long_has_the_same_keys"

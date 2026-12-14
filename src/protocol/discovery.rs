@@ -1013,6 +1013,88 @@ mod tests {
         );
     }
 
+    /// The identity sent again after the first was too long has the keys of
+    /// tests/fixtures/upstream-wire/identity/no_capabilities.json, with both
+    /// capability lists empty.
+    #[tokio::test]
+    async fn the_identity_sent_again_after_message_too_long_has_the_same_keys() {
+        const IPV4_MAX_UDP_PAYLOAD: usize = 65_507;
+        let mut caps = Vec::new();
+        let mut identity = create_test_identity("Oversized Broadcaster");
+        loop {
+            caps.push(format!(
+                "kdeconnect.synthetic.capability.number.{}",
+                caps.len()
+            ));
+            let candidate = Identity::new(
+                identity.device_id.clone(),
+                identity.device_name.clone(),
+                DeviceType::Desktop,
+                caps.clone(),
+                caps.clone(),
+            );
+            let packet_len = crate::protocol::packet::PacketSerializer::serialize(
+                &candidate.to_packet().expect("identity to_packet"),
+            )
+            .expect("serialize")
+            .len();
+            identity = candidate;
+            if packet_len > IPV4_MAX_UDP_PAYLOAD {
+                break;
+            }
+        }
+
+        let mut service = create_test_service("placeholder")
+            .await
+            .expect("test service");
+        service.identity = identity;
+        let capture = UdpSocket::bind("127.0.0.1:0")
+            .await
+            .expect("capture socket");
+        service.broadcast_addr = capture.local_addr().expect("capture addr");
+        service
+            .broadcast(service.identity())
+            .await
+            .expect("the retry goes out");
+
+        let mut buf = vec![0u8; RECV_BUFFER_SIZE];
+        let (len, _) = tokio::time::timeout(Duration::from_secs(2), capture.recv_from(&mut buf))
+            .await
+            .expect("the retried datagram arrives")
+            .expect("recv_from");
+        let received = PacketSerializer::deserialize(&buf[..len]).expect("it deserializes");
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/upstream-wire/identity/no_capabilities.json");
+        let wire: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(received.packet_type, wire["type"]);
+        let keys = |body: &serde_json::Value| {
+            body.as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        assert_eq!(keys(&received.body), keys(&wire["body"]));
+        assert!(
+            received.body["incomingCapabilities"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "{:?}",
+            received.body
+        );
+        assert!(
+            received.body["outgoingCapabilities"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "{:?}",
+            received.body
+        );
+    }
+
     /// Regression pin: a normally-sized identity must broadcast once, with
     /// its capabilities intact — the retry path must never fire when
     /// nothing is oversized.

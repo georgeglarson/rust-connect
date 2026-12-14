@@ -298,6 +298,10 @@ async fn reconnect_loop(
 /// each took the one that was ready last for the one to keep.
 const CROSSED_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// How much longer one of two that dialed at once waits before it dials
+/// again: more than the other's wait differs from its own.
+const LETS_GO_FIRST: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// How long until a device that hung up is dialed again, past our own limit.
 const HUNG_UP_RETRY: std::time::Duration = std::time::Duration::from_millis(1500);
 
@@ -433,6 +437,12 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
                     tokio::select! {
                         _ = state.shutdown.cancelled() => return,
                         _ = tokio::time::sleep(crate::protocol::connection::TAKEN_WITHIN) => {}
+                    }
+                }
+                if is_crossed && our_identity.device_id > connected_id {
+                    tokio::select! {
+                        _ = state.shutdown.cancelled() => return,
+                        _ = tokio::time::sleep(LETS_GO_FIRST) => {}
                     }
                 }
                 let is_paired = state.pairing_handler.is_paired(&connected_id).await;
@@ -1139,6 +1149,43 @@ mod tests {
         assert!(met.iter().all(|asked| *asked), "{met:?}");
     }
 
+    /// Or they would dial at the same moment once more.
+    #[tokio::test]
+    async fn after_both_dialed_at_once_one_lets_the_other_go_first() {
+        let redialed_after = async |ours: &str, theirs: &str| {
+            let (one, _, _, _t1) = computer(ours).await;
+            let (two, two_is, two_at, _t2) = computer(theirs).await;
+            let (first, second) = (ours.to_string(), theirs.to_string());
+            let linked = async || {
+                while !two.connection_manager.is_connected(&first).await
+                    || !one.connection_manager.is_connected(&second).await
+                {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            };
+            spawn_discovered_connection(one.clone(), two_is, two_at);
+            linked().await;
+            let cm = &two.connection_manager;
+            let generation = cm.get_generation(&first).await.unwrap();
+            cm.disconnect(&first, generation).await.unwrap();
+            while one.connection_manager.is_connected(&second).await {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            let ended = std::time::Instant::now();
+            linked().await;
+            one.shutdown.cancel();
+            two.shutdown.cancel();
+            ended.elapsed()
+        };
+        let (first, second) = tokio::join!(
+            redialed_after(OUR_ID, PEER_ID),
+            redialed_after(PEER_ID, OUR_ID)
+        );
+        let until_it_is_there = LETS_GO_FIRST + std::time::Duration::from_secs(1);
+        assert!(first < until_it_is_there, "{first:?}");
+        assert!(second >= until_it_is_there, "{second:?}");
+    }
+
     #[tokio::test]
     async fn a_device_paired_on_a_link_made_again_is_reconnected_after_it() {
         let (one, _, _, _t1) = computer(OUR_ID).await;
@@ -1227,6 +1274,24 @@ mod tests {
             assert!(cm.is_on_network(&other.to_string()).await);
             state.shutdown.cancel();
         }
+    }
+
+    /// A link there is already, whose packets nobody reads yet.
+    #[tokio::test]
+    async fn a_link_made_just_before_the_network_was_off_is_ended() {
+        use crate::api::handlers::device_tests::{connect_paired_peer, test_state, PEER_ID};
+        let (state, _t) = test_state();
+        let _linked = connect_paired_peer(&state).await;
+        let peer = PEER_ID.to_string();
+        let cm = &state.connection_manager;
+        let generation = cm.get_generation(&peer).await.unwrap();
+        cm.network.send_replace(false);
+        cm.network.send_replace(true);
+        let token = tokio_util::sync::CancellationToken::new();
+        let read = connection_loop::run_packet_loop(state.clone(), token, &peer, generation, 0);
+        let wait = std::time::Duration::from_secs(2);
+        assert!(tokio::time::timeout(wait, read).await.is_ok(), "kept");
+        assert!(!cm.is_connected(&peer).await);
     }
 
     #[tokio::test]
