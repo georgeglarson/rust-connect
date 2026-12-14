@@ -290,7 +290,7 @@ impl Object for Sftp {
                 let named = |folder: crate::plugins::sftp::Folder| {
                     (
                         folder.path.display().to_string(),
-                        Value::from(folder.name.clone()),
+                        Value::from(crate::l10n::text(&folder.name).to_string()),
                     )
                 };
                 Value::from(folders.map(named).collect::<HashMap<_, _>>())

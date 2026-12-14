@@ -87,6 +87,7 @@ test('every text the script shows goes through tr', () => {
   const script = page.slice(page.indexOf("const API_BASE"), page.lastIndexOf('</script>'));
   const missed = [];
   for (const { before, text, isTemplate } of literals(script)) {
+    if (/\btr\(\s*$/.test(before) && isTemplate && text.includes('${')) missed.push(`a template cannot be looked up: ${text}`);
     // The log is for reports, which are in English.
     if (/\btr\(\s*$/.test(before) || /logEvent\([^()]*$/.test(before) || /console\.\w+\($/.test(before)) continue;
     const isHtml = /<\/?[a-z][^>]*>/.test(text);
@@ -94,7 +95,6 @@ test('every text the script shows goes through tr', () => {
       ? [...text.matchAll(/>([^<>]+)(?=<|$)|(?:title|placeholder|aria-label|alt)="([^"]*)"/g)].map((m) => m[1] ?? m[2])
       : [text];
     for (const one of shown) if (says(one)) missed.push(one.trim().replace(/\s+/g, ' '));
-    if (/\btr\(\s*$/.test(before) && isTemplate) missed.push(`a template cannot be looked up: ${text}`);
   }
   assert.deepEqual([...new Set(missed)], []);
 });

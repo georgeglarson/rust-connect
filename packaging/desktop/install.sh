@@ -27,6 +27,9 @@ put() {
     fi
 }
 
+# Those of a language that is gone, or that gettext is no longer there for.
+rm -f "${DATA}"/locale/*/LC_MESSAGES/rust-connect.mo
+
 # messages <files it is used in> <below the data directory> <name>
 messages() {
     for language in ${LANGUAGES}; do

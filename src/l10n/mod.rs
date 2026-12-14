@@ -44,16 +44,17 @@ pub mod po;
 
 /// The translation of `english`, or itself.
 pub fn text(english: &str) -> &str {
-    static OURS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
-        // The tests read the English ones, whoever runs them.
-        if cfg!(any(test, feature = "test-helpers")) {
-            return HashMap::new();
-        }
-        let language = of_environment(|name| std::env::var(name).ok());
-        language.map(texts).unwrap_or_default()
-    });
     OURS.get(english).map_or(english, String::as_str)
 }
+
+static OURS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    // The tests read the English ones, whoever runs them.
+    if cfg!(any(test, feature = "test-helpers")) {
+        return HashMap::new();
+    }
+    let language = of_environment(|name| std::env::var(name).ok());
+    language.map(texts).unwrap_or_default()
+});
 
 /// Put the values where `text` names them. What a value has in it is left
 /// alone.
@@ -107,9 +108,8 @@ fn of_environment(var: impl Fn(&str) -> Option<String>) -> Option<&'static str> 
     if is_none(&locale) {
         return None;
     }
-    let several = var("LANGUAGE").unwrap_or_default();
-    let wanted = several.split(':').filter(|tag| !tag.is_empty());
-    choose(wanted.chain([locale.as_str()]))
+    let wanted = var("LANGUAGE").unwrap_or(locale);
+    choose(wanted.split(':').filter(|tag| !tag.is_empty()))
 }
 
 /// The language a browser asks for with `Accept-Language`.
@@ -281,6 +281,7 @@ msgstr "Gleich"
             Some("de")
         );
         assert_eq!(asks(&[("LANG", "de_DE"), ("LANGUAGE", "en:de")]), None);
+        assert_eq!(asks(&[("LANG", "de_DE"), ("LANGUAGE", "tlh")]), None);
         assert_eq!(asks(&[("LANG", "C"), ("LANGUAGE", "de")]), None);
     }
 

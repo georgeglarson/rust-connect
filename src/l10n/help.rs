@@ -14,12 +14,12 @@ const VERSION: &str = text!("Print version");
 
 /// `command` and the ones below it, with their help translated.
 pub fn translated(command: Command) -> Command {
-    let is_translated = super::text(USAGE) != USAGE;
     let command = with(command, &|text| super::text(text).to_string());
-    if is_translated {
-        headed(command, &super::text)
-    } else {
+    // In English clap's own are as good.
+    if super::OURS.is_empty() {
         command
+    } else {
+        headed(command, &super::text)
     }
 }
 

@@ -506,7 +506,7 @@
         // A text in the reader's language, with `{name}` from `values`. They
         // are put in as they are: escape those that go into HTML.
         function tr(text, values = {}) {
-            return (TEXTS[text] ?? text).replace(/\{(\w+)\}/g, (all, name) => (Object.hasOwn(values, name) ? values[name] : all));
+            return (Object.hasOwn(TEXTS, text) ? TEXTS[text] : text).replace(/\{(\w+)\}/g, (all, name) => (Object.hasOwn(values, name) ? values[name] : all));
         }
 
         // Those of the page itself. `data-tr` is on what has a tag inside a
@@ -3428,7 +3428,7 @@
                 row.style.alignItems = 'center';
                 const name = document.createElement('span');
                 name.style.flex = '1';
-                name.textContent = folder.name;
+                name.textContent = tr(folder.name);
                 name.title = folder.path;
                 const open = document.createElement('button');
                 open.className = 'secondary';
