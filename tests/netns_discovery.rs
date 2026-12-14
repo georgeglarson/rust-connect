@@ -333,6 +333,7 @@ fn announced_after(
     let ns = NetnsGuard::create(label);
     let veth = VethGuard::create(&ns);
     let (ready_tx, ready_rx) = mpsc::channel::<()>();
+    let (changed_tx, changed_rx) = mpsc::channel::<()>();
     let ns_name = ns.name.clone();
 
     let worker = std::thread::spawn(move || {
@@ -376,7 +377,9 @@ fn announced_after(
             ready_tx.send(()).expect("send ready signal");
             // Holds this thread, and the watcher on it, so that a change of
             // two steps is over before the watcher looks.
-            std::thread::sleep(Duration::from_millis(500));
+            changed_rx
+                .recv_timeout(Duration::from_secs(30))
+                .expect("the change must be made");
 
             let heard = tokio::time::timeout(wait, listener.listen()).await;
             shutdown.cancel();
@@ -391,6 +394,7 @@ fn announced_after(
         .recv_timeout(Duration::from_secs(30))
         .expect("netns worker must signal ready");
     change(&ns, &veth);
+    changed_tx.send(()).expect("say that the change is made");
     worker.join().expect("netns worker thread panicked")
 }
 
@@ -419,6 +423,21 @@ fn netns_address_change_triggers_reannounce() {
     }
     let heard = announced_after("addrchg", 17162, Duration::from_secs(15), |ns, veth| {
         veth.exec_ip(ns, &["addr", "add", "10.251.0.9/24", "dev", &veth.ns_side]);
+    });
+    assert_eq!(heard.as_deref(), Some("netns-sender"));
+}
+
+/// The address there is, in another network as well: no new address, but
+/// other computers are in reach.
+#[test]
+fn netns_the_same_address_in_another_network_triggers_reannounce() {
+    if !preconditions_met("netns_the_same_address_in_another_network_triggers_reannounce") {
+        return;
+    }
+    let heard = announced_after("subnet", 17166, Duration::from_secs(15), |ns, veth| {
+        let network = veth.host_ip.rsplit_once('.').expect("an IPv4 address").0;
+        let address = format!("{network}.2/16");
+        veth.exec_ip(ns, &["addr", "add", &address, "dev", &veth.ns_side]);
     });
     assert_eq!(heard.as_deref(), Some("netns-sender"));
 }

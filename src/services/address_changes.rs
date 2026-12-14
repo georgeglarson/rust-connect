@@ -10,15 +10,16 @@
 
 use std::collections::HashSet;
 use std::io;
-use std::net::IpAddr;
 use std::os::fd::OwnedFd;
 
+use if_addrs::IfAddr;
 use rustix::io::Errno;
 use rustix::net::netlink::SocketAddrNetlink;
 use rustix::net::{bind, recv, socket_with, AddressFamily, RecvFlags, SocketFlags, SocketType};
 use tokio::io::unix::AsyncFd;
 
-type Addresses = HashSet<(String, IpAddr)>;
+/// By interface, and with the network each is in.
+type Addresses = HashSet<(String, IfAddr)>;
 
 /// `struct nlmsghdr`: length (4 bytes), type (2), then flags, sequence
 /// number and sender.
@@ -81,12 +82,7 @@ impl AddressChanges {
 /// `None` when they cannot be read, which then counts as a change.
 fn current() -> Option<Addresses> {
     let interfaces = if_addrs::get_if_addrs().ok()?;
-    Some(
-        interfaces
-            .into_iter()
-            .map(|i| (i.name.clone(), i.ip()))
-            .collect(),
-    )
+    Some(interfaces.into_iter().map(|i| (i.name, i.addr)).collect())
 }
 
 /// Whether one of the messages in `bytes` is about an address that went.
