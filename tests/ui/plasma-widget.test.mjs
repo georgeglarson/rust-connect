@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const at = '../../packaging/plasma/io.github.georgeglarson.RustConnect/contents/';
-const { ask, watched, pathOf } = await import(new URL(`${at}code/devices.mjs`, import.meta.url));
+const { ask, watched, pathOf, plain } = await import(new URL(`${at}code/devices.mjs`, import.meta.url));
 const interfaces = readFileSync(new URL('../../src/api/dbus/kde-interfaces.txt', import.meta.url), 'utf8');
 
-const bytes = (text) => Array.from(new TextEncoder().encode(text), (b) => ({ toString: () => String(b) }));
+const bytes = (text) => Array.from(new TextEncoder().encode(text));
 const PHONE = '/modules/kdeconnect/devices/phone';
 const all = {
   [PHONE]: { name: 'Phone' },
@@ -40,6 +40,19 @@ function bus(answers = {}) {
   };
   return { asked, ...ask(call) };
 }
+
+test('an answer is taken out of what Plasma puts it in', () => {
+  const answer = { charge: { value: 61 }, names: ['a', { value: 'b' }], on: true, none: null, deep: { x: { value: 1 }, y: 2 } };
+  assert.deepEqual(plain(answer), { charge: 61, names: ['a', 'b'], on: true, none: null, deep: { x: 1, y: 2 } });
+  assert.equal(plain(undefined), undefined);
+});
+
+test('it keeps to what the JavaScript of Plasma knows', () => {
+  for (const file of ['code/devices.mjs', 'ui/main.qml', 'ui/DeviceItem.qml', 'ui/NotificationItem.qml', 'ui/Full.qml']) {
+    const source = readFileSync(new URL(at + file, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\.(flatMap|flat|at|replaceAll)\(|\basync\b|\bawait\b/, file);
+  }
+});
 
 test('what a device says of itself is all there', async () => {
   const { here, paired } = await bus().devices();

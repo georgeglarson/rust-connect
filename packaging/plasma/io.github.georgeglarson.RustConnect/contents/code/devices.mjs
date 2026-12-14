@@ -1,8 +1,8 @@
 // What the widget shows of the devices, from the D-Bus interface that
 // KDE Connect and Rust Connect have. Run by tests/ui/plasma-widget.test.mjs.
 //
-// `call(path, interface, method, arguments, signature)` promises the answer.
-// Numbers come wrapped, hence `Number()`.
+// `call(path, interface, method, arguments, signature)` promises the answer,
+// as `plain` has it.
 
 export const SERVICE = 'org.kde.kdeconnect';
 export const ROOT = '/modules/kdeconnect';
@@ -17,10 +17,22 @@ const READ = ['battery', 'clipboard', 'connectivity_report', 'remotecommands', '
 export const pathOf = (id) => `${ROOT}/devices/${id.replace(/[^A-Za-z0-9]/g, '_')}`;
 export const partOf = (id, plugin) => `${pathOf(id)}/${plugin}`;
 
+/// What Plasma makes of an answer, as data of our own: its lists are gone
+/// with the answer, and most single values are in an object with a `value`.
+export function plain(answer) {
+    const bare = (given) => {
+        if (Array.isArray(given)) return given.map(bare);
+        if (given === null || typeof given !== 'object') return given;
+        const names = Object.keys(given);
+        if (names.length === 1 && names[0] === 'value') return bare(given.value);
+        return names.reduce((all, name) => Object.assign(all, { [name]: bare(given[name]) }), {});
+    };
+    return answer === undefined ? undefined : bare(JSON.parse(JSON.stringify(answer)));
+}
+
 /// A list of bytes as the text they are.
 function text(bytes) {
-    if (typeof bytes === 'string') return bytes;
-    const hex = Array.from(bytes ?? [], (b) => `%${Number(b).toString(16).padStart(2, '0')}`);
+    const hex = (bytes ?? []).map((byte) => `%${(byte < 16 ? '0' : '') + byte.toString(16)}`);
     return decodeURIComponent(hex.join(''));
 }
 
@@ -139,9 +151,11 @@ export function watched(here) {
     const parts = [...READ, 'notifications'];
     return [
         { path: ROOT, iface: DAEMON },
-        ...here.flatMap(({ id }) => [
+        // Plasma's JavaScript has no flatMap.
+        ...here.reduce((all, { id }) => [
+            ...all,
             { path: pathOf(id), iface: DEVICE },
             ...parts.map((plugin) => ({ path: partOf(id, plugin), iface: `${DEVICE}.${plugin}` })),
-        ]),
+        ], []),
     ];
 }

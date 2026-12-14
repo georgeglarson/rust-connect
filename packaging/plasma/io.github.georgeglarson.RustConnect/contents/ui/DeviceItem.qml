@@ -28,7 +28,7 @@ PlasmaComponents.ItemDelegate {
     hoverEnabled: false
     down: false
     background: Item {}
-    padding: Kirigami.Units.smallSpacing
+    padding: Kirigami.Units.largeSpacing
 
     QtDialogs.FileDialog {
         id: files

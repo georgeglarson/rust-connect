@@ -24,18 +24,22 @@ PlasmoidItem {
     readonly property var ids: here.map(device => device.id)
     readonly property var bus: Devices.ask(call)
 
+    /// Nothing else keeps a reply until it is there.
+    readonly property var waiting: new Set()
+
     function call(path, iface, member, given, signature) {
         return new Promise((resolve, reject) => {
             const reply = DBus.SessionBus.asyncCall({
                 service: Devices.SERVICE, path, iface, member, arguments: given, signature,
             });
+            waiting.add(reply);
             reply.finished.connect(() => {
+                waiting.delete(reply);
                 if (reply.isError) {
                     reject(new Error(reply.error.message));
                 } else {
-                    resolve(reply.value);
+                    resolve(Devices.plain(reply.value));
                 }
-                reply.destroy();
             });
         });
     }
