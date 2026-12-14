@@ -12,6 +12,7 @@ PlasmaComponents.ItemDelegate {
     id: root
 
     required property var bus
+    required property string deviceId
     /// As `devices()` has it; null for the moment it goes away.
     required property var device
 
@@ -36,7 +37,7 @@ PlasmaComponents.ItemDelegate {
         currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
         modality: Qt.NonModal
         fileMode: QtDialogs.FileDialog.OpenFiles
-        onAccepted: root.tell(root.bus.share(root.device.id, selectedFiles))
+        onAccepted: root.tell(root.bus.share(root.deviceId, selectedFiles))
     }
 
     PlasmaExtras.Menu {
@@ -54,25 +55,25 @@ PlasmaComponents.ItemDelegate {
             icon: "klipper"
             visible: root.device?.canSendClipboard ?? false
             text: i18n("Send Clipboard")
-            onClicked: root.tell(root.bus.sendClipboard(root.device.id))
+            onClicked: root.tell(root.bus.sendClipboard(root.deviceId))
         }
         PlasmaExtras.MenuItem {
             icon: "irc-voice"
             visible: root.device?.canRing ?? false
             text: i18n("Ring my phone")
-            onClicked: root.tell(root.bus.ring(root.device.id))
+            onClicked: root.tell(root.bus.ring(root.deviceId))
         }
         PlasmaExtras.MenuItem {
             icon: "document-open-folder"
             visible: root.device?.canBrowse ?? false
             text: i18n("Browse this device")
-            onClicked: root.tell(root.bus.browse(root.device.id))
+            onClicked: root.tell(root.bus.browse(root.deviceId))
         }
         PlasmaExtras.MenuItem {
             icon: "message-new"
             visible: root.device?.hasMessages ?? false
             text: i18n("SMS Messages")
-            onClicked: root.tell(root.bus.messages(root.device.id))
+            onClicked: root.tell(root.bus.messages(root.deviceId))
         }
     }
 
@@ -80,7 +81,7 @@ PlasmaComponents.ItemDelegate {
         anchors.fill: parent
         onDropped: drop => {
             if (drop.hasUrls && root.device?.canShare) {
-                root.tell(root.bus.share(root.device.id, drop.urls));
+                root.tell(root.bus.share(root.deviceId, drop.urls));
                 drop.accepted = true;
             }
         }
@@ -110,7 +111,7 @@ PlasmaComponents.ItemDelegate {
                 checked: root.device?.monitor?.active ?? false
                 PlasmaComponents.ToolTip.text: text
                 PlasmaComponents.ToolTip.visible: hovered
-                onClicked: root.tell(root.bus.monitor(root.device.id, !root.device.monitor.active).then(why => {
+                onClicked: root.tell(root.bus.monitor(root.deviceId, !root.device.monitor.active).then(why => {
                     if (why) {
                         throw new Error(why);
                     }
@@ -178,7 +179,7 @@ PlasmaComponents.ItemDelegate {
                 Layout.fillWidth: true
                 // Typed there and not here.
                 Keys.onPressed: event => {
-                    root.tell(root.bus.type(root.device.id, event.key, event.modifiers, event.text));
+                    root.tell(root.bus.type(root.deviceId, event.key, event.modifiers, event.text));
                     event.accepted = true;
                 }
             }
@@ -201,18 +202,20 @@ PlasmaComponents.ItemDelegate {
                 PlasmaComponents.ToolTip.text: text
                 PlasmaComponents.ToolTip.visible: hovered
                 onClicked: root.notifications.filter(one => one.dismissable)
-                    .forEach(one => root.tell(root.bus.dismiss(root.device.id, one.id)))
+                    .forEach(one => root.tell(root.bus.dismiss(root.deviceId, one.id)))
             }
         }
 
         Repeater {
-            model: root.showsNotifications ? root.notifications.map(one => one.id) : []
+            model: Kept {
+                keys: root.showsNotifications ? root.notifications.map(one => one.id) : []
+            }
             delegate: NotificationItem {
-                required property string modelData
+                required property string key
                 Layout.fillWidth: true
-                notification: root.notifications.find(one => one.id === modelData) ?? null
-                onDismissed: root.tell(root.bus.dismiss(root.device.id, modelData))
-                onReplied: said => root.tell(root.bus.reply(root.device.id, modelData, said))
+                notification: root.notifications.find(one => one.id === key) ?? null
+                onDismissed: root.tell(root.bus.dismiss(root.deviceId, key))
+                onReplied: said => root.tell(root.bus.reply(root.deviceId, key, said))
             }
         }
 
@@ -230,7 +233,7 @@ PlasmaComponents.ItemDelegate {
                 display: PlasmaComponents.AbstractButton.IconOnly
                 PlasmaComponents.ToolTip.text: text
                 PlasmaComponents.ToolTip.visible: hovered
-                onClicked: root.tell(root.bus.editCommands(root.device.id))
+                onClicked: root.tell(root.bus.editCommands(root.deviceId))
             }
         }
 
@@ -241,7 +244,7 @@ PlasmaComponents.ItemDelegate {
                 required property var modelData
                 Layout.fillWidth: true
                 text: modelData.name
-                onClicked: root.tell(root.bus.run(root.device.id, modelData.key))
+                onClicked: root.tell(root.bus.run(root.deviceId, modelData.key))
                 contentItem: ColumnLayout {
                     spacing: 0
                     PlasmaComponents.Label {

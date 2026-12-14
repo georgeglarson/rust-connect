@@ -2,7 +2,7 @@
 // `node --test tests/ui/*.test.mjs`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const at = '../../packaging/plasma/io.github.georgeglarson.RustConnect/contents/';
 const { ask, watched, pathOf, plain } = await import(new URL(`${at}code/devices.mjs`, import.meta.url));
@@ -48,7 +48,9 @@ test('an answer is taken out of what Plasma puts it in', () => {
 });
 
 test('it keeps to what the JavaScript of Plasma knows', () => {
-  for (const file of ['code/devices.mjs', 'ui/main.qml', 'ui/DeviceItem.qml', 'ui/NotificationItem.qml', 'ui/Full.qml']) {
+  const files = ['code', 'ui'].flatMap((dir) => readdirSync(new URL(`${at}${dir}/`, import.meta.url)).map((file) => `${dir}/${file}`));
+  assert.ok(files.length > 5);
+  for (const file of files) {
     const source = readFileSync(new URL(at + file, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /\.(flatMap|flat|at|replaceAll)\(|\basync\b|\bawait\b/, file);
   }
@@ -81,9 +83,11 @@ test('what went away meanwhile does not keep the rest from being shown', async (
   assert.equal(here[0].notifications.length, 1);
 });
 
-test('commands that are no JSON are none', async () => {
-  const odd = bus({ GetAll: (path) => path.endsWith('commands') ? { commands: bytes('nope') } : all[path] });
-  assert.deepEqual((await odd.devices()).here[0].commands, []);
+test('commands that are no JSON, or no text, are none', async () => {
+  for (const commands of [bytes('nope'), [255]]) {
+    const odd = bus({ GetAll: (path) => path.endsWith('commands') ? { commands } : all[path] });
+    assert.deepEqual((await odd.devices()).here.map((one) => one.commands), [[]]);
+  }
 });
 
 test('an id that is no path has the one the daemon gives it', () => {

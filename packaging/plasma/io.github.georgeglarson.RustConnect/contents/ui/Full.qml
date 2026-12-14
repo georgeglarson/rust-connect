@@ -26,14 +26,15 @@ PlasmaExtras.Representation {
         contentItem: ListView {
             id: list
             clip: true
-            // By name only, so that what is being typed below one stays
-            // when anything about it changes.
-            model: root.widget.ids
+            model: Kept {
+                keys: root.widget.here.map(one => one.id)
+            }
             delegate: DeviceItem {
-                required property string modelData
+                required property string key
                 width: ListView.view.width
+                deviceId: key
                 bus: root.widget.bus
-                device: root.widget.here.find(one => one.id === modelData) ?? null
+                device: root.widget.here.find(one => one.id === key) ?? null
             }
 
             PlasmaExtras.PlaceholderMessage {

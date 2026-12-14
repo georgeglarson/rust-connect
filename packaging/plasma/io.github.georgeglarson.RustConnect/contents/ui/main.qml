@@ -21,7 +21,6 @@ PlasmoidItem {
     readonly property bool isRunning: service.registered
     property var here: []
     property int paired: 0
-    readonly property var ids: here.map(device => device.id)
     readonly property var bus: Devices.ask(call)
 
     /// Nothing else keeps a reply until it is there.
@@ -86,14 +85,17 @@ PlasmoidItem {
     }
 
     Instantiator {
-        // By its text: the same objects are not listened to anew.
-        model: root.isRunning ? Devices.watched(root.here).map(one => `${one.path} ${one.iface}`) : []
+        model: Kept {
+            keys: root.isRunning ? Devices.watched(root.here).map(one => `${one.path} ${one.iface}`) : []
+        }
         delegate: Listener {
-            required property string modelData
-            path: modelData.split(" ")[0]
-            iface: modelData.split(" ")[1]
+            required property string key
+            path: key.split(" ")[0]
+            iface: key.split(" ")[1]
             onHeard: soon.restart()
         }
+        // It may have said something before it was listened to.
+        onObjectAdded: soon.restart()
     }
 
     Plasmoid.icon: "rust-connect"

@@ -38,14 +38,14 @@ function text(bytes) {
 
 function parsed(json, otherwise) {
     try {
-        return JSON.parse(json) ?? otherwise;
+        return JSON.parse(typeof json === 'string' ? json : text(json)) ?? otherwise;
     } catch (_) {
         return otherwise;
     }
 }
 
 function commandsOf(of) {
-    const known = parsed(text(of.commands), {});
+    const known = parsed(of.commands, {});
     return Object.keys(known).map((key) => ({
         key,
         name: String(known[key].name ?? ''),
