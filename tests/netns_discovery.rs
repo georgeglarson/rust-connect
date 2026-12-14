@@ -20,12 +20,12 @@
 //!   "$TOOLBIN/cargo" test --test netns_discovery --locked
 //! ```
 //! Non-root runs of the ordinary `cargo test` suite pass this file
-//! cleanly with three skip lines.
+//! cleanly with a skip line per test.
 //!
 //! ## Why real netns + veth, not mocked interfaces
 //!
 //! `network_watcher`'s address-change detection (Task 2.2 piece 1) is a
-//! thin wrapper over real netlink sockets (`if-watch`); the only way to
+//! listener on a real netlink socket; the only way to
 //! prove it observes a REAL interface transition is to give it one.
 //! Each test here creates an isolated `ip netns` namespace with a veth
 //! pair, runs the actual production code (`network_watcher`,
@@ -95,7 +95,7 @@ fn preconditions_met(test_name: &str) -> bool {
     // container can lack CAP_NET_ADMIN / CAP_SYS_ADMIN) — probe the real
     // operation rather than trusting the uid, so such environments get
     // the documented visible skip instead of a panic (PR #13 review).
-    // SEQ-suffixed: the three tests run concurrently and all call this
+    // SEQ-suffixed: the tests run concurrently and all call this
     // gate — a shared probe name collides ("File exists") and silently
     // skips a valid test (PR #13 review, on the previous fixup).
     let probe = format!(
@@ -318,35 +318,25 @@ fn test_identity(name: &str) -> Identity {
     identity
 }
 
-/// Scenario 1 (brief): interface down/up -> re-announce observed.
+/// Runs the production watcher in a namespace, makes `change` there, and
+/// returns the name in the announcement that followed, if one did.
 ///
-/// The mechanism, verified empirically this session (see
-/// `plans/task-2.2-report.md`): bringing a veth end down REMOVES its
-/// IPv6 link-local address entirely; bringing it back up re-adds it.
-/// `if-watch` subscribes to IPv6 address groups too (`network_watcher`
-/// module doc), so this address churn — not any direct RTMGRP_LINK
-/// subscription, which `if-watch` doesn't have — is the actual
-/// mechanism behind "interface up/down surfaces as address changes on
-/// Linux in practice." This test is the live proof of that claim, not
-/// an assumption.
-#[test]
-fn netns_interface_down_up_triggers_reannounce() {
-    if !preconditions_met("netns_interface_down_up_triggers_reannounce") {
-        return;
-    }
-
-    let ns = NetnsGuard::create("linkflap");
+/// The watcher announces once when it starts. That one is waited for, and
+/// then silence, before anything is changed: otherwise it would be taken
+/// for the answer to the change.
+fn announced_after(
+    label: &str,
+    port: u16,
+    wait: Duration,
+    change: impl FnOnce(&NetnsGuard, &VethGuard),
+) -> Option<String> {
+    let ns = NetnsGuard::create(label);
     let veth = VethGuard::create(&ns);
-
     let (ready_tx, ready_rx) = mpsc::channel::<()>();
     let ns_name = ns.name.clone();
 
     let worker = std::thread::spawn(move || {
         run_in_netns(&ns_name, move || async move {
-            let port = 17161u16;
-            let sender_identity = test_identity("netns-flap-sender");
-            let listener_identity = test_identity("netns-flap-listener");
-
             // ORDERING IS LOAD-BEARING (since the 2026-09-04 loopback
             // scoping gate): in test builds `DiscoveryService::new` binds
             // `127.0.0.1:port` and "broadcasts" to `127.0.0.1:port` — a
@@ -356,163 +346,131 @@ fn netns_interface_down_up_triggers_reannounce() {
             // recently bound socket (probe-verified 2026-09-04; broadcast
             // delivery, the pre-gate behavior, reached every bound socket
             // regardless of order). Construct the listener AFTER the
-            // sender or it will never see the sender's announcements and
-            // the listen() below times out. Same rule in scenarios 2 and
-            // 3 below.
-            let sender = DiscoveryService::new(sender_identity, port)
+            // sender or it will never see the sender's announcements.
+            // Same rule in scenario 3 below.
+            let sender = DiscoveryService::new(test_identity("netns-sender"), port)
                 .await
                 .expect("bind sender DiscoveryService inside the netns");
-            let listener = DiscoveryService::new(listener_identity, port)
+            let listener = DiscoveryService::new(test_identity("netns-listener"), port)
                 .await
                 .expect("bind listener DiscoveryService inside the netns (SO_REUSEADDR)");
 
-            // Startup announce + drain, matching production's
-            // announce-on-start (piece 3) — keeps the flap-triggered
-            // broadcast unambiguous from the startup one.
-            sender
-                .broadcast(sender.identity())
-                .await
-                .expect("startup broadcast must succeed");
-            tokio::time::timeout(Duration::from_secs(3), listener.listen())
-                .await
-                .expect("startup broadcast must be observed")
-                .expect("startup broadcast must parse");
-
-            // Wire the SAME reaction piece 2 wires in service_manager
-            // (minus mDNS, out of scope for this scenario): a debounced
-            // NetworkChanged event re-broadcasts once.
+            // The reaction `discovery_coordinator` wires, minus mDNS.
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
             let shutdown = CancellationToken::new();
             tokio::spawn(network_watcher::watch_network_changes(tx, shutdown.clone()));
-            let reactor_sender = sender;
             tokio::spawn(async move {
                 while rx.recv().await.is_some() {
-                    let _ = reactor_sender.broadcast(reactor_sender.identity()).await;
+                    let _ = sender.broadcast(sender.identity()).await;
                 }
             });
 
-            // Let the spawned watcher actually reach its netlink
-            // subscription before declaring ready: tokio::spawn only
-            // QUEUES the task, and a flap that lands before IfWatcher::new
-            // subscribes is silently unobservable (PR #13 review). There
-            // is no ready-handshake in the production API (production
-            // starts the watcher at daemon boot, ages before any change),
-            // so a settle window stands in: subscription is one
-            // synchronous netlink socket setup, sub-millisecond in
-            // practice — 300ms is orders of magnitude of margin.
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            tokio::time::timeout(Duration::from_secs(5), listener.listen())
+                .await
+                .expect("the watcher announces once when it starts")
+                .expect("the startup announcement must parse");
+            while tokio::time::timeout(Duration::from_secs(2), listener.listen())
+                .await
+                .is_ok()
+            {}
             ready_tx.send(()).expect("send ready signal");
+            // Holds this thread, and the watcher on it, so that a change of
+            // two steps is over before the watcher looks.
+            std::thread::sleep(Duration::from_millis(500));
 
-            // Bounded wait for the re-announce. DEBOUNCE_WINDOW (750ms)
-            // plus real netlink delivery latency plus the down/up pair
-            // itself easily fits in 15s; this is generous, not tight,
-            // since the suite is explicit on-demand, not a hot loop.
-            let result = tokio::time::timeout(Duration::from_secs(15), listener.listen()).await;
-
+            let heard = tokio::time::timeout(wait, listener.listen()).await;
             shutdown.cancel();
-            result
+            heard.ok().map(|announcement| {
+                let (identity, _) = announcement.expect("the announcement must parse");
+                identity.device_name
+            })
         })
     });
 
-    // Wait for the worker's setup to finish, then flap the link from
-    // outside the netns'd thread via `ip netns exec` (see the module
-    // doc for why this, not a Command spawned from inside the worker).
     ready_rx
-        .recv_timeout(Duration::from_secs(10))
-        .expect("netns worker must signal ready within 10s");
-
-    veth.exec_ip(&ns, &["link", "set", &veth.ns_side, "down"]);
-    std::thread::sleep(Duration::from_millis(300));
-    veth.exec_ip(&ns, &["link", "set", &veth.ns_side, "up"]);
-    veth.restore_default_route(&ns);
-
-    let result = worker.join().expect("netns worker thread panicked");
-    let (identity, _addr) = result
-        .expect("re-announce must be observed within the bounded wait")
-        .expect("the observed broadcast must parse as a valid identity");
-    assert_eq!(
-        identity.device_name, "netns-flap-sender",
-        "the re-announce must carry OUR identity, not a stray packet"
-    );
+        .recv_timeout(Duration::from_secs(30))
+        .expect("netns worker must signal ready");
+    change(&ns, &veth);
+    worker.join().expect("netns worker thread panicked")
 }
 
-/// Scenario 2 (brief): address change -> re-announce observed.
-///
-/// Distinct from scenario 1: this adds a genuinely NEW address on top
-/// of the existing one, an unambiguous, directly-observed
-/// `RTM_NEWADDR` — no reliance on the link-down/up side effect.
+/// Scenario 1: interface down/up. Bringing a veth end down removes its
+/// IPv6 link-local address, and bringing it up adds it again; the watcher
+/// hears of addresses only, so that is what it goes by.
+#[test]
+fn netns_interface_down_up_triggers_reannounce() {
+    if !preconditions_met("netns_interface_down_up_triggers_reannounce") {
+        return;
+    }
+    let heard = announced_after("linkflap", 17161, Duration::from_secs(15), |ns, veth| {
+        veth.exec_ip(ns, &["link", "set", &veth.ns_side, "down"]);
+        std::thread::sleep(Duration::from_millis(300));
+        veth.exec_ip(ns, &["link", "set", &veth.ns_side, "up"]);
+        veth.restore_default_route(ns);
+    });
+    assert_eq!(heard.as_deref(), Some("netns-sender"));
+}
+
+/// Scenario 2: a new address on top of the one that is there.
 #[test]
 fn netns_address_change_triggers_reannounce() {
     if !preconditions_met("netns_address_change_triggers_reannounce") {
         return;
     }
-
-    let ns = NetnsGuard::create("addrchg");
-    let veth = VethGuard::create(&ns);
-
-    let (ready_tx, ready_rx) = mpsc::channel::<()>();
-    let ns_name = ns.name.clone();
-
-    let worker = std::thread::spawn(move || {
-        run_in_netns(&ns_name, move || async move {
-            let port = 17162u16;
-            let sender_identity = test_identity("netns-addr-sender");
-            let listener_identity = test_identity("netns-addr-listener");
-
-            let sender = DiscoveryService::new(sender_identity, port)
-                .await
-                .expect("bind sender DiscoveryService inside the netns");
-            let listener = DiscoveryService::new(listener_identity, port)
-                .await
-                .expect("bind listener DiscoveryService inside the netns (SO_REUSEADDR)");
-            // (listener-after-sender ordering matters here too — see
-            // scenario 1's delivery note above.)
-
-            sender
-                .broadcast(sender.identity())
-                .await
-                .expect("startup broadcast must succeed");
-            tokio::time::timeout(Duration::from_secs(3), listener.listen())
-                .await
-                .expect("startup broadcast must be observed")
-                .expect("startup broadcast must parse");
-
-            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
-            let shutdown = CancellationToken::new();
-            tokio::spawn(network_watcher::watch_network_changes(tx, shutdown.clone()));
-            let reactor_sender = sender;
-            tokio::spawn(async move {
-                while rx.recv().await.is_some() {
-                    let _ = reactor_sender.broadcast(reactor_sender.identity()).await;
-                }
-            });
-
-            // Same settle-before-ready as the flap test above (PR #13
-            // review): let the watcher reach its netlink subscription
-            // before the main thread mutates addresses.
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            ready_tx.send(()).expect("send ready signal");
-
-            let result = tokio::time::timeout(Duration::from_secs(15), listener.listen()).await;
-            shutdown.cancel();
-            result
-        })
+    let heard = announced_after("addrchg", 17162, Duration::from_secs(15), |ns, veth| {
+        veth.exec_ip(ns, &["addr", "add", "10.251.0.9/24", "dev", &veth.ns_side]);
     });
+    assert_eq!(heard.as_deref(), Some("netns-sender"));
+}
 
-    ready_rx
-        .recv_timeout(Duration::from_secs(10))
-        .expect("netns worker must signal ready within 10s");
+/// An address that goes and is back at once, as when a lease is taken
+/// again: the list of addresses is the same afterwards, the connections
+/// over it may not be.
+#[test]
+fn netns_an_address_gone_and_back_triggers_reannounce() {
+    if !preconditions_met("netns_an_address_gone_and_back_triggers_reannounce") {
+        return;
+    }
+    let heard = announced_after("addrback", 17164, Duration::from_secs(15), |ns, veth| {
+        let script = format!(
+            "ip addr add 10.251.0.9/24 dev {0} && ip addr del 10.251.0.9/24 dev {0}",
+            veth.ns_side
+        );
+        run_ok(Command::new("ip").args(["netns", "exec", &ns.name, "sh", "-c", &script]));
+    });
+    assert_eq!(heard.as_deref(), Some("netns-sender"));
+}
 
-    // A genuinely new address, not a re-add of the existing one.
-    let new_addr_n = SEQ.fetch_add(1, Ordering::SeqCst);
-    let new_addr = format!("10.251.{}.9/24", new_addr_n % 250);
-    veth.exec_ip(&ns, &["addr", "add", &new_addr, "dev", &veth.ns_side]);
-
-    let result = worker.join().expect("netns worker thread panicked");
-    let (identity, _addr) = result
-        .expect("re-announce must be observed within the bounded wait")
-        .expect("the observed broadcast must parse as a valid identity");
-    assert_eq!(identity.device_name, "netns-addr-sender");
+/// Routers renew an address every few minutes, and the kernel reports it
+/// the way it reports a new one. Nothing changed, so nothing is announced.
+#[test]
+fn netns_a_renewed_address_is_not_a_change() {
+    if !preconditions_met("netns_a_renewed_address_is_not_a_change") {
+        return;
+    }
+    let heard = announced_after("renewed", 17165, Duration::from_secs(4), |ns, veth| {
+        let address = format!(
+            "{}.2/24",
+            veth.host_ip.rsplit_once('.').expect("an IPv4 address").0
+        );
+        for lifetime in ["1000", "2000"] {
+            veth.exec_ip(
+                ns,
+                &[
+                    "addr",
+                    "change",
+                    &address,
+                    "dev",
+                    &veth.ns_side,
+                    "valid_lft",
+                    lifetime,
+                    "preferred_lft",
+                    lifetime,
+                ],
+            );
+        }
+    });
+    assert_eq!(heard, None);
 }
 
 /// Scenario 3 (brief): mDNS-down fallback cadence — observe two
@@ -549,7 +507,7 @@ fn netns_mdns_down_fallback_observes_two_backoff_intervals() {
                 .await
                 .expect("bind listener DiscoveryService inside the netns (SO_REUSEADDR)");
             // (listener-after-sender ordering matters here too — see
-            // scenario 1's delivery note above.)
+            // `announced_after`.)
 
             let shutdown = CancellationToken::new();
             let schedule_shutdown = shutdown.clone();

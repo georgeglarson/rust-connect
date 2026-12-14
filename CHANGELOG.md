@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Network changes are heard from the kernel directly, without `if-watch`. That
+  takes 27 packages out of the build, among them `paste`, which is no longer
+  maintained ([#44](https://github.com/georgeglarson/rust-connect/issues/44)).
+
 ## [0.5.0] - 2026-12-14
 
 Tried with two Galaxy phones, and with KDE Connect's Android app and desktop program. Not tried on the real thing yet: Bluetooth, the browser extension, calls on this computer's own modem, and whole Plasma and GNOME desktops. Reports are welcome.
