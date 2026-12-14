@@ -11,6 +11,7 @@ use crate::api::handlers::device_tests::{connect_paired_peer, test_state, OUR_ID
 use crate::device::types::Device;
 use crate::device::{DeviceState, DeviceType};
 use crate::plugins::desktop_popup::fake::Desktop;
+use crate::services::finding;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -296,6 +297,35 @@ async fn another_name_for_this_computer_is_said_at_once() {
     let name = Variant::from("Table").to_string();
     let expected = (ROOT.to_string(), "announcedNameChanged".to_string(), name);
     assert_eq!(client.hears().await, expected);
+}
+
+#[tokio::test]
+async fn each_way_to_connect_is_listed_and_can_be_turned() {
+    let (state, _data) = test_state();
+    state.connection_manager.set_device_identity(OUR_ID, "desk");
+    let mut client = Client::of(&state).await;
+    let daemon = Daemon::NAME;
+    let ways: Vec<String> = client.ask(ROOT, daemon, "linkProviders", &()).await;
+    assert_eq!(
+        ways,
+        ["Bluetooth (beta)|bluetooth|disabled", "LAN|lan|enabled"]
+    );
+
+    // By its id or its name, however it is written, as with KDE Connect.
+    let change = "setLinkProviderState";
+    let _: () = client.ask(ROOT, daemon, change, &("Lan", false)).await;
+    assert!(!finding::computer(&state).unwrap().lan);
+    let now = vec!["Bluetooth (beta)|bluetooth|disabled", "LAN|lan|disabled"];
+    let expected = (
+        ROOT.to_string(),
+        "linkProvidersChanged".to_string(),
+        Variant::from(now).to_string(),
+    );
+    assert_eq!(client.hears().await, expected);
+    let _: () = client.ask(ROOT, daemon, change, &("bluetooth", true)).await;
+    assert!(finding::computer(&state).unwrap().bluetooth);
+    let unknown = client.try_ask::<()>(ROOT, daemon, change, &("loopback", true));
+    assert!(unknown.await.is_err());
 }
 
 /// Another computer with this daemon has hyphens in its id, and a path takes

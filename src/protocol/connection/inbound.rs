@@ -201,7 +201,7 @@ impl ConnectionManager {
             "TLS handshake completed (rustls client, Android was TLS server)"
         );
 
-        let (read_half, write_half) = tokio::io::split(tls_stream);
+        let (read_half, write_half) = super::halves(tls_stream);
 
         // Duplicate-inbound policy lives here, after the handshake, because
         // it keys on the certificate. On a same-cert duplicate, Android's
@@ -275,6 +275,7 @@ impl ConnectionManager {
                 peer_cert: peer_cert_der.clone(),
                 peer_addr: Some(peer_addr),
                 local_addr,
+                channels: None,
                 pinned: AtomicU64::new(0),
                 greeted: AtomicBool::new(false),
                 sending: SendState::default(),
@@ -325,7 +326,7 @@ impl ConnectionManager {
             gen
         };
 
-        let (read_half, write_half) = tokio::io::split(tls_stream);
+        let (read_half, write_half) = super::halves(tls_stream);
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
             packets_begun: std::sync::atomic::AtomicU64::new(0),
@@ -335,6 +336,7 @@ impl ConnectionManager {
             peer_cert: peer_cert_der.clone(),
             peer_addr,
             local_addr,
+            channels: None,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
@@ -374,7 +376,7 @@ impl ConnectionManager {
             gen
         };
 
-        let (read_half, write_half) = tokio::io::split(tls_stream);
+        let (read_half, write_half) = super::halves(tls_stream);
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
             packets_begun: std::sync::atomic::AtomicU64::new(0),
@@ -384,6 +386,7 @@ impl ConnectionManager {
             peer_cert,
             peer_addr,
             local_addr,
+            channels: None,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
@@ -493,7 +496,7 @@ impl ConnectionManager {
         };
 
         let peer_cert = handshake_peer_cert;
-        let (read_half, write_half) = tokio::io::split(tls_reader.into_inner());
+        let (read_half, write_half) = super::halves(tls_reader.into_inner());
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
             packets_begun: std::sync::atomic::AtomicU64::new(0),
@@ -503,6 +506,7 @@ impl ConnectionManager {
             peer_cert,
             peer_addr,
             local_addr,
+            channels: None,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
@@ -622,7 +626,7 @@ impl ConnectionManager {
         };
 
         let peer_cert = handshake_peer_cert;
-        let (read_half, write_half) = tokio::io::split(tls_reader.into_inner());
+        let (read_half, write_half) = super::halves(tls_reader.into_inner());
         let connection = Connection {
             read_stream: Mutex::new(BufReader::new(read_half)),
             packets_begun: std::sync::atomic::AtomicU64::new(0),
@@ -632,6 +636,7 @@ impl ConnectionManager {
             peer_cert,
             peer_addr,
             local_addr,
+            channels: None,
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),

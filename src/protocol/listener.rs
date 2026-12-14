@@ -17,6 +17,9 @@ use crate::protocol::connection_loop::{run_packet_loop, LoopResult};
 use crate::protocol::types::{Identity, MAX_PORT, MIN_PORT};
 use crate::utils::errors::Error;
 
+/// How long until a port that cannot be had is tried again.
+const LISTEN_AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Cap on concurrent inbound connection handlers. Each accepted socket
 /// spawns a task that holds TLS and connection state through identity
 /// exchange, so an unbounded accept loop is an FD/memory exhaustion
@@ -123,13 +126,27 @@ impl TcpListenerService {
         );
 
         let inbound_slots = Arc::new(Semaphore::new(MAX_INBOUND_CONNECTIONS));
+        let mut listener = listener;
+        let cm = &self.state.connection_manager;
         loop {
             // A4 (2026-09-02 audit): a bare accept loop never ended, and
             // every daemon stop paid a 5 s join timeout for it.
             let accepted = tokio::select! {
+                // Turned off, nobody is let in that knocked just before.
+                biased;
                 _ = shutdown.cancelled() => {
                     info!(event = "tcp_listener_stopped", "TCP listener stopped on shutdown");
                     return Ok(());
+                }
+                () = cm.network_turned(false) => {
+                    let port = listener.local_addr()?.port();
+                    drop(listener);
+                    info!(event = "tcp_listener_off", "Connections over the network are turned off");
+                    tokio::select! {
+                        _ = shutdown.cancelled() => return Ok(()),
+                        again = self.listen_again(port) => listener = again,
+                    }
+                    continue;
                 }
                 accepted = listener.accept() => accepted,
             };
@@ -149,6 +166,31 @@ impl TcpListenerService {
                 }
                 Err(e) => {
                     warn!(error = %e, event = "tcp_accept_failed", "Failed to accept TCP connection");
+                }
+            }
+        }
+    }
+
+    /// Once the network is turned on again: on the same port if it is free.
+    async fn listen_again(&self, port: u16) -> TcpListener {
+        let cm = &self.state.connection_manager;
+        loop {
+            cm.network_turned(true).await;
+            match Self::bind_port(port).await {
+                Ok((listener, port)) => {
+                    info!(
+                        port,
+                        event = "tcp_listener_on",
+                        "Connections over the network are turned on"
+                    );
+                    cm.set_tcp_port(port);
+                    let state = self.state.clone();
+                    tokio::spawn(async move { crate::services::finding::announce(&state).await });
+                    return listener;
+                }
+                Err(error) => {
+                    warn!(%error, event = "tcp_listener_not_on", "Could not listen on the network again; trying on");
+                    tokio::time::sleep(LISTEN_AGAIN).await;
                 }
             }
         }

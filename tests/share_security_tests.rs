@@ -284,25 +284,25 @@ mod receive_security {
 
     /// A ConnectionManager with a live loopback link to the sender: a
     /// receive dials only the address of the device's own link.
-    async fn link_to_sender() -> (
+    async fn link_to_sender(
+        sender: Arc<CertificateManager>,
+        receiver: Arc<CertificateManager>,
+    ) -> (
         Arc<rust_connect::protocol::ConnectionManager>,
         tokio::task::JoinHandle<()>,
-        tempfile::TempDir,
     ) {
         use rust_connect::protocol::ConnectionManager;
 
-        let temp = tempfile::TempDir::new().unwrap();
-        let certs = Arc::new(CertificateManager::new(temp.path().to_path_buf()));
-        certs.init().unwrap();
-        let server_cm = Arc::new(ConnectionManager::new(certs.clone()).unwrap());
-        server_cm.set_device_identity(RECEIVER_ID, "Receiver");
-        let client_cm = Arc::new(ConnectionManager::new(certs).unwrap());
+        let server_cm = Arc::new(ConnectionManager::new(sender).unwrap());
+        server_cm.set_device_identity(SENDER_ID, "Sender");
+        let client_cm = Arc::new(ConnectionManager::new(receiver).unwrap());
+        client_cm.set_device_identity(RECEIVER_ID, "Receiver");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             server_cm
-                .accept_test(SENDER_ID.to_string(), stream)
+                .accept_test(RECEIVER_ID.to_string(), stream)
                 .await
                 .unwrap();
             std::future::pending::<()>().await;
@@ -311,7 +311,7 @@ mod receive_security {
             .connect(&SENDER_ID.to_string(), addr)
             .await
             .unwrap();
-        (client_cm, handle, temp)
+        (client_cm, handle)
     }
 
     /// Offer `content` from a loopback payload-TLS sender, hand the plugin a
@@ -332,17 +332,16 @@ mod receive_security {
         let src = src_dir.path().join("payload.bin");
         std::fs::write(&src, content).unwrap();
 
-        let sender = PayloadTransfer::new(cm_sender, RECEIVER_ID.to_string());
+        let sender = PayloadTransfer::new(cm_sender.clone(), RECEIVER_ID.to_string());
         let (mut info, send_handle) = sender
-            .send_file(&src, "127.0.0.1".parse().expect("ip"))
+            .with_own_address(Some("127.0.0.1".parse().expect("ip")))
+            .send_file(&src)
             .await
             .unwrap();
         info.ip = Some("127.0.0.1".to_string()); // loopback for the test
 
-        let (link, link_server, _link_certs) = link_to_sender().await;
-        let plugin = plugin
-            .with_cert_manager(cm_receiver)
-            .with_connection_manager(link);
+        let (link, link_server) = link_to_sender(cm_sender, cm_receiver).await;
+        let plugin = plugin.with_connection_manager(link);
         let packet = Packet::new(
             "kdeconnect.share.request".to_string(),
             serde_json::json!({ "filename": filename }),

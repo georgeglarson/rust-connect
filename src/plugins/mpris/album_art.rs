@@ -14,7 +14,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
-use crate::protocol::payload_transfer::{PayloadTransfer, PayloadTransferInfo};
+use crate::protocol::payload_transfer::PayloadTransferInfo;
 use crate::protocol::types::{Packet, PayloadSize};
 use crate::protocol::ConnectionManager;
 use crate::utils::errors::{Error, Result};
@@ -230,12 +230,8 @@ impl AlbumArt {
         }
         let folder = folder.join(file_name(device_id));
         make_private_folder(&folder)?;
-        let info: PayloadTransferInfo = serde_json::from_value(info)?;
-        let peer = connections.get_peer_addr(&device_id.to_string()).await;
-        let transfer =
-            PayloadTransfer::new(connections.cert_manager.clone(), device_id.to_string())
-                .with_link_peer(peer);
-        let info = transfer.with_address(info);
+        let info: PayloadTransferInfo = PayloadTransferInfo::announced(info)?;
+        let transfer = connections.transfer(device_id).await;
         let name = uuid::Uuid::new_v4().simple().to_string();
         let (_, arrived) = transfer
             .receive_file_unique(&info, size, &folder.join(&name))

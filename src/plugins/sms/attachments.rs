@@ -13,7 +13,7 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use crate::protocol::payload_transfer::{PayloadTransfer, PayloadTransferInfo, Watch};
+use crate::protocol::payload_transfer::{PayloadTransferInfo, Watch};
 use crate::protocol::types::{Packet, PayloadSize};
 use crate::protocol::ConnectionManager;
 use crate::utils::errors::{Error, Result};
@@ -165,20 +165,16 @@ impl Attachments {
         if size.known().is_some_and(|size| size > MAX_KEPT_BYTES) {
             return Err(too_large());
         }
-        let info: PayloadTransferInfo = serde_json::from_value(info)?;
-        let peer = connections.get_peer_addr(&device_id.to_string()).await;
+        let info: PayloadTransferInfo = PayloadTransferInfo::announced(info)?;
         let cancel = CancellationToken::new();
-        let transfer =
-            PayloadTransfer::new(connections.cert_manager.clone(), device_id.to_string())
-                .with_link_peer(peer)
-                .with_watch(stopping_past(MAX_KEPT_BYTES, &cancel));
+        let watch = stopping_past(MAX_KEPT_BYTES, &cancel);
+        let transfer = connections.transfer(device_id).await.with_watch(watch);
         // Under another name until it is complete. One that is there was
         // left by somebody who stopped waiting.
         let mut partial = path.as_os_str().to_owned();
         partial.push(".part");
         let partial = PathBuf::from(partial);
         let _ = tokio::fs::remove_file(&partial).await;
-        let info = transfer.with_address(info);
         let received = transfer.receive_file_unique(&info, size, &partial).await;
         if cancel.is_cancelled() {
             // It may have been through already.

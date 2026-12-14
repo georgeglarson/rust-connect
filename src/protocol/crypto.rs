@@ -15,10 +15,10 @@ const MAX_DEVICE_ID_LEN: usize = 38;
 
 /// Decode the SINGLE certificate in a PEM file to DER.
 ///
-/// Contract: the input holds exactly one `BEGIN CERTIFICATE` block. Every
-/// caller feeds a file this process wrote — our own certificate, or a peer
-/// certificate stored by `store_peer_certificate` via `der_to_pem` — and all
-/// of those are single-cert. A bundle (leaf plus chain) is an error rather
+/// Contract: the input holds exactly one `BEGIN CERTIFICATE` block. Callers
+/// feed a file this process wrote (our own certificate, or a peer
+/// certificate stored by `store_peer_certificate` via `der_to_pem`), or what
+/// a device introduces itself with over Bluetooth; all of those are one. A bundle (leaf plus chain) is an error rather
 /// than being silently decoded as its first entry, which is what this
 /// hand-rolled parser used to do.
 pub(crate) fn pem_to_der(pem_bytes: &[u8]) -> Result<Vec<u8>> {

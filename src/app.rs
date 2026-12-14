@@ -139,7 +139,6 @@ impl AppState {
         let page = WebPage::new(&settings).map(Arc::new);
         let plugins = crate::plugins::load_default_plugins(
             plugin_events.clone(),
-            cert_manager.clone(),
             connection_manager.clone(),
             pairing_handler.clone(),
             device_settings.clone(),
@@ -161,6 +160,7 @@ impl AppState {
 
         let finding = Finding::new(&settings);
         popups.set_alerts(finding.alerts());
+        connection_manager.network.send_replace(finding.lan());
         Ok(Self {
             settings,
             registry,

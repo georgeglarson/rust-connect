@@ -137,7 +137,6 @@ pub struct NotificationPlugin {
     shown: Arc<ShownMemory>,
     /// The cached notification icons of every device (see `icons`).
     icons: IconCache,
-    cert_manager: Option<Arc<crate::protocol::crypto::CertificateManager>>,
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
     /// Rate limiter for the "desktop notification failed" log line.
     desktop_failures: DesktopFailureLog,
@@ -251,7 +250,6 @@ impl NotificationPlugin {
                 std::env::temp_dir().join("rust-connect-notification-icons"),
                 MAX_ICONS_PER_DEVICE,
             ),
-            cert_manager: None,
             connection_manager: None,
             desktop_watch_started: AtomicBool::new(false),
             desktop_failures: DesktopFailureLog {
@@ -325,7 +323,6 @@ impl NotificationPlugin {
     pub fn with_storage(
         plugin_events: Arc<PluginEventBroadcaster>,
         data_dir: PathBuf,
-        cert_manager: Arc<crate::protocol::crypto::CertificateManager>,
         connection_manager: Arc<crate::protocol::ConnectionManager>,
     ) -> Self {
         let mut plugin = Self::new(plugin_events);
@@ -337,7 +334,6 @@ impl NotificationPlugin {
         // dismissal watch either.
         plugin.show_desktop = !cfg!(any(test, feature = "test-helpers"));
         plugin.icons = plugin.icons.with_root(data_dir.join(ICON_DIR_NAME));
-        plugin.cert_manager = Some(cert_manager);
         plugin.connection_manager = Some(connection_manager);
         plugin.icons.load_existing();
         plugin
@@ -420,28 +416,22 @@ impl NotificationPlugin {
             debug!(device_id = %device_id, payload_size, "Notification icon payload exceeds the bound");
             return None;
         }
-        let mut transfer_info: crate::protocol::payload_transfer::PayloadTransferInfo =
-            match serde_json::from_value(packet.payload_transfer_info.clone()?) {
-                Ok(transfer_info) => transfer_info,
-                Err(e) => {
-                    warn!(
-                        device_id = %device_id,
-                        error = %e,
-                        event = "notification_payload_info_invalid",
-                        "Notification payload transfer info did not parse; showing it without the icon"
-                    );
-                    return None;
-                }
-            };
-        let cert_manager = self.cert_manager.clone()?;
+        let announced = packet.payload_transfer_info.clone()?;
+        let transfer_info = match crate::protocol::payload_transfer::PayloadTransferInfo::announced(
+            announced,
+        ) {
+            Ok(transfer_info) => transfer_info,
+            Err(e) => {
+                warn!(
+                    device_id = %device_id,
+                    error = %e,
+                    event = "notification_payload_info_invalid",
+                    "Notification payload transfer info did not parse; showing it without the icon"
+                );
+                return None;
+            }
+        };
         let connection_manager = self.connection_manager.as_ref()?;
-        if transfer_info.ip.is_none() {
-            transfer_info.ip = connection_manager
-                .get_peer_addr(&device_id.to_string())
-                .await
-                .map(|address| address.ip().to_string());
-        }
-        transfer_info.ip.as_ref()?;
 
         if let Some(parent) = path.parent() {
             if tokio::fs::create_dir_all(parent).await.is_err() {
@@ -450,14 +440,7 @@ impl NotificationPlugin {
         }
         // The link address is read here, just before the dial, so a phone
         // that reconnected from a new address is held to that one.
-        let link_peer = connection_manager
-            .get_peer_addr(&device_id.to_string())
-            .await;
-        let transfer = crate::protocol::payload_transfer::PayloadTransfer::new(
-            cert_manager,
-            device_id.to_string(),
-        )
-        .with_link_peer(link_peer);
+        let transfer = connection_manager.transfer(device_id).await;
         match transfer
             .receive_file(&transfer_info, payload_size, &path)
             .await
@@ -1095,7 +1078,6 @@ mod tests {
         let icon_dir = tempfile::tempdir().expect("tempdir");
         let mut plugin =
             make_plugin().with_test_icon_store(icon_dir.path().to_path_buf(), MAX_ICONS_PER_DEVICE);
-        plugin.cert_manager = Some(cm.cert_manager.clone());
         plugin.connection_manager = Some(cm);
         let plugin = Arc::new(plugin);
         let hash = "fedcba9876543210fedcba9876543210";

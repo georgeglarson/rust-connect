@@ -43,7 +43,26 @@ window can attempt to race the SAS comparison — the SAS is the only
 defense, as upstream. Spoofed identity broadcasts can cause outbound
 dials to attacker hosts (rate-limited, and no trust is gained without
 pairing). LAN discovery disclosure cannot be disabled without disabling
-discovery.
+discovery (`rust-connect computer --visible off`, or `--lan off`).
+
+### Over Bluetooth
+
+Off by default. KDE Connect does not encrypt there itself: the link has the
+encryption of Bluetooth, and a certificate is sent along without proof that the
+sender has its key.
+
+**Reach.** Only devices that are paired with this computer in the system's
+Bluetooth settings (`RequireAuthentication`, and the caller checks for it too).
+
+**Mitigations.** The certificate sent has to be the one the device was paired
+with here, and one for its ID. A device that already has a link is not let in a
+second time. Files go over the same encrypted link.
+
+**Residual risk.** Certificates are public. A device that is paired in the
+Bluetooth settings, such as a headset or someone's old phone, could send the
+certificate of a device that is paired here and be taken for it while that one
+is away. KDE Connect has the same gap. Whoever turns Bluetooth on trusts every
+device in that list: remove the ones that should not have it.
 
 ## Adversary class B: malicious paired device
 

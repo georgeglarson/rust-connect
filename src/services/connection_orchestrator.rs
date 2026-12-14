@@ -113,7 +113,7 @@ async fn run_connection_setup(
 }
 
 /// Runs the full connection sequence: setup + packet loop.
-async fn run_connection_sequence(
+pub(crate) async fn run_connection_sequence(
     state: Arc<AppState>,
     connected_id: String,
     remote_identity: Identity,
@@ -301,6 +301,28 @@ const CROSSED_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
 /// How long until a device that hung up is dialed again, past our own limit.
 const HUNG_UP_RETRY: std::time::Duration = std::time::Duration::from_millis(1500);
 
+/// Whether a paired device says that it speaks an older protocol than it
+/// did.
+pub(crate) async fn is_downgrade(state: &AppState, identity: &Identity) -> bool {
+    let device_id = &identity.device_id;
+    if !state.pairing_handler.is_paired(device_id).await {
+        return false;
+    }
+    let known = state.registry.get(device_id).await;
+    let known = known.map_or(0, |device| device.protocol_version);
+    let is_older = known > identity.protocol_version;
+    if is_older {
+        info!(
+            device_id = %device_id,
+            stored_version = known,
+            announced_version = identity.protocol_version,
+            event = "protocol_downgrade_refused",
+            "Refusing to connect to a paired device using an older protocol version"
+        );
+    }
+    is_older
+}
+
 /// Spawns a connection task for a discovered device.
 pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, addr: SocketAddr) {
     let device_id = identity.device_id.clone();
@@ -323,26 +345,16 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
     let connect_addr = with_port(addr, tcp_port);
 
     tokio::spawn(async move {
-        if state.connection_manager.is_connected(&device_id).await {
+        // A link over Bluetooth gives way to this one.
+        if state.connection_manager.is_on_network(&device_id).await {
             return;
         }
 
         // Android isProtocolDowngrade (LanLinkProvider.java:280-283,
         // 351-354): a trusted device re-announcing a LOWER protocolVersion
         // than we last knew is refused — never dial it.
-        if state.pairing_handler.is_paired(&device_id).await {
-            if let Ok(known) = state.registry.get(&device_id).await {
-                if known.protocol_version > identity.protocol_version {
-                    info!(
-                        device_id = %device_id,
-                        stored_version = known.protocol_version,
-                        announced_version = identity.protocol_version,
-                        event = "protocol_downgrade_refused",
-                        "Refusing to connect to a paired device using an older protocol version"
-                    );
-                    return;
-                }
-            }
+        if is_downgrade(&state, &identity).await {
+            return;
         }
 
         // Identity check BEFORE adding to the pending set — an early return
@@ -388,7 +400,7 @@ pub fn spawn_discovered_connection(state: Arc<AppState>, identity: Identity, add
                 _ = tokio::time::sleep(HUNG_UP_RETRY) => {}
             }
             if state.shutdown.is_cancelled()
-                || state.connection_manager.is_connected(&device_id).await
+                || state.connection_manager.is_on_network(&device_id).await
             {
                 return;
             }
@@ -1174,6 +1186,107 @@ mod tests {
             }
         };
         soon("connected again", Box::pin(back)).await;
+        one.shutdown.cancel();
+        two.shutdown.cancel();
+    }
+
+    #[tokio::test]
+    async fn a_link_over_bluetooth_gives_way_to_one_on_the_network() {
+        use crate::protocol::connection::over_bluetooth::Side;
+        let (one, _, _, _t1) = computer(OUR_ID).await;
+        let (two, two_is, two_at, _t2) = computer(PEER_ID).await;
+        let (a, b) = tokio::io::duplex(1024);
+        let both = |_| std::future::ready(true);
+        let (called, calling) = tokio::join!(
+            one.connection_manager
+                .greet_over_bluetooth(a, Side::Called, both),
+            two.connection_manager
+                .greet_over_bluetooth(b, Side::Calling, both),
+        );
+        for (state, met) in [(&one, called), (&two, calling)] {
+            let (id, identity, generation) = met.unwrap();
+            let link = run_connection_sequence(state.clone(), id, identity, generation);
+            tokio::spawn(link);
+        }
+
+        spawn_discovered_connection(one.clone(), two_is, two_at);
+        let moved = async {
+            for (state, other) in [(&one, PEER_ID), (&two, OUR_ID)] {
+                let cm = &state.connection_manager;
+                while !cm.is_on_network(&other.to_string()).await {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            }
+        };
+        let wait = std::time::Duration::from_secs(10);
+        tokio::time::timeout(wait, moved).await.expect("moved");
+        // And stays, once the other is closed.
+        tokio::time::sleep(crate::protocol::connection::TAKEN_WITHIN * 2).await;
+        for (state, other) in [(&one, PEER_ID), (&two, OUR_ID)] {
+            let cm = &state.connection_manager;
+            assert!(cm.is_on_network(&other.to_string()).await);
+            state.shutdown.cancel();
+        }
+    }
+
+    #[tokio::test]
+    async fn off_the_network_there_is_no_link_and_nobody_listens() {
+        use crate::services::finding::{change, ComputerChange};
+        let (one, one_is, one_at, _t1) = computer(OUR_ID).await;
+        let (two, two_is, two_at, _t2) = computer(PEER_ID).await;
+        one.connection_manager.set_tcp_port(one_at.port());
+        let network = |lan| ComputerChange {
+            lan: Some(lan),
+            ..ComputerChange::default()
+        };
+        let both = async |linked: bool| {
+            let are = async {
+                for (state, other) in [(&one, PEER_ID), (&two, OUR_ID)] {
+                    let cm = &state.connection_manager;
+                    while cm.is_connected(&other.to_string()).await != linked {
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    }
+                }
+            };
+            let wait = std::time::Duration::from_secs(10);
+            let are = tokio::time::timeout(wait, are).await;
+            are.unwrap_or_else(|_| panic!("never: linked is {linked}"));
+        };
+
+        spawn_discovered_connection(one.clone(), two_is.clone(), two_at);
+        both(true).await;
+        change(&one, network(false)).await.unwrap();
+        both(false).await;
+        // Nor is one made, from either side.
+        let refused = async {
+            while tokio::net::TcpStream::connect(one_at).await.is_ok() {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        };
+        let wait = std::time::Duration::from_secs(10);
+        tokio::time::timeout(wait, refused).await.expect("closed");
+        let us = one.connection_manager.get_identity().unwrap();
+        let dialed = one
+            .connection_manager
+            .connect_to_device(&us, two_at, Some(&two_is));
+        let error = dialed.await.unwrap_err().to_string();
+        assert!(error.contains("turned off"), "{error}");
+
+        change(&one, network(true)).await.unwrap();
+        let listens = async {
+            while tokio::net::TcpStream::connect(one_at).await.is_err() {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(wait, listens).await.expect("on again");
+        // Past the limit for dialing one address.
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        spawn_discovered_connection(two.clone(), one_is, one_at);
+        both(true).await;
+        // Also if it is on again before anyone looks.
+        one.connection_manager.network.send_replace(false);
+        one.connection_manager.network.send_replace(true);
+        both(false).await;
         one.shutdown.cancel();
         two.shutdown.cancel();
     }

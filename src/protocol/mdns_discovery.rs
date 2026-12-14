@@ -275,18 +275,16 @@ impl MdnsDiscoveryService {
     /// and handed to `on_resolved`. Takes `&self`, not `self`, so a
     /// caller can hold the SAME `Arc<MdnsDiscoveryService>` and call
     /// `announce` concurrently.
-    pub async fn run<F>(&self, on_resolved: F, shutdown: CancellationToken)
-    where
+    ///
+    /// Only while it is `wanted`: otherwise nothing is asked on the network.
+    pub async fn run<F>(
+        &self,
+        on_resolved: F,
+        mut wanted: tokio::sync::watch::Receiver<bool>,
+        shutdown: CancellationToken,
+    ) where
         F: Fn(MdnsPeer),
     {
-        let receiver = match self.daemon.browse(SERVICE_TYPE) {
-            Ok(receiver) => receiver,
-            Err(e) => {
-                warn!(error = %e, event = "mdns_browse_failed", "Failed to start mDNS browsing");
-                return;
-            }
-        };
-
         // Storm sensor (2026-09-04 forensics): a third select! arm that
         // asks the mdns-sd daemon for a metrics snapshot every
         // `MDNS_METRICS_SAMPLE_PERIOD` and logs the outbound-send
@@ -301,45 +299,64 @@ impl MdnsDiscoveryService {
         metrics_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut last_metrics: Option<mdns_sd::Metrics> = None;
 
-        loop {
+        'wanted: loop {
             tokio::select! {
                 _ = shutdown.cancelled() => break,
-                event = receiver.recv_async() => {
-                    match event {
-                        Ok(ServiceEvent::ServiceResolved(resolved)) => {
-                            let service = ServiceView::from(&*resolved);
-                            match resolved_to_peer(&service) {
-                                Ok(peer) => {
-                                    debug!(
-                                        device_id = %peer.device_id,
-                                        address = %peer.address,
-                                        event = "mdns_service_resolved",
-                                        "Resolved mDNS service"
-                                    );
-                                    on_resolved(peer);
-                                }
-                                Err(reason) => {
-                                    debug!(
-                                        fullname = %resolved.get_fullname(),
-                                        reason = reason,
-                                        event = "mdns_resolve_skipped",
-                                        "Resolved mDNS service is not a usable KDE Connect peer"
-                                    );
+                () = turned(&mut wanted, true) => {}
+            }
+            let receiver = match self.daemon.browse(SERVICE_TYPE) {
+                Ok(receiver) => receiver,
+                Err(e) => {
+                    warn!(error = %e, event = "mdns_browse_failed", "Failed to start mDNS browsing");
+                    return;
+                }
+            };
+            loop {
+                tokio::select! {
+                    _ = shutdown.cancelled() => break 'wanted,
+                    () = turned(&mut wanted, false) => {
+                        if let Err(e) = self.daemon.stop_browse(SERVICE_TYPE) {
+                            warn!(error = %e, event = "mdns_browse_not_stopped", "Could not stop looking for devices over mDNS");
+                        }
+                        break;
+                    }
+                    event = receiver.recv_async() => {
+                        match event {
+                            Ok(ServiceEvent::ServiceResolved(resolved)) => {
+                                let service = ServiceView::from(&*resolved);
+                                match resolved_to_peer(&service) {
+                                    Ok(peer) => {
+                                        debug!(
+                                            device_id = %peer.device_id,
+                                            address = %peer.address,
+                                            event = "mdns_service_resolved",
+                                            "Resolved mDNS service"
+                                        );
+                                        on_resolved(peer);
+                                    }
+                                    Err(reason) => {
+                                        debug!(
+                                            fullname = %resolved.get_fullname(),
+                                            reason = reason,
+                                            event = "mdns_resolve_skipped",
+                                            "Resolved mDNS service is not a usable KDE Connect peer"
+                                        );
+                                    }
                                 }
                             }
+                            // ServiceFound/ServiceRemoved/Search*: removal is
+                            // ignored — like Android's onServiceLost, which does
+                            // nothing (stale links die by keepalive, not by
+                            // discovery gossip).
+                            Ok(_) => {}
+                            // The browse channel only closes when the daemon is
+                            // gone; nothing left to do.
+                            Err(_) => break 'wanted,
                         }
-                        // ServiceFound/ServiceRemoved/Search*: removal is
-                        // ignored — like Android's onServiceLost, which does
-                        // nothing (stale links die by keepalive, not by
-                        // discovery gossip).
-                        Ok(_) => {}
-                        // The browse channel only closes when the daemon is
-                        // gone; nothing left to do.
-                        Err(_) => break,
                     }
-                }
-                _ = metrics_tick.tick() => {
-                    mdns_storm::sample_metrics(&self.daemon, &mut last_metrics).await;
+                    _ = metrics_tick.tick() => {
+                        mdns_storm::sample_metrics(&self.daemon, &mut last_metrics).await;
+                    }
                 }
             }
         }
@@ -485,6 +502,13 @@ fn resolved_to_peer(service: &ServiceView) -> std::result::Result<MdnsPeer, &'st
         protocol_version,
         address,
     })
+}
+
+/// Once `wanted` is `to`; never if nobody can turn it any more.
+async fn turned(wanted: &mut tokio::sync::watch::Receiver<bool>, to: bool) {
+    if wanted.wait_for(|now| *now == to).await.is_err() {
+        std::future::pending().await
+    }
 }
 
 #[cfg(test)]
@@ -1279,6 +1303,7 @@ mod tests {
                     move |peer| {
                         let _ = tx.send(peer);
                     },
+                    tokio::sync::watch::channel(true).1,
                     run_shutdown,
                 )
                 .await;
@@ -1324,6 +1349,7 @@ mod tests {
                     move |peer| {
                         let _ = tx.send(peer);
                     },
+                    tokio::sync::watch::channel(true).1,
                     run_shutdown,
                 )
                 .await;
@@ -1370,5 +1396,41 @@ mod tests {
             .await
             .expect("browsing must stop on shutdown")
             .expect("join");
+    }
+
+    #[tokio::test]
+    async fn nobody_is_looked_for_until_it_is_wanted() {
+        let mut identity = our_identity();
+        identity.device_id = uuid::Uuid::new_v4().simple().to_string();
+        let _there = announcing(&identity);
+        let service = MdnsDiscoveryService::new().expect("mDNS");
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let (wanted, is_wanted) = tokio::sync::watch::channel(false);
+        let shutdown = CancellationToken::new();
+        let looking = tokio::spawn({
+            let shutdown = shutdown.clone();
+            async move {
+                let found = move |peer| drop(tx.send(peer));
+                service.run(found, is_wanted, shutdown).await;
+            }
+        });
+        let id = identity.device_id.clone();
+        let mut find = async |wait: u64| {
+            let found = async { while rx.recv().await.expect("it looks").device_id != id {} };
+            let wait = std::time::Duration::from_secs(wait);
+            tokio::time::timeout(wait, found).await.is_ok()
+        };
+        assert!(!find(3).await);
+        for time in 0..2 {
+            wanted.send_replace(true);
+            assert!(find(15).await, "time {time}");
+            wanted.send_replace(false);
+            // What was on its way.
+            while find(1).await {}
+        }
+        shutdown.cancel();
+        let wait = std::time::Duration::from_secs(5);
+        let ended = tokio::time::timeout(wait, looking).await;
+        ended.expect("it ends").expect("join");
     }
 }

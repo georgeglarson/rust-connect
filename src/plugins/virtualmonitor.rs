@@ -311,7 +311,7 @@ impl VirtualMonitorPlugin {
             None => None,
         };
         let Some(address) = address else {
-            return Ok(Some("It does not know the address."));
+            return Ok(Some("It is not on a network with this one."));
         };
         if !desktop.opens(protocol).await {
             let summary = |name: &str| format!("{name} wants to use this screen");

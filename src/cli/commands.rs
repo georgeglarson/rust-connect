@@ -113,6 +113,8 @@ pub fn execute(
             visible,
             tray,
             shortcuts,
+            lan,
+            bluetooth,
             browser,
             alert,
             add_address,
@@ -124,6 +126,8 @@ pub fn execute(
                 addresses: None,
                 tray: *tray,
                 shortcuts: *shortcuts,
+                lan: *lan,
+                bluetooth: *bluetooth,
                 browser: *browser,
                 alerts: (!alert.is_empty()).then(|| alert.iter().cloned().collect()),
             };
@@ -394,11 +398,19 @@ fn cmd_search(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
         writeln!(out, "{body}")?;
         return Ok(());
     }
+    let computer = envelope_data(&body)?;
+    if computer["lan"] == false {
+        writeln!(
+            out,
+            "Not on the network: that is turned off (`rust-connect computer --lan on`)."
+        )?;
+        return Ok(());
+    }
     writeln!(
         out,
         "Announced. Devices that hear it are in `rust-connect devices` within seconds."
     )?;
-    if envelope_data(&body)?["visible"] == false {
+    if computer["visible"] == false {
         writeln!(
             out,
             "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
@@ -436,10 +448,15 @@ fn cmd_computer(
         addresses.extend_from_slice(add);
         change.addresses = Some(addresses);
     }
-    let body = match json!(change) {
+    let mut body = match json!(change) {
         nothing if nothing == json!({}) => client.get(PATH)?,
         change => client.put_json(PATH, &change)?,
     };
+    if change.bluetooth == Some(true) {
+        // Whether it works is known a moment later.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        body = client.get(PATH)?;
+    }
     if json {
         writeln!(out, "{body}")?;
         return Ok(());
@@ -462,6 +479,12 @@ fn cmd_computer(
     for shortcut in &computer.shortcuts.keys {
         writeln!(out, "           {}: {}", shortcut.keys, shortcut.does)?;
     }
+    writeln!(out, "network    {}", on_off(computer.lan))?;
+    let bluetooth = match &computer.bluetooth_problem {
+        Some(problem) if computer.bluetooth => format!("on, but: {problem}"),
+        _ => on_off(computer.bluetooth).to_string(),
+    };
+    writeln!(out, "bluetooth  {bluetooth}")?;
     writeln!(out, "browser    {}", on_off(computer.browser))?;
     if let Some(port) = computer.port {
         writeln!(out, "port       {port}")?;

@@ -9,7 +9,7 @@ const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url
 const start = page.indexOf('// --- This computer ---');
 const section = page.slice(start, page.indexOf('// --- Pairing ---', start));
 
-const desk = { name: 'desk', visible: true, tray: true, browser: false, addresses: ['100.64.0.7'], alerts: {}, shortcuts: { state: 'off', keys: [] } };
+const desk = { name: 'desk', visible: true, lan: true, bluetooth: true, tray: true, browser: false, addresses: ['100.64.0.7'], alerts: {}, shortcuts: { state: 'off', keys: [] } };
 
 function open(answer) {
   const els = {};
@@ -20,6 +20,7 @@ function open(answer) {
   });
   const el = (id) => (els[id] ??= node());
   const asked = [];
+  const later = [];
   const ctx = vm.createContext({
     fetchAPI: async (method, path, body) => {
       // From the page's realm: compared as plain data.
@@ -27,9 +28,10 @@ function open(answer) {
       return { data: await answer(method, body) };
     },
     document: { getElementById: el, createElement: node },
+    setTimeout: (what) => later.push(what),
   });
   vm.runInContext(section, ctx);
-  return { ctx, el, asked };
+  return { ctx, el, asked, later };
 }
 
 test('what is set for this computer is shown, and can then be changed', async () => {
@@ -107,6 +109,39 @@ test('what no browser takes goes back to off', async () => {
   assert.equal(p.el('computer-browser').checked, false);
 });
 
+test('each way to connect has its box, and says when it cannot work', async () => {
+  let now = { ...desk, lan: true, bluetooth: false };
+  const p = open((method, body) => (now = { ...now, ...body }));
+  await p.ctx.saveComputer();
+  assert.ok(p.el('computer-lan').checked);
+  assert.equal(p.el('computer-bluetooth').checked, false);
+  assert.equal(p.el('computer-bluetooth-problem').textContent, '');
+  await p.ctx.saveComputer({ bluetooth: true });
+  // Found out a moment after it was turned on.
+  now.bluetooth_problem = 'Bluetooth is not running on this computer.';
+  await p.later.at(-1)();
+  assert.ok(p.el('computer-bluetooth').checked);
+  assert.equal(p.el('computer-bluetooth-problem').textContent, now.bluetooth_problem);
+  // As is that it was turned off.
+  const before = p.later.length;
+  await p.ctx.saveComputer({ bluetooth: false });
+  assert.equal(p.later.length, before + 1);
+  assert.notEqual(p.el('computer-bluetooth-problem').textContent, '');
+  now.bluetooth_problem = null;
+  await p.later.at(-1)();
+  assert.equal(p.el('computer-bluetooth-problem').textContent, '');
+});
+
+test('a way that could not be turned off stays on', async () => {
+  const p = open((method) => { if (method === 'PUT') throw new Error('disk full'); return desk; });
+  await p.ctx.saveComputer();
+  for (const way of ['lan', 'bluetooth']) {
+    p.el(`computer-${way}`).checked = false;
+    await p.ctx.saveComputer({ [way]: false });
+    assert.ok(p.el(`computer-${way}`).checked, way);
+  }
+});
+
 test('shortcuts show their keys once the desktop has them', async () => {
   let shortcuts = { state: 'asked', keys: [] };
   const p = open(() => ({ ...desk, shortcuts }));
@@ -115,15 +150,15 @@ test('shortcuts show their keys once the desktop has them', async () => {
   assert.ok(p.el('computer-shortcuts').checked);
   shortcuts = { state: 'on', keys: [{ does: 'Ring S21', keys: 'Meta+R' }] };
   p.el('computer-name').value = 'being typed';
-  await p.ctx.askShortcuts();
+  await p.ctx.askComputer();
   const lines = p.el('computer-shortcut-keys').children.map((line) => line.textContent);
   assert.equal(lines[1], 'Meta+R: Ring S21');
   assert.equal(p.el('computer-name').value, 'being typed');
   shortcuts = { state: 'refused', keys: [] };
-  await p.ctx.askShortcuts();
+  await p.ctx.askComputer();
   assert.equal(p.el('computer-shortcuts').checked, false);
   p.el('computer').open = false;
-  await p.ctx.askShortcuts();
+  await p.ctx.askComputer();
   assert.equal(p.asked.length, 3);
 });
 
@@ -172,6 +207,9 @@ test('searching says who was told', async () => {
   const hidden = open(() => ({ ...desk, visible: false }));
   await hidden.ctx.searchAgain();
   assert.match(hidden.el('search-status').textContent, /hidden/);
+  const off = open(() => ({ ...desk, lan: false }));
+  await off.ctx.searchAgain();
+  assert.match(off.el('search-status').textContent, /turned off/);
 });
 
 test('who looks for this computer is shown, and Stop ends it', async () => {

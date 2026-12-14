@@ -72,6 +72,7 @@ pub(crate) fn ask_again(state: Arc<AppState>, device_id: DeviceId, address: Sock
             tokio::time::sleep(wait).await;
             let cm = &state.connection_manager;
             if state.shutdown.is_cancelled()
+                || !cm.uses_network()
                 || cm.is_connected(&device_id).await
                 || !state.pairing_handler.is_paired(&device_id).await
             {

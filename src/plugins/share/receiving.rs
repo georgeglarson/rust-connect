@@ -22,7 +22,6 @@ use crate::config::alerts::Occasion;
 use crate::device::DeviceRegistry;
 use crate::plugins::desktop_popup::{DesktopPopups, Popup, Stays};
 use crate::plugins::{DeviceSettings, DeviceSettingsStore, PluginEventBroadcaster};
-use crate::protocol::crypto::CertificateManager;
 use crate::protocol::payload_transfer::{PayloadTransfer, PayloadTransferInfo};
 use crate::protocol::types::PayloadSize;
 use crate::protocol::ConnectionManager;
@@ -112,7 +111,6 @@ impl Batch {
 pub(super) struct Receiver {
     pub(super) download_dir: PathBuf,
     pub(super) device_settings: Arc<DeviceSettingsStore>,
-    pub(super) certs: Option<Arc<CertificateManager>>,
     pub(super) connections: Option<Arc<ConnectionManager>>,
     pub(super) devices: Option<Arc<DeviceRegistry>>,
     pub(super) popups: Arc<DesktopPopups>,
@@ -131,7 +129,6 @@ impl Receiver {
                 .or_else(|| Some(dirs::home_dir()?.join("Downloads")))
                 .unwrap_or_else(|| PathBuf::from("/tmp/rust-connect-downloads")),
             device_settings: Arc::default(),
-            certs: None,
             connections: None,
             devices: None,
             popups: Arc::default(),
@@ -326,7 +323,7 @@ impl Receiver {
     async fn refuse(&self, device_id: &str, offer: Offer) {
         if let (Some((info, _)), Ok(transfer)) = (offer.payload, self.transfer(device_id).await) {
             // It may be gone already, which is as good.
-            let _ = transfer.refuse(&transfer.with_address(info)).await;
+            let _ = transfer.refuse(&info).await;
         }
     }
 
@@ -398,14 +395,10 @@ impl Receiver {
     /// What carries a file of this device. The link's address is read now,
     /// so a device that reconnected from a new one is held to that.
     async fn transfer(&self, device_id: &str) -> Result<PayloadTransfer> {
-        let certs = self.certs.clone().ok_or_else(|| {
-            Error::Internal("no certificates, and files never come unencrypted".to_string())
-        })?;
-        let link_peer = match &self.connections {
-            Some(connections) => connections.get_peer_addr(&device_id.to_string()).await,
-            None => None,
-        };
-        Ok(PayloadTransfer::new(certs, device_id.to_string()).with_link_peer(link_peer))
+        match &self.connections {
+            Some(connections) => Ok(connections.transfer(device_id).await),
+            None => Err(Error::Internal("no connections to get a file over".into())),
+        }
     }
 
     async fn receive(
@@ -421,8 +414,7 @@ impl Receiver {
             None => (0, create_unique_destination(&desired).await?.1),
             Some((info, size)) => {
                 let transfer = self.transfer(device_id).await?.with_watch(ongoing.watch());
-                let info = transfer.with_address(info.clone());
-                transfer.receive_file_unique(&info, *size, &desired).await?
+                transfer.receive_file_unique(info, *size, &desired).await?
             }
         };
         if let Some(modified) = offer.modified {
@@ -489,7 +481,7 @@ mod tests {
     /// A linked phone that shares files with the plugin.
     struct Phone {
         plugin: SharePlugin,
-        certs: Arc<CertificateManager>,
+        certs: Arc<crate::protocol::CertificateManager>,
         desktop: Desktop,
         opened: Arc<Opened>,
         link: JoinHandle<()>,
@@ -518,7 +510,6 @@ mod tests {
             let opened = Arc::new(Opened::default());
             let plugin = SharePlugin::new()
                 .with_download_dir(dir.path().join("got"))
-                .with_cert_manager(certs.clone())
                 .with_connection_manager(cm)
                 .with_popups(popups)
                 .with_url_opener(opened.clone());
@@ -550,7 +541,8 @@ mod tests {
             content: impl tokio::io::AsyncRead + Send + Unpin + 'static,
         ) -> JoinHandle<Result<()>> {
             let (info, sent) = PayloadTransfer::new(self.certs.clone(), OUR_ID.to_string())
-                .send_from(content, size, "127.0.0.1".parse().unwrap())
+                .with_own_address("127.0.0.1".parse().ok())
+                .send_from(content, size)
                 .await
                 .unwrap();
             let info = json!({"port": info.port});

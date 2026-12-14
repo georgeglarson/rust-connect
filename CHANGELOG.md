@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has nothing else. An address set by hand can be one, as `fd00::7` or
   `fe80::7%wlan0`, and one of either kind that is not of a home network works
   too.
+- Bluetooth, for when there is no network in common: pair the two in the
+  Bluetooth settings of both, then `rust-connect computer --bluetooth on`, or
+  "This computer" on the web page. The device needs it turned on in its KDE
+  Connect as well. It is off until you turn it on; the network is used wherever
+  there is one, and the files of a phone can only be browsed over that.
+- Connections over the network can be turned off
+  (`rust-connect computer --lan off`).
 - Calls on this computer's own mobile modem are shown on other computers, which
   can ask for quiet. KDE Connect's phone application does not show them.
 - A pointer on the slides when the phone points at them: a red dot, an electric

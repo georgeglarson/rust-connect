@@ -11,23 +11,44 @@ use tokio_util::sync::CancellationToken;
 
 use crate::device::types::{DeviceId, DeviceType};
 use crate::protocol::address::Asked;
+use crate::protocol::bluetooth::Channels;
 use crate::protocol::crypto::CertificateManager;
 use crate::protocol::packet::PacketSerializer;
+use crate::protocol::payload_transfer::PayloadTransfer;
 use crate::protocol::transcript::{self, Direction};
 use crate::protocol::types::{ConnectionInfo, Identity, Packet, DEFAULT_UDP_PORT};
 use crate::utils::errors::{Error, Result};
 
 mod inbound;
 mod outbound;
+pub(crate) mod over_bluetooth;
 pub(crate) mod tls;
 
 pub(crate) use tls::TlsStream;
 
+pub(crate) trait Duplex:
+    tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin
+{
+}
+impl<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin> Duplex for S {}
+
+/// What packets go over: TLS on a network, a channel on Bluetooth.
+pub(crate) type LinkStream = Box<dyn Duplex>;
+
+pub(crate) type Halves = (
+    tokio::io::ReadHalf<LinkStream>,
+    tokio::io::WriteHalf<LinkStream>,
+);
+
+pub(crate) fn halves(stream: impl Duplex + 'static) -> Halves {
+    tokio::io::split(Box::new(stream) as LinkStream)
+}
+
 pub(crate) struct Connection {
-    pub(crate) read_stream: Mutex<BufReader<tokio::io::ReadHalf<TlsStream>>>,
+    pub(crate) read_stream: Mutex<BufReader<tokio::io::ReadHalf<LinkStream>>>,
     /// How many packets have begun to arrive.
     pub(crate) packets_begun: std::sync::atomic::AtomicU64,
-    pub(crate) write_stream: Mutex<tokio::io::WriteHalf<TlsStream>>,
+    pub(crate) write_stream: Mutex<tokio::io::WriteHalf<LinkStream>>,
     pub(crate) info: Mutex<ConnectionInfo>,
     pub(crate) generation: u64,
     pub(crate) peer_cert: Option<Vec<u8>>,
@@ -36,6 +57,8 @@ pub(crate) struct Connection {
     /// sender advertises it (2026-09-02 audit, D3): a route probe picked
     /// the default-route address, which is wrong under a VPN exit node.
     pub(crate) local_addr: Option<std::net::SocketAddr>,
+    /// What else goes over the same Bluetooth connection. None on a network.
+    pub(crate) channels: Option<Channels>,
     /// The state of the pins ([`CertificateManager::pins_revision`]) in
     /// which `peer_cert` was seen to be the one its device is paired with.
     /// 0: not seen yet.
@@ -120,6 +143,9 @@ const PAIRING_UNCHECKED: bool = cfg!(any(test, feature = "test-helpers"));
 pub type PairedDevices = Arc<RwLock<HashMap<DeviceId, jiff::Timestamp>>>;
 
 pub struct ConnectionManager {
+    /// Whether devices are to be reached over the network at all. Off,
+    /// nothing is sent there and nobody listens.
+    pub(crate) network: tokio::sync::watch::Sender<bool>,
     pub(crate) connections: Arc<RwLock<HashMap<DeviceId, Arc<Connection>>>>,
     pub(crate) cancel_tokens: Arc<RwLock<HashMap<DeviceId, CancellationToken>>>,
     pub(crate) last_connection_attempt: Arc<RwLock<HashMap<DeviceId, Instant>>>,
@@ -367,6 +393,7 @@ enum SendGate<'a> {
 impl ConnectionManager {
     pub fn new(cert_manager: Arc<CertificateManager>) -> Result<Self> {
         Ok(Self {
+            network: tokio::sync::watch::Sender::new(true),
             connections: Arc::new(RwLock::new(HashMap::new())),
             cancel_tokens: Arc::new(RwLock::new(HashMap::new())),
             last_connection_attempt: Arc::new(RwLock::new(HashMap::new())),
@@ -1449,6 +1476,34 @@ impl ConnectionManager {
         false
     }
 
+    pub(crate) fn uses_network(&self) -> bool {
+        *self.network.borrow()
+    }
+
+    /// Once the network is turned on, or off.
+    pub(crate) async fn network_turned(&self, on: bool) {
+        let mut network = self.network.subscribe();
+        // The sender is here as well, so it does not go away.
+        let _ = network.wait_for(|now| *now == on).await;
+    }
+
+    /// The ones whose link goes over Bluetooth.
+    pub(crate) async fn over_bluetooth(&self) -> Vec<(DeviceId, u64)> {
+        let connections = self.connections.read().await;
+        let over = connections.iter().filter(|(_, c)| c.channels.is_some());
+        over.map(|(id, c)| (id.clone(), c.generation)).collect()
+    }
+
+    /// Whether the device has a link over a network, the one to keep.
+    pub(crate) async fn is_on_network(&self, device_id: &DeviceId) -> bool {
+        let is_over_bluetooth = {
+            let connections = self.connections.read().await;
+            let link = connections.get(device_id);
+            link.is_some_and(|link| link.channels.is_some())
+        };
+        !is_over_bluetooth && self.is_connected(device_id).await
+    }
+
     pub async fn get_generation(&self, device_id: &DeviceId) -> Option<u64> {
         let connections = self.connections.read().await;
         if let Some(handle) = connections.get(device_id) {
@@ -1594,6 +1649,22 @@ impl ConnectionManager {
     pub async fn get_local_addr(&self, device_id: &DeviceId) -> Option<std::net::SocketAddr> {
         let connections = self.connections.read().await;
         connections.get(device_id)?.local_addr
+    }
+
+    /// What carries a file to or from the device, over the way its link
+    /// goes now.
+    pub(crate) async fn transfer(&self, device_id: &str) -> PayloadTransfer {
+        let transfer = PayloadTransfer::new(self.cert_manager.clone(), device_id.to_string());
+        let connections = self.connections.read().await;
+        let Some(link) = connections.get(device_id) else {
+            return transfer;
+        };
+        match &link.channels {
+            Some(channels) => transfer.over_bluetooth(channels.clone()),
+            None => transfer
+                .with_link_peer(link.peer_addr)
+                .with_own_address(link.local_addr.map(|own| own.ip())),
+        }
     }
 
     pub async fn get_peer_addr(&self, device_id: &DeviceId) -> Option<std::net::SocketAddr> {

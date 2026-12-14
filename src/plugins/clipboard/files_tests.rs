@@ -416,3 +416,15 @@ async fn one_device_is_sent_the_clipboard_or_a_text() {
     let nothing = here.plugin.send_to(PEER, None).await.unwrap_err();
     assert!(matches!(nothing, Error::NotFound(_)), "{nothing}");
 }
+
+/// A file on its way is not called off for one that cannot come.
+#[tokio::test]
+async fn an_offer_that_does_not_say_where_the_file_is_is_refused() {
+    let (here, _there, _dir) = computers().await;
+    let mut packet = Packet::new(
+        PACKET_TYPE.to_string(),
+        serde_json::json!({ "filename": "a.txt" }),
+    );
+    packet.payload_transfer_info = Some(serde_json::json!({}));
+    assert!(here.plugin.handle_packet(PEER, packet).await.is_err());
+}

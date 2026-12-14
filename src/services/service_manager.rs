@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use crate::app::AppState;
+use crate::protocol::discovery::Announcer;
 use crate::protocol::DiscoveryService;
 use crate::services::finding;
 use crate::utils::{Error, Result};
@@ -36,6 +37,9 @@ pub struct DiscoveryHandles {
     pub fallback_handle: tokio::task::JoinHandle<()>,
     pub finding_handle: tokio::task::JoinHandle<()>,
 }
+
+/// A port that was taken meanwhile is tried again after this long.
+const HEAR_AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Starts all services and returns their handles.
 pub async fn start_services(
@@ -97,38 +101,65 @@ pub async fn stop_services(handles: ServiceHandles, state: &Arc<AppState>) {
     }
 }
 
+async fn ears(state: &AppState) -> Result<DiscoveryService> {
+    let cm = &state.connection_manager;
+    let identity = cm
+        .get_identity()
+        .ok_or_else(|| Error::Internal("this computer has no identity yet".into()))?;
+    let ears = DiscoveryService::new(identity, state.settings.udp_port).await?;
+    Ok(ears.with_asked(cm.asked.clone()))
+}
+
+/// Listen for devices that announce themselves, with no port open while the
+/// network is turned off.
+async fn hear(
+    state: Arc<AppState>,
+    mut bound: Option<DiscoveryService>,
+    shutdown: CancellationToken,
+) {
+    let cm = &state.connection_manager;
+    let hearing = async {
+        loop {
+            cm.network_turned(true).await;
+            let listening = match bound.take() {
+                Some(bound) => bound,
+                None => match ears(&state).await {
+                    Ok(again) => again,
+                    Err(error) => {
+                        warn!(%error, event = "discovery_not_on", "Could not listen for devices again; trying on");
+                        tokio::time::sleep(HEAR_AGAIN).await;
+                        continue;
+                    }
+                },
+            };
+            let told = state.clone();
+            let found = move |identity, at| {
+                super::discovery_handlers::on_device_discovered(told.clone(), identity, at)
+            };
+            tokio::select! {
+                () = cm.network_turned(false) => {}
+                () = listening.start_listening(found, shutdown.clone()) => return,
+            }
+        }
+    };
+    tokio::select! {
+        () = shutdown.cancelled() => {}
+        () = hearing => {}
+    }
+}
+
 async fn start_discovery(
     state: &Arc<AppState>,
     shutdown: CancellationToken,
 ) -> Result<DiscoveryHandles> {
-    let identity = state
-        .connection_manager
-        .get_identity()
-        .ok_or_else(|| Error::Internal("this computer has no identity yet".into()))?;
-    let discovery = DiscoveryService::new(identity.clone(), state.settings.udp_port)
-        .await?
-        .with_asked(state.connection_manager.asked.clone());
-    let discovery = Arc::new(discovery);
+    // Bound here the first time: a daemon that cannot listen does not start.
+    let ears = match state.connection_manager.uses_network() {
+        true => Some(ears(state).await?),
+        false => None,
+    };
+    let listen_handle = tokio::spawn(hear(state.clone(), ears, shutdown.clone()));
 
     info!(event = "discovery_ready", "Discovery service initialized");
-
-    let state_clone = state.clone();
-    let discovery_listen = discovery.clone();
-    let listen_shutdown = shutdown.clone();
-    let listen_handle = tokio::spawn(async move {
-        discovery_listen
-            .start_listening(
-                move |remote_identity, addr| {
-                    super::discovery_handlers::on_device_discovered(
-                        state_clone.clone(),
-                        remote_identity,
-                        addr,
-                    )
-                },
-                listen_shutdown,
-            )
-            .await;
-    });
 
     // mDNS: the PRIMARY discovery channel in both reference implementations
     // (see protocol::mdns_discovery docs). A resolve tells us where a peer
@@ -151,7 +182,7 @@ async fn start_discovery(
     let mdns_healthy = Arc::new(AtomicBool::new(mdns.is_some()));
 
     let mdns_handle = mdns.clone().map(|mdns| {
-        let state_clone = state.clone();
+        let (state, state_clone) = (state.clone(), state.clone());
         let mdns_shutdown = shutdown.clone();
         let mdns_healthy = mdns_healthy.clone();
         tokio::spawn(async move {
@@ -159,6 +190,7 @@ async fn start_discovery(
                 move |peer| {
                     super::discovery_handlers::on_mdns_device_resolved(state_clone.clone(), peer)
                 },
+                state.connection_manager.network.subscribe(),
                 mdns_shutdown.clone(),
             )
             .await;
@@ -177,7 +209,8 @@ async fn start_discovery(
         })
     });
 
-    state.finding.announce_with(discovery, mdns);
+    let announcer = Announcer::on(state.settings.udp_port);
+    state.finding.announce_with(announcer, mdns);
     // As upstream on start (kdeconnect-kde lanlinkprovider.cpp:149;
     // kdeconnect-android LanLinkProvider.java:567). Not waited for: an
     // address to look up can take a while.
@@ -306,6 +339,37 @@ mod tests {
             Arc::new(AppState::new_without_input(settings).expect("Value expected to be present"));
         state.connection_manager.set_device_identity(OUR_ID, "Us");
         (state, temp_dir)
+    }
+
+    /// As the system has it.
+    fn is_open(port: u16) -> bool {
+        let sockets = std::fs::read_to_string("/proc/net/udp").expect("sockets");
+        sockets.contains(&format!("0100007F:{port:04X} "))
+    }
+
+    #[tokio::test]
+    async fn no_port_is_open_for_devices_while_the_network_is_off() {
+        let (base_state, _t) = test_state();
+        let free = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
+        let port = free.local_addr().expect("address").port();
+        drop(free);
+        let mut settings = base_state.settings.clone();
+        settings.udp_port = port;
+        let state = Arc::new(AppState::new_without_input(settings).expect("state"));
+        state.connection_manager.set_device_identity(OUR_ID, "Us");
+        let network = &state.connection_manager.network;
+        network.send_replace(false);
+        let shutdown = CancellationToken::new();
+        let hearing = tokio::spawn(hear(state.clone(), None, shutdown.clone()));
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(!is_open(port));
+        for on in [true, false, true] {
+            network.send_replace(on);
+            crate::plugins::desktop_popup::fake::until(|| is_open(port) == on).await;
+        }
+        shutdown.cancel();
+        hearing.await.expect("ended");
+        assert!(!is_open(port));
     }
 
     #[tokio::test]

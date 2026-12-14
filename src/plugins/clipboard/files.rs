@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, ReadBuf};
 use tokio_util::sync::CancellationToken;
 
 use super::content::Content;
-use crate::protocol::payload_transfer::{PayloadTransfer, PayloadTransferInfo, Watch};
+use crate::protocol::payload_transfer::{PayloadTransferInfo, Watch};
 use crate::protocol::types::{Packet, PayloadSize};
 use crate::protocol::ConnectionManager;
 use crate::utils::errors::{Error, Result};
@@ -171,16 +171,10 @@ impl Offer {
     }
 }
 
-async fn transfer(connections: &ConnectionManager, device_id: &str) -> PayloadTransfer {
-    let peer = connections.get_peer_addr(&device_id.to_string()).await;
-    PayloadTransfer::new(connections.cert_manager.clone(), device_id.to_string())
-        .with_link_peer(peer)
-}
-
 pub(super) async fn refuse(connections: &ConnectionManager, device_id: &str, offer: Offer) {
-    let transfer = transfer(connections, device_id).await;
+    let transfer = connections.transfer(device_id).await;
     // It may be gone already, which is as good.
-    let _ = transfer.refuse(&transfer.with_address(offer.info)).await;
+    let _ = transfer.refuse(&offer.info).await;
 }
 
 /// Get the file, into a folder of its own below `folder`, so that it keeps
@@ -198,11 +192,10 @@ pub(super) async fn receive(
         cancel,
         ..Watch::default()
     };
-    let transfer = transfer(connections, device_id).await.with_watch(watch);
-    let info = transfer.with_address(offer.info);
+    let transfer = connections.transfer(device_id).await.with_watch(watch);
     let size = offer.size.unwrap_or(PayloadSize::Known(0));
     let received = transfer
-        .receive_file_unique(&info, size, &own.join(&offer.filename))
+        .receive_file_unique(&offer.info, size, &own.join(&offer.filename))
         .await;
     match received {
         Ok((_, path)) => Ok(path),
