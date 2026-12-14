@@ -25,8 +25,8 @@ the existing KDE Connect Android app.
 - Verified-against-a-real-peer coverage, per the ledger in
   `docs/functional-coverage.md` (2026-12-14): 27 rows of features PASS,
   16 UNVERIFIED, 67 NOT-APPLICABLE, 1 INTENTIONAL-DIVERGENCE. Each UNVERIFIED row
-  says what would prove it: most want a real desktop, a second computer or
-  a Galaxy phone.
+  says what would prove it: most want a real desktop or a second computer.
+  All ten checks on the Galaxy A15 passed.
 - Plugins can be switched on or off per device through the API or the
   CLI, and for every device at once in `config.toml` (read at start; a
   device's own setting wins). KDE Connect's defaults apply:

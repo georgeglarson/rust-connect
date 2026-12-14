@@ -4,6 +4,32 @@ Results from hands-on testing against real hardware, newest first. The
 point of this file: protocol-conformance claims in this repo are backed by
 observed behavior against real devices, not only by loopback tests.
 
+## 2026-12-14 — Galaxy A15 and Galaxy S21 Ultra 5G, the released app
+
+The two phones on the same Wi-Fi as a Fedora 45 laptop with sway, which ran a
+release build of `5bc768e` in place of 0.4.0. KDE Connect 1.37.6 on Android 16
+(A15) and Android 15 (S21). Both phones came back by themselves after the
+change of program, still paired. What a phone showed was read from the phone:
+its notifications, its screen, and the checksums of its files.
+
+| Checked on both phones | Observed |
+|---|---|
+| Ping | Its text in a notification on the phone |
+| Battery | The level the phone gives itself, and charging |
+| Clipboard to the phone | Pasted into a text field there, with an umlaut |
+| Clipboard from the phone | A15: with "Send clipboard" in the app. S21: by itself after copying, as the app may read the phone's log there |
+| A file to the phone | 5 MB, an umlaut and a space in its name, SHA-256 equal |
+| A file from the phone | 3 MB with "Send files" in the app, SHA-256 equal |
+| Notification to the phone | Shown, with "Receive notifications" on in the app and "sendnotifications" on here; both are off at first |
+| Notification from the phone | In the list and as a popup on the desktop; cleared on the phone from here |
+| Unpairing | A15: from here. S21: from the app. Both sides unpaired, a ping refused, still connected |
+| Pairing again | A15: asked from here, `DE63CAB3` on both. S21: asked on the phone, `B6B90E64` on both. The settings of the device here and the plugin switches in the app were as before |
+
+A ping sent 5 seconds after pairing with the A15 took 4.7 seconds to show. The
+phone was putting together all its contacts, which it is asked for after
+pairing, and takes the next packet when it is done. Other pings showed within a
+second.
+
 ## 2026-12-14 — a virtual Android phone with the stock app, over Wi-Fi
 
 **What this is, and is not.** An Android 14 emulator (`sdk_gphone64_x86_64`)
