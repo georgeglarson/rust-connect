@@ -18,7 +18,7 @@ use super::{finding, network_watcher};
 
 /// Spawns the network-change watcher and the task that reacts to it. The
 /// returned handle covers the reactor task only — the watcher's own
-/// sub-tasks (if-watch, suspend watchdog) are spawned internally by
+/// sub-tasks (addresses, suspend watchdog) are spawned internally by
 /// `network_watcher::watch_network_changes` and share the same
 /// `shutdown` token.
 pub fn spawn_network_change_reactor(

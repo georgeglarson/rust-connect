@@ -5,27 +5,9 @@
 //! re-announce (piece 2, `discovery_coordinator.rs`) instead of relying on
 //! a periodic broadcast to eventually rediscover peers after roaming.
 //!
-//! ## Dependency pick: `if-watch`
-//!
-//! Evaluated `rtnetlink` (full netlink route-manipulation crate — this
-//! daemon only needs to WATCH, not manipulate, so that's a bigger surface
-//! than needed), hand-rolled raw netlink parsing (reinvents what a
-//! maintained crate already does correctly), and `if-watch` (purpose-built
-//! for exactly this, used by libp2p and others, tokio-native so no
-//! competing async runtime enters the tree). `if-watch` won: it wraps
-//! `rtnetlink` internally on Linux, so picking it directly instead of
-//! hand-rolling costs nothing over what a raw-netlink implementation would
-//! ALSO have needed (`netlink-packet-core`, `netlink-packet-route`,
-//! `netlink-proto`, `netlink-sys`) — the marginal cost over raw netlink is
-//! just `if-watch` itself, `fnv`, and `ipnet`. See
-//! `plans/task-2.2-report.md` for the full dependency-tree diff against
-//! the existing lockfile.
-//!
 //! ## Coverage, honestly stated
 //!
-//! `if_watch::tokio::IfWatcher` subscribes to `RTMGRP_IPV4_IFADDR |
-//! RTMGRP_IPV6_IFADDR` (verified in the vendored source,
-//! `if-watch-3.2.2/src/linux.rs`) — **address** add/remove only, not raw
+//! `address_changes.rs` hears of **address** add/remove only, not raw
 //! link up/down and not default-route changes. In practice this covers
 //! the roaming scenarios this task exists for (WiFi network switch,
 //! dock/undock, VPN connect/disconnect, DHCP lease change) because a
@@ -35,9 +17,8 @@
 //! between two already-up interfaces with no address change — named,
 //! accepted gaps for this task's actual goal (laptop roaming, not
 //! multi-homed routing edge cases). Escalation path if a live soak proves
-//! this insufficient: watch `RTMGRP_LINK` / `RTMGRP_IPV4_ROUTE` directly
-//! via the same `netlink-proto`/`netlink-sys` crates `if-watch` already
-//! pulls in.
+//! this insufficient: add `RTMGRP_LINK` / `RTMGRP_IPV4_ROUTE` to the
+//! groups that socket listens to.
 //!
 //! ## Debounce
 //!
@@ -85,11 +66,12 @@
 use std::time::Duration;
 
 use futures::StreamExt;
-use if_watch::tokio::IfWatcher;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_stream::wrappers::UnboundedReceiverStream;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
+
+use super::address_changes::AddressChanges;
 
 /// How long to wait after the LAST raw change event before firing one
 /// debounced `NetworkChanged` notification (trailing-edge debounce — a
@@ -115,10 +97,10 @@ const SUSPEND_WATCHDOG_SLACK: Duration = Duration::from_secs(5);
 pub async fn watch_network_changes(tx: UnboundedSender<()>, shutdown: CancellationToken) {
     let (raw_tx, raw_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
 
-    let if_tx = raw_tx.clone();
-    let if_shutdown = shutdown.clone();
+    let address_tx = raw_tx.clone();
+    let address_shutdown = shutdown.clone();
     tokio::spawn(async move {
-        run_if_watcher(if_tx, if_shutdown).await;
+        watch_addresses(address_tx, address_shutdown).await;
     });
 
     let suspend_shutdown = shutdown.clone();
@@ -130,37 +112,43 @@ pub async fn watch_network_changes(tx: UnboundedSender<()>, shutdown: Cancellati
     debounce(raw_stream, DEBOUNCE_WINDOW, tx).await;
 }
 
-/// Address-change source: `if-watch` on Linux. Failure to start (e.g. no
-/// permission to open a netlink socket, exotic sandbox) is logged and
-/// degrades to suspend-watchdog-only coverage — never fatal, matching
-/// every other backend-bearing subsystem in this codebase.
-async fn run_if_watcher(tx: UnboundedSender<()>, shutdown: CancellationToken) {
-    let mut watcher = match IfWatcher::new() {
-        Ok(w) => w,
+/// Address-change source. Failure to start (e.g. no permission to open a
+/// netlink socket, exotic sandbox) is logged and degrades to
+/// suspend-watchdog-only coverage — never fatal, matching every other
+/// backend-bearing subsystem in this codebase.
+async fn watch_addresses(tx: UnboundedSender<()>, shutdown: CancellationToken) {
+    let mut changes = match AddressChanges::new() {
+        Ok(changes) => changes,
         Err(e) => {
             warn!(
                 error = %e,
-                event = "network_watcher_if_watch_unavailable",
+                event = "network_watcher_addresses_unavailable",
                 "Could not start the interface-address watcher; network-change \
                  re-announce degraded to suspend/resume detection only"
             );
             return;
         }
     };
+    // Once at the start, for what changed between the announcement the
+    // daemon starts with and now.
+    let _ = tx.send(());
 
     loop {
         tokio::select! {
             _ = shutdown.cancelled() => return,
-            event = watcher.next() => {
-                match event {
-                    Some(Ok(ev)) => {
-                        debug!(event_kind = ?ev, event = "network_address_change", "Interface address change observed");
-                        let _ = tx.send(());
-                    }
-                    Some(Err(e)) => {
-                        warn!(error = %e, event = "network_watcher_if_watch_error", "Interface watcher read error");
-                    }
-                    None => return,
+            change = changes.next() => match change {
+                Ok(()) => {
+                    debug!(event = "network_address_change", "Interface address change observed");
+                    let _ = tx.send(());
+                }
+                Err(e) => {
+                    warn!(
+                        error = %e,
+                        event = "network_watcher_addresses_lost",
+                        "The interface-address watcher stopped; network-change \
+                         re-announce degraded to suspend/resume detection only"
+                    );
+                    return;
                 }
             }
         }
@@ -252,7 +240,7 @@ async fn suspend_watchdog(tx: UnboundedSender<()>, shutdown: CancellationToken) 
 
 /// Coalesces a burst of raw change events arriving on `raw` into ONE
 /// emission on `tx`, fired `window` after the LAST raw event (trailing-
-/// edge debounce). Decoupled from if-watch/netlink entirely so it's
+/// edge debounce). Decoupled from netlink entirely so it's
 /// directly unit-testable with a synthetic stream under a paused clock.
 pub(crate) async fn debounce<S>(mut raw: S, window: Duration, tx: UnboundedSender<()>)
 where

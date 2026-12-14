@@ -5,15 +5,7 @@
 # Fail on any known vulnerability in the dependency tree.
 # (db-urls defaults to the RustSec advisory DB.)
 yanked = "warn"
-ignore = [
-    # paste (via if-watch -> netlink-packet-core, Task 2.2 vk #994):
-    # build-time proc-macro codegen only, never in the runtime attack
-    # surface. The advisory itself states "No safe upgrade is available!"
-    # — the author archived the crate but it isn't vulnerable, just
-    # unmaintained. Re-check when netlink-packet-core drops it (a fork,
-    # pastey, already exists as the suggested replacement upstream).
-    "RUSTSEC-2024-0436",
-]
+ignore = []
 
 [licenses]
 # Allowlist sized to the current dependency tree (verified against
