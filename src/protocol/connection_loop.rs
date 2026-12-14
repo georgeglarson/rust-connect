@@ -123,7 +123,6 @@ pub async fn run_packet_loop(
                             .await
                             {
                                 PairOutcome::Handled => continue,
-                                PairOutcome::Disconnect => return LoopResult::Disconnected,
                                 PairOutcome::NotPinned => {
                                     return drop_unpinned(&state, device_id, generation).await;
                                 }

@@ -265,6 +265,9 @@ async fn test_unpair_connected_peer_sends_pair_false() {
         Some(false),
         "peer must receive a pair=false notification"
     );
+    // The link stays, to pair again over it (device.cpp:295-302).
+    let connections = &state.connection_manager;
+    assert!(connections.is_connected(&PEER_ID.to_string()).await);
 
     server_handle.abort();
 }
@@ -835,23 +838,14 @@ async fn test_delete_device_forgets_the_device_plugin_switches() {
 /// Audit §C, R5: the forced path. Unpair is a trust-boundary
 /// teardown — the registry-level guard stands down
 /// `notify_disconnected` while a live generation exists for the
-/// device; without the ordering fix in `unpair_device`, an
-/// unpair of a still-connected device would skip the plugin
-/// teardown entirely. Half-state (guard added, ordering not
-/// fixed) makes this red: a recording mock plugin registered
-/// alongside the live generation sees NO `on_disconnected`
-/// call. Complete state (mirror `delete_device`'s
-/// `disconnect`-before-`notify` pattern) makes it green: the
-/// unpair removes the entry, the guard then sees None and
-/// dispatches to every plugin.
+/// device, and an unpair leaves the link up: it has to reach the
+/// plugins past that guard.
 #[tokio::test]
 async fn test_unpair_teardown_runs_even_while_connected() {
     let (state, _t) = test_state();
     pair_locally(&state, PEER_ID).await;
     // Mark a live generation WITHOUT the real TLS pair — the
-    // registry guard reads `get_generation`, the unpair's
-    // `disconnect` returns true on its own generation, and the
-    // guard then sees None when `notify_disconnected` runs.
+    // registry guard reads `get_generation`.
     state
         .connection_manager
         .mark_generation_for_test(PEER_ID, 7);
@@ -868,10 +862,7 @@ async fn test_unpair_teardown_runs_even_while_connected() {
     let result = unpair_device(State(state.clone()), Path(PEER_ID.to_string())).await;
     assert!(result.is_ok(), "unpair must succeed: {:?}", result.err());
 
-    // Trust-boundary teardown MUST have run. With a live
-    // generation before the unpair, the guard would skip
-    // notify_disconnected unless the unpair removed the entry
-    // first.
+    // Trust-boundary teardown MUST have run, with the link still up.
     let disconnected = recorder.disconnected_for_test().await;
     assert_eq!(
         disconnected,

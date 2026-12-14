@@ -416,11 +416,7 @@ impl PluginRegistry {
         // view of the device is stale at once, so the single guard
         // covers them all (sftp creds, screensaver slot, notification
         // history, …). Read-only — never mutate the manager from here.
-        // Call sites that need a GENUINE teardown while a connection
-        // exists must remove the entry first (same ownership gate the
-        // connection-loop exit arms and `delete_device` already use);
-        // `unpair_device` was the lone exception and is fixed in the
-        // same change.
+        // A teardown meant while a connection exists is `notify_unpaired`.
         if let Some(cm) = &self.connection_manager {
             let id = device_id.to_string();
             if cm.get_generation(&id).await.is_some() {
@@ -432,7 +428,18 @@ impl PluginRegistry {
                 return;
             }
         }
+        self.tear_down(device_id).await;
+    }
 
+    /// Have the plugins let go of a device that is no longer paired,
+    /// connected as it may still be.
+    pub async fn notify_unpaired(&self, device_id: &str) {
+        let _transition = self.begin_transition(device_id).await;
+        self.tear_down(device_id).await;
+    }
+
+    /// The caller holds the device's transition.
+    async fn tear_down(&self, device_id: &str) {
         // Snapshot the plugin Arcs and release the read guard BEFORE
         // awaiting: plugin cleanup (sftp unmounts, up to `mount_timeout`
         // each) can hold the loop for seconds, and keeping the guard

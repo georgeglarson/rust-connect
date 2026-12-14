@@ -340,27 +340,10 @@ pub async fn unpair_device(
         let _ = state.pairing_handler.reject_pairing(&device_id).await;
     }
 
-    // Generation-scoped forced teardown (audit §C). The
-    // registry-level guard stands down `notify_disconnected` while a
-    // live generation exists for the device; unpair must NEVER skip the
-    // trust-boundary teardown, so mirror `delete_device`'s pattern —
-    // disconnect owns the slot, the guard then passes, plugins drop
-    // what the device sent while trusted.
-    if state.connection_manager.is_connected(&device_id).await {
-        let generation = state.connection_manager.get_generation(&device_id).await;
-        if let Some(gen) = generation {
-            let _ = state.connection_manager.disconnect(&device_id, gen).await;
-        }
-    }
-
     // Unpair tears down the trust relationship; any SFTP credentials
     // and mount belong to the previous pairing. Drop them on the way
     // out so a fresh pairing starts clean.
     state.plugins.sftp.cleanup_device(&device_id).await;
-    // B4 (2026-09-02 audit): every plugin drops what the device sent while
-    // trusted (notification history and icons, lock state, …).
-    state.plugin_registry.notify_disconnected(&device_id).await;
-
     // Idempotent: a peer-initiated `pair=false` may already have cleared
     // our local pair state by the time the harness's DELETE arrives — the
     // desired outcome (the device is unpaired) is already achieved, so
@@ -376,12 +359,19 @@ pub async fn unpair_device(
         || state.pairing_handler.has_leftover_certificates(&device_id);
     // The device's plugin switches stay, as in KDE Connect: paired again,
     // it comes back with the plugins it had. Removing the device drops them.
-    if has_work {
-        match state.pairing_handler.unpair(&device_id).await {
-            Ok(()) => {}
-            Err(Error::DeviceNotPaired(_)) => {}
-            Err(e) => return Err(api_err(e)),
-        }
+    let unpaired = if has_work {
+        state.pairing_handler.unpair(&device_id).await
+    } else {
+        Ok(())
+    };
+    // Every plugin drops what the device sent while trusted (notification
+    // history and icons, lock state, …). Only now that it is not: it may
+    // still be sending, as the link stays, to pair again over it
+    // (device.cpp:295-302).
+    state.plugin_registry.notify_unpaired(&device_id).await;
+    match unpaired {
+        Ok(()) | Err(Error::DeviceNotPaired(_)) => {}
+        Err(e) => return Err(api_err(e)),
     }
 
     Ok(Json(ApiResponse::ok(PairResponse {
