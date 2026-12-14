@@ -210,7 +210,7 @@ impl KnownDevice {
     }
 }
 
-const fn number(pairing: PairState) -> i32 {
+pub(super) const fn number(pairing: PairState) -> i32 {
     match pairing {
         PairState::NotPaired => 0,
         PairState::Requested => 1,
