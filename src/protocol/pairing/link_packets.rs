@@ -184,8 +184,10 @@ pub(crate) async fn handle_pair_packet(
             let received = pairing
                 .receive_pair_request_with_cert(device_id, pair_ts, cert_der)
                 .await;
-            // It ended the pairing there was, also when it failed after that.
-            if pair_state == PairState::Paired {
+            // It ended the pairing there was, also when it failed after that,
+            // but not when the request was refused.
+            let is_refused = received.is_err() && pairing.is_paired(device_id).await;
+            if pair_state == PairState::Paired && !is_refused {
                 let_go(&state, device_id).await;
             }
             if let Err(e) = received {

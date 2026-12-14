@@ -425,7 +425,8 @@ impl VolumeBackend for PactlBackend {
             .collect();
         mark_default(&mut states, default.as_deref());
         if states.iter().any(LocalSinkState::lost_its_name) {
-            let plain = self.run(&["list", "sinks"]).await?;
+            // Without it they go by their other name.
+            let plain = self.run(&["list", "sinks"]).await.unwrap_or_default();
             for sink in states.iter_mut().filter(|sink| sink.lost_its_name()) {
                 sink.description = plain_description(&plain, &sink.name);
             }
