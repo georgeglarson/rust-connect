@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compositor on sway and its relatives, and after the desktop's permission
   prompt on GNOME and KDE Plasma. The `.deb` now sets up `/dev/uinput`, which
   X11 needs.
+- A panel widget for Plasma 6.2 and newer: each device's battery, signal,
+  notifications and commands, files dropped on it, its keyboard, ringing it, its
+  files and its messages. The package and the install script put it in place.
 - The D-Bus interface of KDE Connect, so programs made for it work with this
   daemon: KDE's Plasma widget, its messages app and main app, `kdeconnect-cli`,
   and scripts that call `org.kde.kdeconnect`.

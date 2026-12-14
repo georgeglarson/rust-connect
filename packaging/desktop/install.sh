@@ -1,6 +1,7 @@
 #!/bin/bash
-# Put the launcher, its icon and the file managers' "Send to" entries below a
-# data directory: install.sh <data directory> [<path of the program>]
+# Put the launcher, its icon, the file managers' "Send to" entries and the
+# widget for Plasma below a data directory:
+# install.sh <data directory> [<path of the program>]
 set -euo pipefail
 
 DATA="$1"
@@ -26,4 +27,12 @@ install -D -m 644 "${HERE}/rust-connect.svg" \
 for manager in nautilus nemo caja; do
     install -D -m 644 "${HERE}/rust_connect_send.py" \
         "${DATA}/${manager}-python/extensions/rust_connect_send.py"
+done
+
+# The widget for Plasma's panel. Nothing of an older one stays.
+WIDGET=plasma/plasmoids/io.github.georgeglarson.RustConnect
+OURS="${HERE}/../plasma/io.github.georgeglarson.RustConnect"
+rm -rf "${DATA:?}/${WIDGET}"
+(cd "${OURS}" && find . -type f) | while read -r file; do
+    install -D -m 644 "${OURS}/${file}" "${DATA}/${WIDGET}/${file}"
 done

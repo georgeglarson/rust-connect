@@ -11,7 +11,7 @@
         "Name": "Rust Connect",
         "Website": "https://github.com/georgeglarson/rust-connect"
     },
-    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-API-Minimum-Version": "6.2",
     "X-Plasma-NotificationArea": "true",
     "X-Plasma-NotificationAreaCategory": "Hardware"
 }

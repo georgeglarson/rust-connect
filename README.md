@@ -214,6 +214,14 @@ Exit codes:
 - `2` the daemon could not be reached, or the command line did not parse
   (an unknown command, or `on|off` given anything else)
 
+### The panel widget for Plasma
+
+It shows your devices with their battery and signal, their notifications to
+answer or dismiss, and their commands. It sends files dropped on a device, types
+on it, rings it and opens its files and messages. Right-click the panel, choose
+"Add Widgets" and look for Rust Connect; in the system tray it is under "Entries"
+in the tray's settings. It needs Plasma 6.2 or newer.
+
 ### Programs made for KDE Connect
 
 The daemon answers on the session bus as `org.kde.kdeconnect`, with the objects
