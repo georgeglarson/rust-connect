@@ -477,7 +477,7 @@ feature_ledger:
     fixture_provenance: PASS
     live_device: NOT-APPLICABLE
     environment: UNVERIFIED
-    tests: "fixture_provenance src/plugins/virtualmonitor/tests.rs::the_about_it_hears_and_the_about_it_sends_have_the_same_keys src/plugins/virtualmonitor/tests.rs::the_request_it_hears_and_the_request_it_sends_have_the_same_keys src/plugins/virtualmonitor/tests.rs::a_failed_it_hears_stops_nothing_that_runs"
+    tests: "fixture_provenance src/plugins/virtualmonitor/tests.rs::the_about_it_hears_and_the_about_it_sends_have_the_same_keys src/plugins/virtualmonitor/tests.rs::the_request_it_hears_and_the_request_it_sends_have_the_same_keys src/plugins/virtualmonitor/tests.rs::a_device_that_could_not_show_it_ends_it"
     status: UNVERIFIED
     cite: "src/plugins/virtualmonitor/tests.rs: a_device_becomes_a_monitor_and_stops_being_one, it_tries_again_after_a_crash_and_says_why_it_gave_up, it_gives_up_on_one_that_always_crashes, a_monitor_of_a_device_is_opened_at_its_address (which also refuses other kinds of links), only_a_sensible_screen_is_passed_on; src/plugins/virtualmonitor/server.rs tests run a shell script in KRDP's place (virtualmonitorplugin.cpp:99-261); tests/fixtures/upstream-wire/virtualmonitor/"
     reason: "Open: a second computer showing the monitor, which takes krfb or KRDP on one side and a viewer on the other."
@@ -690,18 +690,16 @@ feature_ledger:
     rust_impl: true
     upstream: kdeconnect-kde
     upstream_ref: "lanlinkprovider.cpp:343-354,395-399"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: PASS
     hostile_input: NOT-APPLICABLE
     fixture_provenance: PASS
-    live_device: UNVERIFIED
-    environment: UNVERIFIED
+    live_device: PASS
+    environment: PASS
     tests: "lifecycle src/protocol/connection/outbound.rs::a_dial_that_fails_after_the_network_was_turned_off_tells_nobody; fixture_provenance src/protocol/connection/outbound.rs::test_reverse_fallback_sends_valid_udp_shaped_identity"
-    status: UNVERIFIED
-    cite: "Task 2.3 (vk #998): src/protocol/connection/outbound.rs send_reverse_connection_fallback, called from connect_to_device at both failure legs (TCP connect error/timeout; plaintext-identity write/flush failure). test_reverse_fallback_sends_valid_udp_shaped_identity pins the sent identity's shape (tcpPort present, in 1716-1764); test_connect_to_device_dial_failure_sends_reverse_fallback_once proves leg 1 against a real ECONNREFUSED, exactly once, original error still returned; test_connect_to_device_write_failure_triggers_the_write_failure_branch proves leg 2's branch fires on a real ECONNRESET; test_connect_to_device_success_sends_no_fallback is the regression pin.; tests/fixtures/upstream-wire/identity/"
-    reason: "Open: a phone that cannot be dialed but can dial this computer, with a packet capture."
-    owner: "Sprint 2 / Task 2.3 (live asymmetric-reachability soak = integrator)"
+    status: PASS
+    cite: "Task 2.3 (vk #998): src/protocol/connection/outbound.rs send_reverse_connection_fallback, called from connect_to_device at both failure legs (TCP connect error/timeout; plaintext-identity write/flush failure). test_reverse_fallback_sends_valid_udp_shaped_identity pins the sent identity's shape (tcpPort present, in 1716-1764); test_connect_to_device_dial_failure_sends_reverse_fallback_once proves leg 1 against a real ECONNREFUSED, exactly once, original error still returned; test_connect_to_device_write_failure_triggers_the_write_failure_branch proves leg 2's branch fires on a real ECONNRESET; test_connect_to_device_success_sends_no_fallback is the regression pin.; tests/fixtures/upstream-wire/identity/; docs/live-validation.md 2026-12-14 (a phone that cannot be dialed, with a capture)"
 
   - feature: oversized-identity-empty-caps-retry
     rust_impl: true
@@ -921,18 +919,16 @@ feature_ledger:
     rust_impl: false
     upstream: kdeconnect-kde
     upstream_ref: "kdeconnect-kde plugins/remotecontrol/kdeconnect_remotecontrol.json"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: PASS
     lifecycle: PASS
     hostile_input: PASS
-    fixture_provenance: UNVERIFIED
+    fixture_provenance: PASS
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
+    environment: PASS
     tests: "lifecycle src/plugins/shareinputdevicesremote.rs::one_that_left_is_not_here_any_more src/plugins/shareinputdevicesremote.rs::the_other_computer_gets_its_pointer_back_when_this_is_turned_off; hostile_input src/api/handlers/plugins/remotecontrol.rs::test_unknown_button_is_a_400_not_a_silent_noop src/plugins/shareinputdevicesremote.rs::it_stops_where_the_screens_end; api_surface tests/plugin_switches_api.rs::the_pointer_route_sends_what_the_mouse_does"
-    status: UNVERIFIED
+    status: PASS
     cite:
-    reason: "Open: pointing on another computer running KDE Connect, and the packets compared with its fixtures."
-    owner: "vk #1040"
 
   - feature: kdeconnect-kde/remotekeyboard
     rust_impl: false

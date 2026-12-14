@@ -47,6 +47,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 #   skip-share-send           (Phase 2 — don't call share.shareUrls)
 #   skip-clipboard-rust-send  (Phase 3 — don't POST /api/v1/clipboard)
 #   skip-clipboard-kde-send   (Phase 3 — don't write to kde Xvfb clipboard)
+#   skip-pointer-send         (Phase 3b — don't POST remotecontrol/pointer)
 #   skip-notify-send          (Phase 4 — don't issue Notify on kde bus)
 #   skip-notification-send    (Phase 5 — don't POST /api/v1/devices/{id}/notification)
 #   skip-mpris-fake           (Phase 6 — don't plant fake player)
@@ -57,6 +58,7 @@ SAB_SKIP_PING_KDE_SEND=0
 SAB_SKIP_SHARE_SEND=0
 SAB_SKIP_CLIPBOARD_RUST_SEND=0
 SAB_SKIP_CLIPBOARD_KDE_SEND=0
+SAB_SKIP_POINTER_SEND=0
 SAB_SKIP_NOTIFY_SEND=0
 SAB_SKIP_NOTIFICATION_SEND=0
 SAB_SKIP_MPRIS_FAKE=0
@@ -69,6 +71,7 @@ case "$RC_SABOTAGE" in
     skip-share-send)           SAB_SKIP_SHARE_SEND=1 ;;
     skip-clipboard-rust-send)  SAB_SKIP_CLIPBOARD_RUST_SEND=1 ;;
     skip-clipboard-kde-send)   SAB_SKIP_CLIPBOARD_KDE_SEND=1 ;;
+    skip-pointer-send)         SAB_SKIP_POINTER_SEND=1 ;;
     skip-notify-send)          SAB_SKIP_NOTIFY_SEND=1 ;;
     skip-notification-send)    SAB_SKIP_NOTIFICATION_SEND=1 ;;
     skip-mpris-fake)           SAB_SKIP_MPRIS_FAKE=1 ;;
@@ -353,6 +356,42 @@ else
     check "kde→rust clipboard: rust received + rendered kde text" \
         "$CLIP_KDE_TO_RUST_OK" "no signal in $RUST_LOG or /api/v1/clipboard"
 fi
+
+# ---------------------------------------------------------------- phase 3b
+# remotecontrol: our pointer route moves the pointer of the kde Xvfb, by way
+# of kde's mousepad plugin (x11remoteinput.cpp). Oracle: XQueryPointer there.
+log "=== Phase 3b: the pointer of the other computer ==="
+kde_pointer() { # prints "x y held", held = the left button is down
+    env "${KDE_ENV[@]}" DISPLAY="$DISPLAY" python3 - <<'PY'
+import ctypes as c
+x = c.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = c.c_void_p
+x.XDefaultRootWindow.argtypes = [c.c_void_p]
+x.XDefaultRootWindow.restype = c.c_ulong
+d = x.XOpenDisplay(None)
+root, child = c.c_ulong(), c.c_ulong()
+rx, ry, wx, wy, mask = c.c_int(), c.c_int(), c.c_int(), c.c_int(), c.c_uint()
+x.XQueryPointer.argtypes = [c.c_void_p, c.c_ulong] + [c.c_void_p] * 7
+x.XQueryPointer(d, x.XDefaultRootWindow(d), *map(c.byref, (root, child, rx, ry, wx, wy, mask)))
+print(rx.value, ry.value, int(bool(mask.value & 0x100)))
+PY
+}
+kde_pointer_is() { [[ "$(kde_pointer)" == "$1" ]]; }
+point() { # point <action JSON>
+    [[ "$SAB_SKIP_POINTER_SEND" == "1" ]] && return 0
+    rc_api_post_body "/api/v1/devices/$KDE_ID/remotecontrol/pointer" "$1" >/dev/null 2>&1 || true
+}
+read -r PX PY _ <<<"$(kde_pointer)"
+MOVED="$((PX + 40)) $((PY - 25))"
+point '{"action":"move","dx":40,"dy":-25}'
+wait_for 10 "kde's pointer to move" kde_pointer_is "$MOVED 0"
+check "rust→kde pointer: moved by 40 and -25" "$?" "from $PX $PY to $(kde_pointer)"
+point '{"action":"click","button":"hold"}'
+wait_for 10 "kde's left button to be held" kde_pointer_is "$MOVED 1"
+check "rust→kde pointer: the left button is held" "$?" "$(kde_pointer)"
+point '{"action":"click","button":"release"}'
+wait_for 10 "kde's left button to be let go" kde_pointer_is "$MOVED 0"
+check "rust→kde pointer: and let go" "$?" "$(kde_pointer)"
 
 # ---------------------------------------------------------------- phase 4
 # sendnotifications (kde SENDS). Issue Notify on the kde private bus →

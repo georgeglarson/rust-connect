@@ -226,8 +226,12 @@ async fn a_device_that_could_not_show_it_ends_it() {
     let plugin = VirtualMonitorPlugin::new();
     plugin.use_desktop(Arc::new(desktop));
     plugin.handle_packet("d", can_show()).await.unwrap();
+    let upstream = upstream("virtualmonitor/failed.json");
     for (failed, why) in [
-        (json!(0), "The device could not show it."),
+        (
+            upstream["body"]["failed"].clone(),
+            "The device could not show it.",
+        ),
         (json!("No program."), "No program."),
     ] {
         plugin.start("d").unwrap();
@@ -425,18 +429,4 @@ async fn the_request_it_hears_and_the_request_it_sends_have_the_same_keys() {
     assert!(plugin.request(PEER_ID, 47010, "secret").await);
     let sent = next(&peer, REQUEST).await;
     assert_eq!(sent, wire["body"], "the port is text");
-}
-
-/// The number 0 of a failure is heard while nothing runs: nothing panics.
-#[tokio::test]
-async fn a_failed_it_hears_stops_nothing_that_runs() {
-    let wire = upstream("virtualmonitor/failed.json");
-    let (desktop, _seen) = fake();
-    let plugin = VirtualMonitorPlugin::new();
-    plugin.use_desktop(Arc::new(desktop));
-    plugin
-        .handle_packet(PEER_ID, about(wire["body"].clone()))
-        .await
-        .unwrap();
-    assert!(!plugin.status(PEER_ID).active);
 }

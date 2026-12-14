@@ -21,6 +21,7 @@ was a release build of `077cebc` and, for what that run found, of the fixes.
 | Checked | Observed |
 |---|---|
 | Finding each other | By themselves in seconds; with broadcasts and mDNS blocked, at the last known address, IPv4 or IPv6; with IPv4 blocked, over IPv6, and a file was sent over it |
+| A phone that cannot be dialed | TCP to the phone was refused by a firewall. It announced itself, our dial failed, its address was sent our identity (2352 bytes, captured), and it dialed here 2 ms later |
 | Asked on the phone | Popup with the key the phone shows (`88E45FCE` refused: the phone says "Canceled by other peer"; the next one accepted) |
 | Asked here | The phone shows the key; refused: "the device refused"; accepted: paired; not answered: both give up |
 | Unpairing on either side | Both unpaired, a mounted file system gone, still connected, paired again at once |

@@ -23,8 +23,8 @@ the existing KDE Connect Android app.
 - REST API (`/api/v1/`) as the single control surface, with an SSE event
   stream at `/api/v1/events`; the primary consumers are automated agents.
 - Verified-against-a-real-peer coverage, per the ledger in
-  `docs/functional-coverage.md` (2026-12-14): 25 rows of features PASS,
-  18 UNVERIFIED, 67 NOT-APPLICABLE, 1 INTENTIONAL-DIVERGENCE. Each UNVERIFIED row
+  `docs/functional-coverage.md` (2026-12-14): 27 rows of features PASS,
+  16 UNVERIFIED, 67 NOT-APPLICABLE, 1 INTENTIONAL-DIVERGENCE. Each UNVERIFIED row
   says what would prove it: most want a real desktop, a second computer or
   a Galaxy phone.
 - Plugins can be switched on or off per device through the API or the

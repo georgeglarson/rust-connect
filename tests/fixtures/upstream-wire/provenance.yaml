@@ -663,7 +663,7 @@ fixtures:
     source_lines: "145"
     extraction_date: "2026-12-13"
     note: "The number 0 is what upstream puts in `failed` when the monitor could not be shown but says no more."
-    used_by: "src/plugins/virtualmonitor/tests.rs::a_failed_it_hears_stops_nothing_that_runs"
+    used_by: "src/plugins/virtualmonitor/tests.rs::a_device_that_could_not_show_it_ends_it"
 
   - file: mmtelephony/ringing.json
     kind: upstream-derived
