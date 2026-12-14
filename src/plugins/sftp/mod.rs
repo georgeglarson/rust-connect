@@ -366,6 +366,14 @@ impl SftpPlugin {
 
     /// Ask the device for its files and mount them, if they are not.
     pub async fn browse(&self, device_id: &str) -> Answer {
+        if let Some(links) = &self.connection_manager {
+            // Its file server is at an address, and there is none.
+            let device = device_id.to_string();
+            if links.is_connected(&device).await && !links.is_on_network(&device).await {
+                let why = "over Bluetooth, the files of a device cannot be browsed";
+                return Err(Error::ConnectionError(why.to_string()).to_string());
+            }
+        }
         let answer = {
             let _guard = self.acquire_mount_lock(device_id).await?;
             let status = self.get_mount_status(device_id);
@@ -428,12 +436,6 @@ impl SftpPlugin {
         let request = self.request_sftp(device_id);
         let device = device_id.to_string();
         match &self.connection_manager {
-            Some(links)
-                if links.is_connected(&device).await && !links.is_on_network(&device).await =>
-            {
-                let why = "over Bluetooth, the files of a device cannot be browsed";
-                Err(Error::ConnectionError(why.to_string()))
-            }
             Some(links) => links.send_packet(&device, &request).await,
             None => Err(Error::Internal("no connection manager".to_string())),
         }

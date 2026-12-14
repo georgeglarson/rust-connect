@@ -398,17 +398,19 @@ fn cmd_search(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
         writeln!(out, "{body}")?;
         return Ok(());
     }
-    writeln!(
-        out,
-        "Announced. Devices that hear it are in `rust-connect devices` within seconds."
-    )?;
     let computer = envelope_data(&body)?;
     if computer["lan"] == false {
         writeln!(
             out,
             "Not on the network: that is turned off (`rust-connect computer --lan on`)."
         )?;
-    } else if computer["visible"] == false {
+        return Ok(());
+    }
+    writeln!(
+        out,
+        "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+    )?;
+    if computer["visible"] == false {
         writeln!(
             out,
             "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
@@ -446,10 +448,15 @@ fn cmd_computer(
         addresses.extend_from_slice(add);
         change.addresses = Some(addresses);
     }
-    let body = match json!(change) {
+    let mut body = match json!(change) {
         nothing if nothing == json!({}) => client.get(PATH)?,
         change => client.put_json(PATH, &change)?,
     };
+    if change.bluetooth == Some(true) {
+        // Whether it works is known a moment later.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        body = client.get(PATH)?;
+    }
     if json {
         writeln!(out, "{body}")?;
         return Ok(());

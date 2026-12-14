@@ -97,6 +97,97 @@ fn addresses_of(interfaces: &[if_addrs::Interface]) -> Vec<Ipv4Addr> {
         .collect()
 }
 
+/// Tells the networks of this computer, with no port open in between.
+#[derive(Debug, Clone, Copy)]
+pub struct Announcer(pub SocketAddr);
+
+impl Announcer {
+    pub fn on(udp_port: u16) -> Self {
+        // See the bind-IP gate in [`DiscoveryService::new`].
+        #[cfg(any(test, feature = "test-helpers"))]
+        let everyone = Ipv4Addr::LOCALHOST;
+        #[cfg(not(any(test, feature = "test-helpers")))]
+        let everyone = Ipv4Addr::BROADCAST;
+        Self((everyone, udp_port).into())
+    }
+
+    /// Broadcast this device's identity
+    ///
+    /// Sends identity packet to broadcast address. On macOS/FreeBSD, UDP
+    /// broadcasts larger than the interface MTU get dropped by the kernel
+    /// (`DatagramTooLargeError` upstream) — kde's fallback
+    /// (`lanlinkprovider.cpp:259-269`, parity-checklist.md gap 6) strips
+    /// both capability lists and resends the smaller identity. See
+    /// `is_message_too_large` for why the same retry also matters on
+    /// Linux for a sufficiently huge capability list.
+    ///
+    /// # Returns
+    /// * `Ok(())` - Broadcast successful
+    /// * `Err(Error)` - Broadcast failed
+    pub async fn broadcast(&self, identity: &Identity) -> Result<()> {
+        let mut sent = Vec::new();
+        let mut why = "this computer is on none".to_string();
+        for source in broadcast_sources() {
+            match self.broadcast_from(source, identity).await {
+                Ok(()) => sent.push(source),
+                // One network that is going away does not keep the others
+                // from hearing.
+                Err(e) => {
+                    debug!(
+                        source = %source,
+                        error = %e,
+                        event = "identity_broadcast_failed",
+                        "Could not broadcast on one network"
+                    );
+                    why = e.to_string();
+                }
+            }
+        }
+        if sent.is_empty() {
+            return Err(Error::DiscoveryError(format!(
+                "Failed to send broadcast on any network: {why}"
+            )));
+        }
+        debug!(
+            device_id = %identity.device_id,
+            device_name = %identity.device_name,
+            networks = ?sent,
+            event = "identity_broadcast",
+            "Broadcast identity packet"
+        );
+        Ok(())
+    }
+
+    /// Sent from an address, a broadcast goes out on that address's network
+    /// and not only on the one the default route picks (kdeconnect-kde
+    /// lanlinkprovider.cpp, `sendUdpDiscoveryPacket`).
+    async fn broadcast_from(&self, source: Ipv4Addr, identity: &Identity) -> Result<()> {
+        let failed = |e| Error::DiscoveryError(format!("Failed to send broadcast: {e}"));
+        let socket = UdpSocket::bind((source, 0)).await.map_err(failed)?;
+        socket.set_broadcast(true).map_err(failed)?;
+
+        let bytes = PacketSerializer::serialize(&identity.to_packet()?)?;
+        let Err(e) = socket.send_to(&bytes, self.0).await else {
+            return Ok(());
+        };
+        if !is_message_too_large(&e) {
+            return Err(failed(e));
+        }
+        warn!(
+            error = %e,
+            event = "identity_broadcast_oversized",
+            "Identity packet rejected as too large for a UDP broadcast; \
+             retrying with capabilities stripped (kde lanlinkprovider.cpp:259-269)"
+        );
+        let mut stripped = identity.clone();
+        stripped.incoming_capabilities.clear();
+        stripped.outgoing_capabilities.clear();
+        let bytes = PacketSerializer::serialize(&stripped.to_packet()?)?;
+        socket.send_to(&bytes, self.0).await.map_err(failed)?;
+        Ok(())
+    }
+}
+
 /// Discovery service
 ///
 /// Handles broadcasting identity packets and listening for other devices.
@@ -277,12 +368,7 @@ impl DiscoveryService {
         Ok(Self {
             socket,
             identity,
-            // See the bind-IP gate above for the rationale — same
-            // `test-helpers` gate, same compile-out in production.
-            #[cfg(any(test, feature = "test-helpers"))]
-            broadcast_addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), udp_port),
-            #[cfg(not(any(test, feature = "test-helpers")))]
-            broadcast_addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), udp_port),
+            broadcast_addr: Announcer::on(udp_port).0,
             split_brain_policy: SplitBrainPolicy::default_for_build(),
             socket_v6: hear_on_v6(udp_port),
             asked: Arc::default(),
@@ -302,83 +388,9 @@ impl DiscoveryService {
         self
     }
 
-    /// Broadcast this device's identity
-    ///
-    /// Sends identity packet to broadcast address. On macOS/FreeBSD, UDP
-    /// broadcasts larger than the interface MTU get dropped by the kernel
-    /// (`DatagramTooLargeError` upstream) — kde's fallback
-    /// (`lanlinkprovider.cpp:259-269`, parity-checklist.md gap 6) strips
-    /// both capability lists and resends the smaller identity. See
-    /// `is_message_too_large` for why the same retry also matters on
-    /// Linux for a sufficiently huge capability list.
-    ///
-    /// # Returns
-    /// * `Ok(())` - Broadcast successful
-    /// * `Err(Error)` - Broadcast failed
+    /// [`Announcer::broadcast`]
     pub async fn broadcast(&self, identity: &Identity) -> Result<()> {
-        let mut sent = Vec::new();
-        let mut why = "this computer is on none".to_string();
-        for source in broadcast_sources() {
-            match self.broadcast_from(source, identity).await {
-                Ok(()) => sent.push(source),
-                // One network that is going away does not keep the others
-                // from hearing.
-                Err(e) => {
-                    debug!(
-                        source = %source,
-                        error = %e,
-                        event = "identity_broadcast_failed",
-                        "Could not broadcast on one network"
-                    );
-                    why = e.to_string();
-                }
-            }
-        }
-        if sent.is_empty() {
-            return Err(Error::DiscoveryError(format!(
-                "Failed to send broadcast on any network: {why}"
-            )));
-        }
-        debug!(
-            device_id = %identity.device_id,
-            device_name = %identity.device_name,
-            networks = ?sent,
-            event = "identity_broadcast",
-            "Broadcast identity packet"
-        );
-        Ok(())
-    }
-
-    /// Sent from an address, a broadcast goes out on that address's network
-    /// and not only on the one the default route picks (kdeconnect-kde
-    /// lanlinkprovider.cpp, `sendUdpDiscoveryPacket`).
-    async fn broadcast_from(&self, source: Ipv4Addr, identity: &Identity) -> Result<()> {
-        let failed = |e| Error::DiscoveryError(format!("Failed to send broadcast: {e}"));
-        let socket = UdpSocket::bind((source, 0)).await.map_err(failed)?;
-        socket.set_broadcast(true).map_err(failed)?;
-
-        let bytes = PacketSerializer::serialize(&identity.to_packet()?)?;
-        let Err(e) = socket.send_to(&bytes, self.broadcast_addr).await else {
-            return Ok(());
-        };
-        if !is_message_too_large(&e) {
-            return Err(failed(e));
-        }
-        warn!(
-            error = %e,
-            event = "identity_broadcast_oversized",
-            "Identity packet rejected as too large for a UDP broadcast; \
-             retrying with capabilities stripped (kde lanlinkprovider.cpp:259-269)"
-        );
-        let mut stripped = identity.clone();
-        stripped.incoming_capabilities.clear();
-        stripped.outgoing_capabilities.clear();
-        let bytes = PacketSerializer::serialize(&stripped.to_packet()?)?;
-        socket
-            .send_to(&bytes, self.broadcast_addr)
-            .await
-            .map_err(failed)?;
-        Ok(())
+        Announcer(self.broadcast_addr).broadcast(identity).await
     }
 
     async fn datagram(&self, buf: &mut [u8]) -> std::io::Result<(usize, SocketAddr)> {

@@ -1950,7 +1950,8 @@ fn test_computer_changes_only_what_is_named() {
     let (result, sent, _) = run_computer(&["--lan", "off", "--bluetooth", "on"]);
     result.expect("changed");
     let ways = r#"PUT /api/v1/computer {"bluetooth":true,"lan":false}"#;
-    assert_eq!(sent, [ways]);
+    // Whether Bluetooth works is known a moment later.
+    assert_eq!(sent, [ways, "GET /api/v1/computer "]);
 
     let (result, sent, _) = run_computer(&["--tray", "off"]);
     result.expect("changed");
@@ -1995,6 +1996,16 @@ fn test_search_says_when_only_paired_devices_are_told() {
     });
     result.expect("searched");
     assert!(out.contains("hidden"), "{out}");
+    assert!(out.contains("Announced"), "{out}");
+
+    let (result, out) = run_on_one_device(&Command::Search, |line| {
+        let mut computer = computer(&[]);
+        computer["lan"] = false.into();
+        (line == "POST /api/v1/search").then_some(computer)
+    });
+    result.expect("asked");
+    assert!(out.contains("turned off"), "{out}");
+    assert!(!out.contains("Announced"), "{out}");
 }
 
 /// `rust-connect messages dev-a` with these arguments, what it asked and

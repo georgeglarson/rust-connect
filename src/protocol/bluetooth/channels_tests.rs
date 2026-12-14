@@ -247,3 +247,39 @@ async fn files_nobody_takes_are_turned_down_in_the_end() {
     assert!(channels.take(ids[0]).is_none());
     assert!(channels.take(ids[1]).is_some());
 }
+
+#[tokio::test]
+async fn one_that_does_not_read_what_it_is_told_is_cut_off() {
+    let (here, there) = duplex(100);
+    let (_channels, _packets) = Channels::over(here);
+    let (_unread, mut to) = tokio::io::split(there);
+    let open = |id: Uuid| {
+        let mut message = vec![OPEN, 0, 0];
+        message.extend(id.as_bytes());
+        message
+    };
+    let mut first = vec![VERSION, 0, 4];
+    first.extend(Uuid::nil().as_bytes());
+    first.extend([0, 1, 0, 1]);
+    to.write_all(&first).await.unwrap();
+    let most = MOST_QUEUED / HEADER + MOST_WAITING + 100;
+    for _ in 0..most {
+        if soon(to.write_all(&open(Uuid::new_v4()))).await.is_err() {
+            return;
+        }
+    }
+    panic!("it goes on");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_packet_is_not_waited_for_without_end() {
+    let (here, mut there) = duplex(10);
+    let (_channels, packets) = Channels::over(here);
+    tokio::task::yield_now().await;
+    drop(packets);
+    tokio::time::sleep(LAST_WORDS * 2).await;
+    let mut rest = Vec::new();
+    let end = tokio::time::timeout(LAST_WORDS, there.read_to_end(&mut rest));
+    end.await.expect("still open").unwrap();
+    assert!(rest.len() <= 10, "only what was on its way");
+}

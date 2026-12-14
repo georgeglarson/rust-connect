@@ -1283,6 +1283,10 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         spawn_discovered_connection(two.clone(), one_is, one_at);
         both(true).await;
+        // Also if it is on again before anyone looks.
+        one.connection_manager.network.send_replace(false);
+        one.connection_manager.network.send_replace(true);
+        both(false).await;
         one.shutdown.cancel();
         two.shutdown.cancel();
     }

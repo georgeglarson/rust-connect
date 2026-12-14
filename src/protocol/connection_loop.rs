@@ -92,6 +92,8 @@ pub async fn run_packet_loop(
     let started = tokio::time::Instant::now();
     let begun = cm.packets_begun(device_id).await;
     let mut heard = false;
+    // Kept, so that off and on again is noticed as well.
+    let mut network = cm.network.subscribe();
     let is_on_network = cm.is_on_network(device_id).await;
 
     loop {
@@ -210,7 +212,11 @@ pub async fn run_packet_loop(
                     None => LoopResult::Disconnected,
                 };
             }
-            () = cm.network_turned(false), if is_on_network => {
+            () = async {
+                if *network.borrow() {
+                    let _ = network.changed().await;
+                }
+            }, if is_on_network => {
                 info!(device_id = %device_id, event = "network_turned_off", "Connections over the network were turned off");
                 tear_down(&state, device_id, generation).await;
                 return LoopResult::Disconnected;

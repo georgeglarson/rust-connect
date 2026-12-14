@@ -122,8 +122,13 @@ test('each way to connect has its box, and says when it cannot work', async () =
   await p.later.at(-1)();
   assert.ok(p.el('computer-bluetooth').checked);
   assert.equal(p.el('computer-bluetooth-problem').textContent, now.bluetooth_problem);
+  // As is that it was turned off.
+  const before = p.later.length;
+  await p.ctx.saveComputer({ bluetooth: false });
+  assert.equal(p.later.length, before + 1);
+  assert.notEqual(p.el('computer-bluetooth-problem').textContent, '');
   now.bluetooth_problem = null;
-  await p.ctx.askComputer();
+  await p.later.at(-1)();
   assert.equal(p.el('computer-bluetooth-problem').textContent, '');
 });
 

@@ -22,10 +22,11 @@ use crate::device::types::{DeviceEvent, DeviceId};
 use crate::device::DeviceState;
 use crate::plugins::desktop_popup::{Popup, Stays};
 use crate::protocol::address::with_port;
+use crate::protocol::discovery::Announcer;
 use crate::protocol::mdns_discovery::MdnsDiscoveryService;
 use crate::protocol::types::{peer_udp_ports, Identity};
 use crate::protocol::udp_unicast::unicast_identity;
-use crate::protocol::{DiscoveryService, PairState};
+use crate::protocol::PairState;
 use crate::services::device_settings::readable_file;
 use crate::services::shortcuts::Shortcuts;
 use crate::utils::errors::{Error, Result};
@@ -68,7 +69,7 @@ pub struct Finding {
 }
 
 struct Announcers {
-    discovery: Arc<DiscoveryService>,
+    announcer: Announcer,
     mdns: Option<Arc<MdnsDiscoveryService>>,
 }
 
@@ -215,12 +216,8 @@ impl Finding {
         self.tray.subscribe()
     }
 
-    pub fn announce_with(
-        &self,
-        discovery: Arc<DiscoveryService>,
-        mdns: Option<Arc<MdnsDiscoveryService>>,
-    ) {
-        let _ = self.announcers.set(Announcers { discovery, mdns });
+    pub fn announce_with(&self, announcer: Announcer, mdns: Option<Arc<MdnsDiscoveryService>>) {
+        let _ = self.announcers.set(Announcers { announcer, mdns });
     }
 }
 
@@ -445,7 +442,7 @@ pub async fn broadcast(state: &AppState) {
     else {
         return;
     };
-    if let Err(e) = announcers.discovery.broadcast(&identity).await {
+    if let Err(e) = announcers.announcer.broadcast(&identity).await {
         warn!(error = %e, event = "broadcast_failed", "Could not broadcast this computer's identity");
     }
 }
@@ -908,10 +905,8 @@ mod tests {
         let everyone = Ear::new().await;
         let paired = Ear::new().await;
         state.connection_manager.set_discovery_udp_port(paired.port);
-        let identity = own_identity(&state).expect("identity");
-        let mut discovery = DiscoveryService::new(identity, 0).await.expect("bind");
-        discovery.broadcast_addr = ([127, 0, 0, 1], everyone.port).into();
-        state.finding.announce_with(Arc::new(discovery), None);
+        let announcer = Announcer::on(everyone.port);
+        state.finding.announce_with(announcer, None);
         pair(&state, AWAY).await;
         known(&state, AWAY, Some("127.0.0.1:40000"), 0).await;
 

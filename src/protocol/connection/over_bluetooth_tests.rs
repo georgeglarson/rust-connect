@@ -155,3 +155,16 @@ async fn only_who_shows_the_right_certificate_is_let_in() {
     introduced(&one, &honest, true).await.unwrap_err();
     assert!(one.cm.get_generation(&TWO.to_string()).await.is_none());
 }
+
+/// Nothing would read from it, and nothing end it.
+#[tokio::test]
+async fn one_that_is_given_up_leaves_no_link() {
+    let (one, two) = (end(ONE), end(TWO));
+    let ping = || vec!["kdeconnect.ping".to_string()];
+    two.cm.set_capabilities(ping(), ping());
+    let held = one.cm.peer_capabilities.read().await;
+    let meeting = tokio::time::timeout(std::time::Duration::from_secs(1), meet(&one, &two));
+    meeting.await.unwrap_err();
+    drop(held);
+    assert!(!one.cm.is_connected(&TWO.to_string()).await);
+}

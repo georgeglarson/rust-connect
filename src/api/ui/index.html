@@ -1490,7 +1490,7 @@
                 showComputer(res.data);
                 status.textContent = change ? 'Saved' : '';
                 // Whether it works is known a moment later.
-                if (change?.bluetooth) setTimeout(() => askComputer().catch(() => {}), 2000);
+                if (change && 'bluetooth' in change) setTimeout(() => askComputer().catch(() => {}), 2000);
                 form.disabled = false;
                 return true;
             } catch (e) {

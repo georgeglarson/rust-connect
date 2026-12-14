@@ -13,6 +13,7 @@ use std::io;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll, Waker};
+use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::sync::Notify;
@@ -34,6 +35,10 @@ const HEADER: usize = 19;
 const BUFFER: usize = 4096;
 /// With this much on its way out, no channel adds more.
 const ENOUGH_QUEUED: usize = 64 * 1024;
+/// The other end does not read when this much waits for it.
+const MOST_QUEUED: usize = 4 * ENOUGH_QUEUED;
+/// What is still to send when the connection is to end has this long.
+const LAST_WORDS: Duration = Duration::from_secs(10);
 /// Files that were offered and that nothing here has taken yet. With more,
 /// the one that waits the longest is turned down.
 const MOST_WAITING: usize = 32;
@@ -46,6 +51,8 @@ struct Shared {
     state: Mutex<State>,
     /// There is something to send.
     queued: Notify,
+    /// Once all is sent, the connection ends.
+    ending: CancellationToken,
     /// The connection is over.
     ended: CancellationToken,
 }
@@ -58,8 +65,6 @@ struct State {
     to_send: Vec<u8>,
     /// Being sent now, not in `to_send` any more.
     sending: bool,
-    /// Once all is sent, the connection ends.
-    ending: bool,
     ended: bool,
     flushing: Vec<Waker>,
 }
@@ -118,6 +123,9 @@ impl State {
 
     /// What the other end said.
     fn take(&mut self, kind: u8, id: Uuid, content: &[u8]) -> Result<(), &'static str> {
+        if self.to_send.len() > MOST_QUEUED {
+            return Err("it does not read what it is told");
+        }
         match kind {
             VERSION => {
                 let [a, b, c, d, ..] = content else {
@@ -200,7 +208,7 @@ impl Shared {
                 for channel in state.channels.values_mut() {
                     channel.writer.take().into_iter().for_each(Waker::wake);
                 }
-                (out, state.ending)
+                (out, self.ending.is_cancelled())
             };
             if !out.is_empty() {
                 socket.write_all(&out).await?;
@@ -253,6 +261,7 @@ impl Channels {
         let shared = Arc::new(Shared {
             state: Mutex::new(state),
             queued: Notify::new(),
+            ending: CancellationToken::new(),
             ended: CancellationToken::new(),
         });
         let (from, to) = tokio::io::split(socket);
@@ -262,6 +271,10 @@ impl Channels {
                 () = at_work.ended.cancelled() => Ok(()),
                 sent = at_work.send_all(to) => sent,
                 taken = at_work.take_all(from) => taken,
+                () = async {
+                    at_work.ending.cancelled().await;
+                    tokio::time::sleep(LAST_WORDS).await;
+                } => Err(io::ErrorKind::TimedOut.into()),
             };
             debug!(
                 ?ended,
@@ -324,7 +337,7 @@ impl ChannelStream {
         }
         let mut state = self.shared.state();
         if self.id == PACKETS {
-            state.ending = true;
+            self.shared.ending.cancel();
         } else if let Some(channel) = state.channels.remove(&self.id) {
             if !channel.closed {
                 state.message(CLOSE, self.id, &[]);

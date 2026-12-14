@@ -169,14 +169,16 @@ impl ConnectionManager {
         {
             Ok(Ok(stream)) => stream,
             Ok(Err(e)) => {
-                send_reverse_connection_fallback(our_identity, addr, fallback_ports).await;
+                self.ask_to_be_dialed(our_identity, addr, fallback_ports)
+                    .await;
                 return Err(Error::ConnectionError(format!(
                     "Failed to connect to {}: {}",
                     addr, e
                 )));
             }
             Err(_) => {
-                send_reverse_connection_fallback(our_identity, addr, fallback_ports).await;
+                self.ask_to_be_dialed(our_identity, addr, fallback_ports)
+                    .await;
                 return Err(Error::ConnectionTimeout(format!(
                     "TCP connect to {} timed out",
                     addr
@@ -201,14 +203,16 @@ impl ConnectionManager {
         let identity_bytes = PacketSerializer::serialize(&identity_packet)?;
         let mut tcp_stream = tcp_stream;
         if let Err(e) = tcp_stream.write_all(&identity_bytes).await {
-            send_reverse_connection_fallback(our_identity, addr, fallback_ports).await;
+            self.ask_to_be_dialed(our_identity, addr, fallback_ports)
+                .await;
             return Err(Error::ConnectionError(format!(
                 "Failed to send plaintext identity: {}",
                 e
             )));
         }
         if let Err(e) = tcp_stream.flush().await {
-            send_reverse_connection_fallback(our_identity, addr, fallback_ports).await;
+            self.ask_to_be_dialed(our_identity, addr, fallback_ports)
+                .await;
             return Err(Error::ConnectionError(format!(
                 "Failed to flush plaintext identity: {}",
                 e
@@ -398,6 +402,14 @@ impl ConnectionManager {
 
         Ok((device_id, remote_identity, generation))
     }
+
+    /// [`send_reverse_connection_fallback`], unless the network was turned
+    /// off while the dial went on.
+    async fn ask_to_be_dialed(&self, our_identity: &Identity, peer: SocketAddr, ports: &[u16]) {
+        if self.uses_network() {
+            send_reverse_connection_fallback(our_identity, peer, ports).await;
+        }
+    }
 }
 
 /// Reverse-connection fallback (parity-checklist.md gap 5; kde
@@ -536,6 +548,20 @@ mod tests {
             .expect("the second target port must receive the fallback identity too");
         assert_eq!(first_received.device_id, identity.device_id);
         assert_eq!(second_received.device_id, identity.device_id);
+    }
+
+    #[tokio::test]
+    async fn a_dial_that_fails_after_the_network_was_turned_off_tells_nobody() {
+        let (cm, _dir) = crate::utils::test_support::lone_end("11111111111111111111111111111111");
+        let (heard, port) = capture_socket().await;
+        let peer = (Ipv4Addr::LOCALHOST, 0).into();
+        cm.network.send_replace(false);
+        cm.ask_to_be_dialed(&test_identity(), peer, &[port]).await;
+        let wait = std::time::Duration::from_millis(300);
+        assert!(recv_identity(&heard, wait).await.is_none());
+        cm.network.send_replace(true);
+        cm.ask_to_be_dialed(&test_identity(), peer, &[port]).await;
+        assert!(recv_identity(&heard, wait).await.is_some());
     }
 
     /// A target port nothing listens on must not swallow the ports after

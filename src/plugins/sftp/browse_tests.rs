@@ -125,6 +125,10 @@ async fn the_files_of_a_device_on_bluetooth_are_not_waited_for() {
     b.plugin = b.plugin.with_connection_manager(near);
     let refused = b.plugin.browse(PHONE).await.unwrap_err();
     assert!(refused.contains("Bluetooth"), "{refused}");
+    // Also when it was asked on its own, as it connected.
+    b.plugin.set_mount_next(PHONE, true);
+    let refused = b.plugin.browse(PHONE).await.unwrap_err();
+    assert!(refused.contains("Bluetooth"), "{refused}");
 }
 
 #[tokio::test]

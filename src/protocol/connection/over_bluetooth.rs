@@ -6,6 +6,7 @@
 //! (bluetoothlinkproviderimpl.cpp, BluetoothLinkProvider.kt).
 
 use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::Arc;
 
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::sync::Mutex;
@@ -111,12 +112,17 @@ impl ConnectionManager {
                 greeted: AtomicBool::new(true),
                 sending: SendState::default(),
             };
-            self.put_in_place(&mut connections, connection, &device_id)
-                .await;
+            self.record_peer_capabilities(
+                &device_id,
+                &identity.incoming_capabilities,
+                &identity.outgoing_capabilities,
+            )
+            .await;
+            // Last, and nothing to wait for after it: given up half way,
+            // this would leave a link that nobody reads from.
+            connections.insert(device_id.clone(), Arc::new(connection));
             generation
         };
-        self.record_capabilities_if_current(&identity, generation)
-            .await;
         info!(device_id = %device_id, ?side, event = "bluetooth_link_made", "Connected over Bluetooth");
         Ok((device_id, identity, generation))
     }

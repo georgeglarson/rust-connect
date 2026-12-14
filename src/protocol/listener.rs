@@ -132,6 +132,8 @@ impl TcpListenerService {
             // A4 (2026-09-02 audit): a bare accept loop never ended, and
             // every daemon stop paid a 5 s join timeout for it.
             let accepted = tokio::select! {
+                // Turned off, nobody is let in that knocked just before.
+                biased;
                 _ = shutdown.cancelled() => {
                     info!(event = "tcp_listener_stopped", "TCP listener stopped on shutdown");
                     return Ok(());

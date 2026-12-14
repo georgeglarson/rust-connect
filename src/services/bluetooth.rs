@@ -119,7 +119,13 @@ pub(crate) fn watch(state: &Arc<AppState>) {
                 warn!(%error, event = "bluetooth_unknown", "Could not ask for Bluetooth");
                 let problem = "The system bus does not answer.".to_string();
                 state.finding.set_bluetooth_problem(Some(problem));
-                tokio::time::sleep(AGAIN).await;
+                // Turned off meanwhile, it is no problem any more.
+                tokio::select! {
+                    () = tokio::time::sleep(AGAIN) => {}
+                    _ = wanted.wait_for(|wanted| !*wanted) => {
+                        state.finding.set_bluetooth_problem(None);
+                    }
+                }
             }
         };
         tokio::select! {

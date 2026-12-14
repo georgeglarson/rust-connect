@@ -128,12 +128,7 @@ fn build_album_art_envelope(
         }),
     )
     .with_payload_size(source.size)
-    .with_payload_transfer_info(serde_json::json!({
-        "ip": transfer_info.ip,
-        "port": transfer_info.port,
-        "availableStreams": transfer_info.available_streams,
-        "totalStreams": transfer_info.total_streams,
-    }))
+    .with_payload_transfer_info(serde_json::json!(transfer_info))
 }
 
 // =====================================================================
@@ -2552,6 +2547,19 @@ mod tests {
             upstream_transfer["availableStreams"]
         );
         assert_eq!(info_obj["totalStreams"], upstream_transfer["totalStreams"]);
+
+        // Over Bluetooth it is at a channel and not at a port.
+        let channel = uuid::Uuid::new_v4();
+        let transfer_info = crate::protocol::payload_transfer::PayloadTransferInfo {
+            ip: None,
+            port: None,
+            uuid: Some(channel),
+            available_streams: 0,
+            total_streams: 0,
+        };
+        let pkt = build_album_art_envelope("VLC media player", &source, &transfer_info);
+        let info = pkt.payload_transfer_info.expect("payloadTransferInfo");
+        assert_eq!(info, serde_json::json!({ "uuid": channel }));
     }
 
     #[tokio::test]
