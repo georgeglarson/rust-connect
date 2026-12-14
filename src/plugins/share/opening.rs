@@ -145,8 +145,8 @@ const SHOW: &str = "show";
 pub(super) fn buttons(files: &[PathBuf]) -> Vec<(&'static str, &'static str)> {
     match files.len() {
         0 => vec![],
-        1 => vec![(OPEN, "Open"), (SHOW, "Show in folder")],
-        _ => vec![(SHOW, "Show in folder")],
+        1 => vec![(OPEN, tr!("Open")), (SHOW, tr!("Show in folder"))],
+        _ => vec![(SHOW, tr!("Show in folder"))],
     }
 }
 

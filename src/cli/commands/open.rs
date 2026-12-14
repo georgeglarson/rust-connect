@@ -80,10 +80,10 @@ pub fn open(
         Ok(None) => Ok(()),
         Err(e) => {
             let why = match &e {
-                CliError::Unreachable(_) => "Rust Connect is not running.".to_string(),
-                e => e.to_string().replacen("error: ", "", 1),
+                CliError::Unreachable(_) => tr!("Rust Connect is not running.").to_string(),
+                e => e.why(),
             };
-            screen.tell("That did not work", &why);
+            screen.tell(tr!("That did not work"), &why);
             Err(e)
         }
     }
@@ -100,7 +100,8 @@ fn run(
     let place = match wanted(items) {
         Wanted::Page => String::new(),
         Wanted::Message(message) => {
-            let Some(to) = choose(client, device, true, "Write the message with", screen)? else {
+            let Some(to) = choose(client, device, true, tr!("Write the message with"), screen)?
+            else {
                 return Ok(None);
             };
             format!("write={}/{message}", to.id)
@@ -111,12 +112,12 @@ fn run(
             let calls = items
                 .iter()
                 .all(|item| scheme(item).as_deref() == Some("tel"));
-            let Some(to) = choose(client, device, calls, &format!("Send {what} to"), screen)?
+            let Some(to) = choose(client, device, calls, &tr!("Send {what} to", what), screen)?
             else {
                 return Ok(None);
             };
             share::send(client, &to.id, items, false, false, &mut std::io::sink())?;
-            return Ok(Some((format!("Sent to {}", to.name), what)));
+            return Ok(Some((tr!("Sent to {name}", name = to.name), what)));
         }
     };
     let body = client.post_json("/api/v1/page", &json!({ "place": place }))?;
@@ -205,7 +206,7 @@ fn decoded(text: &str) -> String {
 /// The items in words: the one there is, or how many.
 fn named(items: &[PathBuf]) -> String {
     let [item] = items else {
-        return format!("{} items", items.len());
+        return tr!("{count} items", count = items.len());
     };
     let text = item.to_string_lossy();
     let name = match scheme(item).as_deref() {
@@ -245,14 +246,17 @@ fn choose(
         let id = super::resolve_device_id(client, device)?;
         there.retain(|choice| choice.id == id);
         if there.is_empty() {
-            return Err(CliError::Usage(format!("{device} is not connected")));
+            return Err(CliError::Usage(tr!(
+                "{name} is not connected",
+                name = device
+            )));
         }
     }
     if phones && there.iter().any(|choice| choice.phone) {
         there.retain(|choice| choice.phone);
     }
     let chosen = match there.len() {
-        0 => return Err(CliError::Usage("no device is connected".to_string())),
+        0 => return Err(CliError::Usage(tr!("no device is connected").to_string())),
         1 => Some(0),
         _ => {
             let names: Vec<String> = there.iter().map(|choice| choice.name.clone()).collect();
@@ -301,7 +305,8 @@ impl Screen for Desktop {
             Some(shown.answer().await)
         });
         let answer = answer.ok_or_else(|| {
-            let why = "several devices are connected, and no popup can ask which: use --device";
+            let why =
+                tr!("several devices are connected, and no popup can ask which: use --device");
             CliError::Usage(why.to_string())
         })?;
         Ok(answer.and_then(|nth| nth.parse().ok()))
@@ -330,7 +335,7 @@ impl Screen for Desktop {
         match opened.map(|status| status.code()) {
             Ok(code) if !code.is_some_and(|code| NOT_OPENED.contains(&code)) => Ok(()),
             _ => {
-                let why = "no program was found to open it with";
+                let why = tr!("no program was found to open it with");
                 Err(CliError::Usage(why.to_string()))
             }
         }

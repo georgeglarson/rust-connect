@@ -80,9 +80,11 @@ impl DigitizerPlugin {
 
     /// Whoever draws looks at the tablet, and would wonder.
     async fn say_it_failed(&self, device_id: &str) {
-        let summary = |name: &str| format!("Cannot draw here with {name}");
-        let body = "This program may not make a drawing tablet. See \"The phone's mouse and \
-                    keyboard do nothing\" in docs/troubleshooting.md.";
+        let summary = |name: &str| tr!("Cannot draw here with {name}", name);
+        let body = tr!(
+            "This program may not make a drawing tablet. See \"The phone's mouse and \
+             keyboard do nothing\" in docs/troubleshooting.md."
+        );
         self.popups
             .show(device_id, Occasion::Problem, summary, body)
             .await;

@@ -26,6 +26,9 @@ mkdir -p "${BIN_DIR}"
 # install(1) to a running binary's path would fail with ETXTBSY, so stop first
 # if the service is already up. Re-running this script is the normal upgrade
 # path, and that path always has the old binary running.
+if systemctl --user --quiet is-active rust-connect.service; then
+    trap 'systemctl --user start rust-connect.service' ERR
+fi
 systemctl --user stop rust-connect.service 2>/dev/null || true
 install -m 0755 "${REPO_ROOT}/target/release/rust-connect" "${BIN_DIR}/rust-connect"
 

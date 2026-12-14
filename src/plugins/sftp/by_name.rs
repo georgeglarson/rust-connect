@@ -22,6 +22,10 @@ pub struct Folder {
     pub path: PathBuf,
 }
 
+/// Ours are in English here, for programs that ask by name. They are
+/// translated where they are shown.
+const ALL_FILES: &str = text!("All files");
+
 /// More than any device has.
 const MOST_FOLDERS: usize = 64;
 
@@ -33,7 +37,10 @@ pub(super) fn folders(mount_point: &Path, info: &SftpConnectionInfo) -> Vec<Fold
     };
     if info.multi_paths.is_empty() {
         // As kdeconnect-kde (sftpplugin.cpp, receivePacket).
-        return vec![at("All files", ""), at("Camera pictures", "DCIM/Camera")];
+        return vec![
+            at(ALL_FILES, ""),
+            at(text!("Camera pictures"), "DCIM/Camera"),
+        ];
     }
     let mut folders: Vec<Folder> = Vec::new();
     for (i, path) in info.multi_paths.iter().enumerate().take(MOST_FOLDERS) {
@@ -43,13 +50,13 @@ pub(super) fn folders(mount_point: &Path, info: &SftpConnectionInfo) -> Vec<Fold
         let last = || path.rsplit('/').find(|part| !part.is_empty());
         let name = info.path_names.get(i).map(String::as_str);
         let name = name.filter(|name| !name.trim().is_empty()).or_else(last);
-        let name = one_name(name.unwrap_or("All files"));
+        let name = one_name(name.unwrap_or(ALL_FILES));
         let name = free_name(&name, |name| folders.iter().any(|f| f.name == name));
         folders.push(at(&name, path));
     }
     if folders.is_empty() {
         let shown = Some(info.path.as_str()).filter(|path| stays_inside(path));
-        folders.push(at("All files", shown.unwrap_or_default()));
+        folders.push(at(ALL_FILES, shown.unwrap_or_default()));
     }
     folders
 }

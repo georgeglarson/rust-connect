@@ -60,7 +60,7 @@ pub(super) fn items(devices: &[Entry], ringing: bool) -> Vec<Item> {
     let mut items = Vec::new();
     if ringing {
         items.push(does(
-            "Stop ringing",
+            tr!("Stop ringing"),
             "audio-volume-muted",
             Action::StopRinging,
         ));
@@ -73,7 +73,7 @@ pub(super) fn items(devices: &[Entry], ringing: bool) -> Vec<Item> {
         }
     }
     match there.as_slice() {
-        [] => items.push(Item::Text("No device is connected".to_string())),
+        [] => items.push(Item::Text(tr!("No device is connected").to_string())),
         // One is not worth a menu of its own.
         [device] => {
             items.push(Item::Text(device.name.clone()));
@@ -86,25 +86,29 @@ pub(super) fn items(devices: &[Entry], ringing: bool) -> Vec<Item> {
         ),
     }
     items.push(Item::Line);
-    items.push(does("Open Rust Connect", "rust-connect", Action::OpenPage));
-    items.push(does("Quit", "application-exit", Action::Quit));
+    items.push(does(
+        tr!("Open Rust Connect"),
+        "rust-connect",
+        Action::OpenPage,
+    ));
+    items.push(does(tr!("Quit"), "application-exit", Action::Quit));
     items
 }
 
 fn request(device: &Entry, asked: &Asked) -> Item {
     let key = match &asked.key {
-        Some(key) => format!("Accept only if it shows the same key: {key}"),
-        None => "The device gave no key to compare.".to_string(),
+        Some(key) => tr!("Accept only if it shows the same key: {key}", key),
+        None => tr!("The device gave no key to compare.").to_string(),
     };
     let (id, asked) = (device.id.clone(), asked.clone());
     let accept = Action::Accept(id.clone(), asked.clone());
     Item::Menu(
-        format!("{} wants to pair", device.name),
+        tr!("{name} wants to pair", name = device.name),
         vec![
             Item::Text(key),
-            Item::Does("Accept".to_string(), "dialog-ok", accept),
+            Item::Does(tr!("Accept").to_string(), "dialog-ok", accept),
             Item::Does(
-                "Reject".to_string(),
+                tr!("Reject").to_string(),
                 "dialog-cancel",
                 Action::Reject(id, asked),
             ),
@@ -123,34 +127,34 @@ fn for_device(device: &Entry) -> Vec<Item> {
     let folder = "document-open-folder";
     offer(
         device.browse,
-        "Browse its files",
+        tr!("Browse its files"),
         folder,
         Action::Browse(id()),
     );
     offer(
         device.share,
-        "Send files…",
+        tr!("Send files…"),
         "document-send",
         Action::SendFiles(id()),
     );
     let clipboard = Action::SendClipboard(id());
     offer(
         device.clipboard,
-        "Send the clipboard",
+        tr!("Send the clipboard"),
         "edit-paste",
         clipboard,
     );
     offer(
         device.messages,
-        "Messages",
+        tr!("Messages"),
         "mail-message-new",
         Action::Messages(id()),
     );
     let control = Action::Control(id());
-    offer(device.control, "Control it", "input-mouse", control);
+    offer(device.control, tr!("Control it"), "input-mouse", control);
     offer(
         device.ring,
-        "Ring it",
+        tr!("Ring it"),
         "audio-volume-high",
         Action::Ring(id()),
     );
@@ -162,13 +166,13 @@ fn for_device(device: &Entry) -> Vec<Item> {
     if device.edit_commands {
         let edit = Action::EditCommands(device.id.clone());
         commands.push(Item::Does(
-            "Change them on it".to_string(),
+            tr!("Change them on it").to_string(),
             "document-edit",
             edit,
         ));
     }
     if !commands.is_empty() {
-        items.push(Item::Menu("Run a command".to_string(), commands));
+        items.push(Item::Menu(tr!("Run a command").to_string(), commands));
     }
     items
 }

@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev gettext
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
@@ -52,8 +52,8 @@ jobs:
         # (shareinputdevices M3 keysym/modifier lookup, raw FFI, no pkg-config).
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl git \
-            libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake curl gettext git \
+            libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev gettext
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

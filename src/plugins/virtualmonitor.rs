@@ -160,13 +160,17 @@ impl VirtualMonitorPlugin {
         let peer = peers.entry(device_id.to_string()).or_default();
         let mut missing = Vec::new();
         if desktop.is_none() {
-            missing.push("This computer needs KRDP (the program krdpserver) for that.");
+            missing.push(text!(
+                "This computer needs KRDP (the program krdpserver) for that."
+            ));
         }
         if !peer.shows {
-            missing.push("The device has no program for remote desktops, such as KRDC.");
+            missing.push(text!(
+                "The device has no program for remote desktops, such as KRDC."
+            ));
         }
         if peer.screen.is_none() {
-            missing.push("The device has not said how large its screen is.");
+            missing.push(text!("The device has not said how large its screen is."));
         }
         let (Some(desktop), Some(screen), true) = (desktop, peer.screen.clone(), peer.shows) else {
             return Err(missing.join(" "));
@@ -209,7 +213,7 @@ impl VirtualMonitorPlugin {
         loop {
             tries += 1;
             let port = (FIRST_PORT..=u16::MAX).find(|port| !desktop.is_taken(*port));
-            let port = port.ok_or("No port is free.")?;
+            let port = port.ok_or(text!("No port is free."))?;
             let password = password();
             let ready = async {
                 let sent = self.request(device_id, port, &password).await;
@@ -273,9 +277,14 @@ impl VirtualMonitorPlugin {
 
     async fn failed(&self, device_id: &str, why: &str) {
         warn!(device_id = %device_id, why, event = "virtual_monitor_failed", "The device could not be a monitor");
-        let summary = |name: &str| format!("{name} is not a monitor");
+        let summary = |name: &str| tr!("{name} is not a monitor", name);
         self.popups
-            .show(device_id, Occasion::Problem, summary, why)
+            .show(
+                device_id,
+                Occasion::Problem,
+                summary,
+                crate::l10n::text(why),
+            )
             .await;
     }
 
@@ -303,7 +312,7 @@ impl VirtualMonitorPlugin {
             return Err(peer_value::refuse(device_id, "password", "none"));
         };
         let Some(desktop) = self.desktop.get() else {
-            return Ok(Some("It has no desktop."));
+            return Ok(Some(text!("It has no desktop.")));
         };
         let device = device_id.to_string();
         let address = match &self.connections {
@@ -311,15 +320,15 @@ impl VirtualMonitorPlugin {
             None => None,
         };
         let Some(address) = address else {
-            return Ok(Some("It is not on a network with this one."));
+            return Ok(Some(text!("It is not on a network with this one.")));
         };
         if !desktop.opens(protocol).await {
-            let summary = |name: &str| format!("{name} wants to use this screen");
-            let body = "That needs a program for remote desktops, such as KRDC.";
+            let summary = |name: &str| tr!("{name} wants to use this screen", name);
+            let body = tr!("That needs a program for remote desktops, such as KRDC.");
             self.popups
                 .show(device_id, Occasion::Problem, summary, body)
                 .await;
-            return Ok(Some("It has no program for remote desktops."));
+            return Ok(Some(text!("It has no program for remote desktops.")));
         }
         let host = crate::protocol::address::with_port(address, port);
         let encoded = crate::utils::file_url::encode;
@@ -329,7 +338,7 @@ impl VirtualMonitorPlugin {
         let url = format!("{protocol}://{user}:{password}@{at}");
         info!(device_id = %device_id, %host, event = "virtual_monitor_shown", "Showing a monitor of the device");
         let opened = desktop.open(&url).await;
-        Ok((!opened).then_some("It could not open the program for remote desktops."))
+        Ok((!opened).then_some(text!("It could not open the program for remote desktops.")))
     }
 
     async fn hears_about(&self, device_id: &str, body: &Value) {
@@ -349,7 +358,7 @@ impl VirtualMonitorPlugin {
             return;
         };
         let why = failed.as_str().filter(|why| !why.is_empty());
-        let why: String = why.unwrap_or("The device could not show it.").into();
+        let why: String = why.unwrap_or(text!("The device could not show it.")).into();
         let why: String = why.chars().filter(|c| !c.is_control()).take(300).collect();
         self.stop(device_id);
         self.peers()

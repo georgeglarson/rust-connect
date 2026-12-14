@@ -14,7 +14,7 @@
         .status.connected { color: #00ff88; }
         .status.disconnected { color: #ff4444; }
         .layout { display: flex; flex: 1; overflow: hidden; }
-        .sidebar { width: 300px; background: #16213e; border-right: 1px solid #333; overflow-y: auto; padding: 1rem; }
+        .sidebar { width: 300px; background: #16213e; border-inline-end: 1px solid #333; overflow-y: auto; padding: 1rem; }
         .main { flex: 1; overflow-y: auto; padding: 2rem; }
         h2 { font-size: 1rem; color: #888; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
         
@@ -48,10 +48,10 @@
         .log-box { background: #0a0a15; border: 1px solid #333; border-radius: 4px; padding: 1rem; height: 300px; overflow-y: auto; font-family: monospace; font-size: 0.8rem; color: #aaa; white-space: pre-wrap; }
         .log-entry { border-bottom: 1px solid #222; padding: 0.5rem 0; }
         .log-entry:last-child { border-bottom: none; }
-        .log-time { color: #888; margin-right: 0.5rem; }
+        .log-time { color: #888; margin-inline-end: 0.5rem; }
         
         a { color: #00d4ff; }
-        .badge { display: inline-block; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.7rem; background: #333; color: #eee; margin-right: 0.25rem; }
+        .badge { display: inline-block; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.7rem; background: #333; color: #eee; margin-inline-end: 0.25rem; }
         .badge.paired { background: rgba(0, 255, 136, 0.2); color: #00ff88; }
         .badge.connected { background: rgba(0, 212, 255, 0.2); color: #00d4ff; }
         .badge.pairreq { background: rgba(255, 200, 0, 0.2); color: #ffc800; }
@@ -65,15 +65,15 @@
 <body>
     <div id="setup-screen" class="setup" style="display: none;">
         <h2 style="color:#00d4ff; text-transform:none; letter-spacing:0;">Sign in</h2>
-        <p>Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in.</p>
-        <p>Or paste the key from <code>~/.local/share/rust-connect/api_key</code></p>
+        <p data-tr>Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in.</p>
+        <p data-tr>Or paste the key from <code>~/.local/share/rust-connect/api_key</code></p>
         <input type="password" id="api-key-input" aria-label="API key" placeholder="API key" onkeydown="if (event.key === 'Enter') submitApiKey()">
         <button onclick="submitApiKey()">Sign in</button>
     </div>
 
     <div id="main-screen" style="display: none; height: 100%; display: flex; flex-direction: column;">
         <header>
-            <h1>Rust Connect</h1>
+            <h1 translate="no">Rust Connect</h1>
             <span id="daemon-status" class="status">Connecting...</span>
         </header>
 
@@ -108,7 +108,7 @@
                         <label><input type="checkbox" id="computer-shortcuts" style="width:auto;" onchange="saveComputer({ shortcuts: this.checked })"> Keyboard shortcuts</label>
                         <div id="computer-shortcut-keys" style="color:#888; font-size:0.8rem;"></div>
                         <label><input type="checkbox" id="computer-browser" style="width:auto;" onchange="saveComputer({ browser: this.checked })"> Send pages and links from the browser</label>
-                        <p style="color:#888; font-size:0.8rem;">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
+                        <p data-tr style="color:#888; font-size:0.8rem;">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
                         <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
                         <div id="computer-addresses"></div>
                         <div class="row">
@@ -126,7 +126,7 @@
                 <details style="margin-top:1.5rem; font-size:0.875rem; line-height:1.6;" ontoggle="showAbout()">
                     <summary>Help and about</summary>
                     <h4 style="margin-top:1rem;">A phone does not appear</h4>
-                    <ol style="padding-left:1.2rem;">
+                    <ol style="padding-inline-start:1.2rem;">
                         <li>Install KDE Connect on it and keep it open the first time.</li>
                         <li>Have it on the same network as this computer. Guest networks usually keep devices apart.</li>
                         <li>Let ports 1714 to 1764, TCP and UDP, through this computer's firewall.</li>
@@ -144,7 +144,7 @@
             
             <div class="main">
                 <div id="no-device-selected" class="card" style="text-align:center; color:#888;">
-                    Choose a device on the left.
+                    Choose a device from the list.
                 </div>
                 
                 <div id="device-details" style="display: none;">
@@ -171,7 +171,7 @@
                                 <button id="use-as-monitor" onclick="useAsMonitor(!isMonitor)" class="secondary" style="display:none;"></button>
                                 <button id="unpair-device" onclick="action('unpair')" class="danger">Unpair</button>
                             </div>
-                            <div id="sas-display" style="display:none; margin:1rem 0; padding:1rem; background:rgba(255,200,0,0.1); border-left:4px solid #ffc800; border-radius:4px;">
+                            <div id="sas-display" style="display:none; margin:1rem 0; padding:1rem; background:rgba(255,200,0,0.1); border-inline-start:4px solid #ffc800; border-radius:4px;">
                                 <h4 style="margin:0 0 0.5rem 0; color:#ffc800;">Pairing Request Pending</h4>
                                 <div style="font-size:1.1rem;">
                                     Verification key: <code id="sas-key" style="background:#0a0a15; padding:0.2rem 0.5rem; border-radius:3px; color:#00ff88;"></code>
@@ -320,7 +320,7 @@
                                 <button onclick="saveSettings({ receive_folder: this.previousElementSibling.value.trim() })">Save</button>
                                 <button id="choose-folder" class="secondary" onclick="chooseFolder()">Choose…</button>
                             </div>
-                            <p style="font-size:0.75rem; color:#888;"><code>%1</code> in it stands for the device's name.</p>
+                            <p data-tr style="font-size:0.75rem; color:#888;"><code>%1</code> in it stands for the device's name.</p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="receive_files" onchange="saveSettings({ receive_files: this.checked })"> Take files from this device</label></p>
                             <p><label>Links from it open here by themselves:
                                 <select data-setting="open_links" onchange="saveSettings({ open_links: this.value })" style="width:auto;">
@@ -362,14 +362,14 @@
                             <p><label><input type="checkbox" style="width:auto;" data-setting="unlock_computer" onchange="saveSettings({ unlock_computer: this.checked })"> This device may unlock this computer, not only lock it</label></p>
                             <h4 style="margin-top: 1.5rem;">Mouse and keyboard</h4>
                             <p style="font-size:0.75rem; color:#888;">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once "Use it with this computer's mouse and keyboard" is on, above.</p>
-                            <p><label>This device is behind the
+                            <p><label>The edge of the screen this device is behind:
                                 <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value })" style="width:auto;">
                                     <option value="left">left edge</option>
                                     <option value="right">right edge</option>
                                     <option value="top">top edge</option>
                                     <option value="bottom">bottom edge</option>
                                 </select></label></p>
-                            <p><label>When it points at slides, it moves
+                            <p><label>What it moves when it points at slides:
                                 <select data-setting="presenter_pointer" onchange="saveSettings({ presenter_pointer: this.value })" style="width:auto;">
                                     <option value="red_dot">a red dot</option>
                                     <option value="electric">an electric spark</option>
@@ -396,7 +396,7 @@
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_talking_microphone" onchange="saveSettings({ call_talking_microphone: this.checked })"> Mute this computer's microphone</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="call_resume" onchange="saveSettings({ call_resume: this.checked })"> Put it all back when the call ends</label></p>
                             <h4 style="margin-top: 1.5rem;">Contacts</h4>
-                            <p><label>Names and pictures for its calls and messages come from
+                            <p><label>Names and pictures for its calls and messages come from:
                                 <select data-setting="contacts_from" onchange="saveSettings({ contacts_from: this.value })" style="width:auto;">
                                     <option value="phone">the device itself</option>
                                     <option value="computer">this computer's address book</option>
@@ -404,8 +404,8 @@
                             <h4 style="margin-top: 1.5rem;">Battery of this device</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked })"> Tell me when it is low</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked })"> Tell me when it is fully charged</label></p>
-                            <p><label>Tell me when it has charged to
-                                <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) })" style="width:5rem;"> percent (0: do not)</label></p>
+                            <p><label>Tell me when it has charged to this percentage (0: do not):
+                                <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) })" style="width:5rem;"></label></p>
                             <h4 style="margin-top: 1.5rem;">Media</h4>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="show_players" onchange="saveSettings({ show_players: this.checked })"> What plays on this device is a player of this desktop: media keys, panel, lock screen</label></p>
                             <p><label><input type="checkbox" style="width:auto;" data-setting="share_players" onchange="saveSettings({ share_players: this.checked })"> This device sees and controls what plays on this computer</label></p>
@@ -498,7 +498,39 @@
         </div>
     </div>
 
+    <!-- The page's texts in the reader's language, by the English ones (ui.rs). -->
+    <script id="texts" type="application/json">{}</script>
     <script>
+        const TEXTS = JSON.parse(document.getElementById('texts').textContent);
+
+        // A text in the reader's language, with `{name}` from `values`. They
+        // are put in as they are: escape those that go into HTML.
+        function tr(text, values = {}) {
+            return (Object.hasOwn(TEXTS, text) ? TEXTS[text] : text).replace(/\{(\w+)\}/g, (all, name) => (Object.hasOwn(values, name) ? values[name] : all));
+        }
+
+        // Those of the page itself. `data-tr` is on what has a tag inside a
+        // sentence, and `translate="no"` on what is the same everywhere.
+        function translatePage(element) {
+            if (element.matches('script, style, code, [translate="no"]')) return;
+            const joined = (text) => text.trim().replace(/\s+/g, ' ');
+            for (const name of ['title', 'placeholder', 'aria-label']) {
+                if (element.hasAttribute(name)) element.setAttribute(name, tr(element.getAttribute(name)));
+            }
+            if (element.hasAttribute('data-tr')) {
+                element.innerHTML = tr(joined(element.innerHTML));
+                return;
+            }
+            for (const node of [...element.childNodes]) {
+                if (node.nodeType === 1) translatePage(node);
+                else if (node.nodeType === 3 && node.data.trim()) {
+                    const [before, after] = [node.data.match(/^\s*/)[0], node.data.match(/\s*$/)[0]];
+                    node.data = before + tr(joined(node.data)) + after;
+                }
+            }
+        }
+        translatePage(document.body);
+
         const API_BASE = '/api/v1';
         let apiKey = localStorage.getItem('rust_connect_api_key') || '';
         let openSmsThreadId = null;
@@ -534,51 +566,51 @@
         let eventSource = null;
 
         const TABS = [
-            { id: 'core', label: 'Device' },
-            { id: 'notifications', label: 'Notifications' },
-            { id: 'sms', label: 'Messages' },
-            { id: 'telephony', label: 'Calls' },
-            { id: 'files', label: 'Files' },
-            { id: 'clipboard', label: 'Clipboard' },
-            { id: 'mpris', label: 'Media' },
-            { id: 'volume', label: 'Volume' },
-            { id: 'remotecommands', label: 'Commands' },
-            { id: 'control', label: 'Control' },
-            { id: 'battery', label: 'Battery & signal' },
-            { id: 'settings', label: 'Settings' },
-            { id: 'events', label: 'Log' }
+            { id: 'core', label: tr('Device') },
+            { id: 'notifications', label: tr('Notifications') },
+            { id: 'sms', label: tr('Messages') },
+            { id: 'telephony', label: tr('Calls') },
+            { id: 'files', label: tr('Files') },
+            { id: 'clipboard', label: tr('Clipboard') },
+            { id: 'mpris', label: tr('Media') },
+            { id: 'volume', label: tr('Volume') },
+            { id: 'remotecommands', label: tr('Commands') },
+            { id: 'control', label: tr('Control') },
+            { id: 'battery', label: tr('Battery & signal') },
+            { id: 'settings', label: tr('Settings') },
+            { id: 'events', label: tr('Log') }
         ];
 
         // The plugins, as whoever uses them would say it.
         const FEATURES = {
-            battery: ['Battery', 'Its level here, and that of this computer there'],
-            clipboard: ['Clipboard', 'What is copied on one can be pasted on the other'],
-            connectivity: ['Mobile signal', "The phone's signal and network"],
-            contacts: ['Contacts', 'Names and pictures for calls and messages'],
-            digitizer: ['Drawing tablet', 'Draw here on the screen of a tablet'],
-            findmyphone: ['Ring the device', 'Find it by its sound'],
-            findthisdevice: ['Ring this computer', 'The device can have it ring'],
-            lock: ['Lock the screen', 'Between computers, in both directions'],
-            mousepad: ['Touchpad and keyboard', 'The device moves the pointer and types here'],
-            mpris: ['Media', 'Each controls what plays on the other'],
-            notification: ["The device's notifications", 'They are shown here, and can be answered'],
-            pausemusic: ['Quiet during calls', 'Pauses what plays here while the phone is in use'],
-            ping: ['Ping', 'A short hello, to see that the connection works'],
-            presenter: ['Slide remote', 'The device points at and turns slides'],
-            remotecommands: ["The device's commands", 'Run here what another computer offers'],
-            remotekeyboard: ["The device's keyboard", 'Type on the phone with this keyboard'],
-            runcommand: ['Commands on this computer', 'The device runs those you allow it'],
-            'screensaver-inhibit': ['Keep the screen on', 'None is blanked while the device is connected'],
-            sendnotifications: ['Notifications from this computer', 'They are shown on the device too'],
-            sftp: ["The device's files", 'Browse them in the file manager'],
-            share: ['Files, links and text', 'Send them to each other'],
-            virtualmonitor: ['Extra monitor', 'Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other'],
-            shareinputdevicesremote: ["Its mouse and keyboard on this computer", 'Through an edge of its screen'],
-            shareinputdevices: ["Use it with this computer's mouse and keyboard", 'Through an edge of the screen'],
-            sms: ['Messages', "Read and write the phone's SMS here"],
-            systemvolume: ['Volume', 'The device changes the volume here'],
-            telephony: ['Calls', 'Who is calling is shown here'],
-            mmtelephony: ["Calls on this computer's modem", 'Another computer shows who is calling'],
+            battery: [tr('Battery'), tr('Its level here, and that of this computer there')],
+            clipboard: [tr('Clipboard'), tr('What is copied on one can be pasted on the other')],
+            connectivity: [tr('Mobile signal'), tr("The phone's signal and network")],
+            contacts: [tr('Contacts'), tr('Names and pictures for calls and messages')],
+            digitizer: [tr('Drawing tablet'), tr('Draw here on the screen of a tablet')],
+            findmyphone: [tr('Ring the device'), tr('Find it by its sound')],
+            findthisdevice: [tr('Ring this computer'), tr('The device can have it ring')],
+            lock: [tr('Lock the screen'), tr('Between computers, in both directions')],
+            mousepad: [tr('Touchpad and keyboard'), tr('The device moves the pointer and types here')],
+            mpris: [tr('Media'), tr('Each controls what plays on the other')],
+            notification: [tr("The device's notifications"), tr('They are shown here, and can be answered')],
+            pausemusic: [tr('Quiet during calls'), tr('Pauses what plays here while the phone is in use')],
+            ping: [tr('Ping'), tr('A short hello, to see that the connection works')],
+            presenter: [tr('Slide remote'), tr('The device points at and turns slides')],
+            remotecommands: [tr("The device's commands"), tr('Run here what another computer offers')],
+            remotekeyboard: [tr("The device's keyboard"), tr('Type on the phone with this keyboard')],
+            runcommand: [tr('Commands on this computer'), tr('The device runs those you allow it')],
+            'screensaver-inhibit': [tr('Keep the screen on'), tr('None is blanked while the device is connected')],
+            sendnotifications: [tr('Notifications from this computer'), tr('They are shown on the device too')],
+            sftp: [tr("The device's files"), tr('Browse them in the file manager')],
+            share: [tr('Files, links and text'), tr('Send them to each other')],
+            virtualmonitor: [tr('Extra monitor'), tr('Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other')],
+            shareinputdevicesremote: [tr("Its mouse and keyboard on this computer"), tr('Through an edge of its screen')],
+            shareinputdevices: [tr("Use it with this computer's mouse and keyboard"), tr('Through an edge of the screen')],
+            sms: [tr('Messages'), tr("Read and write the phone's SMS here")],
+            systemvolume: [tr('Volume'), tr('The device changes the volume here')],
+            telephony: [tr('Calls'), tr('Who is calling is shown here')],
+            mmtelephony: [tr("Calls on this computer's modem"), tr('Another computer shows who is calling')],
         };
 
         function showSetup() {
@@ -633,11 +665,11 @@
                 if (resp.status === 401 || resp.status === 403) {
                     localStorage.removeItem('rust_connect_api_key');
                     showSetup();
-                    throw new Error("Unauthorized (401)");
+                    throw new Error(tr('Unauthorized (401)'));
                 }
                 const isJson = resp.headers.get('content-type')?.includes('application/json');
                 const data = isJson ? await resp.json() : await resp.text();
-                if (!resp.ok) throw new Error(data.error?.message || `HTTP ${resp.status}`);
+                if (!resp.ok) throw new Error(data.error?.message || tr('HTTP {status}', { status: resp.status }));
                 return data;
             } catch (e) {
                 logEvent('API_ERROR', `${method} ${path} -> ${e.message}`);
@@ -649,11 +681,11 @@
             try {
                 await fetchAPI('GET', '/health');
                 const el = document.getElementById('daemon-status');
-                el.textContent = 'Running';
+                el.textContent = tr('Running');
                 el.className = 'status connected';
             } catch (e) {
                 const el = document.getElementById('daemon-status');
-                el.textContent = 'Not running';
+                el.textContent = tr('Not running');
                 el.className = 'status disconnected';
             }
         }
@@ -662,8 +694,8 @@
         let recording = false;
         function showRecording(report) {
             recording = report.recording;
-            document.getElementById('report-log').textContent = recording ? 'Save the log' : 'Start a log';
-            document.getElementById('report-status').textContent = recording ? 'Everything is logged in detail now.' : '';
+            document.getElementById('report-log').textContent = recording ? tr('Save the log') : tr('Start a log');
+            document.getElementById('report-status').textContent = recording ? tr('Everything is logged in detail now.') : '';
         }
 
         async function reportLog() {
@@ -681,7 +713,7 @@
                 }
                 showRecording(data);
             } catch (e) {
-                document.getElementById('report-status').textContent = e.message;
+                document.getElementById('report-status').textContent = tr(e.message);
             } finally {
                 button.disabled = false;
             }
@@ -690,7 +722,9 @@
         async function showAbout() {
             fetchAPI('GET', '/report').then(({ data }) => showRecording(data)).catch(() => {});
             const res = await fetchAPI('GET', '/health').catch(() => null);
-            if (res) document.getElementById('about').textContent = `Rust Connect ${res.build.version} (${res.build.git_sha.slice(0, 7)})`;
+            if (res) document.getElementById('about').textContent = tr('Rust Connect {version} ({commit})', {
+                version: res.build.version, commit: res.build.git_sha.slice(0, 7),
+            });
         }
 
         async function loadDevices() {
@@ -717,7 +751,7 @@
                 if (devices.length === 0) {
                     // Static markup only — no peer data, safe to set
                     // innerHTML; the audit log calls this out explicitly.
-                    listEl.innerHTML = '<div style="color:#888; padding:1rem; text-align:center;">No devices here. Is KDE Connect open on the phone, and is it on the same network?</div>';
+                    listEl.innerHTML = `<div style="color:#888; padding:1rem; text-align:center;">${tr('No devices here. Is KDE Connect open on the phone, and is it on the same network?')}</div>`;
                     return;
                 }
 
@@ -739,7 +773,7 @@
 
                     const idMeta = document.createElement('div');
                     idMeta.className = 'meta';
-                    idMeta.textContent = `ID: ${(d.id || '').substring(0, 8)}...`;
+                    idMeta.textContent = tr('ID: {id}...', { id: (d.id || '').substring(0, 8) });
                     item.appendChild(idMeta);
 
                     const stateMeta = document.createElement('div');
@@ -767,7 +801,7 @@
                     if (d.pair_state === 'requested_by_peer') {
                         const prBadge = document.createElement('span');
                         prBadge.className = 'badge pairreq';
-                        prBadge.textContent = 'Pair request';
+                        prBadge.textContent = tr('Pair request');
                         stateMeta.appendChild(prBadge);
                     }
                     item.appendChild(stateMeta);
@@ -776,13 +810,13 @@
                         const sas = document.createElement('div');
                         sas.style.margin = '0.5rem 0';
                         sas.style.color = '#ffc800';
-                        sas.appendChild(document.createTextNode('Verification key: '));
+                        sas.appendChild(document.createTextNode(tr('Verification key:') + ' '));
                         const code = document.createElement('code');
                         // verification_key is peer-controlled; textContent
                         // is the safe channel here.
                         code.textContent = d.verification_key;
                         sas.appendChild(code);
-                        sas.appendChild(document.createTextNode(' — compare with the phone'));
+                        sas.appendChild(document.createTextNode(' ' + tr('— compare with the phone')));
                         item.appendChild(sas);
                     }
 
@@ -828,9 +862,9 @@
             paneResets++;
             resetCallsView();
             document.getElementById('battery-level').textContent = '--%';
-            document.getElementById('battery-charging').textContent = 'Unknown';
+            document.getElementById('battery-charging').textContent = tr('Unknown');
             document.getElementById('battery-left').textContent = '';
-            document.getElementById('signal').textContent = 'Unknown';
+            document.getElementById('signal').textContent = tr('Unknown');
             document.getElementById('mpris-players').replaceChildren();
             document.getElementById('volume-outputs').replaceChildren();
             document.getElementById('remote-commands').replaceChildren();
@@ -961,11 +995,11 @@
                 const res = change ? await fetchAPI('PUT', path, change) : await fetchAPI('GET', path);
                 if (!current()) return;
                 show(res);
-                status.textContent = change ? 'Saved' : '';
+                status.textContent = change ? tr('Saved') : '';
                 return true;
             } catch (e) {
                 if (!current()) return;
-                status.textContent = e.message;
+                status.textContent = tr(e.message);
                 // A box that was not saved goes back; a path stays, to be
                 // corrected.
                 const typed = (name) => document.querySelector(`[data-setting="${name}"]`)?.type === 'text';
@@ -1015,10 +1049,10 @@
             box.disabled = true;
             try {
                 await fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked });
-                if (currentDeviceId === device) status.textContent = 'Saved';
+                if (currentDeviceId === device) status.textContent = tr('Saved');
             } catch (e) {
                 box.checked = !box.checked;
-                if (currentDeviceId === device) status.textContent = e.message;
+                if (currentDeviceId === device) status.textContent = tr(e.message);
             } finally {
                 box.disabled = false;
             }
@@ -1036,7 +1070,7 @@
                 const { data } = await fetchAPI('POST', '/computer/choose-folder');
                 if (data.folder && currentDeviceId === device) await saveSettings({ receive_folder: data.folder });
             } catch (e) {
-                if (currentDeviceId === device) document.getElementById('settings-status').textContent = e.message;
+                if (currentDeviceId === device) document.getElementById('settings-status').textContent = tr(e.message);
             } finally {
                 button.disabled = false;
             }
@@ -1067,15 +1101,15 @@
                 pattern.shown = except ?? '';
                 pattern.value = typed.get(name) ?? pattern.shown;
                 Object.assign(row, { app: name, pattern });
-                pattern.placeholder = 'no exception';
-                pattern.ariaLabel = `Do not send from ${name} what matches`;
+                pattern.placeholder = tr('no exception');
+                pattern.ariaLabel = tr('Do not send from {name} what matches', { name });
                 const save = document.createElement('button');
-                save.textContent = 'Save';
+                save.textContent = tr('Save');
                 save.onclick = () => saveNotifyApp(name, { except: pattern.value }, pattern);
                 row.append(label, pattern, save);
                 return row;
             }));
-            if (!apps.length) list.textContent = 'None has shown a notification yet.';
+            if (!apps.length) list.textContent = tr('None has shown a notification yet.');
         }
 
         async function saveNotifyApp(name, change, pattern) {
@@ -1125,21 +1159,21 @@
                 const row = document.createElement('div');
                 row.className = 'row';
                 if (shared) {
-                    row.textContent = `${name}: ${command} (for every device, from the config file)`;
+                    row.textContent = tr('{name}: {command} (for every device, from the config file)', { name, command });
                     return row;
                 }
-                const nameField = input('input', name, `Name of ${name}`, 1);
-                const commandField = input('textarea', command, `What ${name} runs`, 2);
+                const nameField = input('input', name, tr('Name of {name}', { name }), 1);
+                const commandField = input('textarea', command, tr('What {name} runs', { name }), 2);
                 Object.assign(row, { key, fields: [nameField, commandField] });
                 row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
                 const save = () => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields);
-                row.append(nameField, commandField, button('Save', save), button('Remove', () => saveCommand(key, null, [])));
+                row.append(nameField, commandField, button(tr('Save'), save), button(tr('Remove'), () => saveCommand(key, null, [])));
                 return row;
             }));
-            if (!commands.length) list.textContent = 'None yet.';
+            if (!commands.length) list.textContent = tr('None yet.');
             readyMade = ready_made;
             const choose = document.getElementById('ready-made-commands');
-            choose.replaceChildren(...['Common ones', ...ready_made.map((c) => c.name)].map((name) => {
+            choose.replaceChildren(...[tr('Common ones'), ...ready_made.map((c) => c.name)].map((name) => {
                 const option = document.createElement('option');
                 option.textContent = name;
                 return option;
@@ -1259,9 +1293,9 @@
             const show = (text) => { if (currentDeviceId === device) status.textContent = text; };
             try {
                 const res = await fetchAPI('POST', `/devices/${device}/settings/ring-sound/play`);
-                show(res.data.ringing ? 'Playing the saved sound' : 'It is playing already');
+                show(res.data.ringing ? tr('Playing the saved sound') : tr('It is playing already'));
             } catch (e) {
-                show(e.message);
+                show(tr(e.message));
             }
         }
 
@@ -1283,9 +1317,9 @@
             document.getElementById('selected-device-name').textContent = d.name || d.id;
 
             let badges = '';
-            if (d.pair_state === 'paired') badges += '<span class="badge paired">Paired</span>';
-            if (d.state === 'connected') badges += '<span class="badge connected">Connected</span>';
-            if (d.pair_state === 'requested_by_peer') badges += '<span class="badge pairreq">Pair request</span>';
+            if (d.pair_state === 'paired') badges += `<span class="badge paired">${tr('Paired')}</span>`;
+            if (d.state === 'connected') badges += `<span class="badge connected">${tr('Connected')}</span>`;
+            if (d.pair_state === 'requested_by_peer') badges += `<span class="badge pairreq">${tr('Pair request')}</span>`;
             document.getElementById('selected-device-badges').innerHTML = badges;
 
             renderPairing(d);
@@ -1312,7 +1346,7 @@
         function showLocked(locked) {
             lockedSeq++;
             deviceLocked = Boolean(locked);
-            document.getElementById('lock-device').textContent = deviceLocked ? 'Unlock its screen' : 'Lock its screen';
+            document.getElementById('lock-device').textContent = deviceLocked ? tr('Unlock its screen') : tr('Lock its screen');
         }
 
         function withdrawLock() {
@@ -1352,7 +1386,7 @@
         function showMonitor(active) {
             monitorSeq++;
             isMonitor = active;
-            document.getElementById('use-as-monitor').textContent = active ? 'Stop using it as a monitor' : 'Use it as an extra monitor';
+            document.getElementById('use-as-monitor').textContent = active ? tr('Stop using it as a monitor') : tr('Use it as an extra monitor');
         }
 
         // Only another computer can be one.
@@ -1379,11 +1413,11 @@
         // --- This computer ---
 
         const SHORTCUTS = {
-            off: 'Keys that ring a device, send it the clipboard, run its commands and more.',
-            asked: 'Your desktop may be asking you for the keys now.',
-            on: "Change the keys in your desktop's settings, under this program's shortcuts.",
-            refused: 'Turned off, as the dialog for the keys was closed.',
-            unavailable: 'This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME',
+            off: tr('Keys that ring a device, send it the clipboard, run its commands and more.'),
+            asked: tr('Your desktop may be asking you for the keys now.'),
+            on: tr("Change the keys in your desktop's settings, under this program's shortcuts."),
+            refused: tr('Turned off, as the dialog for the keys was closed.'),
+            unavailable: tr('This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME'),
         };
 
         function showShortcuts({ state, keys }) {
@@ -1414,16 +1448,16 @@
         }
 
         const EVENTS = {
-            pairing: 'A device wants to pair',
-            call: 'Incoming call',
-            missed_call: 'Missed call',
-            battery: 'Battery low or charged',
-            ping: 'Ping',
-            notification: 'Notification from a device',
-            files: 'Files sent and received',
-            text: 'Text or link received',
-            lock: 'Device locked from here',
-            problem: 'Something did not work',
+            pairing: tr('A device wants to pair'),
+            call: tr('Incoming call'),
+            missed_call: tr('Missed call'),
+            battery: tr('Battery low or charged'),
+            ping: tr('Ping'),
+            notification: tr('Notification from a device'),
+            files: tr('Files sent and received'),
+            text: tr('Text or link received'),
+            lock: tr('Device locked from here'),
+            problem: tr('Something did not work'),
         };
 
         let computerSeq = 0;
@@ -1447,8 +1481,8 @@
                 name.textContent = address;
                 const remove = document.createElement('button');
                 remove.className = 'secondary';
-                remove.textContent = 'Remove';
-                remove.ariaLabel = `Remove ${address}`;
+                remove.textContent = tr('Remove');
+                remove.ariaLabel = tr('Remove {address}', { address });
                 remove.onclick = () => saveComputer({ addresses: computerAddresses.filter((a) => a !== address) });
                 row.append(name, remove);
                 return row;
@@ -1461,15 +1495,15 @@
             const label = EVENTS[kind] || kind;
             const row = make('div', { style: 'padding:0.3rem 0;' });
             row.append(make('div', { textContent: label }));
-            for (const [name, text] of [['popup', 'Popup'], ['sound', 'Sound']]) {
+            for (const [name, text] of [['popup', tr('Popup')], ['sound', tr('Sound')]]) {
                 const box = make('input', { type: 'checkbox', checked: alert[name], ariaLabel: `${label}: ${text}` });
                 box.style = 'width:auto;';
                 // What was refused goes back.
                 box.onchange = async () => { box.checked = await save({ [name]: box.checked }) ? box.checked : alert[name]; };
-                row.append(box, make('span', { textContent: ` ${text} `, style: 'margin-right:0.8rem;' }));
+                row.append(box, make('span', { textContent: ` ${text} `, style: 'margin-inline-end:0.8rem;' }));
             }
             if (alert.sound) {
-                const file = make('input', { type: 'text', value: alert.sound_file, placeholder: 'Sound file', ariaLabel: `${label}: sound file` });
+                const file = make('input', { type: 'text', value: alert.sound_file, placeholder: tr('Sound file'), ariaLabel: tr('{label}: sound file', { label }) });
                 file.onchange = () => save({ sound_file: file.value.trim() });
                 row.append(file);
             }
@@ -1488,14 +1522,14 @@
                 const res = await fetchAPI(change ? 'PUT' : 'GET', '/computer', change);
                 if (turn !== computerSeq) return true;
                 showComputer(res.data);
-                status.textContent = change ? 'Saved' : '';
+                status.textContent = change ? tr('Saved') : '';
                 // Whether it works is known a moment later.
                 if (change && 'bluetooth' in change) setTimeout(() => askComputer().catch(() => {}), 2000);
                 form.disabled = false;
                 return true;
             } catch (e) {
                 if (turn !== computerSeq) return false;
-                status.textContent = e.message;
+                status.textContent = tr(e.message);
                 // What was typed stays, to be corrected; a box goes back.
                 if (change) form.disabled = false;
                 for (const box of ['visible', 'lan', 'bluetooth', 'tray', 'shortcuts', 'browser']) {
@@ -1511,8 +1545,8 @@
         function showRinging(device) {
             ringingSeq++;
             document.getElementById('ringing').style.display = device ? '' : 'none';
-            const name = knownDevices.find((d) => d.id === device)?.name || 'A device';
-            document.getElementById('ringing-for').textContent = device ? `${name} is looking for this computer.` : '';
+            const name = knownDevices.find((d) => d.id === device)?.name || tr('A device');
+            document.getElementById('ringing-for').textContent = device ? tr('{name} is looking for this computer.', { name }) : '';
         }
 
         async function askRinging() {
@@ -1542,21 +1576,21 @@
             try {
                 const res = await fetchAPI('POST', '/search');
                 status.textContent = !res.data.lan
-                    ? 'Not on the network: that is turned off under "This computer".'
+                    ? tr('Not on the network: that is turned off under "This computer".')
                     : res.data.visible
-                    ? 'Announced. Devices that hear it appear within seconds.'
-                    : 'Only paired devices and the addresses above were told: this computer is hidden.';
-            } catch (e) { status.textContent = e.message; }
+                    ? tr('Announced. Devices that hear it appear within seconds.')
+                    : tr('Only paired devices and the addresses above were told: this computer is hidden.');
+            } catch (e) { status.textContent = tr(e.message); }
         }
 
         // --- Pairing ---
 
         const PAIRING_FAILURES = {
-            timed_out: 'nobody answered in time.',
-            cancelled_there: 'the device refused, or took its request back.',
-            cancelled_here: 'it was cancelled on this computer.',
-            clocks_differ: "the device's clock and this computer's are more than half an hour apart.",
-            not_reachable: 'the device could not be reached.',
+            timed_out: tr('nobody answered in time.'),
+            cancelled_there: tr('the device refused, or took its request back.'),
+            cancelled_here: tr('it was cancelled on this computer.'),
+            clocks_differ: tr("the device's clock and this computer's are more than half an hour apart."),
+            not_reachable: tr('the device could not be reached.'),
         };
 
         function isPairing(d) {
@@ -1566,10 +1600,10 @@
         function renderPairing(d) {
             const asked = d.pair_state === 'requested_by_peer';
             const pairButton = document.getElementById('pair-button');
-            pairButton.textContent = asked ? 'Accept' : 'Pair';
+            pairButton.textContent = asked ? tr('Accept') : tr('Pair');
             pairButton.style.display = ['requested', 'paired'].includes(d.pair_state) ? 'none' : '';
             const cancel = document.getElementById('pair-cancel');
-            cancel.textContent = asked ? 'Reject' : 'Cancel';
+            cancel.textContent = asked ? tr('Reject') : tr('Cancel');
             cancel.style.display = isPairing(d) ? '' : 'none';
 
             const key = isPairing(d) ? d.verification_key : null;
@@ -1579,7 +1613,7 @@
             const why = isPairing(d) || d.pair_state === 'paired' ? null : d.pairing_failure;
             const failure = document.getElementById('pairing-failure');
             failure.style.display = why ? 'block' : 'none';
-            failure.textContent = why ? `Not paired: ${PAIRING_FAILURES[why] || why}` : '';
+            failure.textContent = why ? tr('Not paired: {reason}', { reason: PAIRING_FAILURES[why] || tr(why) }) : '';
 
             const encryption = document.getElementById('encryption');
             encryption.style.display = d.pair_state === 'paired' ? '' : 'none';
@@ -1602,10 +1636,10 @@
         function encryptionText(info) {
             const pairs = (hex) => hex.match(/../g).join(':');
             return [
-                `Verification key: ${info.verification_key || 'not kept; pair again to see it'}`,
-                `This computer's certificate (SHA-256): ${pairs(info.own_fingerprint)}`,
-                `The device's certificate (SHA-256): ${pairs(info.device_fingerprint)}`,
-                `Protocol version: ${info.protocol_version}`,
+                tr('Verification key: {key}', { key: info.verification_key || tr('not kept; pair again to see it') }),
+                tr("This computer's certificate (SHA-256): {fingerprint}", { fingerprint: pairs(info.own_fingerprint) }),
+                tr("The device's certificate (SHA-256): {fingerprint}", { fingerprint: pairs(info.device_fingerprint) }),
+                tr('Protocol version: {version}', { version: info.protocol_version }),
             ].join('\n');
         }
 
@@ -1616,7 +1650,7 @@
             try {
                 text = encryptionText((await fetchAPI('GET', `/devices/${device}/encryption`)).data);
             } catch (e) {
-                text = e.message;
+                text = tr(e.message);
             }
             if (device === currentDeviceId) document.getElementById('encryption-text').textContent = text;
         }
@@ -1634,14 +1668,14 @@
                     path = '/ping';
                     body = { device_id: currentDeviceId };
                 } else if (pathSegment === 'connect') {
-                    const ip = prompt("Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):");
+                    const ip = prompt(tr('Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):'));
                     if (!ip) return;
                     body = { address: ip };
                 }
                 await fetchAPI(method, path, body);
                 logEvent('ACTION', `Triggered ${pathSegment}`);
                 setTimeout(loadDevices, 1000);
-            } catch(e) { alert(e.message); }
+            } catch(e) { alert(tr(e.message)); }
         }
 
         async function requestData(plugin) {
@@ -1649,7 +1683,7 @@
             try {
                 await fetchAPI('POST', `/devices/${currentDeviceId}/${plugin}/request`);
                 logEvent('ACTION', `Requested update for ${plugin}`);
-            } catch(e) { alert(e.message); }
+            } catch(e) { alert(tr(e.message)); }
         }
 
         async function refreshData(plugin) {
@@ -1739,7 +1773,7 @@
             if (!notes.length) {
                 const empty = document.createElement('div');
                 empty.className = 'empty';
-                empty.textContent = 'No active notifications';
+                empty.textContent = tr('No active notifications');
                 list.replaceChildren(empty);
                 return;
             }
@@ -1779,8 +1813,8 @@
                 showIcon(icon, n.iconUrl);
                 entry.append(icon);
             }
-            entry.append(make('strong', n.appName || 'Unknown'));
-            if (device) entry.append(make('span', ` on ${device}`, { color: '#888' }));
+            entry.append(make('strong', n.appName || tr('Unknown')));
+            if (device) entry.append(make('span', ` ${tr('on {device}', { device })}`, { color: '#888' }));
             entry.append(make('div', n.groupName || n.title || ''));
             const said = (Array.isArray(n.conversation) ? n.conversation : []).filter((m) => m?.content);
             for (const m of said) {
@@ -1812,11 +1846,11 @@
             if (n.replyId) {
                 reply = make('input', '', { marginTop: '0.3rem' });
                 reply.type = 'text';
-                reply.placeholder = `Reply to ${n.groupName || n.title || n.appName}`;
+                reply.placeholder = tr('Reply to {name}', { name: n.groupName || n.title || n.appName });
                 reply.value = replyDrafts.get(key) ?? '';
                 reply.noteKey = key;
                 reply.oninput = () => replyDrafts.set(key, reply.value);
-                const send = button('Send', async () => {
+                const send = button(tr('Send'), async () => {
                     const message = reply.value;
                     if (!message.trim()) return;
                     await fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/reply`, { message });
@@ -1834,7 +1868,7 @@
                 const press = () => fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/action`, { action });
                 if (action) entry.append(button(action, press, `${key} phone:${action}`));
             }
-            if (n.isClearable) entry.append(button('Dismiss', () => fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/dismiss`)));
+            if (n.isClearable) entry.append(button(tr('Dismiss'), () => fetchAPI('POST', `/devices/${n.deviceId}/notification/${id}/dismiss`)));
             return { entry, reply };
         }
 
@@ -1874,17 +1908,18 @@
             const eventColors = { ringing: '#ffcc00', talking: '#00d4ff', missedCall: '#ff4444' };
             const ended = typeof c.endedAt === 'number' && typeof c.receivedAt === 'number';
             let label;
-            if (c.event === 'missedCall') label = 'missed call';
+            if (c.event === 'missedCall') label = tr('missed call');
             else if (c.event === 'talking') {
-                label = ended ? `answered, ${Math.max(0, Math.round((c.endedAt - c.receivedAt) / 1000))} s` : 'answered';
-            } else if (c.event === 'ringing') label = ended ? 'rang' : 'ringing';
+                const seconds = Math.max(0, Math.round((c.endedAt - c.receivedAt) / 1000));
+                label = ended ? tr('answered, {seconds} s', { seconds }) : tr('answered');
+            } else if (c.event === 'ringing') label = ended ? tr('rang') : tr('ringing');
             else label = String(c.event || '');
             return {
                 icon: Object.hasOwn(eventIcons, c.event) ? eventIcons[c.event] : '📱',
                 color: Object.hasOwn(eventColors, c.event) ? eventColors[c.event] : '#888',
                 label,
                 name: c.contactName || '',
-                number: c.phoneNumber || 'Unknown',
+                number: c.phoneNumber || tr('Unknown'),
                 // receivedAt is rust-connect's own clock, in ms.
                 time: smsTime(c.receivedAt),
             };
@@ -1896,16 +1931,24 @@
             if (typeof seconds !== 'number') return '';
             const minutes = Math.round(seconds / 60);
             const hours = Math.floor(minutes / 60);
-            const time = hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
-            return charging ? `Full in about ${time}` : `About ${time} left`;
+            if (hours > 0) {
+                return charging
+                    ? tr('Full in about {hours} h {minutes} min', { hours, minutes: minutes % 60 })
+                    : tr('About {hours} h {minutes} min left', { hours, minutes: minutes % 60 });
+            }
+            return charging
+                ? tr('Full in about {minutes} min', { minutes })
+                : tr('About {minutes} min left', { minutes });
         }
 
         // One line for each SIM, with its name where the phone gives one.
         function signalLines(sims) {
-            if (sims.length === 0) return ['No SIM'];
+            if (sims.length === 0) return [tr('No SIM')];
             return sims.map((sim, i) => {
-                const name = sim.name || (sims.length > 1 ? `SIM ${i + 1}` : '');
-                return `${name ? `${name}: ` : ''}${sim.network_type}, signal ${sim.signal_strength} of 4`;
+                const name = sim.name || (sims.length > 1 ? tr('SIM {number}', { number: i + 1 }) : '');
+                return name
+                    ? tr('{name}: {network}, signal {strength} of 4', { name, network: sim.network_type, strength: sim.signal_strength })
+                    : tr('{network}, signal {strength} of 4', { network: sim.network_type, strength: sim.signal_strength });
             });
         }
 
@@ -1928,7 +1971,7 @@
                 // -1: the device has no battery.
                 const known = charge !== undefined && charge !== null && charge >= 0;
                 if (levelEl) levelEl.textContent = known ? `${charge}%` : '--%';
-                if (chargingEl) chargingEl.textContent = !known ? 'Unknown' : charging ? 'Charging ⚡' : 'Discharging';
+                if (chargingEl) chargingEl.textContent = !known ? tr('Unknown') : charging ? tr('Charging ⚡') : tr('Discharging');
                 const leftEl = document.getElementById('battery-left');
                 if (leftEl) leftEl.textContent = known ? batteryLeft(payload.seconds_left, charging) : '';
             }
@@ -1954,7 +1997,8 @@
                 const statusEl = document.getElementById('clipboard-status');
                 const time = new Date().toLocaleTimeString();
                 if (statusEl) statusEl.textContent = payload.filename
-                    ? `On the clipboard: ${payload.filename}` : `Last synced: ${time}`;
+                    ? tr('On the clipboard: {filename}', { filename: payload.filename })
+                    : tr('Last synced: {time}', { time });
             }
             
             if (plugin === 'sftp') {
@@ -1967,7 +2011,7 @@
                 container.replaceChildren();
                 if (!calls.length) {
                     // Static markup — no peer data, safe as innerHTML.
-                    container.innerHTML = '<div class="empty">No telephony events recorded</div>';
+                    container.innerHTML = `<div class="empty">${tr('No telephony events recorded')}</div>`;
                     return;
                 }
                 calls.slice().reverse().forEach(c => {
@@ -2050,7 +2094,7 @@
             }
             inputGoes = false;
             if (!failed) status.textContent = '';
-            else if (device === currentDeviceId) status.textContent = `That did not arrive: ${failed.message}`;
+            else if (device === currentDeviceId) status.textContent = tr('That did not arrive: {error}', { error: tr(failed.message) });
         }
 
         function pointer(body) {
@@ -2163,8 +2207,8 @@
 
         function showKeyboardReady(ready) {
             document.getElementById('keyboard-hint').textContent = ready
-                ? 'Tab goes there too. Shift and Tab leaves this field.'
-                : 'Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard.';
+                ? tr('Tab goes there too. Shift and Tab leaves this field.')
+                : tr('Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard.');
         }
 
         async function loadControl() {
@@ -2178,8 +2222,8 @@
             scrollsPhone = isPhone;
             scrolled = [0, 0];
             document.getElementById('pointer-hint').textContent = isPhone
-                ? 'Android needs "Remote mouse" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps.'
-                : 'The whole mouse is given back with Escape.';
+                ? tr('Android needs "Remote mouse" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps.')
+                : tr('The whole mouse is given back with Escape.');
             if (keyboard.data) showKeyboardReady(keyboard.data.ready);
         }
 
@@ -2207,7 +2251,7 @@
             try {
                 await fetchAPI('POST', '/clipboard', { content });
                 logEvent('ACTION', 'Sent text to clipboard');
-            } catch(e) { alert(e.message); }
+            } catch(e) { alert(tr(e.message)); }
         }
 
         // `work` answers what to say about it.
@@ -2218,18 +2262,18 @@
             let said;
             try {
                 said = await work(device);
-            } catch(e) { said = e.message; }
+            } catch(e) { said = tr(e.message); }
             if (currentDeviceId === device) result.textContent = said;
         }
 
         const sendClipboard = () => reportClipboard(async (device) => {
             await fetchAPI('POST', `/devices/${device}/clipboard`, {});
-            return 'Sent to this device.';
+            return tr('Sent to this device.');
         });
 
         const takeClipboard = () => reportClipboard(async (device) => {
             const res = await fetchAPI('POST', `/devices/${device}/clipboard/take`);
-            return res.data.on_clipboard ? 'It is on your clipboard.' : 'This computer has no clipboard to put it on.';
+            return res.data.on_clipboard ? tr('It is on your clipboard.') : tr('This computer has no clipboard to put it on.');
         });
 
         async function sendNotification() {
@@ -2239,14 +2283,14 @@
             try {
                 await fetchAPI('POST', `/devices/${currentDeviceId}/notification`, { 
                     id: Math.floor(Math.random()*100000).toString(),
-                    title: title || 'Test Notification', 
-                    text: body || 'Hello from rust-connect!', 
-                    is_cancel: false 
+                    title: title || tr('Test Notification'),
+                    text: body || tr('Hello from rust-connect!'),
+                    is_cancel: false
                 });
                 logEvent('ACTION', 'Sent test notification');
                 document.getElementById('notif-title').value = '';
                 document.getElementById('notif-body').value = '';
-            } catch(e) { alert(e.message); }
+            } catch(e) { alert(tr(e.message)); }
         }
 
         function scheduleCallsRefresh() {
@@ -2269,6 +2313,9 @@
         }
 
         // --- Messages ---
+
+        // What a message the phone has not sent yet says.
+        const SMS_NOT_SENT = { 4: tr('sending'), 5: tr('not sent'), 6: tr('waiting') };
 
         function smsNumber(text) {
             return String(text ?? '').replace(/[\s()+.-]/g, '').replace(/^0+/, '');
@@ -2324,7 +2371,7 @@
             const resp = await fetch(API_BASE + path, { headers: { 'X-API-Key': apiKey } });
             if (resp.ok) return resp.blob();
             const said = await resp.json().catch(() => null);
-            throw new Error(said?.error?.message || `HTTP ${resp.status}`);
+            throw new Error(said?.error?.message || tr('HTTP {status}', { status: resp.status }));
         }
 
         async function showSmsPhoto(img, contact) {
@@ -2355,7 +2402,7 @@
             const wanted = (document.getElementById('sms-search').value || '').trim().toLowerCase();
             const rows = [];
             for (const t of smsThreads) {
-                const numbers = (t.addresses || []).map((a) => a.address).filter(Boolean).join(', ') || 'Unknown';
+                const numbers = (t.addresses || []).map((a) => a.address).filter(Boolean).join(', ') || tr('Unknown');
                 const name = t.name || numbers;
                 smsThreadNames[t.thread_id] = name;
                 const text = [name, numbers, t.snippet].join('\n').toLowerCase();
@@ -2366,7 +2413,7 @@
             if (rows.length) return;
             const empty = document.createElement('div');
             empty.className = 'empty';
-            empty.textContent = wanted ? 'No conversation found' : 'No conversations yet';
+            empty.textContent = wanted ? tr('No conversation found') : tr('No conversations yet');
             container.appendChild(empty);
         }
 
@@ -2407,7 +2454,7 @@
             title.style.fontWeight = unread ? 'bold' : 'normal';
             title.style.color = unread ? '#fff' : '#ccc';
             const snippet = document.createElement('div');
-            snippet.textContent = t.snippet || '(picture or attachment)';
+            snippet.textContent = t.snippet || tr('(picture or attachment)');
             snippet.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
             snippet.style.color = unread ? '#ddd' : '#888';
             const date = document.createElement('div');
@@ -2461,7 +2508,7 @@
                 const sender = document.createElement('strong');
                 sender.style.color = '#00d4ff';
                 // In a group the first address is who wrote it.
-                sender.textContent = smsNameOf(m.addresses?.[0]?.address || 'Unknown');
+                sender.textContent = smsNameOf(m.addresses?.[0]?.address || tr('Unknown'));
                 bubble.appendChild(sender);
             }
             const body = document.createElement('div');
@@ -2472,18 +2519,18 @@
             const foot = document.createElement('div');
             foot.style.cssText = 'display:flex; gap:0.75rem; align-items:center; color:#888; font-size:0.7rem;';
             const when = document.createElement('span');
-            when.textContent = smsTime(m.date) + ({ 4: ' · sending', 5: ' · not sent', 6: ' · waiting' }[m.type] || '');
+            when.textContent = smsTime(m.date) + (SMS_NOT_SENT[m.type] ? ` · ${SMS_NOT_SENT[m.type]}` : '');
             foot.appendChild(when);
             if (m.body) {
                 const copy = document.createElement('button');
                 copy.className = 'secondary';
                 copy.style.cssText = 'padding:0 0.4rem; font-size:0.7rem;';
-                copy.textContent = 'Copy';
+                copy.textContent = tr('Copy');
                 copy.addEventListener('click', async () => {
                     try {
                         await navigator.clipboard.writeText(m.body);
-                        copy.textContent = 'Copied';
-                    } catch (e) { copy.textContent = 'Could not copy'; }
+                        copy.textContent = tr('Copied');
+                    } catch (e) { copy.textContent = tr('Could not copy'); }
                 });
                 foot.appendChild(copy);
             }
@@ -2504,13 +2551,13 @@
             if (typeof thumb === 'string' && thumb.length <= 256 * 1024 && /^[A-Za-z0-9+/=]+$/.test(thumb)) {
                 const img = document.createElement('img');
                 img.src = `data:image/png;base64,${thumb}`;
-                img.alt = a.mime_type || 'File';
+                img.alt = a.mime_type || tr('File');
                 img.style.cssText = 'max-width:200px; display:block;';
                 button.appendChild(img);
             } else {
-                button.textContent = `Open ${a.mime_type || 'file'}`;
+                button.textContent = tr('Open {kind}', { kind: a.mime_type || tr('file') });
             }
-            button.title = 'Open in full';
+            button.title = tr('Open in full');
             button.addEventListener('click', () => openSmsFile(a, button));
             return button;
         }
@@ -2520,7 +2567,7 @@
             const device = currentDeviceId;
             const thread = openSmsThreadId;
             button.disabled = true;
-            setSmsStatus('Getting it from the phone…');
+            setSmsStatus(tr('Getting it from the phone…'));
             try {
                 const blob = await fileFrom(`/devices/${device}/sms/attachments/${encodeURIComponent(a.part_id)}`);
                 if (currentDeviceId !== device || openSmsThreadId !== thread) return;
@@ -2535,7 +2582,7 @@
                     shown.style.cssText = 'max-width:90vw; max-height:80vh;';
                     if (tag !== 'img') shown.controls = true;
                 } else {
-                    shown.textContent = `A file of the kind ${a.mime_type || 'unknown'}`;
+                    shown.textContent = tr('A file of the kind {kind}', { kind: a.mime_type || tr('unknown') });
                 }
                 document.getElementById('sms-viewer-content').replaceChildren(shown);
                 const save = document.getElementById('sms-viewer-save');
@@ -2543,7 +2590,7 @@
                 save.download = a.unique_identifier || 'file';
                 document.getElementById('sms-viewer').showModal();
             } catch (e) {
-                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(e.message);
+                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(tr(e.message));
             } finally {
                 button.disabled = false;
             }
@@ -2581,7 +2628,9 @@
             const text = document.getElementById('sms-msg').value;
             const { used, parts, room } = smsLength(text);
             document.getElementById('sms-count').textContent = !text ? ''
-                : `${used}/${room}${parts > 1 ? ` in ${parts} messages` : ''}`;
+                : parts > 1
+                ? tr('{used}/{room} in {count} messages', { used, room, count: parts })
+                : `${used}/${room}`;
         }
 
         // What is being written in a conversation stays with it.
@@ -2626,14 +2675,14 @@
             select.replaceChildren(...sims.map((sim, i) => {
                 const option = document.createElement('option');
                 option.value = sim.id;
-                option.textContent = sim.name || `SIM ${i + 1}`;
+                option.textContent = sim.name || tr('SIM {number}', { number: i + 1 });
                 option.selected = sim.id === own;
                 return option;
             }));
             if (!sims.some((sim) => sim.id === own)) {
                 const any = document.createElement('option');
                 any.value = '';
-                any.textContent = "The phone's choice";
+                any.textContent = tr("The phone's choice");
                 any.selected = true;
                 select.prepend(any);
             }
@@ -2645,7 +2694,7 @@
             leaveSmsThread();
             openSmsThreadId = null;
             startSmsDraft('new');
-            clearSmsThreadPane('New message', '');
+            clearSmsThreadPane(tr('New message'), '');
             renderSmsRecipients();
             document.getElementById('sms-thread-detail').style.display = 'block';
             document.getElementById('sms-to').focus();
@@ -2673,7 +2722,7 @@
             if (!number && named.length === 1 && named[0].phoneNumbers.length === 1) number = named[0].phoneNumbers[0];
             if (!number && /^(\+?[\d\s().*#-]*\d[\d\s().*#-]*|[^\s@]+@[^\s@]+)$/.test(text)) number = text;
             if (!number) {
-                setSmsStatus(named.length ? 'Pick one of their numbers from the list.' : `No contact is called ${text}.`);
+                setSmsStatus(named.length ? tr('Pick one of their numbers from the list.') : tr('No contact is called {name}.', { name: text }));
                 return false;
             }
             setSmsStatus('');
@@ -2689,7 +2738,7 @@
                 chip.className = 'secondary';
                 chip.style.cssText = 'margin:0 0.5rem 0.5rem 0;';
                 chip.textContent = `${smsNameOf(number)} ✕`;
-                chip.title = `${number}: click to remove`;
+                chip.title = tr('{number}: click to remove', { number });
                 chip.addEventListener('click', () => {
                     smsRecipients = smsRecipients.filter((r) => r !== number);
                     renderSmsRecipients();
@@ -2709,7 +2758,7 @@
                 chip.className = 'secondary';
                 chip.style.cssText = 'margin:0 0.5rem 0.5rem 0;';
                 chip.textContent = `${file.name} ✕`;
-                chip.title = 'Click to remove';
+                chip.title = tr('Click to remove');
                 chip.addEventListener('click', () => {
                     smsFiles = smsFiles.filter((f) => f !== file);
                     renderSmsFiles();
@@ -2722,7 +2771,7 @@
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
-                reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+                reader.onerror = () => reject(new Error(tr('Could not read {name}', { name: file.name })));
                 reader.readAsDataURL(file);
             });
         }
@@ -2740,15 +2789,15 @@
             const to = asked && [...asked];
             const text = field.value;
             const files = smsFiles;
-            if (thread === null && !to?.length) return setSmsStatus('Who is it for?');
-            if (!text.trim() && !files.length) return setSmsStatus('There is nothing to send.');
+            if (thread === null && !to?.length) return setSmsStatus(tr('Who is it for?'));
+            if (!text.trim() && !files.length) return setSmsStatus(tr('There is nothing to send.'));
             // Not read for nothing: the daemon takes no more than this.
             if (files.reduce((sum, file) => sum + (file.size || 0), 0) > 20 * 1024 * 1024) {
-                return setSmsStatus('The files are larger than 20 MB together.');
+                return setSmsStatus(tr('The files are larger than 20 MB together.'));
             }
             const isStill = () => currentDeviceId === device && openSmsThreadId === thread && smsRecipients === asked;
             button.disabled = true;
-            setSmsStatus('Sending…');
+            setSmsStatus(tr('Sending…'));
             try {
                 const message = { messageBody: text };
                 if (thread === null) message.addresses = to;
@@ -2776,7 +2825,7 @@
                 setSmsStatus('');
                 document.getElementById('sms-thread-messages').appendChild(smsSendingRow(sent)).scrollIntoView?.();
             } catch (e) {
-                if (isStill()) setSmsStatus(e.message);
+                if (isStill()) setSmsStatus(tr(e.message));
             } finally {
                 button.disabled = false;
             }
@@ -2788,10 +2837,10 @@
             bubble.style.opacity = '0.6';
             const body = document.createElement('div');
             body.style.cssText = 'white-space:pre-wrap; overflow-wrap:anywhere;';
-            body.textContent = sent.text || `${sent.files} file${sent.files === 1 ? '' : 's'}`;
+            body.textContent = sent.text || tr('Files: {count}', { count: sent.files });
             const note = document.createElement('div');
             note.style.cssText = 'color:#888; font-size:0.7rem;';
-            note.textContent = 'given to the phone';
+            note.textContent = tr('given to the phone');
             bubble.append(body, note);
             return bubble;
         }
@@ -2831,13 +2880,13 @@
             button.disabled = true;
             try {
                 await fetchAPI('POST', `/devices/${device}/sms/threads/${thread}/request?before=${oldest}`);
-                setSmsStatus('Asking the phone…');
+                setSmsStatus(tr('Asking the phone…'));
                 setTimeout(() => {
                     if (currentDeviceId !== device || openSmsThreadId !== thread) return;
-                    setSmsStatus(smsMessages.length > had ? '' : 'The phone has sent nothing older.');
+                    setSmsStatus(smsMessages.length > had ? '' : tr('The phone has sent nothing older.'));
                 }, 5000);
             } catch (e) {
-                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(e.message);
+                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(tr(e.message));
             } finally {
                 button.disabled = false;
             }
@@ -2851,7 +2900,7 @@
                 await fetchAPI('DELETE', `/devices/${device}/sms/threads/${thread}`);
                 if (currentDeviceId === device && openSmsThreadId === thread) closeSmsThread();
             } catch (e) {
-                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(e.message);
+                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(tr(e.message));
             }
         }
 
@@ -2897,7 +2946,7 @@
             leaveSmsThread();
             openSmsThreadId = threadId;
             startSmsDraft(threadId);
-            clearSmsThreadPane(smsThreadNames[threadId] || `Thread ${threadId}`, 'Loading...');
+            clearSmsThreadPane(smsThreadNames[threadId] || tr('Thread {id}', { id: threadId }), tr('Loading...'));
             document.getElementById('sms-thread-detail').style.display = 'block';
             // Ask first, from the phone this click was for; nothing after
             // an await may assume the selection is unchanged. One that is
@@ -2922,8 +2971,8 @@
                 smsThreadShownId = threadId;
                 const data = res.data || res;
                 const messages = data.messages || [];
-                const name = smsThreadNames[threadId] || `Thread ${threadId}`;
-                document.getElementById('sms-thread-title').textContent = `${name} (${messages.length} messages)`;
+                const name = smsThreadNames[threadId] || tr('Thread {id}', { id: threadId });
+                document.getElementById('sms-thread-title').textContent = tr('{name} ({count} messages)', { name, count: messages.length });
                 const wasEmpty = !smsMessages.length;
                 const container = document.getElementById('sms-thread-messages');
                 // What is read further up stays where it is.
@@ -2943,7 +2992,7 @@
                 if (!messages.length && !sending.length) {
                     const empty = document.createElement('div');
                     empty.className = 'empty';
-                    empty.textContent = 'No messages stored for this conversation yet.';
+                    empty.textContent = tr('No messages stored for this conversation yet.');
                     container.appendChild(empty);
                 }
                 container.scrollTop = atEnd ? container.scrollHeight : container.scrollHeight - below;
@@ -2953,12 +3002,12 @@
                 // pane gets the error.
                 // A newer load of this thread may still succeed: let it.
                 if (stale() || smsThreadShownId === threadId || seq !== smsThreadSeq) return;
-                document.getElementById('sms-thread-title').textContent = `Thread ${threadId}`;
+                document.getElementById('sms-thread-title').textContent = tr('Thread {id}', { id: threadId });
                 const container = document.getElementById('sms-thread-messages');
                 container.replaceChildren();
                 const err = document.createElement('div');
                 err.className = 'empty';
-                err.textContent = `Could not load this conversation: ${e.message}`;
+                err.textContent = tr('Could not load this conversation: {error}', { error: tr(e.message) });
                 container.appendChild(err);
             }
         }
@@ -3039,7 +3088,7 @@
             if (!cards.length) {
                 const empty = document.createElement('div');
                 empty.className = 'empty';
-                empty.textContent = 'No media playing';
+                empty.textContent = tr('No media playing');
                 cards.push(empty);
             }
             // Put in again, a slider would lose the pointer that holds it.
@@ -3069,12 +3118,12 @@
             const button = (textContent, action) => add(row, 'button', {
                 textContent, className: 'secondary', onclick: () => askPlayer(name, { action }),
             });
-            card.previous = button('⏮ Previous', 'Previous');
-            card.rewind = button('⏪ Back', 'Rewind');
-            card.play = button('▶ Play', 'PlayPause');
-            card.stop = button('⏹ Stop', 'Stop');
-            card.forward = button('⏩ Forward', 'FastForward');
-            card.next = button('⏭ Next', 'Next');
+            card.previous = button(`⏮ ${tr('Previous')}`, 'Previous');
+            card.rewind = button(`⏪ ${tr('Back')}`, 'Rewind');
+            card.play = button(`▶ ${tr('Play')}`, 'PlayPause');
+            card.stop = button(`⏹ ${tr('Stop')}`, 'Stop');
+            card.forward = button(`⏩ ${tr('Forward')}`, 'FastForward');
+            card.next = button(`⏭ ${tr('Next')}`, 'Next');
             // While it is held it shows where it is, not how things are.
             const slider = (label, send) => {
                 const line = add(card.box, 'label');
@@ -3088,14 +3137,14 @@
                 input.style.flex = '1';
                 return { line, input, said: add(line, 'span') };
             };
-            card.position = slider('Position', (position_ms) => ({ position_ms }));
-            card.volume = slider('Volume', (volume) => ({ volume }));
+            card.position = slider(tr('Position'), (position_ms) => ({ position_ms }));
+            card.volume = slider(tr('Volume'), (volume) => ({ volume }));
             card.volume.input.max = 100;
-            card.loop = add(add(card.box, 'label', { textContent: 'Repeat ' }), 'select', {
+            card.loop = add(add(card.box, 'label', { textContent: `${tr('Repeat')} ` }), 'select', {
                 onchange: () => askPlayer(name, { loop_status: card.loop.value }),
             });
             card.loop.style.width = 'auto';
-            for (const [value, textContent] of [['None', 'nothing'], ['Track', 'this song'], ['Playlist', 'the list']]) {
+            for (const [value, textContent] of [['None', tr('nothing')], ['Track', tr('this song')], ['Playlist', tr('the list')]]) {
                 add(card.loop, 'option', { value, textContent });
             }
             const shuffle = add(card.box, 'label');
@@ -3104,16 +3153,16 @@
                 onchange: () => askPlayer(name, { shuffle: card.shuffle.checked }),
             });
             card.shuffle.style.width = 'auto';
-            add(shuffle, 'span', { textContent: ' Shuffle' });
+            add(shuffle, 'span', { textContent: ` ${tr('Shuffle')}` });
             return card;
         }
 
         function showPlayer(card) {
             const p = card.now;
             const there = (el, is) => { el.style.display = is ? '' : 'none'; };
-            card.title.textContent = p.title || 'Unknown Title';
-            card.by.textContent = [p.artist, p.album].filter(Boolean).join(' · ') || 'Unknown Artist';
-            card.play.textContent = p.isPlaying ? '⏸ Pause' : '▶ Play';
+            card.title.textContent = p.title || tr('Unknown Title');
+            card.by.textContent = [p.artist, p.album].filter(Boolean).join(' · ') || tr('Unknown Artist');
+            card.play.textContent = p.isPlaying ? `⏸ ${tr('Pause')}` : `▶ ${tr('Play')}`;
             card.play.disabled = !(p.isPlaying ? p.canPause : p.canPlay);
             card.previous.disabled = !p.canGoPrevious;
             card.next.disabled = !p.canGoNext;
@@ -3186,7 +3235,7 @@
                         headers: { ...(apiKey ? { 'X-API-Key': apiKey } : {}), 'Content-Type': 'application/octet-stream' },
                         body: file,
                     });
-                    if (!resp.ok) throw new Error((await resp.json()).error?.message || `HTTP ${resp.status}`);
+                    if (!resp.ok) throw new Error((await resp.json()).error?.message || tr('HTTP {status}', { status: resp.status }));
                     logEvent('ACTION', `Sent ${file.name}`);
                 } catch (e) {
                     await sendingFailed(batch, file.name, e.message);
@@ -3201,7 +3250,7 @@
             const mine = (await loadTransfers()).find((t) => t.batch === batch);
             if (mine?.state === 'cancelled' || mine?.state === 'done') return;
             if (mine?.state === 'running') cancelTransfer(mine.id).catch(() => {});
-            alert(`${name} was not sent: ${mine?.error || message}`);
+            alert(tr('{name} was not sent: {error}', { name, error: tr(mine?.error || message) }));
         }
 
         async function sendText() {
@@ -3217,9 +3266,9 @@
                 // Not what was typed meanwhile, nor for another device.
                 if (currentDeviceId !== device) return;
                 if (field.value === text) field.value = '';
-                status.textContent = isLink ? 'Link sent' : 'Text sent';
+                status.textContent = isLink ? tr('Link sent') : tr('Text sent');
             } catch (e) {
-                if (currentDeviceId === device) status.textContent = `Not sent: ${e.message}`;
+                if (currentDeviceId === device) status.textContent = tr('Not sent: {error}', { error: tr(e.message) });
             }
         }
 
@@ -3230,7 +3279,7 @@
             dragFiles(event, false);
             const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
             if (entries.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
-                alert('A folder cannot be sent. Open it and choose its files.');
+                alert(tr('A folder cannot be sent. Open it and choose its files.'));
                 return;
             }
             const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/);
@@ -3288,7 +3337,7 @@
             });
             list.rows = new Map(rows.map((row, i) => [mine[i].id, row]));
             if (rows.length !== list.children.length || rows.some((row, i) => row !== list.children[i])) list.replaceChildren(...rows);
-            if (!mine.length) list.textContent = 'None yet.';
+            if (!mine.length) list.textContent = tr('None yet.');
         }
 
         function transferRow(t) {
@@ -3297,11 +3346,11 @@
             row.style.alignItems = 'center';
             const text = document.createElement('span');
             text.style.flex = '1';
-            const way = t.direction === 'sending' ? 'To the device' : 'From the device';
-            const what = t.files > 1 ? `${t.files} files` : t.filename;
-            const states = { done: 'done', cancelled: 'cancelled', failed: t.files > 1 ? `failed, ${t.files_done} of ${t.files} done` : 'failed' };
+            const way = t.direction === 'sending' ? tr('To the device') : tr('From the device');
+            const what = t.files > 1 ? tr('{count} files', { count: t.files }) : t.filename;
+            const states = { done: tr('done'), cancelled: tr('cancelled'), failed: t.files > 1 ? tr('failed, {done} of {files} done', { done: t.files_done, files: t.files }) : tr('failed') };
             const say = (t) => {
-                const now = t.files > 1 ? `file ${Math.min(t.files_done + t.files_failed + 1, t.files)}, ${t.filename}` : '';
+                const now = t.files > 1 ? tr('file {count}, {name}', { count: Math.min(t.files_done + t.files_failed + 1, t.files), name: t.filename }) : '';
                 text.textContent = [`${way}: ${what}`, states[t.state] ?? now, t.state === 'failed' && t.error].filter(Boolean).join(', ');
             };
             say(t);
@@ -3314,8 +3363,8 @@
                 if (t.bytes) bar.value = t.bytes_done;
                 const cancel = document.createElement('button');
                 cancel.className = 'secondary';
-                cancel.textContent = 'Cancel';
-                cancel.onclick = () => cancelTransfer(t.id).catch((e) => alert(e.message));
+                cancel.textContent = tr('Cancel');
+                cancel.onclick = () => cancelTransfer(t.id).catch((e) => alert(tr(e.message)));
                 row.append(bar, cancel);
                 const about = ({ device_id, direction, state, files, filename, bytes }) =>
                     JSON.stringify([device_id, direction, state, files, files > 1 || filename, bytes]);
@@ -3339,13 +3388,13 @@
             const button = document.getElementById('browse-files');
             const say = (text) => { if (currentDeviceId === device) status.textContent = text; };
             button.disabled = true;
-            say('Asking the device…');
+            say(tr('Asking the device…'));
             try {
                 const { data } = await fetchAPI('POST', `/devices/${device}/sftp/browse`, { open: true, folder });
-                say(data.opened ? '' : 'No file manager could be started on this computer.');
+                say(data.opened ? '' : tr('No file manager could be started on this computer.'));
                 if (currentDeviceId === device) refreshData('sftp');
             } catch (e) {
-                say(e.message);
+                say(tr(e.message));
             } finally {
                 if (currentDeviceId === device) button.disabled = false;
             }
@@ -3357,9 +3406,9 @@
             let text = '';
             try {
                 const { data } = await fetchAPI('DELETE', `/devices/${device}/sftp/mount`);
-                if (data.mount_state !== 'unmounted') text = 'Still in use: close what has the files open and try again.';
+                if (data.mount_state !== 'unmounted') text = tr('Still in use: close what has the files open and try again.');
             } catch (e) {
-                text = e.message;
+                text = tr(e.message);
             }
             if (currentDeviceId !== device) return;
             document.getElementById('sftp-status').textContent = text;
@@ -3379,11 +3428,11 @@
                 row.style.alignItems = 'center';
                 const name = document.createElement('span');
                 name.style.flex = '1';
-                name.textContent = folder.name;
+                name.textContent = tr(folder.name);
                 name.title = folder.path;
                 const open = document.createElement('button');
                 open.className = 'secondary';
-                open.textContent = 'Open';
+                open.textContent = tr('Open');
                 open.onclick = () => browseFiles(folder.name);
                 row.append(name, open);
                 return row;
@@ -3427,7 +3476,7 @@
             if (!rows.length) {
                 const none = document.createElement('div');
                 none.className = 'empty';
-                none.textContent = 'It tells of no outputs. Computers do, phones do not.';
+                none.textContent = tr('It tells of no outputs. Computers do, phones do not.');
                 rows.push(none);
             }
             // Put in again, a slider would lose the pointer that holds it.
@@ -3447,7 +3496,7 @@
             row.box.style.marginBottom = '1rem';
             const used = add(row.box, 'label');
             row.used = add(used, 'input', {
-                type: 'radio', name: 'output', title: 'The one it uses',
+                type: 'radio', name: 'output', title: tr('The one it uses'),
                 onchange: () => askOutput(name, { enabled: true }),
             });
             row.used.style.width = 'auto';
@@ -3457,7 +3506,7 @@
             line.style.cssText = 'display:flex; gap:0.5rem; align-items:center;';
             // While it is held it shows where it is, not how things are.
             row.volume = add(line, 'input', {
-                type: 'range', min: 0, ariaLabel: 'Volume',
+                type: 'range', min: 0, ariaLabel: tr('Volume'),
                 oninput: () => { row.held = true; },
                 onchange: () => { row.held = false; askOutput(name, { volume: Number(row.volume.value) }); },
             });
@@ -3469,7 +3518,7 @@
                 onchange: () => askOutput(name, { muted: row.muted.checked }),
             });
             row.muted.style.width = 'auto';
-            add(muted, 'span', { textContent: ' Muted' });
+            add(muted, 'span', { textContent: ` ${tr('Muted')}` });
             return row;
         }
 
@@ -3495,28 +3544,30 @@
                 const run = document.createElement('button');
                 run.textContent = name;
                 run.disabled = away;
-                run.onclick = () => askForCommand(device, `${encodeURIComponent(key)}/trigger`, `Asked for ${name}`);
+                run.onclick = () => askForCommand(device, `${encodeURIComponent(key)}/trigger`, name);
                 const what = document.createElement('code');
                 what.style.overflowWrap = 'anywhere';
                 what.textContent = command;
                 row.append(run, what);
                 return row;
             }));
-            if (!byName.length) list.textContent = 'It offers none. Phones never do.';
+            if (!byName.length) list.textContent = tr('It offers none. Phones never do.');
             const edit = document.getElementById('edit-remote-commands');
             edit.style.display = can_add_command ? '' : 'none';
             edit.disabled = away;
         }
 
         function editRemoteCommands() {
-            return askForCommand(currentDeviceId, 'edit', 'Its list of commands opens on its own screen');
+            return askForCommand(currentDeviceId, 'edit');
         }
 
-        async function askForCommand(device, what, done) {
+        // Asks the device to run a command. What it says is in the log, which
+        // is in English.
+        async function askForCommand(device, what, name) {
             try {
                 await fetchAPI('POST', `/devices/${device}/remotecommands/${what}`);
-                logEvent('ACTION', done);
-            } catch (e) { alert(e.message); }
+                logEvent('ACTION', name ? `Asked for ${name}` : 'Its list of commands opens on its own screen');
+            } catch (e) { alert(tr(e.message)); }
         }
 
         // --- SSE & Event Log ---

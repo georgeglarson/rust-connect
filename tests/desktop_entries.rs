@@ -48,6 +48,36 @@ fn the_entries_start_the_installed_program() {
     assert_eq!(mode & 0o111, 0o111, "Plasma ignores it otherwise");
 }
 
+/// Where gettext is there to do it.
+#[test]
+fn what_is_installed_is_in_the_languages_there_are() {
+    if Command::new("msggrep").arg("--version").output().is_err() {
+        eprintln!("skipped: no gettext");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    install(dir.path(), &[]);
+    let read = |file: &str| std::fs::read_to_string(dir.path().join(file)).expect("installed");
+    let launcher = read(ENTRIES[0].0);
+    let mut lines = launcher.lines();
+    let comment = lines.find_map(|line| line.strip_prefix("Comment[de]="));
+    let comment = comment.expect("in German");
+    assert!(read(ENTRIES[2].0).contains("\nName[de]="));
+    let about = read("metainfo/io.github.georgeglarson.RustConnect.metainfo.xml");
+    assert!(about.contains("<summary xml:lang=\"de\">"), "{about}");
+    let widget = "plasma/plasmoids/io.github.georgeglarson.RustConnect";
+    let described = read(&format!("{widget}/metadata.json"));
+    let described: serde_json::Value = serde_json::from_str(&described).expect("JSON");
+    assert_eq!(described["KPlugin"]["Description[de]"], comment);
+    let messages = "de/LC_MESSAGES/plasma_applet_io.github.georgeglarson.RustConnect.mo";
+    let messages = format!("{widget}/contents/locale/{messages}");
+    assert!(dir.path().join(messages).exists());
+    let menu = dir.path().join("locale/de/LC_MESSAGES/rust-connect.mo");
+    let menu = Command::new("msgunfmt").arg(menu).output().expect("runs");
+    let menu = String::from_utf8_lossy(&menu.stdout);
+    assert!(menu.contains("msgid \"Send to {device}\""), "{menu}");
+}
+
 /// What the program opens is what the desktop is told it opens.
 #[test]
 fn the_launcher_takes_the_links_this_program_knows() {

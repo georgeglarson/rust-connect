@@ -162,15 +162,15 @@ async fn call(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About, in
         return;
     }
     let on = state.popups.device_name(device_id).await;
-    let on = on.unwrap_or_else(|| "the phone".to_string());
+    let on = on.unwrap_or_else(|| tr!("the phone").to_string());
     let (body, buttons, stays) = match info.event.as_str() {
         "ringing" => (
-            format!("Incoming call on {on}"),
-            vec![(MUTE, "Mute")],
+            tr!("Incoming call on {on}", on),
+            vec![(MUTE, tr!("Mute"))],
             Stays::OnScreen,
         ),
-        "talking" => (format!("Ongoing call on {on}"), vec![], Stays::Shortly),
-        "missedCall" => (format!("Missed call on {on}"), vec![], Stays::UntilClosed),
+        "talking" => (tr!("Ongoing call on {on}", on), vec![], Stays::Shortly),
+        "missedCall" => (tr!("Missed call on {on}", on), vec![], Stays::UntilClosed),
         _ => return,
     };
     about.call = None;
@@ -187,7 +187,7 @@ async fn call(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About, in
     let popup = Popup {
         summary: text(info.contact_name)
             .or_else(|| text(info.phone_number))
-            .unwrap_or_else(|| "Unknown caller".to_string()),
+            .unwrap_or_else(|| tr!("Unknown caller").to_string()),
         body,
         buttons,
         picture: picture.await.ok().flatten(),
@@ -224,7 +224,7 @@ async fn battery(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About,
     let popup = |summary: String| Popup {
         summary,
         body: format!("{}%", now.level),
-        buttons: vec![(RING, "Make it ring")],
+        buttons: vec![(RING, tr!("Make it ring"))],
         stays: Stays::UntilClosed,
         about: Some(Occasion::Battery),
         ..Popup::default()
@@ -240,7 +240,7 @@ async fn battery(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About,
     if now.low && about.low.is_none() {
         let shown = settings
             .battery_low
-            .then(|| show(state, device_id, popup(format!("{name}: battery low"))));
+            .then(|| show(state, device_id, popup(tr!("{name}: battery low", name))));
         about.low = Some((now.level, shown));
     }
 
@@ -251,7 +251,7 @@ async fn battery(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About,
         about.full = Some(show(
             state,
             device_id,
-            popup(format!("{name} is fully charged")),
+            popup(tr!("{name} is fully charged", name)),
         ));
     }
 
@@ -260,7 +260,11 @@ async fn battery(state: &Arc<AppState>, device_id: &DeviceId, about: &mut About,
         about.at = None;
     }
     if chosen > 0 && just_reached(chosen) {
-        about.at = Some(show(state, device_id, popup(format!("{name} has charged"))));
+        about.at = Some(show(
+            state,
+            device_id,
+            popup(tr!("{name} has charged", name)),
+        ));
     }
 }
 

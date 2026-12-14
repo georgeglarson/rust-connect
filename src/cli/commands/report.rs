@@ -22,14 +22,22 @@ pub(super) fn run(
         if json {
             writeln!(out, "{body}")?;
         } else {
-            let next = "Do what does not work, then: rust-connect report save";
-            writeln!(out, "Everything is logged in detail now. {next}")?;
+            writeln!(
+                out,
+                "{}",
+                tr!("Everything is logged in detail now. Do what does not work, then: rust-connect report save")
+            )?;
         }
         return Ok(());
     };
     // Not over what is there: it may be an earlier one.
-    let mut to = std::fs::File::create_new(file)
-        .map_err(|e| CliError::Usage(format!("cannot write {}: {e}", file.display())))?;
+    let mut to = std::fs::File::create_new(file).map_err(|e| {
+        CliError::Usage(tr!(
+            "cannot write {path}: {why}",
+            path = file.display(),
+            why = e
+        ))
+    })?;
     let saved = record(false).and_then(|body| {
         client.get_file("/api/v1/report/log", &mut to)?;
         Ok(body)
@@ -42,8 +50,7 @@ pub(super) fn run(
         writeln!(out, "{body}")?;
     } else {
         let file = file.display();
-        let look = "Look through it before you give it away: the names of files and of what is played can be in it.";
-        writeln!(out, "Saved {file}. {look}")?;
+        writeln!(out, "{}", tr!("Saved {file}. Look through it before you give it away: the names of files and of what is played can be in it.", file))?;
     }
     Ok(())
 }

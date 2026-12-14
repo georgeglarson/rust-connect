@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- This computer ---');
@@ -22,6 +23,7 @@ function open(answer) {
   const asked = [];
   const later = [];
   const ctx = vm.createContext({
+    tr,
     fetchAPI: async (method, path, body) => {
       // From the page's realm: compared as plain data.
       asked.push(JSON.parse(JSON.stringify([method, path, body ?? null])));
@@ -195,7 +197,7 @@ test('the page has words for every kind of event', () => {
   assert.equal(kinds.length, 10);
   for (const kind of kinds) {
     const name = kind.trim().replace(/(?<=[a-z])[A-Z]/g, (c) => `_${c}`).toLowerCase();
-    assert.ok(section.includes(`            ${name}: '`), name);
+    assert.ok(section.includes(`            ${name}: tr('`), name);
   }
 });
 

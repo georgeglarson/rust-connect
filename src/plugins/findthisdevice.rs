@@ -229,9 +229,9 @@ impl FindThisDevicePlugin {
                 return;
             };
             let popup = Popup {
-                summary: format!("{name} is looking for this computer"),
-                body: "It rings until it is found.".to_string(),
-                buttons: vec![(STOP, "Stop")],
+                summary: tr!("{name} is looking for this computer", name),
+                body: tr!("It rings until it is found.").to_string(),
+                buttons: vec![(STOP, tr!("Stop"))],
                 stays: Stays::OnScreen,
                 ..Popup::default()
             };

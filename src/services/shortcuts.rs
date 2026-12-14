@@ -261,7 +261,7 @@ async fn offer(state: &AppState) -> Vec<Offer> {
 fn offers_for(devices: &[Entry]) -> Vec<Offer> {
     let mut all = vec![Offer {
         id: "open".to_string(),
-        does: "Open Rust Connect".to_string(),
+        does: tr!("Open Rust Connect").to_string(),
         action: Action::OpenPage,
     }];
     for device in devices {
@@ -273,32 +273,37 @@ fn offers_for(devices: &[Entry]) -> Vec<Offer> {
             }
         };
         let action = Action::Ring(id.clone());
-        add(device.ring, "ring", format!("Ring {name}"), action);
+        add(device.ring, "ring", tr!("Ring {name}", name), action);
         let action = Action::SendClipboard(id.clone());
-        let does = format!("Send the clipboard to {name}");
+        let does = tr!("Send the clipboard to {name}", name);
         add(device.clipboard, "clipboard", does, action);
         let action = Action::SendFiles(id.clone());
         add(
             device.share,
             "files",
-            format!("Send files to {name}"),
+            tr!("Send files to {name}", name),
             action,
         );
         let action = Action::Browse(id.clone());
-        let does = format!("Browse the files of {name}");
+        let does = tr!("Browse the files of {name}", name);
         add(device.browse, "browse", does, action);
         let action = Action::Messages(id.clone());
         add(
             device.messages,
             "messages",
-            format!("Messages of {name}"),
+            tr!("Messages of {name}", name),
             action,
         );
         let action = Action::Control(id.clone());
-        add(device.control, "control", format!("Control {name}"), action);
+        add(
+            device.control,
+            "control",
+            tr!("Control {name}", name),
+            action,
+        );
         for (key, command) in &device.commands {
             let action = Action::Run(id.clone(), key.clone());
-            let does = format!("{command} on {name}");
+            let does = tr!("{command} on {name}", command, name);
             add(true, &format!("run/{key}"), does, action);
         }
     }

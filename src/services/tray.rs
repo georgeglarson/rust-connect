@@ -217,7 +217,7 @@ impl Shown {
         });
         let lines = lines.collect::<Vec<_>>().join("\n");
         if lines.is_empty() {
-            "No device is connected".to_string()
+            tr!("No device is connected").to_string()
         } else {
             lines
         }
@@ -288,12 +288,12 @@ pub(super) fn offers(state: &AppState, device: &Device) -> Entry {
 fn about(state: &AppState, device_id: &DeviceId) -> Vec<String> {
     let mut about = Vec::new();
     if let Some(battery) = state.plugins.battery.get_battery(device_id) {
-        let charging = if battery.is_charging {
-            ", charging"
+        let percent = battery.current_charge;
+        about.push(if battery.is_charging {
+            tr!("Battery: {percent}%, charging", percent)
         } else {
-            ""
-        };
-        about.push(format!("Battery: {}%{charging}", battery.current_charge));
+            tr!("Battery: {percent}%", percent)
+        });
     }
     for sim in state
         .plugins
@@ -301,16 +301,14 @@ fn about(state: &AppState, device_id: &DeviceId) -> Vec<String> {
         .sims(device_id)
         .unwrap_or_default()
     {
-        let name = sim
-            .name
-            .map(|name| format!(" ({name})"))
-            .unwrap_or_default();
-        about.push(match sim.signal_strength {
-            0.. => format!(
-                "Signal{name}: {} of 4, {}",
-                sim.signal_strength, sim.network_type
-            ),
-            _ => format!("Signal{name}: none"),
+        let (bars, network) = (sim.signal_strength, sim.network_type);
+        about.push(match (sim.name, bars) {
+            (None, 0..) => tr!("Signal: {bars} of 4, {network}", bars, network),
+            (None, _) => tr!("Signal: none").to_string(),
+            (Some(sim), 0..) => {
+                tr!("Signal ({sim}): {bars} of 4, {network}", sim, bars, network)
+            }
+            (Some(sim), _) => tr!("Signal ({sim}): none", sim),
         });
     }
     about
@@ -508,8 +506,8 @@ pub(super) fn start(state: &Arc<AppState>, action: Action) {
     tokio::spawn(async move {
         if let Err(error) = act(&state, action).await {
             let popup = Popup {
-                summary: "That did not work".to_string(),
-                body: error.to_string(),
+                summary: tr!("That did not work").to_string(),
+                body: crate::l10n::text(&error.to_string()).to_string(),
                 about: Some(Occasion::Problem),
                 ..Popup::default()
             };

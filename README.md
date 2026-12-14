@@ -341,6 +341,15 @@ every device endpoint, every plugin action, and the live event stream, so
 that a failure can be localized to the API rather than guessed at. Disable
 it with `ui_enabled = false` in the config file; it is on by default.
 
+## Languages
+
+Popups, the tray, the command line, the launcher and the Plasma widget are in the
+language of your desktop, the web page in the one of your browser, where there is
+a translation; the rest is in English. Most of the translations were made by a
+machine and no person has checked them yet. The short ones come from people who
+translated KDE Connect and GSConnect. Corrections are welcome, also of one entry:
+[docs/translating.md](docs/translating.md).
+
 ## Configuration
 
 Settings live in `~/.config/rust-connect/config.toml` (TOML; missing

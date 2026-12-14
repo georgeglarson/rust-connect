@@ -285,9 +285,9 @@ pub(crate) fn watch(state: &Arc<AppState>) {
                     clock_shown = Some(tokio::time::Instant::now());
                     let state = state.clone();
                     tokio::spawn(async move {
-                        let summary = |name: &str| format!("{name} could not pair");
+                        let summary = |name: &str| tr!("{name} could not pair", name);
                         let body =
-                            "Its clock and this computer's are more than half an hour apart.";
+                            tr!("Its clock and this computer's are more than half an hour apart.");
                         state
                             .popups
                             .show(&device_id, Occasion::Pairing, summary, body)
@@ -314,13 +314,13 @@ async fn show_request(
         return;
     };
     let body = match &asked.key {
-        Some(key) => format!("Accept only if the device shows the same key: {key}"),
-        None => "The device gave no key to compare.".to_string(),
+        Some(key) => tr!("Accept only if the device shows the same key: {key}", key),
+        None => tr!("The device gave no key to compare.").to_string(),
     };
     let popup = Popup {
-        summary: format!("{name} wants to pair"),
+        summary: tr!("{name} wants to pair", name),
         body,
-        buttons: vec![(ACCEPT, "Accept"), (REJECT, "Reject")],
+        buttons: vec![(ACCEPT, tr!("Accept")), (REJECT, tr!("Reject"))],
         stays: Stays::OnScreen,
         about: Some(Occasion::Pairing),
         ..Popup::default()

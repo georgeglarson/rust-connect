@@ -307,7 +307,6 @@ impl SharePlugin {
             Some(clipboard) => clipboard.receive_shared_text(device_id, text).await,
             None => false,
         };
-        let on_clipboard = if copied { ", on the clipboard" } else { "" };
         let link = opening::link_at_the_end(text);
         let opens = self.receiver.settings(device_id).open_links == OpenLinks::Text;
         if let Some(link) = link.filter(|_| opens) {
@@ -315,12 +314,18 @@ impl SharePlugin {
         }
         let file = file.map(|path| path.to_string_lossy().into_owned());
         let buttons = [
-            (file, "Open in text editor"),
-            (link.map(str::to_string), "Open link"),
+            (file, tr!("Open in text editor")),
+            (link.map(str::to_string), tr!("Open link")),
         ];
         self.receiver.say_with_buttons(
             device_id,
-            move |name| format!("Text from {name}{on_clipboard}"),
+            move |name| {
+                if copied {
+                    tr!("Text from {name}, on the clipboard", name)
+                } else {
+                    tr!("Text from {name}", name)
+                }
+            },
             text,
             buttons,
         );
@@ -428,8 +433,8 @@ impl SharePlugin {
         };
 
         if !opened {
-            let summary = |name: &str| format!("Link from {name}");
-            let buttons = [(link, "Open link")];
+            let summary = |name: &str| tr!("Link from {name}", name);
+            let buttons = [(link, tr!("Open link"))];
             self.receiver
                 .say_with_buttons(device_id, summary, url, buttons);
         }

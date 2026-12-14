@@ -190,7 +190,7 @@ async fn run(
             end(&mut child, unit).await;
             return Ended::Failed {
                 crashed: false,
-                why: "The device could not be told.".to_string(),
+                why: text!("The device could not be told.").to_string(),
             };
         }
     };
@@ -202,7 +202,7 @@ async fn run(
         crashed: code.is_none_or(|code| code > 128),
         why: match said.lines().rfind(|line| !line.trim().is_empty()) {
             Some(line) => format!("KRDP ended: {}", line.trim()),
-            None => "KRDP ended and did not say why.".to_string(),
+            None => text!("KRDP ended and did not say why.").to_string(),
         },
     }
 }
@@ -329,7 +329,7 @@ mod tests {
             false
         });
         let ended = run(shell(&script), None, || true, untold, &stop).await;
-        let why = "The device could not be told.".to_string();
+        let why = text!("The device could not be told.").to_string();
         assert_eq!(
             ended,
             Ended::Failed {

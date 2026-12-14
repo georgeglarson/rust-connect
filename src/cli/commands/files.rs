@@ -39,7 +39,7 @@ pub(super) fn mount(
         writeln!(out, "  {name}")?;
     }
     if open && files["opened"] != true {
-        writeln!(out, "No file manager could be started.")?;
+        writeln!(out, "{}", tr!("No file manager could be started."))?;
     }
     Ok(())
 }
@@ -57,11 +57,15 @@ pub(super) fn unmount(
     }
     let state = envelope_data(&body)?;
     if state["mount_state"] != "unmounted" {
-        let why = "the files are still in use; close what has them open and try again";
+        let why = tr!("the files are still in use; close what has them open and try again");
         return Err(CliError::Api(why.to_string()));
     }
     if !json {
-        writeln!(out, "Unmounted the files of {device_id}.")?;
+        writeln!(
+            out,
+            "{}",
+            tr!("Unmounted the files of {device_id}.", device_id)
+        )?;
     }
     Ok(())
 }

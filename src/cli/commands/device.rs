@@ -22,7 +22,16 @@ pub(super) fn lock(
     let action = if lock { "lock" } else { "unlock" };
     let path = format!("{}/lock", device_path(&device_id));
     let body = client.post_json(&path, &json!({ "action": action }))?;
-    say(json, &body, &format!("Asked {device_id} to {action}."), out)
+    say(
+        json,
+        &body,
+        &if lock {
+            tr!("Asked {device_id} to lock.", device_id)
+        } else {
+            tr!("Asked {device_id} to unlock.", device_id)
+        },
+        out,
+    )
 }
 
 pub(super) fn monitor(
@@ -36,10 +45,18 @@ pub(super) fn monitor(
     let path = format!("{}/virtualmonitor", device_path(&device_id));
     if stop {
         let body = client.delete(&path)?;
-        return say(json, &body, &format!("{device_id} is no monitor."), out);
+        return say(
+            json,
+            &body,
+            &tr!("{device_id} is no monitor.", device_id),
+            out,
+        );
     }
     let body = client.post_empty(&path)?;
-    let done = format!("Asked {device_id} to be a monitor. A popup says it if that fails.");
+    let done = tr!(
+        "Asked {device_id} to be a monitor. A popup says it if that fails.",
+        device_id
+    );
     say(json, &body, &done, out)
 }
 
@@ -58,18 +75,17 @@ pub(super) fn battery(
     let battery = envelope_data(&body)?;
     let charge = battery["current_charge"].as_i64();
     let Some(charge) = charge.filter(|charge| *charge >= 0) else {
-        writeln!(out, "It has not said.")?;
+        writeln!(out, "{}", tr!("It has not said."))?;
         return Ok(());
     };
     let charging = battery["is_charging"] == true;
-    let mut line = format!("{charge}%");
-    if charging {
-        line.push_str(", charging");
-    }
-    if let Some(left) = battery["seconds_left"].as_u64() {
-        let until = if charging { "full" } else { "empty" };
-        line.push_str(&format!(", {} until {until}", output::format_uptime(left)));
-    }
+    let time = battery["seconds_left"].as_u64().map(output::format_uptime);
+    let line = match (charging, time) {
+        (false, None) => format!("{charge}%"),
+        (true, None) => tr!("{charge}%, charging", charge),
+        (false, Some(time)) => tr!("{charge}%, {time} until empty", charge, time),
+        (true, Some(time)) => tr!("{charge}%, charging, {time} until full", charge, time),
+    };
     writeln!(out, "{line}")?;
     Ok(())
 }
@@ -88,12 +104,13 @@ pub(super) fn signal(
     }
     let sims = list_in(&envelope_data(&body)?, "sims")?;
     if sims.is_empty() {
-        writeln!(out, "It has not said.")?;
+        writeln!(out, "{}", tr!("It has not said."))?;
     }
     for sim in sims {
         let text = |key: &str| output::one_line(sim[key].as_str().unwrap_or_default());
         let (strength, kind) = (&sim["signal_strength"], text("network_type"));
-        writeln!(out, "{strength} of 4  {kind}  {}", text("name"))?;
+        let strength = tr!("{strength} of 4", strength);
+        writeln!(out, "{strength}  {kind}  {}", text("name"))?;
     }
     Ok(())
 }
@@ -108,7 +125,7 @@ pub(super) fn calls(
     let device = device_path(&resolve_device_id(client, device_id)?);
     if mute {
         let body = client.post_empty(&format!("{device}/telephony/mute"))?;
-        return say(json, &body, "Asked it to stop ringing.", out);
+        return say(json, &body, tr!("Asked it to stop ringing."), out);
     }
     let body = client.get(&format!("{device}/telephony"))?;
     if json {
@@ -117,19 +134,19 @@ pub(super) fn calls(
     }
     let calls = list_in(&envelope_data(&body)?, "calls")?;
     if calls.is_empty() {
-        writeln!(out, "None.")?;
+        writeln!(out, "{}", tr!("None."))?;
     }
     for call in calls {
         let text = |key: &str| call[key].as_str().filter(|text| !text.is_empty());
         let who = text("contactName").or(text("phoneNumber"));
         let event = match text("event").unwrap_or("unknown") {
-            "missedCall" => "missed",
+            "missedCall" => tr!("missed"),
             event => event,
         };
         let date = output::local_time(call["receivedAt"].as_i64().unwrap_or_default());
         let (event, who) = (
             output::one_line(event),
-            output::one_line(who.unwrap_or("unknown")),
+            output::one_line(who.unwrap_or(tr!("unknown"))),
         );
         writeln!(out, "{date}  {event}  {who}")?;
     }
@@ -159,11 +176,11 @@ pub(super) fn contacts(
         return Ok(());
     }
     if contacts.is_empty() {
-        writeln!(out, "None.")?;
+        writeln!(out, "{}", tr!("None."))?;
     }
     contacts.sort_by_key(|c| c["name"].as_str().unwrap_or_default().to_lowercase());
     for contact in contacts {
-        let name = contact["name"].as_str().unwrap_or("(no name)");
+        let name = contact["name"].as_str().unwrap_or(tr!("(no name)"));
         let parts = ["phoneNumbers", "emails"].map(|key| contact[key].as_array());
         let parts = parts.into_iter().flatten().flatten();
         let parts: Vec<_> = parts.filter_map(|part| part.as_str()).collect();
@@ -191,7 +208,7 @@ pub(super) fn run(
         return say(
             json,
             &body,
-            "Its list of commands opens on its own screen.",
+            tr!("Its list of commands opens on its own screen."),
             out,
         );
     }
@@ -207,7 +224,7 @@ pub(super) fn run(
             return Ok(());
         }
         if commands.is_empty() {
-            writeln!(out, "It offers none.")?;
+            writeln!(out, "{}", tr!("It offers none."))?;
         }
         let mut keys: Vec<&String> = commands.keys().collect();
         keys.sort_by_key(|key| name(key).to_lowercase());
@@ -225,9 +242,17 @@ pub(super) fn run(
             let found: Vec<&String> = commands.keys().filter(same).collect();
             match found[..] {
                 [key] => key,
-                [] => return Err(CliError::Usage(format!("it offers no command {wanted:?}"))),
+                [] => {
+                    return Err(CliError::Usage(tr!(
+                        "it offers no command '{wanted}'",
+                        wanted
+                    )))
+                }
                 _ => {
-                    let why = format!("several are called {wanted:?}: use the key from the list");
+                    let why = tr!(
+                        "several are called '{wanted}': use the key from the list",
+                        wanted
+                    );
                     return Err(CliError::Usage(why));
                 }
             }
@@ -237,7 +262,7 @@ pub(super) fn run(
     say(
         json,
         &body,
-        &format!("Asked for {}.", output::one_line(name(key))),
+        &tr!("Asked for {name}.", name = output::one_line(name(key))),
         out,
     )
 }
@@ -291,7 +316,7 @@ pub(super) fn keys(
         text => text.map(str::to_string),
     };
     if keys.key.is_empty() && text.as_deref().unwrap_or_default().is_empty() {
-        return Err(CliError::Usage("there is nothing to type".to_string()));
+        return Err(CliError::Usage(tr!("there is nothing to type").to_string()));
     }
     let device_id = resolve_device_id(client, device_id)?;
     let path = format!("{}/remotekeyboard/keypress", device_path(&device_id));
@@ -316,5 +341,5 @@ pub(super) fn keys(
     for (_, number) in keys.key.iter().filter_map(|name| special(name)) {
         body = press("", *number)?;
     }
-    say(json, &body, &format!("Typed on {device_id}."), out)
+    say(json, &body, &tr!("Typed on {device_id}.", device_id), out)
 }

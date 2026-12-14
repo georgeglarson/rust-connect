@@ -404,12 +404,12 @@ impl SftpPlugin {
         let answered = match tokio::time::timeout(self.answer_timeout, &mut answer).await {
             Ok(answered) => answered,
             Err(_) if self.gives_up(device_id, &mut answer) => {
-                return Err("The device did not answer.".to_string());
+                return Err(text!("The device did not answer.").to_string());
             }
             // It did, and its files are being mounted, which has an end.
             Err(_) => answer.await,
         };
-        answered.unwrap_or_else(|_| Err("It was called off.".to_string()))
+        answered.unwrap_or_else(|_| Err(text!("It was called off.").to_string()))
     }
 
     /// Wait no longer for the device's answer. Returns whether there is none
@@ -821,8 +821,10 @@ impl SftpPlugin {
         let (device, why) = (device_id.to_string(), why.to_string());
         // The desktop may take its time; a mount must not wait for it.
         tokio::spawn(async move {
-            let summary = |name: &str| format!("Cannot show the files of {name}");
-            popups.show(&device, Occasion::Problem, summary, &why).await;
+            let summary = |name: &str| tr!("Cannot show the files of {name}", name);
+            popups
+                .show(&device, Occasion::Problem, summary, crate::l10n::text(&why))
+                .await;
         });
     }
 
@@ -1542,7 +1544,7 @@ impl Plugin for SftpPlugin {
             );
             let why = error_msg
                 .as_str()
-                .unwrap_or("The device reported an error.");
+                .unwrap_or(text!("The device reported an error."));
             self.is_refused(device_id, why);
             return Ok(None);
         }
@@ -1551,7 +1553,7 @@ impl Plugin for SftpPlugin {
             Ok(Some(login)) => self.use_login(device_id, login).await,
             unusable => {
                 if self.is_mounted_next(device_id) {
-                    self.is_refused(device_id, "The device's answer cannot be used.");
+                    self.is_refused(device_id, text!("The device's answer cannot be used."));
                 }
                 unusable.map(|_| None)
             }

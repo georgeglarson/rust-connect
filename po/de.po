@@ -1,0 +1,23 @@
+msgid ""
+msgstr ""
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Sign in"
+msgstr "Anmelden"
+
+#: packaging/desktop/rust-connect-dolphin.desktop
+msgid "Send with Rust Connect"
+msgstr "Mit Rust Connect senden"
+
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to {device}"
+msgstr "An {device} senden"
+
+#: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
+msgid "Use your phone, tablet and other computers from this one"
+msgstr "Handy, Tablet und andere Rechner von diesem aus \"benutzen\""
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml
+msgid "Dismiss"
+msgstr "Verwerfen"

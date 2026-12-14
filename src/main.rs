@@ -4,7 +4,7 @@
 
 //! Rust Connect - A modern, API-first reimplementation of KDE Connect
 
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 use rust_connect::cli::Cli;
 use rust_connect::{daemon::Daemon, utils::Result};
 
@@ -12,7 +12,8 @@ use rust_connect::{daemon::Daemon, utils::Result};
 async fn main() -> Result<()> {
     rust_connect::init_crypto_provider();
 
-    let cli = Cli::parse();
+    let asked = rust_connect::l10n::help::translated(Cli::command()).get_matches();
+    let cli = Cli::from_arg_matches(&asked).unwrap_or_else(|wrong| wrong.exit());
 
     // Client mode: a subcommand drives the running daemon's REST API.
     if let Some(command) = &cli.command {

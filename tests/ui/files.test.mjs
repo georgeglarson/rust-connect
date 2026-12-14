@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Files ---');
@@ -26,6 +27,7 @@ function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
   const el = (id) => (els[id] ??= element(id));
   const seen = { posts: [], deleted: [], alerts: [], refreshed: [] };
   const ctx = vm.createContext({
+    tr,
     currentDeviceId: 'a', apiKey: 'k', API_BASE: '/api/v1', crypto: webcrypto, URLSearchParams, console,
     fetch: async (url, options) => {
       const query = Object.fromEntries(new URL(url, 'http://x').searchParams);

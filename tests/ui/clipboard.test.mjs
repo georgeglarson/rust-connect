@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('async function reportClipboard(');
@@ -13,6 +14,7 @@ function open(answer) {
   const result = { textContent: '' };
   const asked = [];
   const ctx = vm.createContext({
+    tr,
     currentDeviceId: 'a',
     document: { getElementById: () => result },
     fetchAPI: async (...request) => { asked.push(request); return answer(ctx); },

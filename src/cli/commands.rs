@@ -242,11 +242,7 @@ fn list_in(data: &serde_json::Value, field: &str) -> Result<Vec<serde_json::Valu
 }
 
 /// The one of `names` that is `wanted`, or the only one it is a part of.
-fn match_one<'a>(
-    names: impl Iterator<Item = &'a str>,
-    wanted: &str,
-    what: &str,
-) -> Result<&'a str, CliError> {
+fn match_one<'a>(names: impl Iterator<Item = &'a str>, wanted: &str) -> Result<&'a str, CliError> {
     let names: Vec<&str> = names.collect();
     if let Some(name) = names.iter().find(|name| **name == wanted) {
         return Ok(name);
@@ -256,9 +252,10 @@ fn match_one<'a>(
     let found: Vec<&&str> = names.iter().filter(has).collect();
     match found[..] {
         [name] => Ok(name),
-        [] => Err(CliError::Usage(format!("no {what} matches '{wanted}'"))),
-        _ => Err(CliError::Usage(format!(
-            "'{wanted}' matches more than one {what}"
+        [] => Err(CliError::Usage(tr!("nothing matches '{wanted}'", wanted))),
+        _ => Err(CliError::Usage(tr!(
+            "'{wanted}' matches more than one",
+            wanted
         ))),
     }
 }
@@ -329,7 +326,7 @@ fn match_device_id(devices: &[(String, String)], wanted: &str) -> Result<String,
     // would pick it.
     if wanted.trim().is_empty() {
         return Err(CliError::Usage(
-            "a device name or id is required".to_string(),
+            tr!("a device name or id is required").to_string(),
         ));
     }
     if devices.iter().any(|(id, _)| id == wanted) {
@@ -344,14 +341,15 @@ fn match_device_id(devices: &[(String, String)], wanted: &str) -> Result<String,
             [(id, _)] => return Ok(id.clone()),
             _ => {
                 let ids: Vec<&str> = matches.iter().map(|(id, _)| id.as_str()).collect();
-                return Err(CliError::Usage(format!(
-                    "'{wanted}' is ambiguous — matches: {}",
-                    ids.join(", ")
+                return Err(CliError::Usage(tr!(
+                    "'{wanted}' is ambiguous — matches: {devices}",
+                    wanted,
+                    devices = ids.join(", ")
                 )));
             }
         }
     }
-    Err(CliError::Usage(format!("no device matches '{wanted}'")))
+    Err(CliError::Usage(tr!("no device matches '{wanted}'", wanted)))
 }
 
 fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(), CliError> {
@@ -377,8 +375,9 @@ fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
     let total = devices.get("total").and_then(|v| v.as_u64()).unwrap_or(0);
-    writeln!(out, "Daemon:  ok (up {})", format_uptime(uptime))?;
-    writeln!(out, "Devices: {total} known")?;
+    let uptime = format_uptime(uptime);
+    writeln!(out, "{}", tr!("Daemon:  ok (up {uptime})", uptime))?;
+    writeln!(out, "{}", tr!("Devices: {total} known", total))?;
     Ok(())
 }
 
@@ -387,7 +386,11 @@ fn cmd_found(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(),
     if json {
         writeln!(out, "{body}")?;
     } else {
-        writeln!(out, "Found. This computer does not ring any more.")?;
+        writeln!(
+            out,
+            "{}",
+            tr!("Found. This computer does not ring any more.")
+        )?;
     }
     Ok(())
 }
@@ -402,19 +405,20 @@ fn cmd_search(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
     if computer["lan"] == false {
         writeln!(
             out,
-            "Not on the network: that is turned off (`rust-connect computer --lan on`)."
+            "{}",
+            tr!("Not on the network: that is turned off (`rust-connect computer --lan on`).")
         )?;
         return Ok(());
     }
     writeln!(
         out,
-        "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+        "{}",
+        tr!("Announced. Devices that hear it are in `rust-connect devices` within seconds.")
     )?;
     if computer["visible"] == false {
         writeln!(
             out,
-            "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
-        )?;
+            "{}", tr!("Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."))?;
     }
     Ok(())
 }
@@ -440,8 +444,9 @@ fn cmd_computer(
             .iter()
             .find(|a| !addresses.iter().any(|kept| kept == *a))
         {
-            return Err(CliError::Usage(format!(
-                "this computer is not announced to {missing}"
+            return Err(CliError::Usage(tr!(
+                "this computer is not announced to {address}",
+                address = missing
             )));
         }
         addresses.retain(|a| !remove.contains(&a.as_str()));
@@ -470,10 +475,10 @@ fn cmd_computer(
     writeln!(out, "tray       {}", on_off(computer.tray))?;
     let shortcuts = match computer.shortcuts.state {
         ShortcutsState::Off => "off",
-        ShortcutsState::Asked => "on, the desktop may be asking for the keys",
+        ShortcutsState::Asked => tr!("on, the desktop may be asking for the keys"),
         ShortcutsState::On => "on",
-        ShortcutsState::Refused => "off, its dialog was closed",
-        ShortcutsState::Unavailable => "this desktop takes none from programs",
+        ShortcutsState::Refused => tr!("off, its dialog was closed"),
+        ShortcutsState::Unavailable => tr!("this desktop takes none from programs"),
     };
     writeln!(out, "shortcuts  {shortcuts}")?;
     for shortcut in &computer.shortcuts.keys {
@@ -481,7 +486,9 @@ fn cmd_computer(
     }
     writeln!(out, "network    {}", on_off(computer.lan))?;
     let bluetooth = match &computer.bluetooth_problem {
-        Some(problem) if computer.bluetooth => format!("on, but: {problem}"),
+        Some(problem) if computer.bluetooth => {
+            tr!("on, but: {problem}", problem = crate::l10n::text(problem))
+        }
         _ => on_off(computer.bluetooth).to_string(),
     };
     writeln!(out, "bluetooth  {bluetooth}")?;
@@ -490,7 +497,7 @@ fn cmd_computer(
         writeln!(out, "port       {port}")?;
     }
     let addresses = match computer.addresses.as_slice() {
-        [] => "none".to_string(),
+        [] => tr!("none").to_string(),
         addresses => addresses.join(", "),
     };
     writeln!(out, "addresses  {addresses}")?;
@@ -616,16 +623,25 @@ fn cmd_pair(
 
     if detail.get("pair_state").and_then(|v| v.as_str()) == Some("requested_by_peer") {
         if !json {
-            writeln!(out, "Incoming pairing request from {device_id}.")?;
+            writeln!(
+                out,
+                "{}",
+                tr!("Incoming pairing request from {device_id}.", device_id)
+            )?;
             match detail.get("verification_key").and_then(|v| v.as_str()) {
                 Some(sas) => {
-                    writeln!(out, "\nVerification key (SAS): {sas}\n")?;
-                    writeln!(out, "Compare this code with the one shown on your phone.")?;
+                    writeln!(out, "\n{}\n", tr!("Verification key (SAS): {sas}", sas))?;
+                    writeln!(
+                        out,
+                        "{}",
+                        tr!("Compare this code with the one shown on your phone.")
+                    )?;
                 }
                 None => {
                     writeln!(
                         out,
-                        "Verification key unavailable — compare on the phone side."
+                        "{}",
+                        tr!("Verification key unavailable — compare on the phone side.")
                     )?;
                 }
             }
@@ -634,20 +650,22 @@ fn cmd_pair(
         if !yes {
             if json {
                 return Err(CliError::Api(
-                    "an incoming pairing request is pending; --json cannot prompt \
-                     for confirmation — compare the verification key (it is on the \
-                     device record) and re-run with --yes"
-                        .to_string(),
+                    tr!(
+                        "an incoming pairing request is pending; --json cannot prompt \
+                         for confirmation — compare the verification key (it is on the \
+                         device record) and re-run with --yes"
+                    )
+                    .to_string(),
                 ));
             }
             if !std::io::stdin().is_terminal() {
                 return Err(CliError::Api(
-                    "an incoming pairing request is pending; re-run with --yes \
-                     to accept it non-interactively"
-                        .to_string(),
+                    tr!("an incoming pairing request is pending; re-run with --yes \
+                         to accept it non-interactively")
+                    .to_string(),
                 ));
             }
-            write!(out, "Accept pairing? [y/N] ")?;
+            write!(out, "{} [y/N] ", tr!("Accept pairing?"))?;
             out.flush()?;
             let mut answer = String::new();
             std::io::stdin()
@@ -670,19 +688,22 @@ fn cmd_pair(
         let recheck_body = client.get(&device_path(&device_id))?;
         let recheck = envelope_data(&recheck_body)?;
         if recheck.get("pair_state").and_then(|v| v.as_str()) != Some("requested_by_peer") {
-            return Err(CliError::Api(format!(
+            return Err(CliError::Api(tr!(
                 "the pairing request from {device_id} is no longer pending — its \
-                 ~25s window closed; ask the phone to send it again, then re-run"
+                 ~25s window closed; ask the phone to send it again, then re-run",
+                device_id
             )));
         }
         let shown_key = detail.get("verification_key").and_then(|v| v.as_str());
         let current_key = recheck.get("verification_key").and_then(|v| v.as_str());
         if shown_key != current_key {
             return Err(CliError::Api(
-                "the pending request changed while awaiting confirmation: its \
-                 verification key no longer matches the one displayed. Re-run \
-                 and compare the new key before accepting."
-                    .to_string(),
+                tr!(
+                    "the pending request changed while awaiting confirmation: its \
+                     verification key no longer matches the one displayed. Re-run \
+                     and compare the new key before accepting."
+                )
+                .to_string(),
             ));
         }
 
@@ -693,17 +714,19 @@ fn cmd_pair(
             .and_then(|v| v.as_str())
             .unwrap_or("unknown");
         if status != "paired" {
-            return Err(CliError::Api(format!(
+            return Err(CliError::Api(tr!(
                 "the accept did not complete the pairing — the daemon reported \
                  '{status}'. The request most likely expired and an outgoing \
                  pairing was started instead; check the phone, and run \
-                 `rust-connect unpair {device_id}` if it shows an unexpected request."
+                 `rust-connect unpair {device_id}` if it shows an unexpected request.",
+                status,
+                device_id
             )));
         }
         if json {
             writeln!(out, "{body}")?;
         } else {
-            writeln!(out, "Paired with {device_id}.")?;
+            writeln!(out, "{}", tr!("Paired with {device_id}.", device_id))?;
         }
         return Ok(());
     }
@@ -717,7 +740,7 @@ fn cmd_pair(
         if json {
             writeln!(out, "{body}")?;
         } else {
-            writeln!(out, "Paired with {device_id}.")?;
+            writeln!(out, "{}", tr!("Paired with {device_id}.", device_id))?;
         }
         return Ok(());
     }
@@ -727,20 +750,34 @@ fn cmd_pair(
     let detail = envelope_data(&detail_body)?;
 
     if !json {
-        writeln!(out, "Pairing request sent to {device_id}.")?;
+        writeln!(
+            out,
+            "{}",
+            tr!("Pairing request sent to {device_id}.", device_id)
+        )?;
         if let Some(sas) = detail.get("verification_key").and_then(|v| v.as_str()) {
-            writeln!(out, "\nVerification key (SAS): {sas}\n")?;
-            writeln!(out, "Compare this code with the one shown on your phone.")?;
+            writeln!(out, "\n{}\n", tr!("Verification key (SAS): {sas}", sas))?;
+            writeln!(
+                out,
+                "{}",
+                tr!("Compare this code with the one shown on your phone.")
+            )?;
         }
         writeln!(
             out,
-            "On Android the pairing request arrives as a silent notification — \
-             check the notification shade."
+            "{}",
+            tr!(
+                "On Android the pairing request arrives as a silent notification — \
+                 check the notification shade."
+            )
         )?;
         writeln!(
             out,
-            "Waiting for pairing to complete (up to {}s)...",
-            PAIR_TIMEOUT.as_secs()
+            "{}",
+            tr!(
+                "Waiting for pairing to complete (up to {seconds}s)...",
+                seconds = PAIR_TIMEOUT.as_secs()
+            )
         )?;
         out.flush()?;
     }
@@ -749,7 +786,7 @@ fn cmd_pair(
     if json {
         writeln!(out, "{detail_body}")?;
     } else {
-        writeln!(out, "Paired with {device_id}.")?;
+        writeln!(out, "{}", tr!("Paired with {device_id}.", device_id))?;
     }
     Ok(())
 }
@@ -765,7 +802,11 @@ fn cmd_cancel_pairing(
     if json {
         writeln!(out, "{body}")?;
     } else {
-        writeln!(out, "No longer pairing with {device_id}.")?;
+        writeln!(
+            out,
+            "{}",
+            tr!("No longer pairing with {device_id}.", device_id)
+        )?;
     }
     Ok(())
 }
@@ -784,20 +825,24 @@ fn cmd_encryption(
     }
     let data = envelope_data(&body)?;
     let text = |name: &str| data.get(name).and_then(|v| v.as_str());
-    let key = text("verification_key").unwrap_or("not kept; pair again to see it");
-    writeln!(out, "Verification key:   {key}")?;
+    let key = text("verification_key").unwrap_or(tr!("not kept; pair again to see it"));
+    let mut lines = vec![(tr!("Verification key:"), key.to_string())];
     for (label, name) in [
-        ("This computer:      ", "own_fingerprint"),
-        ("The device:         ", "device_fingerprint"),
+        (tr!("This computer:"), "own_fingerprint"),
+        (tr!("The device:"), "device_fingerprint"),
     ] {
         let Some(fingerprint) = text(name) else {
             return Err(CliError::Api(format!("daemon reply has no \"{name}\"")));
         };
-        let fingerprint = output::fingerprint(fingerprint);
-        writeln!(out, "{label}{fingerprint}")?;
+        lines.push((label, output::fingerprint(fingerprint)));
     }
     if let Some(version) = data.get("protocol_version") {
-        writeln!(out, "Protocol version:   {version}")?;
+        lines.push((tr!("Protocol version:"), version.to_string()));
+    }
+    let longest = lines.iter().map(|(label, _)| label.chars().count()).max();
+    let width = longest.unwrap_or(0) + 3;
+    for (label, text) in lines {
+        writeln!(out, "{label:<width$}{text}")?;
     }
     Ok(())
 }
@@ -806,16 +851,16 @@ fn cmd_encryption(
 fn pairing_failure(device: &serde_json::Value) -> Option<String> {
     let reason = device.get("pairing_failure")?.as_str()?;
     let reason = match reason {
-        "timed_out" => "nobody answered in time",
-        "cancelled_there" => "the device refused, or took its request back",
-        "cancelled_here" => "it was cancelled on this computer",
+        "timed_out" => tr!("nobody answered in time"),
+        "cancelled_there" => tr!("the device refused, or took its request back"),
+        "cancelled_here" => tr!("it was cancelled on this computer"),
         "clocks_differ" => {
-            "the device's clock and this computer's are more than half an hour apart"
+            tr!("the device's clock and this computer's are more than half an hour apart")
         }
-        "not_reachable" => "the device could not be reached",
+        "not_reachable" => tr!("the device could not be reached"),
         other => other,
     };
-    Some(format!("not paired: {reason}"))
+    Some(tr!("not paired: {reason}", reason))
 }
 
 /// Poll the device until it is paired or the pairing failed, for at most
@@ -829,10 +874,11 @@ fn wait_until_paired(
 ) -> Result<String, CliError> {
     let deadline = Instant::now() + limit;
     let timed_out = || {
-        CliError::Api(format!(
-            "pairing timed out after {}s — the phone's pairing window \
+        CliError::Api(tr!(
+            "pairing timed out after {seconds}s — the phone's pairing window \
              closes after ~30s; run `rust-connect pair {device_id}` again to retry",
-            limit.as_secs()
+            seconds = limit.as_secs(),
+            device_id
         ))
     };
     loop {
@@ -880,7 +926,7 @@ fn cmd_unpair(
     if json {
         writeln!(out, "{body}")?;
     } else {
-        writeln!(out, "Unpaired {device_id}.")?;
+        writeln!(out, "{}", tr!("Unpaired {device_id}.", device_id))?;
     }
     Ok(())
 }
@@ -901,7 +947,7 @@ fn cmd_ping(
     if json {
         writeln!(out, "{body}")?;
     } else {
-        writeln!(out, "Ping sent to {device_id}.")?;
+        writeln!(out, "{}", tr!("Ping sent to {device_id}.", device_id))?;
     }
     Ok(())
 }
@@ -917,7 +963,7 @@ fn cmd_ring(
     if json {
         writeln!(out, "{body}")?;
     } else {
-        writeln!(out, "Asked {device_id} to ring.")?;
+        writeln!(out, "{}", tr!("Asked {device_id} to ring.", device_id))?;
     }
     Ok(())
 }
@@ -1026,12 +1072,18 @@ fn cmd_settings(
             (serde_json::Value::Bool(on), _) => if *on { "on" } else { "off" }.to_string(),
             (serde_json::Value::String(text), _) => text.clone(),
             (serde_json::Value::Null, "receive_folder") => "Downloads".to_string(),
-            (serde_json::Value::Null, _) => "default".to_string(),
+            (serde_json::Value::Null, _) => tr!("default").to_string(),
             (serde_json::Value::Object(apps), "notify_apps") => {
-                format!("{} set apart (see `rust-connect notify-apps`)", apps.len())
+                tr!(
+                    "{count} set apart (see `rust-connect notify-apps`)",
+                    count = apps.len()
+                )
             }
             (serde_json::Value::Object(commands), "commands") => {
-                format!("{} (see `rust-connect commands`)", commands.len())
+                tr!(
+                    "{count} (see `rust-connect commands`)",
+                    count = commands.len()
+                )
             }
             (other, _) => other.to_string(),
         };
@@ -1065,7 +1117,11 @@ fn cmd_notify_apps(
         .as_array()
         .ok_or_else(|| CliError::Api("daemon reply has no applications".to_string()))?;
     if apps.is_empty() {
-        writeln!(out, "No application has shown a notification here yet")?;
+        writeln!(
+            out,
+            "{}",
+            tr!("No application has shown a notification here yet")
+        )?;
     }
     for app in apps {
         let on = if app["send"] == false { "off" } else { "on" };
@@ -1073,7 +1129,11 @@ fn cmd_notify_apps(
         let name = app["name"].as_str().unwrap_or_default();
         let name = output::one_line(name);
         match app["except"].as_str() {
-            Some(except) => writeln!(out, "{on:<3}  {name}  except {except:?}")?,
+            Some(except) => {
+                let except = format!("{except:?}");
+                let app = tr!("{name}  except {except}", name, except);
+                writeln!(out, "{on:<3}  {app}")?
+            }
             None => writeln!(out, "{on:<3}  {name}")?,
         }
     }
@@ -1105,11 +1165,12 @@ fn cmd_commands(
         let has = |key: &str| -> Result<(), CliError> {
             let commands = listed(&before, "commands")?;
             match commands.iter().find(|c| c["key"] == key) {
-                Some(c) if c["shared"] == true => Err(CliError::Usage(format!(
-                    "{key} is in the config file, for every device: change it there"
+                Some(c) if c["shared"] == true => Err(CliError::Usage(tr!(
+                    "{key} is in the config file, for every device: change it there",
+                    key
                 ))),
                 Some(_) => Ok(()),
-                None => Err(CliError::Usage(format!("there is no command {key}"))),
+                None => Err(CliError::Usage(tr!("there is no command {key}", key))),
             }
         };
         let (key, entry) = match change {
@@ -1129,7 +1190,7 @@ fn cmd_commands(
                         })
                         .map(|r| (r["name"].clone(), r["command"].clone()))
                         .ok_or_else(|| {
-                            CliError::Usage(format!("{name:?} needs a command to run"))
+                            CliError::Usage(tr!("'{name}' needs a command to run", name))
                         })?,
                 };
                 let key = match key {
@@ -1151,14 +1212,14 @@ fn cmd_commands(
     }
     let commands = listed(&body, "commands")?;
     if commands.is_empty() {
-        writeln!(out, "None yet")?;
+        writeln!(out, "{}", tr!("None yet"))?;
     }
     for command in commands {
         let text = |field: &str| command[field].as_str().unwrap_or_default();
         let shared = if command["shared"] == true {
-            "  (from the config file)"
+            format!("  {}", tr!("(from the config file)"))
         } else {
-            ""
+            String::new()
         };
         writeln!(
             out,
@@ -1202,7 +1263,11 @@ fn cmd_clipboard(
                     .get("devices")
                     .and_then(|v| v.as_u64())
                     .ok_or_else(|| CliError::Api(NO_DEVICES_COUNT.to_string()))?;
-                writeln!(out, "Clipboard sent to {devices} device(s).")?;
+                writeln!(
+                    out,
+                    "{}",
+                    tr!("Clipboard sent to {devices} device(s).", devices)
+                )?;
             }
         }
         Some(ClipboardAction::Send { device_id, text }) => {
@@ -1214,7 +1279,7 @@ fn cmd_clipboard(
                 writeln!(out, "{body}")?;
             } else {
                 envelope_data(&body)?;
-                writeln!(out, "Clipboard sent to {device_id}.")?;
+                writeln!(out, "{}", tr!("Clipboard sent to {device_id}.", device_id))?;
             }
         }
         Some(ClipboardAction::Take { device_id }) => {
@@ -1228,7 +1293,7 @@ fn cmd_clipboard(
                 writeln!(out, "{}", taken["content"].as_str().unwrap_or_default())?;
             }
             if taken["on_clipboard"] != true {
-                let why = "this computer has no clipboard to put it on";
+                let why = tr!("this computer has no clipboard to put it on");
                 return Err(CliError::Api(why.to_string()));
             }
         }
@@ -1316,7 +1381,7 @@ mod tests {
     #[test]
     fn test_match_one() {
         let names = ["0|app|1", "0|app|12", "Spotify"];
-        let one = |wanted: &str| match_one(names.into_iter(), wanted, "player").ok();
+        let one = |wanted: &str| match_one(names.into_iter(), wanted).ok();
         assert_eq!(
             one("0|app|1"),
             Some("0|app|1"),

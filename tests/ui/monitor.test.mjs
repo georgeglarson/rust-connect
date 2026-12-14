@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Extra monitor ---');
@@ -18,6 +19,7 @@ function open(answer) {
   const button = { style: {}, textContent: '' };
   const seen = { asked: [], alerts: [] };
   const ctx = vm.createContext({
+    tr,
     currentDeviceId: 'a',
     fetchAPI: async (method, path) => {
       seen.asked.push(`${method} ${path}`);

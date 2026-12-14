@@ -649,9 +649,9 @@ async fn hide_among_strangers(state: &Arc<AppState>, strangers: usize) {
         "Many devices here are not paired; new ones can no longer find this computer"
     );
     let popup = Popup {
-        summary: "New devices can no longer find this computer".to_string(),
-        body: "There are many devices on this network that it is not paired with. Paired devices still connect.".to_string(),
-        buttons: vec![(SHOW, "Let them find it")],
+        summary: tr!("New devices can no longer find this computer").to_string(),
+        body: tr!("There are many devices on this network that it is not paired with. Paired devices still connect.").to_string(),
+        buttons: vec![(SHOW, tr!("Let them find it"))],
         stays: Stays::OnScreen,
         about: Some(Occasion::Problem),
         ..Popup::default()

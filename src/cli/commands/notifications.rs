@@ -31,7 +31,7 @@ pub(super) fn run(
             return Ok(());
         }
         if there.is_empty() {
-            writeln!(out, "None.")?;
+            writeln!(out, "{}", tr!("None."))?;
         }
         for note in there {
             show(note, out)?;
@@ -44,14 +44,14 @@ pub(super) fn run(
         NotificationsAction::Dismiss { id } => (id, "dismiss", json!({})),
     };
     let ids = there.iter().map(|n| n["id"].as_str().unwrap_or_default());
-    let id = match_one(ids, id, "notification")?;
+    let id = match_one(ids, id)?;
     let path = format!(
         "{}/notification/{}/{what}",
         device_path(&device_id),
         percent_encode(id)
     );
     let body = client.post_json(&path, &request)?;
-    say(json, &body, "Sent.", out)
+    say(json, &body, tr!("Sent."), out)
 }
 
 fn show(note: &serde_json::Value, out: &mut impl Write) -> Result<(), CliError> {
@@ -75,13 +75,16 @@ fn show(note: &serde_json::Value, out: &mut impl Write) -> Result<(), CliError> 
     }
     let mut can = Vec::new();
     if note["replyId"].is_string() {
-        can.push("reply".to_string());
+        can.push(tr!("reply").to_string());
     }
     let buttons = note["actions"].as_array().into_iter().flatten();
     let buttons = buttons.filter_map(|b| b.as_str());
-    can.extend(buttons.map(|b| format!("press {:?}", output::one_line(b))));
+    can.extend(buttons.map(|b| {
+        let button = format!("{:?}", output::one_line(b));
+        tr!("press {button}", button)
+    }));
     if note["isClearable"] != false {
-        can.push("dismiss".to_string());
+        can.push(tr!("dismiss").to_string());
     }
     writeln!(out, "    id {}", text("id"))?;
     if !can.is_empty() {
@@ -103,5 +106,5 @@ pub(super) fn notify(
     let path = format!("{}/notification", device_path(&device_id));
     let note = json!({ "title": title, "text": text, "appName": app });
     let body = client.post_json(&path, &note)?;
-    say(json, &body, &format!("Sent to {device_id}."), out)
+    say(json, &body, &tr!("Sent to {device_id}.", device_id), out)
 }

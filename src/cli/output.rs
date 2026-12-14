@@ -104,10 +104,16 @@ pub fn fingerprint(hex: &str) -> String {
 /// Aligned table: ID (short), NAME, TYPE, STATE, PAIRED AT.
 pub fn render_devices_table(rows: &[DeviceRow]) -> String {
     if rows.is_empty() {
-        return "No devices known.\n".to_string();
+        return format!("{}\n", tr!("No devices known."));
     }
 
-    let headers = ["ID", "NAME", "TYPE", "STATE", "PAIRED AT"];
+    let headers = [
+        tr!("ID"),
+        tr!("NAME"),
+        tr!("TYPE"),
+        tr!("STATE"),
+        tr!("PAIRED AT"),
+    ];
     let cells: Vec<[String; 5]> = rows
         .iter()
         .map(|r| {
@@ -126,9 +132,9 @@ pub fn render_devices_table(rows: &[DeviceRow]) -> String {
 
     let mut widths = [0usize; 5];
     for (i, header) in headers.iter().enumerate() {
-        widths[i] = header
-            .len()
-            .max(cells.iter().map(|c| c[i].len()).max().unwrap_or(0));
+        // In letters, as the padding counts them.
+        let long = |text: &str| text.chars().count();
+        widths[i] = long(header).max(cells.iter().map(|c| long(&c[i])).max().unwrap_or(0));
     }
 
     let mut out = String::new();
