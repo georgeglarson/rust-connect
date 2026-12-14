@@ -272,6 +272,29 @@ async fn test_unpair_connected_peer_sends_pair_false() {
     server_handle.abort();
 }
 
+/// One that hangs up while its unpairing waits for another step of the
+/// pairing, or for files to be unmounted, has asked for it all the same.
+#[tokio::test]
+async fn test_unpair_waits_its_turn_and_is_finished_without_its_caller() {
+    let (state, _t) = test_state();
+    let peer = PEER_ID.to_string();
+    pair_locally(&state, PEER_ID).await;
+    let step = state.pairing_handler.one_step_at_a_time(&peer).await;
+    let caller = tokio::spawn(unpair_device(State(state.clone()), Path(peer.clone())));
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(state.pairing_handler.is_paired(&peer).await);
+    caller.abort();
+    let _ = caller.await;
+    drop(step);
+    for _ in 0..200 {
+        if !state.pairing_handler.is_paired(&peer).await {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("still paired");
+}
+
 #[tokio::test]
 async fn test_unpair_unreachable_device_still_succeeds() {
     let (state, _t) = test_state();

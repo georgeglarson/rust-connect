@@ -4,14 +4,12 @@ use axum::response::IntoResponse;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tokio::sync::broadcast::error::RecvError;
 use utoipa::ToSchema;
 
 use crate::api::extractors::ApiJson;
 use crate::api::extractors::{api_err, require_connected, validate_device_id};
 use crate::api::types::*;
 use crate::app::AppState;
-use crate::plugins::events::PluginEvent;
 use crate::plugins::sms::sending::Outgoing;
 use crate::plugins::sms::{SmsMessage, SmsThread};
 use crate::utils::errors::Error;
@@ -201,7 +199,7 @@ pub async fn request_sms_thread(
     require_connected(&state, &device_id).await?;
 
     let sms = &state.plugins.sms;
-    let mut events = state.plugin_events.subscribe();
+    let arrival = sms.arrival(&device_id, thread_id);
     let packet = sms.request_thread(&device_id, thread_id, history.before);
     state
         .connection_manager
@@ -209,19 +207,8 @@ pub async fn request_sms_thread(
         .await
         .map_err(api_err)?;
     if history.wait {
-        let answer = async {
-            loop {
-                match events.recv().await {
-                    Ok(PluginEvent::SmsThreadsUpdate { device_id: of }) if of == device_id => {
-                        return
-                    }
-                    Ok(_) | Err(RecvError::Lagged(_)) => {}
-                    Err(RecvError::Closed) => return,
-                }
-            }
-        };
         // A phone says nothing of a conversation it does not have.
-        let _ = tokio::time::timeout(ANSWERS_WITHIN, answer).await;
+        let _ = tokio::time::timeout(ANSWERS_WITHIN, arrival).await;
     }
 
     Ok(Json(ApiResponse::ok(SentResponse {
@@ -605,6 +592,14 @@ mod request_tests {
         let asked = tokio::spawn(request_sms_thread(State(state.clone()), thread, newest));
         let packet = peer.recv_packet(&OUR_ID.to_string()).await.unwrap();
         assert_eq!(packet.packet_type, "kdeconnect.sms.request_conversation");
+
+        let another = json!({ "version": 2, "messages": [
+            { "thread_id": 9, "body": "x", "date": 1, "type": 1, "_id": 1 },
+        ]});
+        let another = Packet::new("kdeconnect.sms.messages".to_string(), another);
+        let sms = &state.plugins.sms;
+        sms.handle_packet(PEER_ID, another).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         assert!(!asked.is_finished());
 
         has_a_conversation(&state).await;

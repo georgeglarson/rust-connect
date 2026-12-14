@@ -181,15 +181,16 @@ pub(crate) async fn handle_pair_packet(
             let cert_der = cm.get_peer_certificate(device_id).await;
             // The no to one that has just run out is not for this one.
             let _step = pairing.one_step_at_a_time(device_id).await;
-            if let Err(e) = pairing
+            let received = pairing
                 .receive_pair_request_with_cert(device_id, pair_ts, cert_der)
-                .await
-            {
-                warn!(device_id = %device_id, error = %e, event = "pair_request_failed", "Failed to process pair request");
-                return PairOutcome::Handled;
-            }
+                .await;
+            // It ended the pairing there was, also when it failed after that.
             if pair_state == PairState::Paired {
                 let_go(&state, device_id).await;
+            }
+            if let Err(e) = received {
+                warn!(device_id = %device_id, error = %e, event = "pair_request_failed", "Failed to process pair request");
+                return PairOutcome::Handled;
             }
             if pairing.is_paired(device_id).await {
                 // Mutual initiation auto-accepted: the
@@ -265,6 +266,7 @@ pub(crate) async fn handle_pair_packet(
                     event = "pair_rejected_unpair",
                     "Remote device unpaired"
                 );
+                let _step = pairing.one_step_at_a_time(device_id).await;
                 if let Err(e) = pairing.unpair(device_id).await {
                     debug!(device_id = %device_id, error = %e, "Failed to unpair after rejection");
                 }

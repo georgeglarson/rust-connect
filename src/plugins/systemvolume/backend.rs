@@ -362,6 +362,22 @@ impl PactlSink {
     }
 }
 
+impl LocalSinkState {
+    /// pactl's JSON has "(null)" for a text that is not ASCII (17.0).
+    fn lost_its_name(&self) -> bool {
+        self.description.as_deref() == Some("(null)")
+    }
+}
+
+/// The description of this sink in what `pactl list sinks` prints: a
+/// property to a line, indented by one tab.
+fn plain_description(plain: &str, name: &str) -> Option<String> {
+    let mut lines = plain.lines();
+    lines.find(|line| line.strip_prefix("\tName: ") == Some(name))?;
+    let description = lines.next()?.strip_prefix("\tDescription: ")?;
+    Some(description.to_string())
+}
+
 /// Set `enabled` on exactly the sink whose name matches the default. A
 /// missing default (daemon gone mid-call) leaves every row at `None`.
 fn mark_default(states: &mut [LocalSinkState], default: Option<&str>) {
@@ -408,6 +424,12 @@ impl VolumeBackend for PactlBackend {
             .map(|s| s.to_state(self.max_volume))
             .collect();
         mark_default(&mut states, default.as_deref());
+        if states.iter().any(LocalSinkState::lost_its_name) {
+            let plain = self.run(&["list", "sinks"]).await?;
+            for sink in states.iter_mut().filter(|sink| sink.lost_its_name()) {
+                sink.description = plain_description(&plain, &sink.name);
+            }
+        }
         Ok(states)
     }
 
@@ -968,6 +990,32 @@ mod tests {
     }
 
     // ---------- pactl JSON shape ----------
+
+    /// pactl 17.0 writes a name with a letter that is not ASCII as "(null)"
+    /// in its JSON, and has it in its plain list.
+    #[tokio::test]
+    async fn a_name_that_is_not_ascii_is_read_from_the_plain_list() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let pactl = dir.path().join("pactl");
+        let script = r#"#!/bin/sh
+case "$*" in
+  "--format=json list sinks") echo '[{"name":"a","description":"Speakers"},{"name":"b","description":"(null)"}]' ;;
+  "list sinks") printf 'Sink #1\n\tName: a\n\tDescription: Speakers\n\tProperties:\n\t\tx = "y"\n\nSink #2\n\tName: b\n\tDescription: Kopfhörer\n\tMonitor Source: b.monitor\n' ;;
+  *) echo a ;;
+esac
+"#;
+        std::fs::write(&pactl, script).expect("script");
+        std::fs::set_permissions(&pactl, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let sinks = PactlBackend::with_path(pactl).list_sinks().await;
+        let names: Vec<_> = sinks
+            .expect("a list")
+            .into_iter()
+            .map(|s| s.description)
+            .collect();
+        let is = |name: &str| Some(name.to_string());
+        assert_eq!(names, [is("Speakers"), is("Kopfhörer")]);
+    }
 
     /// Real `pactl --format=json list sinks` output captured 2026-08-05 on
     /// this project's development machine (pactl 17.0, pipewire-pulse,
