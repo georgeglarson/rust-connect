@@ -93,6 +93,19 @@ pub(crate) trait MediaPlayer2Player {
     fn set_shuffle(&self, shuffle: bool) -> zbus::Result<()>;
 }
 
+/// Without zbus's copies of the properties: that copy is updated from the same
+/// signal a listener gets, and later, so a change would be told as it was before.
+async fn player_proxy(
+    conn: &zbus::Connection,
+    service: &str,
+) -> zbus::Result<MediaPlayer2PlayerProxy<'static>> {
+    MediaPlayer2PlayerProxy::builder(conn)
+        .destination(service.to_owned())
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .await
+}
+
 /// zbus session-bus backend. `connect()` is the fallible step (no session
 /// bus → plugin degrades); everything after that logs and keeps going.
 pub struct ZbusMprisBackend {
@@ -150,7 +163,7 @@ impl ZbusMprisBackend {
     async fn player_proxy(&self, display_name: &str) -> Result<MediaPlayer2PlayerProxy<'_>> {
         let service = self.service_for(display_name).await?;
         let conn = self.current_conn().await;
-        MediaPlayer2PlayerProxy::new(&conn, service.clone())
+        player_proxy(&conn, &service)
             .await
             .map_err(|e| internal(format!("cannot build MPRIS proxy for {service}: {e}")))
     }
@@ -333,7 +346,7 @@ async fn add_player(
             return;
         }
     };
-    let player_proxy = match MediaPlayer2PlayerProxy::new(conn, service).await {
+    let player = match player_proxy(conn, service).await {
         Ok(p) => p,
         Err(e) => {
             debug!(service = %service, error = %e, "MPRIS player proxy failed during add");
@@ -345,7 +358,7 @@ async fn add_player(
         let map = services.read().await;
         display_name_for(&identity, service, &map.keys().cloned().collect())
     };
-    let state = read_state(&player_proxy, service, &display_name).await;
+    let state = read_state(&player, service, &display_name).await;
 
     services
         .write()
@@ -412,7 +425,7 @@ async fn player_listener(
     display_name: String,
     tx: UnboundedSender<MprisBackendEvent>,
 ) {
-    let player = match MediaPlayer2PlayerProxy::new(&conn, service.as_str()).await {
+    let player = match player_proxy(&conn, service.as_str()).await {
         Ok(p) => p,
         Err(e) => {
             debug!(service = %service, error = %e, "MPRIS listener proxy failed");
@@ -620,9 +633,7 @@ impl MprisBackend for ZbusMprisBackend {
     async fn player_state(&self, display_name: &str) -> Option<LocalPlayerState> {
         let service = self.service_for(display_name).await.ok()?;
         let conn = self.current_conn().await;
-        let proxy = MediaPlayer2PlayerProxy::new(&conn, service.as_str())
-            .await
-            .ok()?;
+        let proxy = player_proxy(&conn, service.as_str()).await.ok()?;
         Some(read_state(&proxy, &service, display_name).await)
     }
 
@@ -714,9 +725,7 @@ impl MprisBackend for ZbusMprisBackend {
         // schemes, and let the plugin apply the daemon-side size cap.
         let service = self.service_for(display_name).await.ok()?;
         let conn = self.current_conn().await;
-        let proxy = MediaPlayer2PlayerProxy::new(&conn, service.as_str())
-            .await
-            .ok()?;
+        let proxy = player_proxy(&conn, service.as_str()).await.ok()?;
         let metadata = read_property(
             service.as_str(),
             "Metadata",

@@ -25,7 +25,7 @@ use super::{Tool, ToolParameter};
 use crate::config::alerts::Occasion;
 use crate::protocol::connection::ConnectionManager;
 use crate::protocol::types::Packet;
-use crate::utils::errors::Result;
+use crate::utils::errors::{Error, Result};
 use crate::utils::screens::Screen;
 pub(crate) use server::{Desktop, Ended, ThisDesktop};
 
@@ -249,9 +249,15 @@ impl VirtualMonitorPlugin {
         };
         let device = device_id.to_string();
         let sent = connections.send_packet_from(PLUGIN_NAME, &device, packet);
-        sent.await
-            .inspect_err(|e| warn!(device_id = %device_id, error = %e, event = "virtual_monitor_not_sent", "Could not tell the device about monitors"))
-            .is_ok()
+        match sent.await {
+            Ok(()) => true,
+            // A phone, most of the time.
+            Err(Error::CapabilityNotSupported { .. }) => false,
+            Err(error) => {
+                warn!(device_id = %device_id, error = %error, event = "virtual_monitor_not_sent", "Could not tell the device about monitors");
+                false
+            }
+        }
     }
 
     async fn ends(

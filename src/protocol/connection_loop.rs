@@ -184,7 +184,7 @@ pub async fn run_packet_loop(
                         );
                     }
                     Err(e) => {
-                        warn!(
+                        info!(
                             error = %e,
                             device_id = %device_id,
                             event = "device_disconnected",

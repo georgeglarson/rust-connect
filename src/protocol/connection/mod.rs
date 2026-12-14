@@ -994,7 +994,7 @@ impl ConnectionManager {
             let caps = self.peer_capabilities.read().await;
             if let Some(incoming) = caps.get(device_id) {
                 if !incoming.iter().any(|c| c == &packet.packet_type) {
-                    warn!(
+                    debug!(
                         device_id = %device_id,
                         packet_type = %packet.packet_type,
                         event = "capability_not_supported",
@@ -1379,7 +1379,7 @@ impl ConnectionManager {
                     break PacketSerializer::deserialize(&line)?;
                 }
                 Ok(Err(e)) => {
-                    error!(
+                    debug!(
                         device_id = %device_id,
                         error = %e,
                         event = "packet_recv_failed",

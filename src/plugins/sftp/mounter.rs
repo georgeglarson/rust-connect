@@ -252,16 +252,18 @@ pub(super) const CONNECT_TIMEOUT_SECS: u64 = 8;
 ///   (kdeconnect-kde mounter.cpp:99-100.)
 /// - `reconnect` + `ServerAliveInterval=30` — tolerate brief network
 ///   blips without remounting. (kdeconnect-kde mounter.cpp:103-104.)
-/// - `IdentityFile=` is intentionally OMITTED — kdeconnect-kde uses the
-///   daemon's identity key as the SSH identity (mounter.cpp:98), but
-///   in our case the phone's sshd accepts the password we just received
-///   and we have no per-device SSH key to offer. The password is the
-///   only auth credential the phone sends.
+/// - `-F /dev/null`: what `~/.ssh/config` says of all hosts is not meant
+///   for the phone. (kdeconnect-kde mounter.cpp:98.)
+/// - `PubkeyAuthentication=no`: the password is what the phone sent for
+///   this. It is not shown the keys of the user, and does not count them as
+///   failed attempts. kdeconnect-kde offers its own key (mounter.cpp:99).
+/// - `-s`: one request at a time. With more, parts of a file can arrive out
+///   of order and spoil it. (kdeconnect-kde mounter.cpp:97.)
 /// - `allow_root` is NOT set — sshfs refuses to run as root by default;
 ///   the daemon runs as the desktop user.
-/// - `uid=` / `gid=` are NOT set — the daemon's process uid/gid are
-///   correct by inheritance; setting them opens a TOCTOU window
-///   (mounter.cpp:101-102 is kdeconnect-kde's only protection).
+/// - `uid=` and `gid=`: the files are the user's. Without them they have the
+///   owner they have on the phone, and file managers take them for
+///   somebody else's. (kdeconnect-kde mounter.cpp:102-103.)
 pub fn build_sshfs_args(req: &MountRequest) -> Vec<OsString> {
     // In one with colons of its own, sshfs sees where it ends by brackets.
     let host = match req.ip.contains(':') {
@@ -274,6 +276,15 @@ pub fn build_sshfs_args(req: &MountRequest) -> Vec<OsString> {
         OsString::from(req.mount_point.as_os_str()),
         OsString::from("-p"),
         OsString::from(req.port.to_string()),
+        OsString::from("-s"),
+        OsString::from("-F"),
+        OsString::from("/dev/null"),
+        OsString::from("-o"),
+        OsString::from("PubkeyAuthentication=no"),
+        OsString::from("-o"),
+        OsString::from(format!("uid={}", rustix::process::getuid().as_raw())),
+        OsString::from("-o"),
+        OsString::from(format!("gid={}", rustix::process::getgid().as_raw())),
         OsString::from("-o"),
         OsString::from("password_stdin"),
         OsString::from("-o"),
@@ -681,6 +692,19 @@ mod tests {
         // not embed the password in the path component either.
         let user_host = format!("{}@{}:{}", req.user, req.ip, req.path);
         assert_eq!(argv_str[0], user_host);
+    }
+
+    #[test]
+    fn the_files_are_the_users_and_ssh_is_not_set_up_by_them() {
+        let args = build_sshfs_args(&make_request());
+        let args: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
+        let has = |a: &str, b: &str| args.windows(2).any(|pair| pair[0] == a && pair[1] == b);
+        let (uid, gid) = (rustix::process::getuid(), rustix::process::getgid());
+        assert!(has("-o", &format!("uid={}", uid.as_raw())));
+        assert!(has("-o", &format!("gid={}", gid.as_raw())));
+        assert!(has("-F", "/dev/null"));
+        assert!(has("-o", "PubkeyAuthentication=no"));
+        assert!(args.iter().any(|arg| arg == "-s"));
     }
 
     #[test]
