@@ -2950,6 +2950,63 @@ async fn test_send_packet_allows_when_peer_capabilities_unknown() {
     assert_eq!(received.packet_type, "kdeconnect.mousepad.request");
 }
 
+/// A device that comes back taking less than it did is sent less: the
+/// second, shorter list is the one the gate reads.
+#[tokio::test]
+async fn a_device_that_comes_back_with_less_is_sent_less() {
+    let (client_cm, server_cm, peer_id, _t) = setup_gated_pair().await;
+
+    client_cm
+        .record_peer_capabilities(
+            &peer_id,
+            &[
+                "kdeconnect.ping".to_string(),
+                "kdeconnect.lock.request".to_string(),
+            ],
+            &[
+                "kdeconnect.ping".to_string(),
+                "kdeconnect.lock.request".to_string(),
+            ],
+        )
+        .await;
+    let lock = Packet::new(
+        "kdeconnect.lock.request".to_string(),
+        serde_json::json!({ "setLocked": true }),
+    );
+    client_cm
+        .send_packet(&peer_id, &lock)
+        .await
+        .expect("a type the peer takes must send");
+    let received = server_cm
+        .recv_packet(&peer_id)
+        .await
+        .expect("Value expected to be present");
+    assert_eq!(received.packet_type, "kdeconnect.lock.request");
+
+    client_cm
+        .record_peer_capabilities(
+            &peer_id,
+            &["kdeconnect.ping".to_string()],
+            &["kdeconnect.ping".to_string()],
+        )
+        .await;
+    let err = client_cm
+        .send_packet(&peer_id, &lock)
+        .await
+        .expect_err("a type the peer no longer takes must be refused");
+    assert_eq!(err.code().http_status(), 400, "must reach the API as a 4xx");
+    match err {
+        crate::utils::errors::Error::CapabilityNotSupported {
+            device_id,
+            packet_type,
+        } => {
+            assert_eq!(device_id, peer_id);
+            assert_eq!(packet_type, "kdeconnect.lock.request");
+        }
+        other => panic!("expected CapabilityNotSupported, got: {other:?}"),
+    }
+}
+
 /// With no switches handed over (every test that builds a manager by hand,
 /// and any caller that never calls `set_plugin_switches`), every plugin
 /// counts as on — the behaviour before switches existed.

@@ -610,4 +610,35 @@ mod tests {
             .contains(&"kdeconnect.digitizer.session".to_string()));
         assert!(plugin.outgoing_capabilities().is_empty());
     }
+
+    /// Whatever of a session there is goes with the connection, through the
+    /// builder seam the neighbouring tests use and without a real uinput device.
+    #[tokio::test]
+    async fn a_session_ends_with_the_connection() {
+        use crate::plugins::desktop_popup::registry_with;
+        let mut plugin = DigitizerPlugin::new();
+        plugin.builder = || Err(std::io::ErrorKind::PermissionDenied.into());
+        plugin.popups.enable(registry_with("phone", "Tablet").await);
+        let start = serde_json::json!({
+            "action": "start", "width": 100, "height": 100, "resolutionX": 1, "resolutionY": 1,
+        });
+        let start = Packet::new("kdeconnect.digitizer.session".to_string(), start);
+        plugin.handle_packet("phone", start).await.expect("heard");
+
+        plugin.on_disconnected("phone").await;
+        assert!(
+            plugin.sessions.read().unwrap().is_empty(),
+            "no session is left behind"
+        );
+
+        let draw = serde_json::json!({ "active": true, "x": 1, "y": 1 });
+        let draw = Packet::new("kdeconnect.digitizer".to_string(), draw);
+        let shown_before = plugin.popups.shown.lock().unwrap().len();
+        plugin.handle_packet("phone", draw).await.expect("heard");
+        assert_eq!(
+            plugin.popups.shown.lock().unwrap().len(),
+            shown_before,
+            "an event for a device without a session produces nothing"
+        );
+    }
 }

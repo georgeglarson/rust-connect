@@ -113,3 +113,68 @@ pub async fn choose_folder() -> Result<Json<ApiResponse<ChosenFolder>>, (StatusC
     let folder = folder.transpose()?;
     Ok(Json(ApiResponse::ok(ChosenFolder { folder })))
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use crate::config::settings::AppSettings;
+    use crate::plugins::findthisdevice::{FindThisDevicePlugin, RingBackend};
+    use crate::plugins::plugin::Plugin;
+    use crate::protocol::types::Packet;
+    use axum::body::Body;
+    use axum::http::{Method, Request, StatusCode};
+    use tokio_util::sync::CancellationToken;
+    use tower::ServiceExt;
+
+    const DEVICE: &str = "device1";
+    const API_KEY: &str = "test-api-key";
+
+    /// Rings until it is told to stop.
+    struct Rings;
+
+    #[async_trait::async_trait]
+    impl RingBackend for Rings {
+        async fn ring(
+            &self,
+            _: Option<&std::path::Path>,
+            _: bool,
+            stop: &CancellationToken,
+        ) -> bool {
+            stop.cancelled().await;
+            true
+        }
+    }
+
+    /// Asking for the computer to be found ends the ring it began.
+    #[tokio::test]
+    async fn the_found_route_ends_the_ring() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let settings = AppSettings::new_with_data_dir(temp.path().to_path_buf())
+            .with_api_keys(vec![API_KEY.to_string()]);
+        let mut state = Arc::new(AppState::new_without_input(settings).unwrap());
+        state
+            .connection_manager
+            .set_device_identity("us-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Us");
+        let plugin = Arc::new(FindThisDevicePlugin::new().with_backend(Arc::new(Rings)));
+        Arc::get_mut(&mut state).unwrap().plugins.findthisdevice = plugin.clone();
+        let app = crate::api::build_router(state);
+
+        let asked = Packet::new(
+            "kdeconnect.findmyphone.request".to_string(),
+            serde_json::json!({}),
+        );
+        plugin.handle_packet(DEVICE, asked).await.unwrap();
+        assert_eq!(plugin.ringing_for().as_deref(), Some(DEVICE));
+
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/computer/found")
+            .header("X-API-Key", API_KEY)
+            .body(Body::empty())
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(plugin.ringing_for(), None);
+    }
+}

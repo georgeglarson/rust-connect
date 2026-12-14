@@ -447,4 +447,24 @@ mod tests {
         assert_eq!(emitted[0], 0);
         assert_eq!(emitted.iter().sum::<i32>(), 2);
     }
+
+    /// What is left of a move is not kept for the next device once the
+    /// connection ends.
+    #[tokio::test]
+    async fn what_is_left_of_a_move_ends_with_the_connection() {
+        let (input, _steps, _) = DesktopInput::recording();
+        let plugin = PresenterPlugin::new(Arc::new(input));
+        let body = serde_json::json!({ "dx": 0.0004, "dy": 0.0004 });
+        let packet = Packet::new("kdeconnect.presenter".to_string(), body);
+        plugin.handle_packet("device1", packet).await.expect("ok");
+        {
+            let rem = plugin.mouse.remainder();
+            assert!(rem.x != 0.0, "a move of 0.0004 leaves part of a pixel");
+            assert!(rem.y != 0.0, "a move of 0.0004 leaves part of a pixel");
+        }
+        plugin.on_disconnected("device1").await;
+        let rem = plugin.mouse.remainder();
+        let default = Remainder::default();
+        assert_eq!((rem.x, rem.y), (default.x, default.y));
+    }
 }
