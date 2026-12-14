@@ -916,7 +916,7 @@ feature_ledger:
     owner: "Task 3.1"
 
   - feature: kdeconnect-kde/remotecontrol
-    rust_impl: false
+    rust_impl: true
     upstream: kdeconnect-kde
     upstream_ref: "kdeconnect-kde plugins/remotecontrol/kdeconnect_remotecontrol.json"
     desktop_effect: PASS
@@ -928,7 +928,7 @@ feature_ledger:
     environment: PASS
     tests: "lifecycle src/plugins/shareinputdevicesremote.rs::one_that_left_is_not_here_any_more src/plugins/shareinputdevicesremote.rs::the_other_computer_gets_its_pointer_back_when_this_is_turned_off; hostile_input src/api/handlers/plugins/remotecontrol.rs::test_unknown_button_is_a_400_not_a_silent_noop src/plugins/shareinputdevicesremote.rs::it_stops_where_the_screens_end; api_surface tests/plugin_switches_api.rs::the_pointer_route_sends_what_the_mouse_does"
     status: PASS
-    cite:
+    cite: "kdeconnect-kde plugins/mousepad/x11remoteinput.cpp; tests/fixtures/upstream-wire/remotecontrol/pointer_motion.json; tests/interop/m3_smoke.sh Phase 3b: a real kdeconnectd moves its pointer and holds its button. docs/live-validation.md 2026-12-14: the same on a virtual Android phone"
 
   - feature: kdeconnect-kde/remotekeyboard
     rust_impl: false
