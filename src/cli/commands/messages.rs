@@ -135,6 +135,9 @@ fn show(
     out: &mut impl Write,
 ) -> Result<(), CliError> {
     let path = format!("{device}/sms/threads/{conversation}");
+    // Until it was asked for, only its newest message is here. A phone that
+    // is away has nobody to ask: what is here is shown.
+    let _ = client.post_empty(&format!("{path}/request?wait=true"));
     let messages: Vec<SmsMessage> = fetch(client, &path, "messages")?;
     let messages = &messages[messages.len().saturating_sub(last)..];
     if json {

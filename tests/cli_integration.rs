@@ -2041,6 +2041,13 @@ fn run_messages(args: &[&str]) -> (Result<(), rust_connect::cli::CliError>, Vec<
             "threads/5" => serde_json::json!({
                 "messages": [message("old", 1), message("a\u{1b}[2J\nb", 1), message("c", 2)]
             }),
+            "POST /api/v1/devices/dev-a/sms/threads/6/request?wait=true" => {
+                let away = r#"{"error":{"code":"INVALID_REQUEST","message":"away"}}"#;
+                return (400, away.to_string());
+            }
+            "threads/6" => serde_json::json!({
+                "messages": [{ "addresses": ann, "body": "kept", "date": 1, "type": 2 }]
+            }),
             "attachments/12" => return (200, "the picture".to_string()),
             "attachments/13" => {
                 let gone = r#"{"error":{"code":"NOT_FOUND","message":"gone"}}"#;
@@ -2079,13 +2086,27 @@ fn test_messages_lists_every_conversation() {
 
 #[test]
 fn test_messages_shows_a_conversation() {
-    let (result, _, out) = run_messages(&["show", "5", "--last", "2"]);
+    let (result, asked, out) = run_messages(&["show", "5", "--last", "2"]);
     result.expect("shown");
+    // Until it was asked for, only its newest message is here.
+    let all = [
+        "POST /api/v1/devices/dev-a/sms/threads/5/request?wait=true ",
+        "GET /api/v1/devices/dev-a/sms/threads/5 ",
+    ];
+    assert_eq!(asked, all);
     let lines: Vec<_> = out.lines().collect();
     assert_eq!(lines.len(), 5, "{out}");
     assert!(lines[0].ends_with("+1555: a\u{fffd}[2J"), "{out}");
     assert_eq!(lines[1..3], ["    b", "    file 12 (image/png)"]);
     assert!(lines[3].ends_with("me: c"), "{out}");
+}
+
+/// A phone that is away has nobody to ask: what is here is shown.
+#[test]
+fn test_messages_shows_a_conversation_of_a_phone_that_is_away() {
+    let (result, _, out) = run_messages(&["show", "6"]);
+    result.expect("shown");
+    assert!(out.ends_with("me: kept\n"), "{out}");
 }
 
 #[test]

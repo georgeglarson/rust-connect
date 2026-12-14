@@ -294,6 +294,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   players and mounted files it had here are let go of.
 - The phone shows what a player here is doing now. It could be one step behind:
   "playing" after a pause.
+- `rust-connect messages <device-id> show` shows the whole conversation. Before,
+  it was only the newest message until the web page had opened it.
 - The files of a mounted phone belong to you, so that programs that check this can
   save to them. Settings of your own for ssh no longer get in the way of mounting.
 - Several files from a desktop arrived only in part when one took longer than
