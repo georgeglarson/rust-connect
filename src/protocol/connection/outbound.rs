@@ -626,6 +626,24 @@ mod tests {
             packet.is_identity(),
             "fallback must send an identity packet"
         );
+        // The datagram is the identity upstream sends: its type, and every
+        // key of the body of tests/fixtures/upstream-wire/identity/basic.json.
+        let wire: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/upstream-wire/identity/basic.json"),
+            )
+            .expect("identity/basic.json"),
+        )
+        .expect("identity/basic.json parses");
+        assert_eq!(packet.packet_type, wire["type"], "{:?}", packet);
+        for key in wire["body"].as_object().unwrap().keys() {
+            assert!(
+                packet.body.get(key).is_some(),
+                "the datagram body must carry {key}: {:?}",
+                packet.body
+            );
+        }
         let received = Identity::from_packet(packet).expect("must be a valid identity");
         assert_eq!(received.device_id, identity.device_id);
         let tcp_port = received.tcp_port.expect("tcpPort must be present");
