@@ -17,6 +17,7 @@ struct Fake {
     ends: Mutex<VecDeque<Ended>>,
     tells: mpsc::UnboundedSender<String>,
     served: mpsc::UnboundedSender<Serve>,
+    screens: Vec<Screen>,
 }
 
 struct Seen {
@@ -27,6 +28,8 @@ struct Seen {
 fn fake() -> (Fake, Seen) {
     let (tells, opened) = mpsc::unbounded_channel();
     let (serves, served) = mpsc::unbounded_channel();
+    let mut one = Screen::plain(0, 0, 1280, 720);
+    one.pixels = (1920, 1080);
     let fake = Fake {
         has_server: true,
         opens: vec!["rdp"],
@@ -34,6 +37,7 @@ fn fake() -> (Fake, Seen) {
         ends: Mutex::default(),
         tells,
         served: serves,
+        screens: vec![one, Screen::plain(1280, 0, 10, 10)],
     };
     (fake, Seen { opened, served })
 }
@@ -53,9 +57,7 @@ impl Desktop for Fake {
     }
 
     fn screens(&self) -> std::io::Result<Vec<Screen>> {
-        let mut one = Screen::plain(0, 0, 1280, 720);
-        one.pixels = (1920, 1080);
-        Ok(vec![one, Screen::plain(1280, 0, 10, 10)])
+        Ok(self.screens.clone())
     }
 
     fn is_taken(&self, port: u16) -> bool {
@@ -346,4 +348,95 @@ async fn no_monitor_is_left_behind() {
     assert!(second.is_cancelled() && !plugin.status("d").active);
     plugin.start("d").unwrap();
     assert!(seen.served.recv().await.is_some());
+}
+
+/// An upstream wire fixture: type and body.
+fn upstream(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/upstream-wire")
+        .join(name);
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The keys of a JSON object.
+fn keys(body: &Value) -> std::collections::BTreeSet<String> {
+    body.as_object().unwrap().keys().cloned().collect()
+}
+
+/// The about another computer sends says it can show a monitor; the one
+/// this sends for a desktop with one 1920x1080 screen has the same keys.
+#[tokio::test]
+async fn the_about_it_hears_and_the_about_it_sends_have_the_same_keys() {
+    let wire = upstream("virtualmonitor/about.json");
+    let (state, _dirs) = test_state();
+    let _peer = connect_paired_peer(&state).await;
+    let (desktop, mut seen) = fake();
+    let plugin = VirtualMonitorPlugin::new()
+        .with_connection_manager(state.connection_manager.clone())
+        .with_events(state.plugin_events.clone());
+    plugin.use_desktop(Arc::new(desktop));
+
+    plugin
+        .handle_packet(PEER_ID, about(wire["body"].clone()))
+        .await
+        .unwrap();
+    plugin.start(PEER_ID).unwrap();
+    let status = plugin.status(PEER_ID);
+    assert!(
+        status.active && status.available && status.last_error.is_none(),
+        "{status:?}"
+    );
+    plugin.stop(PEER_ID);
+    assert!(seen.served.recv().await.is_some());
+
+    let (mut one, _seen) = fake();
+    one.screens = vec![Screen::plain(0, 0, 1920, 1080)];
+    let sent = VirtualMonitorPlugin::about(Arc::new(one)).await;
+    assert_eq!(sent.packet_type, wire["type"]);
+    assert_eq!(keys(&sent.body), keys(&wire["body"]));
+    assert_eq!(
+        keys(&sent.body["resolutions"][0]),
+        keys(&wire["body"]["resolutions"][0])
+    );
+}
+
+/// The request another computer sends opens the viewer of this desktop at
+/// that port, user and password; the one this sends has the same keys.
+#[tokio::test]
+async fn the_request_it_hears_and_the_request_it_sends_have_the_same_keys() {
+    let wire = upstream("virtualmonitor/request.json");
+    let (state, _dirs) = test_state();
+    let (peer, ..) = connect_paired_peer(&state).await;
+    let (desktop, mut seen) = fake();
+    let plugin = VirtualMonitorPlugin::new()
+        .with_connection_manager(state.connection_manager.clone())
+        .with_events(state.plugin_events.clone());
+    plugin.use_desktop(Arc::new(desktop));
+
+    plugin
+        .handle_packet(PEER_ID, request(wire["body"].clone()))
+        .await
+        .unwrap();
+    assert_eq!(
+        seen.opened.recv().await.unwrap(),
+        "rdp://user:secret@127.0.0.1:47010"
+    );
+
+    assert!(plugin.request(PEER_ID, 47010, "secret").await);
+    let sent = next(&peer, REQUEST).await;
+    assert_eq!(keys(&sent), keys(&wire["body"]));
+}
+
+/// The number 0 of a failure is heard while nothing runs: nothing panics.
+#[tokio::test]
+async fn a_failed_it_hears_stops_nothing_that_runs() {
+    let wire = upstream("virtualmonitor/failed.json");
+    let (desktop, _seen) = fake();
+    let plugin = VirtualMonitorPlugin::new();
+    plugin.use_desktop(Arc::new(desktop));
+    plugin
+        .handle_packet(PEER_ID, about(wire["body"].clone()))
+        .await
+        .unwrap();
+    assert!(!plugin.status(PEER_ID).active);
 }

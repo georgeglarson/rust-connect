@@ -1,0 +1,14 @@
+{
+  "id": 1754400000201,
+  "type": "kdeconnect.virtualmonitor",
+  "body": {
+    "resolutions": [
+      {
+        "resolution": "1920x1080",
+        "scale": 1.0
+      }
+    ],
+    "supports_rdp": true,
+    "supports_virt_mon": true
+  }
+}

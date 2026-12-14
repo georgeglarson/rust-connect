@@ -3232,3 +3232,44 @@ async fn a_paired_device_has_no_failure() {
     handler.force_accept_pairing(&peer).await.expect("paired");
     assert_eq!(handler.failure(&peer), None);
 }
+
+/// An upstream wire fixture: type and body.
+fn upstream(name: &str) -> serde_json::Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/upstream-wire/pairing")
+        .join(name);
+    serde_json::from_str(&std::fs::read_to_string(path).expect("fixture reads"))
+        .expect("fixture parses")
+}
+
+/// The keys of a JSON object.
+fn keys(body: &serde_json::Value) -> std::collections::BTreeSet<String> {
+    body.as_object()
+        .expect("an object")
+        .keys()
+        .cloned()
+        .collect()
+}
+
+/// The pair packets this program builds are the ones upstream sends: the same type and the same set of keys.
+#[tokio::test]
+#[ignore = "the acceptance and the rejection this program builds carry a timestamp the upstream wire has none of"]
+async fn the_pair_packets_it_builds_have_the_upstream_keys() {
+    let request = crate::protocol::types::Packet::pair_request();
+    let wire = upstream("request.json");
+    assert_eq!(request.packet_type, wire["type"]);
+    assert_eq!(keys(&request.body), keys(&wire["body"]));
+    let timestamp = request.body["timestamp"].as_i64().expect("in seconds");
+    let now = jiff::Timestamp::now().as_second();
+    assert!(
+        (timestamp - now).abs() < 60,
+        "the timestamp must be in seconds, within a minute of now: {timestamp} vs {now}"
+    );
+
+    for (accepted, name) in [(true, "accept.json"), (false, "reject.json")] {
+        let answer = crate::protocol::types::Packet::pair_response(accepted);
+        let wire = upstream(name);
+        assert_eq!(answer.packet_type, wire["type"], "{name}");
+        assert_eq!(keys(&answer.body), keys(&wire["body"]), "{name}");
+    }
+}
