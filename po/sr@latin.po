@@ -1,0 +1,4226 @@
+# Serbian (Latin script, Ekavian) translation of Rust Connect.
+#
+# In part from the translations of KDE Connect and GSConnect, by:
+#   Nemanja Hiršl <nemhirsl@gmail.com>
+#   Slobodan Simić <slsimic@gmail.com>
+#   Chusslove Illich <caslav.ilic@gmx.net>
+#   Slobodan Simic <slsimic@gmail.com>
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: sr@latin\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{name}' needs a command to run"
+msgstr "„{name}“ zahteva naredbu za izvršavanje"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' is ambiguous — matches: {devices}"
+msgstr "„{wanted}“ je neodređen — poklapa se sa: {devices}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' matches more than one"
+msgstr "„{wanted}“ poklapa se sa više uređaja"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "(from the config file)"
+msgstr "(iz datoteke sa postavkama)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "(no name)"
+msgstr "(bez naziva)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "(picture or attachment)"
+msgstr "(slika ili prilog)"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "(picture or file)"
+msgstr "(slika ili fajl)"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "--open is for files: a device opens links as it is set to"
+msgstr "--open važi za fajlove: uređaj otvara veze onako kako je podešeno"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "0 to 100"
+msgstr "0 do 100"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "<code>%1</code> in it stands for the device's name."
+msgstr "<code>%1</code> u njemu označava naziv uređaja."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device"
+msgstr "Uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device wants to pair"
+msgstr "Uređaj želi da se upari"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A file of the kind {kind}"
+msgstr "Fajl vrste {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A folder cannot be sent. Open it and choose its files."
+msgstr "Direktorijum se ne može poslati. Otvorite ga i odaberite njegove fajlove."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A link opens on the device, a text goes on its clipboard"
+msgstr "Vesa se otvara na uređaju, tekst ide u klipbord"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "A modern, API-first reimplementation of KDE Connect in Rust"
+msgstr "Savremena, zasnovana na API‑ju reimplementacija KDE‑konekcije u Rustu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
+msgstr "Lozinka se prepoznaje samo ako je program iz kog je kopirana označi kao lozinka. Ostale se šalju kao bilo koji tekst."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A phone does not appear"
+msgstr "Telefon se ne pojavljuje"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A short hello, to see that the connection works"
+msgstr "Kratki pozdrav, da se vidi da veza radi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "API key"
+msgstr "API ključ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file"
+msgstr "API ključ (režim klijenta); podrazumevano: fajl api_key u direktorijumu sa podacima"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
+msgstr "API ključ (režim klijenta); podrazumevano: fajl api_key u direktorijumu sa podacima.\n\nKljuč zadat u komandnoj liniji vidljiv je svakom korisniku na mašini kroz pregled procesa (`ps`, `/proc/<pid>/cmdline`). Više koristite `RUST_CONNECT_API_KEY` ili fajl ključa u direktorijumu sa podacima."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API server port"
+msgstr "Port API servera"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {hours} h {minutes} min left"
+msgstr "Preostalo je približno {hours} h {minutes} min"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {minutes} min left"
+msgstr "Preostalo je približno {minutes} min"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "Prihvati"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Accept an incoming pairing request without prompting"
+msgstr "Prihvata dolazni zahtev za uparivanje bez pitanja"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Accept only if it shows the same key: {key}"
+msgstr "Prihvati samo ako prikaže isti ključ: {key}"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Accept only if the device shows the same key: {key}"
+msgstr "Prihvati samo ako uređaj prikaže isti ključ: {key}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Accept pairing?"
+msgstr "Prihvatiti uparivanje?"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Across a VPN, add its address under \"This computer\"."
+msgstr "Preko VPN‑a dodajte njegovu adresu pod „Ovaj računar“."
+
+#: src/api/ui/index.html
+msgid "Add"
+msgstr "Dodaj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Add a command"
+msgstr "Dodaje naredbu"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "Dodaj naredbu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Add files to the desktop's list of recent files. The daemon uses this"
+msgstr "Dodaje fajlove na listu skorašnjih fajlova radne površine. To koristi demon"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "svi fajlovi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also look for devices at these addresses, for a VPN or a network that blocks broadcasts"
+msgstr "Tražite uređaje i na ovim adresama, za VPN ili mrežu koja blokira razglase"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also send passwords copied from a password manager"
+msgstr "Šaljite i lozinke kopirane iz menadžera lozinki"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Android needs \"Remote mouse\" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps."
+msgstr "Android mora da dozvoli „Daljinski miš“ u svojoj KDE‑konekciji. Srednji klik je Početna, desni je Nazad ili Meni, a dvoklik su nedavne aplikacije."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
+msgstr "Oglašava ga i na ovoj IP adresi ili imenu hosta, za uređaj na VPN‑u ili mreži koja blokira razglase"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce this computer again, for devices that did not show up"
+msgstr "Oglašava ponovo ovaj računar, za uređaje koji se nisu pojavili"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Announced. Devices that hear it appear within seconds."
+msgstr "Oglašeno. Uređaji koji to čuju pojavljuju se za nekoliko sekundi."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+msgstr "Oglašeno. Uređaji koji to čuju nalaze se u `rust-connect devices` za nekoliko sekundi."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Another computer shows who is calling"
+msgstr "Drugi računar pokazuje ko zove"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Answer one that takes a reply"
+msgstr "Odgovara na obaveštenje koje prihvata odgovor"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Application to change, named as in the list"
+msgstr "Program za promenu, naveden kao na spisku"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Arguments"
+msgstr "Argumenti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask again"
+msgstr "Pitaj ponovo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ask the device to open the file once it has it"
+msgstr "Zatraži od uređaja da otvori fajl kada ga dobije"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask the phone again"
+msgstr "Pitaj telefon ponovo"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked for {name}."
+msgstr "Zatraženo je {name}."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked it to stop ringing."
+msgstr "Zatraženo je od njega da prestane zvoniti."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to be a monitor. A popup says it if that fails."
+msgstr "Zatraženo je od {device_id} da bude monitor. Ako to ne uspe, obaveštenje to kaže."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to lock."
+msgstr "Zatraženo je od {device_id} da se zaključa."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Asked {device_id} to ring."
+msgstr "Zatraženo je od {device_id} da zazvoni."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to unlock."
+msgstr "Zatraženo je od {device_id} da se otključa."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the device…"
+msgstr "Pita se uređaj…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the phone…"
+msgstr "Pita se telefon…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Attach"
+msgstr "Priloži"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Back"
+msgstr "Premotaj unazad"
+
+#: src/api/ui/index.html
+msgid "Battery"
+msgstr "Батерија"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery & signal"
+msgstr "Baterija i signal"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery low or charged"
+msgstr "Baterija je niska ili napunjena"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery of this device"
+msgstr "Baterija ovog uređaja"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%"
+msgstr "Baterija: {percent}%"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%, charging"
+msgstr "Baterija: {percent}%, puni se"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers, in both directions"
+msgstr "Između računara, u oba smera"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other"
+msgstr "Između računara: jedan prikazuje monitor drugog. Potrebni su KRDP na jednom i KRDC na drugom"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Body"
+msgstr "Sadržaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse files"
+msgstr "Pregledaj fajlove"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Browse its files"
+msgstr "Pregledaj njegove fajlove"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Browse the files of {name}"
+msgstr "Pregledaj fajlove uređaja {name}"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Browse the phone's files in the file manager"
+msgstr "Pregledaj fajlove telefona u upravniku fajlova"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse them in the file manager"
+msgstr "Pregledajte ih u upravniku fajlova"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "Pregledaj ovaj uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls"
+msgstr "Pozivi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls."
+msgstr "Pozivi će se od sada pojavljivati ovde. Ako se ne pojave, proverite da li KDE Connect na telefonu može da čita pozive."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls on this computer's modem"
+msgstr "Pozivi na modemu ovog računara"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "Slike sa kamere"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "Odustani"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Cancelled transfer {id}."
+msgstr "Otkazan prenos {id}."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "Cannot draw here with {name}"
+msgstr "Ne može da se crta ovde sa {name}"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "Cannot show the files of {name}"
+msgstr "Ne mogu da prikažem fajlove uređaja {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Change the command with this key, from the list, instead"
+msgstr "Umesto toga promenite naredbu ovim ID‑om, iz spiska"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change the keys in your desktop's settings, under this program's shortcuts."
+msgstr "Promenite tastere u postavkama radne površine, pod prečacima ovog programa."
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Change them on it"
+msgstr "Promenite ih na njemu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change them on the device"
+msgstr "Promenite ih na uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Charging ⚡"
+msgstr "Puni se ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose a device from the list."
+msgstr "Izaberite uređaj sa spiska."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose files"
+msgstr "Izaberite fajlove"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose…"
+msgstr "Izaberite…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Clear it on the device"
+msgstr "Obrišite ga na uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Click to remove"
+msgstr "Kliknite da biste uklonili"
+
+#: src/api/ui/index.html
+msgid "Clipboard"
+msgstr "Ostava"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Clipboard content will appear here..."
+msgstr "Sadržaj klipborda će se pojaviti ovde..."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {device_id}."
+msgstr "Sadržaj klipborda poslat uređaju {device_id}."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {devices} device(s)."
+msgstr "Sadržaj klipborda poslat na uređaje ({devices})."
+
+#: src/api/ui/index.html
+msgid "Close"
+msgstr "Zatvori"
+
+#: src/api/ui/index.html src/l10n/help.rs
+msgid "Commands"
+msgstr "Наредбе"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands it runs when asked"
+msgstr "Naredbe koje pokreće na zahtev"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands on this computer"
+msgstr "Naredbe na ovom računaru"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands this device can run here"
+msgstr "Naredbe koje ovaj uređaj može da izvršava ovde"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common commands"
+msgstr "Česte naredbe"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common ones"
+msgstr "Najčešće"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Compare this code with the one shown on your phone"
+msgstr "Poredi ovaj kod sa kodom prikazanim na vašem telefonu"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Compare this code with the one shown on your phone."
+msgstr "Poredi ovaj kod sa kodom prikazanim na vašem telefonu."
+
+#: src/api/ui/index.html
+msgid "Connect"
+msgstr "Poveži"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over Bluetooth"
+msgstr "Poveži se preko Bluetootha"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over the network"
+msgstr "Poveži se preko mreže"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "Povezani"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connecting..."
+msgstr "Povezivanje..."
+
+#: src/api/ui/index.html
+msgid "Contacts"
+msgstr "Контакти"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Control"
+msgstr "Upravljanje"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Control it"
+msgstr "Upravljaj njim"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Control what plays here from there, and the other way round"
+msgstr "Sa drugog uređaja upravljajte onim što se ovde reprodukuje, i obrnuto."
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Control {name}"
+msgstr "Upravljaj {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Conversation to send it to, by its number from the list"
+msgstr "Razgovor kojem se šalje, po broju sa spiska"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied"
+msgstr "Kopirano"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied files and pictures, up to"
+msgstr "Kopirani fajlovi i slike, do"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copy"
+msgstr "Kopiraj"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Copy {code}"
+msgstr "Kopiraj {code}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not copy"
+msgstr "Kopiranje nije uspelo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not load this conversation: {error}"
+msgstr "Nije uspelo učitavanje ovog razgovora: {error}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not read {name}"
+msgstr "Nije uspelo čitanje {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Critical"
+msgstr "Kritično"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Daemon REST API base URL (client mode)"
+msgstr "Osnovni URL REST API demona (režim klijenta)"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Daemon:  ok (up {uptime})"
+msgstr "Demon:  ok (radi {uptime})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device"
+msgstr "Uređaj"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "naziv uređaja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device locked from here"
+msgstr "Uređaj je zaključan sa ovog računara"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name (default: hostname)"
+msgstr "Naziv uređaja (podrazumevano: ime računara)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID"
+msgstr "Naziv uređaja ili ID, ili početak njegovog ID‑a"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID (see `rust-connect devices`)"
+msgstr "Naziv uređaja ili ID, ili početak njegovog ID‑a (vidi `rust-connect devices`)"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "Uređaji"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Devices: {total} known"
+msgstr "Uređaji: {total} poznatih"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Disable the REST API server"
+msgstr "Onemogući REST API server"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discharging"
+msgstr "Prazni se"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnect"
+msgstr "Prekini vezu"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "Odbaci"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Dismiss all"
+msgstr "Odbaci sve"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "Odbaci sva obaveštenja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Do not send from {name} what matches"
+msgstr "Ne šalj sa {name} ono što se poklapa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Downloads"
+msgstr "Preuzimanja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drag here to move its pointer. Click, hold and scroll as usual."
+msgstr "Prevuci ovde da pomeriš njegov pokazivač. Klikni, zadrži i skroluj kao obično."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Draw here on the screen of a tablet"
+msgstr "Crtaj ovde na ekranu grafičke tablice"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drawing tablet"
+msgstr "Grafička tablica"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drop files, text or links here, or"
+msgstr "Prevuci fajlove, tekst ili veze ovde, ili"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "During a call on this device"
+msgstr "Tokom poziva na ovom uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Each controls what plays on the other"
+msgstr "Svaki upravlja onim što se reprodukuje na drugom"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Edge of the screen where the mouse and keyboard go over to the device"
+msgstr "Iviica ekrana na kojoj miš i tastatura prelaze na uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Encryption"
+msgstr "Šifrovanje"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "End"
+msgstr "Kraj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file"
+msgstr "Završi ga i upiši u fajl"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Završi ga i upiši u fajl\n\nImena ovog računara, njegovog korisnika i uređaja se ne navode. Pregledaj ga pre nego što ga predaš: u njemu mogu biti imena fajlova i onoga što se reprodukuje."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):"
+msgstr "Unesite IP:PORT uređaja za povezivanje (npr. 192.168.1.10:1716):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Everything is logged in detail now."
+msgstr "Sve se sada detaljno zapisuje."
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Everything is logged in detail now. Do what does not work, then: rust-connect report save"
+msgstr "Sve se sada detaljno zapisuje. Uradite ono što ne radi, a zatim: rust-connect report save"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Except those whose title or text matches this; \"\" for no exception"
+msgstr "Izuzev onih čiji naslov ili tekst odgovara ovome; \"\" za bez izuzetka"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Extra monitor"
+msgstr "Dodatni monitor"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "Fajl"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "File to go with it; repeat it for more"
+msgstr "Fajl koji ide uz to; ponovite ga za više fajlova"
+
+#: src/api/ui/index.html
+msgid "Files"
+msgstr "Fajlovi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files sent and received"
+msgstr "Poslati i primljeni fajlovi"
+
+# Machine translation.
+#: src/services/folder_chooser.rs
+msgid "Files to send"
+msgstr "Fajlovi za slanje"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files, links and text"
+msgstr "Fajlovi, veze i tekst"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files: {count}"
+msgstr "Broj fajlova: {count}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Find it by its sound"
+msgstr "Nađi ga po zvuku"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Find the phone by having it ring"
+msgstr "Pronađite telefon tako što mu zvonite"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/folder_chooser.rs
+msgid "Folder for received files"
+msgstr "Fascikla za primljene fajlove"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Folder for what the device sends, with %1 for the device's name; \"\" for the Downloads folder"
+msgstr "Fascikla za ono što uređaj šalje, sa %1 za ime uređaja; \"\" za fasciklu preuzimanja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Za izveštaj, vodite zapisnik: pokrenite ga, uradite ono što ne radi, pa ga sačuvajte. Imena ovog računara, njegovog korisnika i vaših uređaja su izostavljena. Pre nego što ga date drugome, pogledajte ga: u njemu mogu biti imena fajlova i onoga što se reprodukuje."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way."
+msgstr "Za slučaj kad nemate zajedničku mrežu. Najpre uparite oba uređaja u njihovim Bluetooth postavkama. Fajlovi se tako mnogo sporije prenose."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Forward"
+msgstr "Unapred"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Found. This computer does not ring any more."
+msgstr "Nađeno. Ovaj računar više ne zvoni."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE."
+msgstr "Slobodan softver, GPL 2 ili noviji. Govori KDE Connect protokol i nije napravljen od strane KDE-a."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From the device"
+msgstr "Sa uređaja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From these applications, except where the title or text matches (a regular expression):"
+msgstr "Sa ovih aplikacija, osim gde naslov ili tekst odgovara (regularni izraz):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {hours} h {minutes} min"
+msgstr "Puna za oko {hours} h {minutes} min"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {minutes} min"
+msgstr "Puna za oko {minutes} min"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Get or set the shared clipboard (default: get)"
+msgstr "Dobavi ili postavi deljeni klipbord (podrazumevano: dobavi)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Getting it from the phone…"
+msgstr "Dobavljam ga sa telefona…"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Given to the phone to send."
+msgstr "Dato telefonu za slanje."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go on so many seconds, or back with a minus"
+msgstr "Idi napred toliko sekundi, ili nazad sa minusom"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go to so many seconds from the start"
+msgstr "Pređi na toliko sekundi od početka"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "HTTP {status}"
+msgstr "HTTP {status}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have browsers start `browser-host`, or not. The daemon uses this"
+msgstr "Da pretraživači pokreću `browser-host` ili ne. Demon koristi ovo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices connect over the network"
+msgstr "Da se uređaji povezuju preko mreže"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices that are paired in your Bluetooth settings also connect over Bluetooth"
+msgstr "Da se i uređaji upareni u vašim Bluetooth postavkama povezuju preko Bluetooth-a"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Have it on the same network as this computer. Guest networks usually keep devices apart."
+msgstr "Neka bude na istoj mreži kao ovaj računar. Mreže za goste obično drže uređaje odvojeno."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the GSConnect extension of Firefox, Chrome and the like send pages, links and pictures with this program"
+msgstr "Da GSConnect dodatak za Firefox, Chrome i slično šalje stranice, veze i slike putem ovog programa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
+msgstr "Da radna površina pita za tastere kojima se zvoni uređaj, pošalje mu klipbord i tako dalje (Plasma, GNOME, Hyprland). Drugdje, u postavkama radne površine dodelite naredbe poput `rust-connect ring NAME`"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Hello from rust-connect!"
+msgstr "Zdravo od rust-connect!"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Help and about"
+msgstr "Pomoć i o programu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "How loud, 0 to 100"
+msgstr "Kako glasno, od 0 do 100"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "ID"
+msgstr "ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ID: {id}..."
+msgstr "ID: {id}..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "IP address or host name"
+msgstr "IP adresa ili ime hosta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Icon in the desktop's tray"
+msgstr "Ikona u traci radione"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Idle timeout in seconds (0=disabled)"
+msgstr "Vreme mirovanja u sekundama (0=isključeno)"
+
+#: src/api/ui/index.html
+msgid "Incoming call"
+msgstr "Долазни позив"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Incoming call on {on}"
+msgstr "Dolazni poziv na {on}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Incoming pairing request from {device_id}."
+msgstr "Dolazi zahtev za uparivanje od {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Install KDE Connect on it and keep it open the first time."
+msgstr "Instalirajte KDE Connect na njemu i prvi put ga ostavite otvoren."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It could not be locked."
+msgstr "Nije uspelo zaključavanje."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It could not open the program for remote desktops."
+msgstr "Nije mogao otvoriti program za udaljene radne površine."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no desktop."
+msgstr "Nema radione."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no program for remote desktops."
+msgstr "Nema programa za udaljene radne površine."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It has not said."
+msgstr "Ništa nije rekao."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It is locked now."
+msgstr "Sada je zaključan."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It is not on a network with this one."
+msgstr "Nije na istoj mreži kao ovaj računar."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is on your clipboard."
+msgstr "Nalazi se na vašem klipbodu."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is playing already"
+msgstr "Već se reprodukuje."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It offers none."
+msgstr "Nudi ništa."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It offers none. Phones never do."
+msgstr "Nudi ništa. Telefoni nikada ne nude."
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "It rings until it is found."
+msgstr "Zvoni dok se ne pronađe."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "It runs in the background on any desktop, with a web page, an icon in the tray and a command line."
+msgstr "Radi u pozadini na bilo kojoj radioni, sa veb stranicom, ikonom u traci i komandnom linijom."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "It tells of no outputs. Computers do, phones do not."
+msgstr "Ne prijavljuje izlazne uređaje. Računari prijavljuju, telefoni ne."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "It was called off."
+msgstr "Otkazano je."
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Its clock and this computer's are more than half an hour apart."
+msgstr "Njegov sat i sat ovog računara razlikuju se za više od pola sata."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its id from the list, or a part only it has"
+msgstr "Njegov ID sa spiska, ili jedinstveni deo njega"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its key, from the list"
+msgstr "Njegov ključ, sa spiska"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard."
+msgstr "Njegova tastatura nije spremna. Na telefonu otvorite polje za tekst i odaberite KDE Connect tastaturu."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its level here, and that of this computer there"
+msgstr "Njegov nivo ovde, a nivo ovog računara tamo"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Its list of commands opens on its own screen."
+msgstr "Njegova lista naredaba otvara se na njegovom ekranu."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its mouse and keyboard on this computer"
+msgstr "Njegov miš i tastatura na ovom računaru"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its name or key, from the list"
+msgstr "Njegovo ime ili ključ, sa spiska"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Its notification can be answered once it is back."
+msgstr "Na njegovo obaveštenje može se odgovoriti kada se vrati."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, as `show` prints it"
+msgstr "Njegov broj, onako kako ga `show` ispisuje"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, from the list"
+msgstr "Njegov broj, sa spiska"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "KDE Connect's own"
+msgstr "KDE Connect‑ov"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "KRDP ended and did not say why."
+msgstr "KRDP je završio i nije naveo zašto."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep a detailed log, to attach to a report of something that does not work"
+msgstr "Vodi detaljan zapis koji se prilaže uz prijavu kvara"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep the devices' folders in the file managers' side panels. The daemon uses this"
+msgstr "Zadrži mape uređaja u bočnim panelima menadžera fajlova. Ovo koristi demon."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keep the screen on"
+msgstr "Drži ekran uključenim"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keyboard"
+msgstr "Tastatura"
+
+#: src/api/ui/index.html
+msgid "Keyboard shortcuts"
+msgstr "Пречице тастатуре"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keys that ring a device, send it the clipboard, run its commands and more."
+msgstr "Tasteri za zvonjenje uređaja, slanje klipborda, izvršavanje njegovih naredaba i još nešto."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Known problems and what to do"
+msgstr "Poznati problemi i šta da uradite"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Largest copied file or picture to send or take"
+msgstr "Najveća veličina kopiranog fajla ili slike koja se šalje ili prima"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Last synced: {time}"
+msgstr "Zadnja sinhronizacija: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Least urgent one to send"
+msgstr "Najmanje hitno za slanje"
+
+#: src/api/ui/index.html
+msgid "Left click"
+msgstr "Levi klik"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let devices that are not paired find this computer"
+msgstr "Neka neupareni uređaji nađu ovaj računar"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Let ports 1714 to 1764, TCP and UDP, through this computer's firewall."
+msgstr "Propušti portove od 1714 do 1764, TCP i UDP, kroz vatreni zid ovog računara."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device see and control what plays on this computer"
+msgstr "Neka uređaj vidi i upravlja onim što se reprodukuje na ovom računaru"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device unlock this computer, not only lock it"
+msgstr "Neka uređaj otključava ovaj računar, a ne samo da ga zaključava"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "Let them find it"
+msgstr "Neka ga pronađu"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Link from {name}"
+msgstr "Veza od {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Link sent"
+msgstr "Veza poslata"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Links from it open here by themselves:"
+msgstr "Veze od njega se same otvaraju ovde:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a device's notifications, or answer one"
+msgstr "izlistava obaveštenja uređaja ili odgovara na jedno"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's calls since it connected"
+msgstr "izlistava pozive telefona od kako se povezao"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's contacts"
+msgstr "izlistava kontakte telefona"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's conversations, read one, send a message, or save a file from one"
+msgstr "izlistava razgovore telefona, čita jedan, šalje poruku ili čuva fajl iz njega"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List known devices"
+msgstr "izlistava poznate uređaje"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the applications whose notifications a device is sent, or change one"
+msgstr "izlistava programe čija se obaveštenja šalju uređaju ili izmeni jedno"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands a device can run on this computer, add or remove one"
+msgstr "izlistava naredbe koje uređaj može pokrenuti na ovom računaru, dodaje ili uklanja jednu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands another device offers, or run one"
+msgstr "izlistava naredbe koje drugi uređaj nudi ili pokreće jednu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the plugins and whether each is on for a device"
+msgstr "izlistava priključke i da li je svaki uključen za uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Loading..."
+msgstr "Učitavanje..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Lock a device that can be locked, such as another computer"
+msgstr "zaključava uređaj koji može da se zaključa, na primer drugi računar"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock its screen"
+msgstr "Zaključaj njegov ekran"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock the screen"
+msgstr "Zaključaj ekran"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Locking"
+msgstr "Zaključavanje"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Log"
+msgstr "Zapis"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Log level"
+msgstr "Nivo zapisa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Low: all of them"
+msgstr "Nisko: sve"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
+msgstr "MB, kopirana slika najviše 100 MB (samo na računarima; telefoni uzimaju tekst)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Machine-readable JSON output (client mode)"
+msgstr "Mašinski čitljiv JSON izlaz (režim klijenta)"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Make it ring"
+msgstr "Zazvoni uređajem"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Make it the one the computer uses"
+msgstr "Neka računar koristi taj uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Media"
+msgstr "Mediji"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Message"
+msgstr "Poruka"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Messages"
+msgstr "Poruke"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Messages of {name}"
+msgstr "Poruke uređaja {name}"
+
+#: src/api/ui/index.html
+msgid "Middle click"
+msgstr "Srednji klik"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Missed call"
+msgstr "Propušten poziv"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Missed call on {on}"
+msgstr "Propušten poziv na {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mobile signal"
+msgstr "Mobilni signal"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "More options…"
+msgstr "Više opcija…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount a device's files and show where they are"
+msgstr "montira fajlove uređaja i pokazuje gde su"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount the device's files whenever it connects"
+msgstr "montira fajlove uređaja svaki put kada se poveže"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mount them whenever the device connects"
+msgstr "Montiraj ih svaki put kad se uređaj poveže"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse and keyboard"
+msgstr "Miš i tastatura"
+
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "Утишај"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mute this computer's microphone"
+msgstr "Utišaj mikrofon ovog računara"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mute this computer's microphone once the call is answered"
+msgstr "Utišaj mikrofon ovog računara kad se odgovori na poziv"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Muted"
+msgstr "Utišano"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "NAME"
+msgstr "IME"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "Naziv"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of a new command"
+msgstr "Naziv nove naredbe"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of {name}"
+msgstr "Naziv uređaja {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name or number"
+msgstr "Ime ili broj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name other devices show"
+msgstr "Naziv koji prikazuju drugi uređaji"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for calls and messages"
+msgstr "Imena i slike za pozive i poruke"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for its calls and messages come from:"
+msgstr "Imena i slike za njegove pozive i poruke dolaze od:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Never synced"
+msgstr "Nikad sinhronizovano"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New devices can find it"
+msgstr "Novi uređaji ga mogu pronaći"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "New devices can no longer find this computer"
+msgstr "Novi uređaji više ne mogu pronaći ovaj računar"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New message"
+msgstr "Nova poruka"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next"
+msgstr "Sledeći"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No SIM"
+msgstr "Nema SIM kartice"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No active notifications"
+msgstr "Nema aktivnih obaveštenja"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No application has shown a notification here yet"
+msgstr "Nijedan program još nije prikazao obaveštenje ovde"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No contact is called {name}."
+msgstr "Nijedan kontakt se ne zove {name}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversation found"
+msgstr "Nije nađen nijedan razgovor"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversations yet"
+msgstr "Još nema razgovora"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "No conversations yet."
+msgstr "Još nema razgovora."
+
+# Machine translation.
+#: src/services/tray.rs src/services/tray/menu.rs
+msgid "No device is connected"
+msgstr "Nijedan uređaj nije povezan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No devices here. Is KDE Connect open on the phone, and is it on the same network?"
+msgstr "Nema uređaja ovde. Da li je KDE Connect otvorena na telefonu i da li je na istoj mreži?"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "No devices known."
+msgstr "Nema poznatih uređaja."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No file manager could be started on this computer."
+msgstr "Na ovom računaru nije moguće pokrenuti upravljač fajlovima."
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "No file manager could be started."
+msgstr "Nije moguće pokrenuti upravljač fajlovima."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "No files were sent or received."
+msgstr "Nijedan fajl nije poslat niti primljen."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No longer pairing with {device_id}."
+msgstr "Više se ne uparuje sa {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No media playing"
+msgstr "Nema reprodukcije"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No messages stored for this conversation yet."
+msgstr "Za ovaj razgovor još nema sačuvanih poruka."
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "Nema uparenih uređaja"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "No port is free."
+msgstr "Nijedan port nije slobodan."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No telephony events recorded"
+msgstr "Nema zabeleženih telefonskih događaja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None has shown a notification yet."
+msgstr "Nijedan još nije prikazao obaveštenje."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is blanked while the device is connected"
+msgstr "Nijedan ekran se ne gasi dok je uređaj povezan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is sent while \"do not disturb\" is on here."
+msgstr "Ništa se ne šalje dok je ovde uključeno „ne uznemiravaj“."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None that go away after a time of their own"
+msgstr "Nijedan koji nestaje posle nekog vremena"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "None yet"
+msgstr "Još nema nijednog"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None yet."
+msgstr "Još nema nijednog."
+
+# Machine translation.
+#: src/cli/commands/device.rs src/cli/commands/notifications.rs
+msgid "None."
+msgstr "Nijedan."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Normal"
+msgstr "Normalno"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Not on the network: that is turned off (`rust-connect computer --lan on`)."
+msgstr "Nije na mreži: to je isključeno (`rust-connect computer --lan on`)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not on the network: that is turned off under \"This computer\"."
+msgstr "Nije na mreži: to je isključeno pod „Ovaj računar“."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not paired: {reason}"
+msgstr "Nije uparen: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not running"
+msgstr "Ne radi"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Not sent to {name}"
+msgstr "Nije poslano uređaju {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not sent: {error}"
+msgstr "Nije poslato: {error}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Nothing here of conversation {conversation}."
+msgstr "Ovde nema ničega iz razgovora {conversation}."
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "Nothing plays there."
+msgstr "Ništa se tamo ne reprodukuje."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notification from a device"
+msgstr "Obaveštenje sa uređaja"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "Obaveštenja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications from this computer"
+msgstr "Obaveštenja sa ovog računara"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications this computer sends to the device"
+msgstr "Obaveštenja koja ovaj računar šalje uređaju"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Number to send it to; repeat it for a group"
+msgstr "Broj na koji se šalje; ponovite ga za grupu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Older messages"
+msgstr "Starije poruke"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
+msgstr "Na Androidu zahtev za uparivanje stiže kao tiho obaveštenje — proverite traku sa obaveštenjima."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "On the clipboard: {filename}"
+msgstr "U klipbordu: {filename}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Once you answer:"
+msgstr "Kada odgovorite:"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Ongoing call on {on}"
+msgstr "Poziv u toku na {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only paired devices and the addresses above were told: this computer is hidden."
+msgstr "Samo upareni uređaji i adrese iznad su obavešteni: ovaj računar je skriven."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
+msgstr "Samo upareni uređaji i adrese postavljene za njega su obavešteni: ovaj računar je skriven (`rust-connect computer --visible on`)."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only the last so many messages"
+msgstr "Samo poslednjih toliko poruka"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those that are paired and connected"
+msgstr "Samo oni koji su upareni i povezani"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those with this in their name, numbers or addresses"
+msgstr "Samo oni koji imaju ovo u imenu, brojevima ili adresama"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only while this computer is locked, or has been left alone for 5 minutes"
+msgstr "Samo dok je ovaj računar zaključan ili je ostavljen sam 5 minuta"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "Otvori"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/main.qml src/services/shortcuts.rs src/services/tray/menu.rs
+msgid "Open Rust Connect"
+msgstr "Otvori Rust Connect"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen"
+msgstr "Otvori Rust Connect ili pošalji fajlove i veze uređaju koji je tražen na ekranu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen\n\nWhat the applications menu and the file managers start. `sms:` links open a new message, `kdeconnect:` ones a device's files."
+msgstr "Otvori Rust Connect ili pošalji fajlove i veze uređaju koji je tražen na ekranu\n\nOvo pokreću meni aplikacija i upravljači fajlovima. `sms:` veze otvaraju novu poruku, a `kdeconnect:` fajlove uređaja."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open a device's files in the file manager, mounting them if need be"
+msgstr "Otvori fajlove uređaja u upravljaču fajlovima, montirajući ih po potrebi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open in full"
+msgstr "Otvori u celoj veličini"
+
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "Otvori u uređivaču teksta"
+
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "Otvori vezu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
+msgstr "Otvori veze sa uređaja same: nikad, one deljene kao veze, ili još jednu na kraju teksta"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open the list on the device's own screen, to change it"
+msgstr "Otvori listu na ekranu samog uređaja da bi je promenio"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open them on the device"
+msgstr "Otvori ih na uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open {kind}"
+msgstr "Otvori {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Opens them in this computer's file manager."
+msgstr "Otvara ih u upravljaču fajlovima ovog računara."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Options"
+msgstr "Opcije"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
+msgstr "Ili zalepite ključ iz <code>~/.local/share/rust-connect/api_key</code>"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "PAIRED AT"
+msgstr "UPARENO"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "Upari"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "Upari uređaj…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pair request"
+msgstr "Zahtev za uparivanje"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pair with a device (shows the verification code and waits)"
+msgstr "Uparivanje sa uređajem (prikazuje verifikacioni kod i čeka)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired"
+msgstr "Upareno"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired devices find it either way."
+msgstr "Upareni uređaji ga pronalaze na oba načina."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Paired with {device_id}."
+msgstr "Upareno sa {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing Request Pending"
+msgstr "Zahtev za uparivanje na čekanju"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Pairing request sent to {device_id}."
+msgstr "Zahtev za uparivanje poslat uređaju {device_id}."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Path to configuration file (TOML)"
+msgstr "Putanja do konfiguracionog fajla (TOML)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pause"
+msgstr "Pauziraj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pause music and video here"
+msgstr "Pauziraj muziku i video ovde"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here once the call is answered"
+msgstr "Pauziraj ono što se ovde reprodukuje kada se odgovori na poziv"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here while the device rings"
+msgstr "Pauziraj ono što se ovde reprodukuje dok uređaj zazvoni"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pauses what plays here while the phone is in use"
+msgstr "Pauzira ono što se ovde reprodukuje dok je telefon u upotrebi"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "Phone and tablet connection"
+msgstr "Povezivanje telefona i tableta"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-send.desktop
+msgid "Phone or other device (Rust Connect)"
+msgstr "Telefon ili drugi uređaj (Rust Connect)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pick one of their numbers from the list."
+msgstr "Izaberite jedan od njihovih brojeva sa spiska."
+
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "Ping"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Ping sent to {device_id}."
+msgstr "Ping je poslat uređaju {device_id}."
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "Ping!"
+
+#: src/api/ui/index.html
+msgid "Play"
+msgstr "Pusti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Playing the saved sound"
+msgstr "Puštanje sačuvanog zvuka"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "Izbor fajla"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Plugin name, as listed by `rust-connect plugins <device-id>`"
+msgstr "naziv priključka, kako ga navodi `rust-connect plugins <device-id>`"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Popup"
+msgstr "Pop-up"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Position"
+msgstr "Položaj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press one of its buttons"
+msgstr "pritisne jedno od njegovih dugmadi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press this key, after the text; repeat it for more"
+msgstr "pritisne ovaj taster, posle teksta; ponovi ga za više"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous"
+msgstr "Prethodna"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print a conversation"
+msgstr "ispisuje razgovor"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print help"
+msgstr "ispisuje pomoć"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print the current clipboard content"
+msgstr "ispisuje trenutni sadržaj klipborda"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their full IDs, one for each line"
+msgstr "ispisuje njihove pune ID‑ove, po jedan u svakom redu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their names; after the ID with --ids"
+msgstr "ispisuje njihove nazive; posle ID‑a sa --ids"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print this computer's own ID"
+msgstr "ispisuje ID ovog računara"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print version"
+msgstr "ispisuje verziju"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print what makes a shell complete these commands"
+msgstr "ispisuje ono po čemu ljuska dovršava ove naredbe"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Protocol version:"
+msgstr "Verzija protokola:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Protocol version: {version}"
+msgstr "Verzija protokola: {version}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
+msgstr "Gurnite pokazivač kroz ivicu ekrana da biste koristili ovaj uređaj mišem i tastaturom ovog računara. Ovo radi kada je uključeno „Koristite ga mišem i tastaturom ovog računara“, iznad."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/mod.rs
+msgid "Put it all back when the call ends"
+msgstr "Vratite sve nazad kada se poziv završi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put the last text a device sent on the clipboard here"
+msgstr "stavlja ovde poslednji tekst koji je uređaj poslao u klipbord"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put what the device copies on the clipboard here"
+msgstr "stavlja ovde ono što uređaj kopira u klipbord"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Put what this device copies on my clipboard"
+msgstr "Stavi ono što ovaj uređaj kopira u moj klipbord"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Quiet during calls"
+msgstr "Tiho tokom poziva"
+
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "Napusti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Read and write the phone's SMS here"
+msgstr "Čitaj i piši SMS poruke telefona ovde"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {count} files from {device}"
+msgstr "Primljeno fajlova od {device}: {count}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {done} of {count} files from {device}"
+msgstr "Primljeno fajlova od {device}: {done} od {count}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {file} from {device}"
+msgstr "Primljeno {file} od {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {count} files from {device}"
+msgstr "Prijem fajlova od {device}: {count}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {file} from {device}"
+msgstr "Prijem {file} od {device}"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "Osveži"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "Odbaci"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Reject the device's pairing request, or take back the one sent to it"
+msgstr "Odbacuje zahtev uređaja za uparivanje, ili povlači onaj koji mu je poslat"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "Daljinska tastatura"
+
+#: src/api/ui/index.html
+msgid "Remove"
+msgstr "Ukloni"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Remove a command"
+msgstr "uklanja naredbu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove here"
+msgstr "Ukloni ovde"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {address}"
+msgstr "Ukloni {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Repeat"
+msgstr "Ponovi"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "Odgovori"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Reply to {name}"
+msgstr "Odgovor na „{name}“"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Reply to {name}…"
+msgstr "Odgovor na „{name}“…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Report one, or ask for something"
+msgstr "Prijavi jednog, ili zatraži nešto"
+
+#: src/api/ui/index.html
+msgid "Right click"
+msgstr "Desni klik"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring a phone so it can be found"
+msgstr "Zazvoni telefon da bi se mogao pronaći"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Ring it"
+msgstr "Zazvoni ga"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "Zazvoni telefonom"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring the device"
+msgstr "Zazvoni uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring this computer"
+msgstr "Zazvoni ovaj računar"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring until somebody is at this computer, not once"
+msgstr "Zazvoni dok ne dođe neko do ovog računara, a ne samo jednom"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring until somebody is here, not once"
+msgstr "Zazvoni dok ne dođe neko ovde, a ne samo jednom"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Ring {name}"
+msgstr "Zazvoni {name}"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Run a command"
+msgstr "Izvrši naredbu"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "Izvršavanje naredbe"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Run here what another computer offers"
+msgstr "Izvrši ovde ono što nudi drugi računar"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Running"
+msgstr "Radi"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Rust Connect is not running"
+msgstr "Rust Connect nije u radu"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Rust Connect is not running."
+msgstr "Rust Connect nije u radu."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
+msgstr "Rust Connect povezuje ovaj računar sa programom KDE Connect na vašem telefonu ili tabletu, i sa drugim računarima koja koriste KDE Connect ili GSConnect. Sve ostaje na vašoj mreži i šifrovano je."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Rust Connect {version} ({commit})"
+msgstr "Rust Connect {version} ({commit})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM"
+msgstr "SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "SIM to use, as the phone numbers them"
+msgstr "SIM kartica koja se koristi, kako ih telefon numeriše"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM {number}"
+msgstr "SIM {number}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "SMS poruke"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "STATE"
+msgstr "STANJE"
+
+#: src/api/ui/index.html
+msgid "Save"
+msgstr "Snimi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Save a picture or file from a message"
+msgstr "sačuvava sliku ili fajl iz poruke"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save the log"
+msgstr "Sačuvaj zapisnik"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Saved"
+msgstr "Sačuvano"
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Saved {file}. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Sačuvano {file}. Pregledajte ga pre nego što ga date nekome: u njemu mogu biti imena fajlova i nazivi onoga što se pušta."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Saved {path} ({size} bytes)."
+msgstr "Sačuvano {path} ({size} B)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search again"
+msgstr "Traži ponovo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search conversations"
+msgstr "Traži razgovore"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "See and answer the phone's notifications, and read and write its messages"
+msgstr "Vidite i odgovorite na obaveštenja telefona, i čitajte i pišite njegove poruke"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "Pošalji"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "Pošalji klipbord"
+
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "Pošalji poruku"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's picture with it"
+msgstr "pošalje i sliku obaveštenja"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's text, not only its title"
+msgstr "pošalje tekst obaveštenja, a ne samo njegov naslov"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a ping to a device"
+msgstr "šalje ping uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send a text or link"
+msgstr "Pošalji tekst ili vezu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send copies a password manager marked as secret, too"
+msgstr "Pošalji i kopije koje je menadžer lozinki označio kao tajne"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send files to the device"
+msgstr "Pošalji fajlove na uređaj"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send files to {name}"
+msgstr "Pošalji fajlove uređaju {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send files, links or a text to a device"
+msgstr "Pošalji fajlove, veze ili tekst nekom uređaju"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Send files, links, text and the clipboard in both directions"
+msgstr "Pošaljivanje fajlova, veza, teksta i klipborda u oba smera"
+
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "Pošalji fajlove…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send it to this device, without asking"
+msgstr "Pošalji to na ovaj uređaj, bez pitanja"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification less urgent than this"
+msgstr "Ne šalji obaveštenja koja su manje hitna od ovoga"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification that goes away after a time of its own"
+msgstr "Ne šalji obaveštenja koja sama nestaju nakon nekog vremena"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send notifications only while this computer is locked or has been left alone for 5 minutes"
+msgstr "Šalji obaveštenja samo dok je ovaj računar zaključan ili je ostavljen bez nadzora 5 minuta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send pages and links from the browser"
+msgstr "Pošalji stranice i veze iz veb pretraživača"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Send the clipboard"
+msgstr "Pošalji klipbord"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send the clipboard to {name}"
+msgstr "Pošalji klipbord uređaju {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send the clipboard, text or a file, to one device"
+msgstr "Pošalji klipbord, tekst ili fajl jednom uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send them to each other"
+msgstr "Pošalji ih jedan drugom"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this application's notifications"
+msgstr "Pošalji obaveštenja ovog programa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text"
+msgstr "Pošalji ovaj tekst"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text instead"
+msgstr "Pošalji ovaj tekst umesto toga"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send this text to every device"
+msgstr "Pošalji ovaj tekst svakom uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send to"
+msgstr "Pošalji"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to device"
+msgstr "Pošalji na uređaj"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to {device}"
+msgstr "Pošalji na {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copied to this device"
+msgstr "Pošalji ono što sam iskopirao na ovaj uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copy to this device"
+msgstr "Pošalji ono što iskopiram na ovaj uređaj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send what is copied here to the device"
+msgstr "Pošalji ono što je ovde iskopirano na uređaj"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-dolphin.desktop
+msgid "Send with Rust Connect"
+msgstr "Pošalji preko Rust Connect"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Send {what} to"
+msgstr "Pošalji {what} na"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {count} files to {device}"
+msgstr "Slanje {count} fajlova uređaju {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {file} to {device}"
+msgstr "Slanje fajla {file} uređaju {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sending…"
+msgstr "Slanje…"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent the text to {device_id}."
+msgstr "Tekst je poslat uređaju {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sent to this device."
+msgstr "Poslato je ovom uređaju."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs src/cli/commands/sound.rs
+msgid "Sent to {device_id}."
+msgstr "Poslato je uređaju {device_id}."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Sent to {name}"
+msgstr "Poslato uređaju {name}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {count} files to {device}"
+msgstr "Poslato {count} fajlova uređaju {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {done} of {count} files to {device}"
+msgstr "Poslato {done} od {count} fajlova uređaju {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {file} to {device}"
+msgstr "Poslato fajla {file} uređaju {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {link} to {device_id}."
+msgstr "Poslata veza {link} uređaju {device_id}."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {name} ({size} bytes) to {device_id}."
+msgstr "Poslat fajl {name} ({size} bajta) uređaju {device_id}."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "Sent."
+msgstr "Poslato."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Set the clipboard content on connected devices"
+msgstr "Postavi sadržaj klipborda na povezane uređaje"
+
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "Postavke"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Settings for this device"
+msgstr "Postavke ovog uređaja"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "Podeli fajl"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a device's battery"
+msgstr "Prikaži bateriju uređaja"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a notification on a device"
+msgstr "Prikaži obaveštenje na uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show a notification on the device"
+msgstr "Prikaži obaveštenje na uređaju"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a phone's signal, for each SIM"
+msgstr "Prikaži signal telefona za svaku SIM karticu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup for a call on the device"
+msgstr "Prikaži iskočno obaveštenje o pozivu na uređaju"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device has charged to this much; 0 for none"
+msgstr "Prikaži iskočno obaveštenje kada uređaj dostigne ovaj nivo napunjenosti; 0 za isključeno"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device is fully charged"
+msgstr "Prikaži iskočno obaveštenje kada je uređaj potpuno napunjen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device's battery is low"
+msgstr "Prikaži iskočno obaveštenje kada je baterija uređaja na izmaku"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show an icon in the desktop's tray"
+msgstr "Prikaži ikonu u traci radne površine"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show daemon health and device count"
+msgstr "Prikaži stanje demona i broj uređaja"
+
+# Machine translation.
+#: src/plugins/share/opening.rs
+msgid "Show in folder"
+msgstr "Prikaži u fascikli"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show it there"
+msgstr "Prikaži tamo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change this computer's name, who can find it, and where else it announces itself"
+msgstr "Prikaži ili promeni naziv ovog računara, ko ga može pronaći i gde se još oglašava"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change what is set for a device"
+msgstr "Prikaži ili promeni ono što je podešeno za uređaj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the files being sent and received, or cancel a transfer"
+msgstr "Prikaži fajlove koji se šalju i primaju ili otkaži prenos"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the key and certificate fingerprints of a paired device"
+msgstr "Prikaži otiske ključa i sertifikata uparenog uređaja"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the sound outputs of another computer, or change one"
+msgstr "Prikaži izlaze zvuka drugog računara ili promeni jedan"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on a device, or control it"
+msgstr "Prikaži šta se reprodukuje na uređaju ili njim upravljaj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on the device as a player of this desktop"
+msgstr "Prikaži šta se reprodukuje na uređaju kao plejer ove radne površine"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show who is calling"
+msgstr "Prikaži ko zove"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Shuffle"
+msgstr "Nasumično"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sign in"
+msgstr "Prijavi se"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): none"
+msgstr "Signal ({sim}): nema"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): {bars} of 4, {network}"
+msgstr "Signal ({sim}): {bars} od 4, {network}"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: none"
+msgstr "Signal: nema"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: {bars} of 4, {network}"
+msgstr "Signal: {bars} od 4, {network}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slide remote"
+msgstr "Daljinski upravljač slajdovima"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slides"
+msgstr "Slajdovi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something did not work"
+msgstr "Nešto nije radilo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something does not work"
+msgstr "Nešto ne radi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound"
+msgstr "Zvuk"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound file"
+msgstr "Fajl zvuka"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Sound this computer makes when the device looks for it; \"\" for the default"
+msgstr "Zvuk koji ovaj računar proizvodi kada ga uređaj traži; \"\" za podrazumevani"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound when this device looks for this computer"
+msgstr "Zvuk kada ovaj uređaj traži ovaj računar"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start"
+msgstr "Pokreni"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in."
+msgstr "Pokrenite Rust Connect iz menija aplikacija ili pokrenite <code>rust-connect open</code>: otvara ovu stranicu nakon prijave."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start a log"
+msgstr "Započni zapis"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Start it. Then do what does not work"
+msgstr "Pokrenite ga. Zatim uradite ono što ne radi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Still in use: close what has the files open and try again."
+msgstr "Još u upotrebi: zatvorite ono što ima fajlove otvorene i pokušajte ponovo."
+
+# Machine translation.
+#: src/api/ui/index.html src/plugins/findthisdevice.rs
+msgid "Stop"
+msgstr "Zaustavi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop announcing it to this address"
+msgstr "Prestanite da ga oglašavate na ovoj adresi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop it ringing instead"
+msgstr "Umesto toga prekinite zvonjenje"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Stop ringing"
+msgstr "Prekini zvonjenje"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop this computer ringing for a device that looks for it"
+msgstr "Da ovaj računar prestane da zvoni kada ga traži uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Stop using it as a monitor"
+msgstr "Prestanite da ga koristite kao monitor"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "TCP/UDP port"
+msgstr "TCP/UDP port"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "TYPE"
+msgstr "VRSTA"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tab goes there too. Shift and Tab leaves this field."
+msgstr "Tamo ide i Tab. Shift i Tab napuštaju ovo polje."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Take files from the device"
+msgstr "Preuzmite fajlove sa uređaja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take files from this device"
+msgstr "Preuzmi fajlove sa ovog uređaja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take what this device copied"
+msgstr "Preuzmi ono što je ovaj uređaj kopirao"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Talk to the extension of a browser. The browser starts this"
+msgstr "Povežite se sa dodatkom pretraživača. Pretraživač pokreće ovo."
+
+#: src/api/ui/index.html
+msgid "Technical details"
+msgstr "Tehnički detalјi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it has charged to this percentage (0: do not):"
+msgstr "Obavestite me kada je baterija napunjena do ovog procenta (0: bez obaveštenja):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is fully charged"
+msgstr "Obavestite me kada je baterija potpuno napunjena"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is low"
+msgstr "Obavestite me kada je baterija na izmaku"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Test Notification"
+msgstr "Test obaveštenja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text copied on the phone appears here when the phone sends it."
+msgstr "Tekst kopiran na telefonu pojavljuje se ovde kada ga telefon pošalje."
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}"
+msgstr "Tekst sa {name}"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}, on the clipboard"
+msgstr "Tekst sa {name}, na klipbordu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link received"
+msgstr "Primljen tekst ili veza"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link to send"
+msgstr "Tekst ili veza za slanje"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text sent"
+msgstr "Poslat tekst"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Text to put on the clipboard"
+msgstr "Tekst koji se stavlja na klipbord"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "That did not arrive: {error}"
+msgstr "To nije stiglo: {error}"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/services/tray.rs
+msgid "That did not work"
+msgstr "Nije uspelo"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "That needs a program for remote desktops, such as KRDC."
+msgstr "Za to je potreban program za daljinske radne površine, kao KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device can have it ring"
+msgstr "Uređaj može da zvoni"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device changes the volume here"
+msgstr "Uređaj menja jačinu zvuka ovde"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "The device could not be told."
+msgstr "Uređaj nije mogao da bude obavešten."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device could not show it."
+msgstr "Uređaj nije mogao da ga prikaže."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device did not answer."
+msgstr "Uređaj nije odgovorio."
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "The device gave no key to compare."
+msgstr "Uređaj nije dao ključ za upoređivanje."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has no program for remote desktops, such as KRDC."
+msgstr "Uređaj nema program za daljinske radne površine, kao KRDC."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has not said how large its screen is."
+msgstr "Uređaj nije rekao koliko je veliki njegov ekran."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device moves the pointer and types here"
+msgstr "Uređaj pomiče pokazivač i otipkuje ovde"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device points at and turns slides"
+msgstr "Uređaj pokazuje na slajdove i okreće ih"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device reported an error."
+msgstr "Uređaj je prijavio grešku."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device runs those you allow it"
+msgstr "Uređaj izvršava one koje mu dozvolite"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device's answer cannot be used."
+msgstr "Odgovor uređaja se ne može koristiti."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's certificate (SHA-256): {fingerprint}"
+msgstr "Sertifikat uređaja (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's commands"
+msgstr "Naredbe uređaja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's files"
+msgstr "Fajlovi uređaja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's keyboard"
+msgstr "Tastatura uređaja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's notifications"
+msgstr "Obaveštenja uređaja"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "The device:"
+msgstr "Uređaj:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The edge of the screen this device is behind:"
+msgstr "Rub ekrana iza kojeg je ovaj uređaj:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The files are larger than 20 MB together."
+msgstr "Fajlovi su zajedno veći od 20 MB."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The files, as paths or file:// URLs, and the links"
+msgstr "Fajlovi, kao putanje ili file:// URL-ovi, i veze"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The folder to open, by its name, when the device has several"
+msgstr "Fascija koja se otvara, po imenu, kada uređaj ima više njih"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The key with a logo on it"
+msgstr "Taster sa logom"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The name other devices show; \"\" for this computer's own"
+msgstr "Ime koje drugi uređaji prikazuju; \"\" za ime ovog računara"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The number of the transfer to cancel"
+msgstr "Broj prenosa koji treba otkazati"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The one it uses"
+msgstr "Onaj koji uređaj koristi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone has sent nothing older."
+msgstr "Telefon nije poslao ništa starije."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone keeps it"
+msgstr "Telefon ga čuva."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone sends its level when it connects and when it changes. How long it lasts is shown once its level has changed a few times."
+msgstr "Telefon šalje nivo baterije kada se poveže i kada se promeni. Koliko traje prikazuje se tek kada se nivo promeni nekoliko puta."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's choice"
+msgstr "Izbor telefona"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's signal and network"
+msgstr "Signal i mreža telefona"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The text; \"-\" reads it from standard input"
+msgstr "Tekst; \"-\" ga čita sa standardnog ulaza"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The whole mouse is given back with Escape."
+msgstr "Ceo miš se vraća pritiskanjem tastera Escape."
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "There are many devices on this network that it is not paired with. Paired devices still connect."
+msgstr "Na ovoj mreži ima mnogo uređaja sa kojima nije uparen. Upareni uređaji se i dalje povezuju."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "There is nothing to send."
+msgstr "Nema ničega za slanje."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are sent once \"Notifications from this computer\" is on, above."
+msgstr "Šalju se kada se uključi „Obaveštenja sa ovog računara“, koje se nalazi iznad."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown here, and can be answered"
+msgstr "Prikazuju se ovde i na njih se može odgovoriti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown on the device too"
+msgstr "Prikazuju se i na uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer"
+msgstr "Ovaj računar"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer has no clipboard to put it on."
+msgstr "Ovaj računar nema klipbord na koji bi se to moglo kopirati."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "This computer needs KRDP (the program krdpserver) for that."
+msgstr "Za to je ovom računaru potreban KRDP (program krdpserver)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's certificate (SHA-256): {fingerprint}"
+msgstr "Sertifikat ovog računara (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs once the call is answered"
+msgstr "Audio izlazi ovog računara pošto se poziv preuzme"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs while the device rings"
+msgstr "Audio izlazi ovog računara dok uređaj zvoni"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's sound:"
+msgstr "Zvuk ovog računara:"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "This computer:"
+msgstr "Ovaj računar:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
+msgstr "Ova radna površina ne preuzima ništa od programa. U svojim postavkama veži naredbe poput: rust-connect ring NAME"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device"
+msgstr "Ovaj uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device may unlock this computer, not only lock it"
+msgstr "Ovaj uređaj može da otključa ovaj računar, ne samo da ga zaključa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device sees and controls what plays on this computer"
+msgstr "Ovaj uređaj vidi i kontroliše ono što se reprodukuje na ovom računaru"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This needs \"Notifications from this computer\" turned on in Settings, which also sends it those shown here."
+msgstr "Za ovo u Postavkama treba uključiti „Obaveštenja sa ovog računara“, a to ujedno šalje uređaju i obaveštenja prikazana ovde."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "This program may not make a drawing tablet. See \"The phone's mouse and keyboard do nothing\" in docs/troubleshooting.md."
+msgstr "Ovaj program možda ne može da napravi grafičku tablicu. Pogledajte „The phone's mouse and keyboard do nothing“ u docs/troubleshooting.md."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Thread {id}"
+msgstr "Konverzacija {id}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of its screen"
+msgstr "Preko ivice njegovog ekrana"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of the screen"
+msgstr "Preko ivice ekrana"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Title"
+msgstr "Naslov"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "To the device"
+msgstr "Ka uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Touchpad and keyboard"
+msgstr "Dodirna tabla i tastatura"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Transfers"
+msgstr "Prenosi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Try it"
+msgstr "Probaj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Turn one plugin on or off for a device"
+msgstr "Uključi ili isključi jedan priključak za uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Turned off, as the dialog for the keys was closed."
+msgstr "Isključeno, jer je zatvoren dijalog za tastere."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Type on a device"
+msgstr "unos na uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the device"
+msgstr "Pisati na uređaju"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the phone with this keyboard"
+msgstr "Pisati na telefonu ovom tastaturom"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Typed on {device_id}."
+msgstr "Otkucano na {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unauthorized (401)"
+msgstr "Neovlašćeno (401)"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "nepoznato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Artist"
+msgstr "Nepoznat izvođač"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Title"
+msgstr "Nepoznat naziv"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Unknown caller"
+msgstr "Nepoznat pozivalac"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unlock it"
+msgstr "Otključaj ga"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unlock its screen"
+msgstr "Otključaj njegov ekran"
+
+#: src/api/ui/index.html
+msgid "Unmount"
+msgstr "Демонтирај"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unmount a device's files"
+msgstr "Demontiraj fajlove uređaja"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "Unmounted the files of {device_id}."
+msgstr "Fajlovi uređaja {device_id} su demontirani."
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "Raspari"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unpair a device"
+msgstr "Raspari uređaj"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Unpaired {device_id}."
+msgstr "Uređaj {device_id} je rasparen."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Usage:"
+msgstr "Upotreba:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one"
+msgstr "Koristi drugi računar kao dodatni monitor ovom računaru"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one\n\nThis computer needs KRDP (the program krdpserver) for it, the other one a program for remote desktops, such as KRDC."
+msgstr "Koristi drugi računar kao dodatni monitor ovom računaru\n\nZa to je ovom računaru potreban KRDP (program krdpserver), a drugom program za udaljene radne površine, kao što je KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it as an extra monitor"
+msgstr "Koristi ga kao dodatni monitor"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it from here"
+msgstr "Koristi ga odavde"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use it no longer"
+msgstr "Ne koristi ga više"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it with this computer's mouse and keyboard"
+msgstr "Koristi ga mišom i tastaturom ovog računara"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Use the phone as a touchpad, keyboard and slide remote"
+msgstr "Koristi telefon kao dodirnu tablu, tastaturu i daljinski upravljač slajdovima"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use the whole mouse"
+msgstr "Koristi ceo miš"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
+msgid "Use your phone, tablet and other computers from this one"
+msgstr "Koristi svoj telefon, tablet i druge računare sa ovog računara"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key (SAS): {sas}"
+msgstr "Ključ za verifikaciju (SAS): {sas}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key unavailable — compare on the phone side."
+msgstr "Ključ za verifikaciju nije dostupan: uporedite ga na strani telefona."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Verification key:"
+msgstr "Ključ za verifikaciju:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Verification key: {key}"
+msgstr "Ključ za verifikaciju: {key}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "Virtuelni ekran"
+
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "Јачина"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Waiting for pairing to complete (up to {seconds}s)..."
+msgstr "Čeka se dovršetak uparivanja (najviše {seconds}s)..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What `/bin/sh -c` runs here. Not needed for lock, restart, log out, power off and suspend"
+msgstr "Šta ovde pokreće `/bin/sh -c`. Nije potrebno za zaključavanje, ponovno pokretanje, odjavu, isključivanje i mirovanje"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What a command line can go on with. The shells use this"
+msgstr "Čime komandna linija može da nastavi. Ljuske ovo koriste"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What a new command runs"
+msgstr "Šta izvršava nova naredba"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What happened since this page was opened"
+msgstr "Šta se desilo otkako je ova stranica otvorena"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What is copied on one can be pasted on the other"
+msgstr "Ono što se kopira na jednom može da se zalepi na drugom"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it moves when it points at slides:"
+msgstr "Šta pomera kada pokazuje na slajdove:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it runs, as in a terminal"
+msgstr "Šta izvršava, kao u terminalu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it says. Can be left out when a file goes with it"
+msgstr "Šta naredba kaže. Može da se izostavi kada uz to ide fajl"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it shows instead of \"Ping!\""
+msgstr "Šta prikazuje umesto „Ping!“"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What plays on this device is a player of this desktop: media keys, panel, lock screen"
+msgstr "Ono što se reprodukuje na ovom uređaju je plejer ove radne površine: multimedijalni tasteri, traka, zaključani ekran"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What tells you of a kind of event: popup, sound, both or nothing, and a sound file if you like (call=both:/path/ring.ogg)"
+msgstr "Šta vas obaveštava o vrsti događaja: obaveštenje, zvuk, oboje ili ništa, i fajl zvuka ako želite (call=both:/path/ring.ogg)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What tells you of events"
+msgstr "Šta vas obaveštava o događajima"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device moves when it points at slides"
+msgstr "Ono što uređaj pomeri kada upravlja slajdovima"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device shows"
+msgstr "Šta uređaj prikazuje"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What this device and this computer do for each other"
+msgstr "Šta ovaj uređaj i ovaj računar rade jedan za drugog"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What you type here is typed there"
+msgstr "Ono što ovde otipate otipka se tamo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What {name} runs"
+msgstr "Šta pokreće {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Where to"
+msgstr "Kuda"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which application it says it is from"
+msgstr "Od koje aplikacije kaže da potiče"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which output, from the list. Default: the one in use"
+msgstr "Koji izlaz, sa liste. Podrazumevano: onaj koji se koristi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which player. Default: the one that plays"
+msgstr "Koji plejer. Podrazumevano: onaj koji svira"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "While it rings:"
+msgstr "Dok zvoni:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is calling is shown here"
+msgstr "Ovde je prikazano ko zove"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is it for?"
+msgstr "Za koga je?"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Whose contacts name the people in the device's messages"
+msgstr "Čiji kontakti daju imena ljudi u porukama uređaja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With the GSConnect extension, for <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> and <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome and its relatives</a>. It works with this program once this is on."
+msgstr "Sa GSConnect dodatkom, za <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> i <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome i njegovi srodnici</a>. Radi sa ovim programom kada je ovo uključeno."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their picture"
+msgstr "Sa njihovom slikom"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their text, not only the title"
+msgstr "Sa njihovim tekstom, ne samo naslovom"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
+msgstr "Bez fajla to je zvuk same radne površine. „Ne uznemiravaj“ drži sve tihim."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Write the message with"
+msgstr "Napišite poruku sa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Your desktop may be asking you for the keys now."
+msgstr "Vaša radna površina vam možda sada traži tastere."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "a device name or id is required"
+msgstr "potrebno je ime uređaja ili ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "a red dot"
+msgstr "crvena tačka"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "also when a shared text ends with one"
+msgstr "takođe kada podeljeni tekst završava sa njom"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "an electric spark"
+msgstr "električna iskra"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; --json cannot prompt for confirmation — compare the verification key (it is on the device record) and re-run with --yes"
+msgstr "čeka se dolazni zahtev za uparivanje; --json ne može da pita za potvrdu — uporedite ključ za proveru (nalazi se na zapisu uređaja) i ponovo pokrenite sa --yes"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; re-run with --yes to accept it non-interactively"
+msgstr "čeka se dolazni zahtev za uparivanje; ponovo pokrenite sa --yes da ga prihvatite bez interakcije"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered"
+msgstr "odgovoreno"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered, {seconds} s"
+msgstr "odgovoreno, {seconds} s"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "as it is"
+msgstr "kako jeste"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "bottom edge"
+msgstr "donja ivica"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "cancelled"
+msgstr "otkazano"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "cannot reach daemon at {url}: {why}"
+msgstr "Ne mogu da pristupim demonu na {url}: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read --config {path}: {why}"
+msgstr "Ne mogu da pročitam --config {path}: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read the API key file {path}: {why}"
+msgstr "Ne mogu da pročitam fajl API ključa {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/share.rs
+msgid "cannot read {path}: {why}"
+msgstr "Ne mogu da pročitam {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/report.rs
+msgid "cannot write {path}: {why}"
+msgstr "Ne mogu da upišem {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "default"
+msgstr "podrazumevano"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "dismiss"
+msgstr "odbaci"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "done"
+msgstr "gotovo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "error: {why}"
+msgstr "greška: {why}"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "failed"
+msgstr "nije uspelo"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "failed reading response from {url}: {why}"
+msgstr "Ne mogu da pročitam odgovor sa {url}: {why}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "failed, {done} of {count} done"
+msgstr "neuspelo, {done} od {count} gotovo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "failed, {done} of {files} done"
+msgstr "neuspelo, {done} od {files} gotovo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file"
+msgstr "fajl"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file {count}, {name}"
+msgstr "fajl {count}, {name}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "file {id} ({kind})"
+msgstr "fajl {id} ({kind})"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "file {number}: {file}"
+msgstr "fajl {number}: {file}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "given to the phone"
+msgstr "dato telefonu"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "in use"
+msgstr "u upotrebi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "is the daemon running? systemctl --user status rust-connect"
+msgstr "da li demon radi? systemctl --user status rust-connect"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "it offers no command '{wanted}'"
+msgstr "ne nudi naredbu '{wanted}'"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "it tells of no outputs"
+msgstr "ne prijavljuje nijedan izlaz"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "it was cancelled on this computer"
+msgstr "otkazano je na ovom računaru"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "it was cancelled on this computer."
+msgstr "otkazano je na ovom računaru."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "left edge"
+msgstr "leva ivica"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "lower"
+msgstr "tiše"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "me"
+msgstr "ja"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "missed"
+msgstr "propušteno"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "missed call"
+msgstr "propušten poziv"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "muted"
+msgstr "utišano"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "never, a popup has a button for it"
+msgstr "nikad, obaveštenje ima dugme za to"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "new"
+msgstr "novo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "no API key: pass --api-key, set RUST_CONNECT_API_KEY, or start the daemon once so it writes {path}"
+msgstr "nema API ključa: prosledite --api-key, postavite RUST_CONNECT_API_KEY ili jednom pokrenite demon da zapiše {path}"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no device is connected"
+msgstr "nijedan uređaj nije povezan"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "no device matches '{wanted}'"
+msgstr "nijedan uređaj ne odgovara '{wanted}'"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "no exception"
+msgstr "nema izuzetka"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no program was found to open it with"
+msgstr "nije nađen nijedan program za otvaranje"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nobody answered in time"
+msgstr "niko nije odgovorio na vreme"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nobody answered in time."
+msgstr "niko nije odgovorio na vreme."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "none"
+msgstr "nema"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "not kept; pair again to see it"
+msgstr "nije zapamćeno; uparite ponovo da biste ga videli"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "not paired: {reason}"
+msgstr "nije uparen: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "not sent"
+msgstr "nije poslato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nothing"
+msgstr "ništa"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nothing matches '{wanted}'"
+msgstr "ništa se ne poklapa sa „{wanted}“"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "nothing plays there"
+msgstr "tamo se ništa ne reprodukuje"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "off, its dialog was closed"
+msgstr "isključeno, njegov dijalog je zatvoren"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "on {device}"
+msgstr "na {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, but: {problem}"
+msgstr "uključeno, ali: {problem}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, the desktop may be asking for the keys"
+msgstr "uključeno, radna površina možda pita za tastere"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "pairing timed out after {seconds}s — the phone's pairing window closes after ~30s; run `rust-connect pair {device_id}` again to retry"
+msgstr "uparivanje je isteklo posle {seconds}s — prozor za uparivanje na telefonu se zatvara posle ~30s; ponovo pokrenite `rust-connect pair {device_id}` da biste pokušali ponovo"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "paused"
+msgstr "pauzirano"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "telefon;android;tablet;sms;obaveštenja;kdeconnect;"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "plays"
+msgstr "reprodukuje"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "press {button}"
+msgstr "pritisnite {button}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "rang"
+msgstr "zazvonio je"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "reply"
+msgstr "odgovori"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "right edge"
+msgstr "desna ivica"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ringing"
+msgstr "zvonjenje"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "sending"
+msgstr "šalje se"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "several are called '{wanted}': use the key from the list"
+msgstr "više njih se zove „{wanted}“: upotrebite ključ iz spiska"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "several devices are connected, and no popup can ask which: use --device"
+msgstr "povezano je više uređaja, a nijedno obaveštenje ne može da pita koji od njih: upotrebite --device"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "the API key file {path} is empty"
+msgstr "fajl API ključa {path} je prazan"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the accept did not complete the pairing — the daemon reported '{status}'. The request most likely expired and an outgoing pairing was started instead; check the phone, and run `rust-connect unpair {device_id}` if it shows an unexpected request."
+msgstr "prihvatanje nije dovršilo uparivanje — demon je prijavio „{status}“. Zahtev je najverovatnije istekao, a započeto je odlazno uparivanje; proverite telefon i, ako se pojavi neočekivan zahtev, pokrenite `rust-connect unpair {device_id}`."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device could not be reached"
+msgstr "uređaj nije dostupan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device could not be reached."
+msgstr "Uređaj nije dostupan."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device itself"
+msgstr "sam uređaj"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device refused, or took its request back"
+msgstr "uređaj je odbio ili povukao svoj zahtev"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device refused, or took its request back."
+msgstr "Uređaj je odbio ili povukao svoj zahtev."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device's clock and this computer's are more than half an hour apart"
+msgstr "sat uređaja i sat ovog računara razlikuju se za više od pola sata"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device's clock and this computer's are more than half an hour apart."
+msgstr "Sat uređaja i sat ovog računara razlikuju se za više od pola sata."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "the files are larger than 20 MB together"
+msgstr "fajlovi su zajedno veći od 20 MB"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "the files are still in use; close what has them open and try again"
+msgstr "fajlovi se još koriste; zatvorite ono što ih drži otvorene i pokušajte ponovo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the list"
+msgstr "spisak"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the mouse pointer"
+msgstr "pokazivač miša"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pairing request from {device_id} is no longer pending — its ~25s window closed; ask the phone to send it again, then re-run"
+msgstr "zahtev za uparivanje sa {device_id} više ne čeka — njegov prozor od ~25s se zatvorio; zatražite od telefona da ga pošalje ponovo, pa pokrenite ponovo"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pending request changed while awaiting confirmation: its verification key no longer matches the one displayed. Re-run and compare the new key before accepting."
+msgstr "zahtev na čekanju se promenio u međuvremenu: njegov ključ za verifikaciju više se ne poklapa sa prikazanim. Pokrenite ponovo i uporedite novi ključ pre nego što ga prihvatite."
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "the phone"
+msgstr "telefon"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "there is no command {key}"
+msgstr "ne postoji naredba {key}"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "there is nothing to type"
+msgstr "nema šta da se otkuca"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer has no clipboard to put it on"
+msgstr "ovaj računar nema klipbord na koji bi se to stavilo"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer is not announced to {address}"
+msgstr "ovaj računar nije oglašen na adresu {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this computer's address book"
+msgstr "adresar ovog računara"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this desktop takes none from programs"
+msgstr "ova radna površina ne prihvata ništa od programa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this song"
+msgstr "ova pesma"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "top edge"
+msgstr "gornja ivica"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/device.rs src/cli/commands/messages.rs
+msgid "unknown"
+msgstr "nepoznato"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "volume {volume}"
+msgstr "jačina {volume}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "waiting"
+msgstr "čeka"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "when shared as a link"
+msgstr "kada se deli kao veza"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging"
+msgstr "{charge}%, puni se"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging, {time} until full"
+msgstr "{charge}%, puni se, {time} do napunjenosti"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, {time} until empty"
+msgstr "{charge}%, {time} do pražnjenja"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "{command} on {name}"
+msgstr "{command} na {name}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} (see `rust-connect commands`)"
+msgstr "{count} (pogledajte `rust-connect commands`)"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "{count} files"
+msgstr "broj fajlova: {count}"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "{count} items"
+msgstr "broj stavki: {count}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} set apart (see `rust-connect notify-apps`)"
+msgstr "izdvojeno: {count} (pogledajte `rust-connect notify-apps`)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{device_id} is no monitor."
+msgstr "{device_id} nije monitor."
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not received from {device}"
+msgstr "{file} nije primljen od {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not sent to {device}"
+msgstr "{file} nije poslat na {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{key} is in the config file, for every device: change it there"
+msgstr "{key} je u fajlu za podešavanje, za svaki uređaj: promenite ga tamo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{label}: sound file"
+msgstr "{label}: fajl zvuka"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{name}  except {except}"
+msgstr "{name}  osim {except}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} ({count} messages)"
+msgstr "{name} (poruke: {count})"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "{name} could not pair"
+msgstr "{name} se nije mogao upariti"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} has charged"
+msgstr "{name} se napunio do izabranog nivoa"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} is fully charged"
+msgstr "{name} je potpuno napunjen"
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "{name} is looking for this computer"
+msgstr "{name} traži ovaj računar"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} is looking for this computer."
+msgstr "{name} traži ovaj računar."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} is not a monitor"
+msgstr "{name} nije monitor"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/plugins/notification/answer.rs
+msgid "{name} is not connected"
+msgstr "{name} nije povezan"
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "{name} wants to pair"
+msgstr "{name} želi da se upari"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} wants to use this screen"
+msgstr "{name} želi da koristi ovaj ekran"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent (after {done} of {files} files): {reason}"
+msgstr "{name} nije poslat (nakon {done} od {files} fajlova): {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} was not sent: {error}"
+msgstr "{name} nije poslat: {error}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent: {reason}"
+msgstr "{name} nije poslat: {reason}"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name}: battery low"
+msgstr "{name}: baterija na izmaku"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {command} (for every device, from the config file)"
+msgstr "{name}: {command} (za svaki uređaj, iz fajla sa podešavanjima)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {network}, signal {strength} of 4"
+msgstr "{name}: {network}, jačina signala {strength} od 4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{network}, signal {strength} of 4"
+msgstr "{network}, jačina signala {strength} od 4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{number}: click to remove"
+msgstr "{number}: kliknite da biste uklonili"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} does not say how large it is; send a copy of it"
+msgstr "{path} ne navodi koliko je velik; pošaljite njegovu kopiju"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "{path} is not a file"
+msgstr "{path} nije fajl"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} is not a regular file"
+msgstr "{path} nije običan fajl"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{size} bytes so far"
+msgstr "{size} bajtova do sada"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{strength} of 4"
+msgstr "{strength} od 4"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "{time} of {length}"
+msgstr "{time} od {length}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{used}/{room} in {count} messages"
+msgstr "{used}/{room} u {count} poruka"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} from {device}"
+msgstr "{what} od {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} to {device}"
+msgstr "{what} ka {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "— compare with the phone"
+msgstr "— uporedite sa telefonom"

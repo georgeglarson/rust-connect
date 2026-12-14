@@ -35,6 +35,12 @@ Keep these as they are in the English text:
 - `%1` and the like, the same for the widget.
 - tags such as `<code>`, and what is between backquotes.
 
+Georgian, Icelandic, Interlingue, Irish, Malayalam, Sanskrit and West Frisian
+have only what people had translated for KDE Connect and GSConnect. What a machine
+made of the rest was too often wrong, so it is in English: these need you most.
+
+The head of each file names the people whose translations were taken over.
+
 There are no plural forms. A count can be any number, so word the sentence to fit
 all of them, such as "Files: {count}".
 

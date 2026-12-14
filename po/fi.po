@@ -1,0 +1,4215 @@
+# Finnish translation of Rust Connect.
+#
+# In part from the translations of KDE Connect and GSConnect, by:
+#   Tommi Nieminen <translator@legisign.org>
+#   Lasse Liehu <lasse.liehu@gmail.com>
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{name}' needs a command to run"
+msgstr "'{name}' tarvitsee suoritettavan komennon"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' is ambiguous — matches: {devices}"
+msgstr "'{wanted}' on epäselvä — osumat: {devices}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' matches more than one"
+msgstr "'{wanted}' vastaa useita laitteita"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "(from the config file)"
+msgstr "(asetustiedostosta)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "(no name)"
+msgstr "(ei nimeä)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "(picture or attachment)"
+msgstr "(kuva tai liite)"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "(picture or file)"
+msgstr "(kuva tai tiedosto)"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "--open is for files: a device opens links as it is set to"
+msgstr "--open koskee tiedostoja: laite avaa linkit asetuksiensa mukaan"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "0 to 100"
+msgstr "0–100"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "<code>%1</code> in it stands for the device's name."
+msgstr "<code>%1</code> tarkoittaa laitteen nimeä."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device"
+msgstr "Laite"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device wants to pair"
+msgstr "Laite pyytää paritusta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A file of the kind {kind}"
+msgstr "Tyypin {kind} tiedosto"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A folder cannot be sent. Open it and choose its files."
+msgstr "Kansiota ei voi lähettää. Avaa se ja valitse sen tiedostot."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A link opens on the device, a text goes on its clipboard"
+msgstr "Linkki avautuu laitteella, teksti kopioituu laitteen leikepöydälle"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "A modern, API-first reimplementation of KDE Connect in Rust"
+msgstr "KDE Connectin moderni, API-keskeinen uudelleen toteutus Rustilla"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
+msgstr "Salasana tunnistetaan vain, jos ohjelma, josta se kopioitiin, merkitsee sen salasanaksi. Muut lähetetään kuten muu teksti."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A phone does not appear"
+msgstr "Puhelinta ei näy"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A short hello, to see that the connection works"
+msgstr "Lyhyt tervehdys, jolla varmistetaan, että yhteys toimii"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "API key"
+msgstr "API-avain"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file"
+msgstr "API-avain (asiakastila); oletus: data-hakemiston api_key-tiedosto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
+msgstr "API-avain (asiakastila); oletus: data-hakemiston api_key-tiedosto.\n\nKomentorivillä annettu avain on kaikkien koneen käyttäjien nähtävissä prosessilistoituksen kautta (`ps`, `/proc/<pid>/cmdline`). Käytä mieluiten `RUST_CONNECT_API_KEY`-ympäristömuuttuuta tai data-hakemiston avaintiedostoa."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API server port"
+msgstr "API-palvelimen portti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {hours} h {minutes} min left"
+msgstr "Noin {hours} h {minutes} min jäljellä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {minutes} min left"
+msgstr "Noin {minutes} min jäljellä"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "Hyväksy"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Accept an incoming pairing request without prompting"
+msgstr "Hyväksy saapuva parituspyyntö kysymättä"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Accept only if it shows the same key: {key}"
+msgstr "Hyväksy vain, jos se näyttää saman koodin: {key}"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Accept only if the device shows the same key: {key}"
+msgstr "Hyväksy vain, jos laite näyttää saman koodin: {key}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Accept pairing?"
+msgstr "Hyväksytäänkö paritus?"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Across a VPN, add its address under \"This computer\"."
+msgstr "VPN-verkossa olevan laitteen osoite lisätään kohtaan \"Tämä tietokone\"."
+
+#: src/api/ui/index.html
+msgid "Add"
+msgstr "Lisää"
+
+#: src/cli/mod.rs
+msgid "Add a command"
+msgstr "Lisää komento"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "Lisää komento"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Add files to the desktop's list of recent files. The daemon uses this"
+msgstr "Lisää tiedostot työpöydän viimeisimpien tiedostojen luetteloon. Taustapalvelu käyttää tätä"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "Kaikki tiedostot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also look for devices at these addresses, for a VPN or a network that blocks broadcasts"
+msgstr "Etsi laitteita myös näistä osoitteista, kun kyseessä on VPN tai verkko, joka estää lähetykset"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also send passwords copied from a password manager"
+msgstr "Lähetä myös salasanahallinnasta kopioidut salasanat"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Android needs \"Remote mouse\" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps."
+msgstr "Androidilla on sallittava \"Kauko-ohjaus\" KDE Connectissa. Sen keskinapsautus on Koti, oikea napsautus Takaisin tai Valikko ja kaksoisnapsautus avaa viimeisimmät sovellukset."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
+msgstr "Ilmoita se myös tähän IP-osoitteeseen tai isäntänimeen, kun laite on VPN:ssä tai verkossa, joka estää lähetykset"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce this computer again, for devices that did not show up"
+msgstr "Ilmoita tämä tietokone uudelleen laitteille, jotka eivät tulleet näkyviin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Announced. Devices that hear it appear within seconds."
+msgstr "Ilmoitettu. Laitteet, jotka kuulevat sen, ilmestyvät muutamassa sekunnissa."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+msgstr "Ilmoitettu. Laitteet, jotka kuulevat sen, ovat muutamassa sekunnissa `rust-connect devices` -listassa."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Another computer shows who is calling"
+msgstr "Toinen tietokone näyttää, kuka soittaa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Answer one that takes a reply"
+msgstr "Vastaa puhelun, johon voi vastata"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Application to change, named as in the list"
+msgstr "Muutettava sovellus, nimettynä luettelossa"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Arguments"
+msgstr "Argumentit"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask again"
+msgstr "Kysy uudelleen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ask the device to open the file once it has it"
+msgstr "Pyydä laitetta avaamaan tiedoston heti, kun se on saanut sen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask the phone again"
+msgstr "Pyydä puhelinta uudelleen"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked for {name}."
+msgstr "Pyydettiin {name}."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked it to stop ringing."
+msgstr "Pyydettiin lopettamaan soittaminen."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to be a monitor. A popup says it if that fails."
+msgstr "Pyydettiin, että {device_id} toimii näytönä. Jos tämä ei onnistu, ilmoitus kertoo siitä."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to lock."
+msgstr "Pyydettiin lukitsemaan laitetta {device_id}."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Asked {device_id} to ring."
+msgstr "Pyydettiin soittamaan laitteeseen {device_id}."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to unlock."
+msgstr "Pyydettiin avaamaan laitteen {device_id} lukitus."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the device…"
+msgstr "Kysytään laitteelta…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the phone…"
+msgstr "Kysytään puhelimelta…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Attach"
+msgstr "Liitä"
+
+#: src/api/ui/index.html
+msgid "Back"
+msgstr "Takaisin"
+
+#: src/api/ui/index.html
+msgid "Battery"
+msgstr "Akku"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery & signal"
+msgstr "Akku ja signaali"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery low or charged"
+msgstr "Akku vähissä tai ladattu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery of this device"
+msgstr "Tämän laitteen akku"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%"
+msgstr "Akku: {percent} %"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%, charging"
+msgstr "Akku: {percent} %, ladataan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers, in both directions"
+msgstr "Tietokoneiden välillä, molempiin suuntiin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other"
+msgstr "Tietokoneiden välillä: toinen näyttää toisen näytön. Toisella tarvitaan KRDP ja toisella KRDC"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Body"
+msgstr "Sisältö"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse files"
+msgstr "Selaa tiedostoja"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Browse its files"
+msgstr "Selaa sen tiedostoja"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Browse the files of {name}"
+msgstr "Selaa laitteen {name} tiedostoja"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Browse the phone's files in the file manager"
+msgstr "Selaa puhelimen tiedostoja tiedostonhallinnassa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse them in the file manager"
+msgstr "Selaa ne tiedostonhallinnassa"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "Selaa tätä laitetta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls"
+msgstr "Puhelut"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls."
+msgstr "Puhelut näkyvät tästä lähtien täällä. Jos joku ei näy, tarkista, saako puhelimen KDE Connect lukea puheluita."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls on this computer's modem"
+msgstr "Tämän tietokoneen modeemin kautta soitetut puhelut"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "Kamerakuvat"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "Peru"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Cancelled transfer {id}."
+msgstr "Siirto {id} peruutettiin."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "Cannot draw here with {name}"
+msgstr "Laitteella {name} ei voi piirtää tähän"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "Cannot show the files of {name}"
+msgstr "Laitteen {name} tiedostoja ei voi näyttää"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Change the command with this key, from the list, instead"
+msgstr "Valitse sen sijaan komento listasta tällä tunnisteella"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change the keys in your desktop's settings, under this program's shortcuts."
+msgstr "Vaihda näppäimet työpöydän asetuksissa tämän ohjelman pikakuvakkeiden kohdalla."
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Change them on it"
+msgstr "Vaihda ne laitteella"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change them on the device"
+msgstr "Vaihda ne laitteella"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Charging ⚡"
+msgstr "Latautuu ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose a device from the list."
+msgstr "Valitse laite luettelosta."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose files"
+msgstr "Valitse tiedostot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose…"
+msgstr "Valitse…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Clear it on the device"
+msgstr "Tyhjennä se laitteella"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Click to remove"
+msgstr "Poista napsauttamalla"
+
+#: src/api/ui/index.html
+msgid "Clipboard"
+msgstr "Leikepöytä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Clipboard content will appear here..."
+msgstr "Leikepöydän sisältö näkyy tässä..."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {device_id}."
+msgstr "Leikepöytä lähetetty laitteelle {device_id}."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {devices} device(s)."
+msgstr "Leikepöytä lähetetty {devices} laitteelle."
+
+#: src/api/ui/index.html
+msgid "Close"
+msgstr "Sulje"
+
+#: src/api/ui/index.html src/l10n/help.rs
+msgid "Commands"
+msgstr "Komennot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands it runs when asked"
+msgstr "Komennot, jotka se suorittaa pyydettäessä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands on this computer"
+msgstr "Tämän tietokoneen komennot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands this device can run here"
+msgstr "Komennot, jotka tämä laite voi suorittaa täällä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common commands"
+msgstr "Yleiset komennot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common ones"
+msgstr "Yleiset"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Compare this code with the one shown on your phone"
+msgstr "Vertaa tätä koodia puhelimesi näyttämään koodiin"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Compare this code with the one shown on your phone."
+msgstr "Vertaa tätä koodia puhelimesi näyttämään koodiin."
+
+#: src/api/ui/index.html
+msgid "Connect"
+msgstr "Yhdistä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over Bluetooth"
+msgstr "Yhdistä Bluetoothilla"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over the network"
+msgstr "Yhdistä verkon kautta"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "Yhdistetty"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connecting..."
+msgstr "Yhdistetään..."
+
+#: src/api/ui/index.html
+msgid "Contacts"
+msgstr "Yhteystiedot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Control"
+msgstr "Kauko-ohjaus"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Control it"
+msgstr "Ohjaa laitetta"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Control what plays here from there, and the other way round"
+msgstr "Ohjaa täällä soitettavaa sieltä käsin ja päinvastoin"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Control {name}"
+msgstr "Ohjaa {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Conversation to send it to, by its number from the list"
+msgstr "Keskustelu, johon se lähetetään, listan numeron mukaan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied"
+msgstr "Kopioitu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied files and pictures, up to"
+msgstr "Kopioidut tiedostot ja kuvat, enintään"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copy"
+msgstr "Kopioi"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Copy {code}"
+msgstr "Kopioi {code}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not copy"
+msgstr "Kopiointi ei onnistunut"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not load this conversation: {error}"
+msgstr "Tätä keskustelua ei voitu ladata: {error}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not read {name}"
+msgstr "Tiedostoa {name} ei voitu lukea"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Critical"
+msgstr "Kriittinen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Daemon REST API base URL (client mode)"
+msgstr "Taustapalvelun REST-rajapinnan perusosoite (asiakastila)"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Daemon:  ok (up {uptime})"
+msgstr "Taustapalvelu:  ok (käyttöaika {uptime})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device"
+msgstr "Laite"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "Laitteen nimi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device locked from here"
+msgstr "Laite lukittu tältä tietokoneelta"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name (default: hostname)"
+msgstr "Laitteen nimi (oletus: isäntänimi)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID"
+msgstr "Laitteen nimi tai tunniste tai tunnisteen alkuosa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID (see `rust-connect devices`)"
+msgstr "Laitteen nimi tai tunniste tai tunnisteen alkuosa (katso `rust-connect devices`)"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "Laitteet"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Devices: {total} known"
+msgstr "Laitteita: {total} tunnettuja"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Disable the REST API server"
+msgstr "Poista REST-rajapinnan palvelin käytöstä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discharging"
+msgstr "Lataus purkautuu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnect"
+msgstr "Katkaise yhteys"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "Hylkää"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Dismiss all"
+msgstr "Hylkää kaikki"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "Hylkää kaikki ilmoitukset"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Do not send from {name} what matches"
+msgstr "Älä lähetä laitteelta {name} mitään, mikä täsmää"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Downloads"
+msgstr "Lataukset"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drag here to move its pointer. Click, hold and scroll as usual."
+msgstr "Vedä tähän siirtääksesi osoittinta. Napsauta, pidä pohjassa ja vieritä normaalisti."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Draw here on the screen of a tablet"
+msgstr "Piirrä tähän tabletin näytöllä"
+
+#: src/api/ui/index.html
+msgid "Drawing tablet"
+msgstr "Piirtopöytä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drop files, text or links here, or"
+msgstr "Pudota tiedostot, teksti tai linkit tähän tai"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "During a call on this device"
+msgstr "Puhelun aikana tällä laitteella"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Each controls what plays on the other"
+msgstr "Kumpikin ohjaa, mitä toisella soitetaan"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Edge of the screen where the mouse and keyboard go over to the device"
+msgstr "Näytön reuna, jossa hiiri ja näppäimistö siirtyvät laitteelle"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Encryption"
+msgstr "Salaus"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "End"
+msgstr "Lopeta"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file"
+msgstr "Lopeta se ja kirjoita tiedostoon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Lopeta se ja kirjoita tiedostoon\n\nTämän tietokoneen nimi, sen käyttäjä ja laitteiden nimet jätetään pois. Lue se läpi ennen kuin luovutat sen: tiedostojen ja soitettavien asioiden nimet voivat olla siinä."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):"
+msgstr "Anna yhdistettävän laitteen IP:PORT (esim. 192.168.1.10:1716):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Everything is logged in detail now."
+msgstr "Kaikki kirjataan nyt yksityiskohtaisesti."
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Everything is logged in detail now. Do what does not work, then: rust-connect report save"
+msgstr "Kaikki kirjataan nyt yksityiskohtaisesti. Tee se, mikä ei toimi, ja sitten: rust-connect report save"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Except those whose title or text matches this; \"\" for no exception"
+msgstr "Paitsi ne, joiden otsikko tai teksti täsmää tähän; \"\" ilman poikkeuksia"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Extra monitor"
+msgstr "Lisänäyttö"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "Tiedosto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "File to go with it; repeat it for more"
+msgstr "Tiedosto, joka lähetetään sen mukana; toista, jos haluat lisää"
+
+#: src/api/ui/index.html
+msgid "Files"
+msgstr "Tiedostot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files sent and received"
+msgstr "Lähetetyt ja vastaanotetut tiedostot"
+
+# Machine translation.
+#: src/services/folder_chooser.rs
+msgid "Files to send"
+msgstr "Lähetettävät tiedostot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files, links and text"
+msgstr "Tiedostot, linkit ja teksti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files: {count}"
+msgstr "Tiedostoja: {count}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Find it by its sound"
+msgstr "Löydä se äänen perusteella"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Find the phone by having it ring"
+msgstr "Löydä puhelin soittamalla siihen"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/folder_chooser.rs
+msgid "Folder for received files"
+msgstr "Vastaanotettujen tiedostojen kansio"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Folder for what the device sends, with %1 for the device's name; \"\" for the Downloads folder"
+msgstr "Kansio laitteen lähettämille tiedostoille; %1 on laitteen nimi, \"\" on Lataukset-kansio"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Raporttia varten pidä loki: käynnistä se, tee se, mikä ei toimi, ja tallenna se. Tämän tietokoneen, sen käyttäjän ja omien laitteidesi nimet jätetään pois. Käy loki läpi ennen kuin annat sen eteenpäin: tiedostojen ja soitettujen kohteiden nimet voivat olla siinä."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way."
+msgstr "Kun ei ole yhteistä verkkoa. Parita laitteet ensin molempien Bluetooth-asetuksista. Tiedostot ovat tuolloin paljon hitaampia."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Forward"
+msgstr "Eteenpäin"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Found. This computer does not ring any more."
+msgstr "Löytyi. Tätä tietokonetta ei soiteta enää."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE."
+msgstr "Vapaa ohjelmisto, GPL 2 tai uudempi. Se puhuu KDE Connectin yhteyskäytäntöä eikä ole KDE:n tekemä."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From the device"
+msgstr "Laitteelta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From these applications, except where the title or text matches (a regular expression):"
+msgstr "Näistä sovelluksista, paitsi jos otsikko tai teksti täsmää (säännöllinen lauseke):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {hours} h {minutes} min"
+msgstr "Täyttyy noin {hours} h {minutes} min"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {minutes} min"
+msgstr "Täyttyy noin {minutes} min"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Get or set the shared clipboard (default: get)"
+msgstr "Hae tai aseta jaettu leikepöytä (oletus: hakea)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Getting it from the phone…"
+msgstr "Haetaan puhelimesta…"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Given to the phone to send."
+msgstr "Annettu puhelimelle lähetettäväksi."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go on so many seconds, or back with a minus"
+msgstr "Siirry eteenpäin niin monta sekuntia tai miinusmerkillä taaksepäin"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go to so many seconds from the start"
+msgstr "Siirry kohtaan niin monta sekuntia alusta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "HTTP {status}"
+msgstr "HTTP {status}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have browsers start `browser-host`, or not. The daemon uses this"
+msgstr "Käynnistäkö selaimet `browser-host` vai ei. Taustapalvelu käyttää tätä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices connect over the network"
+msgstr "Yhdistäkö laitteet verkon kautta"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices that are paired in your Bluetooth settings also connect over Bluetooth"
+msgstr "Yhdistäkö myös Bluetoothilla laitteet, jotka on paritettu Bluetooth-asetuksissasi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Have it on the same network as this computer. Guest networks usually keep devices apart."
+msgstr "Varmista, että se on samassa verkkossa kuin tämä tietokone. Vierasverkot erottavat yleensä laitteet toisistaan."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the GSConnect extension of Firefox, Chrome and the like send pages, links and pictures with this program"
+msgstr "Käytetäänkö Firefoxin, Chromen ja vastaavien GSConnect-laajennusta sivujen, linkkien ja kuvien lähettämiseen tällä ohjelmalla"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
+msgstr "Käytetäänkö työpöytä pyytämään näppäimiä, jotka soittavat laitteen, lähettävät sille leikepöydän ja niin edelleen (Plasma, GNOME, Hyprland). Muualla määritä komennot kuten `rust-connect ring NAME` työpöydän asetuksiin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Hello from rust-connect!"
+msgstr "Hei rust-connectistä!"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Help and about"
+msgstr "Ohje ja tietoja"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "How loud, 0 to 100"
+msgstr "Kuinka voimakas, 0–100"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "ID"
+msgstr "Tunnus"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ID: {id}..."
+msgstr "Tunnus: {id}..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "IP address or host name"
+msgstr "IP-osoite tai isäntänimi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Icon in the desktop's tray"
+msgstr "Kuvake työpöydän ilmoitusalueella"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Idle timeout in seconds (0=disabled)"
+msgstr "Toimettomuuden aikakatkaisu sekunteina (0=ei käytössä)"
+
+#: src/api/ui/index.html
+msgid "Incoming call"
+msgstr "Saapuva puhelu"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Incoming call on {on}"
+msgstr "Saapuva puhelu laitteessa {on}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Incoming pairing request from {device_id}."
+msgstr "Saapuva parituspyyntö laitteelta {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Install KDE Connect on it and keep it open the first time."
+msgstr "Asenna siihen KDE Connect ja pidä se auki ensimmäisen kerran."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It could not be locked."
+msgstr "Sen lukitus epäonnistui."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It could not open the program for remote desktops."
+msgstr "Etätyöpöytäohjelman avaaminen epäonnistui."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no desktop."
+msgstr "Sillä ei ole työpöytää."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no program for remote desktops."
+msgstr "Sillä ei ole etätyöpytäohjelmaa."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It has not said."
+msgstr "Se ei ole sanonut mitään."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It is locked now."
+msgstr "Se on nyt lukittu."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It is not on a network with this one."
+msgstr "Se ei ole tämän kanssa samassa verkossa."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is on your clipboard."
+msgstr "Se on leikepöydälläsi."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is playing already"
+msgstr "Se on jo käynnissä"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It offers none."
+msgstr "Se ei tarjoa mitään."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It offers none. Phones never do."
+msgstr "Se ei tarjoa mitään. Puhelimet eivät koskaan tarjoa mitään."
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "It rings until it is found."
+msgstr "Se soi, kunnes se löydetään."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "It runs in the background on any desktop, with a web page, an icon in the tray and a command line."
+msgstr "Se toimii taustalla millä tahansa työpöydällä, verkkosivun, ilmoitusalueen kuvakkeen ja komentorivin avulla."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "It tells of no outputs. Computers do, phones do not."
+msgstr "Se ei kerro ulostuloista mitään. Tietokoneet kertovat, puhelimet eivät."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "It was called off."
+msgstr "Se peruutettiin."
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Its clock and this computer's are more than half an hour apart."
+msgstr "Laitteen kello ja tämän tietokoneen kello poikkeavat toisistaan yli puoli tuntia."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its id from the list, or a part only it has"
+msgstr "Sen tunniste luettelosta tai yksilöllinen osa siitä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its key, from the list"
+msgstr "Sen tunniste luettelosta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard."
+msgstr "Näppäimistö ei ole valmis. Puhelimessa avaa tekstikenttä ja valitse KDE Connect -näppäimistö."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its level here, and that of this computer there"
+msgstr "Sen taso tässä ja tämän tietokoneen taso siellä"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Its list of commands opens on its own screen."
+msgstr "Sen komentoluettelo avautuu omalle näytölleen."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its mouse and keyboard on this computer"
+msgstr "Sen hiiri ja näppäimistö tällä tietokoneella"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its name or key, from the list"
+msgstr "Sen nimi tai tunniste luettelosta"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Its notification can be answered once it is back."
+msgstr "Sen ilmoitukseen voi vastata, kun laite on taas tavoitettavissa."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, as `show` prints it"
+msgstr "Sen numero sellaisena kuin `show` sen tulostaa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, from the list"
+msgstr "Sen numero luettelosta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "KDE Connect's own"
+msgstr "KDE Connectin oma"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "KRDP ended and did not say why."
+msgstr "KRDP päättyi eikä kertonut miksi."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep a detailed log, to attach to a report of something that does not work"
+msgstr "Pidä yksityiskohtaista lokia, jonka voit liittää toimimattoman asian raporttiin"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep the devices' folders in the file managers' side panels. The daemon uses this"
+msgstr "Pidä laitteiden kansiot tiedostonhallintajien sivupaneeleissa. Taustapalvelu käyttää tätä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keep the screen on"
+msgstr "Pidä näyttö päällä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keyboard"
+msgstr "Näppäimistö"
+
+#: src/api/ui/index.html
+msgid "Keyboard shortcuts"
+msgstr "Pikanäppäimet"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keys that ring a device, send it the clipboard, run its commands and more."
+msgstr "Näppäinyhdistelmät, joilla laitteelle soitetaan, lähetetään leikepöytä ja suoritetaan sen komentoja."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Known problems and what to do"
+msgstr "Tunnettuja ongelmia ja ratkaisut"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Largest copied file or picture to send or take"
+msgstr "Suurin kopioitava tiedosto tai kuva lähetettäväksi tai vastaanotettavaksi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Last synced: {time}"
+msgstr "Viimeksi synkronoitu: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Least urgent one to send"
+msgstr "Vähiten kiireellinen lähetettävä"
+
+#: src/api/ui/index.html
+msgid "Left click"
+msgstr "Vasen napsautus"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let devices that are not paired find this computer"
+msgstr "Anna parittamattomien laitteiden löytää tämä tietokone"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Let ports 1714 to 1764, TCP and UDP, through this computer's firewall."
+msgstr "Anna porttien 1714–1764 (TCP ja UDP) kulkea tämän tietokoneen palomuurin läpi."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device see and control what plays on this computer"
+msgstr "Anna laitteen nähdä ja ohjata tämän tietokoneen mediatoistoa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device unlock this computer, not only lock it"
+msgstr "Anna laitteen avata tämän tietokoneen lukitus, ei vain lukita sitä"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "Let them find it"
+msgstr "Anna niiden löytää se"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Link from {name}"
+msgstr "Linkki laitteelta {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Link sent"
+msgstr "Linkki lähetetty"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Links from it open here by themselves:"
+msgstr "Sen lähettämät linkit avautuvat täällä itsestään:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a device's notifications, or answer one"
+msgstr "Luettele laitteen ilmoitukset tai vastaa yhtään niistä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's calls since it connected"
+msgstr "Luettele puhelimen puhelut siitä asti, kun se yhdistyi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's contacts"
+msgstr "Luettele puhelimen yhteystiedot"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's conversations, read one, send a message, or save a file from one"
+msgstr "Luettele puhelimen keskustelut, lue jokin niistä, lähetä viesti tai tallenna tiedosto jostakin niistä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List known devices"
+msgstr "Luettele tunnetut laitteet"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the applications whose notifications a device is sent, or change one"
+msgstr "Luettele sovellukset, joiden ilmoitukset lähetetään laitteelle, tai muuta yhtä niistä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands a device can run on this computer, add or remove one"
+msgstr "Luettele komennot, joita laite voi suorittaa tällä tietokoneella, tai lisää tai poista yksi niistä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands another device offers, or run one"
+msgstr "Luettele komennot, joita toinen laite tarjoaa, tai suorita yksi niistä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the plugins and whether each is on for a device"
+msgstr "Luettele liitännäiset ja se, onko kukin niistä käytössä laitteella"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Loading..."
+msgstr "Ladataan..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Lock a device that can be locked, such as another computer"
+msgstr "Lukitse laite, joka voidaan lukita, kuten toinen tietokone"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock its screen"
+msgstr "Lukitse sen näyttö"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock the screen"
+msgstr "Lukitse näyttö"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Locking"
+msgstr "Lukitsee"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Log"
+msgstr "Loki"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Log level"
+msgstr "Lokitaso"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Low: all of them"
+msgstr "Matala: kaikki"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
+msgstr "Mt, kopioitu kuva enintään 100 Mt (vain tietokoneet; puhelimet ottavat tekstin)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Machine-readable JSON output (client mode)"
+msgstr "Koneen luettava JSON-tuloste (asiakasmoodi)"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Make it ring"
+msgstr "Soita laitteeseen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Make it the one the computer uses"
+msgstr "Tee siitä tietokoneen käyttämä laite"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Media"
+msgstr "Media"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Message"
+msgstr "Viesti"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Messages"
+msgstr "Viestit"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Messages of {name}"
+msgstr "Viestit laitteelta {name}"
+
+#: src/api/ui/index.html
+msgid "Middle click"
+msgstr "Keskinapsautus"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Missed call"
+msgstr "Vastaisematon puhelu"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Missed call on {on}"
+msgstr "Vastaisematon puhelu laitteella {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mobile signal"
+msgstr "Mobiilisignaali"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "More options…"
+msgstr "Lisää valintoja…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount a device's files and show where they are"
+msgstr "Liitä laitteen tiedostot ja näytä, missä ne ovat"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount the device's files whenever it connects"
+msgstr "Liitä laitteen tiedostot aina, kun se yhdistyy"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mount them whenever the device connects"
+msgstr "Liitä ne aina, kun laite yhdistyy"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse and keyboard"
+msgstr "Hiiri ja näppäimistö"
+
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "Mykistä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mute this computer's microphone"
+msgstr "Vaimenna tämän tietokoneen mikrofoni"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mute this computer's microphone once the call is answered"
+msgstr "Vaimenna tämän tietokoneen mikrofoni, kun puhelu on vastattu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Muted"
+msgstr "Vaimennettu"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "NAME"
+msgstr "NIMI"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "Nimi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of a new command"
+msgstr "Uuden komennon nimi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of {name}"
+msgstr "Laitteen {name} nimi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name or number"
+msgstr "Nimi tai numero"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name other devices show"
+msgstr "Nimi, jonka muut laitteet näyttävät"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for calls and messages"
+msgstr "Puhelujen ja viestien nimet ja kuvat"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for its calls and messages come from:"
+msgstr "Puhelujen ja viestien nimet ja kuvat tulevat:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Never synced"
+msgstr "Ei koskaan synkronoitu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New devices can find it"
+msgstr "Uudet laitteet voivat löytää sen"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "New devices can no longer find this computer"
+msgstr "Uudet laitteet eivät enää löydä tätä tietokonetta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New message"
+msgstr "Uusi viesti"
+
+#: src/api/ui/index.html
+msgid "Next"
+msgstr "Seuraava"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No SIM"
+msgstr "Ei SIM-korttia"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No active notifications"
+msgstr "Ei aktiivisia ilmoituksia"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No application has shown a notification here yet"
+msgstr "Yksikään sovellus ei ole vielä näyttänyt tässä ilmoitusta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No contact is called {name}."
+msgstr "Yksikään yhteystieto ei ole nimeltään {name}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversation found"
+msgstr "Keskustelua ei löytynyt"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversations yet"
+msgstr "Ei vielä keskusteluja"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "No conversations yet."
+msgstr "Ei vielä keskusteluja."
+
+# Machine translation.
+#: src/services/tray.rs src/services/tray/menu.rs
+msgid "No device is connected"
+msgstr "Ei yhteyttä yhtään laitteeseen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No devices here. Is KDE Connect open on the phone, and is it on the same network?"
+msgstr "Ei laitteita. Onko KDE Connect auki puhelimessa ja onko puhelin samassa verkossa?"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "No devices known."
+msgstr "Tunnettuja laitteita ei ole."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No file manager could be started on this computer."
+msgstr "Tällä tietokoneella ei voitu käynnistää tiedostonhallintaa."
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "No file manager could be started."
+msgstr "Tiedostonhallintaa ei voitu käynnistää."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "No files were sent or received."
+msgstr "Tiedostoja ei lähetetty eikä vastaanotettu."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No longer pairing with {device_id}."
+msgstr "Ei pariteta enää laitetta {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No media playing"
+msgstr "Mediaa ei toisteta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No messages stored for this conversation yet."
+msgstr "Tälle keskustelulle ei ole vielä tallennettu viestejä."
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "Ei pariksi kytkettyjä laitteita"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "No port is free."
+msgstr "Vapaita portteja ei ole."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No telephony events recorded"
+msgstr "Puhelintapahtumia ei ole tallennettu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None has shown a notification yet."
+msgstr "Kukaan ei ole vielä näyttänyt ilmoitusta."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is blanked while the device is connected"
+msgstr "Laitteen ollessa yhteydessä mitään ei sammuteta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is sent while \"do not disturb\" is on here."
+msgstr "Kun \"älä häiritse\" on täällä käytössä, mitään ei lähetetä."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None that go away after a time of their own"
+msgstr "Ei yhtään, joka häviää itsestään jonkin ajan kuluttua"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "None yet"
+msgstr "Ei vielä mitään"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None yet."
+msgstr "Ei vielä mitään."
+
+# Machine translation.
+#: src/cli/commands/device.rs src/cli/commands/notifications.rs
+msgid "None."
+msgstr "Ei mitään."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Normal"
+msgstr "Normaali"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Not on the network: that is turned off (`rust-connect computer --lan on`)."
+msgstr "Ei verkossa: se on kytketty pois päältä (`rust-connect computer --lan on`)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not on the network: that is turned off under \"This computer\"."
+msgstr "Ei verkossa: se on kytketty pois päältä kohdassa \"Tämä tietokone\"."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not paired: {reason}"
+msgstr "Ei paritettu: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not running"
+msgstr "Ei käynnissä"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Not sent to {name}"
+msgstr "Ei lähetetty laitteelle {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not sent: {error}"
+msgstr "Ei lähetetty: {error}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Nothing here of conversation {conversation}."
+msgstr "Keskustelusta {conversation} ei ole mitään."
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "Nothing plays there."
+msgstr "Siellä ei toisteta mitään."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notification from a device"
+msgstr "Ilmoitus laitteelta"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "Ilmoitukset"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications from this computer"
+msgstr "Ilmoitukset tältä tietokoneelta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications this computer sends to the device"
+msgstr "Ilmoitukset, jotka tämä tietokone lähettää laitteelle"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Number to send it to; repeat it for a group"
+msgstr "Numero, johon se lähetetään; toista ryhmän kohdalla"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Older messages"
+msgstr "Vanhemmat viestit"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
+msgstr "Androidilla parituspyyntö saapuu äänettömänä ilmoituksena – tarkista ilmoituspaneeli."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "On the clipboard: {filename}"
+msgstr "Leikepöydällä: {filename}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Once you answer:"
+msgstr "Kun vastaat:"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Ongoing call on {on}"
+msgstr "Käynnissä oleva puhelu: {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only paired devices and the addresses above were told: this computer is hidden."
+msgstr "Vain paritetuille laitteille ja yllä oleville osoitteille kerrottiin: tämä tietokone on piilotettu."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
+msgstr "Vain paritetuille laitteille ja sille asetetuille osoitteille kerrottiin: tämä tietokone on piilotettu (`rust-connect computer --visible on`)."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only the last so many messages"
+msgstr "Vain viimeiset näin monta viestiä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those that are paired and connected"
+msgstr "Vain paritetut ja yhdistetyt"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those with this in their name, numbers or addresses"
+msgstr "Vain ne, joiden nimessä, puhelinnumeroissa tai osoitteissa on tämä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only while this computer is locked, or has been left alone for 5 minutes"
+msgstr "Vain kun tämä tietokone on lukittu tai on jäänyt yksin 5 minuutiksi"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "Avaa"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/main.qml src/services/shortcuts.rs src/services/tray/menu.rs
+msgid "Open Rust Connect"
+msgstr "Avaa Rust Connect"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen"
+msgstr "Avaa Rust Connect tai lähetä tiedostoja ja linkkejä laitteelle, joka kysytään näytöllä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen\n\nWhat the applications menu and the file managers start. `sms:` links open a new message, `kdeconnect:` ones a device's files."
+msgstr "Avaa Rust Connect tai lähetä tiedostoja ja linkkejä laitteelle, joka kysytään näytöllä\n\nSovellusvalikon ja tiedostonhallintojen käynnistämä toiminto. `sms:`-linkit avaavat uuden viestin ja `kdeconnect:`-linkit laitteen tiedostot."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open a device's files in the file manager, mounting them if need be"
+msgstr "Avaa laitteen tiedostot tiedostonhallinnassa ja liitä ne tarvittaessa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open in full"
+msgstr "Avaa täysikokoisena"
+
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "Avaa tekstimuokkaimeen"
+
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "Avaa linkki"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
+msgstr "Avaa laitteelta tulleet linkit yksinään: ei koskaan, linkkeinä jaetut, tai myös tekstin lopussa oleva"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open the list on the device's own screen, to change it"
+msgstr "Avaa luettelo laitteen omalla näytöllä vaihtamista varten"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open them on the device"
+msgstr "Avaa ne laitteella"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open {kind}"
+msgstr "Avaa {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Opens them in this computer's file manager."
+msgstr "Avaa ne tämän tietokoneen tiedostonhallinnassa."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Options"
+msgstr "Valinnat"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
+msgstr "Tai liitä avain tiedostosta <code>~/.local/share/rust-connect/api_key</code>"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "PAIRED AT"
+msgstr "PARITUSAIKA"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "Parita"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "Kytke laite pariksi…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pair request"
+msgstr "Parituspyyntö"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pair with a device (shows the verification code and waits)"
+msgstr "Parita laite (näyttää vahvistuskoodin ja odottaa)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired"
+msgstr "Paritettu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired devices find it either way."
+msgstr "Paritetut laitteet löytävät sen kummallakin tavalla."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Paired with {device_id}."
+msgstr "Paritettu laitteen {device_id} kanssa."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing Request Pending"
+msgstr "Parituspyyntö odottaa"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Pairing request sent to {device_id}."
+msgstr "Parituspyyntö lähetetty laitteelle {device_id}."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Path to configuration file (TOML)"
+msgstr "Asetustiedoston polku (TOML)"
+
+#: src/api/ui/index.html
+msgid "Pause"
+msgstr "Tauko"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pause music and video here"
+msgstr "Keskeytä musiikki ja video täällä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here once the call is answered"
+msgstr "Keskeytä täällä toistuva, kun puheluun vastataan"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here while the device rings"
+msgstr "Keskeytä täällä toistuva, kun laite soi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pauses what plays here while the phone is in use"
+msgstr "Keskeyttää täällä toistuvan, kun puhelinta käytetään"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "Phone and tablet connection"
+msgstr "Puhelimen ja tabletin yhteys"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-send.desktop
+msgid "Phone or other device (Rust Connect)"
+msgstr "Puhelin tai muu laite (Rust Connect)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pick one of their numbers from the list."
+msgstr "Valitse listasta yksi niiden numeroista."
+
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "Ping"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Ping sent to {device_id}."
+msgstr "Ping lähetetty laitteelle {device_id}."
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "Ping!"
+
+#: src/api/ui/index.html
+msgid "Play"
+msgstr "Toista"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Playing the saved sound"
+msgstr "Toistetaan tallennettua ääntä"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "Valitse tiedosto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Plugin name, as listed by `rust-connect plugins <device-id>`"
+msgstr "Liitännäisen nimi sellaisena kuin `rust-connect plugins <device-id>` sen listaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Popup"
+msgstr "Ilmoitus"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Position"
+msgstr "Kohta"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press one of its buttons"
+msgstr "Paina jotakin sen painikkeista"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press this key, after the text; repeat it for more"
+msgstr "Paina tämä näppäin tekstin jälkeen; toista saadaksesi lisää"
+
+#: src/api/ui/index.html
+msgid "Previous"
+msgstr "Edellinen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print a conversation"
+msgstr "Tulosta keskustelu"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print help"
+msgstr "Tulosta ohje"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print the current clipboard content"
+msgstr "Tulosta leikepöydän nykyinen sisältö"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their full IDs, one for each line"
+msgstr "Tulosta niiden täydet tunnisteet, kukin omalla rivillään"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their names; after the ID with --ids"
+msgstr "Tulosta niiden nimet; tunniste --ids-valitsimella"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print this computer's own ID"
+msgstr "Tulosta tämän tietokoneen oma tunniste"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print version"
+msgstr "Tulosta versio"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print what makes a shell complete these commands"
+msgstr "Tulosta tiedot, joiden avulla shell täydentää nämä komennot"
+
+#: src/cli/commands.rs
+msgid "Protocol version:"
+msgstr "Yhteyskäytäntöversio:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Protocol version: {version}"
+msgstr "Yhteyskäytäntöversio: {version}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
+msgstr "Työnnä osoitin näytön reunan yli, niin voit käyttää tätä laitetta tämän tietokoneen hiirellä ja näppäimistöllä. Tämä toimii, kun \"Käytä tämän tietokoneen hiirellä ja näppäimistöllä\" on kytketty päälle yllä."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/mod.rs
+msgid "Put it all back when the call ends"
+msgstr "Palauta kaikki takaisin, kun puhelu päättyy"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put the last text a device sent on the clipboard here"
+msgstr "Aseta laitteen lähettämä viimeisin teksti tähän leikepöydälle"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put what the device copies on the clipboard here"
+msgstr "Aseta laitteen leikepöydälle kopioima tähän"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Put what this device copies on my clipboard"
+msgstr "Aseta tämän laitteen kopioima leikepöydälleni"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Quiet during calls"
+msgstr "Hiljainen puheluiden aikana"
+
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "Lopeta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Read and write the phone's SMS here"
+msgstr "Lue ja kirjoita puhelimen tekstiviestit tähän"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {count} files from {device}"
+msgstr "Vastaanotettu {count} tiedostoa laitteelta {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {done} of {count} files from {device}"
+msgstr "Vastaanotettu {done}/{count} tiedostoa laitteelta {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {file} from {device}"
+msgstr "Vastaanotettu {file} laitteelta {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {count} files from {device}"
+msgstr "Vastaanotetaan {count} tiedostoa laitteelta {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {file} from {device}"
+msgstr "Vastaanotetaan {file} laitteelta {device}"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "Virkistä"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "Hylkää"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Reject the device's pairing request, or take back the one sent to it"
+msgstr "Hylkää laitteen parituspyyntö tai ota takaisin sille lähetetty parituspyyntö"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "Etänäppäimistö"
+
+#: src/api/ui/index.html
+msgid "Remove"
+msgstr "Poista"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Remove a command"
+msgstr "Poista komento"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove here"
+msgstr "Poista tästä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {address}"
+msgstr "Poista {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Repeat"
+msgstr "Toista"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "Vastaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Reply to {name}"
+msgstr "Vastaa käyttäjälle {name}"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Reply to {name}…"
+msgstr "Vastaa: {name}…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Report one, or ask for something"
+msgstr "Ilmoita virheestä tai pyydä uutta toimintoa"
+
+#: src/api/ui/index.html
+msgid "Right click"
+msgstr "Oikea napsautus"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring a phone so it can be found"
+msgstr "Soita puhelimeen, jotta se löytyy"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Ring it"
+msgstr "Soita siihen"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "Soita puhelimeeni"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring the device"
+msgstr "Soita laitteeseen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring this computer"
+msgstr "Soita tähän tietokoneeseen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring until somebody is at this computer, not once"
+msgstr "Soita, kunnes joku on tässä tietokoneessa, äläkä vain kerran"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring until somebody is here, not once"
+msgstr "Soita, kunnes joku on täällä, äläkä vain kerran"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Ring {name}"
+msgstr "Soita laitteelle {name}"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Run a command"
+msgstr "Suorita komento"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "Suorita komento"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Run here what another computer offers"
+msgstr "Suorita täällä, mitä toinen tietokone tarjoaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Running"
+msgstr "Käynnissä"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Rust Connect is not running"
+msgstr "Rust Connect ei ole käynnissä"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Rust Connect is not running."
+msgstr "Rust Connect ei ole käynnissä."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
+msgstr "Rust Connect yhdistää tämän tietokoneen puhelimessa tai tabletissa olevaan KDE Connect -sovellukseen sekä muihin tietokoneisiin, joissa käytetään KDE Connectia tai GSConnectia. Kaikki pysyy omassa verkossasi ja on salattu."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Rust Connect {version} ({commit})"
+msgstr "Rust Connect {version} ({commit})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM"
+msgstr "SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "SIM to use, as the phone numbers them"
+msgstr "Käytettävä SIM puhelimen antamien numeroiden mukaan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM {number}"
+msgstr "SIM {number}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "Tekstiviestit"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "STATE"
+msgstr "TILA"
+
+#: src/api/ui/index.html
+msgid "Save"
+msgstr "Tallenna"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Save a picture or file from a message"
+msgstr "Tallenna viestin kuva tai tiedosto"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save the log"
+msgstr "Tallenna loki"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Saved"
+msgstr "Tallennettu"
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Saved {file}. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Tallennettu {file}. Katso se läpi ennen kuin annat sen eteenpäin: tiedostojen ja soitettujen kappaleiden nimet voivat olla siinä."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Saved {path} ({size} bytes)."
+msgstr "Tallennettu {path} ({size} tavetta)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search again"
+msgstr "Etsi uudelleen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search conversations"
+msgstr "Hae keskusteluja"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "See and answer the phone's notifications, and read and write its messages"
+msgstr "Näe ja vastaa puhelimen ilmoituksiin sekä lue ja kirjoita sen viestejä"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "Lähetä"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "Lähetä leikepöytä"
+
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "Lähetä viesti"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's picture with it"
+msgstr "Lähetä ilmoituksen kuva sen mukana"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's text, not only its title"
+msgstr "Lähetä ilmoituksen teksti, ei vain otsikko"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a ping to a device"
+msgstr "Lähetä ping laitteelle"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send a text or link"
+msgstr "Lähetä teksti tai linkki"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send copies a password manager marked as secret, too"
+msgstr "Lähetä myös salasanahallinnan salaisiksi merkitsemät salasanat"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send files to the device"
+msgstr "Lähetä tiedostot laitteelle"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send files to {name}"
+msgstr "Lähetä tiedostot laitteelle {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send files, links or a text to a device"
+msgstr "Lähetä tiedostoja, linkkejä tai tekstiä laitteelle"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Send files, links, text and the clipboard in both directions"
+msgstr "Lähetä tiedostoja, linkkejä, tekstiä ja leikepöytä molemmin suuntiin"
+
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "Lähetä tiedostoja…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send it to this device, without asking"
+msgstr "Lähetä se tälle laitteelle kysymättä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification less urgent than this"
+msgstr "Älä lähetä yhtään ilmoitusta, joka on vähemmän kiireellinen kuin tämä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification that goes away after a time of its own"
+msgstr "Älä lähetä ilmoitusta, joka häviää itsestään jonkin ajan kuluttua"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send notifications only while this computer is locked or has been left alone for 5 minutes"
+msgstr "Lähetä ilmoitukset vain, kun tämä tietokone on lukittu tai on ollut käyttämättä 5 minuuttia"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send pages and links from the browser"
+msgstr "Lähetä selaimen sivut ja linkit"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Send the clipboard"
+msgstr "Lähetä leikepöytä"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send the clipboard to {name}"
+msgstr "Lähetä leikepöytä laitteelle {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send the clipboard, text or a file, to one device"
+msgstr "Lähetä leikepöytä, teksti tai tiedosto yhdelle laitteelle"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send them to each other"
+msgstr "Lähetä ne toisilleen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this application's notifications"
+msgstr "Lähetä tämän sovelluksen ilmoitukset"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text"
+msgstr "Lähetä tämä teksti"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text instead"
+msgstr "Lähetä tämä teksti sen sijaan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send this text to every device"
+msgstr "Lähetä tämä teksti kaikille laitteille"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send to"
+msgstr "Lähetä kohteeseen"
+
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to device"
+msgstr "Lähetä laitteeseen"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to {device}"
+msgstr "Lähetä kohteeseen {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copied to this device"
+msgstr "Lähetä kopioimasi sisältö tähän laitteeseen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copy to this device"
+msgstr "Lähetä kopioitava sisältö tähän laitteeseen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send what is copied here to the device"
+msgstr "Lähetä tähän kopioitu sisältö laitteelle"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-dolphin.desktop
+msgid "Send with Rust Connect"
+msgstr "Lähetä Rust Connectilla"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Send {what} to"
+msgstr "Lähetä {what} kohteeseen"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {count} files to {device}"
+msgstr "Lähetetään {count} tiedostoa laitteelle {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {file} to {device}"
+msgstr "Lähetetään tiedosto {file} laitteelle {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sending…"
+msgstr "Lähetetään…"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent the text to {device_id}."
+msgstr "Teksti lähetettiin laitteeseen {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sent to this device."
+msgstr "Lähetetty tähän laitteeseen."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs src/cli/commands/sound.rs
+msgid "Sent to {device_id}."
+msgstr "Lähetetty laitteeseen {device_id}."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Sent to {name}"
+msgstr "Lähetetty kohteeseen {name}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {count} files to {device}"
+msgstr "Lähetettiin {count} tiedostoa laitteelle {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {done} of {count} files to {device}"
+msgstr "Lähetettiin {done}/{count} tiedostoa laitteelle {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {file} to {device}"
+msgstr "Lähetettiin tiedosto {file} laitteelle {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {link} to {device_id}."
+msgstr "Lähetettiin linkki {link} laitteeseen {device_id}."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {name} ({size} bytes) to {device_id}."
+msgstr "Lähetettiin {name} ({size} tavua) laitteeseen {device_id}."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "Sent."
+msgstr "Lähetetty."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Set the clipboard content on connected devices"
+msgstr "Aseta leikepöydän sisältö yhdistetyissä laitteissa"
+
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "Asetukset"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Settings for this device"
+msgstr "Tämän laitteen asetukset"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "Jaa tiedosto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a device's battery"
+msgstr "Näytä laitteen akku"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a notification on a device"
+msgstr "Näytä ilmoitus laitteessa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show a notification on the device"
+msgstr "Näytä ilmoitus laitteessa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a phone's signal, for each SIM"
+msgstr "Näytä puhelimen signaali jokaiselle SIM-kortille"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup for a call on the device"
+msgstr "Näytä laitteessa ponnahdusilmoitus puhelusta"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device has charged to this much; 0 for none"
+msgstr "Näytä ponnahdusilmoitus, kun laitteen akku on latautunut tähän määrään; 0 = ei mitään"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device is fully charged"
+msgstr "Näytä ponnahdusilmoitus, kun laite on ladattu täyteen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device's battery is low"
+msgstr "Näytä ponnahdusilmoitus, kun laitteen akku on vähissä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show an icon in the desktop's tray"
+msgstr "Näytä kuvake työpöydän ilmoitusalueella"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show daemon health and device count"
+msgstr "Näytä taustapalvelun tila ja laitemäärä"
+
+# Machine translation.
+#: src/plugins/share/opening.rs
+msgid "Show in folder"
+msgstr "Näytä kansiossa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show it there"
+msgstr "Näytä se siellä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change this computer's name, who can find it, and where else it announces itself"
+msgstr "Näytä tai muuta tämän tietokoneen nimeä, löydettävyyttä ja sitä, missä se ilmoittaa itsestään"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change what is set for a device"
+msgstr "Näytä tai muuta laitteen asetukset"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the files being sent and received, or cancel a transfer"
+msgstr "Näytä lähetettävät ja vastaanotettavat tiedostot tai peru siirto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the key and certificate fingerprints of a paired device"
+msgstr "Näytä pariksi kytketyn laitteen avaimen ja varmenteen sormenjäljet"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the sound outputs of another computer, or change one"
+msgstr "Näytä toisen tietokoneen äänilähteet tai muuta niitä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on a device, or control it"
+msgstr "Näytä laitteen toisto tai ohjaa sitä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on the device as a player of this desktop"
+msgstr "Näytä laitteen toisto tämän työpöydän soittimena"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show who is calling"
+msgstr "Näytä kuka soittaa"
+
+#: src/api/ui/index.html
+msgid "Shuffle"
+msgstr "Sekoita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sign in"
+msgstr "Kirjaudu sisään"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): none"
+msgstr "Signaali ({sim}): ei mitään"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): {bars} of 4, {network}"
+msgstr "Signaali ({sim}): {bars}/4, {network}"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: none"
+msgstr "Signaali: ei mitään"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: {bars} of 4, {network}"
+msgstr "Signaali: {bars}/4, {network}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slide remote"
+msgstr "Diaesityskaukosäädin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slides"
+msgstr "Diaalit"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something did not work"
+msgstr "Jokin ei toiminut"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something does not work"
+msgstr "Jokin ei toimi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound"
+msgstr "Ääni"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound file"
+msgstr "Äänitiedosto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Sound this computer makes when the device looks for it; \"\" for the default"
+msgstr "Ääni, jonka tämä tietokone soittaa, kun laite etsii sitä; \"\" oletuksena"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound when this device looks for this computer"
+msgstr "Ääni, jota soitetaan, kun tämä laite etsii tätä tietokonetta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start"
+msgstr "Käynnistä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in."
+msgstr "Käynnistä Rust Connect sovellusvalikosta tai suorita <code>rust-connect open</code>: sivu avautuu kirjautuneena."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start a log"
+msgstr "Aloita lokitus"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Start it. Then do what does not work"
+msgstr "Käynnistä se. Sitten tee se, mikä ei toimi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Still in use: close what has the files open and try again."
+msgstr "Yhä käytössä: sulje ohjelmat, joissa tiedostot ovat auki, ja yritä uudelleen."
+
+# Machine translation.
+#: src/api/ui/index.html src/plugins/findthisdevice.rs
+msgid "Stop"
+msgstr "Pysäytä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop announcing it to this address"
+msgstr "Lopeta ilmoittaminen tähän osoitteeseen"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop it ringing instead"
+msgstr "Pysäytä sen soitto sen sijaan"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Stop ringing"
+msgstr "Lopeta soitto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop this computer ringing for a device that looks for it"
+msgstr "Lopeta tämän tietokoneen soitto laitteelle, joka etsii sitä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Stop using it as a monitor"
+msgstr "Lopeta laitteen käyttäminen ulkoisena näyttönä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "TCP/UDP port"
+msgstr "TCP/UDP-portti"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "TYPE"
+msgstr "TYYPPI"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tab goes there too. Shift and Tab leaves this field."
+msgstr "Tab toimii sielläkin. Shift ja Tab siirtyvät pois tästä kentästä."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Take files from the device"
+msgstr "Ota tiedostot laitteelta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take files from this device"
+msgstr "Ota tiedostot tältä laitteelta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take what this device copied"
+msgstr "Ota mitä tämä laite kopioi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Talk to the extension of a browser. The browser starts this"
+msgstr "Puhu selaimen laajennukselle. Selain käynnistää tämän"
+
+#: src/api/ui/index.html
+msgid "Technical details"
+msgstr "Tekniset yksityiskohdat"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it has charged to this percentage (0: do not):"
+msgstr "Kerro, kun akku on latautunut tähän prosenttiin (0: älä):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is fully charged"
+msgstr "Kerro, kun akku on täysin latautunut"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is low"
+msgstr "Kerro, kun akku on vähissä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Test Notification"
+msgstr "Testi-ilmoitus"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text copied on the phone appears here when the phone sends it."
+msgstr "Puhelimella kopioitu teksti näkyy tässä, kun puhelin lähettää sen."
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}"
+msgstr "Teksti laitteelta {name}"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}, on the clipboard"
+msgstr "Teksti laitteelta {name}, leikepöydällä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link received"
+msgstr "Teksti tai linkki vastaanotettu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link to send"
+msgstr "Lähetettävä teksti tai linkki"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text sent"
+msgstr "Teksti lähetetty"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Text to put on the clipboard"
+msgstr "Leikepöydälle kopioitava teksti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "That did not arrive: {error}"
+msgstr "Se ei tullut perille: {error}"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/services/tray.rs
+msgid "That did not work"
+msgstr "Se ei toiminut"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "That needs a program for remote desktops, such as KRDC."
+msgstr "Se vaatii etätyöpöydän ohjelman, kuten KRDC:n."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device can have it ring"
+msgstr "Laite voi soittaa tähän"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device changes the volume here"
+msgstr "Laite muuttaa tämän tietokoneen äänenvoimakkuutta"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "The device could not be told."
+msgstr "Laitteelle ei voitu ilmoittaa."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device could not show it."
+msgstr "Laite ei voinut näyttää sitä."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device did not answer."
+msgstr "Laite ei vastannut."
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "The device gave no key to compare."
+msgstr "Laite ei antanut vertailtavaa avainta."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has no program for remote desktops, such as KRDC."
+msgstr "Laitteessa ei ole etätyöpöydän ohjelmaa, kuten KRDC:tä."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has not said how large its screen is."
+msgstr "Laite ei ole kertonut näytönsä kokoa."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device moves the pointer and types here"
+msgstr "Laite liikuttaa osoitinta ja kirjoittaa tässä tietokoneessa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device points at and turns slides"
+msgstr "Laite osoittaa ja kääntää dioja"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device reported an error."
+msgstr "Laite ilmoitti virheestä."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device runs those you allow it"
+msgstr "Laite suorittaa sille sallitut"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device's answer cannot be used."
+msgstr "Laitteen vastausta ei voi käyttää."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's certificate (SHA-256): {fingerprint}"
+msgstr "Laitteen varmenne (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's commands"
+msgstr "Laitteen komennot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's files"
+msgstr "Laitteen tiedostot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's keyboard"
+msgstr "Laitteen näppäimistö"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's notifications"
+msgstr "Laitteen ilmoitukset"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "The device:"
+msgstr "Laite:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The edge of the screen this device is behind:"
+msgstr "Näytön reuna, jonka takana tämä laite on:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The files are larger than 20 MB together."
+msgstr "Tiedostot ovat yhteensä yli 20 Mt."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The files, as paths or file:// URLs, and the links"
+msgstr "Tiedostot polkuina tai file://-verkko-osoitteinä ja linkit"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The folder to open, by its name, when the device has several"
+msgstr "Avattava kansio nimeltään, kun laitteella on useita kansioita"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The key with a logo on it"
+msgstr "Logolla varustettu näppäin"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The name other devices show; \"\" for this computer's own"
+msgstr "Nimi, jonka muut laitteet näyttävät; \"\" on tämän tietokoneen oma nimi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The number of the transfer to cancel"
+msgstr "Peruutettavan siirron numero"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The one it uses"
+msgstr "Se, jota laite käyttää"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone has sent nothing older."
+msgstr "Puhelin ei ole lähettänyt mitään vanhempaa."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone keeps it"
+msgstr "Puhelin säilyttää sen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone sends its level when it connects and when it changes. How long it lasts is shown once its level has changed a few times."
+msgstr "Puhelin lähettää akkutasonsa yhdistettäessä ja sen muuttuessa. Kuinka kauan akku kestää, näytetään vasta kun taso on muuttunut muutaman kerran."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's choice"
+msgstr "Puhelimen valinta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's signal and network"
+msgstr "Puhelimen signaali ja verkko"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The text; \"-\" reads it from standard input"
+msgstr "Teksti; \"-\" lukee sen vakiosyötteestä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The whole mouse is given back with Escape."
+msgstr "Koko hiiri palautetaan Escape-painikkeella."
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "There are many devices on this network that it is not paired with. Paired devices still connect."
+msgstr "Tässä verkossa on paljon laitteita, joiden kanssa tämä tietokone ei ole paritettu. Paritettujen laitteiden yhteys toimii edelleen."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "There is nothing to send."
+msgstr "Ei ole mitään lähetettävää."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are sent once \"Notifications from this computer\" is on, above."
+msgstr "Ne lähetetään, kun \"Ilmoitukset tästä tietokoneesta\" on käytössä yllä."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown here, and can be answered"
+msgstr "Ne näytetään täällä, ja niihin voi vastata"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown on the device too"
+msgstr "Ne näytetään myös laitteella"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer"
+msgstr "Tämä tietokone"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer has no clipboard to put it on."
+msgstr "Tällä tietokoneella ei ole leikepöytää, johon sen voisi laittaa."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "This computer needs KRDP (the program krdpserver) for that."
+msgstr "Tämä tietokone tarvitsee siihen KRDP:n (ohjelman krdpserver)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's certificate (SHA-256): {fingerprint}"
+msgstr "Tämän tietokoneen varmenne (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs once the call is answered"
+msgstr "Tämän tietokoneen lähdöt, kun puhelun on vastattu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs while the device rings"
+msgstr "Tämän tietokoneen lähdöt, kun laite soi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's sound:"
+msgstr "Tämän tietokoneen ääni:"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "This computer:"
+msgstr "Tämä tietokone:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
+msgstr "Tämä työpöytä ei ota komentoja ohjelmilta. Omissa asetuksissaan voit määrittää komentoja, kuten: rust-connect ring NAME"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device"
+msgstr "Tämä laite"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device may unlock this computer, not only lock it"
+msgstr "Tämä laite voi poistaa tämän tietokoneen lukituksen, ei vain lukita sitä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device sees and controls what plays on this computer"
+msgstr "Tämä laite näkee ja ohjaa tässä tietokoneessa toistettavaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This needs \"Notifications from this computer\" turned on in Settings, which also sends it those shown here."
+msgstr "Tämä vaatii, että Asetuksissa kytketään päälle \"Ilmoitukset tästä tietokoneesta\", jolloin sille lähetetään myös täällä näytettävät ilmoitukset."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "This program may not make a drawing tablet. See \"The phone's mouse and keyboard do nothing\" in docs/troubleshooting.md."
+msgstr "Tämä ohjelma ei välttämättä pysty luomaan piirtopöytää. Katso \"Puhelimen hiiri ja näppäimistö eivät tee mitään\" -kohtaa tiedostossa docs/troubleshooting.md."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Thread {id}"
+msgstr "Keskustelu {id}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of its screen"
+msgstr "Laitteen näytön reunan kautta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of the screen"
+msgstr "Näytön reunan kautta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Title"
+msgstr "Otsikko"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "To the device"
+msgstr "Laitteelle"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Touchpad and keyboard"
+msgstr "Kosketuslevy ja näppäimistö"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Transfers"
+msgstr "Siirrot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Try it"
+msgstr "Kokeile"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Turn one plugin on or off for a device"
+msgstr "Ota yhden liitännäisen käyttöön tai poista se käytöstä laitteelle"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Turned off, as the dialog for the keys was closed."
+msgstr "Poistettu käytöstä, koska näppäinten valintaikkuna suljettiin."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Type on a device"
+msgstr "Kirjoita laitteelle"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the device"
+msgstr "Kirjoita laitteelle"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the phone with this keyboard"
+msgstr "Kirjoita puhelimeen tällä näppäimistöllä"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Typed on {device_id}."
+msgstr "Kirjoitettu laitteessa {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unauthorized (401)"
+msgstr "Valtuuttamaton (401)"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "Tuntematon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Artist"
+msgstr "Tuntematon esittäjä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Title"
+msgstr "Tuntematon nimi"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Unknown caller"
+msgstr "Tuntematon soittaja"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unlock it"
+msgstr "Poista lukitus"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unlock its screen"
+msgstr "Poista sen näytön lukitus"
+
+#: src/api/ui/index.html
+msgid "Unmount"
+msgstr "Irrota"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unmount a device's files"
+msgstr "Irrota laitteen tiedostot"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "Unmounted the files of {device_id}."
+msgstr "Irrotettu laitteen {device_id} tiedostot."
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "Pura paritus"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unpair a device"
+msgstr "Pura laitteen paritus"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Unpaired {device_id}."
+msgstr "Paritus purettu laitteesta {device_id}."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Usage:"
+msgstr "Käyttö:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one"
+msgstr "Käytä toista tietokonetta tämän lisänäytönä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one\n\nThis computer needs KRDP (the program krdpserver) for it, the other one a program for remote desktops, such as KRDC."
+msgstr "Käytä toista tietokonetta tämän lisänäytönä\n\nTämä tietokone tarvitsee siihen KRDP:n (ohjelman krdpserver), toinen tietokone etätyöpöytäohjelman, kuten KRDC:n."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it as an extra monitor"
+msgstr "Käytä sitä lisänäytönä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it from here"
+msgstr "Käytä sitä tästä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use it no longer"
+msgstr "Älä käytä sitä enää"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it with this computer's mouse and keyboard"
+msgstr "Käytä sitä tämän tietokoneen hiirellä ja näppäimistöllä"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Use the phone as a touchpad, keyboard and slide remote"
+msgstr "Käytä puhelinta kosketuslevynä, näppäimistönä ja esityskaukosäätimenä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use the whole mouse"
+msgstr "Käytä koko hiirtä"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
+msgid "Use your phone, tablet and other computers from this one"
+msgstr "Käytä puhelinta, tablettia ja muita tietokoneita tästä tietokoneesta"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key (SAS): {sas}"
+msgstr "Varmennusavain (SAS): {sas}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key unavailable — compare on the phone side."
+msgstr "Varmennusavain ei ole saatavilla – vertaa puhelimessa."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Verification key:"
+msgstr "Varmennusavain:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Verification key: {key}"
+msgstr "Varmennusavain: {key}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "Virtuaalinäyttö"
+
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "Äänenvoimakkuus"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Waiting for pairing to complete (up to {seconds}s)..."
+msgstr "Odotetaan parituksen valmistumista (enintään {seconds} s)..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What `/bin/sh -c` runs here. Not needed for lock, restart, log out, power off and suspend"
+msgstr "Mitä `/bin/sh -c` suorittaa täällä. Ei tarvita lukitukseen, uudelleenkäynnistykseen, uloskirjautumiseen, sammutukseen eikä valmiustilaan"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What a command line can go on with. The shells use this"
+msgstr "Mitä komentorivi voi jatkaa. Kuoret käyttävät tätä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What a new command runs"
+msgstr "Mitä uusi komento suorittaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What happened since this page was opened"
+msgstr "Mitä tällä sivulla on tapahtunut sen avaamisen jälkeen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What is copied on one can be pasted on the other"
+msgstr "Mitä yhdellä kopioidaan, sen voi liittää toiselle"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it moves when it points at slides:"
+msgstr "Mitä se siirtää osoittaessaan dioja:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it runs, as in a terminal"
+msgstr "Mitä se suorittaa, kuten pääteterminaalissa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it says. Can be left out when a file goes with it"
+msgstr "Mitä se sanoo. Voisi jättää pois, kun tiedosto lähetetään sen mukana"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it shows instead of \"Ping!\""
+msgstr "Mitä se näyttää \"Ping!\"-ilmoituksen sijaan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What plays on this device is a player of this desktop: media keys, panel, lock screen"
+msgstr "Mitä tässä laitteessa toistetaan, on tämän työpöydän soitin: mediaohjaimet, paneeli, lukitusnäyttö"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What tells you of a kind of event: popup, sound, both or nothing, and a sound file if you like (call=both:/path/ring.ogg)"
+msgstr "Miten tapahtumasta ilmoitetaan: ponnahdus, ääni, molemmat tai ei mitään, ja äänitiedosto halutessasi (call=both:/path/ring.ogg)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What tells you of events"
+msgstr "Miten tapahtumista ilmoitetaan"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device moves when it points at slides"
+msgstr "Mitä laite siirtää osoittaessaan dioja"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device shows"
+msgstr "Mitä laite näyttää"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What this device and this computer do for each other"
+msgstr "Mitä tämä laite ja tämä tietokone tekevät toisilleen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What you type here is typed there"
+msgstr "Mitä täällä kirjoitat, kirjoitetaan siellä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What {name} runs"
+msgstr "Mitä {name} suorittaa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Where to"
+msgstr "Minne"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which application it says it is from"
+msgstr "Mitä sovellusta se kertoo olevansa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which output, from the list. Default: the one in use"
+msgstr "Mikä lähtö luettelosta. Oletus: käytössä oleva"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which player. Default: the one that plays"
+msgstr "Mikä toisto-ohjelma. Oletus: se, joka toistaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "While it rings:"
+msgstr "Kun se soi:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is calling is shown here"
+msgstr "Soittaja näytetään tässä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is it for?"
+msgstr "Kelle puhelu on tarkoitettu?"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Whose contacts name the people in the device's messages"
+msgstr "Kenen yhteystiedoissa ovat laitteen viestien henkilöiden nimet"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With the GSConnect extension, for <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> and <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome and its relatives</a>. It works with this program once this is on."
+msgstr "GSConnect-laajennuksella, joka toimii <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a>-selaimessa ja <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chomen ja sen sukulaisten</a> selaimissa. Se toimii tämän ohjelman kanssa, kun tämä on käytössä."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their picture"
+msgstr "Kuvansa kanssa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their text, not only the title"
+msgstr "Tekstinsä kanssa, ei vain otsikkoa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
+msgstr "Ilman tiedostoa ääni on työpöydän oma ääni. ”Älä häiritse” pitää kaikki äänet hiljaisina."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Write the message with"
+msgstr "Kirjoita viesti ohjelmalla"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Your desktop may be asking you for the keys now."
+msgstr "Työpöytäsi saattaa pyytää sinulta näppäimiä nyt."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "a device name or id is required"
+msgstr "laitteen nimi tai tunniste vaaditaan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "a red dot"
+msgstr "punainen piste"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "also when a shared text ends with one"
+msgstr "myös kun jaettu teksti päättyy tällaiseen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "an electric spark"
+msgstr "sähköinen kipinä"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; --json cannot prompt for confirmation — compare the verification key (it is on the device record) and re-run with --yes"
+msgstr "parituspyyntö on tullut vastaan; --json ei voi pyytää vahvistusta — vertaa varmennusavainta (se on laitteen tiedoissa) ja suorita uudelleen --yes-valitsimella"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; re-run with --yes to accept it non-interactively"
+msgstr "parituspyyntö on tullut vastaan; suorita uudelleen --yes-valitsimella hyväksyäksesi sen ilman vuorovaikutusta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered"
+msgstr "vastattu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered, {seconds} s"
+msgstr "vastattu, {seconds} s"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "as it is"
+msgstr "jätä ennalleen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "bottom edge"
+msgstr "alareuna"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "cancelled"
+msgstr "peruutettu"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "cannot reach daemon at {url}: {why}"
+msgstr "ei voi tavoittaa taustapalvelua osoitteessa {url}: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read --config {path}: {why}"
+msgstr "ei voi lukea --config {path}: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read the API key file {path}: {why}"
+msgstr "ei voi lukea API-avaimen tiedostoa {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/share.rs
+msgid "cannot read {path}: {why}"
+msgstr "ei voi lukea {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/report.rs
+msgid "cannot write {path}: {why}"
+msgstr "ei voi kirjoittaa {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "default"
+msgstr "oletus"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "dismiss"
+msgstr "hylkää"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "done"
+msgstr "valmis"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "error: {why}"
+msgstr "virhe: {why}"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "failed"
+msgstr "epäonnistui"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "failed reading response from {url}: {why}"
+msgstr "vastauksen lukeminen kohteesta {url} epäonnistui: {why}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "failed, {done} of {count} done"
+msgstr "epäonnistui, {done}/{count} valmis"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "failed, {done} of {files} done"
+msgstr "epäonnistui, {done}/{files} valmis"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file"
+msgstr "tiedosto"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file {count}, {name}"
+msgstr "tiedosto {count}, {name}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "file {id} ({kind})"
+msgstr "tiedosto {id} ({kind})"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "file {number}: {file}"
+msgstr "tiedosto {number}: {file}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "given to the phone"
+msgstr "välitetty puhelimelle"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "in use"
+msgstr "käytössä"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "is the daemon running? systemctl --user status rust-connect"
+msgstr "onko taustapalvelu käynnissä? systemctl --user status rust-connect"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "it offers no command '{wanted}'"
+msgstr "laitteella ei ole komentoa '{wanted}'"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "it tells of no outputs"
+msgstr "laitteessa ei ole äänilähteitä"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "it was cancelled on this computer"
+msgstr "se peruutettiin tällä tietokoneella"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "it was cancelled on this computer."
+msgstr "se peruutettiin tällä tietokoneella."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "left edge"
+msgstr "vasen reuna"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "lower"
+msgstr "laske"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "me"
+msgstr "minä"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "missed"
+msgstr "ei vastattu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "missed call"
+msgstr "puhelua ei vastattu"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "muted"
+msgstr "vaimennettu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "never, a popup has a button for it"
+msgstr "ei koskaan, ilmoituksessa on painike sille"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "new"
+msgstr "uusi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "no API key: pass --api-key, set RUST_CONNECT_API_KEY, or start the daemon once so it writes {path}"
+msgstr "ei API-avainta: anna --api-key, aseta RUST_CONNECT_API_KEY tai käynnistä taustapalvelu kerran, jotta se kirjoittaa {path}"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no device is connected"
+msgstr "laitetta ei ole yhdistetty"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "no device matches '{wanted}'"
+msgstr "mikään laite ei vastaa '{wanted}'"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "no exception"
+msgstr "ei poikkeuksia"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no program was found to open it with"
+msgstr "ohjelmaa ei löytynyt, jolla sen voisi avata"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nobody answered in time"
+msgstr "kukaan ei vastannut ajoissa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nobody answered in time."
+msgstr "kukaan ei vastannut ajoissa."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "none"
+msgstr "ei mitään"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "not kept; pair again to see it"
+msgstr "ei säilytetä; parita uudelleen nähdäksesi sen"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "not paired: {reason}"
+msgstr "ei kytketty pariksi: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "not sent"
+msgstr "ei lähetetty"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nothing"
+msgstr "ei mitään"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nothing matches '{wanted}'"
+msgstr "mikään ei vastaa '{wanted}'"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "nothing plays there"
+msgstr "siellä ei soiteta mitään"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "off, its dialog was closed"
+msgstr "pois, sen valintaikkuna suljettiin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "on {device}"
+msgstr "laitteessa {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, but: {problem}"
+msgstr "on, mutta: {problem}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, the desktop may be asking for the keys"
+msgstr "on, työpöytä voi kysyä näppäimiä"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "pairing timed out after {seconds}s — the phone's pairing window closes after ~30s; run `rust-connect pair {device_id}` again to retry"
+msgstr "paritus aikakatkaistiin {seconds} s jälkeen – puhelimen paritusikkuna sulkeutuu noin 30 s kuluttua; suorita `rust-connect pair {device_id}` uudelleen yrittääksesi"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "paused"
+msgstr "keskeytetty"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "puhelin;android;tabletti;sms;ilmoitukset;kdeconnect;"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "plays"
+msgstr "soittaa"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "press {button}"
+msgstr "paina {button}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "rang"
+msgstr "soitti"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "reply"
+msgstr "vastaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "right edge"
+msgstr "oikea reuna"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ringing"
+msgstr "soittaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "sending"
+msgstr "lähetetään"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "several are called '{wanted}': use the key from the list"
+msgstr "useita kutsutaan ”{wanted}”: käytä luettelossa olevaa avainta"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "several devices are connected, and no popup can ask which: use --device"
+msgstr "useita laitteita on yhdistetty, eikä ilmoitus voi kysyä kumpi: käytä --device"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "the API key file {path} is empty"
+msgstr "API-avaintiedosto {path} on tyhjä"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the accept did not complete the pairing — the daemon reported '{status}'. The request most likely expired and an outgoing pairing was started instead; check the phone, and run `rust-connect unpair {device_id}` if it shows an unexpected request."
+msgstr "hyväksyntä ei saanut paritusta päätökseen – palvelu ilmoitti ”{status}”. Pyyntö on todennäköisesti vanhentunut, ja sen sijaan aloitettiin lähtevä paritus; tarkista puhelin ja suorita `rust-connect unpair {device_id}`, jos siinä näkyy odottamaton pyyntö."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device could not be reached"
+msgstr "laitetta ei voitu tavoittaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device could not be reached."
+msgstr "laitetta ei voitu tavoittaa."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device itself"
+msgstr "laite itse"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device refused, or took its request back"
+msgstr "laite kieltäytyi tai perui pyyntönsä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device refused, or took its request back."
+msgstr "laite kieltäytyi tai perui pyyntönsä."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device's clock and this computer's are more than half an hour apart"
+msgstr "laitteen ja tämän tietokoneen kelloissa on yli puolen tunnin ero"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device's clock and this computer's are more than half an hour apart."
+msgstr "laitteen ja tämän tietokoneen kelloissa on yli puolen tunnin ero."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "the files are larger than 20 MB together"
+msgstr "tiedostojen koko on yhteensä yli 20 Mt"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "the files are still in use; close what has them open and try again"
+msgstr "tiedostot ovat yhä käytössä; sulje ohjelmat, jotka pitävät ne auki, ja yritä uudelleen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the list"
+msgstr "luettelo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the mouse pointer"
+msgstr "hiiren osoitin"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pairing request from {device_id} is no longer pending — its ~25s window closed; ask the phone to send it again, then re-run"
+msgstr "parituspyyntö laitteelta {device_id} ei ole enää odotettavana – sen noin 25 sekunnin ikkuna sulkeutui; pyydä puhelinta lähettämään pyyntö uudelleen ja suorita sitten komento uudelleen"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pending request changed while awaiting confirmation: its verification key no longer matches the one displayed. Re-run and compare the new key before accepting."
+msgstr "vahvistusta odotettavana ollut pyyntö muuttui: sen varmennusavain ei enää vastaa näytettyä avainta. Suorita uudelleen ja vertaa uutta avainta ennen hyväksymistä."
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "the phone"
+msgstr "puhelin"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "there is no command {key}"
+msgstr "komentoa {key} ei ole olemassa"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "there is nothing to type"
+msgstr "ei ole mitään kirjoitettavaa"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer has no clipboard to put it on"
+msgstr "tällä tietokoneella ei ole leikepöytää, johon sen voi laittaa"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer is not announced to {address}"
+msgstr "tätä tietokonetta ei ole ilmoitettu osoitteelle {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this computer's address book"
+msgstr "tämän tietokoneen osoitekirja"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this desktop takes none from programs"
+msgstr "tämä työpöytä ei ota ohjelmilta mitään"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this song"
+msgstr "tämä kappale"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "top edge"
+msgstr "yläreuna"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/device.rs src/cli/commands/messages.rs
+msgid "unknown"
+msgstr "tuntematon"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "volume {volume}"
+msgstr "äänenvoimakkuus {volume}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "waiting"
+msgstr "odottaa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "when shared as a link"
+msgstr "jaettaessa linkkinä"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging"
+msgstr "{charge} %, latautuu"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging, {time} until full"
+msgstr "{charge} %, latautuu, täyttyy {time} kuluttua"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, {time} until empty"
+msgstr "{charge} %, tyhjenee {time} kuluttua"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "{command} on {name}"
+msgstr "{command} laitteessa {name}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} (see `rust-connect commands`)"
+msgstr "{count} (katso `rust-connect commands`)"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "{count} files"
+msgstr "{count} tiedostoa"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "{count} items"
+msgstr "{count} kohdetta"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} set apart (see `rust-connect notify-apps`)"
+msgstr "{count} ohitettu (katso `rust-connect notify-apps`)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{device_id} is no monitor."
+msgstr "{device_id} ei ole näyttö."
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not received from {device}"
+msgstr "tiedostoa {file} ei vastaanotettu laitteelta {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not sent to {device}"
+msgstr "tiedostoa {file} ei lähetetty laitteelle {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{key} is in the config file, for every device: change it there"
+msgstr "avain {key} on määritystiedostossa kaikille laitteille: muuta se siellä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{label}: sound file"
+msgstr "{label}: äänitiedosto"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{name}  except {except}"
+msgstr "{name}  lukuun ottamatta {except}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} ({count} messages)"
+msgstr "{name} ({count} viestiä)"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "{name} could not pair"
+msgstr "laitteen {name} parittaminen epäonnistui"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} has charged"
+msgstr "laitteen {name} akku on latautunut"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} is fully charged"
+msgstr "laitteen {name} akku on täynnä"
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "{name} is looking for this computer"
+msgstr "{name} etsii tätä tietokonetta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} is looking for this computer."
+msgstr "{name} etsii tätä tietokonetta."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} is not a monitor"
+msgstr "{name} ei ole näyttö"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/plugins/notification/answer.rs
+msgid "{name} is not connected"
+msgstr "{name} ei ole yhdistetty"
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "{name} wants to pair"
+msgstr "{name} haluaa parittua"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} wants to use this screen"
+msgstr "{name} haluaa käyttää tätä näyttöä"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent (after {done} of {files} files): {reason}"
+msgstr "{name} ei lähetetty ({done}/{files} tiedostosta): {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} was not sent: {error}"
+msgstr "{name} ei lähetetty: {error}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent: {reason}"
+msgstr "{name} ei lähetetty: {reason}"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name}: battery low"
+msgstr "{name}: akku vähissä"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {command} (for every device, from the config file)"
+msgstr "{name}: {command} (jokaiselle laitteelle, asetustiedostosta)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {network}, signal {strength} of 4"
+msgstr "{name}: {network}, signaalin voimakkuus {strength}/4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{network}, signal {strength} of 4"
+msgstr "{network}, signaalin voimakkuus {strength}/4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{number}: click to remove"
+msgstr "{number}: poista napsauttamalla"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} does not say how large it is; send a copy of it"
+msgstr "{path} ei kerro kokoaan; lähetä kopio siitä"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "{path} is not a file"
+msgstr "{path} ei ole tiedosto"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} is not a regular file"
+msgstr "{path} ei ole tavallinen tiedosto"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{size} bytes so far"
+msgstr "{size} tavua tähän mennessä"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{strength} of 4"
+msgstr "{strength}/4"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "{time} of {length}"
+msgstr "{time}/{length}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{used}/{room} in {count} messages"
+msgstr "{used}/{room} {count} viestissä"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} from {device}"
+msgstr "{what} laitteelta {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} to {device}"
+msgstr "{what} laitteelle {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "— compare with the phone"
+msgstr "— vertaa puhelimeen"
