@@ -1982,93 +1982,83 @@ Android is the volunteer-derived slot.
 ```yaml
 device_matrix:
   - feature: ping
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "S21 verification cited under feature ledger; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "S21 verification cited under feature ledger; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: battery
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "S21 verification cited under feature ledger; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "S21 verification cited under feature ledger; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: clipboard-desktop-to-phone
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "docs/live-validation.md 2026-08-02 Clipboard desktop->phone row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "docs/live-validation.md 2026-08-02 Clipboard desktop->phone row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: clipboard-phone-to-desktop
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "docs/live-validation.md 2026-08-02 Clipboard phone->desktop row (Android 10+ foreground caveat); docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "docs/live-validation.md 2026-08-02 Clipboard phone->desktop row (Android 10+ foreground caveat); docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: share-desktop-to-phone
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "docs/live-validation.md 2026-08-02 Share desktop->phone row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "docs/live-validation.md 2026-08-02 Share desktop->phone row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: share-phone-to-desktop
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "docs/live-validation.md 2026-08-02 Share phone->desktop row (81 KiB PNG receipt); docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "docs/live-validation.md 2026-08-02 Share phone->desktop row (81 KiB PNG receipt); docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: notification-desktop-to-phone
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "docs/live-validation.md 2026-08-02 Notification desktop->phone row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "docs/live-validation.md 2026-08-02 Notification desktop->phone row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: notification-mirror-phone-to-desktop
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "docs/live-validation.md 2026-08-02 Notification mirror row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "docs/live-validation.md 2026-08-02 Notification mirror row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: unpair-both-severed
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "docs/live-validation.md 2026-08-02 Unpair row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "docs/live-validation.md 2026-08-02 Unpair row; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: fresh-pair-sas-matched
-    A15: UNVERIFIED
+    A15: PASS
     S21: PASS
     other_android: PASS
-    status: UNVERIFIED
-    cite: "docs/live-validation.md 2026-08-05 'Phone-initiated pairing: SAS verified identical on both devices'; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: the same on the Galaxy A15 itself."
+    status: PASS
+    cite: "docs/live-validation.md 2026-08-05 'Phone-initiated pairing: SAS verified identical on both devices'; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-14 (Galaxy A15 and S21)"
     owner: "Sprint 4 / Task 4.2"
 
   - feature: sftp-desktop-browsing
