@@ -12,21 +12,25 @@ Pair a phone or another computer on the same network, and:
   file manager
 - share the clipboard
 - see who is calling, and have music and sound give way to the call
-- control what plays, on either side, and use the phone as touchpad, keyboard,
-  slide remote or drawing tablet
+- control what plays, on either side, and use the phone as touchpad, keyboard
+  or slide remote
 - ring a lost phone, or this computer from the phone
 - run commands here that you chose, from the phone
-- share one mouse and keyboard between computers, or use one as an extra monitor
+
+Built, and not tried on real desktops and devices yet: the phone as a drawing
+tablet, one mouse and keyboard for several computers, another computer as an
+extra monitor (it needs KRDP on one and a remote desktop program such as KRDC
+on the other), Bluetooth, and the GSConnect browser extension. The last two are
+off until you turn them on. Reports of how they do are welcome.
 
 You can use it from its web page, the icon in the tray, the command line,
 keyboard shortcuts, a Plasma widget, "Send to" in the file manager, or the
 [REST API](#api). Programs made for KDE Connect's D-Bus interface work with it
-too. Bluetooth and the GSConnect browser extension
-are supported, and off until you turn them on.
+too.
 
-What has been tried on real devices is in
-[docs/live-validation.md](docs/live-validation.md), and what has not in
-[docs/functional-coverage.md](docs/functional-coverage.md).
+[docs/live-validation.md](docs/live-validation.md) says what was tried, with
+real phones and with a virtual one, and
+[docs/functional-coverage.md](docs/functional-coverage.md) what still has to be.
 
 ## Quick Start
 
