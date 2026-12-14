@@ -47,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compositor on sway and its relatives, and after the desktop's permission
   prompt on GNOME and KDE Plasma. The `.deb` now sets up `/dev/uinput`, which
   X11 needs.
+- Other languages, 63 of them: popups, tray, command line, launcher and Plasma
+  widget in that of the desktop, the web page in that of the browser. Most texts
+  were translated by a machine and not checked by a person yet;
+  `docs/translating.md` says how to correct one.
 - A panel widget for Plasma 6.2 and newer: each device's battery, signal,
   notifications and commands, files dropped on it, its keyboard, ringing it, its
   files and its messages. The package and the install script put it in place.

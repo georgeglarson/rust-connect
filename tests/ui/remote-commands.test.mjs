@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf("// --- The device's commands ---");
@@ -19,6 +20,7 @@ function open({ state = 'connected', answer }) {
   };
   const seen = { asked: [], alerts: [] };
   const ctx = vm.createContext({
+    tr,
     currentDeviceId: 'd', knownDevices: [{ id: 'd', state }], logEvent() {},
     alert: (text) => seen.alerts.push(text),
     fetchAPI: async (method, path) => { seen.asked.push(`${method} ${path}`); return { data: await answer(method) }; },

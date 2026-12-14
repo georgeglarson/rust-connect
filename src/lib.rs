@@ -43,6 +43,10 @@
 //! ```
 
 // Public modules
+// First, for its macros.
+#[macro_use]
+pub mod l10n;
+
 pub mod api;
 pub mod app;
 pub mod bootstrap;

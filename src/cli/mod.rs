@@ -24,7 +24,8 @@ use crate::plugins::device_settings::{on_off, DeviceSettingsChange, NotifyAppCha
 pub const DEFAULT_API_URL: &str = "http://127.0.0.1:9090";
 
 /// Hint appended when the daemon cannot be reached.
-pub const UNREACHABLE_HINT: &str = "is the daemon running? systemctl --user status rust-connect";
+pub const UNREACHABLE_HINT: &str =
+    text!("is the daemon running? systemctl --user status rust-connect");
 
 #[derive(Parser, Debug, Clone)]
 #[command(
@@ -654,14 +655,24 @@ impl CliError {
             Self::Api(_) | Self::Usage(_) | Self::Io(_) => 1,
         }
     }
+
+    /// What went wrong, in the user's language where it is one of ours.
+    pub fn why(&self) -> String {
+        match self {
+            Self::Unreachable(why) | Self::Api(why) | Self::Usage(why) => {
+                crate::l10n::text(why).to_string()
+            }
+            Self::Io(error) => error.to_string(),
+        }
+    }
 }
 
 impl std::fmt::Display for CliError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&tr!("error: {why}", why = self.why()))?;
         match self {
-            Self::Unreachable(m) => write!(f, "error: {m}\n{UNREACHABLE_HINT}"),
-            Self::Api(m) | Self::Usage(m) => write!(f, "error: {m}"),
-            Self::Io(e) => write!(f, "error: {e}"),
+            Self::Unreachable(_) => write!(f, "\n{}", crate::l10n::text(UNREACHABLE_HINT)),
+            _ => Ok(()),
         }
     }
 }
@@ -688,13 +699,13 @@ impl Cli {
     /// api_keys or the data-dir key file for auth), then the default
     /// data-dir `api_key` file the daemon persists on first run.
     pub fn resolve_client_opts(&self) -> Result<ClientOpts, CliError> {
-        let file_settings = match &self.config {
-            Some(path) => Some(
-                AppSettings::load_from_file(&PathBuf::from(path))
-                    .map_err(|e| CliError::Usage(format!("cannot read --config {path}: {e}")))?,
-            ),
-            None => None,
-        };
+        let file_settings =
+            match &self.config {
+                Some(path) => Some(AppSettings::load_from_file(&PathBuf::from(path)).map_err(
+                    |e| CliError::Usage(tr!("cannot read --config {path}: {why}", path, why = e)),
+                )?),
+                None => None,
+            };
 
         let api_url = self.api_url.clone().unwrap_or_else(|| {
             // Explicit flag beats config file; config beats the default.
@@ -721,10 +732,10 @@ impl Cli {
                     )?,
                 };
                 from_config.or(from_key_file).ok_or_else(|| {
-                    CliError::Usage(format!(
+                    CliError::Usage(tr!(
                         "no API key: pass --api-key, set RUST_CONNECT_API_KEY, \
-                         or start the daemon once so it writes {}",
-                        default_data_dir().join("api_key").display()
+                         or start the daemon once so it writes {path}",
+                        path = default_data_dir().join("api_key").display()
                     ))
                 })?
             }
@@ -758,17 +769,18 @@ fn read_api_key_file(data_dir: &Path) -> Result<Option<String>, CliError> {
         Ok(content) => content,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {
-            return Err(CliError::Usage(format!(
-                "cannot read the API key file {}: {e}",
-                path.display()
+            return Err(CliError::Usage(tr!(
+                "cannot read the API key file {path}: {why}",
+                path = path.display(),
+                why = e
             )));
         }
     };
     let key = content.trim();
     if key.is_empty() {
-        return Err(CliError::Usage(format!(
-            "the API key file {} is empty",
-            path.display()
+        return Err(CliError::Usage(tr!(
+            "the API key file {path} is empty",
+            path = path.display()
         )));
     }
     Ok(Some(key.to_string()))

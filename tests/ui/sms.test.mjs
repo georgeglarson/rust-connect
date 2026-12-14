@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -20,7 +21,7 @@ function cut(name) {
 }
 
 function load(names, globals) {
-  const ctx = vm.createContext({ ...globals });
+  const ctx = vm.createContext({ tr, ...globals });
   vm.runInContext(names.map(cut).join('\n') + `\n;globalThis.__f = {${names.join(',')}};`, ctx);
   return ctx.__f;
 }
@@ -87,6 +88,7 @@ function smsPage(answer, more = {}) {
   const noSims = async () => ({ data: { sims: [] } });
   const fetchAPI = (method, path, body) => (!more.sims && path.endsWith('/connectivity') ? noSims() : answer(method, path, body));
   const ctx = vm.createContext({
+    tr,
     document: {
       getElementById: (id) => (els[id] ??= element('div')),
       createElement: element, createTextNode: (text) => ({ textContent: text }),
@@ -495,7 +497,7 @@ test('files go along', async () => {
     { fileName: 'a.png', mimeType: 'image/png', base64EncodedFile: 'QQ==' },
     { fileName: 'b', mimeType: 'application/octet-stream', base64EncodedFile: 'Qg==' },
   ]);
-  assert.match(o.els['sms-thread-messages'].textContent, /2 files/);
+  assert.match(o.els['sms-thread-messages'].textContent, /Files: 2/);
   assert.equal(o.els['sms-files'].kids.length, 0);
 });
 

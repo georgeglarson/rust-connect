@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Report ---');
@@ -13,6 +14,7 @@ function open(answer = (body) => ({ data: body })) {
   const els = {};
   const seen = { asked: [], saved: [] };
   const ctx = vm.createContext({
+    tr,
     fetchAPI: async (method, path, body) => { seen.asked.push([method, path, body.recording]); return answer(body); },
     fileFrom: async (path) => path,
     URL: { createObjectURL: (file) => `blob:${file}`, revokeObjectURL() {} },

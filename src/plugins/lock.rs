@@ -118,9 +118,9 @@ impl LockPlugin {
             warn!(device_id = %device_id, event = "remote_lock_result", "Remote lock FAILED on the peer");
         }
         let body = if locked {
-            "It is locked now."
+            tr!("It is locked now.")
         } else {
-            "It could not be locked."
+            tr!("It could not be locked.")
         };
         let summary = |name: &str| name.to_string();
         self.popups

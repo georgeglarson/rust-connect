@@ -3,6 +3,7 @@
 One file for Nautilus, Nemo and Caja, whose extensions differ in name only.
 """
 
+import gettext
 import os
 import shutil
 import subprocess
@@ -15,6 +16,10 @@ MANAGER = next(
     (name for name in ("Nemo", "Caja") if name.lower() + "-python" in __file__), "Nautilus"
 )
 Manager = import_module("gi.repository." + MANAGER)
+
+# Next to the other data this was installed with.
+SHARE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+_ = gettext.translation("rust-connect", os.path.join(SHARE, "locale"), fallback=True).gettext
 
 PROGRAM = shutil.which("rust-connect") or os.path.expanduser("~/.local/bin/rust-connect")
 
@@ -72,10 +77,10 @@ class RustConnectSend(GObject.GObject, Manager.MenuProvider):
             return []
         if len(devices) == 1:
             device, name = devices[0]
-            item = self.item("one", "Send to " + name)
+            item = self.item("one", _("Send to {device}").format(device=name))
             item.connect("activate", self.send, device, uris)
             return [item]
-        parent = self.item("all", "Send to device")
+        parent = self.item("all", _("Send to device"))
         menu = Manager.Menu()
         parent.set_submenu(menu)
         for device, name in devices:

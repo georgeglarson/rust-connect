@@ -1889,6 +1889,7 @@ dependencies = [
  "clap",
  "dirs",
  "evdev",
+ "flate2",
  "futures",
  "hex",
  "hostname",

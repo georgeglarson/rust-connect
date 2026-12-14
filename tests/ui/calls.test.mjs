@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -22,7 +23,7 @@ function cut(name) {
 }
 
 function load(names, globals) {
-  const ctx = vm.createContext({ ...globals });
+  const ctx = vm.createContext({ tr, ...globals });
   vm.runInContext(names.map(cut).join('\n') + `\n;globalThis.__f = {${names.join(',')}};`, ctx);
   return ctx.__f;
 }
@@ -82,6 +83,7 @@ test('switching phones forgets the other phone\'s calls', () => {
   const el = () => ({ style: {}, classList: { add() {}, remove() {} }, innerHTML: '', textContent: '', replaceChildren() {}, appendChild() {} });
   const els = { 'telephony-state': { ...el(), replaceChildren() { cleared++; } } };
   const ctx = {
+    tr,
     document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
     paneResets: 0, awayDevices: new Set(), TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
     callsSeq: 3, callsShown: 1, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0,
@@ -99,7 +101,7 @@ test('switching phones forgets the other phone\'s calls', () => {
 function callsPage({ fetchAPI, device = 'a', open = 'pane-telephony' } = {}) {
   const painted = [];
   const timers = [];
-  const ctx = { awayDevices: new Set(),
+  const ctx = { awayDevices: new Set(), tr,
     currentDeviceId: device, awayDevices: new Set(), paneResets: 0, linkedNote: null, callsSeq: 0, callsShown: 0, callsRefreshTimer: null,
     smsListSeq: 0, smsListShown: 0, openSmsThreadId: null,
     fetchAPI,

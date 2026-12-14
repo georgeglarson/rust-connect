@@ -133,6 +133,14 @@ regex = "1.13.2"
 # direct dep on enumflags2. `futures` (above) re-exports the StreamExt
 # the EiConvertEventStream needs.
 
+# The translations, packed into the program by build.rs. In the tree through
+# image.
+flate2 = "1"
+
+[build-dependencies]
+flate2 = "1"
+serde_json = "1"
+
 [dev-dependencies]
 rust-connect = { path = ".", features = ["test-helpers"] }
 

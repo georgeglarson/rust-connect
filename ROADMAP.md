@@ -229,7 +229,7 @@ working is the last group.
       this daemon.
 - [x] A panel widget for Plasma.
 - [x] The D-Bus interface existing scripts and widgets use.
-- [ ] Other languages.
+- [x] Other languages.
 - [x] Firewall profiles for firewalld and ufw; an entry in software centres.
 - [x] Help and about.
 - [x] A log to attach to a report, switched on while it runs.

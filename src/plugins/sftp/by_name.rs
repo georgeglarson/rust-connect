@@ -33,7 +33,10 @@ pub(super) fn folders(mount_point: &Path, info: &SftpConnectionInfo) -> Vec<Fold
     };
     if info.multi_paths.is_empty() {
         // As kdeconnect-kde (sftpplugin.cpp, receivePacket).
-        return vec![at("All files", ""), at("Camera pictures", "DCIM/Camera")];
+        return vec![
+            at(tr!("All files"), ""),
+            at(tr!("Camera pictures"), "DCIM/Camera"),
+        ];
     }
     let mut folders: Vec<Folder> = Vec::new();
     for (i, path) in info.multi_paths.iter().enumerate().take(MOST_FOLDERS) {
@@ -43,13 +46,13 @@ pub(super) fn folders(mount_point: &Path, info: &SftpConnectionInfo) -> Vec<Fold
         let last = || path.rsplit('/').find(|part| !part.is_empty());
         let name = info.path_names.get(i).map(String::as_str);
         let name = name.filter(|name| !name.trim().is_empty()).or_else(last);
-        let name = one_name(name.unwrap_or("All files"));
+        let name = one_name(name.unwrap_or(tr!("All files")));
         let name = free_name(&name, |name| folders.iter().any(|f| f.name == name));
         folders.push(at(&name, path));
     }
     if folders.is_empty() {
         let shown = Some(info.path.as_str()).filter(|path| stays_inside(path));
-        folders.push(at("All files", shown.unwrap_or_default()));
+        folders.push(at(tr!("All files"), shown.unwrap_or_default()));
     }
     folders
 }

@@ -57,7 +57,7 @@ pub(super) fn run(
                 writeln!(out, "{body}")?;
             } else {
                 // Whether it went on to the network, only the phone knows.
-                writeln!(out, "Given to the phone to send.")?;
+                writeln!(out, "{}", tr!("Given to the phone to send."))?;
             }
             Ok(())
         }
@@ -95,7 +95,7 @@ fn list(
         return Ok(());
     }
     if threads.is_empty() {
-        writeln!(out, "No conversations yet.")?;
+        writeln!(out, "{}", tr!("No conversations yet."))?;
     }
     for thread in threads {
         let addresses = thread.addresses.iter().filter_map(|a| a.address.as_deref());
@@ -103,9 +103,13 @@ fn list(
             Some(name) => name.clone(),
             None => addresses.collect::<Vec<_>>().join(", "),
         };
-        let new = if thread.unread { "new " } else { "" };
+        let new = if thread.unread {
+            format!("{} ", tr!("new"))
+        } else {
+            String::new()
+        };
         let said = match thread.snippet.as_deref() {
-            None | Some("") => "(picture or file)",
+            None | Some("") => tr!("(picture or file)"),
             Some(text) => text,
         };
         let (id, date) = (
@@ -139,15 +143,19 @@ fn show(
         return Ok(());
     }
     if messages.is_empty() {
-        writeln!(out, "Nothing here of conversation {conversation}.")?;
+        writeln!(
+            out,
+            "{}",
+            tr!("Nothing here of conversation {conversation}.", conversation)
+        )?;
     }
     for message in messages {
         // The first address is who wrote it, also in a group.
         let from = message.addresses.first().and_then(|a| a.address.as_deref());
         let who = if message.is_received() {
-            from.unwrap_or("unknown")
+            from.unwrap_or(tr!("unknown"))
         } else {
-            "me"
+            tr!("me")
         };
         let (date, who) = (
             output::local_time(message.date.unwrap_or_default()),
@@ -158,7 +166,8 @@ fn show(
         for file in message.attachments.iter().flatten() {
             let kind = file["mime_type"].as_str().unwrap_or("unknown");
             if let Some(id) = part_id(file) {
-                writeln!(out, "    file {id} ({})", output::one_line(kind))?;
+                let kind = output::one_line(kind);
+                writeln!(out, "    {}", tr!("file {id} ({kind})", id, kind))?;
             }
         }
     }
@@ -166,7 +175,11 @@ fn show(
 }
 
 fn unreadable(path: &Path, e: &std::io::Error) -> CliError {
-    CliError::Usage(format!("cannot read {}: {e}", path.display()))
+    CliError::Usage(tr!(
+        "cannot read {path}: {why}",
+        path = path.display(),
+        why = e
+    ))
 }
 
 /// Before any is read: one picked by mistake may not fit in memory.
@@ -176,13 +189,13 @@ fn check_size(files: &[PathBuf]) -> Result<(), CliError> {
         let size = std::fs::metadata(path).map_err(|e| unreadable(path, &e))?;
         // A pipe or a device may never end.
         if !size.is_file() {
-            let why = format!("{} is not a file", path.display());
+            let why = tr!("{path} is not a file", path = path.display());
             return Err(CliError::Usage(why));
         }
         total += size.len();
     }
     if total > MAX_FILES_BYTES as u64 {
-        let why = "the files are larger than 20 MB together";
+        let why = tr!("the files are larger than 20 MB together");
         return Err(CliError::Usage(why.to_string()));
     }
     Ok(())
@@ -206,8 +219,13 @@ fn save(
     path: &PathBuf,
     out: &mut impl Write,
 ) -> Result<(), CliError> {
-    let failed =
-        |e: std::io::Error| CliError::Usage(format!("cannot write {}: {e}", path.display()));
+    let failed = |e: std::io::Error| {
+        CliError::Usage(tr!(
+            "cannot write {path}: {why}",
+            path = path.display(),
+            why = e
+        ))
+    };
     let folder = match path.parent() {
         Some(folder) if !folder.as_os_str().is_empty() => folder,
         _ => Path::new("."),
@@ -216,6 +234,7 @@ fn save(
     let mut part = tempfile::NamedTempFile::new_in(folder).map_err(failed)?;
     let size = client.get_file(&format!("{device}/sms/attachments/{file}"), &mut part)?;
     part.persist_noclobber(path).map_err(|e| failed(e.error))?;
-    writeln!(out, "Saved {} ({size} bytes).", path.display())?;
+    let path = path.display();
+    writeln!(out, "{}", tr!("Saved {path} ({size} bytes).", path, size))?;
     Ok(())
 }

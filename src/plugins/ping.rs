@@ -54,7 +54,7 @@ impl Plugin for PingPlugin {
         // As upstream (pingplugin.cpp:22-28).
         let read = serde_json::Value::as_str;
         let message = peer_value::display(device_id, &packet.body, "message", read);
-        let message = message.unwrap_or("Ping!");
+        let message = message.unwrap_or(tr!("Ping!"));
         let summary = |name: &str| name.to_string();
         self.popups
             .show(device_id, Occasion::Ping, summary, message)

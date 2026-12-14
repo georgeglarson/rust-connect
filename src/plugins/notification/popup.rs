@@ -180,12 +180,12 @@ fn buttons(note: &NotificationEntry, abilities: &Abilities, page: bool) -> Vec<(
     let mut buttons = Vec::new();
     let mut add = |name: &str, text: &str| buttons.push((name.to_string(), text.to_string()));
     if page && (is_sms(&note.id) || repliable && !field) {
-        add(CLICKED, "Open");
+        add(CLICKED, tr!("Open"));
     }
     if repliable && field {
-        add(REPLY_FIELD, "Reply");
+        add(REPLY_FIELD, tr!("Reply"));
     } else if repliable && page {
-        add(REPLY, "Reply");
+        add(REPLY, tr!("Reply"));
     }
     let phones = note
         .actions
@@ -201,7 +201,7 @@ fn buttons(note: &NotificationEntry, abilities: &Abilities, page: bool) -> Vec<(
             .clone()
             .any(|text| code_in_button(text).as_deref() == Some(code))
         {
-            add(COPY, &format!("Copy {code}"));
+            add(COPY, &tr!("Copy {code}", code));
         }
     }
     buttons
@@ -259,7 +259,7 @@ impl Popup<'_> {
                 app = format!("{app} ({device})");
             }
         }
-        let placeholder = format!("Reply to {}…", self.words.title);
+        let placeholder = tr!("Reply to {name}…", name = self.words.title);
         if buttons.iter().any(|(name, _)| name == REPLY_FIELD) {
             let name = "x-kde-reply-placeholder-text";
             hints.insert(name, Variant::from(placeholder.as_str()));

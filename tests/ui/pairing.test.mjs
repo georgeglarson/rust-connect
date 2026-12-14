@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -17,6 +18,7 @@ function open(fetchAPI = async () => ({})) {
   const el = (id) => (els[id] ??= { textContent: '', style: {}, dataset: {}, open: false });
   const seen = { asked: [], alerts: [], loads: 0 };
   const ctx = vm.createContext({
+    tr,
     currentDeviceId: 'a',
     fetchAPI: (method, path) => { seen.asked.push(`${method} ${path}`); return fetchAPI(); },
     alert: (text) => seen.alerts.push(text),

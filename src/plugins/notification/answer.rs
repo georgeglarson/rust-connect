@@ -164,8 +164,8 @@ impl NotificationPlugin {
             return Some((device_id, note));
         }
         self.pressed_now(popup_id);
-        let summary = |name: &str| format!("{name} is not connected");
-        let text = "Its notification can be answered once it is back.";
+        let summary = |name: &str| tr!("{name} is not connected", name);
+        let text = tr!("Its notification can be answered once it is back.");
         self.popups
             .show(&device_id, Occasion::Problem, summary, text)
             .await;
@@ -179,7 +179,7 @@ impl NotificationPlugin {
             event = "notification_answer_not_sent",
             "An answer to a notification could not be sent"
         );
-        let summary = |name: &str| format!("Not sent to {name}");
+        let summary = |name: &str| tr!("Not sent to {name}", name);
         self.popups
             .show(&note.device_id, Occasion::Problem, summary, message)
             .await;

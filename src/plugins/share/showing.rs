@@ -95,13 +95,12 @@ async fn over(changes: &mut watch::Receiver<Transfer>) {
 }
 
 fn progress(transfer: &Transfer, device: &str) -> Popup {
-    let what = match transfer.files {
-        1 => transfer.filename.clone(),
-        files => format!("{files} files"),
-    };
-    let summary = match transfer.direction {
-        Direction::Receiving => format!("Receiving {what} from {device}"),
-        Direction::Sending => format!("Sending {what} to {device}"),
+    let (file, count) = (&transfer.filename, transfer.files);
+    let summary = match (transfer.direction, count) {
+        (Direction::Receiving, 1) => tr!("Receiving {file} from {device}", file, device),
+        (Direction::Receiving, _) => tr!("Receiving {count} files from {device}", count, device),
+        (Direction::Sending, 1) => tr!("Sending {file} to {device}", file, device),
+        (Direction::Sending, _) => tr!("Sending {count} files to {device}", count, device),
     };
     let mut body = Vec::new();
     if let Some(percent) = transfer.percent() {
@@ -111,12 +110,12 @@ fn progress(transfer: &Transfer, device: &str) -> Popup {
     }
     if transfer.files > 1 {
         let number = (transfer.files_done + transfer.files_failed + 1).min(transfer.files);
-        body.push(format!("file {number}: {}", transfer.filename));
+        body.push(tr!("file {number}: {file}", number, file));
     }
     Popup {
         summary,
         body: body.join(", "),
-        buttons: vec![(CANCEL, "Cancel")],
+        buttons: vec![(CANCEL, tr!("Cancel"))],
         stays: Stays::Quietly,
         silent: true,
         about: Some(Occasion::Files),
@@ -126,30 +125,41 @@ fn progress(transfer: &Transfer, device: &str) -> Popup {
 
 /// How it ended, for a popup, or `None` when the user ended it.
 pub(super) fn ending(transfer: &Transfer, device: &str) -> Option<Popup> {
-    let (done, to_or_from) = match transfer.direction {
-        Direction::Receiving => ("Received", format!("from {device}")),
-        Direction::Sending => ("Sent", format!("to {device}")),
-    };
+    use Direction::{Receiving, Sending};
     let Transfer {
-        files,
-        files_done,
-        filename,
+        files: count,
+        files_done: done,
+        filename: file,
         ..
     } = transfer;
-    let summary = match (transfer.state, files) {
-        (TransferState::Running | TransferState::Cancelled, _) => return None,
-        (TransferState::Done, 1) => format!("{done} {filename} {to_or_from}"),
-        (TransferState::Done, _) => format!("{done} {files} files {to_or_from}"),
-        (TransferState::Failed, 1) => {
-            format!("{filename} was not {} {to_or_from}", done.to_lowercase())
-        }
-        (TransferState::Failed, _) => {
-            format!("{done} {files_done} of {files} files {to_or_from}")
-        }
+    let is_done = match transfer.state {
+        TransferState::Running | TransferState::Cancelled => return None,
+        TransferState::Done => true,
+        TransferState::Failed => false,
+    };
+    let summary = match (transfer.direction, is_done, count) {
+        (Receiving, true, 1) => tr!("Received {file} from {device}", file, device),
+        (Receiving, true, _) => tr!("Received {count} files from {device}", count, device),
+        (Receiving, false, 1) => tr!("{file} was not received from {device}", file, device),
+        (Receiving, false, _) => tr!(
+            "Received {done} of {count} files from {device}",
+            done,
+            count,
+            device
+        ),
+        (Sending, true, 1) => tr!("Sent {file} to {device}", file, device),
+        (Sending, true, _) => tr!("Sent {count} files to {device}", count, device),
+        (Sending, false, 1) => tr!("{file} was not sent to {device}", file, device),
+        (Sending, false, _) => tr!(
+            "Sent {done} of {count} files to {device}",
+            done,
+            count,
+            device
+        ),
     };
     Some(Popup {
         summary,
-        body: transfer.error.clone().unwrap_or_default(),
+        body: crate::l10n::text(transfer.error.as_deref().unwrap_or_default()).to_string(),
         stays: Stays::AsUsual,
         about: Some(Occasion::Files),
         ..Popup::default()

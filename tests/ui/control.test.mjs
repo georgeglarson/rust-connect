@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Control ---');
@@ -20,6 +21,7 @@ function open({ device = { device_type: 'phone' }, ready = true, fails } = {}) {
   const timers = [];
   const held = []; // answers that wait
   const ctx = vm.createContext({
+    tr,
     currentDeviceId: 'd',
     fetchAPI: async (method, path, body) => {
       if (method === 'GET') return { data: path.endsWith('remotekeyboard') ? { ready } : device };

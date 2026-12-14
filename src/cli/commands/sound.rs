@@ -28,7 +28,7 @@ pub(super) fn media(
             return Ok(());
         }
         if players.is_empty() {
-            writeln!(out, "Nothing plays there.")?;
+            writeln!(out, "{}", tr!("Nothing plays there."))?;
         }
         for player in &players {
             show(player, out)?;
@@ -39,7 +39,7 @@ pub(super) fn media(
     let player = match &change.player {
         Some(wanted) => {
             let names: Vec<String> = players.iter().map(name).collect();
-            match_one(names.iter().map(String::as_str), wanted, "player")?.to_string()
+            match_one(names.iter().map(String::as_str), wanted)?.to_string()
         }
         // The one that can be heard.
         None => players
@@ -47,7 +47,7 @@ pub(super) fn media(
             .find(|p| p["isPlaying"] == true)
             .or(players.first())
             .map(name)
-            .ok_or_else(|| CliError::Usage("nothing plays there".to_string()))?,
+            .ok_or_else(|| CliError::Usage(tr!("nothing plays there").to_string()))?,
     };
     let path = format!("{device}/mpris/{}/action", percent_encode(&player));
     let body = client.post_json(&path, &request)?;
@@ -97,9 +97,9 @@ fn request(change: &PlayerChange) -> serde_json::Value {
 fn show(player: &serde_json::Value, out: &mut impl Write) -> Result<(), CliError> {
     let text = |key: &str| output::one_line(player[key].as_str().unwrap_or_default());
     let state = if player["isPlaying"] == true {
-        "plays"
+        tr!("plays")
     } else {
-        "paused"
+        tr!("paused")
     };
     let song: Vec<String> = [text("artist"), text("title")]
         .into_iter()
@@ -110,10 +110,14 @@ fn show(player: &serde_json::Value, out: &mut impl Write) -> Result<(), CliError
     let clock = |ms: i64| format!("{}:{:02}", ms / 60_000, ms / 1000 % 60);
     if let Some(end) = player["length"].as_i64().filter(|end| *end > 0) {
         let at = player["pos"].as_i64().unwrap_or(0).max(0);
-        more.push(format!("{} of {}", clock(at), clock(end)));
+        more.push(tr!(
+            "{time} of {length}",
+            time = clock(at),
+            length = clock(end)
+        ));
     }
     if let Some(volume) = player["volume"].as_f64() {
-        more.push(format!("volume {volume}"));
+        more.push(tr!("volume {volume}", volume));
     }
     if !more.is_empty() {
         writeln!(out, "    {}", more.join(", "))?;
@@ -140,19 +144,23 @@ pub(super) fn volume(
             return Ok(());
         }
         if outputs.is_empty() {
-            writeln!(out, "It tells of no outputs. Computers do, phones do not.")?;
+            writeln!(
+                out,
+                "{}",
+                tr!("It tells of no outputs. Computers do, phones do not.")
+            )?;
         }
         for output in &outputs {
             let level = output["volume"].as_i64().unwrap_or(0) as f64 * 100.0 / most(output) as f64;
             let muted = if output["muted"] == true {
-                "  muted"
+                format!("  {}", tr!("muted"))
             } else {
-                ""
+                String::new()
             };
             let used = if output["enabled"] == true {
-                "  in use"
+                format!("  {}", tr!("in use"))
             } else {
-                ""
+                String::new()
             };
             let about = output["description"].as_str().unwrap_or_default();
             let (name, about) = (output::one_line(&name(output)), output::one_line(about));
@@ -163,7 +171,7 @@ pub(super) fn volume(
     let chosen = match &change.output {
         Some(wanted) => {
             let names: Vec<String> = outputs.iter().map(name).collect();
-            let wanted = match_one(names.iter().map(String::as_str), wanted, "output")?;
+            let wanted = match_one(names.iter().map(String::as_str), wanted)?;
             outputs.iter().find(|o| name(o) == wanted)
         }
         None => outputs
@@ -171,7 +179,8 @@ pub(super) fn volume(
             .find(|o| o["enabled"] == true)
             .or(outputs.first()),
     };
-    let chosen = chosen.ok_or_else(|| CliError::Usage("it tells of no outputs".to_string()))?;
+    let chosen =
+        chosen.ok_or_else(|| CliError::Usage(tr!("it tells of no outputs").to_string()))?;
     let mut request = json!({ "name": name(chosen) });
     if let Some(level) = change.level {
         request["volume"] = json!((i128::from(level) * i128::from(most(chosen)) / 100) as i64);
@@ -183,5 +192,5 @@ pub(super) fn volume(
         request["enabled"] = json!(true);
     }
     let body = client.post_json(&path, &request)?;
-    say(json, &body, &format!("Sent to {device_id}."), out)
+    say(json, &body, &tr!("Sent to {device_id}.", device_id), out)
 }

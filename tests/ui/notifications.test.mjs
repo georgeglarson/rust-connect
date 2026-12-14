@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const between = (from, to) => page.slice(page.indexOf(from), page.indexOf(to));
@@ -34,6 +35,7 @@ function open({ hash = '', threads = [], answer = () => ({}), fetch } = {}) {
     querySelector: () => ({ id: `pane-${seen.tabs.at(-1)}` }),
   };
   const ctx = vm.createContext({
+    tr,
     document, fetch, apiKey: 'key', URL: { createObjectURL: (blob) => `blob:${blob}`, revokeObjectURL: (url) => seen.revoked.push(url) },
     location: { hash, pathname: '/ui/' },
     history: { replaceState: () => { ctx.location.hash = ''; } },

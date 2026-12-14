@@ -15,13 +15,13 @@ const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 
 /// The folder the user chose, or `None` when they closed the dialog.
 pub async fn choose_folder() -> Result<Option<PathBuf>> {
-    let chosen = choose("Folder for received files", "directory").await?;
+    let chosen = choose(tr!("Folder for received files"), "directory").await?;
     Ok(chosen.into_iter().next())
 }
 
 /// The files the user chose, none when they closed the dialog.
 pub(crate) async fn choose_files() -> Result<Vec<PathBuf>> {
-    choose("Files to send", "multiple").await
+    choose(tr!("Files to send"), "multiple").await
 }
 
 async fn choose(title: &str, how: &str) -> Result<Vec<PathBuf>> {

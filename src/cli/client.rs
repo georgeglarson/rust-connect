@@ -178,8 +178,9 @@ impl ApiClient {
         url: String,
         resp: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
     ) -> Result<String, CliError> {
-        let mut resp =
-            resp.map_err(|e| CliError::Unreachable(format!("cannot reach daemon at {url}: {e}")))?;
+        let mut resp = resp.map_err(|e| {
+            CliError::Unreachable(tr!("cannot reach daemon at {url}: {why}", url, why = e))
+        })?;
         let status: u16 = resp.status().into();
         let body = resp
             .body_mut()
@@ -187,7 +188,11 @@ impl ApiClient {
             .limit(MAX_RESPONSE_BODY_BYTES)
             .read_to_string()
             .map_err(|e| {
-                CliError::Unreachable(format!("failed reading response from {url}: {e}"))
+                CliError::Unreachable(tr!(
+                    "failed reading response from {url}: {why}",
+                    url,
+                    why = e
+                ))
             })?;
 
         if (200..300).contains(&status) {
@@ -204,6 +209,7 @@ impl ApiClient {
                     .get("message")
                     .and_then(|v| v.as_str())
                     .unwrap_or("unknown error");
+                let message = crate::l10n::text(message);
                 return Err(CliError::Api(format!("{code}: {message}")));
             }
         }

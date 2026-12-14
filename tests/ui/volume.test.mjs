@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Volume ---');
@@ -21,6 +22,7 @@ function open() {
   const pane = node('div');
   const asked = [];
   const ctx = vm.createContext({
+    tr,
     currentDeviceId: 'd',
     fetchAPI: async (method, path, body) => { asked.push(JSON.parse(JSON.stringify([method, path, body]))); },
     logEvent() {},

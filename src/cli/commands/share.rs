@@ -35,7 +35,7 @@ pub(super) fn send(
 ) -> Result<(), CliError> {
     let (links, files): (Vec<&PathBuf>, Vec<&PathBuf>) = files.iter().partition(|f| is_link(f));
     if open && !links.is_empty() {
-        let why = "--open is for files: a device opens links as it is set to";
+        let why = tr!("--open is for files: a device opens links as it is set to");
         return Err(CliError::Usage(why.to_string()));
     }
     // All of them can be read, or none is sent.
@@ -48,7 +48,12 @@ pub(super) fn send(
         let path = format!("{}/share/url", device_path(&device_id));
         let link = link.to_string_lossy();
         let body = client.post_json(&path, &json!({ "url": link }))?;
-        say(json, &body, &format!("Sent {link} to {device_id}."), out)?;
+        say(
+            json,
+            &body,
+            &tr!("Sent {link} to {device_id}.", link, device_id),
+            out,
+        )?;
     }
     let total = files.iter().map(|f| f.size).sum();
     let batch = uuid::Uuid::new_v4().to_string();
@@ -82,7 +87,16 @@ pub(super) fn send(
             writeln!(out, "{body}")?;
         } else {
             let (name, size) = (&file.name, file.size);
-            writeln!(out, "Sent {name} ({size} bytes) to {device_id}.")?;
+            writeln!(
+                out,
+                "{}",
+                tr!(
+                    "Sent {name} ({size} bytes) to {device_id}.",
+                    name,
+                    size,
+                    device_id
+                )
+            )?;
         }
     }
     Ok(())
@@ -98,7 +112,12 @@ pub(super) fn text(
     let device_id = resolve_device_id(client, device_id)?;
     let path = format!("{}/share/text", device_path(&device_id));
     let body = client.post_json(&path, &json!({ "text": text }))?;
-    say(json, &body, &format!("Sent the text to {device_id}."), out)
+    say(
+        json,
+        &body,
+        &tr!("Sent the text to {device_id}.", device_id),
+        out,
+    )
 }
 
 /// `https://…`, `tel:…` and the like. `file://` is a file, and so is
@@ -117,7 +136,11 @@ pub(super) fn is_link(file: &Path) -> bool {
 }
 
 fn unreadable(path: &Path, e: &std::io::Error) -> CliError {
-    CliError::Usage(format!("cannot read {}: {e}", path.display()))
+    CliError::Usage(tr!(
+        "cannot read {path}: {why}",
+        path = path.display(),
+        why = e
+    ))
 }
 
 fn look_at(file: &Path) -> Result<Sending, CliError> {
@@ -125,7 +148,7 @@ fn look_at(file: &Path) -> Result<Sending, CliError> {
     let metadata = std::fs::metadata(&path).map_err(|e| unreadable(&path, &e))?;
     if !metadata.is_file() {
         let path = path.display();
-        return Err(CliError::Usage(format!("{path} is not a regular file")));
+        return Err(CliError::Usage(tr!("{path} is not a regular file", path)));
     }
     let mut content = std::fs::File::open(&path).map_err(|e| unreadable(&path, &e))?;
     // As everything below /proc.
@@ -133,8 +156,10 @@ fn look_at(file: &Path) -> Result<Sending, CliError> {
         metadata.len() == 0 && content.read(&mut [0]).map_err(|e| unreadable(&path, &e))? > 0;
     if hides {
         let path = path.display();
-        let why = "does not say how large it is; send a copy of it";
-        return Err(CliError::Usage(format!("{path} {why}")));
+        return Err(CliError::Usage(tr!(
+            "{path} does not say how large it is; send a copy of it",
+            path
+        )));
     }
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     Ok(Sending {
@@ -178,12 +203,18 @@ fn why(
     let CliError::Api(reason) = &error else {
         return error;
     };
-    let before = if files > 1 {
-        format!(" (after {done} of {files} files)")
+    let reason = crate::l10n::text(reason);
+    CliError::Api(if files > 1 {
+        tr!(
+            "{name} was not sent (after {done} of {files} files): {reason}",
+            name,
+            done,
+            files,
+            reason
+        )
     } else {
-        String::new()
-    };
-    CliError::Api(format!("{name} was not sent{before}: {reason}"))
+        tr!("{name} was not sent: {reason}", name, reason)
+    })
 }
 
 fn list(client: &ApiClient) -> Result<Vec<Transfer>, CliError> {
@@ -204,7 +235,7 @@ pub(super) fn transfers(
         if json {
             writeln!(out, "{body}")?;
         } else {
-            writeln!(out, "Cancelled transfer {id}.")?;
+            writeln!(out, "{}", tr!("Cancelled transfer {id}.", id))?;
         }
         return Ok(());
     }
@@ -214,7 +245,7 @@ pub(super) fn transfers(
     }
     let all = list(client)?;
     if all.is_empty() {
-        writeln!(out, "No files were sent or received.")?;
+        writeln!(out, "{}", tr!("No files were sent or received."))?;
     }
     for transfer in all {
         writeln!(out, "{}", line(&transfer))?;
@@ -226,30 +257,35 @@ fn line(t: &Transfer) -> String {
     let what = match t.files {
         // The other side names it, and this is a terminal.
         1 => t.filename.escape_debug().to_string(),
-        files => format!("{files} files"),
+        files => tr!("{count} files", count = files),
     };
-    let way = match t.direction {
-        Direction::Receiving => "from",
-        Direction::Sending => "to",
+    let device = &t.device_id;
+    let what = match t.direction {
+        Direction::Receiving => tr!("{what} from {device}", what, device),
+        Direction::Sending => tr!("{what} to {device}", what, device),
     };
     let state = match t.state {
         TransferState::Running => match t.percent() {
             Some(percent) => format!("{percent}%"),
-            None => format!("{} bytes so far", t.bytes_done),
+            None => tr!("{size} bytes so far", size = t.bytes_done),
         },
-        TransferState::Done => "done".to_string(),
-        TransferState::Cancelled => "cancelled".to_string(),
+        TransferState::Done => tr!("done").to_string(),
+        TransferState::Cancelled => tr!("cancelled").to_string(),
         TransferState::Failed if t.files > 1 => {
-            format!("failed, {} of {} done", t.files_done, t.files)
+            tr!(
+                "failed, {done} of {count} done",
+                done = t.files_done,
+                count = t.files
+            )
         }
-        TransferState::Failed => "failed".to_string(),
+        TransferState::Failed => tr!("failed").to_string(),
     };
-    let why = t.error.as_ref().map(|e| format!(" ({e})"));
-    let (id, device) = (t.id, &t.device_id);
-    format!(
-        "{id:>4}  {what} {way} {device}: {state}{}",
-        why.unwrap_or_default()
-    )
+    let why = t
+        .error
+        .as_ref()
+        .map(|e| format!(" ({})", crate::l10n::text(e)));
+    let id = t.id;
+    format!("{id:>4}  {what}: {state}{}", why.unwrap_or_default())
 }
 
 /// The share of it that is read so far, on a terminal.

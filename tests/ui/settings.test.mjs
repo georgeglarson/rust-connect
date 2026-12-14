@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { tr } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -14,6 +15,7 @@ function open(fetchAPI, hostname = 'localhost') {
   const els = {};
   const set = Object.fromEntries(fields.map(([, type, name]) => [name, { type, dataset: { setting: name } }]));
   const ctx = vm.createContext({
+    tr,
     currentDeviceId: 'a',
     fetchAPI,
     location: { hostname },
