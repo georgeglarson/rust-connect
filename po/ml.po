@@ -1,0 +1,95 @@
+# Malayalam translation of Rust Connect.
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: ml\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "അംഗീകരിക്കുക"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "ആജ്ഞ കൂട്ടിച്ചേർക്കുക"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "എല്ലാ ഫയലുകളും"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "ഈ ഉപകരണം തുറന്നുനോക്കുക"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "ക്യാമറ ചിത്രങ്ങൾ"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "ബന്ധിപ്പിച്ചു"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "ഉപേക്ഷിക്കുക"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "എല്ലാ അറിയിപ്പുകളും ഉപേക്ഷിക്കുക"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "ഫയൽ"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "പേര്"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "തുറക്കുക"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "ഒരു ഫയൽ തിരഞ്ഞെടുക്കുക"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "നിരസിക്കുക"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "വിദൂര കീബോർഡ്"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "മറുപടി"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "എന്റെ മൊബൈൽ റിംഗ് ചെയ്പ്പിക്കുക"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "കമാൻഡ് പ്രവർത്തിപ്പിക്കുക"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "SMS സന്ദേശങ്ങൾ"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "അയക്കുക"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "ഫയൽ പങ്കുവെക്കുക"
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "മറക്കുക"

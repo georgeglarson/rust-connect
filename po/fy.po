@@ -1,0 +1,139 @@
+# West Frisian translation of Rust Connect.
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: fy\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "Tastean"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "Kommando Tafoegje"
+
+#: src/api/ui/index.html
+msgid "Battery"
+msgstr "Baterij"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "Ôfbrekke"
+
+#: src/api/ui/index.html
+msgid "Clipboard"
+msgstr "Klemboerd"
+
+#: src/api/ui/index.html src/l10n/help.rs
+msgid "Commands"
+msgstr "Kommandos"
+
+#: src/api/ui/index.html
+msgid "Connect"
+msgstr "Ferbine"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "Ferbûn"
+
+#: src/api/ui/index.html
+msgid "Contacts"
+msgstr "Kontakten"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "Apparaat Namme"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "Apparaten"
+
+#: src/api/ui/index.html
+msgid "Files"
+msgstr "Triemen"
+
+#: src/api/ui/index.html
+msgid "Incoming call"
+msgstr "Binnenkommende Tillefoantsjes"
+
+#: src/api/ui/index.html
+msgid "Keyboard shortcuts"
+msgstr "Toetseboerd Fluchtoetsen"
+
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "Bedimje"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "Namme"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "Notifikaasjes"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "Iepenje"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "Keppelje"
+
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "Ping"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "Fernije"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "Ôfslaan"
+
+#: src/api/ui/index.html
+msgid "Remove"
+msgstr "Fuortsmite"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "Reagearje"
+
+#: src/api/ui/index.html
+msgid "Save"
+msgstr "Bewarje"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "Ferstjoere"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "Triem Ferstjoere"
+
+#: src/api/ui/index.html
+msgid "Technical details"
+msgstr "Technyske Details"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "Ûnbekend"
+
+#: src/api/ui/index.html
+msgid "Unmount"
+msgstr "Loskeppelje"
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "Ûntkeppelje"
+
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "Lûdsynstellingen"

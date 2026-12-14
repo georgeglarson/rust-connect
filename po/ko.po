@@ -1,0 +1,4215 @@
+# Korean translation of Rust Connect.
+#
+# In part from the translations of KDE Connect and GSConnect, by:
+#   Shinjo Park <kde@peremen.name>
+#   JungHee Lee <daemul72@gmail.com>
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{name}' needs a command to run"
+msgstr "'{name}'에는 실행할 명령이 필요합니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' is ambiguous — matches: {devices}"
+msgstr "'{wanted}'은(는) 모호합니다 — 일치하는 장치: {devices}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' matches more than one"
+msgstr "'{wanted}'이(가) 둘 이상과 일치합니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "(from the config file)"
+msgstr "(설정 파일에서)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "(no name)"
+msgstr "(이름 없음)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "(picture or attachment)"
+msgstr "(사진 또는 첨부 파일)"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "(picture or file)"
+msgstr "(사진 또는 파일)"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "--open is for files: a device opens links as it is set to"
+msgstr "--open은 파일용입니다: 링크는 장치의 설정에 따라 열립니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "0 to 100"
+msgstr "0에서 100까지"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "<code>%1</code> in it stands for the device's name."
+msgstr "여기서 <code>%1</code>은(는) 장치의 이름입니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device"
+msgstr "장치"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device wants to pair"
+msgstr "장치가 페어링을 원합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A file of the kind {kind}"
+msgstr "{kind} 종류의 파일"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A folder cannot be sent. Open it and choose its files."
+msgstr "폴더는 보낼 수 없습니다. 폴더를 열고 그 안의 파일을 선택하십시오."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A link opens on the device, a text goes on its clipboard"
+msgstr "링크는 장치에서 열리고, 텍스트는 장치의 클립보드로 갑니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "A modern, API-first reimplementation of KDE Connect in Rust"
+msgstr "Rust로 작성한, API 우선 설계의 현대적인 KDE Connect 재구현"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
+msgstr "암호는 복사해 온 프로그램이 암호로 표시한 경우에만 인식됩니다. 나머지는 일반 텍스트와 똑같이 전송됩니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A phone does not appear"
+msgstr "휴대폰이 나타나지 않을 때"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A short hello, to see that the connection works"
+msgstr "연결이 잘 되는지 확인하는 짧은 인사"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "API key"
+msgstr "API 키"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file"
+msgstr "API 키(클라이언트 모드); 기본값: 데이터 디렉터리의 api_key 파일"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
+msgstr "API 키(클라이언트 모드); 기본값: 데이터 디렉터리의 api_key 파일.\n\n명령행으로 전달한 키는 프로세스 목록(`ps`, `/proc/<pid>/cmdline`)을 통해 이 컴퓨터의 모든 사용자에게 보입니다. `RUST_CONNECT_API_KEY` 또는 데이터 디렉터리의 키 파일을 사용하십시오."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API server port"
+msgstr "API 서버 포트"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {hours} h {minutes} min left"
+msgstr "약 {hours}시간 {minutes}분 남음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {minutes} min left"
+msgstr "약 {minutes}분 남음"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "수락"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Accept an incoming pairing request without prompting"
+msgstr "확인 없이 들어오는 페어링 요청을 수락"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Accept only if it shows the same key: {key}"
+msgstr "표시된 키가 같은 경우에만 수락: {key}"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Accept only if the device shows the same key: {key}"
+msgstr "장치가 같은 키를 표시하는 경우에만 수락: {key}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Accept pairing?"
+msgstr "페어링을 수락하시겠습니까?"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Across a VPN, add its address under \"This computer\"."
+msgstr "VPN을 거치는 경우, 해당 주소를 \"이 컴퓨터\" 아래에 추가하십시오."
+
+#: src/api/ui/index.html
+msgid "Add"
+msgstr "추가"
+
+#: src/cli/mod.rs
+msgid "Add a command"
+msgstr "명령 추가"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "명령 추가"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Add files to the desktop's list of recent files. The daemon uses this"
+msgstr "파일을 데스크톱의 최근 파일 목록에 추가합니다. 데몬이 이 옵션을 사용합니다"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "모든 파일"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also look for devices at these addresses, for a VPN or a network that blocks broadcasts"
+msgstr "방송이 차단된 네트워크나 VPN을 쓰는 경우, 이 주소들에서도 장치를 찾습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also send passwords copied from a password manager"
+msgstr "암호 관리자에서 복사한 암호도 함께 전송"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Android needs \"Remote mouse\" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps."
+msgstr "Android에서는 KDE Connect의 \"원격 마우스\"를 허용해야 합니다. 가운데 클릭은 홈, 오른쪽 클릭은 뒤로 가기 또는 메뉴, 두 번 클릭은 최근 앱 열기입니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
+msgstr "방송이 차단된 네트워크나 VPN에 있는 장치를 위해, 이 IP 주소 또는 호스트 이름으로도 알립니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce this computer again, for devices that did not show up"
+msgstr "나타나지 않은 장치를 위해 이 컴퓨터를 다시 알립니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Announced. Devices that hear it appear within seconds."
+msgstr "알렸습니다. 이를 수신한 장치는 몇 초 안에 나타납니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+msgstr "알렸습니다. 이를 수신한 장치는 몇 초 안에 `rust-connect devices`에 나타납니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Another computer shows who is calling"
+msgstr "다른 컴퓨터에서 발신자가 표시됩니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Answer one that takes a reply"
+msgstr "답변을 보내는 통화를 받습니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Application to change, named as in the list"
+msgstr "변경할 앱. 목록에 표시된 이름으로 지정합니다"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Arguments"
+msgstr "인자"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask again"
+msgstr "다시 요청"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ask the device to open the file once it has it"
+msgstr "파일을 받으면 장치에서 열도록 요청"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask the phone again"
+msgstr "휴대폰에 다시 요청"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked for {name}."
+msgstr "{name}을(를) 요청했습니다."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked it to stop ringing."
+msgstr "벨소리 재생을 중지하도록 요청했습니다."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to be a monitor. A popup says it if that fails."
+msgstr "{device_id}에 모니터로 사용되도록 요청했습니다. 실패하면 알림으로 알려줍니다."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to lock."
+msgstr "{device_id}을(를) 잠그도록 요청했습니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Asked {device_id} to ring."
+msgstr "{device_id}을(를) 울리도록 요청했습니다."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to unlock."
+msgstr "{device_id}의 잠금을 해제하도록 요청했습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the device…"
+msgstr "장치에 요청 중…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the phone…"
+msgstr "휴대폰에 요청 중…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Attach"
+msgstr "첨부"
+
+#: src/api/ui/index.html
+msgid "Back"
+msgstr "뒤로"
+
+#: src/api/ui/index.html
+msgid "Battery"
+msgstr "배터리"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery & signal"
+msgstr "배터리 및 신호"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery low or charged"
+msgstr "배터리 부족 또는 충전됨"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery of this device"
+msgstr "이 장치의 배터리"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%"
+msgstr "배터리: {percent}%"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%, charging"
+msgstr "배터리: {percent}%, 충전 중"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers, in both directions"
+msgstr "컴퓨터끼리, 양방향으로"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other"
+msgstr "컴퓨터끼리: 한쪽에서 다른 쪽의 모니터를 표시합니다. 한쪽에는 KRDP, 다른 쪽에는 KRDC가 필요합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Body"
+msgstr "본문"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse files"
+msgstr "파일 탐색"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Browse its files"
+msgstr "장치의 파일 탐색"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Browse the files of {name}"
+msgstr "{name}의 파일 탐색"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Browse the phone's files in the file manager"
+msgstr "파일 관리자에서 휴대폰의 파일 탐색"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse them in the file manager"
+msgstr "파일 관리자에서 탐색"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "이 장치 탐색"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls"
+msgstr "통화"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls."
+msgstr "이제부터 통화가 여기에 표시됩니다. 표시되지 않으면 휴대폰의 KDE Connect가 통화를 읽을 수 있는지 확인하십시오."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls on this computer's modem"
+msgstr "이 컴퓨터의 모뎀을 통한 통화"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "카메라 사진"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "취소"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Cancelled transfer {id}."
+msgstr "전송 {id}을(를) 취소했습니다."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "Cannot draw here with {name}"
+msgstr "이 컴퓨터에서 {name}(으)로 그릴 수 없습니다"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "Cannot show the files of {name}"
+msgstr "{name}의 파일을 표시할 수 없습니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Change the command with this key, from the list, instead"
+msgstr "대신 목록에서 이 ID의 명령을 변경합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change the keys in your desktop's settings, under this program's shortcuts."
+msgstr "데스크톱 설정에서 이 프로그램의 단축키를 변경하십시오."
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Change them on it"
+msgstr "장치에서 변경"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change them on the device"
+msgstr "장치에서 변경"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Charging ⚡"
+msgstr "충전 중 ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose a device from the list."
+msgstr "목록에서 장치를 선택하십시오."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose files"
+msgstr "파일 선택"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose…"
+msgstr "선택…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Clear it on the device"
+msgstr "장치에서 지우기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Click to remove"
+msgstr "제거하려면 클릭하십시오"
+
+#: src/api/ui/index.html
+msgid "Clipboard"
+msgstr "클립보드"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Clipboard content will appear here..."
+msgstr "클립보드 내용이 여기에 표시됩니다..."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {device_id}."
+msgstr "클립보드를 {device_id}(으)로 보냈습니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {devices} device(s)."
+msgstr "클립보드를 {devices}개 장치에 보냈습니다."
+
+#: src/api/ui/index.html
+msgid "Close"
+msgstr "닫기"
+
+#: src/api/ui/index.html src/l10n/help.rs
+msgid "Commands"
+msgstr "명령"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands it runs when asked"
+msgstr "요청하면 실행하는 명령"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands on this computer"
+msgstr "이 컴퓨터의 명령"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands this device can run here"
+msgstr "이 장치가 이 컴퓨터에서 실행할 수 있는 명령"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common commands"
+msgstr "자주 쓰는 명령"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common ones"
+msgstr "자주 쓰는 것"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Compare this code with the one shown on your phone"
+msgstr "이 코드를 휴대폰에 표시된 코드와 비교하십시오"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Compare this code with the one shown on your phone."
+msgstr "이 코드를 휴대폰에 표시된 코드와 비교하십시오."
+
+#: src/api/ui/index.html
+msgid "Connect"
+msgstr "연결"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over Bluetooth"
+msgstr "Bluetooth로 연결"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over the network"
+msgstr "네트워크로 연결"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "연결됨"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connecting..."
+msgstr "연결 중..."
+
+#: src/api/ui/index.html
+msgid "Contacts"
+msgstr "연락처"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Control"
+msgstr "제어"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Control it"
+msgstr "제어"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Control what plays here from there, and the other way round"
+msgstr "이 컴퓨터에서 재생되는 것을 다른 장치에서 제어하고, 반대 방향도 가능합니다"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Control {name}"
+msgstr "{name} 제어"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Conversation to send it to, by its number from the list"
+msgstr "보낼 대화, 목록에 있는 번호 지정"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied"
+msgstr "복사됨"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied files and pictures, up to"
+msgstr "복사되는 파일과 사진, 최대"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copy"
+msgstr "복사"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Copy {code}"
+msgstr "{code} 복사"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not copy"
+msgstr "복사할 수 없습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not load this conversation: {error}"
+msgstr "이 대화를 불러올 수 없습니다: {error}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not read {name}"
+msgstr "{name}을(를) 읽을 수 없습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Critical"
+msgstr "심각"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Daemon REST API base URL (client mode)"
+msgstr "데몬 REST API 기본 URL(클라이언트 모드)"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Daemon:  ok (up {uptime})"
+msgstr "데몬:  ok (실행 중 {uptime})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device"
+msgstr "장치"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "장치 이름"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device locked from here"
+msgstr "이 컴퓨터에서 장치를 잠갔습니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name (default: hostname)"
+msgstr "장치 이름(기본값: 호스트 이름)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID"
+msgstr "장치 이름 또는 ID, 또는 ID의 앞부분"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID (see `rust-connect devices`)"
+msgstr "장치 이름 또는 ID, 또는 ID의 앞부분(`rust-connect devices` 참조)"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "장치"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Devices: {total} known"
+msgstr "장치: {total}개 알려짐"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Disable the REST API server"
+msgstr "REST API 서버 비활성화"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discharging"
+msgstr "방전 중"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnect"
+msgstr "연결 끊기"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "무시"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Dismiss all"
+msgstr "모두 무시"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "모든 알림 지우기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Do not send from {name} what matches"
+msgstr "{name}에서 일치하는 항목은 보내지 않음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Downloads"
+msgstr "다운로드"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drag here to move its pointer. Click, hold and scroll as usual."
+msgstr "여기에 드래그하여 포인터를 움직이십시오. 클릭, 누름, 스크롤은 평소처럼 하시면 됩니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Draw here on the screen of a tablet"
+msgstr "태블릿 화면에 그리기"
+
+#: src/api/ui/index.html
+msgid "Drawing tablet"
+msgstr "그래픽 태블릿"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drop files, text or links here, or"
+msgstr "여기에 파일, 텍스트 또는 링크를 놓거나"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "During a call on this device"
+msgstr "이 장치에서 통화하는 동안"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Each controls what plays on the other"
+msgstr "각각 상대 장치에서 재생되는 것을 제어합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Edge of the screen where the mouse and keyboard go over to the device"
+msgstr "마우스와 키보드가 장치로 넘어가는 화면 가장자리"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Encryption"
+msgstr "암호화"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "End"
+msgstr "끝내기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file"
+msgstr "끝내고 파일에 기록"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "끝내고 파일에 기록\n\n이 컴퓨터와 사용자, 장치의 이름은 빠집니다. 다른 사람에게 주기 전에 내용을 확인하십시오: 파일 이름과 재생된 항목의 이름이 들어 있을 수 있습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):"
+msgstr "연결할 장치 IP:PORT 입력(예: 192.168.1.10:1716):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Everything is logged in detail now."
+msgstr "이제 모든 것이 자세히 기록됩니다."
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Everything is logged in detail now. Do what does not work, then: rust-connect report save"
+msgstr "이제 모든 것이 자세히 기록됩니다. 문제가 있는 작업을 수행한 다음 다음을 실행하십시오: rust-connect report save"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Except those whose title or text matches this; \"\" for no exception"
+msgstr "제목이나 본문이 이것과 일치하는 항목은 제외; 제외할 항목이 없으면 \"\""
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Extra monitor"
+msgstr "추가 모니터"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "파일"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "File to go with it; repeat it for more"
+msgstr "함께 보낼 파일; 여러 개면 반복해서 지정합니다"
+
+#: src/api/ui/index.html
+msgid "Files"
+msgstr "파일"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files sent and received"
+msgstr "보낸 파일과 받은 파일"
+
+# Machine translation.
+#: src/services/folder_chooser.rs
+msgid "Files to send"
+msgstr "보낼 파일"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files, links and text"
+msgstr "파일, 링크, 텍스트"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files: {count}"
+msgstr "파일: {count}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Find it by its sound"
+msgstr "소리로 찾기"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Find the phone by having it ring"
+msgstr "전화가 울리게 해서 찾아보세요"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/folder_chooser.rs
+msgid "Folder for received files"
+msgstr "받은 파일을 저장할 폴더"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Folder for what the device sends, with %1 for the device's name; \"\" for the Downloads folder"
+msgstr "장치가 보내는 것의 폴더, %1은(를) 장치 이름, \"\"는 다운로드 폴더"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "보고를 위해 로그를 남기십시오: 시작하고, 문제가 있는 동작을 해 본 다음 저장하십시오. 이 컴퓨터와 사용자, 그리고 기기의 이름은 남지 않습니다. 전달하기 전에 내용을 확인하십시오: 파일 이름과 재생한 항목의 이름이 들어 있을 수 있습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way."
+msgstr "공통 네트워크가 없을 때를 위한 것입니다. 먼저 양쪽 장치의 Bluetooth 설정에서 페어링하십시오. 이 방법은 파일 전송이 훨씬 느립니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Forward"
+msgstr "앞으로"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Found. This computer does not ring any more."
+msgstr "찾았습니다. 이 컴퓨터는 더 이상 울지 않습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE."
+msgstr "자유 소프트웨어, GPL 2 이상. KDE Connect 프로토콜을 사용하며 KDE가 만든 것이 아닙니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From the device"
+msgstr "장치에서"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From these applications, except where the title or text matches (a regular expression):"
+msgstr "다음 앱에서(제목 또는 본문이 (정규식)과 일치하는 경우 제외):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {hours} h {minutes} min"
+msgstr "약 {hours}시간 {minutes}분 후 가득 참"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {minutes} min"
+msgstr "약 {minutes}분 후 가득 참"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Get or set the shared clipboard (default: get)"
+msgstr "공유 클립보드를 가져오거나 설정(기본: 가져오기)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Getting it from the phone…"
+msgstr "휴대폰에서 가져오는 중…"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Given to the phone to send."
+msgstr "전송하기 위해 휴대폰에 전달함."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go on so many seconds, or back with a minus"
+msgstr "앞으로 지정한 초만큼 이동, 음수이면 뒤로 이동"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go to so many seconds from the start"
+msgstr "시작부터 지정한 초 시점으로 이동"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "HTTP {status}"
+msgstr "HTTP {status}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have browsers start `browser-host`, or not. The daemon uses this"
+msgstr "브라우저가 `browser-host`를 시작할지 여부. 데몬은 이 설정을 사용합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices connect over the network"
+msgstr "장치를 네트워크를 통해 연결"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices that are paired in your Bluetooth settings also connect over Bluetooth"
+msgstr "Bluetooth 설정에서 페어링된 장치가 Bluetooth로도 연결되도록 함"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Have it on the same network as this computer. Guest networks usually keep devices apart."
+msgstr "이 컴퓨터와 같은 네트워크에 두십시오. 게스트 네트워크는 보통 장치들을 서로 분리해 둡니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the GSConnect extension of Firefox, Chrome and the like send pages, links and pictures with this program"
+msgstr "Firefox, Chrome 등의 GSConnect 확장 프로그램이 이 프로그램으로 페이지, 링크, 그림을 보내도록 함"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
+msgstr "데스크톱에서 장치를 울리는 키, 클립보드 보내기 등의 키를 지정하도록 함 (Plasma, GNOME, Hyprland). 그 외의 데스크톱에서는 데스크톱 설정에서 `rust-connect ring NAME` 같은 명령을 바인딩하십시오"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Hello from rust-connect!"
+msgstr "rust-connect에서 인사합니다!"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Help and about"
+msgstr "도움말 및 정보"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "How loud, 0 to 100"
+msgstr "음량 크기, 0에서 100"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "ID"
+msgstr "ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ID: {id}..."
+msgstr "ID: {id}..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "IP address or host name"
+msgstr "IP 주소 또는 호스트 이름"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Icon in the desktop's tray"
+msgstr "데스크톱의 트레이에 있는 아이콘"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Idle timeout in seconds (0=disabled)"
+msgstr "유휴 제한 시간(초) (0=사용 안 함)"
+
+#: src/api/ui/index.html
+msgid "Incoming call"
+msgstr "수신 전화"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Incoming call on {on}"
+msgstr "{on}에서 수신 통화"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Incoming pairing request from {device_id}."
+msgstr "{device_id}에서 페어링 요청이 들어왔습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Install KDE Connect on it and keep it open the first time."
+msgstr "그 장치에 KDE Connect를 설치하고 처음에는 계속 열어 두십시오."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It could not be locked."
+msgstr "잠글 수 없습니다."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It could not open the program for remote desktops."
+msgstr "원격 데스크톱용 프로그램을 열 수 없습니다."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no desktop."
+msgstr "데스크톱이 없습니다."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no program for remote desktops."
+msgstr "원격 데스크톱용 프로그램이 없습니다."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It has not said."
+msgstr "말한 적이 없습니다."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It is locked now."
+msgstr "지금 잠겨 있습니다."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It is not on a network with this one."
+msgstr "이 컴퓨터와 같은 네트워크에 있지 않습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is on your clipboard."
+msgstr "클립보드에 있습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is playing already"
+msgstr "이미 재생 중입니다"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It offers none."
+msgstr "지원하는 항목이 없습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It offers none. Phones never do."
+msgstr "지원하는 항목이 없습니다. 휴대폰은 절대 지원하지 않습니다."
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "It rings until it is found."
+msgstr "찾을 때까지 계속 울립니다."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "It runs in the background on any desktop, with a web page, an icon in the tray and a command line."
+msgstr "웹 페이지, 트레이 아이콘, 명령행 도구를 갖추고 어떤 데스크톱에서도 백그라운드로 실행됩니다."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "It tells of no outputs. Computers do, phones do not."
+msgstr "출력 장치가 없습니다. 컴퓨터에는 있지만 휴대폰에는 없습니다."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "It was called off."
+msgstr "취소되었습니다."
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Its clock and this computer's are more than half an hour apart."
+msgstr "장치 시계와 이 컴퓨터의 시계가 반 시간 이상 차이 납니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its id from the list, or a part only it has"
+msgstr "목록에 있는 장치 ID, 또는 그 장치만 고유한 일부"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its key, from the list"
+msgstr "목록에 있는 명령 ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard."
+msgstr "장치의 키보드가 준비되지 않았습니다. 휴대폰에서는 텍스트 입력란을 열고 KDE Connect 키보드를 선택하십시오."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its level here, and that of this computer there"
+msgstr "여기에서의 장치 레벨, 거기에서의 이 컴퓨터 레벨"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Its list of commands opens on its own screen."
+msgstr "장치의 명령 목록은 장치 자체 화면에 열립니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its mouse and keyboard on this computer"
+msgstr "이 컴퓨터에서 장치의 마우스와 키보드를 사용"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its name or key, from the list"
+msgstr "목록에 있는 이름 또는 명령 ID"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Its notification can be answered once it is back."
+msgstr "알림이 다시 오면 응답할 수 있습니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, as `show` prints it"
+msgstr "`show` 출력과 같은 번호"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, from the list"
+msgstr "목록에 있는 번호"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "KDE Connect's own"
+msgstr "KDE Connect 전용"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "KRDP ended and did not say why."
+msgstr "KRDP가 종료되었고 이유를 알려주지 않았습니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep a detailed log, to attach to a report of something that does not work"
+msgstr "동작하지 않는 것을 보고할 때 첨부할 자세한 로그를 남깁니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep the devices' folders in the file managers' side panels. The daemon uses this"
+msgstr "장치의 폴더를 파일 관리자의 사이드 패널에 표시합니다. 데몬은 이 설정을 사용합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keep the screen on"
+msgstr "화면 켜짐 유지"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keyboard"
+msgstr "키보드"
+
+#: src/api/ui/index.html
+msgid "Keyboard shortcuts"
+msgstr "단축 키"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keys that ring a device, send it the clipboard, run its commands and more."
+msgstr "장치를 울리거나 클립보드를 보내거나 명령을 실행하는 등 다양한 키."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Known problems and what to do"
+msgstr "알려진 문제와 해결 방법"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Largest copied file or picture to send or take"
+msgstr "보내거나 받을 수 있는 복사 파일이나 그림의 최대 크기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Last synced: {time}"
+msgstr "마지막 동기화: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Least urgent one to send"
+msgstr "가장 덜 급한 알림 보내기"
+
+#: src/api/ui/index.html
+msgid "Left click"
+msgstr "왼쪽 클릭"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let devices that are not paired find this computer"
+msgstr "페어링되지 않은 장치도 이 컴퓨터를 찾을 수 있게 합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Let ports 1714 to 1764, TCP and UDP, through this computer's firewall."
+msgstr "이 컴퓨터의 방화벽을 통해 1714부터 1764까지의 포트(TCP와 UDP)를 통과시킵니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device see and control what plays on this computer"
+msgstr "장치가 이 컴퓨터에서 재생되는 내용을 보고 제어하게 합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device unlock this computer, not only lock it"
+msgstr "장치가 이 컴퓨터를 잠글 뿐 아니라 잠금 해제도 할 수 있게 합니다"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "Let them find it"
+msgstr "새 장치가 다시 찾을 수 있게 하기"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Link from {name}"
+msgstr "{name}에서 공유한 링크"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Link sent"
+msgstr "링크를 보냈습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Links from it open here by themselves:"
+msgstr "다른 장치의 링크는 자동으로 여기서 열립니다:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a device's notifications, or answer one"
+msgstr "장치의 알림을 표시하거나 답장합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's calls since it connected"
+msgstr "휴대폰이 연결된 이후의 통화를 표시합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's contacts"
+msgstr "휴대폰의 연락처를 표시합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's conversations, read one, send a message, or save a file from one"
+msgstr "휴대폰의 대화를 표시하거나, 하나를 읽거나, 메시지를 보내거나, 파일을 저장합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List known devices"
+msgstr "알려진 장치를 표시합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the applications whose notifications a device is sent, or change one"
+msgstr "장치로 알림이 전송되는 앱을 표시하거나 하나를 변경합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands a device can run on this computer, add or remove one"
+msgstr "장치가 이 컴퓨터에서 실행할 수 있는 명령을 표시하거나 하나를 추가하거나 제거합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands another device offers, or run one"
+msgstr "다른 장치가 제공하는 명령을 표시하거나 하나를 실행합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the plugins and whether each is on for a device"
+msgstr "플러그인과 장치별 사용 여부를 표시합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Loading..."
+msgstr "불러오는 중..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Lock a device that can be locked, such as another computer"
+msgstr "다른 컴퓨터처럼 잠글 수 있는 장치를 잠급니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock its screen"
+msgstr "장치의 화면 잠그기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock the screen"
+msgstr "화면 잠그기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Locking"
+msgstr "잠그는 중"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Log"
+msgstr "로그"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Log level"
+msgstr "로그 수준"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Low: all of them"
+msgstr "낮음: 모두"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
+msgstr "MB, 복사한 그림 최대 100 MB(컴퓨터 전용, 휴대폰은 텍스트만)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Machine-readable JSON output (client mode)"
+msgstr "기계 판독 가능한 JSON 출력(클라이언트 모드)"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Make it ring"
+msgstr "장치 울리기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Make it the one the computer uses"
+msgstr "이 장치를 컴퓨터의 기본 장치로 지정합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Media"
+msgstr "미디어"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Message"
+msgstr "메시지"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Messages"
+msgstr "메시지"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Messages of {name}"
+msgstr "{name}의 메시지"
+
+#: src/api/ui/index.html
+msgid "Middle click"
+msgstr "가운데 클릭"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Missed call"
+msgstr "부재중 전화"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Missed call on {on}"
+msgstr "{on}에서 부재중 전화"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mobile signal"
+msgstr "모바일 신호"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "More options…"
+msgstr "더 많은 옵션…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount a device's files and show where they are"
+msgstr "장치의 파일을 마운트하고 위치를 표시합니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount the device's files whenever it connects"
+msgstr "장치가 연결될 때마다 파일을 마운트합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mount them whenever the device connects"
+msgstr "장치가 연결될 때마다 마운트합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse and keyboard"
+msgstr "마우스와 키보드"
+
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "무음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mute this computer's microphone"
+msgstr "이 컴퓨터의 마이크 음소거"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mute this computer's microphone once the call is answered"
+msgstr "통화가 연결되면 이 컴퓨터의 마이크를 음소거합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Muted"
+msgstr "음소거됨"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "NAME"
+msgstr "이름"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "이름"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of a new command"
+msgstr "새 명령의 이름"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of {name}"
+msgstr "{name}의 이름"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name or number"
+msgstr "이름 또는 번호"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name other devices show"
+msgstr "다른 장치에 표시되는 이름"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for calls and messages"
+msgstr "통화와 메시지의 이름 및 사진"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for its calls and messages come from:"
+msgstr "그 장치의 통화와 메시지 이름 및 사진은 다음에서 가져옵니다:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Never synced"
+msgstr "동기화한 적 없음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New devices can find it"
+msgstr "새 장치가 이 컴퓨터를 찾을 수 있습니다"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "New devices can no longer find this computer"
+msgstr "새 장치가 이 컴퓨터를 찾을 수 없습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New message"
+msgstr "새 메시지"
+
+#: src/api/ui/index.html
+msgid "Next"
+msgstr "다음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No SIM"
+msgstr "SIM 없음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No active notifications"
+msgstr "활성 알림 없음"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No application has shown a notification here yet"
+msgstr "아직 이 컴퓨터에서 알림을 표시한 앱이 없습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No contact is called {name}."
+msgstr "{name}에 해당하는 연락처가 없습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversation found"
+msgstr "대화를 찾을 수 없습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversations yet"
+msgstr "아직 대화 없음"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "No conversations yet."
+msgstr "아직 대화가 없습니다."
+
+# Machine translation.
+#: src/services/tray.rs src/services/tray/menu.rs
+msgid "No device is connected"
+msgstr "연결된 장치가 없습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No devices here. Is KDE Connect open on the phone, and is it on the same network?"
+msgstr "여기에 장치가 없습니다. 휴대폰에서 KDE Connect가 열려 있고, 같은 네트워크에 있나요?"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "No devices known."
+msgstr "알려진 장치가 없습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No file manager could be started on this computer."
+msgstr "이 컴퓨터에서 파일 관리자를 시작할 수 없습니다."
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "No file manager could be started."
+msgstr "파일 관리자를 시작할 수 없습니다."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "No files were sent or received."
+msgstr "보내거나 받은 파일이 없습니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No longer pairing with {device_id}."
+msgstr "{device_id}와의 페어링을 해제했습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No media playing"
+msgstr "재생 중인 미디어 없음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No messages stored for this conversation yet."
+msgstr "이 대화에는 아직 메시지가 저장되지 않았습니다."
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "연결된 장치 없음"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "No port is free."
+msgstr "사용 가능한 포트가 없습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No telephony events recorded"
+msgstr "기록된 전화 이벤트 없음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None has shown a notification yet."
+msgstr "아직 알림을 표시한 장치가 없습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is blanked while the device is connected"
+msgstr "장치가 연결된 동안에는 화면이 꺼지지 않습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is sent while \"do not disturb\" is on here."
+msgstr "\"방해 금지\"가 켜져 있으면 아무것도 전송되지 않습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None that go away after a time of their own"
+msgstr "시간이 지나 스스로 사라지는 알림은 없습니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "None yet"
+msgstr "아직 없음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None yet."
+msgstr "아직 없습니다."
+
+# Machine translation.
+#: src/cli/commands/device.rs src/cli/commands/notifications.rs
+msgid "None."
+msgstr "없음."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Normal"
+msgstr "보통"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Not on the network: that is turned off (`rust-connect computer --lan on`)."
+msgstr "네트워크에 없음: 꺼져 있습니다 (`rust-connect computer --lan on`)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not on the network: that is turned off under \"This computer\"."
+msgstr "네트워크에 없음: \"이 컴퓨터\" 설정에서 꺼져 있습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not paired: {reason}"
+msgstr "페어링되지 않음: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not running"
+msgstr "실행 중이 아님"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Not sent to {name}"
+msgstr "{name}에 전송되지 않음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not sent: {error}"
+msgstr "전송되지 않음: {error}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Nothing here of conversation {conversation}."
+msgstr "대화 {conversation}에 대한 메시지가 없습니다."
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "Nothing plays there."
+msgstr "그 장치에서는 아무것도 재생되지 않습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notification from a device"
+msgstr "장치에서 온 알림"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "알림"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications from this computer"
+msgstr "이 컴퓨터에서 온 알림"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications this computer sends to the device"
+msgstr "이 컴퓨터가 장치로 보내는 알림"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Number to send it to; repeat it for a group"
+msgstr "보낼 번호입니다. 그룹은 번호를 여러 번 지정하십시오"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Older messages"
+msgstr "이전 메시지"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
+msgstr "Android에서는 페어링 요청이 무음 알림으로 도착합니다. 알림 목록을 확인하십시오."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "On the clipboard: {filename}"
+msgstr "클립보드에 있음: {filename}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Once you answer:"
+msgstr "답장하면:"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Ongoing call on {on}"
+msgstr "{on}에서 통화 중"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only paired devices and the addresses above were told: this computer is hidden."
+msgstr "페어링된 장치와 위의 주소에만 알렸습니다. 이 컴퓨터는 숨겨져 있습니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
+msgstr "페어링된 장치와 지정한 주소에만 알렸습니다. 이 컴퓨터는 숨겨져 있습니다 (`rust-connect computer --visible on`)."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only the last so many messages"
+msgstr "최근 메시지 일부만"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those that are paired and connected"
+msgstr "페어링되어 연결된 장치만"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those with this in their name, numbers or addresses"
+msgstr "이름, 전화번호 또는 주소에 이 내용이 들어 있는 장치만"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only while this computer is locked, or has been left alone for 5 minutes"
+msgstr "이 컴퓨터가 잠겨 있거나 5분 동안 아무 조작이 없을 때만"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "열기"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/main.qml src/services/shortcuts.rs src/services/tray/menu.rs
+msgid "Open Rust Connect"
+msgstr "Rust Connect 열기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen"
+msgstr "Rust Connect를 열거나, 화면에서 지정하는 장치로 파일과 링크를 보냅니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen\n\nWhat the applications menu and the file managers start. `sms:` links open a new message, `kdeconnect:` ones a device's files."
+msgstr "Rust Connect를 열거나, 화면에서 지정하는 장치로 파일과 링크를 보냅니다\n\n애플리케이션 메뉴와 파일 관리자가 실행하는 프로그램입니다. `sms:` 링크는 새 메시지를 열고, `kdeconnect:` 링크는 장치의 파일을 엽니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open a device's files in the file manager, mounting them if need be"
+msgstr "필요하면 마운트하여 파일 관리자에서 장치의 파일을 엽니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open in full"
+msgstr "전체 화면으로 열기"
+
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "텍스트 편집기에서 열기"
+
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "링크 열기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
+msgstr "장치에서 온 링크를 자동으로 열기: 사용 안 함, 링크로 공유된 링크만, 또는 텍스트 끝에 있는 링크도 열기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open the list on the device's own screen, to change it"
+msgstr "장치의 화면에서 목록을 열어 변경하십시오"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open them on the device"
+msgstr "장치에서 열기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open {kind}"
+msgstr "{kind} 열기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Opens them in this computer's file manager."
+msgstr "이 컴퓨터의 파일 관리자에서 엽니다."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Options"
+msgstr "옵션"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
+msgstr "또는 <code>~/.local/share/rust-connect/api_key</code>의 키를 붙여 넣으십시오"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "PAIRED AT"
+msgstr "페어링 시각"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "페어링"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "장치 연결…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pair request"
+msgstr "페어링 요청"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pair with a device (shows the verification code and waits)"
+msgstr "장치와 페어링 (인증 코드를 표시하고 대기합니다)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired"
+msgstr "페어링됨"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired devices find it either way."
+msgstr "페어링된 장치는 어느 쪽으로든 찾을 수 있습니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Paired with {device_id}."
+msgstr "{device_id}와 페어링했습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing Request Pending"
+msgstr "페어링 요청 대기 중"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Pairing request sent to {device_id}."
+msgstr "{device_id}에 페어링 요청을 보냈습니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Path to configuration file (TOML)"
+msgstr "설정 파일 경로(TOML)"
+
+#: src/api/ui/index.html
+msgid "Pause"
+msgstr "일시 정지"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pause music and video here"
+msgstr "이 컴퓨터에서 음악과 동영상 일시 정지"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here once the call is answered"
+msgstr "통화에 응답하면 이 컴퓨터에서 재생 중인 것을 일시 정지"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here while the device rings"
+msgstr "장치가 울리는 동안 이 컴퓨터에서 재생 중인 것을 일시 정지"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pauses what plays here while the phone is in use"
+msgstr "전화를 사용하는 동안 이 컴퓨터에서 재생 중인 것을 일시 정지"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "Phone and tablet connection"
+msgstr "휴대폰과 태블릿 연결"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-send.desktop
+msgid "Phone or other device (Rust Connect)"
+msgstr "휴대폰 또는 다른 장치(Rust Connect)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pick one of their numbers from the list."
+msgstr "목록에서 번호 하나를 선택하십시오."
+
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "핑"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Ping sent to {device_id}."
+msgstr "{device_id}에 핑을 보냈습니다."
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "핑!"
+
+#: src/api/ui/index.html
+msgid "Play"
+msgstr "재생"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Playing the saved sound"
+msgstr "저장된 소리 재생 중"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "파일을 선택하십시오"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Plugin name, as listed by `rust-connect plugins <device-id>`"
+msgstr "`rust-connect plugins <device-id>`에 표시된 플러그인 이름"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Popup"
+msgstr "팝업"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Position"
+msgstr "위치"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press one of its buttons"
+msgstr "그 장치의 단추 중 하나를 누름"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press this key, after the text; repeat it for more"
+msgstr "텍스트를 입력한 뒤 이 키를 누름. 더 입력하려면 반복"
+
+#: src/api/ui/index.html
+msgid "Previous"
+msgstr "이전"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print a conversation"
+msgstr "대화 출력"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print help"
+msgstr "도움말 출력"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print the current clipboard content"
+msgstr "현재 클립보드 내용 출력"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their full IDs, one for each line"
+msgstr "각 줄에 하나씩 전체 ID 출력"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their names; after the ID with --ids"
+msgstr "장치 이름 출력, --ids를 지정하면 ID 다음에 출력"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print this computer's own ID"
+msgstr "이 컴퓨터 자체의 ID 출력"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print version"
+msgstr "버전 출력"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print what makes a shell complete these commands"
+msgstr "이 명령을 자동 완성하는 셸 스크립트 출력"
+
+#: src/cli/commands.rs
+msgid "Protocol version:"
+msgstr "프로토콜 버전:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Protocol version: {version}"
+msgstr "프로토콜 버전: {version}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
+msgstr "화면 가장자리를 넘어 포인터를 밀어 이 컴퓨터의 마우스와 키보드로 이 장치를 사용하십시오. 위의 \"이 컴퓨터의 마우스와 키보드로 사용\"이 켜져 있어야 동작합니다."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/mod.rs
+msgid "Put it all back when the call ends"
+msgstr "통화가 끝나면 모든 것을 원래대로 되돌립니다"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put the last text a device sent on the clipboard here"
+msgstr "장치가 마지막으로 보낸 텍스트를 이 컴퓨터의 클립보드에 넣음"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put what the device copies on the clipboard here"
+msgstr "장치가 클립보드에 복사한 내용을 이 컴퓨터의 클립보드에 넣음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Put what this device copies on my clipboard"
+msgstr "이 장치가 복사한 내용을 클립보드에 넣기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Quiet during calls"
+msgstr "통화 중에는 조용히"
+
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "끝내기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Read and write the phone's SMS here"
+msgstr "이곳에서 휴대전화의 SMS 읽기 및 쓰기"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {count} files from {device}"
+msgstr "{device}에서 파일 {count}개를 받음"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {done} of {count} files from {device}"
+msgstr "{device}에서 파일 {count}개 중 {done}개를 받음"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {file} from {device}"
+msgstr "{device}에서 {file}을(를) 받음"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {count} files from {device}"
+msgstr "{device}에서 파일 {count}개를 받는 중"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {file} from {device}"
+msgstr "{device}에서 {file}을(를) 받는 중"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "새로 고침"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "거부"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Reject the device's pairing request, or take back the one sent to it"
+msgstr "장치의 페어링 요청을 거부하거나 장치에 보낸 페어링 요청을 취소함"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "원격 키보드"
+
+#: src/api/ui/index.html
+msgid "Remove"
+msgstr "제거"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Remove a command"
+msgstr "명령 제거"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove here"
+msgstr "여기서 제거"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {address}"
+msgstr "{address} 제거"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Repeat"
+msgstr "반복"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "답장"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Reply to {name}"
+msgstr "{name} 님에게 답장"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Reply to {name}…"
+msgstr "{name} 님에게 답장…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Report one, or ask for something"
+msgstr "하나를 신고하거나 원하는 것을 요청합니다"
+
+#: src/api/ui/index.html
+msgid "Right click"
+msgstr "오른쪽 클릭"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring a phone so it can be found"
+msgstr "휴대전화를 울려 찾을 수 있게 함"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Ring it"
+msgstr "그 장치 울리기"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "내 휴대폰 울리기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring the device"
+msgstr "장치 울리기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring this computer"
+msgstr "이 컴퓨터 울리기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring until somebody is at this computer, not once"
+msgstr "한 번 울리는 데 그치지 말고 누군가 이 컴퓨터에 올 때까지 계속 울림"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring until somebody is here, not once"
+msgstr "한 번 울리는 데 그치지 말고 누군가 여기 올 때까지 계속 울림"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Ring {name}"
+msgstr "{name} 울리기"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Run a command"
+msgstr "명령 실행"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "명령 실행"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Run here what another computer offers"
+msgstr "다른 컴퓨터가 제공하는 것을 여기서 실행"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Running"
+msgstr "실행 중"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Rust Connect is not running"
+msgstr "Rust Connect가 실행되고 있지 않습니다"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Rust Connect is not running."
+msgstr "Rust Connect가 실행되고 있지 않습니다."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
+msgstr "Rust Connect는 이 컴퓨터를 휴대전화나 태블릿의 KDE Connect 앱, 그리고 KDE Connect나 GSConnect를 실행하는 다른 컴퓨터와 연결합니다. 모든 데이터는 사용자의 네트워크 안에 남으며 암호화됩니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Rust Connect {version} ({commit})"
+msgstr "Rust Connect {version} ({commit})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM"
+msgstr "SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "SIM to use, as the phone numbers them"
+msgstr "휴대폰이 부르는 대로 사용할 SIM"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM {number}"
+msgstr "SIM {number}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "SMS 메시지"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "STATE"
+msgstr "상태"
+
+#: src/api/ui/index.html
+msgid "Save"
+msgstr "저장"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Save a picture or file from a message"
+msgstr "메시지의 이미지나 파일을 저장함"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save the log"
+msgstr "로그 저장"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Saved"
+msgstr "저장됨"
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Saved {file}. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "{file}에 저장했습니다. 다른 사람에게 건네기 전에 내용을 확인하십시오. 파일 이름과 재생된 항목 이름이 들어 있을 수 있습니다."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Saved {path} ({size} bytes)."
+msgstr "{path} ({size}바이트)를 저장했습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search again"
+msgstr "다시 검색"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search conversations"
+msgstr "대화 검색"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "See and answer the phone's notifications, and read and write its messages"
+msgstr "휴대전화의 알림을 보고 답장하며, 메시지를 읽고 씁니다"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "보내기"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "클립보드 보내기"
+
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "메시지 보내기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's picture with it"
+msgstr "알림의 이미지도 함께 보냄"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's text, not only its title"
+msgstr "알림의 제목뿐 아니라 본문도 보냄"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a ping to a device"
+msgstr "장치에 핑 보내기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send a text or link"
+msgstr "텍스트나 링크 보내기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send copies a password manager marked as secret, too"
+msgstr "암호 관리자가 비밀로 표시한 것도 함께 복사해서 보냄"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send files to the device"
+msgstr "장치에 파일 보내기"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send files to {name}"
+msgstr "{name}(으)로 파일 보내기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send files, links or a text to a device"
+msgstr "장치에 파일, 링크 또는 텍스트 보내기"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Send files, links, text and the clipboard in both directions"
+msgstr "파일, 링크, 텍스트와 클립보드를 양방향으로 전송합니다"
+
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "파일 보내기…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send it to this device, without asking"
+msgstr "확인 없이 이 장치로 보냄"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification less urgent than this"
+msgstr "이보다 덜 긴급한 알림은 보내지 않음"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification that goes away after a time of its own"
+msgstr "시간이 지나면 스스로 사라지는 알림은 보내지 않음"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send notifications only while this computer is locked or has been left alone for 5 minutes"
+msgstr "이 컴퓨터가 잠겨 있거나 5분 동안 방치된 동안에만 알림 보내기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send pages and links from the browser"
+msgstr "브라우저의 페이지와 링크 보내기"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Send the clipboard"
+msgstr "클립보드 보내기"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send the clipboard to {name}"
+msgstr "{name}에 클립보드 보내기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send the clipboard, text or a file, to one device"
+msgstr "클립보드, 텍스트 또는 파일을 장치 하나에 보내기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send them to each other"
+msgstr "각 장치에 보내기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this application's notifications"
+msgstr "이 앱의 알림 보내기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text"
+msgstr "이 텍스트 보내기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text instead"
+msgstr "대신 이 텍스트 보내기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send this text to every device"
+msgstr "이 텍스트를 모든 장치에 보내기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send to"
+msgstr "보낼 대상"
+
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to device"
+msgstr "장치로 보내기"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to {device}"
+msgstr "{device}에 보내기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copied to this device"
+msgstr "지금 복사한 내용을 이 장치에 보내기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copy to this device"
+msgstr "복사한 내용을 이 장치에 보내기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send what is copied here to the device"
+msgstr "여기에서 복사한 내용을 장치에 보내기"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-dolphin.desktop
+msgid "Send with Rust Connect"
+msgstr "Rust Connect로 보내기"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Send {what} to"
+msgstr "{what}를 보낼 대상"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {count} files to {device}"
+msgstr "{device}에 파일 {count}개 전송 중"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {file} to {device}"
+msgstr "{file}을(를) {device}에 전송 중"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sending…"
+msgstr "보내는 중…"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent the text to {device_id}."
+msgstr "{device_id}에 텍스트를 보냈습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sent to this device."
+msgstr "이 장치에 보냈습니다."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs src/cli/commands/sound.rs
+msgid "Sent to {device_id}."
+msgstr "{device_id}에 보냈습니다."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Sent to {name}"
+msgstr "{name}에 보냄"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {count} files to {device}"
+msgstr "{device}에 파일 {count}개 보냄"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {done} of {count} files to {device}"
+msgstr "{device}에 파일 {count}개 중 {done}개 보냄"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {file} to {device}"
+msgstr "{file}을(를) {device}에 보냄"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {link} to {device_id}."
+msgstr "{link}을(를) {device_id}에 보냈습니다."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {name} ({size} bytes) to {device_id}."
+msgstr "{name} ({size}바이트)을(를) {device_id}에 보냈습니다."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "Sent."
+msgstr "보냈습니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Set the clipboard content on connected devices"
+msgstr "연결된 장치의 클립보드 내용 설정"
+
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "설정"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Settings for this device"
+msgstr "이 장치의 설정"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "파일 공유"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a device's battery"
+msgstr "장치의 배터리 표시"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a notification on a device"
+msgstr "장치에 알림 표시"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show a notification on the device"
+msgstr "장치에 알림 표시"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a phone's signal, for each SIM"
+msgstr "SIM별로 전화의 신호 표시"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup for a call on the device"
+msgstr "장치의 통화에 대한 알림 표시"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device has charged to this much; 0 for none"
+msgstr "장치의 충전률이 이 값에 도달하면 알림 표시; 없으면 0"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device is fully charged"
+msgstr "장치가 완전히 충전되면 알림 표시"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device's battery is low"
+msgstr "장치의 배터리가 부족하면 알림 표시"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show an icon in the desktop's tray"
+msgstr "데스크톱 트레이에 아이콘 표시"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show daemon health and device count"
+msgstr "데몬 상태와 장치 수 표시"
+
+# Machine translation.
+#: src/plugins/share/opening.rs
+msgid "Show in folder"
+msgstr "폴더에 표시"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show it there"
+msgstr "거기에 표시"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change this computer's name, who can find it, and where else it announces itself"
+msgstr "이 컴퓨터의 이름, 다른 장치가 이 컴퓨터를 찾는 방법, 다른 곳에서 자신을 알리는 방식을 표시하거나 변경"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change what is set for a device"
+msgstr "장치에 설정된 내용을 표시하거나 변경"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the files being sent and received, or cancel a transfer"
+msgstr "전송·수신 중인 파일을 표시하거나 전송을 취소"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the key and certificate fingerprints of a paired device"
+msgstr "페어링된 장치의 키와 인증서 지문 표시"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the sound outputs of another computer, or change one"
+msgstr "다른 컴퓨터의 소리 출력 장치 표시 또는 변경"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on a device, or control it"
+msgstr "장치에서 재생 중인 내용 표시 또는 제어"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on the device as a player of this desktop"
+msgstr "장치에서 재생 중인 내용을 이 데스크톱의 재생기로 표시"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show who is calling"
+msgstr "누가 전화 중인지 표시"
+
+#: src/api/ui/index.html
+msgid "Shuffle"
+msgstr "무순서 재생"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sign in"
+msgstr "로그인"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): none"
+msgstr "신호({sim}): 없음"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): {bars} of 4, {network}"
+msgstr "신호({sim}): 4칸 중 {bars}칸, {network}"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: none"
+msgstr "신호: 없음"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: {bars} of 4, {network}"
+msgstr "신호: 4칸 중 {bars}칸, {network}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slide remote"
+msgstr "슬라이드 리모콘"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slides"
+msgstr "슬라이드"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something did not work"
+msgstr "문제가 발생했습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something does not work"
+msgstr "기능이 작동하지 않습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound"
+msgstr "소리"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound file"
+msgstr "소리 파일"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Sound this computer makes when the device looks for it; \"\" for the default"
+msgstr "장치가 이 컴퓨터를 찾을 때 이 컴퓨터가 내는 소리; 기본값은 \"\""
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound when this device looks for this computer"
+msgstr "이 장치가 이 컴퓨터를 찾을 때의 소리"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start"
+msgstr "시작"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in."
+msgstr "애플리케이션 메뉴에서 Rust Connect를 시작하거나 <code>rust-connect open</code>을 실행하십시오: 로그인한 상태로 이 페이지가 열립니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start a log"
+msgstr "로그 시작"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Start it. Then do what does not work"
+msgstr "실행하십시오. 그런 다음 오작동하는 동작을 해 보십시오"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Still in use: close what has the files open and try again."
+msgstr "아직 사용 중입니다: 파일을 열고 있는 것을 닫고 다시 시도하십시오."
+
+# Machine translation.
+#: src/api/ui/index.html src/plugins/findthisdevice.rs
+msgid "Stop"
+msgstr "중지"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop announcing it to this address"
+msgstr "이 주소로 알림 중지"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop it ringing instead"
+msgstr "대신 울림 중지"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Stop ringing"
+msgstr "울림 중지"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop this computer ringing for a device that looks for it"
+msgstr "장치가 찾아올 때 이 컴퓨터의 울림 중지"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Stop using it as a monitor"
+msgstr "장치를 외부 모니터로 사용 중지"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "TCP/UDP port"
+msgstr "TCP/UDP 포트"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "TYPE"
+msgstr "유형"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tab goes there too. Shift and Tab leaves this field."
+msgstr "Tab 키로 거기에도 이동합니다. Shift와 Tab을 누르면 이 필드를 벗어납니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Take files from the device"
+msgstr "장치에서 파일 가져오기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take files from this device"
+msgstr "이 장치에서 파일 가져오기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take what this device copied"
+msgstr "이 장치에서 복사한 내용 가져오기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Talk to the extension of a browser. The browser starts this"
+msgstr "브라우저 확장과 통신합니다. 브라우저가 이것을 시작합니다"
+
+#: src/api/ui/index.html
+msgid "Technical details"
+msgstr "자세히 보기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it has charged to this percentage (0: do not):"
+msgstr "이 백분율까지 충전되면 알려 주십시오(0: 알리지 않음):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is fully charged"
+msgstr "완전히 충전되면 알려 주십시오"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is low"
+msgstr "배터리가 부족하면 알려 주십시오"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Test Notification"
+msgstr "알림 테스트"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text copied on the phone appears here when the phone sends it."
+msgstr "휴대폰에서 복사한 텍스트는 휴대폰이 보내면 여기에 나타납니다."
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}"
+msgstr "{name}에서 공유한 텍스트"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}, on the clipboard"
+msgstr "{name}에서 공유한 텍스트, 클립보드에 있음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link received"
+msgstr "텍스트나 링크를 받음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link to send"
+msgstr "보낼 텍스트나 링크"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text sent"
+msgstr "텍스트를 보냄"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Text to put on the clipboard"
+msgstr "클립보드에 넣을 텍스트"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "That did not arrive: {error}"
+msgstr "전달되지 않았습니다: {error}"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/services/tray.rs
+msgid "That did not work"
+msgstr "작동하지 않았습니다"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "That needs a program for remote desktops, such as KRDC."
+msgstr "KRDC 같은 원격 데스크톱 프로그램이 필요합니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device can have it ring"
+msgstr "장치를 울리게 할 수 있습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device changes the volume here"
+msgstr "장치에서 여기 음량을 조절합니다"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "The device could not be told."
+msgstr "장치에 알리지 못했습니다."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device could not show it."
+msgstr "장치에서 표시하지 못했습니다."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device did not answer."
+msgstr "장치에서 응답하지 않았습니다."
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "The device gave no key to compare."
+msgstr "장치에서 비교할 키를 주지 않았습니다."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has no program for remote desktops, such as KRDC."
+msgstr "장치에 KRDC 같은 원격 데스크톱 프로그램이 없습니다."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has not said how large its screen is."
+msgstr "장치가 화면 크기를 알려주지 않았습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device moves the pointer and types here"
+msgstr "장치로 포인터를 움직이고 입력할 수 있습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device points at and turns slides"
+msgstr "장치로 슬라이드를 가리키고 넘길 수 있습니다"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device reported an error."
+msgstr "장치에서 오류를 보고했습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device runs those you allow it"
+msgstr "장치는 허용한 명령만 실행합니다"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device's answer cannot be used."
+msgstr "장치의 응답을 사용할 수 없습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's certificate (SHA-256): {fingerprint}"
+msgstr "장치의 인증서(SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's commands"
+msgstr "장치의 명령"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's files"
+msgstr "장치의 파일"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's keyboard"
+msgstr "장치의 키보드"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's notifications"
+msgstr "장치의 알림"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "The device:"
+msgstr "장치:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The edge of the screen this device is behind:"
+msgstr "이 장치가 놓인 화면의 가장자리:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The files are larger than 20 MB together."
+msgstr "파일 크기의 합이 20 MB를 넘습니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The files, as paths or file:// URLs, and the links"
+msgstr "경로 또는 file:// URL로 지정한 파일과 링크"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The folder to open, by its name, when the device has several"
+msgstr "장치에 여러 폴더가 있으면 이름으로 열 폴더"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The key with a logo on it"
+msgstr "로고가 있는 키"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The name other devices show; \"\" for this computer's own"
+msgstr "다른 장치에 표시되는 이름; 이 컴퓨터 자체는 \"\""
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The number of the transfer to cancel"
+msgstr "취소할 전송 번호"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The one it uses"
+msgstr "장치가 사용하는 출력"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone has sent nothing older."
+msgstr "휴대폰은 더 오래된 내용을 보내지 않았습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone keeps it"
+msgstr "휴대폰이 보관합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone sends its level when it connects and when it changes. How long it lasts is shown once its level has changed a few times."
+msgstr "휴대폰은 연결될 때와 수준이 바뀔 때 자신의 수준을 보냅니다. 남은 시간은 수준이 몇 번 바뀐 뒤에 표시됩니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's choice"
+msgstr "휴대폰이 선택한 것"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's signal and network"
+msgstr "휴대폰의 신호 및 네트워크"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The text; \"-\" reads it from standard input"
+msgstr "텍스트; \"-\"는 표준 입력에서 읽음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The whole mouse is given back with Escape."
+msgstr "Escape 키를 누르면 마우스 전체가 다시 돌아옵니다."
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "There are many devices on this network that it is not paired with. Paired devices still connect."
+msgstr "이 네트워크에는 페어링되지 않은 장치가 많습니다. 페어링된 장치는 계속 연결됩니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "There is nothing to send."
+msgstr "보낼 것이 없습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are sent once \"Notifications from this computer\" is on, above."
+msgstr "위의 \"이 컴퓨터의 알림\"을 켜면 전송됩니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown here, and can be answered"
+msgstr "여기에 표시되며, 답장할 수 있습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown on the device too"
+msgstr "장치에도 표시됩니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer"
+msgstr "이 컴퓨터"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer has no clipboard to put it on."
+msgstr "이 컴퓨터에는 클립보드가 없어 넣을 수 없습니다."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "This computer needs KRDP (the program krdpserver) for that."
+msgstr "그러려면 이 컴퓨터에 KRDP(krdpserver 프로그램)가 필요합니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's certificate (SHA-256): {fingerprint}"
+msgstr "이 컴퓨터의 인증서(SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs once the call is answered"
+msgstr "통화가 연결된 뒤 이 컴퓨터의 출력 장치"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs while the device rings"
+msgstr "장치가 울리는 동안 이 컴퓨터의 출력 장치"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's sound:"
+msgstr "이 컴퓨터의 소리:"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "This computer:"
+msgstr "이 컴퓨터:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
+msgstr "이 데스크톱은 프로그램에서 어떤 출력도 받지 않습니다. 자체 설정에서 다음과 같이 명령을 연결하십시오: rust-connect ring NAME"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device"
+msgstr "이 장치"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device may unlock this computer, not only lock it"
+msgstr "이 장치는 이 컴퓨터를 잠글 뿐 아니라 잠금 해제할 수도 있습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device sees and controls what plays on this computer"
+msgstr "이 장치는 이 컴퓨터에서 재생되는 것을 보고 제어합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This needs \"Notifications from this computer\" turned on in Settings, which also sends it those shown here."
+msgstr "설정에서 \"이 컴퓨터의 알림\"을 켜야 합니다. 여기 표시된 알림도 그 설정으로 전송됩니다."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "This program may not make a drawing tablet. See \"The phone's mouse and keyboard do nothing\" in docs/troubleshooting.md."
+msgstr "이 프로그램은 그래픽 태블릿을 만들지 못할 수 있습니다. docs/troubleshooting.md의 \"The phone's mouse and keyboard do nothing\"을 참고하십시오."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Thread {id}"
+msgstr "대화 {id}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of its screen"
+msgstr "화면의 한 가장자리로"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of the screen"
+msgstr "화면의 한 가장자리로"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Title"
+msgstr "제목"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "To the device"
+msgstr "장치로"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Touchpad and keyboard"
+msgstr "터치패드와 키보드"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Transfers"
+msgstr "전송"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Try it"
+msgstr "해 보기"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Turn one plugin on or off for a device"
+msgstr "장치의 플러그인 하나 켜기 또는 끄기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Turned off, as the dialog for the keys was closed."
+msgstr "키를 위한 대화 상자가 닫혀서 꺼졌습니다."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Type on a device"
+msgstr "장치에 입력"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the device"
+msgstr "장치에서 입력"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the phone with this keyboard"
+msgstr "이 키보드로 휴대폰에 입력"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Typed on {device_id}."
+msgstr "{device_id}에서 입력됨."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unauthorized (401)"
+msgstr "인증되지 않음(401)"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "알 수 없음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Artist"
+msgstr "알 수 없는 아티스트"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Title"
+msgstr "알 수 없는 제목"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Unknown caller"
+msgstr "알 수 없는 발신자"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unlock it"
+msgstr "잠금 해제"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unlock its screen"
+msgstr "화면 잠금 해제"
+
+#: src/api/ui/index.html
+msgid "Unmount"
+msgstr "마운트 해제"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unmount a device's files"
+msgstr "장치의 파일 마운트 해제"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "Unmounted the files of {device_id}."
+msgstr "{device_id}의 파일을 마운트 해제함."
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "페어링 해제"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unpair a device"
+msgstr "장치 페어링 해제"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Unpaired {device_id}."
+msgstr "{device_id} 페어링 해제됨."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Usage:"
+msgstr "사용법:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one"
+msgstr "다른 컴퓨터를 이 컴퓨터의 외부 모니터로 사용"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one\n\nThis computer needs KRDP (the program krdpserver) for it, the other one a program for remote desktops, such as KRDC."
+msgstr "다른 컴퓨터를 이 컴퓨터의 외부 모니터로 사용\n\n이 컴퓨터에는 KRDP(krdpserver 프로그램)가 필요하고, 다른 컴퓨터에는 KRDC 같은 원격 데스크톱 프로그램이 필요합니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it as an extra monitor"
+msgstr "외부 모니터로 사용"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it from here"
+msgstr "여기서 사용"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use it no longer"
+msgstr "더 이상 사용하지 않음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it with this computer's mouse and keyboard"
+msgstr "이 컴퓨터의 마우스와 키보드로 사용"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Use the phone as a touchpad, keyboard and slide remote"
+msgstr "휴대폰을 터치패드, 키보드 및 슬라이드 리모컨으로 사용"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use the whole mouse"
+msgstr "마우스 전체 사용"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
+msgid "Use your phone, tablet and other computers from this one"
+msgstr "이 컴퓨터에서 휴대폰, 태블릿 및 다른 컴퓨터를 사용"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key (SAS): {sas}"
+msgstr "확인 키(SAS): {sas}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key unavailable — compare on the phone side."
+msgstr "확인 키를 사용할 수 없습니다 — 휴대폰 쪽에서 비교하십시오."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Verification key:"
+msgstr "확인 키:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Verification key: {key}"
+msgstr "확인 키: {key}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "가상 디스플레이"
+
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "볼륨"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Waiting for pairing to complete (up to {seconds}s)..."
+msgstr "페어링이 완료될 때까지 대기 중(최대 {seconds}초)..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What `/bin/sh -c` runs here. Not needed for lock, restart, log out, power off and suspend"
+msgstr "여기서 `/bin/sh -c`로 실행하는 것. 잠금, 재시작, 로그아웃, 전원 끄기 및 절전에는 필요 없음"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What a command line can go on with. The shells use this"
+msgstr "명령줄에서 이어 붙일 수 있는 것. 셸이 이것을 사용합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What a new command runs"
+msgstr "새 명령이 실행하는 것"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What happened since this page was opened"
+msgstr "이 페이지를 연 뒤 일어난 일"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What is copied on one can be pasted on the other"
+msgstr "한쪽에서 복사한 것은 다른 쪽에 붙여 넣을 수 있습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it moves when it points at slides:"
+msgstr "슬라이드를 가리킬 때 움직이는 것:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it runs, as in a terminal"
+msgstr "터미널에서처럼 실행하는 것"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it says. Can be left out when a file goes with it"
+msgstr "보낼 내용. 파일과 함께 보낼 때는 생략할 수 있음"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it shows instead of \"Ping!\""
+msgstr "\"Ping!\" 대신 표시할 것"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What plays on this device is a player of this desktop: media keys, panel, lock screen"
+msgstr "이 장치에서 재생되는 것은 이 데스크톱의 재생기입니다: 미디어 키, 패널, 잠금 화면"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What tells you of a kind of event: popup, sound, both or nothing, and a sound file if you like (call=both:/path/ring.ogg)"
+msgstr "어떤 종류의 이벤트를 알려줄지: 팝업, 소리, 둘 다 또는 아무것도 없음, 원한다면 소리 파일도 (call=both:/path/ring.ogg)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What tells you of events"
+msgstr "이벤트를 알려줄 것"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device moves when it points at slides"
+msgstr "장치가 슬라이드를 가리킬 때 움직이는 것"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device shows"
+msgstr "장치가 보여주는 것"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What this device and this computer do for each other"
+msgstr "이 장치와 이 컴퓨터가 서로를 위해 하는 일"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What you type here is typed there"
+msgstr "여기서 입력한 것은 그쪽에 입력됩니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What {name} runs"
+msgstr "{name}이(가) 실행하는 것"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Where to"
+msgstr "저장 위치"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which application it says it is from"
+msgstr "어느 애플리케이션에서 왔는지"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which output, from the list. Default: the one in use"
+msgstr "목록에서 선택할 출력 장치. 기본값: 사용 중인 장치"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which player. Default: the one that plays"
+msgstr "사용할 재생기. 기본값: 재생 중인 재생기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "While it rings:"
+msgstr "벨이 울리는 동안:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is calling is shown here"
+msgstr "여기에 발신자가 표시됩니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is it for?"
+msgstr "누구를 위한 것입니까?"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Whose contacts name the people in the device's messages"
+msgstr "장치의 메시지에 나오는 사람을 이름으로 부를 연락처"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With the GSConnect extension, for <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> and <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome and its relatives</a>. It works with this program once this is on."
+msgstr "GSConnect 확장을 <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> 및 <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome 및 그 유사 브라우저</a>에서 사용할 수 있습니다. 이를 켜면 이 프로그램과 함께 작동합니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their picture"
+msgstr "사진과 함께"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their text, not only the title"
+msgstr "제목만이 아니라 본문과 함께"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
+msgstr "파일을 지정하지 않으면 데스크톱의 기본 소리를 사용합니다. \"방해 금지\"는 모두 무음으로 유지합니다."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Write the message with"
+msgstr "메시지를 작성할 프로그램"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Your desktop may be asking you for the keys now."
+msgstr "이제 데스크톱에서 키 입력을 요구할 수도 있습니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "a device name or id is required"
+msgstr "장치 이름 또는 ID가 필요합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "a red dot"
+msgstr "빨간 점"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "also when a shared text ends with one"
+msgstr "공유한 텍스트가 링크로 끝날 때도"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "an electric spark"
+msgstr "전기 불꽃"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; --json cannot prompt for confirmation — compare the verification key (it is on the device record) and re-run with --yes"
+msgstr "들어온 페어링 요청이 대기 중입니다. --json에서는 확인을 요청할 수 없으니 확인 키(장치 기록에 있음)를 비교하고 --yes와 함께 다시 실행하십시오"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; re-run with --yes to accept it non-interactively"
+msgstr "들어온 페어링 요청이 대기 중입니다. --yes와 함께 다시 실행하여 비대화형으로 수락하십시오"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered"
+msgstr "답함"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered, {seconds} s"
+msgstr "답함, {seconds}초"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "as it is"
+msgstr "그대로"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "bottom edge"
+msgstr "아래쪽 가장자리"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "cancelled"
+msgstr "취소됨"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "cannot reach daemon at {url}: {why}"
+msgstr "데몬에 연결할 수 없습니다 ({url}): {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read --config {path}: {why}"
+msgstr "--config {path}을(를) 읽을 수 없습니다: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read the API key file {path}: {why}"
+msgstr "API 키 파일 {path}을(를) 읽을 수 없습니다: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/share.rs
+msgid "cannot read {path}: {why}"
+msgstr "{path}을(를) 읽을 수 없습니다: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/report.rs
+msgid "cannot write {path}: {why}"
+msgstr "{path}에 쓸 수 없습니다: {why}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "default"
+msgstr "기본값"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "dismiss"
+msgstr "무시"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "done"
+msgstr "완료됨"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "error: {why}"
+msgstr "오류: {why}"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "failed"
+msgstr "실패"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "failed reading response from {url}: {why}"
+msgstr "{url}의 응답을 읽지 못했습니다: {why}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "failed, {done} of {count} done"
+msgstr "실패, {count}개 중 {done}개 완료"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "failed, {done} of {files} done"
+msgstr "실패, {files}개 중 {done}개 완료"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file"
+msgstr "파일"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file {count}, {name}"
+msgstr "파일 {count}개, {name}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "file {id} ({kind})"
+msgstr "파일 {id} ({kind})"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "file {number}: {file}"
+msgstr "파일 {number}: {file}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "given to the phone"
+msgstr "휴대폰에 전달됨"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "in use"
+msgstr "사용 중"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "is the daemon running? systemctl --user status rust-connect"
+msgstr "데몬이 실행 중입니까? systemctl --user status rust-connect"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "it offers no command '{wanted}'"
+msgstr "'{wanted}' 명령을 제공하지 않습니다"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "it tells of no outputs"
+msgstr "출력 장치가 없다고 알려줍니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "it was cancelled on this computer"
+msgstr "이 컴퓨터에서 취소됨"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "it was cancelled on this computer."
+msgstr "이 컴퓨터에서 취소되었습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "left edge"
+msgstr "왼쪽 가장자리"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "lower"
+msgstr "낮추기"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "me"
+msgstr "나"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "missed"
+msgstr "놓침"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "missed call"
+msgstr "놓친 통화"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "muted"
+msgstr "음소거됨"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "never, a popup has a button for it"
+msgstr "사용 안 함, 팝업에 단추가 있습니다"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "new"
+msgstr "새"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "no API key: pass --api-key, set RUST_CONNECT_API_KEY, or start the daemon once so it writes {path}"
+msgstr "API 키 없음: --api-key를 지정하거나 RUST_CONNECT_API_KEY를 설정하거나, 데몬을 한 번 실행하여 {path}에 저장하십시오"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no device is connected"
+msgstr "연결된 장치가 없습니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "no device matches '{wanted}'"
+msgstr "'{wanted}'에 해당하는 장치가 없습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "no exception"
+msgstr "예외 없음"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no program was found to open it with"
+msgstr "열어 줄 프로그램을 찾지 못했습니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nobody answered in time"
+msgstr "시간 내에 아무도 응답하지 않았습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nobody answered in time."
+msgstr "시간 내에 아무도 응답하지 않았습니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "none"
+msgstr "없음"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "not kept; pair again to see it"
+msgstr "기억되지 않음, 다시 페어링하면 표시됨"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "not paired: {reason}"
+msgstr "페어링되지 않음: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "not sent"
+msgstr "전송되지 않음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nothing"
+msgstr "없음"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nothing matches '{wanted}'"
+msgstr "'{wanted}'에 일치하는 항목이 없습니다"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "nothing plays there"
+msgstr "재생 중인 것이 없습니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "off, its dialog was closed"
+msgstr "꺼짐, 대화 상자가 닫힘"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "on {device}"
+msgstr "{device}에서"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, but: {problem}"
+msgstr "켜져 있음, 하지만: {problem}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, the desktop may be asking for the keys"
+msgstr "켜짐, 데스크톱이 키를 요구하고 있을 수 있음"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "pairing timed out after {seconds}s — the phone's pairing window closes after ~30s; run `rust-connect pair {device_id}` again to retry"
+msgstr "페어링이 {seconds}초 후에 시간 초과됨 — 휴대전화의 페어링 창은 약 30초 후에 닫힘; 다시 시도하려면 `rust-connect pair {device_id}` 실행"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "paused"
+msgstr "일시 정지됨"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "plays"
+msgstr "재생 중"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "press {button}"
+msgstr "{button} 누르기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "rang"
+msgstr "벨 울림"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "reply"
+msgstr "답장"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "right edge"
+msgstr "오른쪽 가장자리"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ringing"
+msgstr "벨 울리는 중"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "sending"
+msgstr "보내는 중"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "several are called '{wanted}': use the key from the list"
+msgstr "'{wanted}'이라는 명령이 여러 개입니다: 목록에 있는 키를 사용하십시오"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "several devices are connected, and no popup can ask which: use --device"
+msgstr "여러 장치가 연결되어 있고 알림으로 대상을 물을 수 없습니다: --device를 사용하십시오"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "the API key file {path} is empty"
+msgstr "API 키 파일 {path}가 비어 있습니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the accept did not complete the pairing — the daemon reported '{status}'. The request most likely expired and an outgoing pairing was started instead; check the phone, and run `rust-connect unpair {device_id}` if it shows an unexpected request."
+msgstr "수락이 페어링을 완료하지 못했습니다 — 데몬이 '{status}'를 보고했습니다. 요청이 만료되어 대신 발신 페어링이 시작되었을 가능성이 높습니다; 휴대전화를 확인하고, 예상치 못한 요청이 표시되면 `rust-connect unpair {device_id}`를 실행하십시오."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device could not be reached"
+msgstr "장치에 접근할 수 없음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device could not be reached."
+msgstr "장치에 접근할 수 없습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device itself"
+msgstr "장치 자체"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device refused, or took its request back"
+msgstr "장치가 거부했거나 요청을 철회했습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device refused, or took its request back."
+msgstr "장치가 거부했거나 요청을 철회했습니다."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device's clock and this computer's are more than half an hour apart"
+msgstr "장치 시계와 이 컴퓨터의 시계가 30분 이상 차이 납니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device's clock and this computer's are more than half an hour apart."
+msgstr "장치 시계와 이 컴퓨터의 시계가 30분 이상 차이 납니다."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "the files are larger than 20 MB together"
+msgstr "파일 크기를 모두 합치면 20 MB를 넘습니다"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "the files are still in use; close what has them open and try again"
+msgstr "파일이 아직 사용 중입니다; 파일을 열고 있는 프로그램을 닫고 다시 시도하십시오"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the list"
+msgstr "목록"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the mouse pointer"
+msgstr "마우스 포인터"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pairing request from {device_id} is no longer pending — its ~25s window closed; ask the phone to send it again, then re-run"
+msgstr "{device_id}의 페어링 요청이 더 이상 대기 중이 아닙니다 — 약 25초의 창이 닫혔습니다; 휴대전화에 다시 보내도록 요청한 다음 다시 실행하십시오"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pending request changed while awaiting confirmation: its verification key no longer matches the one displayed. Re-run and compare the new key before accepting."
+msgstr "확인을 기다리는 동안 대기 중인 요청이 바뀌었습니다: 확인 키가 표시된 키와 더 이상 일치하지 않습니다. 다시 실행하고 수락하기 전에 새 키를 비교하십시오."
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "the phone"
+msgstr "휴대전화"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "there is no command {key}"
+msgstr "명령 {key}이(가) 없습니다"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "there is nothing to type"
+msgstr "입력할 것이 없습니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer has no clipboard to put it on"
+msgstr "이 컴퓨터에는 이를 넣을 클립보드가 없습니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer is not announced to {address}"
+msgstr "이 컴퓨터는 {address}에 알리지 않았습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this computer's address book"
+msgstr "이 컴퓨터의 주소록"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this desktop takes none from programs"
+msgstr "이 데스크톱은 프로그램에서 가져오는 것이 없습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this song"
+msgstr "이 노래"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "top edge"
+msgstr "위쪽 가장자리"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/device.rs src/cli/commands/messages.rs
+msgid "unknown"
+msgstr "알 수 없음"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "volume {volume}"
+msgstr "음량 {volume}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "waiting"
+msgstr "대기 중"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "when shared as a link"
+msgstr "링크로 공유할 때"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging"
+msgstr "{charge}%, 충전 중"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging, {time} until full"
+msgstr "{charge}%, 충전 중, 만충될 때까지 {time}"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, {time} until empty"
+msgstr "{charge}%, 소진될 때까지 {time}"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "{command} on {name}"
+msgstr "{name}의 {command}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} (see `rust-connect commands`)"
+msgstr "{count}개 (`rust-connect commands` 참조)"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "{count} files"
+msgstr "파일 {count}개"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "{count} items"
+msgstr "항목 {count}개"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} set apart (see `rust-connect notify-apps`)"
+msgstr "{count}개 분리됨 (`rust-connect notify-apps` 참조)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{device_id} is no monitor."
+msgstr "{device_id}은(는) 모니터가 아닙니다."
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not received from {device}"
+msgstr "{device}에서 {file}을(를) 받지 못했습니다"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not sent to {device}"
+msgstr "{device}로 {file}을(를) 보내지 못했습니다"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{key} is in the config file, for every device: change it there"
+msgstr "{key}은(는) 모든 장치에 대해 설정 파일에 있습니다: 거기서 변경하십시오"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{label}: sound file"
+msgstr "{label}: 소리 파일"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{name}  except {except}"
+msgstr "{name}  {except} 제외"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} ({count} messages)"
+msgstr "{name} (메시지 {count}개)"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "{name} could not pair"
+msgstr "{name} 페어링에 실패했습니다"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} has charged"
+msgstr "{name}의 배터리가 설정한 수준에 도달했습니다"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} is fully charged"
+msgstr "{name}의 배터리가 완전히 충전되었습니다"
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "{name} is looking for this computer"
+msgstr "{name}이(가) 이 컴퓨터를 찾고 있습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} is looking for this computer."
+msgstr "{name}이(가) 이 컴퓨터를 찾고 있습니다."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} is not a monitor"
+msgstr "{name}은(는) 모니터가 아닙니다"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/plugins/notification/answer.rs
+msgid "{name} is not connected"
+msgstr "{name}이(가) 연결되지 않았습니다"
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "{name} wants to pair"
+msgstr "{name}이(가) 페어링하려고 합니다"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} wants to use this screen"
+msgstr "{name}이(가) 이 화면을 사용하려고 합니다"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent (after {done} of {files} files): {reason}"
+msgstr "{name}을(를) 보내지 못했습니다(파일 {files}개 중 {done}개 전송 후): {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} was not sent: {error}"
+msgstr "{name}을(를) 보내지 못했습니다: {error}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent: {reason}"
+msgstr "{name}을(를) 보내지 못했습니다: {reason}"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name}: battery low"
+msgstr "{name}: 배터리 부족"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {command} (for every device, from the config file)"
+msgstr "{name}: {command} (모든 장치에 적용, 설정 파일에서 가져옴)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {network}, signal {strength} of 4"
+msgstr "{name}: {network}, 신호 {strength}/4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{network}, signal {strength} of 4"
+msgstr "{network}, 신호 {strength}/4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{number}: click to remove"
+msgstr "{number}: 클릭하여 제거"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} does not say how large it is; send a copy of it"
+msgstr "{path}의 크기를 알려주지 않음; 사본을 보내십시오"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "{path} is not a file"
+msgstr "{path}은(는) 파일이 아닙니다"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} is not a regular file"
+msgstr "{path}은(는) 일반 파일이 아닙니다"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{size} bytes so far"
+msgstr "지금까지 {size}바이트"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{strength} of 4"
+msgstr "{strength}/4"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "{time} of {length}"
+msgstr "{length} 중 {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{used}/{room} in {count} messages"
+msgstr "{used}/{room} ({count}개 메시지에서)"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} from {device}"
+msgstr "{device}에서 {what}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} to {device}"
+msgstr "{device}에 {what}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "— compare with the phone"
+msgstr "— 휴대폰과 비교"

@@ -1,0 +1,4232 @@
+# Esperanto translation of Rust Connect.
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: eo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{name}' needs a command to run"
+msgstr "'{name}' bezonas komandon por ruli"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' is ambiguous — matches: {devices}"
+msgstr "'{wanted}' estas ambigua — kongruas: {devices}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' matches more than one"
+msgstr "'{wanted}' kongruas kun pli ol unu"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "(from the config file)"
+msgstr "(el la agorddosiero)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "(no name)"
+msgstr "(sen nomo)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "(picture or attachment)"
+msgstr "(bildo aŭ kunsendaĵo)"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "(picture or file)"
+msgstr "(bildo aŭ dosiero)"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "--open is for files: a device opens links as it is set to"
+msgstr "--open estas por dosieroj: la aparato malfermas ligilojn laŭ sia agordo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "0 to 100"
+msgstr "0 ĝis 100"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "<code>%1</code> in it stands for the device's name."
+msgstr "<code>%1</code> en ĝi staras por la nomo de la aparato."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device"
+msgstr "Aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device wants to pair"
+msgstr "Aparato volas parigiĝi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A file of the kind {kind}"
+msgstr "Dosiero de tipo {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A folder cannot be sent. Open it and choose its files."
+msgstr "Dosierujo ne povas esti sendita. Malfermu ĝin kaj elektu ĝiajn dosierojn."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A link opens on the device, a text goes on its clipboard"
+msgstr "Ligilo malfermiĝas sur la aparato, teksto iras al la tondujo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "A modern, API-first reimplementation of KDE Connect in Rust"
+msgstr "Moderna, API-unua reimplemento de KDE Connect en Rust"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
+msgstr "Pasvorto estas rekonata nur se la programo, de kiu ĝi estis kopita, markas ĝin kiel tian. Aliaj estas senditaj kiel ajna teksto."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A phone does not appear"
+msgstr "Telefono ne aperas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A short hello, to see that the connection works"
+msgstr "Saluton, por kontroli ke la konekto funkcias"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "API key"
+msgstr "API-ŝlosilo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file"
+msgstr "API-ŝlosilo (klienta reĝimo); defaŭlte: la dosiero api_key en la datodosierujo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
+msgstr "API-ŝlosilo (klienta reĝimo); defaŭlte: la dosiero api_key en la datodosierujo.\n\nŜlosilo pasita en la komandolinio estas videbla al ĉiu uzanto de la maŝino per la listo de procezoj (`ps`, `/proc/<pid>/cmdline`). Preferu `RUST_CONNECT_API_KEY` aŭ la ŝlosildosiero en la datodosierujo."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API server port"
+msgstr "Pordo de la API-servilo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {hours} h {minutes} min left"
+msgstr "Ĉirkaŭ {hours} h {minutes} min restas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {minutes} min left"
+msgstr "Ĉirkaŭ {minutes} min restas"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "Akcepti"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Accept an incoming pairing request without prompting"
+msgstr "Akcepti venantan parigpeton sen peti konfirmon"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Accept only if it shows the same key: {key}"
+msgstr "Akceptu nur se ĝi montras la saman ŝlosilon: {key}"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Accept only if the device shows the same key: {key}"
+msgstr "Akceptu nur se la aparato montras la saman ŝlosilon: {key}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Accept pairing?"
+msgstr "Akcepti parigon?"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Across a VPN, add its address under \"This computer\"."
+msgstr "Tra VPN, aldonu ĝian adreson sub \"Ĉi tiu komputilo\"."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Add"
+msgstr "Aldoni"
+
+#: src/cli/mod.rs
+msgid "Add a command"
+msgstr "Aldoni komandon"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "Aldoni komandon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Add files to the desktop's list of recent files. The daemon uses this"
+msgstr "Aldoni dosierojn al la listo de lastaj dosieroj de la labortablo. La daemono uzas tion"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "Ĉiuj dosieroj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also look for devices at these addresses, for a VPN or a network that blocks broadcasts"
+msgstr "Ankaŭ serĉi aparatojn ĉe tiuj adresoj, por VPN aŭ por reto kiu blokas dissendojn"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also send passwords copied from a password manager"
+msgstr "Ankaŭ sendi pasvortojn kopiitajn el pasvortmanaĝero"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Android needs \"Remote mouse\" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps."
+msgstr "Android bezonas, ke \"Fora muso\" estu permesita en KDE Connect tie. Ĝia meza klako estas Home, ĝia dekstra klako Back aŭ Menu, ĝia duobla klako malfermas la lastajn aplikaĵojn."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
+msgstr "Anoncu ĝin ankaŭ al tiu IP-adreso aŭ gastnomo, por aparato en VPN aŭ en reto kiu blokas dissendojn"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce this computer again, for devices that did not show up"
+msgstr "Annonci ĉi tiun komputilon denove, por aparatoj kiuj ne aperis"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Announced. Devices that hear it appear within seconds."
+msgstr "Anoncitaj. Aparatoj kiuj aŭdas ĝin aperas post kelkaj sekundoj."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+msgstr "Anoncitaj. Aparatoj kiuj aŭdas ĝin aperas en `rust-connect devices` post kelkaj sekundoj."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Another computer shows who is calling"
+msgstr "Alia komputilo montras kiu vokas"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Answer one that takes a reply"
+msgstr "Respondi al voko kiu akceptas respondon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Application to change, named as in the list"
+msgstr "Aplikaĵo por ŝanĝi, nomita same kiel en la listo"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Arguments"
+msgstr "Argumentoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask again"
+msgstr "Peti denove"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ask the device to open the file once it has it"
+msgstr "Peti al la aparato malfermi la dosieron, tuj kiam ĝi havas ĝin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask the phone again"
+msgstr "Peti al la telefono denove"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked for {name}."
+msgstr "Petis {name}."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked it to stop ringing."
+msgstr "Petis ĝin ĉesi sonorigi."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to be a monitor. A popup says it if that fails."
+msgstr "Petis {device_id} esti monitoro. Sciigo raportas tion se ĝi malsukcesis."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to lock."
+msgstr "Petis {device_id} ŝlosi."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Asked {device_id} to ring."
+msgstr "Petis {device_id} sonorigi."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to unlock."
+msgstr "Petis {device_id} malŝlosi."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the device…"
+msgstr "Petas la aparaton…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the phone…"
+msgstr "Petas la telefonon…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Attach"
+msgstr "Kunsendi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Back"
+msgstr "Repli"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery"
+msgstr "Baterio"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery & signal"
+msgstr "Baterio kaj signalo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery low or charged"
+msgstr "Bateria malplena aŭ ŝargita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery of this device"
+msgstr "Baterio de ĉi tiu aparato"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%"
+msgstr "Baterio: {percent}%"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%, charging"
+msgstr "Baterio: {percent}%, ŝargante"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers, in both directions"
+msgstr "Inter komputiloj, en ambaŭ direktoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other"
+msgstr "Inter komputiloj: unu montras monitoron de la alia. Bezonas KRDP ĉe la unua komputilo kaj KRDC ĉe la alia"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Body"
+msgstr "Korpo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse files"
+msgstr "Foliumi dosierojn"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Browse its files"
+msgstr "Foliumi ĝiajn dosierojn"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Browse the files of {name}"
+msgstr "Foliumi la dosierojn de {name}"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Browse the phone's files in the file manager"
+msgstr "Foliumi la dosierojn de la telefono en la dosieradministrilo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse them in the file manager"
+msgstr "Foliumi ilin en la dosieradministrilo"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "Foliumi ĉi tiun aparaton"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls"
+msgstr "Vokoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls."
+msgstr "Vokoj aperos ĉi tie ekde nun. Se iu ne aperas, kontrolu, ĉu KDE Connect sur la telefono povas legi vokojn."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls on this computer's modem"
+msgstr "Vokoj en la modemo de ĉi tiu komputilo"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "Fotilaj bildoj"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "Nuligi"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Cancelled transfer {id}."
+msgstr "Nuligita transdono {id}."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "Cannot draw here with {name}"
+msgstr "Ne eblis desegni ĉi tie kun {name}"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "Cannot show the files of {name}"
+msgstr "Ne eblis montri la dosierojn de {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Change the command with this key, from the list, instead"
+msgstr "Anstataŭe, ŝanĝu la komandon kun ĉi tiu ŝlosilo el la listo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change the keys in your desktop's settings, under this program's shortcuts."
+msgstr "Ŝanĝu la klavojn en la agordoj de via labortabla, sub la mallongigoj de ĉi tiu programo."
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Change them on it"
+msgstr "Ŝanĝu ilin sur ĝi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change them on the device"
+msgstr "Ŝanĝu ilin sur la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Charging ⚡"
+msgstr "Ŝarĝante ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose a device from the list."
+msgstr "Elektu aparaton el la listo."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose files"
+msgstr "Elektu dosierojn"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose…"
+msgstr "Elekti…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Clear it on the device"
+msgstr "Vakigi ĝin sur la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Click to remove"
+msgstr "Klaku por forigi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Clipboard"
+msgstr "Tondujo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Clipboard content will appear here..."
+msgstr "La enhavo de la tondujo aperos ĉi tie..."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {device_id}."
+msgstr "Tondujo sendita al {device_id}."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {devices} device(s)."
+msgstr "Tondujo sendita al {devices} aparatoj."
+
+#: src/api/ui/index.html
+msgid "Close"
+msgstr "Fermi"
+
+# Machine translation.
+#: src/api/ui/index.html src/l10n/help.rs
+msgid "Commands"
+msgstr "Komandoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands it runs when asked"
+msgstr "Komandoj, kiujn ĝi rulas kiam oni petas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands on this computer"
+msgstr "Komandoj en ĉi tiu komputilo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands this device can run here"
+msgstr "Komandoj, kiujn ĉi tiu aparato povas ruli ĉi tie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common commands"
+msgstr "Oftaj komandoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common ones"
+msgstr "Oftaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Compare this code with the one shown on your phone"
+msgstr "Komparu ĉi tiun kodon kun la kodo montrata sur via telefono"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Compare this code with the one shown on your phone."
+msgstr "Komparu ĉi tiun kodon kun la kodo montrata sur via telefono."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect"
+msgstr "Konekti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over Bluetooth"
+msgstr "Konekti per Bluetooth"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over the network"
+msgstr "Konekti per la reto"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "Konektita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connecting..."
+msgstr "Konektado..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Contacts"
+msgstr "Kontaktoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Control"
+msgstr "Regilo"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Control it"
+msgstr "Regi ĝin"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Control what plays here from there, and the other way round"
+msgstr "Regi kion ludas ĉi tie, de tie, kaj inverse"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Control {name}"
+msgstr "Regi {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Conversation to send it to, by its number from the list"
+msgstr "Konversacio al kiu sendi ĝin, laŭ ĝia numero en la listo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied"
+msgstr "Kopiita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied files and pictures, up to"
+msgstr "Kopiitaj dosieroj kaj bildoj, ĝis"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copy"
+msgstr "Kopi"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Copy {code}"
+msgstr "Kopi {code}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not copy"
+msgstr "Ne eblis kopi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not load this conversation: {error}"
+msgstr "Ne eblis ŝargi ĉi tiun konversacion: {error}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not read {name}"
+msgstr "Ne eblis legi {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Critical"
+msgstr "Kritika"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Daemon REST API base URL (client mode)"
+msgstr "Baza URL de REST-API de la daemo (klienta reĝimo)"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Daemon:  ok (up {uptime})"
+msgstr "Daemo:  ok (funkciis dum {uptime})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device"
+msgstr "Aparato"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "Aparatnomo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device locked from here"
+msgstr "Aparato ŝlosita de ĉi tie"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name (default: hostname)"
+msgstr "Aparatnomo (defaŭlte: nomo de la maŝino)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID"
+msgstr "Aparatnomo aŭ ID, aŭ la komenco de ĝia ID"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID (see `rust-connect devices`)"
+msgstr "Aparatnomo aŭ ID, aŭ la komenco de ĝia ID (vidu `rust-connect devices`)"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "Aparatoj"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Devices: {total} known"
+msgstr "Aparatoj: {total} konataj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Disable the REST API server"
+msgstr "Malebligi la REST API-servilon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discharging"
+msgstr "Malŝarĝante"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnect"
+msgstr "Malkonekti"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "Forĵeti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Dismiss all"
+msgstr "Forĵeti ĉiujn"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "Forĵeti ĉiujn sciigojn"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Do not send from {name} what matches"
+msgstr "Ne sendi de {name} tion, kio kongruas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Downloads"
+msgstr "Elŝutoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drag here to move its pointer. Click, hold and scroll as usual."
+msgstr "Tenu ĉi tien por movi ĝian montrilon. Klaku, tenu kaj rulumu kiel kutime."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Draw here on the screen of a tablet"
+msgstr "Desenu ĉi tie sur la ekrano de la tabulo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drawing tablet"
+msgstr "Desenotabulo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drop files, text or links here, or"
+msgstr "Faligu dosierojn, tekston aŭ ligilojn ĉi tie, aŭ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "During a call on this device"
+msgstr "Dum voko sur ĉi tiu aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Each controls what plays on the other"
+msgstr "Ĉiu regas tion, kio ludas sur la alia"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Edge of the screen where the mouse and keyboard go over to the device"
+msgstr "Rando de la ekrano, kie la muso kaj klavaro transiras al la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Encryption"
+msgstr "Ĉifrado"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "End"
+msgstr "Finigi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file"
+msgstr "Finigi ĝin kaj skribi ĝin al dosiero"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Finigi ĝin kaj skribi ĝin al dosiero\n\nLa nomoj de ĉi tiu komputilo, de ĝia uzanto kaj de la aparatoj ne estas inkluzitaj. Tralegu ĝin antaŭ ol doni ĝin: la nomoj de dosieroj kaj de tio, kio ludas, povas esti en ĝi."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):"
+msgstr "Enigu la IP:PORT de la aparato por konekti (ekzemple 192.168.1.10:1716):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Everything is logged in detail now."
+msgstr "Nun ĉio estas detale registrita."
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Everything is logged in detail now. Do what does not work, then: rust-connect report save"
+msgstr "Nun ĉio estas detale registrita. Faru tion, kio ne funkcias, poste: rust-connect report save"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Except those whose title or text matches this; \"\" for no exception"
+msgstr "Escepto tiujn, kies titolo aŭ teksto kongruas kun tio; \"\" por neniu escepto"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Extra monitor"
+msgstr "Ekstra monitoro"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "Dosiero"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "File to go with it; repeat it for more"
+msgstr "Dosiero por akompani ĝin; ripetu por pli da dosieroj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files"
+msgstr "Dosieroj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files sent and received"
+msgstr "Senditaj kaj ricevitaj dosieroj"
+
+# Machine translation.
+#: src/services/folder_chooser.rs
+msgid "Files to send"
+msgstr "Dosieroj por sendi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files, links and text"
+msgstr "Dosieroj, ligoj kaj teksto"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files: {count}"
+msgstr "Dosieroj: {count}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Find it by its sound"
+msgstr "Trovu ĝin per ĝia sono"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Find the phone by having it ring"
+msgstr "Trovu la telefonon lasante ĝin sonorigi"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/folder_chooser.rs
+msgid "Folder for received files"
+msgstr "Dosierujo por ricevitaj dosieroj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Folder for what the device sends, with %1 for the device's name; \"\" for the Downloads folder"
+msgstr "Dosierujo por tio, kion la aparato sendas, kun %1 por la nomo de la aparato; \"\" por la dosierujo Downloads"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Por raporto, konservu registro: komencu ĝin, faru tion, kio ne funkcias, poste konservu ĝin. La nomoj de ĉi tiu komputilo, de ĝia uzanto kaj de viaj aparatoj ne estas inkluzitaj. Traregu ĝin antaŭ ol disdoni ĝin: la nomoj de dosieroj kaj de kio ludas povas esti en ĝi."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way."
+msgstr "Por kiam oni ne havas koman reton. Unue parigu la du aparatojn en la Bluetooth-agordoj de ambaŭ. Tiel la dosieroj estas multe pli malrapidaj."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Forward"
+msgstr "Antaŭen"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Found. This computer does not ring any more."
+msgstr "Trovita. Ĉi tiu komputilo ne plu sonorigas."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE."
+msgstr "Libera programaro, GPL 2 aŭ pli nova. Ĝi parolas la KDE Connect-protokolon kaj ne estas farita de KDE."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From the device"
+msgstr "De la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From these applications, except where the title or text matches (a regular expression):"
+msgstr "El tiuj ĉi aplikaĵoj, escepte kie la titolo aŭ teksto kongruas (regula esprimo):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {hours} h {minutes} min"
+msgstr "Plena post ĉirkaŭ {hours} h {minutes} min"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {minutes} min"
+msgstr "Plena post ĉirkaŭ {minutes} min"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Get or set the shared clipboard (default: get)"
+msgstr "Akiri aŭ agordi la komunan tondujon (defaŭlto: akiri)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Getting it from the phone…"
+msgstr "Akirante ĝin de la telefono…"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Given to the phone to send."
+msgstr "Donita al la telefono por sendi."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go on so many seconds, or back with a minus"
+msgstr "Antaŭen je tiel da sekundoj, aŭ malantaŭen per minus"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go to so many seconds from the start"
+msgstr "Iri al tiel da sekundoj de la komenco"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "HTTP {status}"
+msgstr "HTTP {status}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have browsers start `browser-host`, or not. The daemon uses this"
+msgstr "Havu la retumilojn startigi `browser-host`, aŭ ne. La daemono uzas tion"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices connect over the network"
+msgstr "Havu la aparatoj konektiĝi per la reto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices that are paired in your Bluetooth settings also connect over Bluetooth"
+msgstr "Havu ankaŭ la aparatoj, kiuj estas parigitaj en viaj Bluetooth-agordoj, konektiĝi per Bluetooth"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Have it on the same network as this computer. Guest networks usually keep devices apart."
+msgstr "Havu ĝin en la sama reto kiel ĉi tiu komputilo. Gastretaj retoj kutime tenas la aparatojn apartaj."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the GSConnect extension of Firefox, Chrome and the like send pages, links and pictures with this program"
+msgstr "Havu la GSConnect-etendaĵo de Firefox, Chrome kaj similaĵoj sendi paĝojn, ligojn kaj bildojn per ĉi tiu programo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
+msgstr "Havu la labormedo peti vin per klavopremoj, kiuj sonorigu aparaton, sendu al ĝi la tondujon ktp. (Plasma, GNOME, Hyprland). Aliloke, ligu komandojn kiel `rust-connect ring NAME` en la agordoj de la labormedo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Hello from rust-connect!"
+msgstr "Saluton de rust-connect!"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Help and about"
+msgstr "Helpo kaj Pri"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "How loud, 0 to 100"
+msgstr "Kiom laŭte, 0 ĝis 100"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "ID"
+msgstr "ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ID: {id}..."
+msgstr "ID: {id}..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "IP address or host name"
+msgstr "IP-adreso aŭ gastnomo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Icon in the desktop's tray"
+msgstr "Ikono en la taskbreto de la labormedo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Idle timeout in seconds (0=disabled)"
+msgstr "Malaktiva tempolimigo en sekundoj (0=malebligita)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Incoming call"
+msgstr "Envenanta voko"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Incoming call on {on}"
+msgstr "Envenanta voko sur {on}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Incoming pairing request from {device_id}."
+msgstr "Envenanta parigpeto de {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Install KDE Connect on it and keep it open the first time."
+msgstr "Instalu KDE Connect sur ĝi kaj lasu ĝin malfermita la unuan fojon."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It could not be locked."
+msgstr "Ne eblis ŝlosi ĝin."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It could not open the program for remote desktops."
+msgstr "Ne eblis malfermi la programon por foraj labormedoj."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no desktop."
+msgstr "Ĝi ne havas labormedon."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no program for remote desktops."
+msgstr "Ĝi ne havas programon por foraj labormedoj."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It has not said."
+msgstr "Ĝi ne diris."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It is locked now."
+msgstr "Nun ĝi estas ŝlosita."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It is not on a network with this one."
+msgstr "Ĝi ne estas en reto kun ĉi tiu."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is on your clipboard."
+msgstr "Ĝi estas en via tondujo."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is playing already"
+msgstr "Ĝi jam ludas"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It offers none."
+msgstr "Ĝi ne havas elirojn."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It offers none. Phones never do."
+msgstr "Ĝi ne havas elirojn. Telefonoj neniam havas."
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "It rings until it is found."
+msgstr "Ĝi sonorigas ĝis ĝi estos trovita."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "It runs in the background on any desktop, with a web page, an icon in the tray and a command line."
+msgstr "Ĝi funkcias en la fono ĉe iu ajn labormedo, kun retpaĝo, ikono en la taskbreto kaj komandlinio."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "It tells of no outputs. Computers do, phones do not."
+msgstr "Ĝi ne raportas elirojn. Komputiloj raportas, telefonoj ne."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "It was called off."
+msgstr "Ĝi estis nuligita."
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Its clock and this computer's are more than half an hour apart."
+msgstr "Ĝia horloĝo kaj tiu de ĉi tiu komputilo diferas je pli ol duon horo."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its id from the list, or a part only it has"
+msgstr "Ĝia identigilo el la listo, aŭ fragmento, kiun havas nur ĝi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its key, from the list"
+msgstr "Ĝia ŝlosilo el la listo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard."
+msgstr "Ĝia klavaro ne estas preta. En telefono, malfermu tekstokampo kaj elektu la KDE Connect-klavaron."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its level here, and that of this computer there"
+msgstr "Ĝia nivelo ĉi tie, kaj tiu de ĉi tiu komputilo tie"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Its list of commands opens on its own screen."
+msgstr "Ĝia listo de komandoj malfermiĝas sur propra ekrano."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its mouse and keyboard on this computer"
+msgstr "Ĝia muso kaj klavaro en ĉi tiu komputilo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its name or key, from the list"
+msgstr "Ĝia nomo aŭ ŝlosilo, el la listo"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Its notification can be answered once it is back."
+msgstr "Ĝia sciigo povas esti respondata post ĝia reveno."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, as `show` prints it"
+msgstr "Ĝia numero, kiel `show` presas ĝin"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, from the list"
+msgstr "Ĝia numero, el la listo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "KDE Connect's own"
+msgstr "Propra de KDE Connect"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "KRDP ended and did not say why."
+msgstr "KRDP finiĝis sen klarigi la kialon."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep a detailed log, to attach to a report of something that does not work"
+msgstr "Teni detalan registron, por kunmeti ĝin al raporto pri io, kio ne funkcias"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep the devices' folders in the file managers' side panels. The daemon uses this"
+msgstr "Teni la dosierujojn de la aparatoj en la flankpaneloj de la dosieradministriloj. La daemono uzas tion"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keep the screen on"
+msgstr "Teni la ekranon ŝaltita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keyboard"
+msgstr "Klavaro"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keyboard shortcuts"
+msgstr "Klavkombinoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keys that ring a device, send it the clipboard, run its commands and more."
+msgstr "Ŝlosiloj por sonorigi aparaton, sendi al ĝi la tondujon, ruli ĝiajn komandojn kaj pli."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Known problems and what to do"
+msgstr "Konataj problemoj kaj kion fari"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Largest copied file or picture to send or take"
+msgstr "Plej granda kopita dosiero aŭ bildo por sendi aŭ ricevi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Last synced: {time}"
+msgstr "Lasta sinkronigo: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Least urgent one to send"
+msgstr "Plej malurganta por sendi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Left click"
+msgstr "Maldekstra klako"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let devices that are not paired find this computer"
+msgstr "Lasi neparigitajn aparatojn trovi ĉi tiun komputilon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Let ports 1714 to 1764, TCP and UDP, through this computer's firewall."
+msgstr "Lasi la pordojn 1714 ĝis 1764, TCP kaj UDP, pasi tra la fajroŝtono de ĉi tiu komputilo."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device see and control what plays on this computer"
+msgstr "Lasi la aparaton vidi kaj regi tion, kio ludas sur ĉi tiu komputilo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device unlock this computer, not only lock it"
+msgstr "Lasi la aparaton malŝlosi ĉi tiun komputilon, ne nur ŝlosi ĝin"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "Let them find it"
+msgstr "Lasi ilin trovi ĝin"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Link from {name}"
+msgstr "Ligilo de {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Link sent"
+msgstr "Ligilo sendita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Links from it open here by themselves:"
+msgstr "Ligiloj el ĝi aŭtomate malfermiĝas ĉi tie:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a device's notifications, or answer one"
+msgstr "Listi sciigojn de aparato, aŭ respondi unu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's calls since it connected"
+msgstr "Listi vokojn de telefono ekde ĝia konekto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's contacts"
+msgstr "Listi kontakojn de telefono"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's conversations, read one, send a message, or save a file from one"
+msgstr "Listi konversaciojn de telefono, legi unu, sendi mesaĝon, aŭ konservi dosieron el unu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List known devices"
+msgstr "Listi konatajn aparatojn"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the applications whose notifications a device is sent, or change one"
+msgstr "Listi la aplikaĵojn, kies sciigojn oni sendas al aparato, aŭ ŝanĝi unu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands a device can run on this computer, add or remove one"
+msgstr "Listi la komandojn, kiujn aparato povas ruli sur ĉi tiu komputilo, aldoni aŭ forigi unu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands another device offers, or run one"
+msgstr "Listi la komandojn, kiujn alia aparato proponas, aŭ ruli unu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the plugins and whether each is on for a device"
+msgstr "Listi la kromprogramojn kaj ĉu ĉiu estas ŝaltita por aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Loading..."
+msgstr "Ŝargado..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Lock a device that can be locked, such as another computer"
+msgstr "Ŝlosi aparaton, kiu povas esti ŝlosita, ekzemple alian komputilon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock its screen"
+msgstr "Ŝlosi ĝian ekranon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock the screen"
+msgstr "Ŝlosi la ekranon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Locking"
+msgstr "Ŝlosado"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Log"
+msgstr "Registro"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Log level"
+msgstr "Nivelo de registro"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Low: all of them"
+msgstr "Malalta: ĉiuj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
+msgstr "MB, kopita bildo je plej 100 MB (nur komputiloj; telefonoj prenas tekston)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Machine-readable JSON output (client mode)"
+msgstr "Maŝinlegema JSON-elsuto (kliento-modo)"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Make it ring"
+msgstr "Igi ĝin sonorigi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Make it the one the computer uses"
+msgstr "Igi ĝin tiun, kiun la komputilo uzas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Media"
+msgstr "Medio"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Message"
+msgstr "Mesaĝo"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Messages"
+msgstr "Mesaĝoj"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Messages of {name}"
+msgstr "Mesaĝoj de {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Middle click"
+msgstr "Meza klako"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Missed call"
+msgstr "Maltrafita voko"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Missed call on {on}"
+msgstr "Maltrafita voko ĉe {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mobile signal"
+msgstr "Mobila signalo"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "More options…"
+msgstr "Pli da opcioj…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount a device's files and show where they are"
+msgstr "Munti dosierojn de aparato kaj montri kie ili estas"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount the device's files whenever it connects"
+msgstr "Munti la dosierojn de la aparato ĉiufoje kiam ĝi konektiĝas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mount them whenever the device connects"
+msgstr "Munti ilin ĉiufoje kiam la aparato konektiĝas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse and keyboard"
+msgstr "Muso kaj klavaro"
+
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "Silentigi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mute this computer's microphone"
+msgstr "Silentigi la mikrofonon de ĉi tiu komputilo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mute this computer's microphone once the call is answered"
+msgstr "Silentigi la mikrofonon de ĉi tiu komputilo tuj post la respondo al la voko"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Muted"
+msgstr "Silentigita"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "NAME"
+msgstr "NOMO"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "Nomo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of a new command"
+msgstr "Nomo de nova komando"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of {name}"
+msgstr "Nomo de {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name or number"
+msgstr "Nomo aŭ numero"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name other devices show"
+msgstr "Nomo, kiun aliaj aparatoj montras"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for calls and messages"
+msgstr "Nomoj kaj bildoj por vokoj kaj mesaĝoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for its calls and messages come from:"
+msgstr "Nomoj kaj bildoj por ĝiaj vokoj kaj mesaĝoj venas el:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Never synced"
+msgstr "Neniam sinkronigita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New devices can find it"
+msgstr "Novaj aparatoj povas trovi ĝin"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "New devices can no longer find this computer"
+msgstr "Novaj aparatoj ne povas plu trovi ĉi tiun komputilon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New message"
+msgstr "Nova mesaĝo"
+
+#: src/api/ui/index.html
+msgid "Next"
+msgstr "Sekva"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No SIM"
+msgstr "Neniu SIM"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No active notifications"
+msgstr "Neniu aktiva sciigo"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No application has shown a notification here yet"
+msgstr "Neniu aplikaĵo jam montris sciigon ĉi tie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No contact is called {name}."
+msgstr "Neniu kontakto nomiĝas {name}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversation found"
+msgstr "Konversacio ne trovita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversations yet"
+msgstr "Ankoraŭ neniuj konversacioj"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "No conversations yet."
+msgstr "Ankoraŭ neniuj konversacioj."
+
+# Machine translation.
+#: src/services/tray.rs src/services/tray/menu.rs
+msgid "No device is connected"
+msgstr "Neniu aparato estas konektita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No devices here. Is KDE Connect open on the phone, and is it on the same network?"
+msgstr "Neniuj aparatoj ĉi tie. Ĉu KDE Connect estas malfermita sur la telefono, kaj ĉu ĝi estas en la sama reto?"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "No devices known."
+msgstr "Neniuj konataj aparatoj."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No file manager could be started on this computer."
+msgstr "Neniu dosieradministrilo povis esti lanĉita sur ĉi tiu komputilo."
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "No file manager could be started."
+msgstr "Neniu dosieradministrilo povis esti lanĉita."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "No files were sent or received."
+msgstr "Neniuj dosieroj estis senditaj aŭ ricevitaj."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No longer pairing with {device_id}."
+msgstr "Ne plu parigita kun {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No media playing"
+msgstr "Neniu ludata plurmedio"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No messages stored for this conversation yet."
+msgstr "Ankoraŭ neniuj mesaĝoj konservitaj por ĉi tiu konversacio."
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "Neniuj parigitaj aparatoj"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "No port is free."
+msgstr "Neniu pordo estas libera."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No telephony events recorded"
+msgstr "Neniu telefona evento registrita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None has shown a notification yet."
+msgstr "Neniu ankoraŭ montris sciigon."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is blanked while the device is connected"
+msgstr "Neniu estas malplenaigita dum la aparato estas konektita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is sent while \"do not disturb\" is on here."
+msgstr "Neniu estas sendata dum \"ne perturbu\" estas ŝaltita ĉi tie."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None that go away after a time of their own"
+msgstr "Neniu, kiu malaperas post sia propra tempo"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "None yet"
+msgstr "Ankoraŭ neniu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None yet."
+msgstr "Ankoraŭ neniu."
+
+# Machine translation.
+#: src/cli/commands/device.rs src/cli/commands/notifications.rs
+msgid "None."
+msgstr "Neniu."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Normal"
+msgstr "Normala"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Not on the network: that is turned off (`rust-connect computer --lan on`)."
+msgstr "Ne en la reto: tio estas malŝaltita (`rust-connect computer --lan on`)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not on the network: that is turned off under \"This computer\"."
+msgstr "Ne en la reto: tio estas malŝaltita sub \"Ĉi tiu komputilo\"."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not paired: {reason}"
+msgstr "Ne parigita: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not running"
+msgstr "Ne rulas"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Not sent to {name}"
+msgstr "Ne sendita al {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not sent: {error}"
+msgstr "Ne sendita: {error}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Nothing here of conversation {conversation}."
+msgstr "Nenio ĉi tie de la konversacio {conversation}."
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "Nothing plays there."
+msgstr "Nenio ludas tie."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notification from a device"
+msgstr "Sciigo de aparato"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "Sciigoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications from this computer"
+msgstr "Sciigoj de ĉi tiu komputilo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications this computer sends to the device"
+msgstr "Sciigoj kiujn ĉi tiu komputilo sendas al la aparato"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Number to send it to; repeat it for a group"
+msgstr "Numero al kiu sendi ĝin; ripetu ĝin por grupo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Older messages"
+msgstr "Malnovaj mesaĝoj"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
+msgstr "Sur Android alvenas la parigpeto kiel silenta sciigo — kontrolu la sciigomfalon."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "On the clipboard: {filename}"
+msgstr "En la tondujo: {filename}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Once you answer:"
+msgstr "Post kiam vi respondas:"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Ongoing call on {on}"
+msgstr "Daŭtiva voko sur {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only paired devices and the addresses above were told: this computer is hidden."
+msgstr "Nur parigitaj aparatoj kaj la adresoj supre estis informitaj: ĉi tiu komputilo estas kaŝita."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
+msgstr "Nur parigitaj aparatoj kaj la adresoj agorditaj por ĝi estis informitaj: ĉi tiu komputilo estas kaŝita (`rust-connect computer --visible on`)."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only the last so many messages"
+msgstr "Nur la lastaj kelkaj mesaĝoj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those that are paired and connected"
+msgstr "Nur tiuj, kiuj estas parigitaj kaj konektitaj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those with this in their name, numbers or addresses"
+msgstr "Nur tiuj, kiuj havas tion en sia nomo, numeroj aŭ adresoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only while this computer is locked, or has been left alone for 5 minutes"
+msgstr "Nur dum ĉi tiu komputilo estas ŝlosita, aŭ restis lasita sola dum 5 minutoj"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "Malfermi"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/main.qml src/services/shortcuts.rs src/services/tray/menu.rs
+msgid "Open Rust Connect"
+msgstr "Malfermi Rust Connect"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen"
+msgstr "Malfermi Rust Connect, aŭ sendi dosierojn kaj ligilojn al aparat petita sur la ekrano"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen\n\nWhat the applications menu and the file managers start. `sms:` links open a new message, `kdeconnect:` ones a device's files."
+msgstr "Malfermi Rust Connect, aŭ sendi dosierojn kaj ligilojn al aparat petita sur la ekrano\n\nKion la aplikaĵmenuo kaj la dosieradministriloj startas. Ligiloj `sms:` malfermas novan mesaĝon, `kdeconnect:`-oj la dosierojn de aparato."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open a device's files in the file manager, mounting them if need be"
+msgstr "Malfermi la dosierojn de aparato en la dosieradministrilo, muntante ilin se necese"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open in full"
+msgstr "Malfermi en plenkranon"
+
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "Malfermi en Tekstredaktilo"
+
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "Malfermi Ligon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
+msgstr "Malfermi aŭtomate ligilojn de la aparato: neniam, tiujn kunhavigitajn kiel ligilojn, aŭ ankaŭ unu ĉe la fino de teksto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open the list on the device's own screen, to change it"
+msgstr "Malfermi la liston sur la propra ekrano de la aparato, por ŝanĝi ĝin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open them on the device"
+msgstr "Malfermi ilin sur la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open {kind}"
+msgstr "Malfermi {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Opens them in this computer's file manager."
+msgstr "Malfermas ilin en la dosieradministrilo de ĉi tiu komputilo."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Options"
+msgstr "Opcioj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
+msgstr "Aŭ algluu la ŝlosilon el <code>~/.local/share/rust-connect/api_key</code>"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "PAIRED AT"
+msgstr "PARIGITA JE"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "Parigi"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "Parigi aparaton…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pair request"
+msgstr "Parigpeto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pair with a device (shows the verification code and waits)"
+msgstr "Parigi kun aparato (montras la kontrolkodon kaj atendas)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired"
+msgstr "Parigita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired devices find it either way."
+msgstr "Parigitaj aparatoj trovas ĝin ambaŭmaniere."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Paired with {device_id}."
+msgstr "Parigita kun {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing Request Pending"
+msgstr "Parigo alpetiĝis"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Pairing request sent to {device_id}."
+msgstr "Parigpeto sendita al {device_id}."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Path to configuration file (TOML)"
+msgstr "Vojo al agorda dosiero (TOML)"
+
+#: src/api/ui/index.html
+msgid "Pause"
+msgstr "Paŭzi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pause music and video here"
+msgstr "Pauzi muzikon kaj videon ĉi tie"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here once the call is answered"
+msgstr "Pauzi kion ludas ĉi tie kiam la voko estas respondita"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here while the device rings"
+msgstr "Pauzi kion ludas ĉi tie dum la aparato sonoras"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pauses what plays here while the phone is in use"
+msgstr "Paŭzas kion ludas ĉi tie dum la telefono estas en uzo"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "Phone and tablet connection"
+msgstr "Konekto de telefono kaj tabuleto"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-send.desktop
+msgid "Phone or other device (Rust Connect)"
+msgstr "Telefono aŭ alia aparato (Rust Connect)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pick one of their numbers from the list."
+msgstr "Elekti unu el iliaj telefonnumeroj el la listo."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "Ping"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Ping sent to {device_id}."
+msgstr "Ping sendita al {device_id}."
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "Ping!"
+
+#: src/api/ui/index.html
+msgid "Play"
+msgstr "Ludi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Playing the saved sound"
+msgstr "Ludante la konservitan sonon"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "Bonvolu elekti dosieron"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Plugin name, as listed by `rust-connect plugins <device-id>`"
+msgstr "Nomo de kromprogramo, listigita de `rust-connect plugins <device-id>`"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Popup"
+msgstr "Sciigo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Position"
+msgstr "Pozicio"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press one of its buttons"
+msgstr "Premi unu el ĝiaj butonoj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press this key, after the text; repeat it for more"
+msgstr "Premi ĉi tiun klavon post la teksto; ripeti por pli"
+
+#: src/api/ui/index.html
+msgid "Previous"
+msgstr "Antaŭa"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print a conversation"
+msgstr "Presi konversacion"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print help"
+msgstr "Presi helpon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print the current clipboard content"
+msgstr "Presi la nunan enhavon de la tondujo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their full IDs, one for each line"
+msgstr "Presi iliajn plenajn ID-ojn, unu po linio"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their names; after the ID with --ids"
+msgstr "Presi iliajn nomojn; post la ID kun --ids"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print this computer's own ID"
+msgstr "Presi la propran ID de ĉi tiu komputilo"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print version"
+msgstr "Presi version"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print what makes a shell complete these commands"
+msgstr "Presi tion, kio igas ŝelon kompletigi ĉiujn komandojn"
+
+#: src/cli/commands.rs
+msgid "Protocol version:"
+msgstr "Protokolversio:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Protocol version: {version}"
+msgstr "Versio de protokolo: {version}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
+msgstr "Pushi la montrilon tra la rando de la ekrano por uzi ĉi tiun aparaton kun la muso kaj klavaro de ĉi tiu komputilo. Tio funkcias post ŝaltigo de \"Uzi ĝin kun la muso kaj klavaro de ĉi tiu komputilo\" supre."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/mod.rs
+msgid "Put it all back when the call ends"
+msgstr "Meti ĉion reen lokon kiam la voko finiĝas"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put the last text a device sent on the clipboard here"
+msgstr "Meti la lastan tekston, kiun sendis aparato, sur la tondujon ĉi tie"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put what the device copies on the clipboard here"
+msgstr "Meti tion, kion la aparato kopias, sur la tondujon ĉi tie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Put what this device copies on my clipboard"
+msgstr "Meti tion, kion ĉi tiu aparato kopias, sur mian tondujon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Quiet during calls"
+msgstr "Silenta dum vokoj"
+
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "Forlasi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Read and write the phone's SMS here"
+msgstr "Legi kaj skribi la SMS-ojn de la telefono ĉi tie"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {count} files from {device}"
+msgstr "Ricevis {count} dosierojn de {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {done} of {count} files from {device}"
+msgstr "Ricevis {done} el {count} dosieroj de {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {file} from {device}"
+msgstr "Ricevis {file} de {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {count} files from {device}"
+msgstr "Ricevante {count} dosierojn de {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {file} from {device}"
+msgstr "Ricevante {file} de {device}"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "Refreŝigi"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "Malakcepti"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Reject the device's pairing request, or take back the one sent to it"
+msgstr "Malakcepti la parigpeton de la aparato, aŭ anuleli la peton senditan al ĝi"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "Fora Klavaro"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove"
+msgstr "Forigi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Remove a command"
+msgstr "Forigi komandon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove here"
+msgstr "Forigi ĉi tie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {address}"
+msgstr "Forigi {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Repeat"
+msgstr "Ripeti"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "Respondi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Reply to {name}"
+msgstr "Respondi al {name}"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Reply to {name}…"
+msgstr "Respondi al {name}…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Report one, or ask for something"
+msgstr "Raporti unu, aŭ peti ion"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Right click"
+msgstr "Dekstra klako"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring a phone so it can be found"
+msgstr "Sonorigi telefonon por ebligi trovi ĝin"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Ring it"
+msgstr "Sonorigi ĝin"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "Sonorigi mian telefonon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring the device"
+msgstr "Sonorigi la aparaton"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring this computer"
+msgstr "Sonorigi ĉi tiun komputilon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring until somebody is at this computer, not once"
+msgstr "Sonorigi ĝis iu estas ĉe ĉi tiu komputilo, ne nur unufoje"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring until somebody is here, not once"
+msgstr "Sonorigi ĝis iu estas ĉi tie, ne nur unufoje"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Ring {name}"
+msgstr "Sonorigi {name}"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Run a command"
+msgstr "Ruli komandon"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "Ruli komandon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Run here what another computer offers"
+msgstr "Ruli ĉi tie tion, kion alia komputilo proponas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Running"
+msgstr "Funkcianta"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Rust Connect is not running"
+msgstr "Rust Connect ne funkcias"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Rust Connect is not running."
+msgstr "Rust Connect ne funkcias."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
+msgstr "Rust Connect kunligas ĉi tiun komputilon kun la aplikaĵo KDE Connect sur via telefono aŭ tabuleto, kaj kun aliaj komputiloj, kiuj rulas KDE Connect aŭ GSConnect. Ĉio restas en via propra reto kaj estas ĉifrita."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Rust Connect {version} ({commit})"
+msgstr "Rust Connect {version} ({commit})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM"
+msgstr "SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "SIM to use, as the phone numbers them"
+msgstr "SIM por uzi, kiel la telefono ilin nombras"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM {number}"
+msgstr "SIM {number}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "SMS Mesaĝoj"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "STATE"
+msgstr "STATO"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save"
+msgstr "Konservi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Save a picture or file from a message"
+msgstr "Konservi bildon aŭ dosieron el mesaĝo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save the log"
+msgstr "Konservi la protokolon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Saved"
+msgstr "Konservita"
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Saved {file}. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Konservita {file}. Trarigu ĝin antaŭ ol transdoni ĝin: en ĝi povas esti la nomoj de dosieroj kaj de kio ludas."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Saved {path} ({size} bytes)."
+msgstr "Konservis {path} ({size} bajtojn)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search again"
+msgstr "Serĉi denove"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search conversations"
+msgstr "Serĉi konversaciojn"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "See and answer the phone's notifications, and read and write its messages"
+msgstr "Vidi kaj respondi la sciigojn de la telefono, kaj legi kaj skribi ĝiajn mesaĝojn"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "Sendi"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "Sendi Tondujon"
+
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "Sendi mesaĝon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's picture with it"
+msgstr "Sendi la bildon de la sciigo kune kun ĝi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's text, not only its title"
+msgstr "Sendi la tekston de la sciigo, ne nur ĝian titolon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a ping to a device"
+msgstr "Sendi pingon al aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send a text or link"
+msgstr "Sendi tekston aŭ ligon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send copies a password manager marked as secret, too"
+msgstr "Sendi ankaŭ kopiojn, kiujn la pasvortmanaĝero markis kiel sekretajn"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send files to the device"
+msgstr "Sendi dosierojn al la aparato"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send files to {name}"
+msgstr "Sendi dosierojn al {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send files, links or a text to a device"
+msgstr "Sendi dosierojn, ligilojn aŭ tekston al aparato"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Send files, links, text and the clipboard in both directions"
+msgstr "Sendi dosierojn, ligilojn, tekston kaj la tondujon en ambaŭ direktoj"
+
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "Sendi dosierojn…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send it to this device, without asking"
+msgstr "Sendi ĝin al ĉi tiu aparato, sen peti"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification less urgent than this"
+msgstr "Ne sendi sciigon malpli urgentan ol ĉi tiu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification that goes away after a time of its own"
+msgstr "Ne sendi sciigon kio malaperas post sia propra tempo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send notifications only while this computer is locked or has been left alone for 5 minutes"
+msgstr "Sendi sciigojn nur dum ĉi tiu komputilo estas ŝlosita aŭ restis sola dum 5 minutoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send pages and links from the browser"
+msgstr "Sendi paĝojn kaj ligilojn el la retumilo"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Send the clipboard"
+msgstr "Sendi la tondujon"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send the clipboard to {name}"
+msgstr "Sendi la tondujon al {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send the clipboard, text or a file, to one device"
+msgstr "Sendi la tondujon, tekston aŭ dosieron al unu aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send them to each other"
+msgstr "Sendi ilin unu al la alia"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this application's notifications"
+msgstr "Sendi la sciigojn de ĉi tiu aplikaĵo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text"
+msgstr "Sendi ĉi tiun tekston"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text instead"
+msgstr "Sendi ĉi tiun tekston anstataŭe"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send this text to every device"
+msgstr "Sendi ĉi tiun tekston al ĉiu aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send to"
+msgstr "Sendi al"
+
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to device"
+msgstr "Sendi al Aparato"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to {device}"
+msgstr "Sendi al {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copied to this device"
+msgstr "Sendi al ĉi tiu aparato kion mi kopiris"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copy to this device"
+msgstr "Sendi al ĉi tiu aparato kion mi kopias"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send what is copied here to the device"
+msgstr "Sendi al la aparato tion, kio estas kopiita ĉi tie"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-dolphin.desktop
+msgid "Send with Rust Connect"
+msgstr "Sendi per Rust Connect"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Send {what} to"
+msgstr "Sendi {what} al"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {count} files to {device}"
+msgstr "Sendante {count} dosierojn al {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {file} to {device}"
+msgstr "Sendante {file} al {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sending…"
+msgstr "Sendante…"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent the text to {device_id}."
+msgstr "Sendis la tekston al {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sent to this device."
+msgstr "Sendis al ĉi tiu aparato."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs src/cli/commands/sound.rs
+msgid "Sent to {device_id}."
+msgstr "Sendis al {device_id}."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Sent to {name}"
+msgstr "Sendis al {name}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {count} files to {device}"
+msgstr "Sendis {count} dosierojn al {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {done} of {count} files to {device}"
+msgstr "Sendis {done} de {count} dosierojn al {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {file} to {device}"
+msgstr "Sendis {file} al {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {link} to {device_id}."
+msgstr "Sendis {link} al {device_id}."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {name} ({size} bytes) to {device_id}."
+msgstr "Sendis {name} ({size} bajtojn) al {device_id}."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "Sent."
+msgstr "Sendis."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Set the clipboard content on connected devices"
+msgstr "Agordi la enhavon de la tondujo sur konektitaj aparatoj"
+
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "Agordoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Settings for this device"
+msgstr "Agordoj por ĉi tiu aparato"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "Kunhavigi dosieron"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a device's battery"
+msgstr "Montri la baterion de aparato"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a notification on a device"
+msgstr "Montri sciigon sur aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show a notification on the device"
+msgstr "Montri sciigon sur la aparato"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a phone's signal, for each SIM"
+msgstr "Montri la signalon de telefono, por ĉiu SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup for a call on the device"
+msgstr "Montri sciigon pri voko sur la aparato"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device has charged to this much; 0 for none"
+msgstr "Montri sciigon kiam la aparato ŝargis ĝis ĉi tiu nivelo; 0 por neniu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device is fully charged"
+msgstr "Montri sciigon kiam la aparato estas tute ŝargita"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device's battery is low"
+msgstr "Montri sciigon kiam la baterio de la aparato estas malalta"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show an icon in the desktop's tray"
+msgstr "Montri piktogramon en la pleto de la labortablo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show daemon health and device count"
+msgstr "Montri la sanon de la daemono kaj la nombron de aparatoj"
+
+# Machine translation.
+#: src/plugins/share/opening.rs
+msgid "Show in folder"
+msgstr "Montri en dosierujo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show it there"
+msgstr "Montri ĝin tie"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change this computer's name, who can find it, and where else it announces itself"
+msgstr "Montri aŭ ŝanĝi la nomon de ĉi tiu komputilo, kiu povas trovi ĝin, kaj kie ĝi ankaŭ anoncas sin"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change what is set for a device"
+msgstr "Montri aŭ ŝanĝi la agordojn de aparato"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the files being sent and received, or cancel a transfer"
+msgstr "Montri la dosierojn sendatajn kaj ricevitajn, aŭ nuligi transdonon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the key and certificate fingerprints of a paired device"
+msgstr "Montri la fingrospuron de la ŝlosilo kaj de la atestilo de parigita aparato"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the sound outputs of another computer, or change one"
+msgstr "Montri la sonajn elirojn de alia komputilo, aŭ ŝanĝi unu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on a device, or control it"
+msgstr "Montri kio ludas sur aparato, aŭ regi ĝin"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on the device as a player of this desktop"
+msgstr "Montri kio ludas sur la aparato kiel ludanto de ĉi tiu labortablo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show who is calling"
+msgstr "Montri kiu vokas"
+
+#: src/api/ui/index.html
+msgid "Shuffle"
+msgstr "Miksi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sign in"
+msgstr "Ensaluti"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): none"
+msgstr "Signalo ({sim}): neniu"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): {bars} of 4, {network}"
+msgstr "Signalo ({sim}): {bars} el 4, {network}"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: none"
+msgstr "Signalo: neniu"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: {bars} of 4, {network}"
+msgstr "Signalo: {bars} el 4, {network}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slide remote"
+msgstr "Fora regado de lumbildoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slides"
+msgstr "Lumbildoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something did not work"
+msgstr "Io ne funkciis"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something does not work"
+msgstr "Io ne funkcias"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound"
+msgstr "Sono"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound file"
+msgstr "Sondosiero"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Sound this computer makes when the device looks for it; \"\" for the default"
+msgstr "Sono, kiun faras ĉi tiu komputilo, kiam la aparato serĉas ĝin; \"\" por la defaŭlta valoro"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound when this device looks for this computer"
+msgstr "Sono, kiam ĉi tiu aparato serĉas ĉi tiun komputilon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start"
+msgstr "Komenci"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in."
+msgstr "Startigu Rust Connect el la aplikaĵa menuo, aŭ rulu <code>rust-connect open</code>: ĝi malfermas ĉi tiun paĝon, kie vi jam estas konektita."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start a log"
+msgstr "Komenci registron"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Start it. Then do what does not work"
+msgstr "Startigu ĝin. Poste faru tion, kio ne funkcias"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Still in use: close what has the files open and try again."
+msgstr "Ankoraŭ en uzo: fermu tion, kio havas la dosierojn malfermaj, kaj reprovu."
+
+# Machine translation.
+#: src/api/ui/index.html src/plugins/findthisdevice.rs
+msgid "Stop"
+msgstr "Halti"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop announcing it to this address"
+msgstr "Ĉesigi la anoncadon de ĝi al ĉi tiu adreso"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop it ringing instead"
+msgstr "Anstataŭe ĉesigi ĝin sonorigi"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Stop ringing"
+msgstr "Ĉesigi sonorigon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop this computer ringing for a device that looks for it"
+msgstr "Ĉesigi ĉi tiun komputilon sonorigi por aparato, kiu serĉas ĝin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Stop using it as a monitor"
+msgstr "Ĉesigi uzi ĝin kiel monitoro"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "TCP/UDP port"
+msgstr "TCP/UDP-pordo"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "TYPE"
+msgstr "TIPO"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tab goes there too. Shift and Tab leaves this field."
+msgstr "Tab iras ankaŭ tien. Shift kaj Tab lasas ĉi tiun kampon."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Take files from the device"
+msgstr "Preni dosierojn de la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take files from this device"
+msgstr "Preni dosierojn de ĉi tiu aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take what this device copied"
+msgstr "Preni tion, kion ĉi tiu aparato kopiis"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Talk to the extension of a browser. The browser starts this"
+msgstr "Paroli kun la kromprogramo de la navegador. La navegador startigas tion"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Technical details"
+msgstr "Teknikaj detaloj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it has charged to this percentage (0: do not):"
+msgstr "Averto min, kiam ĝi ŝargiĝos ĝis ĉi tiu procento (0: ne):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is fully charged"
+msgstr "Averto min, kiam ĝi estos tute ŝargita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is low"
+msgstr "Averto min, kiam ĝi havos malaltan baterion"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Test Notification"
+msgstr "Testa sciigo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text copied on the phone appears here when the phone sends it."
+msgstr "La teksto kopiita en la telefono aperas ĉi tie, kiam la telefono sendas ĝin."
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}"
+msgstr "Teksto de {name}"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}, on the clipboard"
+msgstr "Teksto de {name}, en la tondujo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link received"
+msgstr "Ricevita teksto aŭ ligilo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link to send"
+msgstr "Teksto aŭ ligilo por sendi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text sent"
+msgstr "Sendita teksto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Text to put on the clipboard"
+msgstr "Teksto por meti en la tondujo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "That did not arrive: {error}"
+msgstr "Tio ne alvenis: {error}"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/services/tray.rs
+msgid "That did not work"
+msgstr "Tio ne funkciis"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "That needs a program for remote desktops, such as KRDC."
+msgstr "Tio bezonas programon por foraj labortabloj, kiel KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device can have it ring"
+msgstr "La aparato povas sonorigi ĝin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device changes the volume here"
+msgstr "La aparato ŝanĝas la laŭtecon ĉi tie"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "The device could not be told."
+msgstr "Ne eblis diri al la aparato."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device could not show it."
+msgstr "La aparato ne povis montri ĝin."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device did not answer."
+msgstr "La aparato ne respondis."
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "The device gave no key to compare."
+msgstr "La aparato ne donis ŝlosilon por kompari."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has no program for remote desktops, such as KRDC."
+msgstr "La aparato ne havas programon por foraj labortabloj, kiel KRDC."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has not said how large its screen is."
+msgstr "La aparato ne deklaris kiel granda estas ĝia ekrano."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device moves the pointer and types here"
+msgstr "La aparato movas la montrilon kaj tajpas ĉi tie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device points at and turns slides"
+msgstr "La aparato montras al kaj turnas lumbildojn"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device reported an error."
+msgstr "La aparato raportis eraron."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device runs those you allow it"
+msgstr "La aparato rulas tiujn, kiujn vi permesas al ĝi"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device's answer cannot be used."
+msgstr "La respondo de la aparato ne estas uzebla."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's certificate (SHA-256): {fingerprint}"
+msgstr "La atestilo de la aparato (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's commands"
+msgstr "La komandoj de la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's files"
+msgstr "La dosieroj de la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's keyboard"
+msgstr "La klavaro de la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's notifications"
+msgstr "La sciigoj de la aparato"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "The device:"
+msgstr "La aparato:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The edge of the screen this device is behind:"
+msgstr "La rando de la ekrano, malantaŭ kiu estas ĉi tiu aparato:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The files are larger than 20 MB together."
+msgstr "La dosieroj kune superas 20 MB."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The files, as paths or file:// URLs, and the links"
+msgstr "La dosieroj, kiel vojoj aŭ file:// URL-oj, kaj la ligiloj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The folder to open, by its name, when the device has several"
+msgstr "La dosierujon malferendan laŭ nomo, kiam la aparato havas plurajn"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The key with a logo on it"
+msgstr "La klavo kun emblemo sur ĝi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The name other devices show; \"\" for this computer's own"
+msgstr "La nomo, kiun montras aliaj aparatoj; \"\" por la nomo de ĉi tiu komputilo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The number of the transfer to cancel"
+msgstr "La numero de la transdono por nuligi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The one it uses"
+msgstr "La eligo, kiun ĝi uzas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone has sent nothing older."
+msgstr "La telefono ne sendis ion pli malnovan."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone keeps it"
+msgstr "La telefono konservas ĝin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone sends its level when it connects and when it changes. How long it lasts is shown once its level has changed a few times."
+msgstr "La telefono sendas sian nivelon kiam ĝi konektas kaj kiam ĝi ŝanĝiĝas. Kiom longe ĝi daŭras, estas montrata post kelkaj ŝanĝoj de ĝia nivelo."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's choice"
+msgstr "La elekto de la telefono"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's signal and network"
+msgstr "La signalo kaj reto de la telefono"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The text; \"-\" reads it from standard input"
+msgstr "La teksto; \"-\" legas ĝin de la normala enigo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The whole mouse is given back with Escape."
+msgstr "La tuta muso estas redonita per Escape."
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "There are many devices on this network that it is not paired with. Paired devices still connect."
+msgstr "En ĉi tiu reto estas multaj aparatoj kun kiuj ĝi ne estas parigita. Parigitaj aparatoj ankoraŭ konektas."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "There is nothing to send."
+msgstr "Nenio por sendi."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are sent once \"Notifications from this computer\" is on, above."
+msgstr "Ili estas senditaj kiam \"Sciigoj de ĉi tiu komputilo\" estas ŝaltita, supre."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown here, and can be answered"
+msgstr "Ili estas montrataj ĉi tie, kaj povas esti responditaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown on the device too"
+msgstr "Ili ankaŭ estas montrataj sur la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer"
+msgstr "Ĉi tiu komputilo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer has no clipboard to put it on."
+msgstr "Ĉi tiu komputilo ne havas tondujon por meti ĝin."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "This computer needs KRDP (the program krdpserver) for that."
+msgstr "Por tio, ĉi tiu komputilo bezonas KRDP (la programon krdpserver)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's certificate (SHA-256): {fingerprint}"
+msgstr "Atestilo de ĉi tiu komputilo (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs once the call is answered"
+msgstr "La eligoj de ĉi tiu komputilo post la respondo al la voko"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs while the device rings"
+msgstr "La eligoj de ĉi tiu komputilo dum la sonorado de la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's sound:"
+msgstr "La sono de ĉi tiu komputilo:"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "This computer:"
+msgstr "Ĉi tiu komputilo:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
+msgstr "Ĉi tiu laborkoncepto ne akceptas ion de programoj. En ĝiaj propraj agordoj, ligu komandojn tiel: rust-connect ring NAME"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device"
+msgstr "Ĉi tiu aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device may unlock this computer, not only lock it"
+msgstr "Ĉi tiu aparato povas malŝlosi ĉi tiun komputilon, ne nur ŝlosi ĝin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device sees and controls what plays on this computer"
+msgstr "Ĉi tiu aparato vidas kaj regas tion, kio ludas sur ĉi tiu komputilo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This needs \"Notifications from this computer\" turned on in Settings, which also sends it those shown here."
+msgstr "Por tio, \"Sciigoj de ĉi tiu komputilo\" devas esti ŝaltita en Agordoj, kio ankaŭ sendas al ĝi la sciigojn montratajn ĉi tie."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "This program may not make a drawing tablet. See \"The phone's mouse and keyboard do nothing\" in docs/troubleshooting.md."
+msgstr "Ĉi tiu programo eble ne funkciigas kun tabuleto por desegni. Vidu \"La muso kaj klavaro de la telefono ne funkcias\" en docs/troubleshooting.md."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Thread {id}"
+msgstr "Konversacio {id}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of its screen"
+msgstr "Tra unu rando de ĝia ekrano"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of the screen"
+msgstr "Tra unu rando de la ekrano"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Title"
+msgstr "Titolo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "To the device"
+msgstr "Al la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Touchpad and keyboard"
+msgstr "Tuŝtabulo kaj klavaro"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Transfers"
+msgstr "Transferejoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Try it"
+msgstr "Provu ĝin"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Turn one plugin on or off for a device"
+msgstr "Ŝalti aŭ malŝalti unu kromprogramo por aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Turned off, as the dialog for the keys was closed."
+msgstr "Malŝaltita, ĉar la dialogo por la klavoj estis fermita."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Type on a device"
+msgstr "Tajpi sur aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the device"
+msgstr "Tajpi sur la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the phone with this keyboard"
+msgstr "Tajpi sur la telefono per ĉi tiu klavaro"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Typed on {device_id}."
+msgstr "Tajpita sur {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unauthorized (401)"
+msgstr "Ne rajdata (401)"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "Nekonata"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Artist"
+msgstr "Nekonata artisto"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Title"
+msgstr "Nekonata titolo"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Unknown caller"
+msgstr "Nekonata vokanto"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unlock it"
+msgstr "Malŝlosi ĝin"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unlock its screen"
+msgstr "Malŝlosi ĝian ekranon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unmount"
+msgstr "Demunti"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unmount a device's files"
+msgstr "Demunti la dosierojn de aparato"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "Unmounted the files of {device_id}."
+msgstr "Demuntis la dosierojn de {device_id}."
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "Malparigi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unpair a device"
+msgstr "Malparigi aparaton"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Unpaired {device_id}."
+msgstr "Malparigis {device_id}."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Usage:"
+msgstr "Uzado:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one"
+msgstr "Uzi alian komputilon kiel alrean monitoron de ĉi tiu"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one\n\nThis computer needs KRDP (the program krdpserver) for it, the other one a program for remote desktops, such as KRDC."
+msgstr "Uzi alian komputilon kiel alrean monitoron de ĉi tiu\n\nPor tio, ĉi tiu komputilo bezonas KRDP (la programon krdpserver), kaj la alia programon por foraj labortabloj, kiel KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it as an extra monitor"
+msgstr "Uzi ĝin kiel alrean monitoron"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it from here"
+msgstr "Uzi ĝin de ĉi tie"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use it no longer"
+msgstr "Ne uzi ĝin plu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it with this computer's mouse and keyboard"
+msgstr "Uzi ĝin per la muso kaj klavaro de ĉi tiu komputilo"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Use the phone as a touchpad, keyboard and slide remote"
+msgstr "Uzi la telefonon kiel tuŝtabulo, klavaro kaj fora aparato de prezento"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use the whole mouse"
+msgstr "Uzi la tutan muson"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
+msgid "Use your phone, tablet and other computers from this one"
+msgstr "Uzi vian telefonon, tabuleton kaj aliajn komputilojn de ĉi tiu"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key (SAS): {sas}"
+msgstr "Kontrola ŝlosilo (SAS): {sas}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key unavailable — compare on the phone side."
+msgstr "Kontrola ŝlosilo nedisponebla — komparu ĉe la telefono."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Verification key:"
+msgstr "Kontrola ŝlosilo:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Verification key: {key}"
+msgstr "Kontrola ŝlosilo: {key}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "Virtuala Ekrano"
+
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "Laŭteco"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Waiting for pairing to complete (up to {seconds}s)..."
+msgstr "Atendas la finon de la parigo (ĝis {seconds}s)..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What `/bin/sh -c` runs here. Not needed for lock, restart, log out, power off and suspend"
+msgstr "Kion `/bin/sh -c` rulas ĉi tie. Ne necesa por ŝlosi, restartigi, elsaluti, malŝalti kaj dormigi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What a command line can go on with. The shells use this"
+msgstr "Kion komandlinio povas daŭrigi. La ŝeloj uzas ĉi tion"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What a new command runs"
+msgstr "Kion nova komando rulas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What happened since this page was opened"
+msgstr "Kio okazis ekde la malfermo de ĉi tiu paĝo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What is copied on one can be pasted on the other"
+msgstr "Kio estas kopita sur unu, oni povas algluzi sur la alia"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it moves when it points at slides:"
+msgstr "Kion ĝi movas, kiam ĝi montras lumbildojn:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it runs, as in a terminal"
+msgstr "Kion ĝi rulas, kiel en terminalo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it says. Can be left out when a file goes with it"
+msgstr "Kion ĝi diras. Povas esti lasata, kiam dosiero venas kun ĝi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it shows instead of \"Ping!\""
+msgstr "Kion ĝi montras anstataŭ \"Ping!\""
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What plays on this device is a player of this desktop: media keys, panel, lock screen"
+msgstr "Kio ludas sur ĉi tiu aparato estas ludanto de ĉi tiu desktopo: plurmediaj klavoj, panelo, ŝlosekrano"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What tells you of a kind of event: popup, sound, both or nothing, and a sound file if you like (call=both:/path/ring.ogg)"
+msgstr "Kio informas vin pri tipo de evento: sciigo, sono, ambaŭ aŭ nenio, kaj sondosiero se vi volas (call=both:/path/ring.ogg)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What tells you of events"
+msgstr "Kio informas vin pri eventoj"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device moves when it points at slides"
+msgstr "Kion la aparato movas, kiam ĝi montras lumbildojn"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device shows"
+msgstr "Kion la aparato montras"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What this device and this computer do for each other"
+msgstr "Kion ĉi tiu aparato kaj ĉi tiu komputilo faras unu por la alia"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What you type here is typed there"
+msgstr "Kion vi tajpas ĉi tie, oni tajpas tie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What {name} runs"
+msgstr "Kion {name} rulas"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Where to"
+msgstr "Kien"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which application it says it is from"
+msgstr "De kiun aplikaĵon ĝi diras, ke ĝi venas"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which output, from the list. Default: the one in use"
+msgstr "Kiun eligon el la listo. Defaŭlte: la uzata"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which player. Default: the one that plays"
+msgstr "Kiun ludanton. Defaŭlte: la ludanta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "While it rings:"
+msgstr "Dum ĝi sonoras:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is calling is shown here"
+msgstr "Kiu vokas, montriĝas ĉi tie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is it for?"
+msgstr "Por kiun?"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Whose contacts name the people in the device's messages"
+msgstr "Kies kontakoj nomas la personojn en la mesaĝoj de la aparato"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With the GSConnect extension, for <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> and <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome and its relatives</a>. It works with this program once this is on."
+msgstr "Kun la GSConnect-etendo, por <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> kaj <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome kaj ĝiaj parencoj</a>. Ĝi funkcias kun ĉi tiu programo, kiam ĉi tio estas ŝaltita."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their picture"
+msgstr "Kun ilia bildo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their text, not only the title"
+msgstr "Kun ilia teksto, ne nur la titolo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
+msgstr "Sen dosiero, ĝi estas la propra sono de la desktopo. \"Ne perturbu\" tenas ĉiujn ilin silencaj."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Write the message with"
+msgstr "Skribi la mesaĝon per"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Your desktop may be asking you for the keys now."
+msgstr "Via desktopo povas peti de vi la klavojn."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "a device name or id is required"
+msgstr "nomo aŭ id de aparato estas necesa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "a red dot"
+msgstr "ruĝa punkto"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "also when a shared text ends with one"
+msgstr "ankaŭ kiam komuna teksto finiĝas per unu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "an electric spark"
+msgstr "elektra sparko"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; --json cannot prompt for confirmation — compare the verification key (it is on the device record) and re-run with --yes"
+msgstr "venas pariga peto; --json ne povas peti konfirmon — komparu la kontrolŝlosilon (ĝi troviĝas en la registro de la aparato) kaj rulu denove per --yes"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; re-run with --yes to accept it non-interactively"
+msgstr "venas pariga peto; rulu denove per --yes por akcepti ĝin neinteraktive"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered"
+msgstr "respondita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered, {seconds} s"
+msgstr "respondita, {seconds} s"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "as it is"
+msgstr "kiel ĝi estas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "bottom edge"
+msgstr "malsupra rando"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "cancelled"
+msgstr "nuligita"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "cannot reach daemon at {url}: {why}"
+msgstr "ne povas atingi la daemonon ĉe {url}: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read --config {path}: {why}"
+msgstr "ne povas legi --config {path}: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read the API key file {path}: {why}"
+msgstr "ne povas legi la API-ŝlosildosieron {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/share.rs
+msgid "cannot read {path}: {why}"
+msgstr "ne povas legi {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/report.rs
+msgid "cannot write {path}: {why}"
+msgstr "ne povas skribi {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "default"
+msgstr "defaŭlta"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "dismiss"
+msgstr "forĵeti"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "done"
+msgstr "farita"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "error: {why}"
+msgstr "eraro: {why}"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "failed"
+msgstr "malsukcesis"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "failed reading response from {url}: {why}"
+msgstr "malsukcesis legi la respondon de {url}: {why}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "failed, {done} of {count} done"
+msgstr "malsukcesis, kvanto farita: {done} de {count}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "failed, {done} of {files} done"
+msgstr "malsukcesis, kvanto farita: {done} de {files}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file"
+msgstr "dosiero"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file {count}, {name}"
+msgstr "dosiero {count}, {name}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "file {id} ({kind})"
+msgstr "dosiero {id} ({kind})"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "file {number}: {file}"
+msgstr "dosiero {number}: {file}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "given to the phone"
+msgstr "donita al la telefono"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "in use"
+msgstr "en uzo"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "is the daemon running? systemctl --user status rust-connect"
+msgstr "ĉu la daemono funkcias? systemctl --user status rust-connect"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "it offers no command '{wanted}'"
+msgstr "ĝi ne proponas la komandon '{wanted}'"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "it tells of no outputs"
+msgstr "ĝi raportas neniun eligon"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "it was cancelled on this computer"
+msgstr "ĝi estis nuligita sur ĉi tiu komputilo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "it was cancelled on this computer."
+msgstr "ĝi estis nuligita sur ĉi tiu komputilo."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "left edge"
+msgstr "maldekstra rando"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "lower"
+msgstr "malaltigi"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "me"
+msgstr "mi"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "missed"
+msgstr "maltrafita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "missed call"
+msgstr "maltrafita voko"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "muted"
+msgstr "silentigita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "never, a popup has a button for it"
+msgstr "neniam, sciigo havas buton por tio"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "new"
+msgstr "nova"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "no API key: pass --api-key, set RUST_CONNECT_API_KEY, or start the daemon once so it writes {path}"
+msgstr "ne estas API-ŝlosilo: pasigu --api-key, agordu RUST_CONNECT_API_KEY, aŭ startigu la daemonon unufoje, por ke ĝi skribu {path}"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no device is connected"
+msgstr "ne estas konektita aparato"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "no device matches '{wanted}'"
+msgstr "neniu aparato kongruas kun '{wanted}'"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "no exception"
+msgstr "neniu escepto"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no program was found to open it with"
+msgstr "ne troviĝis programo por malfermi ĝin"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nobody answered in time"
+msgstr "neniu respondis en tempo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nobody answered in time."
+msgstr "neniu respondis en tempo."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "none"
+msgstr "neniu"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "not kept; pair again to see it"
+msgstr "ne konservita; parigu denove por vidi ĝin"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "not paired: {reason}"
+msgstr "ne parigita: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "not sent"
+msgstr "ne sendita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nothing"
+msgstr "neniu"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nothing matches '{wanted}'"
+msgstr "nenio kongruas kun '{wanted}'"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "nothing plays there"
+msgstr "neniu ludas tie"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "off, its dialog was closed"
+msgstr "malŝaltita, ĝia dialogo estis fermita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "on {device}"
+msgstr "aktiva sur {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, but: {problem}"
+msgstr "ŝaltita, sed: {problem}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, the desktop may be asking for the keys"
+msgstr "ŝaltita, la labortablo eble petas la klavojn"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "pairing timed out after {seconds}s — the phone's pairing window closes after ~30s; run `rust-connect pair {device_id}` again to retry"
+msgstr "la parigo elĉerpiĝis post {seconds}s — la pariga fenestro de la telefono fermiĝas post ~30s; rulu `rust-connect pair {device_id}` denove por reprovi"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "paused"
+msgstr "paŭzita"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "telefono;android;tabuleto;sms;sciigoj;kdeconnect;"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "plays"
+msgstr "ludas"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "press {button}"
+msgstr "premu {button}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "rang"
+msgstr "sonoris"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "reply"
+msgstr "respondi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "right edge"
+msgstr "dekstra rando"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ringing"
+msgstr "sonoras"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "sending"
+msgstr "sendante"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "several are called '{wanted}': use the key from the list"
+msgstr "pluraj estas nomataj '{wanted}': uzu la identigilon el la listo"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "several devices are connected, and no popup can ask which: use --device"
+msgstr "pluraj aparatoj estas konektitaj, kaj neniu sciigo povas demandi kiun: uzu --device"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "the API key file {path} is empty"
+msgstr "la API-ŝlosildosiero {path} estas malplena"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the accept did not complete the pairing — the daemon reported '{status}'. The request most likely expired and an outgoing pairing was started instead; check the phone, and run `rust-connect unpair {device_id}` if it shows an unexpected request."
+msgstr "la akcepto ne kompletis la parigon — la daemono raportis '{status}'. La peto plej verŝajne eksvalidiĝis kaj anstataŭe komenciĝis elsenda parigo; kontrolu la telefonon, kaj ruku `rust-connect unpair {device_id}` se ĝi montras neatenditan peton."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device could not be reached"
+msgstr "la aparato ne estas atingebla"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device could not be reached."
+msgstr "la aparato ne estas atingebla."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device itself"
+msgstr "la aparato mem"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device refused, or took its request back"
+msgstr "la aparato rifuzis, aŭ retrakis sian peton"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device refused, or took its request back."
+msgstr "la aparato rifuzis, aŭ retrakis sian peton."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device's clock and this computer's are more than half an hour apart"
+msgstr "la horloĝo de la aparato kaj de ĉi tiu komputilo diferas je pli ol duon horo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device's clock and this computer's are more than half an hour apart."
+msgstr "la horloĝo de la aparato kaj de ĉi tiu komputilo diferas je pli ol duon horo."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "the files are larger than 20 MB together"
+msgstr "la dosieroj estas kune pli grandaj ol 20 MB"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "the files are still in use; close what has them open and try again"
+msgstr "la dosieroj estas ankoraŭ uzataj; fermu tion, kio ilin tenas malfermaj, kaj reprovu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the list"
+msgstr "la listo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the mouse pointer"
+msgstr "la musmontrilo"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pairing request from {device_id} is no longer pending — its ~25s window closed; ask the phone to send it again, then re-run"
+msgstr "la parigpeto de {device_id} ne plu estas pendanta — ĝia fenestro de ~25s fermiĝis; petu la telefonon sendi ĝin denove, poste ripetu"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pending request changed while awaiting confirmation: its verification key no longer matches the one displayed. Re-run and compare the new key before accepting."
+msgstr "la pendanta peto ŝanĝiĝis dum la atendo de konfirmo: ĝia ŝlosilo plu ne kongruas kun la montrata. Rulu denove kaj komparu la novan ŝlosilon antaŭ akcepti."
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "the phone"
+msgstr "la telefono"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "there is no command {key}"
+msgstr "ne ekzistas komando {key}"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "there is nothing to type"
+msgstr "ne estas kion tajpi"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer has no clipboard to put it on"
+msgstr "ĉi tiu komputilo ne havas tondujon por meti ĝin"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer is not announced to {address}"
+msgstr "ĉi tiu komputilo ne estas anoncita al {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this computer's address book"
+msgstr "la adresaro de ĉi tiu komputilo"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this desktop takes none from programs"
+msgstr "ĉi tiu labortablo ne akceptas ion de programoj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this song"
+msgstr "ĉi tiu kanto"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "top edge"
+msgstr "supra rando"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/device.rs src/cli/commands/messages.rs
+msgid "unknown"
+msgstr "nekonata"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "volume {volume}"
+msgstr "laŭteco {volume}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "waiting"
+msgstr "atendant"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "when shared as a link"
+msgstr "kiam kunhavigata kiel ligilo"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging"
+msgstr "{charge}%, ŝarĝante"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging, {time} until full"
+msgstr "{charge}%, ŝarĝante, {time} ĝis plena"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, {time} until empty"
+msgstr "{charge}%, {time} ĝis malplena"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "{command} on {name}"
+msgstr "{command} sur {name}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} (see `rust-connect commands`)"
+msgstr "{count} (vidu `rust-connect commands`)"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "{count} files"
+msgstr "{count} dosieroj"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "{count} items"
+msgstr "{count} eroj"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} set apart (see `rust-connect notify-apps`)"
+msgstr "{count} apartigitaj (vidu `rust-connect notify-apps`)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{device_id} is no monitor."
+msgstr "{device_id} ne estas monitoro."
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not received from {device}"
+msgstr "{file} ne estis ricevita de {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not sent to {device}"
+msgstr "{file} ne estis sendita al {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{key} is in the config file, for every device: change it there"
+msgstr "{key} estas en la agorddosiero, por ĉiu aparato: ŝanĝu ĝin tie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{label}: sound file"
+msgstr "{label}: son-dosiero"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{name}  except {except}"
+msgstr "{name}  krom {except}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} ({count} messages)"
+msgstr "{name} ({count} mesaĝoj)"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "{name} could not pair"
+msgstr "Ne eblis parigi {name}"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} has charged"
+msgstr "{name} estas ŝargita"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} is fully charged"
+msgstr "{name} estas tute ŝargita"
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "{name} is looking for this computer"
+msgstr "{name} serĉas ĉi tiun komputilon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} is looking for this computer."
+msgstr "{name} serĉas ĉi tiun komputilon."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} is not a monitor"
+msgstr "{name} ne estas monitoro"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/plugins/notification/answer.rs
+msgid "{name} is not connected"
+msgstr "{name} ne estas konektita"
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "{name} wants to pair"
+msgstr "{name} volas parigi"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} wants to use this screen"
+msgstr "{name} volas uzi ĉi tiun ekranon"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent (after {done} of {files} files): {reason}"
+msgstr "{name} ne estis sendita (post {done} el {files} dosieroj): {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} was not sent: {error}"
+msgstr "{name} ne estis sendita: {error}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent: {reason}"
+msgstr "{name} ne estis sendita: {reason}"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name}: battery low"
+msgstr "{name}: malalta baterio"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {command} (for every device, from the config file)"
+msgstr "{name}: {command} (por ĉiu aparato, el la konfigura dosiero)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {network}, signal {strength} of 4"
+msgstr "{name}: {network}, signalforto {strength} el 4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{network}, signal {strength} of 4"
+msgstr "{network}, signalforto {strength} el 4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{number}: click to remove"
+msgstr "{number}: klaku por forigi"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} does not say how large it is; send a copy of it"
+msgstr "{path} ne montras sian grandon; sendu ĝian kopion"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "{path} is not a file"
+msgstr "{path} ne estas dosiero"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} is not a regular file"
+msgstr "{path} ne estas regula dosiero"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{size} bytes so far"
+msgstr "{size} bajtoj ĝisnunue"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{strength} of 4"
+msgstr "{strength} el 4"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "{time} of {length}"
+msgstr "{time} el {length}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{used}/{room} in {count} messages"
+msgstr "{used}/{room} en {count} mesaĝoj"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} from {device}"
+msgstr "{what} de {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} to {device}"
+msgstr "{what} al {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "— compare with the phone"
+msgstr "— kompari kun la telefono"

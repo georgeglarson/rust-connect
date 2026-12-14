@@ -1,0 +1,4228 @@
+# Greek translation of Rust Connect.
+#
+# In part from the translations of KDE Connect and GSConnect, by:
+#   Stelios <sstavra@gmail.com>
+#   Antonis Geralis <capoiosct@gmail.com>
+#   Dimitris Kardarakos <dimkard@gmail.com>
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{name}' needs a command to run"
+msgstr "Το '{name}' χρειάζεται εντολή για εκτέλεση"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' is ambiguous — matches: {devices}"
+msgstr "'{wanted}' είναι ασαφές — ταιριάζει με: {devices}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' matches more than one"
+msgstr "'{wanted}' ταιριάζει με περισσότερα από ένα"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "(from the config file)"
+msgstr "(από το αρχείο ρυθμίσεων)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "(no name)"
+msgstr "(χωρίς όνομα)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "(picture or attachment)"
+msgstr "(εικόνα ή συνημμένο)"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "(picture or file)"
+msgstr "(εικόνα ή αρχείο)"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "--open is for files: a device opens links as it is set to"
+msgstr "Το --open προορίζεται για αρχεία: μια συσκευή ανοίγει τους συνδέσμους όπως έχει οριστεί"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "0 to 100"
+msgstr "0 έως 100"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "<code>%1</code> in it stands for the device's name."
+msgstr "Το <code>%1</code> μέσα σε αυτό σημαίνει το όνομα της συσκευής."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device"
+msgstr "Μια συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device wants to pair"
+msgstr "Μια συσκευή θέλει να συζευγωθεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A file of the kind {kind}"
+msgstr "Ένα αρχείο του είδους {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A folder cannot be sent. Open it and choose its files."
+msgstr "Δεν μπορεί να σταλεί φάκελος. Ανοίξτε τον και επιλέξτε τα αρχεία του."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A link opens on the device, a text goes on its clipboard"
+msgstr "Ένας σύνδεσμος ανοίγεται στη συσκευή, ένα κείμενο πηγαίνει στο πρόχειρό της"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "A modern, API-first reimplementation of KDE Connect in Rust"
+msgstr "Μια σύγχρονη επαναυλοποίηση του KDE Connect σε Rust, βασισμένη σε API"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
+msgstr "Ένας κωδικός πρόσβασης αναγνωρίζεται μόνο αν το πρόγραμμα από το οποίο αντιγράφηκε τον σημειώνει ως τέτοιον. Άλλοι αποστέλλονται όπως οποιοδήποτε κείμενο."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A phone does not appear"
+msgstr "Ένα τηλέφωνο δεν εμφανίζεται"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A short hello, to see that the connection works"
+msgstr "Μια σύντομη χαιρετιστική, για να δείτε ότι η σύνδεση λειτουργεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "API key"
+msgstr "Κλειδί API"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file"
+msgstr "Κλειδί API (λειτουργία client); προεπιλογή: το αρχείο api_key του φακέλου δεδομένων"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
+msgstr "Κλειδί API (λειτουργία client); προεπιλογή: το αρχείο api_key του φακέλου δεδομένων.\n\nΈνα κλειδί που δίνεται στη γραμμή εντολών είναι ορατό σε κάθε χρήστη του υπολογιστή μέσω της λίστας διεργασιών (`ps`, `/proc/<pid>/cmdline`). Προτιμήστε το `RUST_CONNECT_API_KEY` ή το αρχείο κλειδιού στον φάκελο δεδομένων."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API server port"
+msgstr "Θύρα διακομιστή API"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {hours} h {minutes} min left"
+msgstr "Απομένουν περίπου {hours} ώρα(ς) {minutes} λεπτό(ά)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {minutes} min left"
+msgstr "Απομένουν περίπου {minutes} λεπτό(ά)"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "Αποδοχή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Accept an incoming pairing request without prompting"
+msgstr "Αποδοχή εισερχόμενου αιτήματος σύζευξης χωρίς ερώτηση"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Accept only if it shows the same key: {key}"
+msgstr "Αποδοχή μόνο αν εμφανίζει τον ίδιο κωδικό: {key}"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Accept only if the device shows the same key: {key}"
+msgstr "Αποδοχή μόνο αν η συσκευή εμφανίζει τον ίδιο κωδικό: {key}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Accept pairing?"
+msgstr "Αποδοχή σύζευξης;"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Across a VPN, add its address under \"This computer\"."
+msgstr "Σε VPN, προσθέστε τη διεύθυνσή της στο \"Αυτός ο υπολογιστής\"."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Add"
+msgstr "Προσθήκη"
+
+#: src/cli/mod.rs
+msgid "Add a command"
+msgstr "Προσθήκη εντολής"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "Προσθήκη εντολής"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Add files to the desktop's list of recent files. The daemon uses this"
+msgstr "Προσθέτει αρχεία στη λίστα πρόσφατων αρχείων της επιφάνειας εργασίας. Ο δαίμωνας τη χρησιμοποιεί αυτή"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "Όλα τα αρχεία"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also look for devices at these addresses, for a VPN or a network that blocks broadcasts"
+msgstr "Αναζήτηση συσκευών και σε αυτές τις διευθύνσεις, για VPN ή δίκτυο που μπλοκάρει τις εκπομπές"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also send passwords copied from a password manager"
+msgstr "Επίσης να αποστέλλονται κωδικοί πρόσβασης που έχουν αντιγραφεί από διαχειριστή κωδικών"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Android needs \"Remote mouse\" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps."
+msgstr "Στο Android πρέπει να επιτρέπεται το \"Απομακρυσμένο ποντίκι\" στο KDE Connect εκεί. Το μεσαίο κλικ του είναι Αρχική, το δεξί κλικ Πίσω ή Μενού, το διπλό κλικ οι πρόσφατες εφαρμογές."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
+msgstr "Ανακοίνωση και σε αυτή τη διεύθυνση IP ή όνομα κεντρικού υπολογιστή, για συσκευή σε VPN ή δίκτυο που μπλοκάρει τις εκπομπές"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce this computer again, for devices that did not show up"
+msgstr "Ανακοίνωση ξανά αυτού του υπολογιστή, για συσκευές που δεν εμφανίστηκαν"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Announced. Devices that hear it appear within seconds."
+msgstr "Ανακοινώθηκε. Οι συσκευές που την ακούν εμφανίζονται μέσα σε λίγα δευτερόλεπτα."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+msgstr "Ανακοινώθηκε. Οι συσκευές που την ακούν εμφανίζονται σε `rust-connect devices` μέσα σε λίγα δευτερόλεπτα."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Another computer shows who is calling"
+msgstr "Άλλος υπολογιστής δείχνει ποιος καλεί"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Answer one that takes a reply"
+msgstr "Απαντήστε σε μία που δέχεται απάντηση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Application to change, named as in the list"
+msgstr "Εφαρμογή προς αλλαγή, με το όνομα όπως στη λίστα"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Arguments"
+msgstr "Ορίσματα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask again"
+msgstr "Ερώτηση ξανά"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ask the device to open the file once it has it"
+msgstr "Ζητήστε από τη συσκευή να ανοίξει το αρχείο μόλις το λάβει"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask the phone again"
+msgstr "Ζητήστε ξανά από το τηλέφωνο"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked for {name}."
+msgstr "Ζητήθηκε για {name}."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked it to stop ringing."
+msgstr "Του ζητήθηκε να σταματήσει να χτυπά."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to be a monitor. A popup says it if that fails."
+msgstr "Ζητήθηκε από το {device_id} να λειτουργήσει ως οθόνη. Μια ειδοποίηση σας το λέει αν αποτύχει."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to lock."
+msgstr "Ζητήθηκε κλείδωμα του {device_id}."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Asked {device_id} to ring."
+msgstr "Ζητήθηκε από το {device_id} να χτυπήσει."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to unlock."
+msgstr "Ζητήθηκε ξεκλείδωμα του {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the device…"
+msgstr "Ερώτηση στη συσκευή…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the phone…"
+msgstr "Ερώτηση στο τηλέφωνο…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Attach"
+msgstr "Επισύναψη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Back"
+msgstr "Πίσω"
+
+#: src/api/ui/index.html
+msgid "Battery"
+msgstr "Μπαταρία"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery & signal"
+msgstr "Μπαταρία και σήμα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery low or charged"
+msgstr "Χαμηλή μπαταρία ή φορτισμένη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery of this device"
+msgstr "Μπαταρία αυτής της συσκευής"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%"
+msgstr "Μπαταρία: {percent}%"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%, charging"
+msgstr "Μπαταρία: {percent}%, φορτίζει"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers, in both directions"
+msgstr "Μεταξύ υπολογιστών, και προς τις δύο κατευθύνσεις"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other"
+msgstr "Μεταξύ υπολογιστών: ο ένας δείχνει οθόνη του άλλου. Χρειάζεται KRDP στον έναν και KRDC στον άλλον"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Body"
+msgstr "Σώμα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse files"
+msgstr "Περιήγηση στα αρχεία"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Browse its files"
+msgstr "Περιήγηση στα αρχεία της συσκευής"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Browse the files of {name}"
+msgstr "Περιήγηση στα αρχεία του {name}"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Browse the phone's files in the file manager"
+msgstr "Περιήγηση στα αρχεία του τηλεφώνου στον διαχειριστή αρχείων"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse them in the file manager"
+msgstr "Περιήγηση σε αυτά στον διαχειριστή αρχείων"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "Εμφάνιση αυτής της συσκευής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls"
+msgstr "Κλήσεις"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls."
+msgstr "Από εδώ και στο εξής οι κλήσεις εμφανίζονται εδώ. Αν κάποια δεν εμφανίζεται, δείτε αν το KDE Connect στο τηλέφωνο έχει δικαίωμα ανάγνωσης κλήσεων."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls on this computer's modem"
+msgstr "Κλήσεις μέσω του μόντεμ αυτού του υπολογιστή"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "Εικόνες κάμερας"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "Ακύρωση"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Cancelled transfer {id}."
+msgstr "Ακυρώθηκε η μεταφορά {id}."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "Cannot draw here with {name}"
+msgstr "Δεν γίνεται σχέδιο εδώ με {name}"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "Cannot show the files of {name}"
+msgstr "Δεν μπορούν να εμφανιστούν τα αρχεία του {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Change the command with this key, from the list, instead"
+msgstr "Αλλάξτε αντ' αυτού την εντολή με αυτόν τον κωδικό, από τη λίστα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change the keys in your desktop's settings, under this program's shortcuts."
+msgstr "Αλλάξτε τα πλήκτρα στις ρυθμίσεις της επιφάνειας εργασίας σας, στις συντομεύσεις αυτού του προγράμματος."
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Change them on it"
+msgstr "Αλλάξτε τα εκεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change them on the device"
+msgstr "Αλλάξτε τα στη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Charging ⚡"
+msgstr "Φορτίζει ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose a device from the list."
+msgstr "Επιλέξτε μια συσκευή από τη λίστα."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose files"
+msgstr "Επιλέξτε αρχεία"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose…"
+msgstr "Επιλέξτε…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Clear it on the device"
+msgstr "Καθαρίστε το στη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Click to remove"
+msgstr "Κάντε κλικ για αφαίρεση"
+
+#: src/api/ui/index.html
+msgid "Clipboard"
+msgstr "Πρόχειρο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Clipboard content will appear here..."
+msgstr "Το περιεχόμενο του προχείρου θα εμφανιστεί εδώ..."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {device_id}."
+msgstr "Το πρόχειρο στάλθηκε στη συσκευή {device_id}."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {devices} device(s)."
+msgstr "Το πρόχειρο στάλθηκε στις συσκευές: {devices}."
+
+#: src/api/ui/index.html
+msgid "Close"
+msgstr "Κλείσιμο"
+
+#: src/api/ui/index.html src/l10n/help.rs
+msgid "Commands"
+msgstr "Εντολές"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands it runs when asked"
+msgstr "Εντολές που εκτελεί όταν ζητηθεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands on this computer"
+msgstr "Εντολές σε αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands this device can run here"
+msgstr "Εντολές που μπορεί να εκτελεί εδώ αυτή η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common commands"
+msgstr "Συνηθισμένες εντολές"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common ones"
+msgstr "Συνηθισμένες"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Compare this code with the one shown on your phone"
+msgstr "Συγκρίνετε αυτόν τον κωδικό με τον κωδικό που εμφανίζεται στο τηλέφωνό σας"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Compare this code with the one shown on your phone."
+msgstr "Συγκρίνετε αυτόν τον κωδικό με τον κωδικό που εμφανίζεται στο τηλέφωνό σας."
+
+#: src/api/ui/index.html
+msgid "Connect"
+msgstr "Σύνδεση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over Bluetooth"
+msgstr "Σύνδεση μέσω Bluetooth"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over the network"
+msgstr "Σύνδεση μέσω δικτύου"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "Συνδεδεμένη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connecting..."
+msgstr "Σύνδεση..."
+
+#: src/api/ui/index.html
+msgid "Contacts"
+msgstr "Επαφές"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Control"
+msgstr "Έλεγχος"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Control it"
+msgstr "Έλεγχος"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Control what plays here from there, and the other way round"
+msgstr "Ελέγχτε από εκεί τι αναπαράγεται εδώ, και αντίστροφα"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Control {name}"
+msgstr "Έλεγχος {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Conversation to send it to, by its number from the list"
+msgstr "Συνομιλία στην οποία θα σταλεί, με τον αριθμό της από τη λίστα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied"
+msgstr "Αντιγράφηκε"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied files and pictures, up to"
+msgstr "Αντιγράφηκαν αρχεία και εικόνες, έως"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copy"
+msgstr "Αντιγραφή"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Copy {code}"
+msgstr "Αντιγραφή {code}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not copy"
+msgstr "Δεν ήταν δυνατή η αντιγραφή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not load this conversation: {error}"
+msgstr "Δεν ήταν δυνατή η φόρτωση αυτής της συνομιλίας: {error}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not read {name}"
+msgstr "Δεν ήταν δυνατή η ανάγνωση του {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Critical"
+msgstr "Κρίσιμη"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Daemon REST API base URL (client mode)"
+msgstr "Βασική διεύθυνση URL του REST API του δαίμονα (λειτουργία πελάτη)"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Daemon:  ok (up {uptime})"
+msgstr "Δαίμων:  εντάξει (σε λειτουργία {uptime})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device"
+msgstr "Συσκευή"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "Όνομα συσκευής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device locked from here"
+msgstr "Η συσκευή κλειδώθηκε από εδώ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name (default: hostname)"
+msgstr "Όνομα συσκευής (προεπιλογή: όνομα κεντρικού υπολογιστή)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID"
+msgstr "Όνομα ή ID συσκευής, ή τα αρχικά του ID της"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID (see `rust-connect devices`)"
+msgstr "Όνομα ή ID συσκευής, ή τα αρχικά του ID της (δείτε `rust-connect devices`)"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "Συσκευές"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Devices: {total} known"
+msgstr "Συσκευές: {total} γνωστές"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Disable the REST API server"
+msgstr "Απενεργοποίηση του διακομιστή REST API"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discharging"
+msgstr "Αποφόρτιση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnect"
+msgstr "Αποσύνδεση"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "Απόρριψη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Dismiss all"
+msgstr "Απόρριψη όλων"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "Απόρριψη όλων των ειδοποιήσεων"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Do not send from {name} what matches"
+msgstr "Να μη στέλνεται από {name} ό,τι ταιριάζει"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Downloads"
+msgstr "Λήψεις"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drag here to move its pointer. Click, hold and scroll as usual."
+msgstr "Σύρετε εδώ για να μετακινήσετε τον δείκτη του. Κάντε κλικ, κρατήστε και κυλίστε ως συνήθως."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Draw here on the screen of a tablet"
+msgstr "Σχεδιάστε εδώ στην οθόνη ενός tablet"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drawing tablet"
+msgstr "Σχεδιαστική tablet"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drop files, text or links here, or"
+msgstr "Αφήστε εδώ αρχεία, κείμενο ή συνδέσμους, ή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "During a call on this device"
+msgstr "Κατά τη διάρκεια κλήσης σε αυτή τη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Each controls what plays on the other"
+msgstr "Η καθεμία ελέγχει τι αναπαράγεται στην άλλη"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Edge of the screen where the mouse and keyboard go over to the device"
+msgstr "Άκρο της οθόνης όπου το ποντίκι και το πληκτρολόγιο περνούν στη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Encryption"
+msgstr "Κρυπτογράφηση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "End"
+msgstr "Τέλος"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file"
+msgstr "Τερματίστε το και γράψτε το σε αρχείο"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Τερματίστε το και γράψτε το σε αρχείο\n\nΤα ονόματα αυτού του υπολογιστή, του χρήστη του και των συσκευών παραλείπονται. Διαβάστε το πριν το δώσετε σε κάποιον: μπορεί να περιέχει ονόματα αρχείων και ονόματα αυτού που αναπαράγεται."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):"
+msgstr "Εισαγάγετε IP:PORT της συσκευής για σύνδεση (π.χ. 192.168.1.10:1716):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Everything is logged in detail now."
+msgstr "Όλα καταγράφονται τώρα αναλυτικά."
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Everything is logged in detail now. Do what does not work, then: rust-connect report save"
+msgstr "Όλα καταγράφονται τώρα αναλυτικά. Κάντε αυτό που δεν λειτουργεί, μετά: rust-connect report save"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Except those whose title or text matches this; \"\" for no exception"
+msgstr "Εκτός από αυτές των οποίων ο τίτλος ή το κείμενο ταιριάζει με αυτό· \"\" για καμία εξαίρεση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Extra monitor"
+msgstr "Επιπλέον οθόνη"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "Αρχείο"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "File to go with it; repeat it for more"
+msgstr "Αρχείο που πηγαίνει μαζί· επαναλάβετέ το για περισσότερα"
+
+#: src/api/ui/index.html
+msgid "Files"
+msgstr "Αρχεία"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files sent and received"
+msgstr "Αρχεία που στάλθηκαν και λήφθηκαν"
+
+# Machine translation.
+#: src/services/folder_chooser.rs
+msgid "Files to send"
+msgstr "Αρχεία για αποστολή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files, links and text"
+msgstr "Αρχεία, σύνδεσμοι και κείμενο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files: {count}"
+msgstr "Αρχεία: {count}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Find it by its sound"
+msgstr "Βρείτε τη συσκευή από τον ήχο της"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Find the phone by having it ring"
+msgstr "Βρείτε το τηλέφωνο κάνοντάς το να χτυπήσει"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/folder_chooser.rs
+msgid "Folder for received files"
+msgstr "Φάκελος για τα ληφθέντα αρχεία"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Folder for what the device sends, with %1 for the device's name; \"\" for the Downloads folder"
+msgstr "Φάκελος για όσα στέλνει η συσκευή, με το %1 για το όνομα της συσκευής; \"\" για τον φάκελο Λήψεις"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Για αναφορά, κρατήστε ένα αρχείο καταγραφής: ξεκινήστε το, κάντε αυτό που δεν δουλεύει, μετά αποθηκεύστε το. Τα ονόματα αυτού του υπολογιστή, του χρήστη του και των συσκευών σας αφήνονται εκτός. Διαβάστε το πριν το δώσετε σε κάποιον: μπορεί να περιέχει ονόματα αρχείων και του τι αναπαράγεται."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way."
+msgstr "Για όταν δεν έχετε κοινό δίκτυο. Συζεύξτε πρώτα τις δύο συσκευές στις ρυθμίσεις Bluetooth και των δύο. Με αυτόν τον τρόπο τα αρχεία πηγαίνουν πολύ πιο αργά."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Forward"
+msgstr "Γρήγορα εμπρός"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Found. This computer does not ring any more."
+msgstr "Βρέθηκε. Αυτός ο υπολογιστής δεν χτυπάει πλέον."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE."
+msgstr "Ελεύθερο λογισμικό, GPL 2 ή μεταγενέστερο. Μιλάει το πρωτόκολλο KDE Connect και δεν το έφτιαξε το KDE."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From the device"
+msgstr "Από τη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From these applications, except where the title or text matches (a regular expression):"
+msgstr "Από αυτές τις εφαρμογές, εκτός όπου ο τίτλος ή το κείμενο ταιριάζει (μια κανονική έκφραση):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {hours} h {minutes} min"
+msgstr "Πλήρης φόρτιση σε περίπου {hours} ώ {minutes} λεπ."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {minutes} min"
+msgstr "Πλήρης φόρτιση σε περίπου {minutes} λεπ."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Get or set the shared clipboard (default: get)"
+msgstr "Λήψη ή ορισμός του κοινόχρηστου πρόχειρου (προεπιλογή: λήψη)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Getting it from the phone…"
+msgstr "Λήψη από το τηλέφωνο…"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Given to the phone to send."
+msgstr "Δίνεται στο τηλέφωνο για αποστολή."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go on so many seconds, or back with a minus"
+msgstr "Μετάβαση εμπρός τόσα δευτερόλεπτα, ή πίσω με ένα μείον"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go to so many seconds from the start"
+msgstr "Μετάβαση στα τόσα δευτερόλεπτα από την αρχή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "HTTP {status}"
+msgstr "HTTP {status}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have browsers start `browser-host`, or not. The daemon uses this"
+msgstr "Να ξεκινούν οι φυλλομετρητές το `browser-host` ή όχι. Ο δαίμων χρησιμοποιεί αυτή τη ρύθμιση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices connect over the network"
+msgstr "Να συνδέονται οι συσκευές μέσω δικτύου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices that are paired in your Bluetooth settings also connect over Bluetooth"
+msgstr "Να συνδέονται και μέσω Bluetooth οι συσκευές που είναι συζευγμένες στις ρυθμίσεις Bluetooth"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Have it on the same network as this computer. Guest networks usually keep devices apart."
+msgstr "Βάλτε το στο ίδιο δίκτυο με αυτόν τον υπολογιστή. Τα δίκτυα επισκεπτών συνήθως κρατούν τις συσκευές χωριστά."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the GSConnect extension of Firefox, Chrome and the like send pages, links and pictures with this program"
+msgstr "Να στέλνει η επέκταση GSConnect του Firefox, του Chrome και παρόμοια σελίδες, συνδέσμους και εικόνες με αυτό το πρόγραμμα"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
+msgstr "Να ζητά η επιφάνεια εργασίας από εσάς πλήκτρα που κουδουνίζουν μια συσκευή, να της στέλνουν το πρόχειρο και ούτως (Plasma, GNOME, Hyprland). Αλλιώς, συνδέστε εντολές όπως `rust-connect ring NAME` στις ρυθμίσεις της επιφάνειας εργασίας"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Hello from rust-connect!"
+msgstr "Γεια σας από το rust-connect!"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Help and about"
+msgstr "Βοήθεια και σχετικά"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "How loud, 0 to 100"
+msgstr "Πόσο δυνατά, από 0 έως 100"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "ID"
+msgstr "ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ID: {id}..."
+msgstr "ID: {id}..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "IP address or host name"
+msgstr "Διεύθυνση IP ή όνομα κεντρικού υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Icon in the desktop's tray"
+msgstr "Εικονίδιο στην περιοχή ειδοποιήσεων του υπολογιστή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Idle timeout in seconds (0=disabled)"
+msgstr "Χρόνος αδράνειας σε δευτερόλεπτα (0=απενεργοποιημένο)"
+
+#: src/api/ui/index.html
+msgid "Incoming call"
+msgstr "Εισερχόμενη κλήση"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Incoming call on {on}"
+msgstr "Εισερχόμενη κλήση στο {on}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Incoming pairing request from {device_id}."
+msgstr "Εισερχόμενο αίτημα σύζευξης από {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Install KDE Connect on it and keep it open the first time."
+msgstr "Εγκαταστήστε το KDE Connect σε αυτήν και αφήστε το ανοιχτό την πρώτη φορά."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It could not be locked."
+msgstr "Δεν ήταν δυνατό να κλειδωθεί."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It could not open the program for remote desktops."
+msgstr "Δεν ήταν δυνατό να ανοίξει το πρόγραμμα απομακρυσμένων επιφανειών εργασίας."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no desktop."
+msgstr "Δεν έχει επιφάνεια εργασίας."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no program for remote desktops."
+msgstr "Δεν έχει πρόγραμμα για απομακρυσμένες επιφάνειες εργασίας."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It has not said."
+msgstr "Δεν έχει απαντήσει."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It is locked now."
+msgstr "Είναι κλειδωμένο τώρα."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It is not on a network with this one."
+msgstr "Δεν βρίσκεται σε δίκτυο με αυτόν."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is on your clipboard."
+msgstr "Είναι στο πρόχειρό σας."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is playing already"
+msgstr "Παίζει ήδη"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It offers none."
+msgstr "Δεν προσφέρει τίποτα."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It offers none. Phones never do."
+msgstr "Δεν προσφέρει τίποτα. Τα τηλέφωνα ποτέ."
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "It rings until it is found."
+msgstr "Χτυπάει μέχρι να βρεθεί."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "It runs in the background on any desktop, with a web page, an icon in the tray and a command line."
+msgstr "Λειτουργεί στο παρασκήνιο σε οποιαδήποτε επιφάνεια εργασίας, με μια ιστοσελίδα, ένα εικονίδιο στην περιοχή ειδοποιήσεων και μια γραμμή εντολών."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "It tells of no outputs. Computers do, phones do not."
+msgstr "Δεν αναφέρει καμία έξοδο. Οι υπολογιστές αναφέρουν, τα τηλέφωνα όχι."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "It was called off."
+msgstr "Ακυρώθηκε."
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Its clock and this computer's are more than half an hour apart."
+msgstr "Το ρολόι του και αυτού του υπολογιστή διαφέρουν πάνω από μισή ώρα."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its id from the list, or a part only it has"
+msgstr "Το ID του από τη λίστα ή ένα τμήμα του που το έχει μόνο αυτό"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its key, from the list"
+msgstr "Το κλειδί του, από τη λίστα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard."
+msgstr "Το πληκτρολόγιό του δεν είναι έτοιμο. Σε ένα τηλέφωνο, ανοίξτε ένα πεδίο κειμένου και επιλέξτε το πληκτρολόγιο KDE Connect."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its level here, and that of this computer there"
+msgstr "Το επίπεδό του εδώ, και αυτού του υπολογιστή εκεί"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Its list of commands opens on its own screen."
+msgstr "Η λίστα εντολών του ανοίγει στη δική της οθόνη."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its mouse and keyboard on this computer"
+msgstr "Το ποντίκι και το πληκτρολόγιό του σε αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its name or key, from the list"
+msgstr "Το όνομα ή το κλειδί του, από τη λίστα"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Its notification can be answered once it is back."
+msgstr "Η ειδοποίησή του μπορεί να απαντηθεί μόλις επανέλθει."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, as `show` prints it"
+msgstr "Ο αριθμός του, όπως τον τυπώνει το `show`"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, from the list"
+msgstr "Ο αριθμός του, από τη λίστα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "KDE Connect's own"
+msgstr "Το δικό του KDE Connect"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "KRDP ended and did not say why."
+msgstr "Το KRDP τερμάτισε χωρίς να πει γιατί."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep a detailed log, to attach to a report of something that does not work"
+msgstr "Κρατήστε ένα αναλυτικό αρχείο καταγραφής, για να το επισυνάψετε σε αναφορά για κάτι που δεν λειτουργεί"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep the devices' folders in the file managers' side panels. The daemon uses this"
+msgstr "Διατήρηση των φακέλων των συσκευών στις πλευρικές στήλες των διαχειριστών αρχείων. Ο δαίμωνας το χρησιμοποιεί αυτό"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keep the screen on"
+msgstr "Διατήρηση της οθόνης σε λειτουργία"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keyboard"
+msgstr "Πληκτρολόγιο"
+
+#: src/api/ui/index.html
+msgid "Keyboard shortcuts"
+msgstr "Συντομεύσεις πληκτρολογίου"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keys that ring a device, send it the clipboard, run its commands and more."
+msgstr "Πλήκτρα που ηχούν μια συσκευή, στέλνουν το πρόχειρο σε αυτή, εκτελούν τις εντολές της και άλλα."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Known problems and what to do"
+msgstr "Γνωστά προβλήματα και τι να κάνετε"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Largest copied file or picture to send or take"
+msgstr "Μεγαλύτερο αρχείο ή εικόνα που αντιγράφεται για αποστολή ή λήψη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Last synced: {time}"
+msgstr "Τελευταίος συγχρονισμός: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Least urgent one to send"
+msgstr "Το λιγότερο επείγον προς αποστολή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Left click"
+msgstr "Αριστερό κλικ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let devices that are not paired find this computer"
+msgstr "Επιτρέψτε σε μη συζευγμένες συσκευές να βρουν αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Let ports 1714 to 1764, TCP and UDP, through this computer's firewall."
+msgstr "Επιτρέψτε τις θύρες 1714 έως 1764, TCP και UDP, μέσω του τείχους προστασίας αυτού του υπολογιστή."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device see and control what plays on this computer"
+msgstr "Επιτρέψτε στη συσκευή να βλέπει και να ελέγχει ό,τι παίζεται σε αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device unlock this computer, not only lock it"
+msgstr "Επιτρέψτε στη συσκευή να ξεκλειδώνει αυτόν τον υπολογιστή, όχι μόνο να τον κλειδώνει"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "Let them find it"
+msgstr "Επιτρέψτε να τον βρουν"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Link from {name}"
+msgstr "Σύνδεσμος από {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Link sent"
+msgstr "Ο σύνδεσμος στάλθηκε"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Links from it open here by themselves:"
+msgstr "Οι σύνδεσμοι από αυτό ανοίγουν εδώ αυτόματα:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a device's notifications, or answer one"
+msgstr "Λίστα των ειδοποιήσεων μιας συσκευής ή απάντηση σε κάποια"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's calls since it connected"
+msgstr "Λίστα των κλήσεων ενός τηλεφώνου από τη σύνδεσή του"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's contacts"
+msgstr "Λίστα των επαφών ενός τηλεφώνου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's conversations, read one, send a message, or save a file from one"
+msgstr "Λίστα των συνομιλιών ενός τηλεφώνου, ανάγνωση κάποιας, αποστολή μηνύματος ή αποθήκευση αρχείου από κάποια"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List known devices"
+msgstr "Λίστα γνωστών συσκευών"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the applications whose notifications a device is sent, or change one"
+msgstr "Λίστα των εφαρμογών των οποίων οι ειδοποιήσεις αποστέλλονται σε μια συσκευή ή αλλαγή μίας"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands a device can run on this computer, add or remove one"
+msgstr "Λίστα των εντολών που μια συσκευή μπορεί να εκτελεί σε αυτόν τον υπολογιστή, προσθήκη ή αφαίρεση μίας"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands another device offers, or run one"
+msgstr "Λίστα των εντολών που προσφέρει άλλη συσκευή ή εκτέλεση μίας"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the plugins and whether each is on for a device"
+msgstr "Λίστα των προσθέτων και αν είναι ενεργό για κάθε συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Loading..."
+msgstr "Φόρτωση..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Lock a device that can be locked, such as another computer"
+msgstr "Κλείδωμα συσκευής που μπορεί να κλειδωθεί, όπως ενός άλλου υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock its screen"
+msgstr "Κλείδωμα της οθόνης της"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock the screen"
+msgstr "Κλείδωμα της οθόνης"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Locking"
+msgstr "Κλείδωμα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Log"
+msgstr "Αρχείο καταγραφής"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Log level"
+msgstr "Επίπεδο καταγραφής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Low: all of them"
+msgstr "Χαμηλό: όλες"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
+msgstr "MB, εικόνα που αντιγράφεται έως 100 MB (μόνο υπολογιστές· τα τηλέφωνα παίρνουν κείμενο)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Machine-readable JSON output (client mode)"
+msgstr "Μηχανικά αναγνώσιμη έξοδος JSON (λειτουργία client)"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Make it ring"
+msgstr "Ήχος συσκευής"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Make it the one the computer uses"
+msgstr "Να γίνει η συσκευή που χρησιμοποιεί ο υπολογιστής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Media"
+msgstr "Πολυμέσα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Message"
+msgstr "Μήνυμα"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Messages"
+msgstr "Μηνύματα"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Messages of {name}"
+msgstr "Μηνύματα του {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Middle click"
+msgstr "Μεσαίο κλικ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Missed call"
+msgstr "Αναπάντητη κλήση"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Missed call on {on}"
+msgstr "Αναπάντητη κλήση στο {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mobile signal"
+msgstr "Σήμα κινητού"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "More options…"
+msgstr "Περισσότερες επιλογές…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount a device's files and show where they are"
+msgstr "Προσάρτηση των αρχείων μιας συσκευής και εμφάνιση του πού βρίσκονται"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount the device's files whenever it connects"
+msgstr "Προσάρτηση των αρχείων της συσκευής κάθε φορά που συνδέεται"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mount them whenever the device connects"
+msgstr "Προσάρτησή τους κάθε φορά που συνδέεται η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse and keyboard"
+msgstr "Ποντίκι και πληκτρολόγιο"
+
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "Σίγαση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mute this computer's microphone"
+msgstr "Σίγαση του μικροφώνου αυτού του υπολογιστή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mute this computer's microphone once the call is answered"
+msgstr "Σίγαση του μικροφώνου αυτού του υπολογιστή μόλις απαντηθεί η κλήση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Muted"
+msgstr "Χωρίς ήχο"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "NAME"
+msgstr "ΟΝΟΜΑ"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "Όνομα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of a new command"
+msgstr "Όνομα μιας νέας εντολής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of {name}"
+msgstr "Όνομα του {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name or number"
+msgstr "Όνομα ή αριθμός"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name other devices show"
+msgstr "Όνομα που εμφανίζουν οι άλλες συσκευές"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for calls and messages"
+msgstr "Ονόματα και εικόνες για κλήσεις και μηνύματα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for its calls and messages come from:"
+msgstr "Τα ονόματα και οι εικόνες των κλήσεων και των μηνυμάτων του προέρχονται από:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Never synced"
+msgstr "Ποτέ δεν συγχρονίστηκε"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New devices can find it"
+msgstr "Οι νέες συσκευές μπορούν να τον βρουν"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "New devices can no longer find this computer"
+msgstr "Οι νέες συσκευές δεν μπορούν πλέον να βρουν αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New message"
+msgstr "Νέο μήνυμα"
+
+#: src/api/ui/index.html
+msgid "Next"
+msgstr "Επόμενο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No SIM"
+msgstr "Χωρίς SIM"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No active notifications"
+msgstr "Καμία ενεργή ειδοποίηση"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No application has shown a notification here yet"
+msgstr "Καμία εφαρμογή δεν έχει εμφανίσει ειδοποίηση εδώ ακόμη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No contact is called {name}."
+msgstr "Δεν υπάρχει επαφή με το όνομα {name}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversation found"
+msgstr "Δεν βρέθηκε συνομιλία"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversations yet"
+msgstr "Δεν υπάρχουν ακόμη συνομιλίες"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "No conversations yet."
+msgstr "Δεν υπάρχουν ακόμη συνομιλίες."
+
+# Machine translation.
+#: src/services/tray.rs src/services/tray/menu.rs
+msgid "No device is connected"
+msgstr "Δεν είναι συνδεδεμένη καμία συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No devices here. Is KDE Connect open on the phone, and is it on the same network?"
+msgstr "Δεν υπάρχουν συσκευές εδώ. Είναι ανοιχτό το KDE Connect στο τηλέφωνο και βρίσκεται στο ίδιο δίκτυο;"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "No devices known."
+msgstr "Δεν είναι γνωστές συσκευές."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No file manager could be started on this computer."
+msgstr "Δεν ήταν δυνατή η εκκίνηση ενός διαχειριστή αρχείων σε αυτόν τον υπολογιστή."
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "No file manager could be started."
+msgstr "Δεν ήταν δυνατή η εκκίνηση ενός διαχειριστή αρχείων."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "No files were sent or received."
+msgstr "Δεν στάλθηκαν ούτε λήφθηκαν αρχεία."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No longer pairing with {device_id}."
+msgstr "Δεν γίνεται πλέον σύζευξη με {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No media playing"
+msgstr "Δεν αναπαράγεται πολυμέσο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No messages stored for this conversation yet."
+msgstr "Δεν έχουν αποθηκευτεί ακόμη μηνύματα για αυτή τη συνομιλία."
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "Καμία συζευγμένη συσκευή"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "No port is free."
+msgstr "Δεν υπάρχει ελεύθερη θύρα."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No telephony events recorded"
+msgstr "Δεν έχουν καταγραφεί τηλεφωνικά συμβάντα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None has shown a notification yet."
+msgstr "Καμία δεν έχει δείξει ακόμη ειδοποίηση."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is blanked while the device is connected"
+msgstr "Καμία δεν αποκρύπτεται όσο η συσκευή είναι συνδεδεμένη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is sent while \"do not disturb\" is on here."
+msgstr "Καμία δεν στέλνεται όσο το \"Μην ενοχλείτε\" είναι ενεργό εδώ."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None that go away after a time of their own"
+msgstr "Καμία που εξαφανίζεται μετά από λίγο από μόνη της"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "None yet"
+msgstr "Κανένα ακόμη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None yet."
+msgstr "Κανένα ακόμη."
+
+# Machine translation.
+#: src/cli/commands/device.rs src/cli/commands/notifications.rs
+msgid "None."
+msgstr "Κανένα."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Normal"
+msgstr "Κανονική"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Not on the network: that is turned off (`rust-connect computer --lan on`)."
+msgstr "Δεν είναι στο δίκτυο: αυτό είναι απενεργοποιημένο (`rust-connect computer --lan on`)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not on the network: that is turned off under \"This computer\"."
+msgstr "Δεν είναι στο δίκτυο: αυτό είναι απενεργοποιημένο στο \"Αυτός ο υπολογιστής\"."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not paired: {reason}"
+msgstr "Δεν είναι συζευγμένη: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not running"
+msgstr "Δεν εκτελείται"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Not sent to {name}"
+msgstr "Δεν στάλθηκε στο {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not sent: {error}"
+msgstr "Δεν στάλθηκε: {error}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Nothing here of conversation {conversation}."
+msgstr "Δεν υπάρχει τίποτα εδώ από τη συνομιλία {conversation}."
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "Nothing plays there."
+msgstr "Δεν παίζει τίποτα εκεί."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notification from a device"
+msgstr "Ειδοποίηση από συσκευή"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "Ειδοποιήσεις"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications from this computer"
+msgstr "Ειδοποιήσεις από αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications this computer sends to the device"
+msgstr "Ειδοποιήσεις που στέλνει αυτός ο υπολογιστής στη συσκευή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Number to send it to; repeat it for a group"
+msgstr "Αριθμός στον οποίο να το στείλετε; επαναλάβετέ τον για μια ομάδα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Older messages"
+msgstr "Παλιότερα μηνύματα"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
+msgstr "Στο Android το αίτημα σύζευξης φτάνει ως σιωπηλή ειδοποίηση — ελέγξτε την περιοχή ειδοποιήσεων."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "On the clipboard: {filename}"
+msgstr "Στο πρόχειρο: {filename}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Once you answer:"
+msgstr "Μόλις απαντήσετε:"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Ongoing call on {on}"
+msgstr "Συνεχής κλήση στο {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only paired devices and the addresses above were told: this computer is hidden."
+msgstr "Ενημερώθηκαν μόνο οι συζευγμένες συσκευές και οι παραπάνω διευθύνσεις: αυτός ο υπολογιστής είναι κρυφός."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
+msgstr "Ενημερώθηκαν μόνο οι συζευγμένες συσκευές και οι διευθύνσεις που έχουν οριστεί για αυτόν: αυτός ο υπολογιστής είναι κρυφός (`rust-connect computer --visible on`)."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only the last so many messages"
+msgstr "Μόνο τα τελευταία τόσα μηνύματα"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those that are paired and connected"
+msgstr "Μόνο αυτές που είναι συζευγμένες και συνδεδεμένες"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those with this in their name, numbers or addresses"
+msgstr "Μόνο αυτές που έχουν αυτό στο όνομα, στους αριθμούς ή στις διευθύνσεις"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only while this computer is locked, or has been left alone for 5 minutes"
+msgstr "Μόνο όσο αυτός ο υπολογιστής είναι κλειδωμένος ή έχει μείνει αδρανής για 5 λεπτά"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "Άνοιγμα"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/main.qml src/services/shortcuts.rs src/services/tray/menu.rs
+msgid "Open Rust Connect"
+msgstr "Άνοιγμα του Rust Connect"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen"
+msgstr "Ανοίξτε το Rust Connect ή στείλτε αρχεία και συνδέσμους σε μια συσκευή που θα σας ζητηθεί στην οθόνη"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen\n\nWhat the applications menu and the file managers start. `sms:` links open a new message, `kdeconnect:` ones a device's files."
+msgstr "Ανοίξτε το Rust Connect ή στείλτε αρχεία και συνδέσμους σε μια συσκευή που θα σας ζητηθεί στην οθόνη\n\nΑυτό που εκκινούν το μενού εφαρμογών και οι διαχειριστές αρχείων. Οι σύνδεσμοι `sms:` ανοίγουν νέο μήνυμα, οι `kdeconnect:` τα αρχεία μιας συσκευής."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open a device's files in the file manager, mounting them if need be"
+msgstr "Άνοιγμα των αρχείων μιας συσκευής στον διαχειριστή αρχείων, με προσάρτηση αν χρειαστεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open in full"
+msgstr "Άνοιγμα σε πλήρες μέγεθος"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "Άνοιγμα σε πρόγραμμα επεξεργασίας κειμένου"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "Άνοιγμα συνδέσμου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
+msgstr "Άνοιγμα των συνδέσμων από τη συσκευή ως αυτόνομοι: ποτέ, εκείνους που μοιράστηκαν ως σύνδεσμοι ή και έναν στο τέλος ενός κειμένου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open the list on the device's own screen, to change it"
+msgstr "Άνοιγμα της λίστας στην οθόνη της συσκευής, για να την αλλάξετε"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open them on the device"
+msgstr "Άνοιγμά τους στη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open {kind}"
+msgstr "Άνοιγμα {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Opens them in this computer's file manager."
+msgstr "Τα ανοίγει στον διαχειριστή αρχείων αυτού του υπολογιστή."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Options"
+msgstr "Επιλογές"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
+msgstr "Ή επικολλήστε το κλειδί από <code>~/.local/share/rust-connect/api_key</code>"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "PAIRED AT"
+msgstr "ΣΥΖΕΥΘΗΚΕ ΣΤΙΣ"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "Ζεύγος"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "Σύζευξη συσκευής…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pair request"
+msgstr "Αίτημα σύζευξης"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pair with a device (shows the verification code and waits)"
+msgstr "Σύζευξη με μια συσκευή (εμφανίζει τον κωδικό επιβεβαίωσης και περιμένει)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired"
+msgstr "Συζευγμένη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired devices find it either way."
+msgstr "Οι συζευγμένες συσκευές τον βρίσκουν όπως και να'ναι."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Paired with {device_id}."
+msgstr "Συζευγμένη με {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing Request Pending"
+msgstr "Εκκρεμεί αίτημα σύζευξης"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Pairing request sent to {device_id}."
+msgstr "Το αίτημα σύζευξης στάλθηκε στο {device_id}."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Path to configuration file (TOML)"
+msgstr "Διαδρομή προς το αρχείο ρυθμίσεων (TOML)"
+
+#: src/api/ui/index.html
+msgid "Pause"
+msgstr "Παύση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pause music and video here"
+msgstr "Παύση μουσικής και βίντεο εδώ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here once the call is answered"
+msgstr "Παύση αυτού που παίζεται εδώ μόλις απαντηθεί η κλήση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here while the device rings"
+msgstr "Παύση αυτού που παίζεται εδώ όσο χτυπά η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pauses what plays here while the phone is in use"
+msgstr "Παύση αυτού που παίζεται εδώ όσο χρησιμοποιείται το τηλέφωνο"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "Phone and tablet connection"
+msgstr "Σύνδεση τηλεφώνου και tablet"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-send.desktop
+msgid "Phone or other device (Rust Connect)"
+msgstr "Τηλέφωνο ή άλλη συσκευή (Rust Connect)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pick one of their numbers from the list."
+msgstr "Επιλέξτε έναν από τους αριθμούς τους στη λίστα."
+
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "Ping"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Ping sent to {device_id}."
+msgstr "Το ping στάλθηκε στο {device_id}."
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "Ping!"
+
+#: src/api/ui/index.html
+msgid "Play"
+msgstr "Αναπαραγωγή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Playing the saved sound"
+msgstr "Αναπαραγωγή του αποθηκευμένου ήχου"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "Επιλέξτε αρχείο"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Plugin name, as listed by `rust-connect plugins <device-id>`"
+msgstr "Όνομα προσθέτου, όπως εμφανίζεται στο `rust-connect plugins <device-id>`"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Popup"
+msgstr "Αναδυόμενο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Position"
+msgstr "Θέση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press one of its buttons"
+msgstr "Πατήστε ένα από τα κουμπιά της συσκευής"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press this key, after the text; repeat it for more"
+msgstr "Πατήστε αυτό το πλήκτρο μετά το κείμενο; επαναλάβετε για περισσότερα"
+
+#: src/api/ui/index.html
+msgid "Previous"
+msgstr "Προηγούμενο"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print a conversation"
+msgstr "Εμφάνιση μιας συνομιλίας"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print help"
+msgstr "Εμφάνιση βοήθειας"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print the current clipboard content"
+msgstr "Εμφάνιση του τρέχοντος περιεχομένου του προχείρου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their full IDs, one for each line"
+msgstr "Εμφάνιση των πλήρων ID τους, ένα σε κάθε γραμμή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their names; after the ID with --ids"
+msgstr "Εμφάνιση των ονομάτων τους; μετά το ID με --ids"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print this computer's own ID"
+msgstr "Εμφάνιση του ID αυτού του υπολογιστή"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print version"
+msgstr "Εμφάνιση έκδοσης"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print what makes a shell complete these commands"
+msgstr "Εμφάνιση του τι κάνει ένα κέλυφος να συμπληρώνει αυτές τις εντολές"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Protocol version:"
+msgstr "Έκδοση πρωτοκόλλου:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Protocol version: {version}"
+msgstr "Έκδοση πρωτοκόλλου: {version}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
+msgstr "Ωθήστε τον δείκτη πέρα από την άκρη της οθόνης για να χρησιμοποιήσετε αυτή τη συσκευή με το ποντίκι και το πληκτρολόγιο αυτού του υπολογιστή. Λειτουργεί μόλις ενεργοποιηθεί η επιλογή \"Χρήση με το ποντίκι και το πληκτρολόγιο αυτού του υπολογιστή\", παραπάνω."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/mod.rs
+msgid "Put it all back when the call ends"
+msgstr "Επαναφορά όλων όταν λήξει η κλήση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put the last text a device sent on the clipboard here"
+msgstr "Τοποθετήστε εδώ στο πρόχειρο το τελευταίο κείμενο που έστειλε μια συσκευή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put what the device copies on the clipboard here"
+msgstr "Τοποθετήστε εδώ στο πρόχειρο ό,τι αντιγράφει η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Put what this device copies on my clipboard"
+msgstr "Τοποθετήστε στο πρόχειρό μου ό,τι αντιγράφει αυτή η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Quiet during calls"
+msgstr "Σίγαση κατά τη διάρκεια των κλήσεων"
+
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "Έξοδος"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Read and write the phone's SMS here"
+msgstr "Διαβάστε και γράψτε εδώ τα SMS του τηλεφώνου"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {count} files from {device}"
+msgstr "Λήψη {count} αρχείων από {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {done} of {count} files from {device}"
+msgstr "Λήψη {done} από {count} αρχείων από {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {file} from {device}"
+msgstr "Λήψη {file} από {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {count} files from {device}"
+msgstr "Παραλαβή {count} αρχείων από {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {file} from {device}"
+msgstr "Παραλαβή {file} από {device}"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "Ανανέωση"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "Απόρριψη"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Reject the device's pairing request, or take back the one sent to it"
+msgstr "Απορρίψτε το αίτημα σύζευξης της συσκευής ή ανακαλέστε το αίτημα που στάλθηκε σε αυτήν"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "Απομακρυσμένο πληκτρολόγιο"
+
+#: src/api/ui/index.html
+msgid "Remove"
+msgstr "Αφαίρεση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Remove a command"
+msgstr "Αφαίρεση εντολής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove here"
+msgstr "Αφαίρεση από εδώ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {address}"
+msgstr "Αφαίρεση {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Repeat"
+msgstr "Επανάληψη"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "Απάντηση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Reply to {name}"
+msgstr "Απάντηση στο {name}"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Reply to {name}…"
+msgstr "Απάντηση στο {name}…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Report one, or ask for something"
+msgstr "Αναφέρετε ένα ή ζητήστε κάτι"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Right click"
+msgstr "Δεξί κλικ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring a phone so it can be found"
+msgstr "Κουδουνίστε ένα τηλέφωνο ώστε να βρεθεί"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Ring it"
+msgstr "Κουδουνίστε το"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "Κλήση του κινητού μου"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring the device"
+msgstr "Κουδουνίστε τη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring this computer"
+msgstr "Κουδουνίστε αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring until somebody is at this computer, not once"
+msgstr "Κουδουνίστε μέχρι κάποιος να βρεθεί σε αυτόν τον υπολογιστή, όχι μόνο μία φορά"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring until somebody is here, not once"
+msgstr "Κουδουνίστε μέχρι κάποιος να είναι εδώ, όχι μόνο μία φορά"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Ring {name}"
+msgstr "Κουδουνίστε το {name}"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Run a command"
+msgstr "Εκτέλεση εντολής"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "Εκτέλεση εντολής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Run here what another computer offers"
+msgstr "Εκτελέστε εδώ ό,τι προσφέρει ένας άλλος υπολογιστής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Running"
+msgstr "Εκτελείται"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Rust Connect is not running"
+msgstr "Το Rust Connect δεν εκτελείται"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Rust Connect is not running."
+msgstr "Το Rust Connect δεν εκτελείται."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
+msgstr "Το Rust Connect συνδέει αυτόν τον υπολογιστή με την εφαρμογή KDE Connect στο τηλέφωνο ή στο tablet σας, και με άλλους υπολογιστές που εκτελούν KDE Connect ή GSConnect. Όλα παραμένουν στο δικό σας δίκτυο και είναι κρυπτογραφημένα."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Rust Connect {version} ({commit})"
+msgstr "Rust Connect {version} ({commit})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM"
+msgstr "SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "SIM to use, as the phone numbers them"
+msgstr "SIM προς χρήση, όπως τα ονομάζει το τηλέφωνο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM {number}"
+msgstr "SIM {number}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "SMS μηνύματα"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "STATE"
+msgstr "ΚΑΤΑΣΤΑΣΗ"
+
+#: src/api/ui/index.html
+msgid "Save"
+msgstr "Αποθήκευση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Save a picture or file from a message"
+msgstr "Αποθήκευση μιας εικόνας ή ενός αρχείου από ένα μήνυμα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save the log"
+msgstr "Αποθήκευση της καταγραφής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Saved"
+msgstr "Αποθηκεύτηκε"
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Saved {file}. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Αποθηκεύτηκε το {file}. Ελέγξτε το πριν το παραδώσετε: μπορεί να περιέχει ονόματα αρχείων και ονόματα αυτού που αναπαράγεται."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Saved {path} ({size} bytes)."
+msgstr "Αποθηκεύτηκε το {path} ({size} byte)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search again"
+msgstr "Αναζήτηση ξανά"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search conversations"
+msgstr "Αναζήτηση συνομιλιών"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "See and answer the phone's notifications, and read and write its messages"
+msgstr "Δείτε και απαντήστε στις ειδοποιήσεις του τηλεφώνου, και διαβάστε και γράψτε τα μηνύματά του"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "Αποστολή"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "Αποστολή προχείρου"
+
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "Στείλτε ένα μήνυμα"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's picture with it"
+msgstr "Στείλτε μαζί και την εικόνα της ειδοποίησης"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's text, not only its title"
+msgstr "Στείλτε το κείμενο της ειδοποίησης, όχι μόνο τον τίτλο της"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a ping to a device"
+msgstr "Αποστολή ping σε συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send a text or link"
+msgstr "Αποστολή κειμένου ή συνδέσμου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send copies a password manager marked as secret, too"
+msgstr "Στείλτε και τα αντίγραφα που ένας διαχειριστής κωδικών έχει επισημάνει ως μυστικά"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send files to the device"
+msgstr "Αποστολή αρχείων στη συσκευή"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send files to {name}"
+msgstr "Αποστολή αρχείων στο {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send files, links or a text to a device"
+msgstr "Αποστολή αρχείων, συνδέσμων ή κειμένου σε μια συσκευή"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Send files, links, text and the clipboard in both directions"
+msgstr "Αποστολή αρχείων, συνδέσμων, κειμένου και προχείρου προς κάθε κατεύθυνση"
+
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "Αποστολή αρχείων…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send it to this device, without asking"
+msgstr "Αποστολή του σε αυτή τη συσκευή, χωρίς ερώτηση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification less urgent than this"
+msgstr "Να μην αποστέλλονται ειδοποιήσεις λιγότερο επείγουσες από αυτή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification that goes away after a time of its own"
+msgstr "Να μην αποστέλλονται ειδοποιήσεις που εξαφανίζονται μετά από ορισμένο χρόνο"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send notifications only while this computer is locked or has been left alone for 5 minutes"
+msgstr "Αποστολή ειδοποιήσεων μόνο όσο αυτός ο υπολογιστής είναι κλειδωμένος ή παραμένει αδρανής για 5 λεπτά"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send pages and links from the browser"
+msgstr "Αποστολή σελίδων και συνδέσμων από τον περιηγητή"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Send the clipboard"
+msgstr "Αποστολή του προχείρου"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send the clipboard to {name}"
+msgstr "Αποστολή του προχείρου στο {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send the clipboard, text or a file, to one device"
+msgstr "Αποστολή του προχείρου, κειμένου ή αρχείου σε μια συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send them to each other"
+msgstr "Αποστολή τους μεταξύ τους"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this application's notifications"
+msgstr "Αποστολή των ειδοποιήσεων αυτής της εφαρμογής"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text"
+msgstr "Αποστολή αυτού του κειμένου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text instead"
+msgstr "Αποστολή αυτού του κειμένου αντ’ αυτού"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send this text to every device"
+msgstr "Αποστολή αυτού του κειμένου σε κάθε συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send to"
+msgstr "Αποστολή στο"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to device"
+msgstr "Αποστολή στη συσκευή"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to {device}"
+msgstr "Αποστολή στο {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copied to this device"
+msgstr "Αποστολή αυτού που αντέγραψα σε αυτή τη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copy to this device"
+msgstr "Αποστολή αυτού που αντιγράφω σε αυτή τη συσκευή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send what is copied here to the device"
+msgstr "Αποστολή αυτού που έχει αντιγραφεί εδώ στη συσκευή"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-dolphin.desktop
+msgid "Send with Rust Connect"
+msgstr "Αποστολή με το Rust Connect"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Send {what} to"
+msgstr "Αποστολή {what} στο"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {count} files to {device}"
+msgstr "Αποστολή {count} αρχείων στο {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {file} to {device}"
+msgstr "Αποστολή του {file} στο {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sending…"
+msgstr "Αποστολή…"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent the text to {device_id}."
+msgstr "Το κείμενο στάλθηκε στο {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sent to this device."
+msgstr "Στάλθηκε σε αυτή τη συσκευή."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs src/cli/commands/sound.rs
+msgid "Sent to {device_id}."
+msgstr "Στάλθηκε στο {device_id}."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Sent to {name}"
+msgstr "Στάλθηκε στο {name}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {count} files to {device}"
+msgstr "Στάλθηκαν {count} αρχεία στο {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {done} of {count} files to {device}"
+msgstr "Στάλθηκαν {done} από {count} αρχεία στο {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {file} to {device}"
+msgstr "Στάλθηκε το {file} στο {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {link} to {device_id}."
+msgstr "Ο {link} στάλθηκε στο {device_id}."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {name} ({size} bytes) to {device_id}."
+msgstr "Το {name} ({size} byte) στάλθηκε στο {device_id}."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "Sent."
+msgstr "Στάλθηκε."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Set the clipboard content on connected devices"
+msgstr "Ορισμός του περιεχομένου του προχείρου στις συνδεδεμένες συσκευές"
+
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "Ρυθμίσεις"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Settings for this device"
+msgstr "Ρυθμίσεις αυτής της συσκευής"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "Διαμοιρασμός αρχείου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a device's battery"
+msgstr "Εμφάνιση της μπαταρίας μιας συσκευής"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a notification on a device"
+msgstr "Εμφάνιση ειδοποίησης σε μια συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show a notification on the device"
+msgstr "Εμφάνιση ειδοποίησης στη συσκευή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a phone's signal, for each SIM"
+msgstr "Εμφάνιση του σήματος ενός τηλεφώνου, για κάθε SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup for a call on the device"
+msgstr "Εμφάνιση ειδοποίησης για κλήση στη συσκευή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device has charged to this much; 0 for none"
+msgstr "Εμφάνιση ειδοποίησης όταν η συσκευή έχει φορτίσει έως αυτό το επίπεδο; 0 για καμία"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device is fully charged"
+msgstr "Εμφάνιση ειδοποίησης όταν η συσκευή είναι πλήρως φορτισμένη"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device's battery is low"
+msgstr "Εμφάνιση ειδοποίησης όταν η μπαταρία της συσκευής είναι χαμηλή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show an icon in the desktop's tray"
+msgstr "Εμφάνιση εικονιδίου στον πίνακα της επιφάνειας εργασίας"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show daemon health and device count"
+msgstr "Εμφάνιση της κατάστασης του δαίμονα και του αριθμού των συσκευών"
+
+# Machine translation.
+#: src/plugins/share/opening.rs
+msgid "Show in folder"
+msgstr "Εμφάνιση στον φάκελο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show it there"
+msgstr "Εμφάνιση εκεί"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change this computer's name, who can find it, and where else it announces itself"
+msgstr "Εμφάνιση ή αλλαγή του ονόματος αυτού του υπολογιστή, του ποιος μπορεί να τον εντοπίσει και του πού ανακοινώνει την παρουσία του"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change what is set for a device"
+msgstr "Εμφάνιση ή αλλαγή των ρυθμίσεων μιας συσκευής"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the files being sent and received, or cancel a transfer"
+msgstr "Εμφάνιση των αρχείων που αποστέλλονται και λαμβάνονται ή ακύρωση μιας μεταφοράς"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the key and certificate fingerprints of a paired device"
+msgstr "Εμφάνιση των αποτυπωμάτων κλειδιού και πιστοποιητικού μιας συζευγμένης συσκευής"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the sound outputs of another computer, or change one"
+msgstr "Εμφάνιση των εξόδων ήχου ενός άλλου υπολογιστή ή αλλαγή ενός από αυτά"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on a device, or control it"
+msgstr "Εμφάνιση του τι αναπαράγεται σε μια συσκευή ή έλεγχός του"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on the device as a player of this desktop"
+msgstr "Εμφάνιση του τι αναπαράγεται στη συσκευή ως συσκευή αναπαραγωγής πολυμέσων αυτής της επιφάνειας εργασίας"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show who is calling"
+msgstr "Εμφάνιση του ποιος καλεί"
+
+#: src/api/ui/index.html
+msgid "Shuffle"
+msgstr "Ανάμιξη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sign in"
+msgstr "Σύνδεση"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): none"
+msgstr "Σήμα ({sim}): κανένα"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): {bars} of 4, {network}"
+msgstr "Σήμα ({sim}): {bars} από 4, {network}"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: none"
+msgstr "Σήμα: κανένα"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: {bars} of 4, {network}"
+msgstr "Σήμα: {bars} από 4, {network}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slide remote"
+msgstr "Τηλεχειριστήριο παρουσίασης"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slides"
+msgstr "Διαφάνειες"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something did not work"
+msgstr "Κάτι δεν πήγε καλά"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something does not work"
+msgstr "Κάτι δεν λειτουργεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound"
+msgstr "Ήχος"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound file"
+msgstr "Αρχείο ήχου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Sound this computer makes when the device looks for it; \"\" for the default"
+msgstr "Ο ήχος που κάνει αυτός ο υπολογιστής όταν η συσκευή τον αναζητά· \"\" για τον προεπιλεγμένο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound when this device looks for this computer"
+msgstr "Ο ήχος όταν αυτή η συσκευή αναζητά αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start"
+msgstr "Έναρξη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in."
+msgstr "Ξεκινήστε το Rust Connect από το μενού εφαρμογών ή εκτελέστε <code>rust-connect open</code>: ανοίγει αυτή τη σελίδα με είσοδο στο λογαριασμό σας."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start a log"
+msgstr "Έναρξη καταγραφής"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Start it. Then do what does not work"
+msgstr "Ξεκινήστε το. Έπειτα κάντε αυτό που δεν λειτουργεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Still in use: close what has the files open and try again."
+msgstr "Ακόμη σε χρήση: κλείστε αυτά που έχουν τα αρχεία ανοιχτά και δοκιμάστε ξανά."
+
+# Machine translation.
+#: src/api/ui/index.html src/plugins/findthisdevice.rs
+msgid "Stop"
+msgstr "Διακοπή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop announcing it to this address"
+msgstr "Διακοπή ανακοίνωσής του σε αυτή τη διεύθυνση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop it ringing instead"
+msgstr "Αντ' αυτού, σταματήστε το χτυπητό"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Stop ringing"
+msgstr "Διακοπή χτυπητού"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop this computer ringing for a device that looks for it"
+msgstr "Σταματήστε το χτυπητό αυτού του υπολογιστή για μια συσκευή που τον αναζητά"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Stop using it as a monitor"
+msgstr "Σταματήστε να το χρησιμοποιείτε ως οθόνη"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "TCP/UDP port"
+msgstr "Θύρα TCP/UDP"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "TYPE"
+msgstr "ΤΥΠΟΣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tab goes there too. Shift and Tab leaves this field."
+msgstr "Το Tab πηγαίνει κι εκεί. Το Shift και το Tab αφήνουν αυτό το πεδίο."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Take files from the device"
+msgstr "Λήψη αρχείων από τη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take files from this device"
+msgstr "Λήψη αρχείων από αυτή τη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take what this device copied"
+msgstr "Λήψη ό,τι αντέγραψε αυτή η συσκευή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Talk to the extension of a browser. The browser starts this"
+msgstr "Επικοινωνία με την επέκταση ενός προγράμματος περιήγησης. Το πρόγραμμα περιήγησης ξεκινά αυτό"
+
+#: src/api/ui/index.html
+msgid "Technical details"
+msgstr "Τεχνικές πληροφορίες"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it has charged to this percentage (0: do not):"
+msgstr "Ειδοποιήστε με όταν φορτιστεί σε αυτό το ποσοστό (0: μην ειδοποιείτε):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is fully charged"
+msgstr "Ειδοποιήστε με όταν φορτιστεί πλήρως"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is low"
+msgstr "Ειδοποιήστε με όταν έχει χαμηλή μπαταρία"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Test Notification"
+msgstr "Δοκιμαστική ειδοποίηση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text copied on the phone appears here when the phone sends it."
+msgstr "Το κείμενο που αντιγράφηκε στο τηλέφωνο εμφανίζεται εδώ όταν το τηλέφωνο το στέλνει."
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}"
+msgstr "Κείμενο από {name}"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}, on the clipboard"
+msgstr "Κείμενο από {name}, στο πρόχειρο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link received"
+msgstr "Λήψη κειμένου ή συνδέσμου"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link to send"
+msgstr "Κείμενο ή σύνδεσμος προς αποστολή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text sent"
+msgstr "Αποστολή κειμένου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Text to put on the clipboard"
+msgstr "Κείμενο για το πρόχειρο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "That did not arrive: {error}"
+msgstr "Δεν έφταξε: {error}"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/services/tray.rs
+msgid "That did not work"
+msgstr "Απέτυχε"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "That needs a program for remote desktops, such as KRDC."
+msgstr "Απαιτεί πρόγραμμα για απομακρυσμένες επιφάνειες εργασίας, όπως το KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device can have it ring"
+msgstr "Η συσκευή μπορεί να κάνει αυτόν τον υπολογιστή να χτυπάει"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device changes the volume here"
+msgstr "Η συσκευή αλλάζει την ένταση εδώ"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "The device could not be told."
+msgstr "Δεν ήταν δυνατή η επικοινωνία με τη συσκευή."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device could not show it."
+msgstr "Η συσκευή δεν μπόρεσε να το εμφανίσει."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device did not answer."
+msgstr "Η συσκευή δεν απάντησε."
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "The device gave no key to compare."
+msgstr "Η συσκευή δεν έδωσε κλειδί για σύγκριση."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has no program for remote desktops, such as KRDC."
+msgstr "Η συσκευή δεν έχει πρόγραμμα για απομακρυσμένες επιφάνειες εργασίας, όπως το KRDC."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has not said how large its screen is."
+msgstr "Η συσκευή δεν έχει αναφέρει πόσο μεγάλη είναι η οθόνη της."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device moves the pointer and types here"
+msgstr "Η συσκευή κινεί τον δείκτη και πληκτρολογεί εδώ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device points at and turns slides"
+msgstr "Η συσκευή δείχνει και αλλάζει διαφάνειες"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device reported an error."
+msgstr "Η συσκευή ανέφερε σφάλμα."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device runs those you allow it"
+msgstr "Η συσκευή εκτελεί αυτές που της επιτρέπετε"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device's answer cannot be used."
+msgstr "Η απάντηση της συσκευής δεν μπορεί να χρησιμοποιηθεί."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's certificate (SHA-256): {fingerprint}"
+msgstr "Το πιστοποιητικό της συσκευής (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's commands"
+msgstr "Οι εντολές της συσκευής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's files"
+msgstr "Τα αρχεία της συσκευής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's keyboard"
+msgstr "Το πληκτρολόγιο της συσκευής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's notifications"
+msgstr "Οι ειδοποιήσεις της συσκευής"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "The device:"
+msgstr "Η συσκευή:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The edge of the screen this device is behind:"
+msgstr "Το άκρο της οθόνης πίσω από την οποία βρίσκεται αυτή η συσκευή:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The files are larger than 20 MB together."
+msgstr "Τα αρχεία ξεπερνούν συνολικά τα 20 MB."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The files, as paths or file:// URLs, and the links"
+msgstr "Τα αρχεία, ως διαδρομές ή URL file://, και οι σύνδεσμοι"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The folder to open, by its name, when the device has several"
+msgstr "Ο φάκελος που θα ανοιχτεί, με βάση το όνομά του, όταν η συσκευή έχει περισσότερους από έναν"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The key with a logo on it"
+msgstr "Το πλήκτρο με το λογότυπο"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The name other devices show; \"\" for this computer's own"
+msgstr "Το όνομα που δείχνουν οι άλλες συσκευές· \"\" για το όνομα αυτού του υπολογιστή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The number of the transfer to cancel"
+msgstr "Ο αριθμός της μεταφοράς προς ακύρωση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The one it uses"
+msgstr "Αυτή που χρησιμοποιεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone has sent nothing older."
+msgstr "Το τηλέφωνο δεν έχει στείλει κάτι παλαιότερο."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone keeps it"
+msgstr "Το τηλέφωνο το διατηρεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone sends its level when it connects and when it changes. How long it lasts is shown once its level has changed a few times."
+msgstr "Το τηλέφωνο στέλνει τη στάθμη του όταν συνδέεται και όταν αλλάζει. Πόσο διαρκεί εμφανίζεται αφού η στάθμη έχει αλλάξει μερικές φορές."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's choice"
+msgstr "Η επιλογή του τηλεφώνου"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's signal and network"
+msgstr "Το σήμα και το δίκτυο του τηλεφώνου"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The text; \"-\" reads it from standard input"
+msgstr "Το κείμενο· το \"-\" το διαβάζει από την τυπική είσοδο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The whole mouse is given back with Escape."
+msgstr "Ολόκληρο το ποντίκι επιστρέφεται με το Escape."
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "There are many devices on this network that it is not paired with. Paired devices still connect."
+msgstr "Υπάρχουν πολλές συσκευές σε αυτό το δίκτυο με τις οποίες δεν είναι συζευγμένη. Οι συζευγμένες συσκευές συνεχίζουν να συνδέονται."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "There is nothing to send."
+msgstr "Δεν υπάρχει τίποτα για αποστολή."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are sent once \"Notifications from this computer\" is on, above."
+msgstr "Αποστέλλονται μόλις ενεργοποιηθεί η επιλογή «Ειδοποιήσεις από αυτόν τον υπολογιστή», παραπάνω."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown here, and can be answered"
+msgstr "Εμφανίζονται εδώ και μπορούν να απαντηθούν"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown on the device too"
+msgstr "Εμφανίζονται και στη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer"
+msgstr "Αυτός ο υπολογιστής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer has no clipboard to put it on."
+msgstr "Αυτός ο υπολογιστής δεν έχει πρόχειρο για να το βάλει εκεί."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "This computer needs KRDP (the program krdpserver) for that."
+msgstr "Αυτός ο υπολογιστής χρειάζεται το KRDP (το πρόγραμμα krdpserver) για αυτό."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's certificate (SHA-256): {fingerprint}"
+msgstr "Το πιστοποιητικό αυτού του υπολογιστή (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs once the call is answered"
+msgstr "Οι έξοδοι ήχου αυτού του υπολογιστή μόλις απαντηθεί η κλήση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs while the device rings"
+msgstr "Οι έξοδοι ήχου αυτού του υπολογιστή όσο χτυπάει η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's sound:"
+msgstr "Ο ήχος αυτού του υπολογιστή:"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "This computer:"
+msgstr "Αυτός ο υπολογιστής:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
+msgstr "Αυτή η επιφάνεια εργασίας δεν δέχεται εντολές από εφαρμογές. Στις ρυθμίσεις της, ορίστε εντολές όπως: rust-connect ring NAME"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device"
+msgstr "Αυτή η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device may unlock this computer, not only lock it"
+msgstr "Αυτή η συσκευή μπορεί να ξεκλειδώσει αυτόν τον υπολογιστή, όχι μόνο να τον κλειδώσει"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device sees and controls what plays on this computer"
+msgstr "Αυτή η συσκευή βλέπει και ελέγχει ό,τι παίζεται σε αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This needs \"Notifications from this computer\" turned on in Settings, which also sends it those shown here."
+msgstr "Αυτό απαιτεί να είναι ενεργοποιημένες οι «Ειδοποιήσεις από αυτόν τον υπολογιστή» στις Ρυθμίσεις, κάτι που στέλνει και στη συσκευή αυτές που εμφανίζονται εδώ."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "This program may not make a drawing tablet. See \"The phone's mouse and keyboard do nothing\" in docs/troubleshooting.md."
+msgstr "Αυτό το πρόγραμμα δεν μπορεί να δημιουργήσει πίνακα σχεδίασης. Δείτε «Το ποντίκι και το πληκτρολόγιο του τηλεφώνου δεν κάνουν τίποτα» στο docs/troubleshooting.md."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Thread {id}"
+msgstr "Συνομιλία {id}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of its screen"
+msgstr "Μέσω μιας άκρης της οθόνης της"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of the screen"
+msgstr "Μέσω μιας άκρης της οθόνης"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Title"
+msgstr "Τίτλος"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "To the device"
+msgstr "Προς τη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Touchpad and keyboard"
+msgstr "Ποντίκι αφής και πληκτρολόγιο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Transfers"
+msgstr "Μεταφορές"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Try it"
+msgstr "Δοκιμάστε το"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Turn one plugin on or off for a device"
+msgstr "Ενεργοποιήστε ή απενεργοποιήστε ένα πρόσθετο για μια συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Turned off, as the dialog for the keys was closed."
+msgstr "Απενεργοποιήθηκε, καθώς έκλεισε ο διάλογος των πλήκτρων."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Type on a device"
+msgstr "Πληκτρολογήστε σε μια συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the device"
+msgstr "Πληκτρολογήστε στη συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the phone with this keyboard"
+msgstr "Πληκτρολογήστε στο τηλέφωνο με αυτό το πληκτρολόγιο"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Typed on {device_id}."
+msgstr "Πληκτρολογήθηκε στο {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unauthorized (401)"
+msgstr "Μη εξουσιοδοτημένο (401)"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "Άγνωστο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Artist"
+msgstr "Άγνωστος καλλιτέχνης"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Title"
+msgstr "Άγνωστος τίτλος"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Unknown caller"
+msgstr "Άγνωστος καλών"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unlock it"
+msgstr "Ξεκλειδώστε το"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unlock its screen"
+msgstr "Ξεκλείδωμα της οθόνης της συσκευής"
+
+#: src/api/ui/index.html
+msgid "Unmount"
+msgstr "Αποπροσάρτηση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unmount a device's files"
+msgstr "Αποπαρακολήθηση των αρχείων μιας συσκευής"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "Unmounted the files of {device_id}."
+msgstr "Αποπαρακολήθηκαν τα αρχεία του {device_id}."
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "Διαχωρισμός"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unpair a device"
+msgstr "Αποσύζευξη μιας συσκευής"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Unpaired {device_id}."
+msgstr "Αποσύζευξη του {device_id}."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Usage:"
+msgstr "Χρήση:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one"
+msgstr "Χρήση άλλου υπολογιστή ως πρόσθετη οθόνη αυτού"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one\n\nThis computer needs KRDP (the program krdpserver) for it, the other one a program for remote desktops, such as KRDC."
+msgstr "Χρήση άλλου υπολογιστή ως πρόσθετη οθόνη αυτού\n\nΑυτός ο υπολογιστής χρειάζεται το KRDP (το πρόγραμμα krdpserver), ο άλλος ένα πρόγραμμα για απομακρυσμένες επιφάνειες εργασίας, όπως το KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it as an extra monitor"
+msgstr "Χρήση του ως πρόσθετη οθόνη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it from here"
+msgstr "Χρήση του από εδώ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use it no longer"
+msgstr "Δεν χρησιμοποιείται πλέον"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it with this computer's mouse and keyboard"
+msgstr "Χρήση του με το ποντίκι και το πληκτρολόγιο αυτού του υπολογιστή"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Use the phone as a touchpad, keyboard and slide remote"
+msgstr "Χρήση του τηλεφώνου ως ποντικιού, πληκτρολογίου και τηλεχειριστηρίου παρουσίασης"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use the whole mouse"
+msgstr "Χρήση ολόκληρου του ποντικιού"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
+msgid "Use your phone, tablet and other computers from this one"
+msgstr "Χρήση του τηλεφώνου, του tablet και άλλων υπολογιστών σας από αυτόν"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key (SAS): {sas}"
+msgstr "Κλειδί επαλήθευσης (SAS): {sas}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key unavailable — compare on the phone side."
+msgstr "Το κλειδί επαλήθευσης δεν είναι διαθέσιμο — συγκρίνετέ το στο τηλέφωνο."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Verification key:"
+msgstr "Κλειδί επαλήθευσης:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Verification key: {key}"
+msgstr "Κλειδί επαλήθευσης: {key}"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "Εικονική οθόνη"
+
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "Ένταση"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Waiting for pairing to complete (up to {seconds}s)..."
+msgstr "Αναμονή ολοκλήρωσης της σύζευξης (έως {seconds}s)..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What `/bin/sh -c` runs here. Not needed for lock, restart, log out, power off and suspend"
+msgstr "Τι εκτελεί εδώ το `/bin/sh -c`. Δεν χρειάζεται για κλείδωμα, επανεκκίνηση, αποσύνδεση, τερματισμό και αναστολή"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What a command line can go on with. The shells use this"
+msgstr "Με τι μπορεί να συνεχίσει μια γραμμή εντολών. Το χρησιμοποιούν τα κελύφη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What a new command runs"
+msgstr "Τι εκτελεί μια νέα εντολή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What happened since this page was opened"
+msgstr "Τι συνέβη από τότε που ανοίχθηκε αυτή η σελίδα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What is copied on one can be pasted on the other"
+msgstr "Τι αντιγράφεται στη μία μπορεί να επικολληθεί στην άλλη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it moves when it points at slides:"
+msgstr "Τι κινεί όταν δείχνει σε διαφάνειες:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it runs, as in a terminal"
+msgstr "Τι εκτελεί, όπως σε τερματικό"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it says. Can be left out when a file goes with it"
+msgstr "Τι λέει. Μπορεί να παραλειφθεί όταν έρχεται και ένα αρχείο"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it shows instead of \"Ping!\""
+msgstr "Τι δείχνει αντί για το «Ping!»"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What plays on this device is a player of this desktop: media keys, panel, lock screen"
+msgstr "Αυτό που παίζεται σε αυτή τη συσκευή είναι μια συσκευή αναπαραγωγής αυτής της επιφάνειας εργασίας: πλήκτρα πολυμέσων, πάνελ, κλειδωμένη οθόνη"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What tells you of a kind of event: popup, sound, both or nothing, and a sound file if you like (call=both:/path/ring.ogg)"
+msgstr "Τι σας ειδοποιεί για ένα γεγονός: αναδυόμενο μήνυμα, ήχος, και τα δύο ή τίποτα, και ένα αρχείο ήχου αν θέλετε (call=both:/path/ring.ogg)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What tells you of events"
+msgstr "Τι σας ειδοποιεί για γεγονότα"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device moves when it points at slides"
+msgstr "Τι κινεί η συσκευή όταν δείχνει σε διαφάνειες"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device shows"
+msgstr "Τι εμφανίζει η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What this device and this computer do for each other"
+msgstr "Τι κάνουν αυτή η συσκευή και αυτός ο υπολογιστής μεταξύ τους"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What you type here is typed there"
+msgstr "Ό,τι πληκτρολογείτε εδώ πληκτρολογείται εκεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What {name} runs"
+msgstr "Τι εκτελεί το {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Where to"
+msgstr "Πού να αποθευτεί"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which application it says it is from"
+msgstr "Ποια εφαρμογή δηλώνει ότι προέρχεται"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which output, from the list. Default: the one in use"
+msgstr "Ποια έξοδος, από τη λίστα. Προεπιλογή: αυτή που χρησιμοποιείται"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which player. Default: the one that plays"
+msgstr "Ποιος αναπαραγωγέας. Προεπιλογή: αυτός που παίζει"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "While it rings:"
+msgstr "Όσο χτυπά:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is calling is shown here"
+msgstr "Εδώ εμφανίζεται ποιος καλεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is it for?"
+msgstr "Σε ποιον;"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Whose contacts name the people in the device's messages"
+msgstr "Ποιων επαφών τα ονόματα χρησιμοποιούνται για τα άτομα στα μηνύματα της συσκευής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With the GSConnect extension, for <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> and <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome and its relatives</a>. It works with this program once this is on."
+msgstr "Με την επέκταση GSConnect, για <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> και <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome και τους συγγενείς του</a>. Λειτουργεί με αυτό το πρόγραμμα μόλις ενεργοποιηθεί."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their picture"
+msgstr "Με τη φωτογραφία τους"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their text, not only the title"
+msgstr "Με το κείμενό τους, όχι μόνο τον τίτλο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
+msgstr "Χωρίς αρχείο είναι ο ήχος της επιφάνειας εργασίας. Το \"Μην ενοχλείτε\" κρατά όλους τους ήχους σιωπηλούς."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Write the message with"
+msgstr "Γράψτε το μήνυμα με"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Your desktop may be asking you for the keys now."
+msgstr "Ίσως η επιφάνεια εργασίας σας ζητάει τώρα τα πλήκτρα."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "a device name or id is required"
+msgstr "απαιτείται όνομα ή ID συσκευής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "a red dot"
+msgstr "μια κόκκινη κουκίδα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "also when a shared text ends with one"
+msgstr "και όταν ένα κείμενο που μοιράστηκε τελειώνει με μία"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "an electric spark"
+msgstr "μια ηλεκτρική σπίθα"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; --json cannot prompt for confirmation — compare the verification key (it is on the device record) and re-run with --yes"
+msgstr "υπάρχει εκκρεμής αίτημα σύζευξης· το --json δεν μπορεί να ζητήσει επιβεβαίωση — συγκρίνετε το κλειδί επαλήθευσης (βρίσκεται στην εγγραφή της συσκευής) και εκτελέστε ξανά με --yes"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; re-run with --yes to accept it non-interactively"
+msgstr "υπάρχει εκκρεμής αίτημα σύζευξης· εκτελέστε ξανά με --yes για να τη δεχτείτε χωρίς αλληλεπίδραση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered"
+msgstr "απαντήθηκε"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered, {seconds} s"
+msgstr "απαντήθηκε, {seconds} δ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "as it is"
+msgstr "όπως είναι"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "bottom edge"
+msgstr "κάτω άκρη"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "cancelled"
+msgstr "ακυρώθηκε"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "cannot reach daemon at {url}: {why}"
+msgstr "δεν είναι δυνατή η επικοινωνία με το daemon στο {url}: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read --config {path}: {why}"
+msgstr "δεν είναι δυνατή η ανάγνωση του --config {path}: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read the API key file {path}: {why}"
+msgstr "δεν είναι δυνατή η ανάγνωση του αρχείου κλειδιού API {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/share.rs
+msgid "cannot read {path}: {why}"
+msgstr "δεν είναι δυνατή η ανάγνωση του {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/report.rs
+msgid "cannot write {path}: {why}"
+msgstr "δεν είναι δυνατή η εγγραφή στο {path}: {why}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "default"
+msgstr "προεπιλογή"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "dismiss"
+msgstr "απόρριψη"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "done"
+msgstr "ολοκληρώθηκε"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "error: {why}"
+msgstr "σφάλμα: {why}"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "failed"
+msgstr "απέτυχε"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "failed reading response from {url}: {why}"
+msgstr "απέτυχε η ανάγνωση της απόκρισης από {url}: {why}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "failed, {done} of {count} done"
+msgstr "απέτυχε, {done} από {count} ολοκληρώθηκαν"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "failed, {done} of {files} done"
+msgstr "απέτυχε, {done} από {files} ολοκληρώθηκαν"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file"
+msgstr "αρχείο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file {count}, {name}"
+msgstr "αρχείο {count}, {name}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "file {id} ({kind})"
+msgstr "αρχείο {id} ({kind})"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "file {number}: {file}"
+msgstr "αρχείο {number}: {file}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "given to the phone"
+msgstr "που δίνεται στο τηλέφωνο"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "in use"
+msgstr "σε χρήση"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "is the daemon running? systemctl --user status rust-connect"
+msgstr "λειτουργεί το daemon; systemctl --user status rust-connect"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "it offers no command '{wanted}'"
+msgstr "δεν προσφέρει την εντολή '{wanted}'"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "it tells of no outputs"
+msgstr "δεν αναφέρει εξόδους"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "it was cancelled on this computer"
+msgstr "ακυρώθηκε σε αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "it was cancelled on this computer."
+msgstr "ακυρώθηκε σε αυτόν τον υπολογιστή."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "left edge"
+msgstr "αριστερή άκρη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "lower"
+msgstr "χαμηλότερα"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "me"
+msgstr "εγώ"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "missed"
+msgstr "απάντητη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "missed call"
+msgstr "απάντητη κλήση"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "muted"
+msgstr "σίγαση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "never, a popup has a button for it"
+msgstr "ποτέ, η ειδοποίηση έχει κουμπί για αυτό"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "new"
+msgstr "νέα"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "no API key: pass --api-key, set RUST_CONNECT_API_KEY, or start the daemon once so it writes {path}"
+msgstr "κανένα κλειδί API: περάστε το --api-key, ορίστε το RUST_CONNECT_API_KEY, ή ξεκινήστε μία φορά το daemon ώστε να γράψει το {path}"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no device is connected"
+msgstr "καμία συσκευή δεν είναι συνδεδεμένη"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "no device matches '{wanted}'"
+msgstr "καμία συσκευή δεν ταιριάζει με '{wanted}'"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "no exception"
+msgstr "καμία εξαίρεση"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no program was found to open it with"
+msgstr "δεν βρέθηκε πρόγραμμα για να το ανοίξει"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nobody answered in time"
+msgstr "κανείς δεν απάντησε εγκαίρως"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nobody answered in time."
+msgstr "κανείς δεν απάντησε εγκαίρως."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "none"
+msgstr "κανένα"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "not kept; pair again to see it"
+msgstr "δεν διατηρείται· συζευγείτε ξανά για να το δείτε"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "not paired: {reason}"
+msgstr "μη συζευγμένη: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "not sent"
+msgstr "δεν στάλθηκε"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nothing"
+msgstr "τίποτα"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nothing matches '{wanted}'"
+msgstr "δεν ταιριάζει τίποτα με '{wanted}'"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "nothing plays there"
+msgstr "δεν παίζει τίποτα εκεί"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "off, its dialog was closed"
+msgstr "ανενεργή, το διάλογός της έκλεισε"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "on {device}"
+msgstr "ενεργή στο {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, but: {problem}"
+msgstr "ενεργή, αλλά: {problem}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, the desktop may be asking for the keys"
+msgstr "ενεργή, η επιφάνεια εργασίας ίσως ζητά τα πλήκτρα"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "pairing timed out after {seconds}s — the phone's pairing window closes after ~30s; run `rust-connect pair {device_id}` again to retry"
+msgstr "η σύζευξη έληξε με χρονικό όριο μετά από {seconds}s — το παράθυρο σύζευξης του τηλεφώνου κλείνει μετά από ~30s; εκτελέστε ξανά `rust-connect pair {device_id}` για επανάληψη"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "paused"
+msgstr "σε παύση"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "τηλέφωνο;android;tablet;sms;ειδοποιήσεις;kdeconnect;"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "plays"
+msgstr "παίζει"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "press {button}"
+msgstr "πατήστε {button}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "rang"
+msgstr "χτύπησε"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "reply"
+msgstr "απάντηση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "right edge"
+msgstr "δεξιά άκρη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ringing"
+msgstr "χτυπάει"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "sending"
+msgstr "αποστέλλεται"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "several are called '{wanted}': use the key from the list"
+msgstr "υπάρχουν πολλές εντολές με το όνομα '{wanted}': χρησιμοποιήστε το κλειδί από τη λίστα"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "several devices are connected, and no popup can ask which: use --device"
+msgstr "Συνδέονται πολλές συσκευές και καμία ειδοποίηση δεν μπορεί να ρωτήσει ποια: χρησιμοποιήστε το --device"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "the API key file {path} is empty"
+msgstr "το αρχείο κλειδιού API {path} είναι κενό"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the accept did not complete the pairing — the daemon reported '{status}'. The request most likely expired and an outgoing pairing was started instead; check the phone, and run `rust-connect unpair {device_id}` if it shows an unexpected request."
+msgstr "η αποδοχή δεν ολοκλήρωσε τη σύζευξη — ο δαίμων ανέφερε '{status}'. Το αίτημα μάλλον έληξε με χρονικό όριο και ξεκίνησε αντ' αυτού εξερχόμενη σύζευξη; ελέγξτε το τηλέφωνο και εκτελέστε `rust-connect unpair {device_id}` αν εμφανίζει μη αναμενόμενο αίτημα."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device could not be reached"
+msgstr "η συσκευή δεν ήταν προσβάσιμη"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device could not be reached."
+msgstr "η συσκευή δεν ήταν προσβάσιμη."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device itself"
+msgstr "η ίδια η συσκευή"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device refused, or took its request back"
+msgstr "η συσκευή αρνήθηκε ή απέσυρε το αίτημά της"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device refused, or took its request back."
+msgstr "η συσκευή αρνήθηκε ή απέσυρε το αίτημά της."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device's clock and this computer's are more than half an hour apart"
+msgstr "το ρολόγιο της συσκευής και αυτού του υπολογιστή διαφέρουν περισσότερο από μισή ώρα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device's clock and this computer's are more than half an hour apart."
+msgstr "το ρολόγιο της συσκευής και αυτού του υπολογιστή διαφέρουν περισσότερο από μισή ώρα."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "the files are larger than 20 MB together"
+msgstr "τα αρχεία ξεπερνούν συνολικά τα 20 MB"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "the files are still in use; close what has them open and try again"
+msgstr "τα αρχεία χρησιμοποιούνται ακόμη; κλείστε ό,τι τα έχει ανοιχτά και δοκιμάστε ξανά"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the list"
+msgstr "η λίστα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the mouse pointer"
+msgstr "ο δείκτης του ποντικιού"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pairing request from {device_id} is no longer pending — its ~25s window closed; ask the phone to send it again, then re-run"
+msgstr "το αίτημα σύζευξης από {device_id} δεν εκκρεμεί πλέον — το παράθυρό του (~25s) έκλεισε; ζητήστε από το τηλέφωνο να το στείλει ξανά και εκτελέστε ξανά"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pending request changed while awaiting confirmation: its verification key no longer matches the one displayed. Re-run and compare the new key before accepting."
+msgstr "το εκκρεμές αίτημα άλλαξε ενώ περιμένατε επιβεβαίωση: το κλειδί επαλήθευσής του δεν ταιριάζει πλέον με αυτό που εμφανίζεται. Εκτελέστε ξανά και συγκρίνετε το νέο κλειδί πριν αποδεχτείτε."
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "the phone"
+msgstr "το τηλέφωνο"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "there is no command {key}"
+msgstr "δεν υπάρχει εντολή {key}"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "there is nothing to type"
+msgstr "δεν υπάρχει τίποτα να πληκτρολογήσετε"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer has no clipboard to put it on"
+msgstr "αυτός ο υπολογιστής δεν έχει πρόχειρο για να το βάλετε εκεί"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer is not announced to {address}"
+msgstr "αυτός ο υπολογιστής δεν έχει ανακοινωθεί στο {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this computer's address book"
+msgstr "το βιβλίο διευθύνσεων αυτού του υπολογιστή"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this desktop takes none from programs"
+msgstr "αυτή η επιφάνεια εργασίας δεν δέχεται τίποτα από τα προγράμματα"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this song"
+msgstr "αυτό το τραγούδι"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "top edge"
+msgstr "επάνω άκρη"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/device.rs src/cli/commands/messages.rs
+msgid "unknown"
+msgstr "άγνωστο"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "volume {volume}"
+msgstr "ένταση {volume}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "waiting"
+msgstr "σε αναμονή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "when shared as a link"
+msgstr "όταν μοιράζεται ως σύνδεσμος"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging"
+msgstr "{charge}%, φορτίζει"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging, {time} until full"
+msgstr "{charge}%, φορτίζει, {time} έως την πλήρη φόρτιση"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, {time} until empty"
+msgstr "{charge}%, {time} έως την εξάντληση"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "{command} on {name}"
+msgstr "{command} στο {name}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} (see `rust-connect commands`)"
+msgstr "{count} (δείτε `rust-connect commands`)"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "{count} files"
+msgstr "αρχεία: {count}"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "{count} items"
+msgstr "στοιχεία: {count}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} set apart (see `rust-connect notify-apps`)"
+msgstr "εξαιρούμενα: {count} (δείτε `rust-connect notify-apps`)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{device_id} is no monitor."
+msgstr "το {device_id} δεν είναι οθόνη."
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not received from {device}"
+msgstr "το {file} δεν λήφθηκε από {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not sent to {device}"
+msgstr "το {file} δεν στάλθηκε στο {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{key} is in the config file, for every device: change it there"
+msgstr "το {key} βρίσκεται στο αρχείο ρυθμίσεων, για κάθε συσκευή: αλλάξτε το εκεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{label}: sound file"
+msgstr "{label}: αρχείο ήχου"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{name}  except {except}"
+msgstr "{name}  εκτός από {except}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} ({count} messages)"
+msgstr "{name} (μηνύματα: {count})"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "{name} could not pair"
+msgstr "δεν ήταν δυνατή η σύζευξη του {name}"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} has charged"
+msgstr "το {name} φορτίστηκε"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} is fully charged"
+msgstr "το {name} έχει φορτιστεί πλήρως"
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "{name} is looking for this computer"
+msgstr "το {name} αναζητά αυτόν τον υπολογιστή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} is looking for this computer."
+msgstr "το {name} αναζητά αυτόν τον υπολογιστή."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} is not a monitor"
+msgstr "το {name} δεν είναι οθόνη"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/plugins/notification/answer.rs
+msgid "{name} is not connected"
+msgstr "Η συσκευή {name} δεν είναι συνδεδεμένη"
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "{name} wants to pair"
+msgstr "Η συσκευή {name} θέλει να συζευχθεί"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} wants to use this screen"
+msgstr "Η συσκευή {name} θέλει να χρησιμοποιήσει αυτή την οθόνη"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent (after {done} of {files} files): {reason}"
+msgstr "{name} δεν στάλθηκε (μετά από {done} από {files} αρχεία): {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} was not sent: {error}"
+msgstr "{name} δεν στάλθηκε: {error}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent: {reason}"
+msgstr "{name} δεν στάλθηκε: {reason}"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name}: battery low"
+msgstr "{name}: χαμηλή ισχύς μπαταρίας"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {command} (for every device, from the config file)"
+msgstr "{name}: {command} (για κάθε συσκευή, από το αρχείο ρυθμίσεων)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {network}, signal {strength} of 4"
+msgstr "{name}: {network}, σήμα {strength} από 4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{network}, signal {strength} of 4"
+msgstr "{network}, σήμα {strength} από 4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{number}: click to remove"
+msgstr "{number}: κάντε κλικ για αφαίρεση"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} does not say how large it is; send a copy of it"
+msgstr "{path} δεν δηλώνει το μέγεθός του, στείλτε ένα αντίγραφό του"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "{path} is not a file"
+msgstr "{path} δεν είναι αρχείο"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} is not a regular file"
+msgstr "{path} δεν είναι κανονικό αρχείο"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{size} bytes so far"
+msgstr "{size} byte μέχρι τώρα"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{strength} of 4"
+msgstr "{strength} από 4"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "{time} of {length}"
+msgstr "{time} από {length}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{used}/{room} in {count} messages"
+msgstr "{used}/{room} σε μηνύματα ({count})"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} from {device}"
+msgstr "{what} από {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} to {device}"
+msgstr "{what} προς {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "— compare with the phone"
+msgstr "— σύγκριση με το τηλέφωνο"

@@ -1,0 +1,4266 @@
+# Tajik (Cyrillic) translation of Rust Connect.
+#
+# In part from the translations of KDE Connect and GSConnect, by:
+#   Victor Ibragimov <victor.ibragimov@gmail.com>
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: tg\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{name}' needs a command to run"
+msgstr "'{name}' ба иҷрои фармон эҳтиёж дорад"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' is ambiguous — matches: {devices}"
+msgstr "'{wanted}' ноаён аст — мувофиқ мешавад: {devices}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' matches more than one"
+msgstr "'{wanted}' зиёда аз як дастгоҳ мувофиқ аст"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "(from the config file)"
+msgstr "(аз файли конфигурация)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "(no name)"
+msgstr "(ном нест)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "(picture or attachment)"
+msgstr "(сурат ё пайвастӣ)"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "(picture or file)"
+msgstr "(сурат ё файл)"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "--open is for files: a device opens links as it is set to"
+msgstr "--open барои файлҳост: дастAGO links according to its settings"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "0 to 100"
+msgstr "0 то 100"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "<code>%1</code> in it stands for the device's name."
+msgstr "<code>%1</code> дар он номи дастгоҳро ишора мекунад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device"
+msgstr "Як дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device wants to pair"
+msgstr "Як дастгоҳ мехоҳад пайваст шавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A file of the kind {kind}"
+msgstr "Файли навъи {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A folder cannot be sent. Open it and choose its files."
+msgstr "П'],$"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A link opens on the device, a text goes on its clipboard"
+msgstr "Пайванд дар дастгоҳ кушода мешавад, матн ба буфери лёишан меравад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "A modern, API-first reimplementation of KDE Connect in Rust"
+msgstr "Бозсозӣи муосирии Пайвасти KDE дар Rust, бо API аввал"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
+msgstr "Парол танъош (?) aggressive Survey ... Дигaron бо матни digar ба ham тар consisted"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A phone does not appear"
+msgstr "Телефон намоянда намешавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A short hello, to see that the connection works"
+msgstr "Саломи кӯтоҳ, барои дидан, ки пайвастӣ кор мекунад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "API key"
+msgstr "Калиди API"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file"
+msgstr "Калиди API (ҳолати клиент); по нобашаред: файли api_key дар директорияи додаҳо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
+msgstr "Калиди API (ҳолати клиент); по нобашаред: файли api_key дар директорияи додаҳо.\n\nКалиде, ки дар сатри фармон дод мешавад, ба ҳар истифакандаи дар ин мошин тавассути рӯйи рӯи процессҳо (`ps`, `/proc/<pid>/cmdline`) маълум аст. Калиди `RUST_CONNECT_API_KEY` ё файли калиди директорияи додаҳоро бартар диҳед."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API server port"
+msgstr "Порти сервери API"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {hours} h {minutes} min left"
+msgstr "Тақрибан {hours} соат {minutes} дақиқа мондааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {minutes} min left"
+msgstr "Тақрибан {minutes} дақиқа мондааст"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "Қабул кардан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Accept an incoming pairing request without prompting"
+msgstr "Дархости пайвастшавии воридшавандаро бе савол қабул кардан"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Accept only if it shows the same key: {key}"
+msgstr "Танҳо агар калиди як хилро нишон диҳад, қабул намоед: {key}"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Accept only if the device shows the same key: {key}"
+msgstr "Танҳо агар дастгоҳ калиди як хилро нишон диҳад, қабул намоед: {key}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Accept pairing?"
+msgstr "Пайвастшавӣ қабул шавад?"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Across a VPN, add its address under \"This computer\"."
+msgstr "Дар VPN, сурати онро дар зери «Ин компютер» илова намоед."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Add"
+msgstr "Илова"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Add a command"
+msgstr "Илова кардани фармон"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "Илова кардани фармон"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Add files to the desktop's list of recent files. The daemon uses this"
+msgstr "Иловаи файлҳо ба рӯйхати файлҳои омӯхтории мизи кории. Раванди дохилии инро истифода мекунад"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "Ҳамаи файлҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also look for devices at these addresses, for a VPN or a network that blocks broadcasts"
+msgstr "Ҳамчунин барои дастгоҳҳо дар ин суратҳо ҷугур кун, барои VPN ё шабақаие, ки паҳшарҳоро блок мекунад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also send passwords copied from a password manager"
+msgstr "Ҳамчунин паролҳои аз мудири парол копияшударо фиристодан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Android needs \"Remote mouse\" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps."
+msgstr "Дар Android барои «Мурғи дурдаст» дар Пайвасти KDE бояд иҷозат додан. Клики миёнавии он Home аст, клики рости он Back ё Menu, клики дукараи он барномаҳои омӯхто."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
+msgstr "Ҳам онро ба ин сурати IP ё номи хости эълон намоед, барои дастгоҳ дар VPN ё шабақаие, ки паҳшарҳоро блок мекунад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce this computer again, for devices that did not show up"
+msgstr "Ин компютерро дубора эълон намоед, барои дастгоҳҳое, ки пайдо нашудаанд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Announced. Devices that hear it appear within seconds."
+msgstr "Эълон шуд. Дастгоҳҳое, ки онро мебишонанд, дар якчанд сония пайдо мешаванд."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+msgstr "Эълон шуд. Дастгоҳҳое, ки онро мебишонанд, дар якчанд сония дар `rust-connect devices` пайдо мешаванд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Another computer shows who is calling"
+msgstr "Компютери дигар нишон медиҳад, ки кӣ занг мезанад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Answer one that takes a reply"
+msgstr "Ҷавоб додан ба якӣ, ки ҷавоб талаб мекунад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Application to change, named as in the list"
+msgstr "Барномаи тағйир доданӣ, ки номи он мувофиқ рӯйхат шудааст"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Arguments"
+msgstr "Аргументҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask again"
+msgstr "Боз пурс"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ask the device to open the file once it has it"
+msgstr "Аз дастгоҳ хоҳед, ки файлро кушояд, то ин ки онро гирад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask the phone again"
+msgstr "Аз телефон дубора пурс"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked for {name}."
+msgstr "Барои {name} дархост шуд."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked it to stop ringing."
+msgstr "Аз он хоҳед, ки занг заданро қатъ кнад."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to be a monitor. A popup says it if that fails."
+msgstr "Аз {device_id} хоҳед, ки монитор шавад. Агар нашавад, як огоҳӣ инро мегӯяд."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to lock."
+msgstr "Аз {device_id} хоҳед, қулф кунад."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Asked {device_id} to ring."
+msgstr "Аз {device_id} хоҳед, занг занад."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to unlock."
+msgstr "Аз {device_id} хоҳед, қулфи кушад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the device…"
+msgstr "Аз дастгоҳ пурсида мешавад…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the phone…"
+msgstr "Аз телефон пурсида мешавад…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Attach"
+msgstr "Пайваст кардан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Back"
+msgstr "Қаф"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery"
+msgstr "Батарея"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery & signal"
+msgstr "Батарея ва сигнал"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery low or charged"
+msgstr "Батарея паст ё пур"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery of this device"
+msgstr "Батареяи ин дастгоҳ"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%"
+msgstr "Батарея: {percent}%"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%, charging"
+msgstr "Батарея: {percent}%, дар ҳоли барқгирӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers, in both directions"
+msgstr "Дар байни компютерҳо, дар ҳарду самт"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other"
+msgstr "Дар байни компютерҳо: яке монитори дигарро нишон медиҳад. Дар яке KRDP ва дар дигаре KRDC лозим аст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Body"
+msgstr "Матн"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse files"
+msgstr "Намоиш додани файлҳо"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Browse its files"
+msgstr "Намоиш додани файлҳои он дастгоҳ"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Browse the files of {name}"
+msgstr "Намоиш додани файлҳои {name}"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Browse the phone's files in the file manager"
+msgstr "Намоиш додани файлҳои телефон дар мудири файлҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse them in the file manager"
+msgstr "Дар муҳарири файлҳо таварақ кун"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "Намоиш додани ин дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls"
+msgstr "Зангҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls."
+msgstr "Аз ин ба зангҳо дар ин компютер намоиш дода мешаванд. Агар яке намоиш наёбад, бибинед, оё Пайвасти KDE дар телефон зангҳоро хонда метавонад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls on this computer's modem"
+msgstr "Зангҳо дар модеми ин компютер"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "Суратҳои камера"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "Бекор кардан"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Cancelled transfer {id}."
+msgstr "Интиқоли {id} бекор карда шуд."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "Cannot draw here with {name}"
+msgstr "Бо {name} дар ин компютер накш кардан мумкин нест"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "Cannot show the files of {name}"
+msgstr "Нишон додани файлҳои {name} мумкин нест"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Change the command with this key, from the list, instead"
+msgstr "Фармониро бо ин маълумот аз рӯйхат иваз кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change the keys in your desktop's settings, under this program's shortcuts."
+msgstr "Клавишҳоро дар танзимоти мизи кории худ, дар бахши микёсҳои ин барнома, иваз кунед."
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Change them on it"
+msgstr "Онҳоро дар он дастгоҳ иваз кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change them on the device"
+msgstr "Онҳоро дар дастгоҳ иваз кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Charging ⚡"
+msgstr "Дар ҳоли барқгирӣ ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose a device from the list."
+msgstr "Дастгоҳеро аз рӯйхат интихоб кунед."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose files"
+msgstr "Интихоби файлҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose…"
+msgstr "Интихоб…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Clear it on the device"
+msgstr "Дар дастгоҳ онро тоза кун"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Click to remove"
+msgstr "Барои нест кардан клик кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Clipboard"
+msgstr "Буфер"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Clipboard content will appear here..."
+msgstr "Мазмуни буфер дар ин компютер намоиш дода мешавад..."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {device_id}."
+msgstr "Буфер ба {device_id} фиристода шуд."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {devices} device(s)."
+msgstr "Буфер ба {devices} дастгоҳ(ҳо) фиристода шуд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Close"
+msgstr "Пӯшидан"
+
+# Machine translation.
+#: src/api/ui/index.html src/l10n/help.rs
+msgid "Commands"
+msgstr "Фармонҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands it runs when asked"
+msgstr "ФармонMvc..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands on this computer"
+msgstr "Фармонҳо дар ин компютер"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands this device can run here"
+msgstr "Фармонҳое, ки ин дастгоҳ дар ин компютер метавонад иҷро карда"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common commands"
+msgstr "Фармонҳои маъруф"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common ones"
+msgstr "Онҳои маъруф"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Compare this code with the one shown on your phone"
+msgstr "Ин коди худро бо коди дар телефонатон муқоиса кунед"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Compare this code with the one shown on your phone."
+msgstr "Ин коди худро бо коди дар телефонатон муқоиса кунед."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect"
+msgstr "Пайваст шудан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over Bluetooth"
+msgstr "Пайваст шудан тавассути Bluetooth"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over the network"
+msgstr "Пайваст шудан тавассути шабароқ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "Пайваст шуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connecting..."
+msgstr "Пайваст шудан..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Contacts"
+msgstr "Тамосҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Control"
+msgstr "Идора кардан"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Control it"
+msgstr "Онро идора кунед"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Control what plays here from there, and the other way round"
+msgstr "Онро, ки дар ин компютер садо медиҳад, аз он дастгоҳ идора кунед, ва баръакс"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Control {name}"
+msgstr "Идораи {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Conversation to send it to, by its number from the list"
+msgstr "Сӯҳбат барои фиристодани он, бо рақами он аз рӯйхат"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied"
+msgstr "Нусхагирӣ шуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied files and pictures, up to"
+msgstr "Нусхагирии файлҳо ва суратҳо, то"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copy"
+msgstr "Нусхагирӣ"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Copy {code}"
+msgstr "Нусхагирии {code}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not copy"
+msgstr "Нусхагирӣ мумкин нашуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not load this conversation: {error}"
+msgstr "Бардоштани ин сӯҳбат мумкин нашуд: {error}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not read {name}"
+msgstr "Хондани {name} мумкин нашуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Critical"
+msgstr "Аҳамат"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Daemon REST API base URL (client mode)"
+msgstr "URL-и асосии API-и REST-и раванд (ҳолаи клиент)"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Daemon:  ok (up {uptime})"
+msgstr "Раванд:  хуб (кор карда {uptime})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device"
+msgstr "Дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "Номи дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device locked from here"
+msgstr "Дастгоҳ аз ин компютер қулбанд шуд"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name (default: hostname)"
+msgstr "Номи дастгоҳ (нопиштои стандарт: hostname)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID"
+msgstr "Ном ё ID-и дастгоҳ, ё аввали ID-и он"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID (see `rust-connect devices`)"
+msgstr "Ном ё ID-и дастгоҳ, ё аввали ID-и он (бинед `rust-connect devices`)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "Дастгоҳҳо"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Devices: {total} known"
+msgstr "Дастгоҳҳо: {total} маълум"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Disable the REST API server"
+msgstr "Хомӯш кардани сервери API-и REST"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discharging"
+msgstr "Дар ҳоли холӣ шудан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnect"
+msgstr "Ҷуд кардан"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "Нодида гузарондан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Dismiss all"
+msgstr "Ҳамаро нодида гузарондан"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "Нодида гузарондани ҳамаи огоҳиҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Do not send from {name} what matches"
+msgstr "Аз {name} чизҳои мувофиқро нафиристод"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Downloads"
+msgstr "Бархудҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drag here to move its pointer. Click, hold and scroll as usual."
+msgstr "..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Draw here on the screen of a tablet"
+msgstr "..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drawing tablet"
+msgstr "Планшети кашида"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drop files, text or links here, or"
+msgstr "Дар ин компютер файлҳо, матн ё пайванзҳоро кашида кунед, ё"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "During a call on this device"
+msgstr "Вақти занг дар ин дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Each controls what plays on the other"
+msgstr "Ҳар якӣ муайян мекунад, ки дар дигар чӣ навохта шавад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Edge of the screen where the mouse and keyboard go over to the device"
+msgstr "Канораи экрани, ки мыш ва клавиатура ба сӯи дастгоҳ гузаранд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Encryption"
+msgstr "Шифркунонӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "End"
+msgstr "Анҷом додан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file"
+msgstr "Анҷом додани он ва навиштани он ба файл"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Анҷом додани он ва навиштани он ба файл\n\nНомҳои ин компютер, корбари он ва дастгоҳҳо тамомила нависта намешаванд. Аз он пеш аз ин ки онро ба касе супоред, гузаред: номҳои файлҳо ва он чи ки пайваст мешавад, дар он мешаванд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):"
+msgstr "Барои пайвастшавӣ IP:PORT-и дастгоҳро воред (масалан, 192.168.1.10:1716):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Everything is logged in detail now."
+msgstr "Ҳоло ҳамаи чиз бо тафсил саъд мешавад."
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Everything is logged in detail now. Do what does not work, then: rust-connect report save"
+msgstr "Ҳоло ҳамаи чиз бо тафсил саъд мешавад. Он корро, ки кор намекунад, анҷом диҳед, баъд: rust-connect report save"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Except those whose title or text matches this; \"\" for no exception"
+msgstr "..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Extra monitor"
+msgstr "Монитори иловагӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "File"
+msgstr "Файл"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "File to go with it; repeat it for more"
+msgstr "Файл барои ҳамроҳи он; барои бисёртар такрор кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files"
+msgstr "Файлҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files sent and received"
+msgstr "Файлҳои фиристодшуда ва дарёфтшуда"
+
+# Machine translation.
+#: src/services/folder_chooser.rs
+msgid "Files to send"
+msgstr "Файлҳо барои фиристодан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files, links and text"
+msgstr "Файлҳо, истинодҳо ва матн"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files: {count}"
+msgstr "Файлҳо: {count}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Find it by its sound"
+msgstr "Ёфтани он бо садои он"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Find the phone by having it ring"
+msgstr "Ёфтани телефон бо занг задани он"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/folder_chooser.rs
+msgid "Folder for received files"
+msgstr "Папка барои файлҳои дарёфтшуда"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Folder for what the device sends, with %1 for the device's name; \"\" for the Downloads folder"
+msgstr "Папка барои он чи ки дастгоҳ мефиристод, бо %1 барои номи дастгоҳ; \"\" барои папкаи Downloads"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Барои гузориш, саъд дарёфт: онро оғоз кунед, он корро, ки кор намекунад, анҷом диҳед, баъд онро нигоҳ доред. Номҳои ин компютер, корбари он ва дастгоҳҳои шумо тамомила нависта намешаванд. Аз он пеш аз ин ки онро ба касе супоред, гузаред: номҳои файлҳо ва он чи ки пайваст мешавад, дар он мешаванд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way."
+msgstr "Барои ҳолат, ки шабои шаблок нест. Аввал ду дастгоҳро дар танзимоти Bluetooth-и ҳар ду ҷаниб пайваст кунед. Файлҳо бо ин тавр хеле суст мешаванд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Forward"
+msgstr "Тез ба пеш"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Found. This computer does not ring any more."
+msgstr "Ёфт шуд. Ин компютер дигар садо намекунад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE."
+msgstr "Народаи озод, GPL 2 ё баъд аз он. Он протоколи Пайвасти KDE-ро истифода мебарад ва аз ҷониби KDE сохта нашудааст."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From the device"
+msgstr "Аз дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From these applications, except where the title or text matches (a regular expression):"
+msgstr "Аз ин барномаҳо, гайр аз ҷое, ки сарлавҳа ё матн мувофиқ аст (ифодаи одӣ):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {hours} h {minutes} min"
+msgstr "Пур мешавад тахминан {hours} соат {minutes} дақиқа"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {minutes} min"
+msgstr "Пур мешавад тахминан {minutes} дақиқа"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Get or set the shared clipboard (default: get)"
+msgstr "..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Getting it from the phone…"
+msgstr "Гирифтани он аз телефон…"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Given to the phone to send."
+msgstr "Барои фиристодан ба телефон супорида шуд."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go on so many seconds, or back with a minus"
+msgstr "Ба пеш ба қадири ин бози сония, ё бозгашт бо ишораи манфи"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go to so many seconds from the start"
+msgstr "Раҳав ба қадири ин бози сония аз оғоз"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "HTTP {status}"
+msgstr "HTTP {status}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have browsers start `browser-host`, or not. The daemon uses this"
+msgstr "`browser-host`-ро сар кардани браузерҳо, ё на. Раванди инро истифода мебарад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices connect over the network"
+msgstr "Дастгоҳҳо шабакаро ба восита пайваст шаванд"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices that are paired in your Bluetooth settings also connect over Bluetooth"
+msgstr "Дастгоҳҳое, ки дар танзимоти Bluetooth-и шумо пайваст шудаанд, инҳо низ тавассути Bluetooth пайваст шаванд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Have it on the same network as this computer. Guest networks usually keep devices apart."
+msgstr "Онро дар ҳамон шабаке, ки ин компютер ҳаст, гузоред. Шабакаҳои меҳмонӣ одаман дастгоҳҳоро аз ҳам чудо мекунанд."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the GSConnect extension of Firefox, Chrome and the like send pages, links and pictures with this program"
+msgstr "..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
+msgstr "Иҷозат диҳед, ки мизи кории шумо аз шумо калидҳоеро талаб кунад, ки дастгоҳро садо карданд, ба он буферро фиристонад ва ҳамин тавр (Плазма, GNOME, Hyprland). Дар ҷои дигар, фармонҳои монади `rust-connect ring NAME`-ро дар танзимоти мизи кории худ баста кнед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Hello from rust-connect!"
+msgstr "Салом аз rust-connect!"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Help and about"
+msgstr "Кӯмак ва дар бораи"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "How loud, 0 to 100"
+msgstr "Чӣ қадар баланд, аз 0 то 100"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "ID"
+msgstr "ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ID: {id}..."
+msgstr "ID: {id}..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "IP address or host name"
+msgstr "Сурои IP ё номи мехост"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Icon in the desktop's tray"
+msgstr "Иконка дар пасткардаи мизи кории шумо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Idle timeout in seconds (0=disabled)"
+msgstr "Мудди бекорӣ дар сония (0=хомӯш)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Incoming call"
+msgstr "Занги даромад"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Incoming call on {on}"
+msgstr "Занги даромад дар {on}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Incoming pairing request from {device_id}."
+msgstr "Дархости пайвастшавӣ аз {device_id} дастод."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Install KDE Connect on it and keep it open the first time."
+msgstr "Пайвасти KDE-ро дар он насб кунед ва аввал бор кушкӣ нигоҳ доред."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It could not be locked."
+msgstr "..."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It could not open the program for remote desktops."
+msgstr "Кушодани барномаи мизи дурдаст мумкин нашуд."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no desktop."
+msgstr "Он мизи кории надорад."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no program for remote desktops."
+msgstr "Он барномаи мизи дурдаст надорад."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It has not said."
+msgstr "Он на гуфтааст."
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It is locked now."
+msgstr "..."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It is not on a network with this one."
+msgstr "Он бо ин дар як шабака нест."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is on your clipboard."
+msgstr "Он дар буфери шумост."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is playing already"
+msgstr "..."
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It offers none."
+msgstr "Он ҳеҷ чиз пеш пешозод намекунад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It offers none. Phones never do."
+msgstr "Он ҳеҷ чиз пеш пешозод намекунад. Телефонҳо ҳеҷ вақт."
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "It rings until it is found."
+msgstr "Садои он то ёфта шавад давом меёбад."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "It runs in the background on any desktop, with a web page, an icon in the tray and a command line."
+msgstr "Он дар ҳар як мизи кории дар ҳамвоӣ кор мекунад, бо саҳифаи веб, иконка дар пасткарда ва фармонхона."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "It tells of no outputs. Computers do, phones do not."
+msgstr "..."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "It was called off."
+msgstr "Бекор карда шуд."
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Its clock and this computer's are more than half an hour apart."
+msgstr "Соати он ва соати ин компютер аз ҳам беш аз ним соат фарқ доранд."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its id from the list, or a part only it has"
+msgstr "ID-и он аз рӯйхат, ё қисме, ки танҳо он дорад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its key, from the list"
+msgstr "Идентификатори он, аз рӯйхат"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard."
+msgstr "Клавиатураи он тайёр нест. Дар телефон, майдони матнро кушода, клавиатураи Пайвасти KDE-ро интихоб намоед."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its level here, and that of this computer there"
+msgstr "Дараҷаи он инҷо, ва дараҷаи ин компютер онҷо"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Its list of commands opens on its own screen."
+msgstr "Рӯйхати фармонҳои он дар экрани худ кушода мешавад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its mouse and keyboard on this computer"
+msgstr "Муши ва клавиатураи он дар ин компютер"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its name or key, from the list"
+msgstr "Номи ё идентификатори он, аз рӯйхат"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Its notification can be answered once it is back."
+msgstr "Огоҳиҳаи он вақте ҷавоб дода мешавад, ки он бармегард."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, as `show` prints it"
+msgstr "Рақами он, тавр ки `show` онро чоп мекунад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, from the list"
+msgstr "Рақами он, аз рӯйхат"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "KDE Connect's own"
+msgstr "Хуми Пайвасти KDE"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "KRDP ended and did not say why."
+msgstr "KRDP ба итмом расид ва сабаби онро нагуфт."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep a detailed log, to attach to a report of something that does not work"
+msgstr "Нигоҳ доштани журнали муфассал, барои замил ба гузориши чизе, ки кор намекунад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep the devices' folders in the file managers' side panels. The daemon uses this"
+msgstr "Нигоҳ доштани папкаҳои дастгоҳҳо дар панелҳои канонӣи муҳарирони файл. Раванд аз ин истифода мебарад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keep the screen on"
+msgstr "Экрани компютерро дар ҳолати болоқӣ нигоҳ доред"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keyboard"
+msgstr "Клавиатура"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keyboard shortcuts"
+msgstr "Тоҷиккорҳои клавиатура"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keys that ring a device, send it the clipboard, run its commands and more."
+msgstr "Клавишҳое, ки ба дастгоҳ занг мезананд, ба он буфери нусхагиро мефиристанд, фармонҳои онро иҷро мекунанд ва бештар."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Known problems and what to do"
+msgstr "Масъалаҳои маълум ва чӣ бояд кард"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Largest copied file or picture to send or take"
+msgstr "Ҳаҷми баръалотарии файли ё сурате, ки барои фиристодан ё гирифтан нусха мешавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Last synced: {time}"
+msgstr "Синхронизатсияи охирин: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Least urgent one to send"
+msgstr "Камтарин муҳим, барои фиристодан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Left click"
+msgstr "Клики чап"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let devices that are not paired find this computer"
+msgstr "Ба дастгоҳҳои ғайрипайвастшуда имкон медиҳад ин компютерро пайдо кунанд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Let ports 1714 to 1764, TCP and UDP, through this computer's firewall."
+msgstr "Портҳои 1714 то 1764, TCP ва UDP, барои гузариш аз берёни ин компютер иҷозат дода шаванд."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device see and control what plays on this computer"
+msgstr "Ба дастгоҳ имкон диҳад он чи ки дар ин компютер пай мекунад, бубинад ва назорат кунад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device unlock this computer, not only lock it"
+msgstr "Ба дастгоҳ имкон диҳад ин компютерро аз қулф озод кунад, на танҳо қулф кунад"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "Let them find it"
+msgstr "Имкон диҳад онҳо ин компютерро пайдо кунанд"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Link from {name}"
+msgstr "Пайи аз {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Link sent"
+msgstr "Пай фиристода шуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Links from it open here by themselves:"
+msgstr "Пайҳои аз он дар инҷо худ худ кушода мешаванд:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a device's notifications, or answer one"
+msgstr "Рӯйхати огоҳиҳҳои дастгоҳ, ё ҷавоб додан ба яке аз онҳо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's calls since it connected"
+msgstr "Рӯйхати зангҳои телефон аз вақте ки пайваст шуд"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's contacts"
+msgstr "Рӯйхати тамсилҳои телефон"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's conversations, read one, send a message, or save a file from one"
+msgstr "Рӯйхати муҳокимаҳои телефон, хондани як муҳокима, фиристодани паём ё нигоҳ доштани файле аз он"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List known devices"
+msgstr "Рӯйхати дастгоҳҳои маълум"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the applications whose notifications a device is sent, or change one"
+msgstr "Рӯйхаи барномаҳое, ки огоҳиҳҳои онҳо ба дастгоҳ фиристода мешавад, ё тағйир додани яке"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands a device can run on this computer, add or remove one"
+msgstr "Рӯйхати фармонҳое, ки дастгоҳ метавонад дар ин компютер иҷро кунад, илова ё хатост кардани якто"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands another device offers, or run one"
+msgstr "Рӯйхати фармонҳое, як дастгоҳи дигар пеш мегузояд, ё иҷро кардани яке"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the plugins and whether each is on for a device"
+msgstr "Рӯйхаи васлкунакҳо ва он, ки ҳар яке барои дастгоҳ фаъол аст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Loading..."
+msgstr "Баргирӣ..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Lock a device that can be locked, such as another computer"
+msgstr "Қулф кардани дастгоҳе, ки қулф карда шавад, масалан компютери дигар"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock its screen"
+msgstr "Қулф кардани экрани он"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock the screen"
+msgstr "Қулф кардани экран"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Locking"
+msgstr "Дар ҳоли қулф кардан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Log"
+msgstr "Журнал"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Log level"
+msgstr "Дараҷаи журнал"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Low: all of them"
+msgstr "Паст: ҳамаи онҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
+msgstr "МБ, нусхаи surat Hadди 100 МБ (танAmazon only компютер; telefon/nexus матн)"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Machine-readable JSON output (client mode)"
+msgstr "Натиҷаи JSON барои коркарди мошинӣ (ҳолати клиент)"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Make it ring"
+msgstr "Занг задани он"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Make it the one the computer uses"
+msgstr "Онро дастгоҳи асосӣи компютер кардан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Media"
+msgstr "Медиа"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Message"
+msgstr "Паём"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Messages"
+msgstr "Паёмҳо"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Messages of {name}"
+msgstr "Паёмҳои {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Middle click"
+msgstr "Клики миёна"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Missed call"
+msgstr "Занги беҷавоб"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Missed call on {on}"
+msgstr "Занги беҷавоб дар {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mobile signal"
+msgstr "Сигнали мобайл"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "More options…"
+msgstr "Бештар имконҳо…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount a device's files and show where they are"
+msgstr "Монтир кардани файлҳои дастгоҳ ва нишон додани макони онҳо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount the device's files whenever it connects"
+msgstr "Монтир кардани файлҳои дастгоҳ ҳар дафа ки он пайваст мешавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mount them whenever the device connects"
+msgstr "Монтир кардани онҳо ҳар дафа ки дастгоҳ пайваст мешавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse and keyboard"
+msgstr "Муш ва клавиатура"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "Бесадо кардан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mute this computer's microphone"
+msgstr "Бесадо кардани микрофони ин компютер"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mute this computer's microphone once the call is answered"
+msgstr "Бесадо кардани микрофони ин компютер вақте ки занг ҷавоб дода мешавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Muted"
+msgstr "Бесадо"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "NAME"
+msgstr "НОМ"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "Ном"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of a new command"
+msgstr "Номи фармони нав"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of {name}"
+msgstr "Номи {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name or number"
+msgstr "Ном ё рақам"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name other devices show"
+msgstr "Номе, ки дигарон дастгоҳҳо нишон медиҳанд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for calls and messages"
+msgstr "Номҳо ва суратҳо барои зангҳо ва паёмҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for its calls and messages come from:"
+msgstr "Номҳо ва суратҳо барои зангҳо ва паёмҳои он аз:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Never synced"
+msgstr "Ҳеҷ гоҳ ҳамгиро нашуда"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New devices can find it"
+msgstr "Дастгоҳҳои нав ӯро пай мекунанд"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "New devices can no longer find this computer"
+msgstr "Дастгоҳҳои нав дигар ин компютерро пай намекунанд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New message"
+msgstr "Паёми нав"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next"
+msgstr "Баъдӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No SIM"
+msgstr "SIM нест"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No active notifications"
+msgstr "Ҳеҷ огоҳиҳои фаъол нест"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No application has shown a notification here yet"
+msgstr "Ҳеҷ барнома дар ин ҷо то ҳозир огоҳиҳе нишон надодааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No contact is called {name}."
+msgstr "Ягон тамос ба номи {name} нест."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversation found"
+msgstr "Ҳеҷ муҳокама ёфт нашуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversations yet"
+msgstr "Ҳеҷ муҳокама то ҳозир нест"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "No conversations yet."
+msgstr "Ҳеҷ муҳокама то ҳозир нест."
+
+# Machine translation.
+#: src/services/tray.rs src/services/tray/menu.rs
+msgid "No device is connected"
+msgstr "Ҳеҷ дастгоҳ пайваст нашуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No devices here. Is KDE Connect open on the phone, and is it on the same network?"
+msgstr "Дар ин ҷо дастгоҳ нест. Оё Пайвасти KDE дар телефон кушода аст ва оё дар ҳамин шабарона аст?"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "No devices known."
+msgstr "Ҳеҷ дастгоҳ маълум нест."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No file manager could be started on this computer."
+msgstr "Ягон муҳарриси файлҳо дар ин компютер кор кардан натавонист."
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "No file manager could be started."
+msgstr "Ягон муҳарриси файлҳо кор кардан натавонист."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "No files were sent or received."
+msgstr "Ҳеҷ файл фиристода ё қабул нашудааст."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No longer pairing with {device_id}."
+msgstr "Пайвастшавӣ бо {device_id} қатъ шуд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No media playing"
+msgstr "Ҳеҷ медиа коркард нашудааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No messages stored for this conversation yet."
+msgstr "Ҳеҷ паём барои ин муҳокама то ҳозир нигоҳ нашудааст."
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "Ҳеҷ дастгоҳи пайвастшуда нест"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "No port is free."
+msgstr "Ҳеҷ порт озод нест."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No telephony events recorded"
+msgstr "Ҳеҷ рӯидоди телефонии сабт нашудааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None has shown a notification yet."
+msgstr "Ҳеҷ кадом огоҳиҳе то ҳозир нишон надодааст."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is blanked while the device is connected"
+msgstr "Ҳеҷ ӯ ҳангоми пайваст будани дастгоҳ пӯшода намешавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is sent while \"do not disturb\" is on here."
+msgstr "Ҳеҷ ӯ вақте «Таволеъ кардан» дар ин ҷо фаъол аст фиристода намешавад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None that go away after a time of their own"
+msgstr "Ҳеҷ онҳое, ки баъди муҳлати худ номуд мешаванд"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "None yet"
+msgstr "Ҳеҷ то ҳозир нест"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None yet."
+msgstr "Ҳеҷ то ҳозир нест."
+
+# Machine translation.
+#: src/cli/commands/device.rs src/cli/commands/notifications.rs
+msgid "None."
+msgstr "Ҳеҷ."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Normal"
+msgstr "Одӣ"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Not on the network: that is turned off (`rust-connect computer --lan on`)."
+msgstr "Дар шабарона нест: он хомӯш карда шудааст (`rust-connect computer --lan on`)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not on the network: that is turned off under \"This computer\"."
+msgstr "Дар шабарона нест: он дар зери \"Ин компютер\" хомӯш карда шудааст."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not paired: {reason}"
+msgstr "Пайваст нашуда: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not running"
+msgstr "Кор намекунад"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Not sent to {name}"
+msgstr "Ба {name} фиристода нашуда"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not sent: {error}"
+msgstr "Фиристода нашуда: {error}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Nothing here of conversation {conversation}."
+msgstr "Дар ин ҷо чизе аз муҳокамаи {conversation} нест."
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "Nothing plays there."
+msgstr "Дар он ҷо ҳеҷ чиз коркард намешавад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notification from a device"
+msgstr "Огоҳиҳ аз ягон дастгоҳ"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "Огоҳиҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications from this computer"
+msgstr "Огоҳиҳо аз ин компютер"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications this computer sends to the device"
+msgstr "Огоҳиҳо, ки ин компютер ба дастгоҳ мефиристодад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Number to send it to; repeat it for a group"
+msgstr "Рақами барои фиристодан ба он; барои гурӯҳ такрор кун"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Older messages"
+msgstr "Паёмҳои кӯҳна"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
+msgstr "Дар Android дархости пайвастшавӣ ҳамчун огоҳиҳеи бесадо мерасад — санҷиши огоҳиҳҳоро барқарор кунед."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "On the clipboard: {filename}"
+msgstr "Дар буфер: {filename}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Once you answer:"
+msgstr "Пас аз ҷавоб додан:"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Ongoing call on {on}"
+msgstr "Занги бардавом дар {on}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only paired devices and the addresses above were told: this computer is hidden."
+msgstr "Танҳо дастгоҳҳои пайвастшуда ва нишонҳои боло ин иттилоот доданд: ин компютер пӯшонда шудааст."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
+msgstr "Танҳо дастгоҳҳои пайвастшуда ва нишонҳои муқарраршуда ба он иттилоот доданд: ин компютер пӯшонда шудааст (`rust-connect computer --visible on`)."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only the last so many messages"
+msgstr "Танҳо чанд паёми охирин"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those that are paired and connected"
+msgstr "Танҳо онҳое, ки пайвастшуда ва пайваст ҳаст"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those with this in their name, numbers or addresses"
+msgstr "Танҳо онҳое, ки дар ном, рақам ё нишонҳои худ инро доранд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only while this computer is locked, or has been left alone for 5 minutes"
+msgstr "Танҳо вақте ки ин компютер қулф аст ё 5 дақиқа бӣкор монда шудааст"
+
+# Machine translation.
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "Кушодан"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/main.qml src/services/shortcuts.rs src/services/tray/menu.rs
+msgid "Open Rust Connect"
+msgstr "Кушидани Rust Connect"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen"
+msgstr "Кушидани Rust Connect ё фиристодани файлҳо ва пайворҳо ба дастгоҳе, ки дар экран пурсида мешавад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen\n\nWhat the applications menu and the file managers start. `sms:` links open a new message, `kdeconnect:` ones a device's files."
+msgstr "Кушидани Rust Connect ё фиристодани файлҳо ва пайворҳо ба дастгоҳе, ки дар экран пурсида мешавад\n\nОн, ки менюи барномаҳо ва муҳаррисҳои файлҳо кор мекунанд. Пайворҳҳои `sms:` паёми навро мекушоян, пайворҳҳои `kdeconnect:` боша файлҳои дастгоҳро."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open a device's files in the file manager, mounting them if need be"
+msgstr "Кушидани файлҳои дастгоҳ дар муҳарриси файлҳо, бо насб кардани онҳо агар лозим бошад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open in full"
+msgstr "Кушидани пурра"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "Кушодан дар муҳарриси матн"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "Кушодани пайванд"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
+msgstr "Кушодани пайвандҳои дастгоҳ аз худ: ҳеҷ, онҳое, ки ба монавии пайванд мубодила шудаанд, ё ҳам онҳое, ки дар охири матн ҳаст"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open the list on the device's own screen, to change it"
+msgstr "Кушодани рӯйхат дар экрани худ дастгоҳ, барои тағйир додан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open them on the device"
+msgstr "Кушодан дар дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open {kind}"
+msgstr "Кушодани {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Opens them in this computer's file manager."
+msgstr "Дар муҳарриси файли ин компютер мекушояд."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Options"
+msgstr "Гузаришҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
+msgstr "Ё калидро аз <code>~/.local/share/rust-connect/api_key</code> гузоред"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "PAIRED AT"
+msgstr "ПАЙВАСТШУД ДАР"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "Пайваст кардан"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "Пайваст кардани дастгоҳ…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pair request"
+msgstr "Дархости пайваст"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pair with a device (shows the verification code and waits)"
+msgstr "Пайваст кардани дастгоҳ (коди тасдиқро нишон дода ва сад мекунад)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired"
+msgstr "Пайваст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired devices find it either way."
+msgstr "Дастгоҳҳои пайваст онро бо ҳар тарз пай мекунанд."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Paired with {device_id}."
+msgstr "Бо {device_id} пайваст шуд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing Request Pending"
+msgstr "Дархости пайвастӣ дар интизор аст"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Pairing request sent to {device_id}."
+msgstr "Дархости пайваст ба {device_id} фиристода шуд."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Path to configuration file (TOML)"
+msgstr "Роҳи файли танзим (TOML)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pause"
+msgstr "Пауза"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pause music and video here"
+msgstr "Мусиқӣ ва видеоро дар инҷо пауза кардан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here once the call is answered"
+msgstr "Пауза кардани он чи дар инҷо мехонад, баъди ҷавоб додан ба занг"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here while the device rings"
+msgstr "Пауза кардани он чи дар инҷо мехонад, дар ҳале ки дастгоҳ занг мезанад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pauses what plays here while the phone is in use"
+msgstr "Вақте телефон истифода мешавад, он чи дар инҷо мехонад, пауза мекунад"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "Phone and tablet connection"
+msgstr "Пайвасти телефон ва планшет"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-send.desktop
+msgid "Phone or other device (Rust Connect)"
+msgstr "Телефон ё дигар дастгоҳ (Rust Connect)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pick one of their numbers from the list."
+msgstr "Яке аз рақамҳои онҳоро аз рӯйхат интихоб намоед."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "Садо додан"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Ping sent to {device_id}."
+msgstr "Садо ба {device_id} фиристода шуд."
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "Садо додан!"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Play"
+msgstr "Плай"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Playing the saved sound"
+msgstr "Плай кардани садои саҳифашуда"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "Лутфан, файлеро интихоб намоед"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Plugin name, as listed by `rust-connect plugins <device-id>`"
+msgstr "Номи васлкунак, чунки онро `rust-connect plugins <device-id>` нишон медиҳад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Popup"
+msgstr "Огоҳиҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Position"
+msgstr "Мавқе"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press one of its buttons"
+msgstr "Дар якӣ аз тугмаҳои он пахш кун"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press this key, after the text; repeat it for more"
+msgstr "Ин калидро пахш кунед, баъди матн; барои бештар такрор кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous"
+msgstr "Қаблӣ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print a conversation"
+msgstr "Нашри суханбаштӣ"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print help"
+msgstr "Нашри ёрии"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print the current clipboard content"
+msgstr "Нашри мазмуни ҷории ангишт"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their full IDs, one for each line"
+msgstr "Нашри ID-и пурраи онҳо, якӣ дар ҳар сатр"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their names; after the ID with --ids"
+msgstr "Нашри номҳои онҳо; пас аз ID бо --ids"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print this computer's own ID"
+msgstr "Нашри ID-и худи ин компютер"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print version"
+msgstr "Нашри версия"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print what makes a shell complete these commands"
+msgstr "Нашри хушаке, ки ин фармонҳоро пур мекунад"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Protocol version:"
+msgstr "Версияи протокол:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Protocol version: {version}"
+msgstr "Версияи протокол: {version}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
+msgstr "Нишонаро ба сӯи канори экран равош кун, то ин дастгоҳро бо муш ва клавиатураи ин компютер истифода кунӣ. Ин танҳо пас аз фуръ кардани \"Бо муш ва клавиатураи ин компютер истифода кунад\" дар болои ҳамон кор мекунад."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/mod.rs
+msgid "Put it all back when the call ends"
+msgstr "Ҳамааро барқарор кун, вақте занг ба анҷом мерасад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put the last text a device sent on the clipboard here"
+msgstr "Матни охирине, ки дастгоҳ фиристода, дар инҷо ба ангишт гузоред"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put what the device copies on the clipboard here"
+msgstr "Он чи, ки дастгоҳ нусха мегирад, дар инҷо ба ангишт гузоред"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Put what this device copies on my clipboard"
+msgstr "Он чи, ки ин дастгоҳ нусха мегирад, дар ангишти ман гузоред"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Quiet during calls"
+msgstr "Хомӯш дар вақти зангҳо"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "Баромадан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Read and write the phone's SMS here"
+msgstr "Дар инҷо паёмҳои СМС-и телефонро хонед ва бисевед"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {count} files from {device}"
+msgstr "Аз {device} қабул шуд: {count} файл"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {done} of {count} files from {device}"
+msgstr "Аз {device} қабул шуд: {done} аз {count} файл"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {file} from {device}"
+msgstr "Аз {device} қабул шуд: {file}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {count} files from {device}"
+msgstr "Дарёфти {count} файл аз {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {file} from {device}"
+msgstr "Дарёфти {file} аз {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "Аз нав"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "Рад кардан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Reject the device's pairing request, or take back the one sent to it"
+msgstr "Дархости пайвасти дастгоҳро рад кун, ё дархости худро, ки ба он фиристода буд, боз гир"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "Клавиатураи дурдаст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove"
+msgstr "Нест кардан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Remove a command"
+msgstr "Нест кардани фармон"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove here"
+msgstr "Дар инҷо нест кун"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {address}"
+msgstr "Нест кардани {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Repeat"
+msgstr "Такрор"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "Ҷавоб додан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Reply to {name}"
+msgstr "Ҷавоб додан ба {name}"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Reply to {name}…"
+msgstr "Ҷавоб додан ба {name}…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Report one, or ask for something"
+msgstr "Якро putting"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Right click"
+msgstr "Тугмаи рост"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring a phone so it can be found"
+msgstr "Занг задани телефон, то ки он ёбода шавад"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Ring it"
+msgstr "Занг задани он"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "Ба телефони ман занг задан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring the device"
+msgstr "Занг задани дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring this computer"
+msgstr "Занг задани ин компютер"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring until somebody is at this computer, not once"
+msgstr "Занг занед то касе назди ин компютер бошад, на танҳо як бор"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring until somebody is here, not once"
+msgstr "Занг занед то касе инҷо бошад, на танҳо як бор"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Ring {name}"
+msgstr "Занг задани {name}"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Run a command"
+msgstr "Иҷро кардани фармон"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "Иҷро кардани фармон"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Run here what another computer offers"
+msgstr "Иҷро кунед онро, ки компютери дигар пеш мегиҳад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Running"
+msgstr "Дар ҳоли иҷро"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Rust Connect is not running"
+msgstr "Rust Connect кор намекунад"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Rust Connect is not running."
+msgstr "Rust Connect кор намекунад."
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
+msgstr "Rust Connect ин компютерро бо барномаи KDE Connect дар телефони ё таблетеи шумо ва бо компютерҳои дигаре, ки KDE Connect ё GSConnect-ро иҷро мекунанд, пайваст мекунад. Ҳама чиз дар шабакаи худи шумо мемонад ва шифргузори шудааст."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Rust Connect {version} ({commit})"
+msgstr "Rust Connect {version} ({commit})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM"
+msgstr "SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "SIM to use, as the phone numbers them"
+msgstr "SIM барои истифода, номи онҳоро телефон медиҳад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM {number}"
+msgstr "SIM {number}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "Паёмҳои СМС"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "STATE"
+msgstr "ҲОЛАТ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save"
+msgstr "Нигоҳ доштан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Save a picture or file from a message"
+msgstr "Нигоҳ доштани сурат ё файл аз паём"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save the log"
+msgstr "Нигоҳ доштани логи"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Saved"
+msgstr "Нигоҳ дошта шуд"
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Saved {file}. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Нигоҳ дошта шуд {file}. Пеш аз ин ки онро ба касе диҳед, аз назар гузаронед: номи файлҳо ва номи он чизаре, ки пайш мешавад, дар он шуда метавонад."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Saved {path} ({size} bytes)."
+msgstr "{path} нигоҳ дошта шуд ({size} байт)."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search again"
+msgstr "Аз нав ҷуст кардан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search conversations"
+msgstr "Ҷуст кардани гуфтугҳо"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "See and answer the phone's notifications, and read and write its messages"
+msgstr "Огоҳиҳҳои телефонро дидан ва ба онҳо ҷавоб додан, ҳамчунин паёмҳояшро хӯрдан ва навиштан"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "Фиристодан"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "Фиристодани буфер"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "Фиристодани паём"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's picture with it"
+msgstr "Фиристодани сурати огоҳиҳо ҳамрохи он"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's text, not only its title"
+msgstr "Фиристодани матни огоҳиҳо, на танҳо сарлавҳаи он"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a ping to a device"
+msgstr "Фиристодани садо ба дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send a text or link"
+msgstr "Фиристодани матн ё пайванд"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send copies a password manager marked as secret, too"
+msgstr "Фиристодан онро низ нусха мегирад, ки мудири парол бехатар ҳошт кардааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send files to the device"
+msgstr "Фиристодани файлҳо ба дастгоҳ"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send files to {name}"
+msgstr "Фиристодани файлҳо ба {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send files, links or a text to a device"
+msgstr "Фиристодани файлҳо, пайванд ё матн ба дастгоҳ"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Send files, links, text and the clipboard in both directions"
+msgstr "Фиристодани файлҳо, пайванд, матн ва буфер дар ҳарду самт"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "Фиристодани файлҳо…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send it to this device, without asking"
+msgstr "Фиристодани он ба ин дастгоҳ, бе пурсиш"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification less urgent than this"
+msgstr "Ягон огоҳиҳи аз ин шитобак камтар нафиристодан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification that goes away after a time of its own"
+msgstr "Ягон огоҳиҳиеро, ки баъди муҳлати хӯди худ нобуд мешавад, нафиристодан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send notifications only while this computer is locked or has been left alone for 5 minutes"
+msgstr "Огоҳиҳҳоро танҳо дар вақте фиристодан, ки ин компютер қулф шудааст ё 5 дақиқа бекор монда шудааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send pages and links from the browser"
+msgstr "Фиристодани саҳифаҳо ва пайвандҳо аз браузер"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Send the clipboard"
+msgstr "Фиристодани буфер"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send the clipboard to {name}"
+msgstr "Фиристодани буфер ба {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send the clipboard, text or a file, to one device"
+msgstr "Фиристодани буфер, матн ё як файл ба як дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send them to each other"
+msgstr "Фиристодани онҳо ба ҳамдигар"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this application's notifications"
+msgstr "Фиристодани огоҳиҳҳои ин барнома"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text"
+msgstr "Фиристодани ин матн"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text instead"
+msgstr "Фиристодани ин матн ба ҷои он"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send this text to every device"
+msgstr "Фиристодани ин матн ба ҳамаи дастгоҳҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send to"
+msgstr "Фиристодан ба"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to device"
+msgstr "Фиристодан ба дастгоҳ"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to {device}"
+msgstr "Фиристодан ба {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copied to this device"
+msgstr "Фиристодани он чизаре, ки нусха гирифтам, ба ин дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copy to this device"
+msgstr "Фиристодани он чизаре, ки нусха мегирам, ба ин дастгоҳ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send what is copied here to the device"
+msgstr "Фиристодани он чизаре, ки дар инҷо нусха гирифта шудааст, ба дастгоҳ"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-dolphin.desktop
+msgid "Send with Rust Connect"
+msgstr "Фиристодан бо Rust Connect"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Send {what} to"
+msgstr "Фиристодани {what} ба"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {count} files to {device}"
+msgstr "Фиристодани {count} файл ба {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {file} to {device}"
+msgstr "Фиристодани {file} ба {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sending…"
+msgstr "Фиристодан…"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent the text to {device_id}."
+msgstr "Матн ба {device_id} фиристодан шуд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sent to this device."
+msgstr "Ба ин дастгоҳ фиристодан шуд."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs src/cli/commands/sound.rs
+msgid "Sent to {device_id}."
+msgstr "Ба {device_id} фиристодан шуд."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Sent to {name}"
+msgstr "Ба {name} фиристодан шуд"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {count} files to {device}"
+msgstr "{count} файл ба {device} фиристодан шуд."
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {done} of {count} files to {device}"
+msgstr "{done} аз {count} файл ба {device} фиристода шуд"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {file} to {device}"
+msgstr "{file} ба {device} фиристода шуд"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {link} to {device_id}."
+msgstr "{link} ба {device_id} фиристода шуд."
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {name} ({size} bytes) to {device_id}."
+msgstr "{name} ({size} байт) ба {device_id} фиристода шуд."
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "Sent."
+msgstr "Фиристода шуд."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Set the clipboard content on connected devices"
+msgstr "Гузоришни мазмуни фарқ дар дастгоҳҳои пайваст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "Танзимот"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Settings for this device"
+msgstr "Танзимот барои ин дастгоҳ"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "Мубодилаи файлҳо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a device's battery"
+msgstr "Нишон додани қувваи батареяи дастгоҳ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a notification on a device"
+msgstr "Нишон додани огоҳиҳо дар ягон дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show a notification on the device"
+msgstr "Нишон додани огоҳиҳо дар дастгоҳ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a phone's signal, for each SIM"
+msgstr "Нишон додани сигнали телефон, барои ҳар як SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup for a call on the device"
+msgstr "Нишон додани огоҳиҳо барои занг дар дастгоҳ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device has charged to this much; 0 for none"
+msgstr "Нишон додани огоҳиҳо вақте дастгоҳ то ин дараҷа пур шудааст; 0 барои ҳеҷ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device is fully charged"
+msgstr "Нишон додани огоҳиҳо вақте дастгоҳ пур шудааст"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device's battery is low"
+msgstr "Нишон додани огоҳиҳо вақте қувваи батареяи дастгоҳ паст аст"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show an icon in the desktop's tray"
+msgstr "Нишон додани нишона дар лотоки мизи"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show daemon health and device count"
+msgstr "Нишон додани вазъи Раванди дохилий ва шумораи дастгоҳҳо"
+
+# Machine translation.
+#: src/plugins/share/opening.rs
+msgid "Show in folder"
+msgstr "Нишон додан дар папка"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show it there"
+msgstr "Нишон додан дар он ҷо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change this computer's name, who can find it, and where else it announces itself"
+msgstr "Нишон додан ё тағйир додани номи ин компютер, кӣ метавонад онро пайдо кунад ва куҷо боз худро эълом мекунад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change what is set for a device"
+msgstr "Нишон додан ё тағйир додани танзимотҳои як дастгоҳ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the files being sent and received, or cancel a transfer"
+msgstr "Нишон додани файлҳое, ки фиристода мешаванд ва қабул мешаванд, ё бекор кардани интиқол"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the key and certificate fingerprints of a paired device"
+msgstr "Нишон додани изи калид ва сертификати дастгоҳи пайвастшуда"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the sound outputs of another computer, or change one"
+msgstr "Нишон додани хуроҷҳои садои компютери дигар, ё тағйир додани яке"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on a device, or control it"
+msgstr "Нишон додани медиаи дар дастгоҳ, ё идора кардани он"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on the device as a player of this desktop"
+msgstr "Нишон додани медиаи дастгоҳ ҳамчун плеери ин мизи"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show who is calling"
+msgstr "Нишон додани он ки кӣ занг мезанад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Shuffle"
+msgstr "Омехт"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sign in"
+msgstr "Воридшавӣ"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): none"
+msgstr "Сигнал ({sim}): нест"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): {bars} of 4, {network}"
+msgstr "Сигнал ({sim}): {bars} аз 4, {network}"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: none"
+msgstr "Сигнал: нест"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: {bars} of 4, {network}"
+msgstr "Сигнал: {bars} аз 4, {network}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slide remote"
+msgstr "Римоти слайдҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slides"
+msgstr "Слайдҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something did not work"
+msgstr "Чизе кор накард"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something does not work"
+msgstr "Чизе кор намекунад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound"
+msgstr "Садо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound file"
+msgstr "Файли садо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Sound this computer makes when the device looks for it; \"\" for the default"
+msgstr "Садои ин компютер Kai Rotation... \"\": пешфарз"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound when this device looks for this computer"
+msgstr "Садо вақте ки ин дастгоҳ ин компютерро меҷӯст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start"
+msgstr "Оғоз"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in."
+msgstr "Rust Connect-ро аз менюи барномаҳо оғоз кунед, ё <code>rust-connect open</code>-ро иҷро кунед: он ин саҳифаро воридшуда мекушояд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start a log"
+msgstr "Журналро оғоз кунед"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Start it. Then do what does not work"
+msgstr "Оғоз кунед. Баъд он чи кор намекунадро амал кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Still in use: close what has the files open and try again."
+msgstr "Ҳанӯз истифода мешавад: он чи файлҳоро кушодааст пӯшида, дубора кӯшиш кунед."
+
+# Machine translation.
+#: src/api/ui/index.html src/plugins/findthisdevice.rs
+msgid "Stop"
+msgstr "Бас кардан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop announcing it to this address"
+msgstr "Бас кардани эълом додан ба ин супориш"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop it ringing instead"
+msgstr "Бас кардани садои он ба ҷои он"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Stop ringing"
+msgstr "Бас кардани садо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop this computer ringing for a device that looks for it"
+msgstr "Бас кардани садои ин компютер барои дастгоҳе, ки онро меҷӯст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Stop using it as a monitor"
+msgstr "Бас кардани истифодаи он ҳамчун монитор"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "TCP/UDP port"
+msgstr "Порти TCP/UDP"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "TYPE"
+msgstr "ТУР"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tab goes there too. Shift and Tab leaves this field."
+msgstr "Tab он ҷо ҳам меравад. Shift ва Tab ин майдонро тарк мекунанд."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Take files from the device"
+msgstr "Гирифтани файлҳо аз дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take files from this device"
+msgstr "Гирифтани файлҳо аз ин дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take what this device copied"
+msgstr "Гирифтани он чи ин дастгоҳ нусха гирифтааст"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Talk to the extension of a browser. The browser starts this"
+msgstr "Бо афзуншаи браузер сӯҳбат кунед. Браузер инро оғоз мекунад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Technical details"
+msgstr "Тафсилоти техникӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it has charged to this percentage (0: do not):"
+msgstr "Ба ман хабар деҳ, вақте то ин фоиз пур шудааст (0: на):"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is fully charged"
+msgstr "Ба ман хабар деҳ, вақте ки дастгоҳ пур шудааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is low"
+msgstr "Ба ман хабар деҳ, вақте ки он паст аст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Test Notification"
+msgstr "Огоҳиҳи санҷишӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text copied on the phone appears here when the phone sends it."
+msgstr "Матнӣ дар телефон нусха гирифташуда вақте телефон онро мефиристад, ин ҷо пайдо мешавад."
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}"
+msgstr "Матн аз {name}"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}, on the clipboard"
+msgstr "Матн аз {name}, дар буфер"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link received"
+msgstr "Матн ё пайванд қабулшуда"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link to send"
+msgstr "Матн ё пайванд барои фиристодан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text sent"
+msgstr "Матн фиристода шуд"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Text to put on the clipboard"
+msgstr "Матн барои гузорандан ба буфер"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "That did not arrive: {error}"
+msgstr "Аз он намерасид: {error}"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/services/tray.rs
+msgid "That did not work"
+msgstr "Аз он кор накард"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "That needs a program for remote desktops, such as KRDC."
+msgstr "Барои ин барномаи мизи дурдаст лозим аст, монанди KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device can have it ring"
+msgstr "Дастгоҳ метавонад садо додан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device changes the volume here"
+msgstr "Дастгоҳ ҳаҷми овозро дар ин ҷо тағйир медиҳад"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "The device could not be told."
+msgstr "Дастгоҳро аз ин огоҳ кардан мумкин нашуд."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device could not show it."
+msgstr "Дастгоҳ наметавонад онро нишон диҳад."
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device did not answer."
+msgstr "Дастгоҳ ҷавоб надод."
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "The device gave no key to compare."
+msgstr "Дастгоҳ калиди муқоиса надод."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has no program for remote desktops, such as KRDC."
+msgstr "Дастгоҳ барномаи мизи дурдаст надорад, монанди KRDC."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has not said how large its screen is."
+msgstr "Дастгоҳ нагуфтааст, экрани он чанд каст аст."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device moves the pointer and types here"
+msgstr "Дастгоҳ ишораи мушкро меҳаракад ва дар ин ҷо матн менушад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device points at and turns slides"
+msgstr "Дастгоҳ ба слайдҳо ишора мекунад ва онҳоро мегузард"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device reported an error."
+msgstr "Дастгоҳ хатоиро гузошт."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device runs those you allow it"
+msgstr "Дастгоҳ он фармонҳоро иҷро мекунад, ки шумо иҷозат додаед"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device's answer cannot be used."
+msgstr "Ҷавоби дастгоҳро истифода бурдан мумкин нест."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's certificate (SHA-256): {fingerprint}"
+msgstr "Шаҳодати дастгоҳ (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's commands"
+msgstr "Фармонҳои дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's files"
+msgstr "Файлҳои дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's keyboard"
+msgstr "Клавиатураи дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's notifications"
+msgstr "Огоҳиҳои дастгоҳ"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "The device:"
+msgstr "Дастгоҳ:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The edge of the screen this device is behind:"
+msgstr "Канори экране, ки ин дастгоҳ дар паси он аст:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The files are larger than 20 MB together."
+msgstr "Файлҳо якҷо аз 20 МБ зиёданд."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The files, as paths or file:// URLs, and the links"
+msgstr "Файлҳо, ҳамчун адресҳо ё URL-ҳои file://, ва пайвандҳо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The folder to open, by its name, when the device has several"
+msgstr "Папкаи барои кушодан, бо номи он, вақте ки дастгоҳ чанд папка дорад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The key with a logo on it"
+msgstr "Клавиши бо лого бар он"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The name other devices show; \"\" for this computer's own"
+msgstr "Номе, ки дигар дастгоҳҳо нишон медиҳанд; \"\" барои худи ин компютер"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The number of the transfer to cancel"
+msgstr "Рақами интиқоле ба қатъ кардан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The one it uses"
+msgstr "Ҳамон ки дастгоҳ истифода мебарад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone has sent nothing older."
+msgstr "Телефон ҳеҷ чизои кӯҳнатарӣ нафиристодааст."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone keeps it"
+msgstr "Телефон онро нигоҳ медорад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone sends its level when it connects and when it changes. How long it lasts is shown once its level has changed a few times."
+msgstr "Телефон дараҷаи батареяи худро ҳангоми пайвастшавӣ ва ҳангоми тағйир додан мефиристад. То чӣ қадер дар амал мемонад, пас аз он нишон дода мешавад, ки дараҷаи батарея чанд маротиба тағйир ёфта бошад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's choice"
+msgstr "Интихоби телефон"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's signal and network"
+msgstr "Сигнали ва шабакаи телефон"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The text; \"-\" reads it from standard input"
+msgstr "Матн; \"-\" онро аз дохии стандартӣ мехонад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The whole mouse is given back with Escape."
+msgstr "Тамоми мушк бо Escape бармегардад."
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "There are many devices on this network that it is not paired with. Paired devices still connect."
+msgstr "Дар ин шабака дастгоҳҳои зиёд ҳаст, ки он бо онҳо пайваст нашудааст. Дастгоҳҳои пайвастшуда ҳало ҳам пайваст мешаванд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "There is nothing to send."
+msgstr "Чизе барои фиристодан нест."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are sent once \"Notifications from this computer\" is on, above."
+msgstr "Онҳо фиристода мешаванд, вақте \"Огоҳиҳо аз ин компютер\" дар болои он фаъол шавад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown here, and can be answered"
+msgstr "Онҳо дар ин ҷо нишон дода мешаванд ва метавонад ҷавоб дода шаванд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown on the device too"
+msgstr "Онҳо дар дастгоҳ ҳам нишон дода мешаванд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer"
+msgstr "Ин компютер"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer has no clipboard to put it on."
+msgstr "Дар ин компютер буфери нест, ки онро онҷо ҷой карда шавад."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "This computer needs KRDP (the program krdpserver) for that."
+msgstr "Барои ин ин компютер ба KRDP (барномаи krdpserver) ниёб дорад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's certificate (SHA-256): {fingerprint}"
+msgstr "Шаҳодати ин компютер (SHA-256): {fingerprint}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs once the call is answered"
+msgstr "Барomadҳои ин компютер пас аз/stable slav..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs while the device rings"
+msgstr "Баромадҳои ин компютер дар lors..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's sound:"
+msgstr "Овози ин компютер:"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "This computer:"
+msgstr "Ин компютер:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
+msgstr "Ин мизи кории аз барномаҳо ҳеҷ чизро қабул намекунад. Дар танзистҳои худ, фармонҳоро ингун пайванд намоед: rust-connect ring NAME"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device"
+msgstr "Ин дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device may unlock this computer, not only lock it"
+msgstr "Ин дастгоҳ метавонад ин компютерро боз кунад, на танҳо қуф кардан."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device sees and controls what plays on this computer"
+msgstr "Ин дастгоҳ мебинад ва назорат мекунад, ки дар ин компютер чӣ нав мешавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This needs \"Notifications from this computer\" turned on in Settings, which also sends it those shown here."
+msgstr "Барои ин бояд дар танзистҳо \"Огоҳиҳо аз ин компютер\" фаъол карда шавад, ки он барои дастгоҳ ҳам огоҳиҳҳои дар ин ҷо нишондодаро мефиристад."
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "This program may not make a drawing tablet. See \"The phone's mouse and keyboard do nothing\" in docs/troubleshooting.md."
+msgstr "Ин барнома шояд планшети нақшкашӣ соз накунад. \"Мушк ва клавиатураи телефон кор намекунад\"-ро дар docs/troubleshooting.md бинӣде."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Thread {id}"
+msgstr "Сӯҳбат {id}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of its screen"
+msgstr "Аз канори экрани дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of the screen"
+msgstr "Аз канори экрани ин компютер"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Title"
+msgstr "Сарлавҳа"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "To the device"
+msgstr "Ба дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Touchpad and keyboard"
+msgstr "Таҷтаи ламсӣ ва клавиатура"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Transfers"
+msgstr "Интиқолҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Try it"
+msgstr "Онро озмоиш кун"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Turn one plugin on or off for a device"
+msgstr "Як васлкунаро барои як дастгоҳ рӯн ё хомӣш намоед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Turned off, as the dialog for the keys was closed."
+msgstr "Хомӣш шуд, зеро диалоги клавишҳо пӯшида шуд."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Type on a device"
+msgstr "Дар як дастгоҳ навиштан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the device"
+msgstr "Дар дастгоҳ навиштан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the phone with this keyboard"
+msgstr "Навиштан дар телефон бо ин клавиатура"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Typed on {device_id}."
+msgstr "Дар {device_id} навишта шуд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unauthorized (401)"
+msgstr "Ғайри ихтиёрор (401)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "Номаълум"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Artist"
+msgstr "Саврандаи номаълум"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Title"
+msgstr "Унвони номаълум"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Unknown caller"
+msgstr "Зангикунори номаълум"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unlock it"
+msgstr "Озод кардан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unlock its screen"
+msgstr "Озод кардани экрани он"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unmount"
+msgstr "Ҷудо кардан"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unmount a device's files"
+msgstr "Ҷудо кардани файлҳои дастгоҳ"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "Unmounted the files of {device_id}."
+msgstr "Файлҳои {device_id} ҷудо шуданд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "Ҷудо кардани пайвастӣ"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unpair a device"
+msgstr "Ҷудо кардани пайвасти дастгоҳ"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Unpaired {device_id}."
+msgstr "Пайвасти {device_id} қатъ шуд."
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Usage:"
+msgstr "Истифода:"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one"
+msgstr "Истифодаи компютери дигаре ҳамчун монитори иловагии ин компютер"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one\n\nThis computer needs KRDP (the program krdpserver) for it, the other one a program for remote desktops, such as KRDC."
+msgstr "Истифодаи компютери дигаре ҳамчун монитори иловагии ин компютер\n\nБарои ин, ин компютер KRDP (барномаи krdpserver)-ро талаб мекунад, компютери дигар боша барномае барои мистоди дурдаст, монамӣ KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it as an extra monitor"
+msgstr "Истифодаи он ҳамчун монитори иловагӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it from here"
+msgstr "Истифодаи он аз ин ҷо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use it no longer"
+msgstr "Истифодаи онро қатъ кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it with this computer's mouse and keyboard"
+msgstr "Истифодаи он бо муш ва клавиатураи ин компютер"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Use the phone as a touchpad, keyboard and slide remote"
+msgstr "Телефонро ҳамчун панели сенсорӣ, клавиатура ва дустаи дурдасти слайдҳо истифод баред"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use the whole mouse"
+msgstr "Истифодаи муши пурра"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
+msgid "Use your phone, tablet and other computers from this one"
+msgstr "Телефон, планшет ва компютерҳои дигари худро аз ин компютер истифод баред"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key (SAS): {sas}"
+msgstr "Калиди тасдиқ (SAS): {sas}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key unavailable — compare on the phone side."
+msgstr "Калиди тасдиқ дастрас нест — дар ҷониби телефон муқоиса кунед."
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Verification key:"
+msgstr "Калиди тасдиқ:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Verification key: {key}"
+msgstr "Калиди тасдиқ: {key}"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "Экранӣ виртуалӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "Ҳаҷм"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Waiting for pairing to complete (up to {seconds}s)..."
+msgstr "Ӯтиз барои анҷоми пайвастӣ (то {seconds}s)..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What `/bin/sh -c` runs here. Not needed for lock, restart, log out, power off and suspend"
+msgstr "Он чӣ кор мекунад дар ин ҷо бо `/bin/sh -c`. Барои қуфдан, аз нав оғоз кардан, хуҷоз баръаро, хомӯш кардан ва хоб кардан лозим нест"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What a command line can go on with. The shells use this"
+msgstr "Он чиза, ки сатри фармонро давом додан метавонад. Пӯшҳо аз ин истифода мебаранд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What a new command runs"
+msgstr "Он чӣ кор мекунад, фармони нав"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What happened since this page was opened"
+msgstr "Аз кушодани ин саҳифа то ҳол чӣ руй дод"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What is copied on one can be pasted on the other"
+msgstr "Он чиза, ки дар яке нусха гирифта мешавад, дар дигари гузорида метавонад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it moves when it points at slides:"
+msgstr "Он чӣ гузараст, вақте ки ба слайдҳо ишора мекунад:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it runs, as in a terminal"
+msgstr "Он чӣ кор мекунад, монамӣ дар терминал"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it says. Can be left out when a file goes with it"
+msgstr "Он чӣ мегӯяд. Агар бо он файл ҳам фиристода шавад, метавонад холда карда шавад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it shows instead of \"Ping!\""
+msgstr "Он чӣ нишон медиҳад ба ҷои \"Садо додан!\""
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What plays on this device is a player of this desktop: media keys, panel, lock screen"
+msgstr "Он чиза, ки дар ин дастгоҳ медиҳад, пойинози миз кории ин аст: калидҳои медиа, панел, экранӣ қуф"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What tells you of a kind of event: popup, sound, both or nothing, and a sound file if you like (call=both:/path/ring.ogg)"
+msgstr "Он чиза, ки шуморо аз навъи ҳодис огоҳ мекунад: огоҳӣ, садо, ҳардӯ ё ҳеҷ, ва файли садо агар хоҳед (call=both:/path/ring.ogg)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What tells you of events"
+msgstr "Он чиза, ки аз рӯи ҳодисҳо огоҳ медиҳад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device moves when it points at slides"
+msgstr "Он дастгоҳ чӣ гузараст, вақте ки ба слайдҳо ишора мекунад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device shows"
+msgstr "Он чӣ нишон медиҳад дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What this device and this computer do for each other"
+msgstr "Он чиза, ки ин дастгоҳ ва ин компютер барои якдигар мекунанд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What you type here is typed there"
+msgstr "Он чиза, ки дар ин ҷо менависед, дар он ҷо навишта мешавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What {name} runs"
+msgstr "Он чиза, ки {name} кор мекунад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Where to"
+msgstr "Кӯҷо"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which application it says it is from"
+msgstr "Кадом барнома аз он мегӯяд"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which output, from the list. Default: the one in use"
+msgstr "Кадом баромад, аз рӯйхат. Ҳолди муқаррар: он ки истифода мешавад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which player. Default: the one that plays"
+msgstr "Кадом пойиноз. Ҳолди муқаррар: он медиҳад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "While it rings:"
+msgstr "Ҳангоми занг задан:"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is calling is shown here"
+msgstr "Ин ҷо нишон дода мешавад, кӣ занг мезад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is it for?"
+msgstr "Барои кӣ аст?"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Whose contacts name the people in the device's messages"
+msgstr "Халотоҳои касе, ки номҳи одамони дар паёмҳои дастгоҳ ҳастанд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With the GSConnect extension, for <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> and <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome and its relatives</a>. It works with this program once this is on."
+msgstr "Бо ғароиши GSConnect, барои <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> ва <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome ва аз ҳамонҳояш</a>. Он баъзе аз ин барнома кор мекунад, ҳамчун ин фаъол шавад."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their picture"
+msgstr "Бо сурати онҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their text, not only the title"
+msgstr "Бо матни онҳо, танҳо унвон нест"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
+msgstr "Бе файл, сади худи миз кории аст. \"МашTY\" homeland..."
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Write the message with"
+msgstr "Навиштани паём бо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Your desktop may be asking you for the keys now."
+msgstr "Шояд миз кории шумо ҳозир аз шумо калидҳоро талаб карда бошад."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "a device name or id is required"
+msgstr "ном ё идентификатори дастгоҳ талаб аст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "a red dot"
+msgstr "як нуқтаи сурх"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "also when a shared text ends with one"
+msgstr "ҳамчунин, вақте кӣ матни мушорикатшуда бо яке ба аноҷам расонад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "an electric spark"
+msgstr "як шарофаи электрӣ"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; --json cannot prompt for confirmation — compare the verification key (it is on the device record) and re-run with --yes"
+msgstr "дархости пайвасти воқеӣ интизор аст; --json наметавонад тасдиқро пурсид — калиди тасдиқро муқоиса кунед (он дар сабти дастгоҳ аст) ва боз бо --yes иҷро кунед"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; re-run with --yes to accept it non-interactively"
+msgstr "дархости пайвасти воқеӣ интизор аст; боз бо --yes иҷро кунед то онро бе ҳамкорӣ қабул кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered"
+msgstr "Ҷавоб дод"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered, {seconds} s"
+msgstr "ҷавоб дод, {seconds} с"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "as it is"
+msgstr "бе тағрир"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "bottom edge"
+msgstr "ҷоири поёнии экран"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "cancelled"
+msgstr "бекор шуд"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "cannot reach daemon at {url}: {why}"
+msgstr "раванд дар {url} дастгирӣ нашуд: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read --config {path}: {why}"
+msgstr "хондаи --config {path} мумкин нест: {why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read the API key file {path}: {why}"
+msgstr "хондаи файли калиди API-и {path} мумкин нест: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/share.rs
+msgid "cannot read {path}: {why}"
+msgstr "хондаи {path} мумкин нест: {why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/report.rs
+msgid "cannot write {path}: {why}"
+msgstr "навиштани {path} мумкин нест: {why}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "default"
+msgstr "пешфарз"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "dismiss"
+msgstr "нодида гузарондан"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "done"
+msgstr "тайёр"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "error: {why}"
+msgstr "хато: {why}"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "failed"
+msgstr "най шуд"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "failed reading response from {url}: {why}"
+msgstr "хондани ҷавоб аз {url} най шуд: {why}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "failed, {done} of {count} done"
+msgstr "най шуд, {done} аз {count} иҷро шудааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "failed, {done} of {files} done"
+msgstr "най шуд, {done} аз {files} иҷро шудааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file"
+msgstr "файл"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file {count}, {name}"
+msgstr "файл {count}, {name}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "file {id} ({kind})"
+msgstr "файл {id} ({kind})"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "file {number}: {file}"
+msgstr "файл {number}: {file}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "given to the phone"
+msgstr "ба телефон дода шуд"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "in use"
+msgstr "истифода мешавад"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "is the daemon running? systemctl --user status rust-connect"
+msgstr "оё раванд кор мекунад? systemctl --user status rust-connect"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "it offers no command '{wanted}'"
+msgstr "фармони '{wanted}' пешниход намекунад"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "it tells of no outputs"
+msgstr "ҳеҷ гуна натиҷа нишон дода намешавад"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "it was cancelled on this computer"
+msgstr "дар ин компютер бекор шуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "it was cancelled on this computer."
+msgstr "дар ин компютер бекор шуд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "left edge"
+msgstr "ҷоири чапи экран"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "lower"
+msgstr "пасттар"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "me"
+msgstr "ман"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "missed"
+msgstr "беҷавоб"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "missed call"
+msgstr "занги беҷавоб"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "muted"
+msgstr "бесадо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "never, a popup has a button for it"
+msgstr "ҳеҷ, огоҳӣ тугмаи он дорад"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "new"
+msgstr "нав"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "no API key: pass --api-key, set RUST_CONNECT_API_KEY, or start the daemon once so it writes {path}"
+msgstr "калиди API нест: --api-key-ро даҳед, RUST_CONNECT_API_KEY-ро таъйн намоед ё равандро як бор оғоз намоед, то он {path}-ро навишад"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no device is connected"
+msgstr "Ба ягон дастгоҳ пайваст нашуд"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "no device matches '{wanted}'"
+msgstr "ягон дастгоҳ ба '{wanted}' мувофиқ нест"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "no exception"
+msgstr "ягон истисно нест"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no program was found to open it with"
+msgstr "ягон барнома барои кушодани он ёфт нашуд"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nobody answered in time"
+msgstr "ҳеҷ кӣ ба вақт ҷавоб надод"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nobody answered in time."
+msgstr "ҳеҷ кӣ ба вақт ҷавоб надод."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "none"
+msgstr "ҳеҷ"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "not kept; pair again to see it"
+msgstr "нигоҳ дошта нашудааст; барои дидани он дубора пайваст намоед"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "not paired: {reason}"
+msgstr "пайваст нашудааст: {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "not sent"
+msgstr "фиристода нашуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nothing"
+msgstr "ҳеҷ чиз"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nothing matches '{wanted}'"
+msgstr "ягон чиз ба '{wanted}' мувофиқ нест"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "nothing plays there"
+msgstr "ҳеҷ чиз онҷо намесадо"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "off, its dialog was closed"
+msgstr "хомӯш, равзанаи он баста шуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "on {device}"
+msgstr "дар {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, but: {problem}"
+msgstr "рӯшан, аммо: {problem}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, the desktop may be asking for the keys"
+msgstr "рӯшан, мизи корий метавонад тугмаҳоро талаб кунад"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "pairing timed out after {seconds}s — the phone's pairing window closes after ~30s; run `rust-connect pair {device_id}` again to retry"
+msgstr "пайвастшавӣ баъди {seconds} с вақти хаёр шуд: равзанаи пайвастшавии телефон баъди ~30 с пӯшида мешавад; барои такрор `rust-connect pair {device_id}`-ро иҷро намоед"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "paused"
+msgstr "таваққуф"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "plays"
+msgstr "пой мекунад"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "press {button}"
+msgstr "тугмаи {button}-ро пахш кун"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "rang"
+msgstr "занг дод"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "reply"
+msgstr "ҷавоб додан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "right edge"
+msgstr "ҷоири рости экран"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ringing"
+msgstr "занг медиҳад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "sending"
+msgstr "фиристода мешавад"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "several are called '{wanted}': use the key from the list"
+msgstr "якеч фармон номи '{wanted}' доранд: калиди худро аз рӯйхат истифода баред"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "several devices are connected, and no popup can ask which: use --device"
+msgstr "Чанд дастгоҳ пайваст аст ва огоҳӣ наметавонад кадом аст: --device-ро истифода баред"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "the API key file {path} is empty"
+msgstr "файли калиди API {path} холӣ аст"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the accept did not complete the pairing — the daemon reported '{status}'. The request most likely expired and an outgoing pairing was started instead; check the phone, and run `rust-connect unpair {device_id}` if it shows an unexpected request."
+msgstr "қабул кардани пайвастшавӣ мумкин нашуд: раванд '{status}'-ро хабар дод. Аксари вақт дархости вақти худро гузаштааст ва ба ҷои он пайвастшавии бардуқда оғоз шудааст; телефонро тафтиқ кунед ва агар дархости ғайричавона нишон дод, `rust-connect unpair {device_id}`-ро иҷро намоед."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device could not be reached"
+msgstr "дастгоҳ дастгирӣ нашуд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device could not be reached."
+msgstr "дастгоҳ дастгирӣ нашуд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device itself"
+msgstr "худи дастгоҳ"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device refused, or took its request back"
+msgstr "дастгоҳ қатъ кард, ё дархосташро боз гирифт"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device refused, or took its request back."
+msgstr "дастгоҳ қатъ кард, ё дархосташро боз гирифт."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device's clock and this computer's are more than half an hour apart"
+msgstr "саати дастгоҳ ва саати ин компютер зиёда аз нистӣ соат фарқ доранд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device's clock and this computer's are more than half an hour apart."
+msgstr "саати дастгоҳ ва саати ин компютер зиёда аз нистӣ соат фарқ доранд."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "the files are larger than 20 MB together"
+msgstr "файлиҳо дар як ҷо зиёда аз 20 МБ мебошанд"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "the files are still in use; close what has them open and try again"
+msgstr "файлиҳо ҳанӯз истифода мешаванд; чизҳои кушодаро пӯшида, дубора кӯшиш кунед"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the list"
+msgstr "рӯйхат"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the mouse pointer"
+msgstr "курсори муш"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pairing request from {device_id} is no longer pending — its ~25s window closed; ask the phone to send it again, then re-run"
+msgstr "дархости пайвастшавӣ аз {device_id} дигар интизор нест — мӯҳлати ~25 с-и он баста шуд; телефонро сӯзанд, ки онро дубора фиристодад, баъд дубора иҷро кунед"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pending request changed while awaiting confirmation: its verification key no longer matches the one displayed. Re-run and compare the new key before accepting."
+msgstr "дархости интизорӣ ҳангуми интизори тасдиқ тағйир кард: калиди тасдиқи он дигар бо калиди нишондодашуда мувофиқ нест. Дубора иҷро кунед ва пеш аз қабул кардан калиди навро муқоиса кунед."
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "the phone"
+msgstr "телефон"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "there is no command {key}"
+msgstr "фармони {key} нест"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "there is nothing to type"
+msgstr "чизе барои навиштан нест"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer has no clipboard to put it on"
+msgstr "буфери ин компютер нест, ки онро дар он гузоред"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer is not announced to {address}"
+msgstr "ин компютер ба {address} эҷлон карда нашудааст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this computer's address book"
+msgstr "дафтари адреси ин компютер"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this desktop takes none from programs"
+msgstr "ин мизи кории аз программаҳо ҳеҷ чиз намегирад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this song"
+msgstr "ин суруд"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "top edge"
+msgstr "канори болои экран"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/device.rs src/cli/commands/messages.rs
+msgid "unknown"
+msgstr "номаълум"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "volume {volume}"
+msgstr "овоз {volume}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "waiting"
+msgstr "истода"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "when shared as a link"
+msgstr "ҳангуми мубодила ба шакли ишора"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging"
+msgstr "{charge}%, дар ҳоли барқгирӣ"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging, {time} until full"
+msgstr "{charge}%, дар ҳоли барқгирӣ, {time} то пур шудан"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, {time} until empty"
+msgstr "{charge}%, {time} то холӣ шудан"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "{command} on {name}"
+msgstr "{command} дар {name}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} (see `rust-connect commands`)"
+msgstr "{count} (бинед `rust-connect commands`)"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "{count} files"
+msgstr "{count} файл"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "{count} items"
+msgstr "{count} элемент"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} set apart (see `rust-connect notify-apps`)"
+msgstr "{count} алоҳида шуда (бинед `rust-connect notify-apps`)"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{device_id} is no monitor."
+msgstr "{device_id} монитор нест."
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not received from {device}"
+msgstr "{file} аз {device} гирифта нашудааст"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not sent to {device}"
+msgstr "{file} ба {device} фиристода нашудааст"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{key} is in the config file, for every device: change it there"
+msgstr "{key} дар файли конфигурация ҷойгир аст, барои ҳар як дастгоҳ: онро дар ҳамон файл тағйир деҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{label}: sound file"
+msgstr "{label}: файли садо"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{name}  except {except}"
+msgstr "{name}  ғайри аз {except}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} ({count} messages)"
+msgstr "{name} ({count} паём)"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "{name} could not pair"
+msgstr "{name} наметавонад пайваст шавад"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} has charged"
+msgstr "{name} батареяи худро то сатҳи инхостидаи корбар пур кардааст"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} is fully charged"
+msgstr "{name} батареяи худро пур кардааст"
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "{name} is looking for this computer"
+msgstr "{name} ин компютерро дар justū megard"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} is looking for this computer."
+msgstr "{name} ин компютерро дар justū megard."
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} is not a monitor"
+msgstr "{name} монитор нест"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/plugins/notification/answer.rs
+msgid "{name} is not connected"
+msgstr "{name} пайваст нашуд"
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "{name} wants to pair"
+msgstr "{name} мехоҳад пайваст шавад"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} wants to use this screen"
+msgstr "{name} мехоҳад ин экранро истифода барад"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent (after {done} of {files} files): {reason}"
+msgstr "{name} фиристода нашудааст (баъди {done} аз {files} файл): {reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} was not sent: {error}"
+msgstr "{name} фиристода нашудааст: {error}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent: {reason}"
+msgstr "{name} фиристода нашудааст: {reason}"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name}: battery low"
+msgstr "{name}: қувваи батарея паст"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {command} (for every device, from the config file)"
+msgstr "{name}: {command} (барои ҳар як дастгоҳ, аз файли конфигурация)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {network}, signal {strength} of 4"
+msgstr "{name}: {network}, сигнал {strength} аз 4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{network}, signal {strength} of 4"
+msgstr "{network}, сигнал {strength} аз 4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{number}: click to remove"
+msgstr "{number}: барои нест кардан клик кунед"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} does not say how large it is; send a copy of it"
+msgstr "{path} anda..."
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "{path} is not a file"
+msgstr "{path} файл нест"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} is not a regular file"
+msgstr "{path} файли одӣ нест"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{size} bytes so far"
+msgstr "то ҳол {size} байт"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{strength} of 4"
+msgstr "{strength} аз 4"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "{time} of {length}"
+msgstr "{time} аз {length}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{used}/{room} in {count} messages"
+msgstr "{used}/{room} дар {count} паём"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} from {device}"
+msgstr "{what} аз {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} to {device}"
+msgstr "{what} ба {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "— compare with the phone"
+msgstr "— бо телефон муқоиса кунед"

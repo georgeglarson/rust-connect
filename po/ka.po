@@ -1,0 +1,291 @@
+# Georgian translation of Rust Connect.
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: ka\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "დასტური"
+
+#: src/api/ui/index.html
+msgid "Add"
+msgstr "დამატება"
+
+#: src/cli/mod.rs
+msgid "Add a command"
+msgstr "ბრძანების დამატება"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "ბრძანების დამატება"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "ყველა ფაილი"
+
+#: src/api/ui/index.html
+msgid "Back"
+msgstr "უკან"
+
+#: src/api/ui/index.html
+msgid "Battery"
+msgstr "ელემენტი"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "ამ მოწყობილობის დათვალიერება"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "კამერის სურათები"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "გაუქმება"
+
+#: src/api/ui/index.html
+msgid "Clipboard"
+msgstr "გაცვლის ბუფერი"
+
+#: src/api/ui/index.html
+msgid "Close"
+msgstr "დახურვა"
+
+#: src/api/ui/index.html src/l10n/help.rs
+msgid "Commands"
+msgstr "ბრძანებები"
+
+#: src/api/ui/index.html
+msgid "Connect"
+msgstr "დაკავშირება"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "დაკავშირებულია"
+
+#: src/api/ui/index.html
+msgid "Contacts"
+msgstr "კონტაქტები"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "მოწყობილობის სახელი"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "მოწყობილობები"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "მოცილება"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "ყველა გაფრთხილების მოცილება"
+
+#: src/api/ui/index.html
+msgid "Drawing tablet"
+msgstr "სახატავი ტაბლეტი"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "ფაილი"
+
+#: src/api/ui/index.html
+msgid "Files"
+msgstr "ფაილები"
+
+#: src/api/ui/index.html
+msgid "Incoming call"
+msgstr "შემომავალი ზარი"
+
+#: src/api/ui/index.html
+msgid "Keyboard shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+#: src/api/ui/index.html
+msgid "Left click"
+msgstr "მარცხენა-წკაპი"
+
+#: src/api/ui/index.html
+msgid "Middle click"
+msgstr "შუა-წკაპი"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "More options…"
+msgstr "მეტი პარამეტრი…"
+
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "გაჩუმება"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "სახელი"
+
+#: src/api/ui/index.html
+msgid "Next"
+msgstr "შემდეგი"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "შეწყვილებული მოწყობილობების გარეშე"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "გაფრთხილებები"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "გახსნა"
+
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "ტექსტურ რედაქტორში გახსნა"
+
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "ბმულის გახსნა"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "დაწყვილება"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "მოწყობილობის დაწყვილება…"
+
+#: src/api/ui/index.html
+msgid "Pause"
+msgstr "შეჩერება"
+
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "პინგი"
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "პინგ!"
+
+#: src/api/ui/index.html
+msgid "Play"
+msgstr "დაკვრა"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "გთხოვთ, აირჩიოთ ფაილი"
+
+#: src/api/ui/index.html
+msgid "Previous"
+msgstr "წინა"
+
+#: src/cli/commands.rs
+msgid "Protocol version:"
+msgstr "პროტოკოლის ვერსია:"
+
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "დასრულება"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "განახლება"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "უარყოფა"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "დაშორებული კლავიატურა"
+
+#: src/api/ui/index.html
+msgid "Remove"
+msgstr "წაშლა"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "პასუხი"
+
+#: src/api/ui/index.html
+msgid "Right click"
+msgstr "მარჯვენა-წკაპი"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "დარეკე ჩემს ტელეფონზე"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "ბრძანების გაშვება"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "SMS შეტყობინებები"
+
+#: src/api/ui/index.html
+msgid "Save"
+msgstr "შენახვა"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "გაგზავნა"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "ბუფერის გაგზავნა"
+
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "შეტყობინების გაგზავნა"
+
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "ფაილების გაგზავნა…"
+
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to device"
+msgstr "მოწყობილობაზე გაგზავნა"
+
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "მორგება"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "ფაილის გაზიარება"
+
+#: src/api/ui/index.html
+msgid "Shuffle"
+msgstr "შემთხვევით"
+
+#: src/api/ui/index.html
+msgid "Technical details"
+msgstr "ტექნიკური დეტალები"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "უცნობი"
+
+#: src/api/ui/index.html
+msgid "Unmount"
+msgstr "მოხსნა"
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "დაწყვილების მოხსნა"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "ვირტუალური ეკრანი"
+
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "ხმის სიმაღლე"

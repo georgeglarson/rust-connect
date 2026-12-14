@@ -1,0 +1,167 @@
+# Sanskrit translation of Rust Connect.
+#
+# In part from the translations of KDE Connect and GSConnect, by:
+#   kali <shreekantkalwar@gmail.com>
+#   kali <skkalwar999@gmail.com>
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: sa\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "स्वीकरोतु"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "आदेशं योजयतु"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "सर्वाणि सञ्चिकानि"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "एतत् यन्त्रं ब्राउज् कुर्वन्तु"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "कॅमेरा चित्र"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "निरसयतु"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "संबद्धः"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "यन्त्रनाम"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "यन्त्राणि"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "उत्सृज्"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "सर्वाणि सूचनानि निरस्तं कुर्वन्तु"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "सञ्चिका"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "नामः"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "न युग्मितयन्त्राणि"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "उद्घाटित"
+
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "Text Editor इत्यत्र उद्घाटयन्तु"
+
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "लिङ्कं उद्घाटयतु"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "युग्म"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "एकं उपकरणं युग्मं कुर्वन्तु…"
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "पिंग !"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "कृपया सञ्चिकां चिनोतु"
+
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "परिजहातु"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "ताजगी"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "अस्वीकार"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "दूरस्थ कीबोर्ड"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "उत्तरं"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "मम दूरभाषं ध्वनयन्तु"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "आदेशं चालयन्तु"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "एस एम एस सन्देश"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "प्रेषयतु"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "Clipboard प्रेषयतु"
+
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "सन्देशं प्रेषयन्तु"
+
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "सञ्चिकाः प्रेषयन्तु…"
+
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "सेटिंग्स्"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "सञ्चिकां साझां कुर्वन्तु"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "अज्ञात"
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "अयुग्मम्"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "आभासी प्रदर्शन"

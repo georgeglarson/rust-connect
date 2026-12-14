@@ -1,0 +1,4218 @@
+# Traditional Chinese (Taiwan) translation of Rust Connect.
+#
+# In part from the translations of KDE Connect and GSConnect, by:
+#   pan93412 <pan93412@gmail.com>
+#   Chaoting Liu <brli@chakralinux.org>
+#   Kisaragi Hiu <mail@kisaragi-hiu.com>
+#   liueigi <liueigi@gmail.com>
+#   Jeff Huang <s8321414@gmail.com>
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{name}' needs a command to run"
+msgstr "'{name}' 需要指定要執行的指令"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' is ambiguous — matches: {devices}"
+msgstr "'{wanted}' 有歧義，符合的有：{devices}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "'{wanted}' matches more than one"
+msgstr "'{wanted}' 符合多個項目"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "(from the config file)"
+msgstr "（來自設定檔）"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "(no name)"
+msgstr "（無名稱）"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "(picture or attachment)"
+msgstr "（圖片或附件）"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "(picture or file)"
+msgstr "（圖片或檔案）"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "--open is for files: a device opens links as it is set to"
+msgstr "--open 是給檔案用的：連結則依裝置自己的設定開啟"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "0 to 100"
+msgstr "0 到 100"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "<code>%1</code> in it stands for the device's name."
+msgstr "其中的 <code>%1</code> 代表該裝置的名稱。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device"
+msgstr "某個裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A device wants to pair"
+msgstr "有裝置要求配對"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A file of the kind {kind}"
+msgstr "{kind} 類型的檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A folder cannot be sent. Open it and choose its files."
+msgstr "無法傳送資料夾。請開啟資料夾並挑選其中的檔案。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A link opens on the device, a text goes on its clipboard"
+msgstr "連結會在裝置上開啟，文字則會送到它的剪貼簿"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "A modern, API-first reimplementation of KDE Connect in Rust"
+msgstr "以 Rust 撰寫、以 API 為先的現代化 KDE Connect 重新實作"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
+msgstr "只有來源程式標示為密碼的內容才會被視為密碼，其他內容都跟一般文字一樣傳送。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A phone does not appear"
+msgstr "手機沒有出現"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "A short hello, to see that the connection works"
+msgstr "一句簡短的問候，用來確認連線正常"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "API key"
+msgstr "API 金鑰"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file"
+msgstr "API 金鑰（用戶端模式）；預設：資料目錄中的 api_key 檔案"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
+msgstr "API 金鑰（用戶端模式）；預設：資料目錄中的 api_key 檔案。\n\n在指令列傳入的金鑰，可以透過行程列表（`ps`、`/proc/<pid>/cmdline`）讓機器上的每個使用者看見。建議改用 `RUST_CONNECT_API_KEY` 或資料目錄中的金鑰檔案。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "API server port"
+msgstr "API 伺服器連接埠"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {hours} h {minutes} min left"
+msgstr "約剩 {hours} 小時 {minutes} 分鐘"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "About {minutes} min left"
+msgstr "約剩 {minutes} 分鐘"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "接受"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Accept an incoming pairing request without prompting"
+msgstr "不經詢問，直接接受傳入的配對請求"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Accept only if it shows the same key: {key}"
+msgstr "只有在顯示相同金鑰時才接受：{key}"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Accept only if the device shows the same key: {key}"
+msgstr "只有在裝置顯示相同金鑰時才接受：{key}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Accept pairing?"
+msgstr "要接受配對嗎？"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Across a VPN, add its address under \"This computer\"."
+msgstr "透過 VPN 時，請在「這台電腦」下加入它的位址。"
+
+#: src/api/ui/index.html
+msgid "Add"
+msgstr "新增"
+
+#: src/cli/mod.rs
+msgid "Add a command"
+msgstr "增加一行命令"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "新增指令"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Add files to the desktop's list of recent files. The daemon uses this"
+msgstr "將檔案加入桌面的最近檔案清單。守護程式會使用這項設定"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "所有檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also look for devices at these addresses, for a VPN or a network that blocks broadcasts"
+msgstr "也會在這些位址尋找裝置，以支援 VPN 或會封鎖廣播的網路"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Also send passwords copied from a password manager"
+msgstr "也傳送從密碼管理程式複製的密碼"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Android needs \"Remote mouse\" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps."
+msgstr "Android 端需在 KDE Connect 中允許「Remote mouse」。中鍵是 Home，右鍵是 Back 或 Menu，雙擊則是最近使用的應用程式。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
+msgstr "也向這個 IP 位址或主機名稱廣播，以支援位於 VPN 或會封鎖廣播之網路上的裝置"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Announce this computer again, for devices that did not show up"
+msgstr "再次廣播這台電腦，以找出未出現的裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Announced. Devices that hear it appear within seconds."
+msgstr "已廣播。聽到廣播的裝置會在幾秒內出現。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Announced. Devices that hear it are in `rust-connect devices` within seconds."
+msgstr "已廣播。聽到廣播的裝置幾秒內就會出現在 `rust-connect devices` 中。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Another computer shows who is calling"
+msgstr "在另一台電腦上顯示來電者"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Answer one that takes a reply"
+msgstr "回覆支援回覆的項目"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Application to change, named as in the list"
+msgstr "要變更的應用程式，以清單中的名稱指定"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Arguments"
+msgstr "引數"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask again"
+msgstr "再問一次"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ask the device to open the file once it has it"
+msgstr "要求裝置收到檔案後開啟它"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ask the phone again"
+msgstr "再問手機一次"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked for {name}."
+msgstr "已要求 {name}。"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked it to stop ringing."
+msgstr "已要求它停止響鈴。"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to be a monitor. A popup says it if that fails."
+msgstr "已要求 {device_id} 充當螢幕。若失敗，會有通知說明。"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to lock."
+msgstr "已要求 {device_id} 鎖定。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Asked {device_id} to ring."
+msgstr "已要求 {device_id} 響鈴。"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Asked {device_id} to unlock."
+msgstr "已要求 {device_id} 解鎖。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the device…"
+msgstr "正在詢問裝置…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Asking the phone…"
+msgstr "正在詢問手機…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Attach"
+msgstr "附加"
+
+#: src/api/ui/index.html
+msgid "Back"
+msgstr "返回"
+
+#: src/api/ui/index.html
+msgid "Battery"
+msgstr "電池"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery & signal"
+msgstr "電量與訊號"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery low or charged"
+msgstr "電量偏低或已充飽"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Battery of this device"
+msgstr "此裝置的電量"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%"
+msgstr "電量：{percent}%"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Battery: {percent}%, charging"
+msgstr "電量：{percent}%，充電中"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers, in both directions"
+msgstr "電腦之間，雙向傳送"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other"
+msgstr "電腦之間：一台顯示另一台的螢幕。需要在其中一台安裝 KRDP，另一台安裝 KRDC"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Body"
+msgstr "本文"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse files"
+msgstr "瀏覽檔案"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Browse its files"
+msgstr "瀏覽它的檔案"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Browse the files of {name}"
+msgstr "瀏覽 {name} 的檔案"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Browse the phone's files in the file manager"
+msgstr "在檔案管理員中瀏覽手機的檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Browse them in the file manager"
+msgstr "在檔案管理員中瀏覽它們"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "瀏覽此裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls"
+msgstr "通話"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls."
+msgstr "從現在起，通話會顯示在這裡。如果沒有顯示，請確認手機上的 KDE Connect 是否已取得讀取通話的權限。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls on this computer's modem"
+msgstr "這台電腦數據機上的通話"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "相機照片"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "取消"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Cancelled transfer {id}."
+msgstr "已取消傳輸 {id}。"
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "Cannot draw here with {name}"
+msgstr "無法在這裡使用 {name} 繪圖"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "Cannot show the files of {name}"
+msgstr "無法顯示 {name} 的檔案"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Change the command with this key, from the list, instead"
+msgstr "改為使用清單中此 ID 對應的指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change the keys in your desktop's settings, under this program's shortcuts."
+msgstr "在您桌面環境的設定中，於本程式的快捷鍵下變更按鍵。"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Change them on it"
+msgstr "在該裝置上變更"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Change them on the device"
+msgstr "在該裝置上變更"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Charging ⚡"
+msgstr "充電中 ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose a device from the list."
+msgstr "請從清單中選擇裝置。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose files"
+msgstr "選擇檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Choose…"
+msgstr "選擇…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Clear it on the device"
+msgstr "在該裝置上清除"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Click to remove"
+msgstr "點擊以移除"
+
+#: src/api/ui/index.html
+msgid "Clipboard"
+msgstr "剪貼簿"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Clipboard content will appear here..."
+msgstr "剪貼簿內容會出現在這裡..."
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {device_id}."
+msgstr "剪貼簿已傳送至 {device_id}。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Clipboard sent to {devices} device(s)."
+msgstr "剪貼簿已傳送至 {devices} 個裝置。"
+
+#: src/api/ui/index.html
+msgid "Close"
+msgstr "關閉"
+
+#: src/api/ui/index.html src/l10n/help.rs
+msgid "Commands"
+msgstr "命令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands it runs when asked"
+msgstr "被要求時執行的指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands on this computer"
+msgstr "這台電腦上的指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Commands this device can run here"
+msgstr "此裝置可在本機執行的指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common commands"
+msgstr "常用指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Common ones"
+msgstr "常用的"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Compare this code with the one shown on your phone"
+msgstr "將此驗證碼與您手機上顯示的驗證碼比對"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Compare this code with the one shown on your phone."
+msgstr "將此驗證碼與您手機上顯示的驗證碼比對。"
+
+#: src/api/ui/index.html
+msgid "Connect"
+msgstr "連結"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over Bluetooth"
+msgstr "透過 Bluetooth 連線"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connect over the network"
+msgstr "透過網路連線"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "已連線"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Connecting..."
+msgstr "連線中..."
+
+#: src/api/ui/index.html
+msgid "Contacts"
+msgstr "聯絡人"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Control"
+msgstr "控制"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Control it"
+msgstr "控制該裝置"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Control what plays here from there, and the other way round"
+msgstr "從另一台裝置控制這邊播放的內容，反之亦然"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Control {name}"
+msgstr "控制 {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Conversation to send it to, by its number from the list"
+msgstr "要傳送訊息的對話，以其在清單中的編號指定"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied"
+msgstr "已複製"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copied files and pictures, up to"
+msgstr "複製的檔案與圖片，上限"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Copy"
+msgstr "複製"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Copy {code}"
+msgstr "複製 {code}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not copy"
+msgstr "無法複製"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not load this conversation: {error}"
+msgstr "無法載入此對話：{error}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Could not read {name}"
+msgstr "無法讀取 {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Critical"
+msgstr "緊急"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Daemon REST API base URL (client mode)"
+msgstr "守護程式 REST API 的基底 URL（用戶端模式）"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Daemon:  ok (up {uptime})"
+msgstr "守護程式：  正常（運行時間 {uptime}）"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device"
+msgstr "裝置"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "裝置名稱"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Device locked from here"
+msgstr "已從這台電腦鎖定裝置"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name (default: hostname)"
+msgstr "裝置名稱（預設：主機名稱）"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID"
+msgstr "裝置名稱或 ID，或 ID 的開頭部分"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Device name or ID, or the start of its ID (see `rust-connect devices`)"
+msgstr "裝置名稱或 ID，或 ID 的開頭部分（請見 `rust-connect devices`）"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "裝置"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Devices: {total} known"
+msgstr "裝置：已知 {total} 個"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Disable the REST API server"
+msgstr "停用 REST API 伺服器"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discharging"
+msgstr "放電中"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnect"
+msgstr "中斷連線"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "忽略"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Dismiss all"
+msgstr "全部忽略"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "忽略所有通知"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Do not send from {name} what matches"
+msgstr "不要傳送 {name} 中符合此條件的內容"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Downloads"
+msgstr "下載"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drag here to move its pointer. Click, hold and scroll as usual."
+msgstr "拖曳至此以移動該裝置的指標。點擊、按住與捲動如常。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Draw here on the screen of a tablet"
+msgstr "用平板電腦的螢幕在此繪圖"
+
+#: src/api/ui/index.html
+msgid "Drawing tablet"
+msgstr "繪圖平板"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Drop files, text or links here, or"
+msgstr "將檔案、文字或連結拖曳到此處，或"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "During a call on this device"
+msgstr "在此裝置通話期間"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Each controls what plays on the other"
+msgstr "每台都可控制另一台播放的內容"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Edge of the screen where the mouse and keyboard go over to the device"
+msgstr "滑鼠與鍵盤轉移至裝置的螢幕邊緣"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Encryption"
+msgstr "加密"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "End"
+msgstr "結束"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file"
+msgstr "結束它並寫入檔案"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "結束它並寫入檔案\n\n本電腦、使用者與各裝置的名稱不會被寫入。分享給別人之前請先看過一遍：檔案名稱與播放內容的名稱可能會出現在其中。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Enter device IP:PORT to connect (e.g. 192.168.1.10:1716):"
+msgstr "請輸入要連線的裝置 IP:PORT（例如 192.168.1.10:1716）："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Everything is logged in detail now."
+msgstr "現在所有內容都已詳細記錄。"
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Everything is logged in detail now. Do what does not work, then: rust-connect report save"
+msgstr "現在所有內容都已詳細記錄。請先重現無法正常運作的操作，然後執行：rust-connect report save"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Except those whose title or text matches this; \"\" for no exception"
+msgstr "除了標題或文字符合此內容的項目；\"\" 表示不設例外"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Extra monitor"
+msgstr "額外螢幕"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "檔案"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "File to go with it; repeat it for more"
+msgstr "要一併傳送的檔案；可重複指定"
+
+#: src/api/ui/index.html
+msgid "Files"
+msgstr "檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files sent and received"
+msgstr "已傳送與接收的檔案"
+
+# Machine translation.
+#: src/services/folder_chooser.rs
+msgid "Files to send"
+msgstr "要傳送的檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files, links and text"
+msgstr "檔案、連結與文字"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Files: {count}"
+msgstr "檔案：{count}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Find it by its sound"
+msgstr "用聲音找出它"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Find the phone by having it ring"
+msgstr "讓手機發出聲響以便尋找"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/folder_chooser.rs
+msgid "Folder for received files"
+msgstr "接收檔案的資料夾"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Folder for what the device sends, with %1 for the device's name; \"\" for the Downloads folder"
+msgstr "裝置傳送內容的資料夾，%1 為裝置名稱；\"\" 為下載資料夾"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "為了回報問題，請先保留記錄：開始記錄、執行無法正常運作的操作，然後儲存。這台電腦、其使用者與您的裝置名稱都不會被記錄。分享出去之前請先檢查一遍：檔案與播放內容的名稱可能會出現在其中。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way."
+msgstr "適用於兩台裝置沒有共同網路的情況。請先在兩邊的 Bluetooth 設定中配對。用這種方式傳送檔案會慢很多。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Forward"
+msgstr "快轉"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Found. This computer does not ring any more."
+msgstr "找到了。這台電腦已經不再響鈴。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE."
+msgstr "自由軟體，GPL 2 或更新版本。它使用 KDE Connect 協定，並非由 KDE 開發。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From the device"
+msgstr "來自裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "From these applications, except where the title or text matches (a regular expression):"
+msgstr "來自這些應用程式，但標題或內文符合（正規表示式）者除外："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {hours} h {minutes} min"
+msgstr "大約 {hours} 小時 {minutes} 分鐘後充飽"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Full in about {minutes} min"
+msgstr "大約 {minutes} 分鐘後充飽"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Get or set the shared clipboard (default: get)"
+msgstr "取得或設定共用的剪貼簿內容（預設：取得）"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Getting it from the phone…"
+msgstr "正在從手機取得…"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Given to the phone to send."
+msgstr "交給手機傳送。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go on so many seconds, or back with a minus"
+msgstr "前進指定的秒數，或以負數倒退"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Go to so many seconds from the start"
+msgstr "跳到從開頭算起指定秒數的位置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "HTTP {status}"
+msgstr "HTTP {status}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have browsers start `browser-host`, or not. The daemon uses this"
+msgstr "讓瀏覽器啟動 `browser-host`，或不讓它啟動。守護程式會使用此設定"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices connect over the network"
+msgstr "讓裝置透過網路連線"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have devices that are paired in your Bluetooth settings also connect over Bluetooth"
+msgstr "讓 Bluetooth 設定中已配對的裝置也能透過 Bluetooth 連線"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Have it on the same network as this computer. Guest networks usually keep devices apart."
+msgstr "讓它與這台電腦在同一個網路。訪客網路通常會把各個裝置隔開。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the GSConnect extension of Firefox, Chrome and the like send pages, links and pictures with this program"
+msgstr "讓 Firefox、Chrome 之類瀏覽器的 GSConnect 擴充功能透過這個程式傳送網頁、連結與圖片"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
+msgstr "讓桌面環境詢問您按下的按鍵，來讓裝置響鈴、傳送剪貼簿內容等（Plasma、GNOME、Hyprland）。在其他地方，請在桌面環境的設定中綁定像 `rust-connect ring NAME` 這樣的指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Hello from rust-connect!"
+msgstr "rust-connect 向您問好！"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Help and about"
+msgstr "說明與關於"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "How loud, 0 to 100"
+msgstr "音量大小，0 到 100"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "ID"
+msgstr "ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ID: {id}..."
+msgstr "ID: {id}..."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "IP address or host name"
+msgstr "IP 位址或主機名稱"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Icon in the desktop's tray"
+msgstr "桌面環境系統匣中的圖示"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Idle timeout in seconds (0=disabled)"
+msgstr "閒置逾時秒數（0 表示停用）"
+
+#: src/api/ui/index.html
+msgid "Incoming call"
+msgstr "來電"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Incoming call on {on}"
+msgstr "{on} 有來電"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Incoming pairing request from {device_id}."
+msgstr "來自 {device_id} 的配對請求。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Install KDE Connect on it and keep it open the first time."
+msgstr "在上面安裝 KDE Connect，並在第一次使用時保持開啟。"
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It could not be locked."
+msgstr "無法鎖定。"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It could not open the program for remote desktops."
+msgstr "無法開啟遠端桌面程式。"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no desktop."
+msgstr "它沒有桌面環境。"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It has no program for remote desktops."
+msgstr "它沒有遠端桌面程式。"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It has not said."
+msgstr "它尚未回報。"
+
+# Machine translation.
+#: src/plugins/lock.rs
+msgid "It is locked now."
+msgstr "現在已鎖定。"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "It is not on a network with this one."
+msgstr "它與這台電腦不在同一個網路。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is on your clipboard."
+msgstr "它已在您的剪貼簿中。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It is playing already"
+msgstr "已經在播放了"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "It offers none."
+msgstr "它沒有提供任何項目。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "It offers none. Phones never do."
+msgstr "它沒有提供任何項目。手機從來都不會提供。"
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "It rings until it is found."
+msgstr "它會一直響鈴，直到被找到。"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "It runs in the background on any desktop, with a web page, an icon in the tray and a command line."
+msgstr "它可以在任何桌面環境的背景執行，提供網頁、系統匣圖示與指令列。"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "It tells of no outputs. Computers do, phones do not."
+msgstr "它沒有回報輸出裝置。電腦有，手機沒有。"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "It was called off."
+msgstr "它被取消了。"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "Its clock and this computer's are more than half an hour apart."
+msgstr "它的時鐘與這台電腦的相差超過半小時。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its id from the list, or a part only it has"
+msgstr "清單中的 ID，或是只有它才有的一部分"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its key, from the list"
+msgstr "清單中的指令 ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its keyboard is not ready. On a phone, open a text field and choose the KDE Connect keyboard."
+msgstr "它的鍵盤尚未就緒。在手機上，開啟文字欄位並選擇 KDE Connect 鍵盤。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its level here, and that of this computer there"
+msgstr "這邊是它的音量，那邊是這台電腦的音量"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Its list of commands opens on its own screen."
+msgstr "它的指令列表會在自己的畫面上開啟。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Its mouse and keyboard on this computer"
+msgstr "它的滑鼠與鍵盤，在這台電腦上使用"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its name or key, from the list"
+msgstr "清單中的指令名稱或 ID"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Its notification can be answered once it is back."
+msgstr "通知回到畫面上後就可以回覆。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, as `show` prints it"
+msgstr "它的號碼，格式與 `show` 所輸出的相同"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Its number, from the list"
+msgstr "清單中的號碼"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "KDE Connect's own"
+msgstr "KDE Connect 自己的"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "KRDP ended and did not say why."
+msgstr "KRDP 結束了，卻沒有說明原因。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep a detailed log, to attach to a report of something that does not work"
+msgstr "保留詳細記錄，以附加到無法正常運作之處的回報中"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Keep the devices' folders in the file managers' side panels. The daemon uses this"
+msgstr "在檔案管理器的側邊面板中保留裝置的資料夾。守護程式會使用此設定"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keep the screen on"
+msgstr "讓螢幕保持亮著"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keyboard"
+msgstr "鍵盤"
+
+#: src/api/ui/index.html
+msgid "Keyboard shortcuts"
+msgstr "鍵盤快捷鍵"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Keys that ring a device, send it the clipboard, run its commands and more."
+msgstr "可讓裝置響鈴、傳送剪貼簿、執行其指令等的快捷鍵。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Known problems and what to do"
+msgstr "已知問題與處理方式"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Largest copied file or picture to send or take"
+msgstr "要傳送或接收的最大複製檔案或圖片大小"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Last synced: {time}"
+msgstr "上次同步：{time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Least urgent one to send"
+msgstr "要傳送的最不緊急等級"
+
+#: src/api/ui/index.html
+msgid "Left click"
+msgstr "點擊滑鼠左鍵"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let devices that are not paired find this computer"
+msgstr "讓未配對的裝置找到這台電腦"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Let ports 1714 to 1764, TCP and UDP, through this computer's firewall."
+msgstr "讓 1714 到 1764 連接埠（TCP 與 UDP）通過這台電腦的防火牆。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device see and control what plays on this computer"
+msgstr "讓裝置觀看並控制這台電腦播放的內容"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Let the device unlock this computer, not only lock it"
+msgstr "讓裝置也能解鎖這台電腦，而不僅是鎖定"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "Let them find it"
+msgstr "讓它們找到它"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Link from {name}"
+msgstr "來自 {name} 的連結"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Link sent"
+msgstr "連結已傳送"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Links from it open here by themselves:"
+msgstr "來自它的連結會在這裡自動開啟："
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a device's notifications, or answer one"
+msgstr "列出裝置的通知，或回覆其中一則"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's calls since it connected"
+msgstr "列出手機自連線以來的通話紀錄"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's contacts"
+msgstr "列出手機的聯絡人"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List a phone's conversations, read one, send a message, or save a file from one"
+msgstr "列出手機的對話，讀取其中一則、傳送訊息或從中儲存檔案"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List known devices"
+msgstr "列出已知裝置"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the applications whose notifications a device is sent, or change one"
+msgstr "列出通知會傳送到裝置的應用程式，或變更其中一項"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands a device can run on this computer, add or remove one"
+msgstr "列出裝置可在這台電腦上執行的指令，新增或移除指令"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the commands another device offers, or run one"
+msgstr "列出其他裝置提供的指令，或執行其中一項"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "List the plugins and whether each is on for a device"
+msgstr "列出外掛程式，以及各裝置是否啟用該外掛程式"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Loading..."
+msgstr "載入中..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Lock a device that can be locked, such as another computer"
+msgstr "鎖定可以鎖定的裝置，例如另一台電腦"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock its screen"
+msgstr "鎖定它的螢幕"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Lock the screen"
+msgstr "鎖定螢幕"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Locking"
+msgstr "鎖定中"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Log"
+msgstr "記錄"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Log level"
+msgstr "記錄層級"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Low: all of them"
+msgstr "低：全部"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
+msgstr "MB，複製的圖片最多 100 MB（僅電腦；手機只傳送文字）"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Machine-readable JSON output (client mode)"
+msgstr "可供程式讀取的 JSON 輸出（用戶端模式）"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Make it ring"
+msgstr "讓它響鈴"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Make it the one the computer uses"
+msgstr "設為電腦使用的裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Media"
+msgstr "媒體"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Message"
+msgstr "訊息"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Messages"
+msgstr "訊息"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Messages of {name}"
+msgstr "{name} 的訊息"
+
+#: src/api/ui/index.html
+msgid "Middle click"
+msgstr "點擊滑鼠中鍵"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Missed call"
+msgstr "未接來電"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Missed call on {on}"
+msgstr "{on} 有未接來電"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mobile signal"
+msgstr "行動訊號"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "More options…"
+msgstr "更多選項…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount a device's files and show where they are"
+msgstr "掛載裝置的檔案並顯示掛載位置"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mount the device's files whenever it connects"
+msgstr "裝置每次連線時都掛載其檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mount them whenever the device connects"
+msgstr "裝置每次連線時都掛載"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse and keyboard"
+msgstr "滑鼠與鍵盤"
+
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "靜音"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mute this computer's microphone"
+msgstr "將這台電腦的麥克風設為靜音"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Mute this computer's microphone once the call is answered"
+msgstr "通話接通後，將這台電腦的麥克風設為靜音"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Muted"
+msgstr "已靜音"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "NAME"
+msgstr "名稱"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "名字"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of a new command"
+msgstr "新指令的名稱"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name of {name}"
+msgstr "{name} 的名稱"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name or number"
+msgstr "名稱或號碼"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Name other devices show"
+msgstr "其他裝置顯示的名稱"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for calls and messages"
+msgstr "通話與訊息的名稱與圖片"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Names and pictures for its calls and messages come from:"
+msgstr "其通話與訊息的名稱與圖片來自："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Never synced"
+msgstr "從未同步"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New devices can find it"
+msgstr "新裝置可以找到它"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "New devices can no longer find this computer"
+msgstr "新裝置已無法找到這台電腦"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "New message"
+msgstr "新訊息"
+
+#: src/api/ui/index.html
+msgid "Next"
+msgstr "下一首"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No SIM"
+msgstr "沒有 SIM 卡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No active notifications"
+msgstr "沒有作用中的通知"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No application has shown a notification here yet"
+msgstr "尚未有應用程式在此顯示過通知"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No contact is called {name}."
+msgstr "沒有名為 {name} 的聯絡人。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversation found"
+msgstr "找不到對話"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No conversations yet"
+msgstr "還沒有對話"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "No conversations yet."
+msgstr "還沒有對話。"
+
+# Machine translation.
+#: src/services/tray.rs src/services/tray/menu.rs
+msgid "No device is connected"
+msgstr "沒有裝置連線"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No devices here. Is KDE Connect open on the phone, and is it on the same network?"
+msgstr "這裡沒有裝置。手機上的 KDE Connect 有開啟嗎？是否在同一個網路上？"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "No devices known."
+msgstr "沒有已知裝置。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No file manager could be started on this computer."
+msgstr "無法在此電腦啟動檔案管理器。"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "No file manager could be started."
+msgstr "無法啟動檔案管理器。"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "No files were sent or received."
+msgstr "沒有傳送或接收任何檔案。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "No longer pairing with {device_id}."
+msgstr "不再與 {device_id} 配對。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No media playing"
+msgstr "沒有媒體在播放"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No messages stored for this conversation yet."
+msgstr "此對話尚未儲存任何訊息。"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "沒有配對裝置"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "No port is free."
+msgstr "沒有可用的連接埠。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "No telephony events recorded"
+msgstr "沒有記錄到電話事件"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None has shown a notification yet."
+msgstr "尚未有裝置顯示過通知。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is blanked while the device is connected"
+msgstr "在裝置已連線時，不會有任何螢幕被熄滅"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None is sent while \"do not disturb\" is on here."
+msgstr "在此開啟「勿擾模式」時不會傳送任何通知。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None that go away after a time of their own"
+msgstr "會自行消失的那些"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "None yet"
+msgstr "尚無"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "None yet."
+msgstr "尚無。"
+
+# Machine translation.
+#: src/cli/commands/device.rs src/cli/commands/notifications.rs
+msgid "None."
+msgstr "無。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Normal"
+msgstr "一般"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Not on the network: that is turned off (`rust-connect computer --lan on`)."
+msgstr "不在網路上：該功能已關閉（`rust-connect computer --lan on`）。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not on the network: that is turned off under \"This computer\"."
+msgstr "不在網路上：該功能在「這台電腦」下已關閉。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not paired: {reason}"
+msgstr "未配對：{reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not running"
+msgstr "未執行"
+
+# Machine translation.
+#: src/plugins/notification/answer.rs
+msgid "Not sent to {name}"
+msgstr "未傳送至 {name}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Not sent: {error}"
+msgstr "未傳送：{error}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Nothing here of conversation {conversation}."
+msgstr "此處沒有對話 {conversation} 的任何內容。"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "Nothing plays there."
+msgstr "那邊沒有播放任何東西。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notification from a device"
+msgstr "來自裝置的通知"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "通知"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications from this computer"
+msgstr "來自這台電腦的通知"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Notifications this computer sends to the device"
+msgstr "這台電腦傳送到裝置的通知"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Number to send it to; repeat it for a group"
+msgstr "要傳送的號碼；群組可重複指定"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Older messages"
+msgstr "較舊的訊息"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
+msgstr "在 Android 上，配對請求會以靜音通知的形式送達，請查看通知欄。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "On the clipboard: {filename}"
+msgstr "剪貼簿上有：{filename}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Once you answer:"
+msgstr "接聽後："
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Ongoing call on {on}"
+msgstr "在 {on} 上的進行中通話"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only paired devices and the addresses above were told: this computer is hidden."
+msgstr "只有已配對的裝置與上面的位址被告知：這台電腦已隱藏。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
+msgstr "只有已配對的裝置與為它設定的位址被告知：這台電腦已隱藏（`rust-connect computer --visible on`）。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only the last so many messages"
+msgstr "只有最近這麼多則訊息"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those that are paired and connected"
+msgstr "只有已配對且已連線的裝置"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Only those with this in their name, numbers or addresses"
+msgstr "只有名稱、號碼或位址中含有此內容的裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Only while this computer is locked, or has been left alone for 5 minutes"
+msgstr "只在這台電腦已鎖定或閒置 5 分鐘時"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "開啟"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/main.qml src/services/shortcuts.rs src/services/tray/menu.rs
+msgid "Open Rust Connect"
+msgstr "開啟 Rust Connect"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen"
+msgstr "開啟 Rust Connect，或是將檔案與連結傳送到螢幕上要求的裝置"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen\n\nWhat the applications menu and the file managers start. `sms:` links open a new message, `kdeconnect:` ones a device's files."
+msgstr "開啟 Rust Connect，或是將檔案與連結傳送到螢幕上要求的裝置\n\n應用程式選單與檔案管理器所啟動的內容。`sms:` 連結會開啟新訊息，`kdeconnect:` 連結則會開啟裝置的檔案。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open a device's files in the file manager, mounting them if need be"
+msgstr "在檔案管理器中開啟裝置的檔案，必要時會先掛載"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open in full"
+msgstr "以全螢幕開啟"
+
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "用編輯器開啟"
+
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "開啟連結"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
+msgstr "自行開啟來自裝置的連結：永不、只開啟以連結分享的項目，或連文字結尾的連結也一併開啟"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Open the list on the device's own screen, to change it"
+msgstr "在裝置自己的螢幕上開啟清單，以便變更"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open them on the device"
+msgstr "在裝置上開啟它們"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Open {kind}"
+msgstr "開啟 {kind}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Opens them in this computer's file manager."
+msgstr "在這台電腦的檔案管理器中開啟它們。"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Options"
+msgstr "選項"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
+msgstr "或貼上 <code>~/.local/share/rust-connect/api_key</code> 中的金鑰"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "PAIRED AT"
+msgstr "配對時間"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "配對"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "配對裝置…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pair request"
+msgstr "配對請求"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pair with a device (shows the verification code and waits)"
+msgstr "與裝置配對（顯示驗證碼並等待）"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired"
+msgstr "已配對"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Paired devices find it either way."
+msgstr "已配對的裝置無論如何都找得到它。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Paired with {device_id}."
+msgstr "已與 {device_id} 配對。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing Request Pending"
+msgstr "配對請求待處理"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Pairing request sent to {device_id}."
+msgstr "配對請求已傳送至 {device_id}。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Path to configuration file (TOML)"
+msgstr "設定檔路徑 (TOML)"
+
+#: src/api/ui/index.html
+msgid "Pause"
+msgstr "暫停"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pause music and video here"
+msgstr "在此暫停音樂與影片"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here once the call is answered"
+msgstr "通話接聽後暫停此處播放的內容"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Pause what plays here while the device rings"
+msgstr "裝置響鈴時暫停此處播放的內容"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pauses what plays here while the phone is in use"
+msgstr "手機使用中時暫停此處播放的內容"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "Phone and tablet connection"
+msgstr "手機與平板連線"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-send.desktop
+msgid "Phone or other device (Rust Connect)"
+msgstr "手機或其他裝置 (Rust Connect)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pick one of their numbers from the list."
+msgstr "從清單中選擇其中一個號碼。"
+
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "Ping"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Ping sent to {device_id}."
+msgstr "Ping 已傳送至 {device_id}。"
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "Ping!"
+
+#: src/api/ui/index.html
+msgid "Play"
+msgstr "播放"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Playing the saved sound"
+msgstr "播放已儲存的聲音"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "請選擇檔案"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Plugin name, as listed by `rust-connect plugins <device-id>`"
+msgstr "外掛程式名稱，如 `rust-connect plugins <device-id>` 所列出的"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Popup"
+msgstr "彈出通知"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Position"
+msgstr "位置"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press one of its buttons"
+msgstr "按下它的其中一個按鈕"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Press this key, after the text; repeat it for more"
+msgstr "在文字後面按下此按鍵；若要輸入更多，請再按一次"
+
+#: src/api/ui/index.html
+msgid "Previous"
+msgstr "往前"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print a conversation"
+msgstr "顯示對話"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print help"
+msgstr "顯示說明"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print the current clipboard content"
+msgstr "顯示目前的剪貼簿內容"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their full IDs, one for each line"
+msgstr "顯示完整的裝置 ID，每行一個"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print their names; after the ID with --ids"
+msgstr "顯示名稱；使用 --ids 時，名稱會顯示在 ID 後面"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print this computer's own ID"
+msgstr "顯示這台電腦自己的 ID"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Print version"
+msgstr "顯示版本"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Print what makes a shell complete these commands"
+msgstr "顯示讓 shell 補齊這些指令的內容"
+
+#: src/cli/commands.rs
+msgid "Protocol version:"
+msgstr "協定版本："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Protocol version: {version}"
+msgstr "協定版本：{version}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
+msgstr "將指標推到螢幕邊緣之外，就能用這台電腦的滑鼠與鍵盤操作該裝置。開啟上方的「使用這台電腦的滑鼠和鍵盤」之後就會生效。"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/mod.rs
+msgid "Put it all back when the call ends"
+msgstr "通話結束時把一切還原"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put the last text a device sent on the clipboard here"
+msgstr "把裝置最後送來的剪貼簿文字放到這台電腦"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Put what the device copies on the clipboard here"
+msgstr "把裝置剪貼簿的內容放到這台電腦"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Put what this device copies on my clipboard"
+msgstr "將該裝置剪貼簿的內容放到我的剪貼簿"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Quiet during calls"
+msgstr "通話中靜音"
+
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "離開"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Read and write the phone's SMS here"
+msgstr "在這裡讀寫手機的 SMS 簡訊"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {count} files from {device}"
+msgstr "已從 {device} 收到 {count} 個檔案"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {done} of {count} files from {device}"
+msgstr "已從 {device} 收到 {count} 個檔案中的 {done} 個"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Received {file} from {device}"
+msgstr "已從 {device} 收到 {file}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {count} files from {device}"
+msgstr "正在從 {device} 接收 {count} 個檔案"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Receiving {file} from {device}"
+msgstr "正在從 {device} 接收 {file}"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "重新整理"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "拒絕"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Reject the device's pairing request, or take back the one sent to it"
+msgstr "拒絕裝置的配對請求，或收回送給它的配對請求"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "遠端鍵盤"
+
+#: src/api/ui/index.html
+msgid "Remove"
+msgstr "移除"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Remove a command"
+msgstr "移除指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove here"
+msgstr "從這裡移除"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {address}"
+msgstr "移除 {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Repeat"
+msgstr "重複播放"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "回覆"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Reply to {name}"
+msgstr "回覆給 {name}"
+
+# Machine translation.
+#: src/plugins/notification/popup.rs
+msgid "Reply to {name}…"
+msgstr "回覆給 {name}…"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Report one, or ask for something"
+msgstr "回報問題，或是提出需求"
+
+#: src/api/ui/index.html
+msgid "Right click"
+msgstr "點擊滑鼠右鍵"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring a phone so it can be found"
+msgstr "讓手機響鈴，以便找到它"
+
+# Machine translation.
+#: src/api/ui/index.html src/services/tray/menu.rs
+msgid "Ring it"
+msgstr "讓它響鈴"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "讓您的電話響鈴"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring the device"
+msgstr "讓裝置響鈴"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring this computer"
+msgstr "讓這台電腦響鈴"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Ring until somebody is at this computer, not once"
+msgstr "持續響鈴，直到有人來到這台電腦前，而不是只響一次"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Ring until somebody is here, not once"
+msgstr "持續響鈴，直到有人來到這裡，而不是只響一次"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Ring {name}"
+msgstr "讓 {name} 響鈴"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Run a command"
+msgstr "執行指令"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "執行指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Run here what another computer offers"
+msgstr "在這台電腦執行另一台電腦提供的指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Running"
+msgstr "執行中"
+
+# Machine translation.
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Rust Connect is not running"
+msgstr "Rust Connect 未在執行"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Rust Connect is not running."
+msgstr "Rust Connect 未在執行。"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
+msgstr "Rust Connect 將這台電腦與您手機或平板上的 KDE Connect 應用程式，以及執行 KDE Connect 或 GSConnect 的其他電腦連接起來。所有資料都留在您自己的網路中，並且經過加密。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Rust Connect {version} ({commit})"
+msgstr "Rust Connect {version} ({commit})"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM"
+msgstr "SIM"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "SIM to use, as the phone numbers them"
+msgstr "要使用的 SIM 卡，以手機上的編號為準"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "SIM {number}"
+msgstr "SIM 卡 {number}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "SMS 簡訊"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "STATE"
+msgstr "狀態"
+
+#: src/api/ui/index.html
+msgid "Save"
+msgstr "儲存"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Save a picture or file from a message"
+msgstr "儲存訊息中的圖片或檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save the log"
+msgstr "儲存記錄檔"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Saved"
+msgstr "已儲存"
+
+# Machine translation.
+#: src/cli/commands/report.rs
+msgid "Saved {file}. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "已儲存 {file}。分享出去之前先檢查一下：檔案名稱以及播放內容的名稱可能都在裡面。"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "Saved {path} ({size} bytes)."
+msgstr "已儲存 {path}（{size} 個位元組）。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search again"
+msgstr "重新搜尋"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Search conversations"
+msgstr "搜尋對話"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "See and answer the phone's notifications, and read and write its messages"
+msgstr "檢視並回覆手機的通知，並讀寫其訊息"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "傳送"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "傳送剪貼簿"
+
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "傳送訊息"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's picture with it"
+msgstr "傳送通知時也把它的圖片一起傳送"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a notification's text, not only its title"
+msgstr "傳送通知的內文，而不只是標題"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send a ping to a device"
+msgstr "傳送 Ping 給裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send a text or link"
+msgstr "傳送文字或連結"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send copies a password manager marked as secret, too"
+msgstr "連同密碼管理員標示為機密的內容也一起傳送"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send files to the device"
+msgstr "傳送檔案給裝置"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send files to {name}"
+msgstr "傳送檔案給 {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send files, links or a text to a device"
+msgstr "傳送檔案、連結或文字給裝置"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Send files, links, text and the clipboard in both directions"
+msgstr "雙向傳送檔案、連結、文字與剪貼簿"
+
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "傳送檔案…"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send it to this device, without asking"
+msgstr "不用詢問就直接傳送給此裝置"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification less urgent than this"
+msgstr "不傳送緊急程度低於此的通知"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send no notification that goes away after a time of its own"
+msgstr "不傳送會自行消失的通知"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send notifications only while this computer is locked or has been left alone for 5 minutes"
+msgstr "只在這台電腦已鎖定或閒置滿 5 分鐘時傳送通知"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send pages and links from the browser"
+msgstr "從瀏覽器傳送頁面與連結"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Send the clipboard"
+msgstr "傳送剪貼簿"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "Send the clipboard to {name}"
+msgstr "將剪貼簿傳送到 {name}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send the clipboard, text or a file, to one device"
+msgstr "將剪貼簿、文字或檔案傳送到一個裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send them to each other"
+msgstr "將它們互相傳送"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this application's notifications"
+msgstr "傳送此應用程式的通知"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text"
+msgstr "傳送這段文字"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send this text instead"
+msgstr "改為傳送這段文字"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send this text to every device"
+msgstr "將這段文字傳送到所有裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send to"
+msgstr "傳送到"
+
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to device"
+msgstr "傳送到裝置"
+
+# Machine translation.
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to {device}"
+msgstr "傳送到 {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copied to this device"
+msgstr "將我複製的內容傳送到這個裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Send what I copy to this device"
+msgstr "將我複製的內容傳送到這個裝置"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Send what is copied here to the device"
+msgstr "將這裡複製的內容傳送到裝置"
+
+# Machine translation.
+#: packaging/desktop/rust-connect-dolphin.desktop
+msgid "Send with Rust Connect"
+msgstr "使用 Rust Connect 傳送"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Send {what} to"
+msgstr "將 {what} 傳送到"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {count} files to {device}"
+msgstr "正在將 {count} 個檔案傳送到 {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sending {file} to {device}"
+msgstr "正在將 {file} 傳送到 {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sending…"
+msgstr "傳送中…"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent the text to {device_id}."
+msgstr "已將文字傳送到 {device_id}。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sent to this device."
+msgstr "已傳送到這個裝置。"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs src/cli/commands/sound.rs
+msgid "Sent to {device_id}."
+msgstr "已傳送到 {device_id}。"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Sent to {name}"
+msgstr "已傳送到 {name}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {count} files to {device}"
+msgstr "已將 {count} 個檔案傳送到 {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {done} of {count} files to {device}"
+msgstr "已將 {count} 個檔案中的 {done} 個傳送到 {device}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "Sent {file} to {device}"
+msgstr "已將 {file} 傳送到 {device}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {link} to {device_id}."
+msgstr "已將 {link} 傳送到 {device_id}。"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "Sent {name} ({size} bytes) to {device_id}."
+msgstr "已將 {name}（{size} 位元組）傳送到 {device_id}。"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "Sent."
+msgstr "已傳送。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Set the clipboard content on connected devices"
+msgstr "設定已連線裝置上的剪貼簿內容"
+
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "設定"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Settings for this device"
+msgstr "此裝置的設定"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "分享檔案"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a device's battery"
+msgstr "顯示裝置的電池電量"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a notification on a device"
+msgstr "在裝置上顯示通知"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show a notification on the device"
+msgstr "在裝置上顯示通知"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a phone's signal, for each SIM"
+msgstr "顯示手機各 SIM 卡的訊號"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup for a call on the device"
+msgstr "在裝置上顯示來電通知"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device has charged to this much; 0 for none"
+msgstr "當裝置充電達到指定程度時顯示通知；0 表示不顯示"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device is fully charged"
+msgstr "當裝置完全充飽時顯示通知"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show a popup when the device's battery is low"
+msgstr "當裝置電量不足時顯示通知"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show an icon in the desktop's tray"
+msgstr "在桌面的系統匣中顯示圖示"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show daemon health and device count"
+msgstr "顯示守護程式的狀態與裝置數量"
+
+# Machine translation.
+#: src/plugins/share/opening.rs
+msgid "Show in folder"
+msgstr "在資料夾中顯示"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show it there"
+msgstr "在那裡顯示"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change this computer's name, who can find it, and where else it announces itself"
+msgstr "檢視或變更這台電腦的名稱、可被誰找到，以及它還會在哪些地方宣告自己"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show or change what is set for a device"
+msgstr "檢視或變更裝置的設定"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the files being sent and received, or cancel a transfer"
+msgstr "顯示正在傳送與接收的檔案，或取消傳輸"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the key and certificate fingerprints of a paired device"
+msgstr "顯示已配對裝置的金鑰與憑證指紋"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show the sound outputs of another computer, or change one"
+msgstr "顯示另一台電腦的聲音輸出，或變更其中一項"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on a device, or control it"
+msgstr "顯示裝置上播放的內容，或控制它"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Show what plays on the device as a player of this desktop"
+msgstr "將裝置上播放的內容顯示為此桌面的播放器"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Show who is calling"
+msgstr "顯示來電者"
+
+#: src/api/ui/index.html
+msgid "Shuffle"
+msgstr "隨機播放"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sign in"
+msgstr "登入"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): none"
+msgstr "訊號（{sim}）：無訊號"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal ({sim}): {bars} of 4, {network}"
+msgstr "訊號（{sim}）：{bars}/4，{network}"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: none"
+msgstr "訊號：無訊號"
+
+# Machine translation.
+#: src/services/tray.rs
+msgid "Signal: {bars} of 4, {network}"
+msgstr "訊號：{bars}/4，{network}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slide remote"
+msgstr "簡報遙控"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Slides"
+msgstr "投影片"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something did not work"
+msgstr "剛才沒有運作成功"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Something does not work"
+msgstr "有些功能無法運作"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound"
+msgstr "音效"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound file"
+msgstr "音效檔案"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Sound this computer makes when the device looks for it; \"\" for the default"
+msgstr "裝置尋找這台電腦時所發出的聲音；\"\" 表示使用預設音效"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Sound when this device looks for this computer"
+msgstr "此裝置尋找這台電腦時發出的聲音"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start"
+msgstr "開始"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in."
+msgstr "從應用程式選單啟動 Rust Connect，或執行 <code>rust-connect open</code>：它會開啟這個頁面並登入。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Start a log"
+msgstr "開始記錄"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Start it. Then do what does not work"
+msgstr "先啟動它，然後再做無法運作的操作"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Still in use: close what has the files open and try again."
+msgstr "仍在使用中：關閉正在開啟這些檔案的程式，然後再試一次。"
+
+# Machine translation.
+#: src/api/ui/index.html src/plugins/findthisdevice.rs
+msgid "Stop"
+msgstr "停止"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop announcing it to this address"
+msgstr "停止向這個位址發送通知"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop it ringing instead"
+msgstr "改為停止響鈴"
+
+# Machine translation.
+#: src/services/tray/menu.rs
+msgid "Stop ringing"
+msgstr "停止響鈴"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Stop this computer ringing for a device that looks for it"
+msgstr "停止這台電腦為尋找它的裝置而響鈴"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Stop using it as a monitor"
+msgstr "停止將它用作螢幕"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "TCP/UDP port"
+msgstr "TCP/UDP 連接埠"
+
+# Machine translation.
+#: src/cli/output.rs
+msgid "TYPE"
+msgstr "類型"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tab goes there too. Shift and Tab leaves this field."
+msgstr "Tab 鍵也可以移到那裡。Shift+Tab 則離開這個欄位。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Take files from the device"
+msgstr "從裝置取回檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take files from this device"
+msgstr "從這台裝置取回檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Take what this device copied"
+msgstr "取得此裝置複製的內容"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Talk to the extension of a browser. The browser starts this"
+msgstr "與瀏覽器的擴充功能通訊。該功能由瀏覽器啟動"
+
+#: src/api/ui/index.html
+msgid "Technical details"
+msgstr "技術細節"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it has charged to this percentage (0: do not):"
+msgstr "當它充電到這個百分比時通知我（0：不通知）："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is fully charged"
+msgstr "當它完全充飽時通知我"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tell me when it is low"
+msgstr "當它電量偏低時通知我"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Test Notification"
+msgstr "測試通知"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text copied on the phone appears here when the phone sends it."
+msgstr "手機複製的文字會在手機傳送時顯示在這裡。"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}"
+msgstr "來自 {name} 的文字"
+
+# Machine translation.
+#: src/plugins/share.rs
+msgid "Text from {name}, on the clipboard"
+msgstr "來自 {name} 的文字，已在剪貼簿中"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link received"
+msgstr "收到文字或連結"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text or link to send"
+msgstr "要傳送的文字或連結"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Text sent"
+msgstr "文字已傳送"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Text to put on the clipboard"
+msgstr "要放到剪貼簿的文字"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "That did not arrive: {error}"
+msgstr "沒有收到：{error}"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/services/tray.rs
+msgid "That did not work"
+msgstr "沒有成功"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "That needs a program for remote desktops, such as KRDC."
+msgstr "這需要遠端桌面程式，例如 KRDC。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device can have it ring"
+msgstr "可以讓裝置響鈴"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device changes the volume here"
+msgstr "裝置可在此調整音量"
+
+# Machine translation.
+#: src/plugins/virtualmonitor/server.rs
+msgid "The device could not be told."
+msgstr "無法通知裝置。"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device could not show it."
+msgstr "裝置無法顯示。"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device did not answer."
+msgstr "裝置沒有回應。"
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "The device gave no key to compare."
+msgstr "裝置沒有提供可比較的金鑰。"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has no program for remote desktops, such as KRDC."
+msgstr "裝置上沒有遠端桌面程式，例如 KRDC。"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "The device has not said how large its screen is."
+msgstr "裝置尚未說明其螢幕的大小。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device moves the pointer and types here"
+msgstr "裝置可在此移動指標並輸入"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device points at and turns slides"
+msgstr "裝置可指向並翻轉投影片"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device reported an error."
+msgstr "裝置回報了錯誤。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device runs those you allow it"
+msgstr "裝置會執行您允許的指令"
+
+# Machine translation.
+#: src/plugins/sftp/mod.rs
+msgid "The device's answer cannot be used."
+msgstr "無法使用裝置的回應。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's certificate (SHA-256): {fingerprint}"
+msgstr "裝置憑證 (SHA-256)：{fingerprint}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's commands"
+msgstr "裝置的指令"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's files"
+msgstr "裝置的檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's keyboard"
+msgstr "裝置的鍵盤"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The device's notifications"
+msgstr "裝置的通知"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "The device:"
+msgstr "裝置："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The edge of the screen this device is behind:"
+msgstr "裝置所依附的螢幕邊緣："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The files are larger than 20 MB together."
+msgstr "檔案合計超過 20 MB。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The files, as paths or file:// URLs, and the links"
+msgstr "檔案（以路徑或 file:// 網址表示）與連結"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The folder to open, by its name, when the device has several"
+msgstr "裝置有多個資料夾時要開啟的資料夾名稱"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The key with a logo on it"
+msgstr "有標誌的那個按鍵（Super／Windows 鍵）"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The name other devices show; \"\" for this computer's own"
+msgstr "其他裝置所顯示的名稱；本機則為 \"\""
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The number of the transfer to cancel"
+msgstr "要取消的傳輸編號"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The one it uses"
+msgstr "裝置所使用的輸出端"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone has sent nothing older."
+msgstr "手機並未傳送更舊的內容。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone keeps it"
+msgstr "手機會保留它"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone sends its level when it connects and when it changes. How long it lasts is shown once its level has changed a few times."
+msgstr "手機會在連線時以及電量變動時傳送電量。電量變動幾次之後就會顯示續航時間。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's choice"
+msgstr "手機的選擇"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The phone's signal and network"
+msgstr "手機的訊號與網路"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "The text; \"-\" reads it from standard input"
+msgstr "文字內容；\"-\" 表示從標準輸入讀取"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The whole mouse is given back with Escape."
+msgstr "按 Escape 鍵會取回完整的滑鼠控制。"
+
+# Machine translation.
+#: src/services/finding.rs
+msgid "There are many devices on this network that it is not paired with. Paired devices still connect."
+msgstr "這個網路上有許多未與它配對的裝置。已配對的裝置仍會連線。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "There is nothing to send."
+msgstr "沒有可傳送的內容。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are sent once \"Notifications from this computer\" is on, above."
+msgstr "在上方開啟「從這台電腦傳送通知」後才會傳送。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown here, and can be answered"
+msgstr "它們會顯示在這裡，並且可以回覆"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "They are shown on the device too"
+msgstr "它們也會顯示在裝置上"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer"
+msgstr "這台電腦"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer has no clipboard to put it on."
+msgstr "這台電腦沒有剪貼簿可以放入。"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "This computer needs KRDP (the program krdpserver) for that."
+msgstr "這需要這台電腦有 KRDP（krdpserver 程式）。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's certificate (SHA-256): {fingerprint}"
+msgstr "這台電腦的憑證 (SHA-256)：{fingerprint}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs once the call is answered"
+msgstr "接通後這台電腦要使用的輸出"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "This computer's outputs while the device rings"
+msgstr "裝置響鈴時這台電腦要使用的輸出"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This computer's sound:"
+msgstr "這台電腦的聲音："
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "This computer:"
+msgstr "這台電腦："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
+msgstr "這個桌面不會從程式接收任何指令。請在它自己的設定中綁定指令，例如：rust-connect ring NAME"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device"
+msgstr "此裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device may unlock this computer, not only lock it"
+msgstr "此裝置可以解鎖這台電腦，不只可以鎖定它"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device sees and controls what plays on this computer"
+msgstr "此裝置可以看見並控制這台電腦播放的內容"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This needs \"Notifications from this computer\" turned on in Settings, which also sends it those shown here."
+msgstr "這需要在設定中開啟「從這台電腦傳送通知」，開啟後也會把這裡顯示的通知傳送給它。"
+
+# Machine translation.
+#: src/plugins/digitizer.rs
+msgid "This program may not make a drawing tablet. See \"The phone's mouse and keyboard do nothing\" in docs/troubleshooting.md."
+msgstr "這個程式可能無法建立繪圖平板。請見 docs/troubleshooting.md 中的「手機的滑鼠和鍵盤沒有作用」。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Thread {id}"
+msgstr "對話串 {id}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of its screen"
+msgstr "透過它的螢幕邊緣"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Through an edge of the screen"
+msgstr "透過螢幕邊緣"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Title"
+msgstr "標題"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "To the device"
+msgstr "傳送到裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Touchpad and keyboard"
+msgstr "觸控板和鍵盤"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Transfers"
+msgstr "傳輸"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Try it"
+msgstr "試試看"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Turn one plugin on or off for a device"
+msgstr "為裝置開啟或關閉其中一個外掛程式"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Turned off, as the dialog for the keys was closed."
+msgstr "已停用，因為快捷鍵的對話框已被關閉。"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Type on a device"
+msgstr "在裝置上輸入"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the device"
+msgstr "在裝置上輸入"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Type on the phone with this keyboard"
+msgstr "用這個鍵盤在手機上輸入"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "Typed on {device_id}."
+msgstr "已在 {device_id} 上輸入。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unauthorized (401)"
+msgstr "未授權 (401)"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "未知"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Artist"
+msgstr "未知藝人"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unknown Title"
+msgstr "未知標題"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "Unknown caller"
+msgstr "未知來電者"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unlock it"
+msgstr "解鎖它"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Unlock its screen"
+msgstr "解鎖它的螢幕"
+
+#: src/api/ui/index.html
+msgid "Unmount"
+msgstr "卸載"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unmount a device's files"
+msgstr "卸載裝置的檔案"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "Unmounted the files of {device_id}."
+msgstr "已卸載 {device_id} 的檔案。"
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "取消配對"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Unpair a device"
+msgstr "取消與裝置配對"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Unpaired {device_id}."
+msgstr "已取消與 {device_id} 的配對。"
+
+# Machine translation.
+#: src/l10n/help.rs
+msgid "Usage:"
+msgstr "用法："
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one"
+msgstr "使用另一台電腦作為這台電腦的額外螢幕"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use another computer as an extra monitor of this one\n\nThis computer needs KRDP (the program krdpserver) for it, the other one a program for remote desktops, such as KRDC."
+msgstr "使用另一台電腦作為這台電腦的額外螢幕\n\n這台電腦需要 KRDP（程式 krdpserver），另一台則需要遠端桌面程式，例如 KRDC。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it as an extra monitor"
+msgstr "將它作為額外螢幕使用"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it from here"
+msgstr "從這裡使用它"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Use it no longer"
+msgstr "不再使用它"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use it with this computer's mouse and keyboard"
+msgstr "搭配這台電腦的滑鼠和鍵盤使用它"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.metainfo.xml
+msgid "Use the phone as a touchpad, keyboard and slide remote"
+msgstr "將手機當作觸控板、鍵盤和投影片遙控器使用"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Use the whole mouse"
+msgstr "使用整個滑鼠"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
+msgid "Use your phone, tablet and other computers from this one"
+msgstr "從這台電腦使用你的手機、平板與其他電腦"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key (SAS): {sas}"
+msgstr "驗證金鑰 (SAS)：{sas}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Verification key unavailable — compare on the phone side."
+msgstr "無法取得驗證金鑰，請在手機端比對。"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Verification key:"
+msgstr "驗證金鑰："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Verification key: {key}"
+msgstr "驗證金鑰：{key}"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "虛擬顯示器"
+
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "音量"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Waiting for pairing to complete (up to {seconds}s)..."
+msgstr "正在等待配對完成（最多 {seconds} 秒）..."
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What `/bin/sh -c` runs here. Not needed for lock, restart, log out, power off and suspend"
+msgstr "在這裡由 `/bin/sh -c` 執行的內容。鎖定、重新啟動、登出、關機與暫停不需要設定"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What a command line can go on with. The shells use this"
+msgstr "指令列可以接續的內容。命令殼會使用這項功能"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What a new command runs"
+msgstr "新指令執行的內容"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What happened since this page was opened"
+msgstr "開啟這個頁面後所發生的事"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What is copied on one can be pasted on the other"
+msgstr "在其中一端複製的內容可以在另一端貼上"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it moves when it points at slides:"
+msgstr "指向投影片時移動的是什麼："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What it runs, as in a terminal"
+msgstr "它執行的內容，就像在終端機裡那樣"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it says. Can be left out when a file goes with it"
+msgstr "它要說的內容。搭配檔案時可以省略"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What it shows instead of \"Ping!\""
+msgstr "它取代「Ping!」顯示的內容"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What plays on this device is a player of this desktop: media keys, panel, lock screen"
+msgstr "在此裝置上播放的是這個桌面的播放器：媒體鍵、面板、鎖定螢幕"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What tells you of a kind of event: popup, sound, both or nothing, and a sound file if you like (call=both:/path/ring.ogg)"
+msgstr "要如何告知某類事件：桌面通知、聲音、兩者皆要或都不要，也可以指定聲音檔案 (call=both:/path/ring.ogg)"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What tells you of events"
+msgstr "要如何告知事件"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device moves when it points at slides"
+msgstr "裝置指向投影片時移動的是什麼"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "What the device shows"
+msgstr "裝置顯示的內容"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What this device and this computer do for each other"
+msgstr "此裝置與這台電腦能互相做什麼"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What you type here is typed there"
+msgstr "你在這裡輸入的內容會在那裡被輸入"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "What {name} runs"
+msgstr "{name} 執行的內容"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Where to"
+msgstr "存到哪裡"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which application it says it is from"
+msgstr "它宣稱來自哪個應用程式"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which output, from the list. Default: the one in use"
+msgstr "要使用清單中的哪個輸出。預設：目前使用的"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Which player. Default: the one that plays"
+msgstr "哪個播放器。預設：正在播放的那一個"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "While it rings:"
+msgstr "在它響鈴時："
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is calling is shown here"
+msgstr "這裡會顯示來電者"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Who is it for?"
+msgstr "是要給誰的？"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Whose contacts name the people in the device's messages"
+msgstr "用哪份通訊錄來標示裝置訊息中的人名"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With the GSConnect extension, for <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> and <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome and its relatives</a>. It works with this program once this is on."
+msgstr "搭配 GSConnect 擴充套件，可在 <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> 與 <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome 及其衍生版本</a> 上使用。開啟後就能與本程式協作。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their picture"
+msgstr "附上對方的大頭貼"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "With their text, not only the title"
+msgstr "連同對方的文字，不只是標題"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
+msgstr "沒有檔案時就是桌面本身的音效。「勿擾模式」會讓它們全部靜音。"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "Write the message with"
+msgstr "撰寫訊息所用的程式"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Your desktop may be asking you for the keys now."
+msgstr "你的桌面現在可能會請你按鍵。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "a device name or id is required"
+msgstr "必須提供裝置名稱或 ID"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "a red dot"
+msgstr "紅點"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "also when a shared text ends with one"
+msgstr "分享的文字以連結結尾時也一樣"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "an electric spark"
+msgstr "電火花"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; --json cannot prompt for confirmation — compare the verification key (it is on the device record) and re-run with --yes"
+msgstr "有配對請求尚未處理；--json 無法提示確認，請比對驗證金鑰（位於裝置記錄中）後再以 --yes 重新執行"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "an incoming pairing request is pending; re-run with --yes to accept it non-interactively"
+msgstr "有配對請求尚未處理；請加上 --yes 重新執行，以非互動方式接受"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered"
+msgstr "已接聽"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "answered, {seconds} s"
+msgstr "已接聽，{seconds} 秒"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "as it is"
+msgstr "維持原樣"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "bottom edge"
+msgstr "下邊緣"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "cancelled"
+msgstr "已取消"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "cannot reach daemon at {url}: {why}"
+msgstr "無法連線到位於 {url} 的守護程式：{why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read --config {path}: {why}"
+msgstr "無法讀取 --config {path}：{why}"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "cannot read the API key file {path}: {why}"
+msgstr "無法讀取 API 金鑰檔案 {path}：{why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/share.rs
+msgid "cannot read {path}: {why}"
+msgstr "無法讀取 {path}：{why}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs src/cli/commands/report.rs
+msgid "cannot write {path}: {why}"
+msgstr "無法寫入 {path}：{why}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "default"
+msgstr "預設值"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "dismiss"
+msgstr "忽略"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "done"
+msgstr "完成"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "error: {why}"
+msgstr "錯誤：{why}"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "failed"
+msgstr "失敗"
+
+# Machine translation.
+#: src/cli/client.rs
+msgid "failed reading response from {url}: {why}"
+msgstr "無法讀取來自 {url} 的回應：{why}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "failed, {done} of {count} done"
+msgstr "失敗，共 {count} 個，已完成 {done} 個"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "failed, {done} of {files} done"
+msgstr "失敗，共 {files} 個，已完成 {done} 個"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file"
+msgstr "檔案"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "file {count}, {name}"
+msgstr "檔案 {count}，{name}"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "file {id} ({kind})"
+msgstr "檔案 {id}（{kind}）"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "file {number}: {file}"
+msgstr "檔案 {number}：{file}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "given to the phone"
+msgstr "傳給手機"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "in use"
+msgstr "使用中"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "is the daemon running? systemctl --user status rust-connect"
+msgstr "守護程式有在執行嗎？systemctl --user status rust-connect"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "it offers no command '{wanted}'"
+msgstr "它沒有提供指令「{wanted}」"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "it tells of no outputs"
+msgstr "它沒有顯示任何輸出端"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "it was cancelled on this computer"
+msgstr "配對已在此電腦取消"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "it was cancelled on this computer."
+msgstr "配對已在此電腦取消。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "left edge"
+msgstr "左邊緣"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "lower"
+msgstr "降低"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "me"
+msgstr "我"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "missed"
+msgstr "未接"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "missed call"
+msgstr "未接來電"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/sound.rs
+msgid "muted"
+msgstr "已消音"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "never, a popup has a button for it"
+msgstr "從不，通知上就有對應的按鈕"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "new"
+msgstr "新"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "no API key: pass --api-key, set RUST_CONNECT_API_KEY, or start the daemon once so it writes {path}"
+msgstr "沒有 API 金鑰：請傳入 --api-key、設定 RUST_CONNECT_API_KEY，或先啟動守護程式一次讓它寫入 {path}"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no device is connected"
+msgstr "沒有裝置已連線"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "no device matches '{wanted}'"
+msgstr "沒有符合「{wanted}」的裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "no exception"
+msgstr "沒有例外"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "no program was found to open it with"
+msgstr "找不到可用來開啟它的程式"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nobody answered in time"
+msgstr "沒有人在時間內接聽"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nobody answered in time."
+msgstr "沒有人在時間內接聽。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "none"
+msgstr "無"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "not kept; pair again to see it"
+msgstr "未保留；重新配對後就能看到"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "not paired: {reason}"
+msgstr "未配對：{reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "not sent"
+msgstr "未傳送"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "nothing"
+msgstr "無"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "nothing matches '{wanted}'"
+msgstr "沒有符合「{wanted}」的項目"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "nothing plays there"
+msgstr "那裡沒有在播放任何聲音"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "off, its dialog was closed"
+msgstr "關閉，它的對話框已被關閉"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "on {device}"
+msgstr "在 {device} 上"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, but: {problem}"
+msgstr "，但：{problem}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "on, the desktop may be asking for the keys"
+msgstr "開啟，桌面可能正在詢問要使用哪些按鍵"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "pairing timed out after {seconds}s — the phone's pairing window closes after ~30s; run `rust-connect pair {device_id}` again to retry"
+msgstr "配對在 {seconds} 秒後逾時 — 手機的配對視窗約 30 秒後就會關閉；請再次執行 `rust-connect pair {device_id}` 重試"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "paused"
+msgstr "已暫停"
+
+# Machine translation.
+#: packaging/desktop/rust-connect.desktop
+msgid "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "plays"
+msgstr "播放中"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "press {button}"
+msgstr "按下 {button}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "rang"
+msgstr "響鈴過"
+
+# Machine translation.
+#: src/cli/commands/notifications.rs
+msgid "reply"
+msgstr "回覆"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "right edge"
+msgstr "右邊緣"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "ringing"
+msgstr "響鈴中"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "sending"
+msgstr "傳送中"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "several are called '{wanted}': use the key from the list"
+msgstr "有數個指令名為「{wanted}」：請使用列表中的 ID"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "several devices are connected, and no popup can ask which: use --device"
+msgstr "已有多個裝置連線，也無法以通知來詢問要使用哪一個：請使用 --device"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "the API key file {path} is empty"
+msgstr "API 金鑰檔案 {path} 是空的"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the accept did not complete the pairing — the daemon reported '{status}'. The request most likely expired and an outgoing pairing was started instead; check the phone, and run `rust-connect unpair {device_id}` if it shows an unexpected request."
+msgstr "接受操作未能完成配對 — 守護程式回報「{status}」。該請求很可能已經逾時，改為啟動了對外的配對；請檢查手機，若顯示非預期的配對請求，請執行 `rust-connect unpair {device_id}`。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device could not be reached"
+msgstr "無法連線至裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device could not be reached."
+msgstr "無法連線至裝置。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device itself"
+msgstr "裝置本身"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device refused, or took its request back"
+msgstr "裝置拒絕了，或是收回了該請求"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device refused, or took its request back."
+msgstr "裝置拒絕了，或是收回了該請求。"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the device's clock and this computer's are more than half an hour apart"
+msgstr "裝置的時鐘與這台電腦的時鐘相差超過半小時"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the device's clock and this computer's are more than half an hour apart."
+msgstr "裝置的時鐘與這台電腦的時鐘相差超過半小時。"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "the files are larger than 20 MB together"
+msgstr "檔案合計超過 20 MB"
+
+# Machine translation.
+#: src/cli/commands/files.rs
+msgid "the files are still in use; close what has them open and try again"
+msgstr "檔案仍在使用中；請關閉開啟它們的程式後再試一次"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the list"
+msgstr "列表"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "the mouse pointer"
+msgstr "滑鼠指標"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pairing request from {device_id} is no longer pending — its ~25s window closed; ask the phone to send it again, then re-run"
+msgstr "來自 {device_id} 的配對請求已不再等待中 — 約 25 秒的視窗已關閉；請讓手機重新傳送，然後再執行一次"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "the pending request changed while awaiting confirmation: its verification key no longer matches the one displayed. Re-run and compare the new key before accepting."
+msgstr "等待確認期間，等待中的請求已變更：其驗證金鑰已與顯示的金鑰不符。請重新執行並比對新的金鑰後再接受。"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "the phone"
+msgstr "手機"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "there is no command {key}"
+msgstr "沒有 ID 為 {key} 的指令"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "there is nothing to type"
+msgstr "沒有可輸入的內容"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer has no clipboard to put it on"
+msgstr "這台電腦沒有剪貼簿可放入"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this computer is not announced to {address}"
+msgstr "這台電腦尚未向 {address} 廣播"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this computer's address book"
+msgstr "這台電腦的通訊錄"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "this desktop takes none from programs"
+msgstr "這款桌面環境不接受來自程式的內容"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "this song"
+msgstr "這首歌"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "top edge"
+msgstr "上邊緣"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/device.rs src/cli/commands/messages.rs
+msgid "unknown"
+msgstr "未知"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "volume {volume}"
+msgstr "音量 {volume}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "waiting"
+msgstr "等待中"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "when shared as a link"
+msgstr "以連結分享時"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging"
+msgstr "{charge}%，充電中"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, charging, {time} until full"
+msgstr "{charge}%，充電中，距離充滿還有 {time}"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{charge}%, {time} until empty"
+msgstr "{charge}%，距離耗盡還有 {time}"
+
+# Machine translation.
+#: src/services/shortcuts.rs
+msgid "{command} on {name}"
+msgstr "{name} 上的 {command}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} (see `rust-connect commands`)"
+msgstr "{count}（參閱 `rust-connect commands`）"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands/share.rs
+msgid "{count} files"
+msgstr "{count} 個檔案"
+
+# Machine translation.
+#: src/cli/commands/open.rs
+msgid "{count} items"
+msgstr "{count} 個項目"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{count} set apart (see `rust-connect notify-apps`)"
+msgstr "{count} 個已排除（參閱 `rust-connect notify-apps`）"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{device_id} is no monitor."
+msgstr "{device_id} 不是螢幕。"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not received from {device}"
+msgstr "未從 {device} 收到 {file}"
+
+# Machine translation.
+#: src/plugins/share/showing.rs
+msgid "{file} was not sent to {device}"
+msgstr "未將 {file} 傳送到 {device}"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{key} is in the config file, for every device: change it there"
+msgstr "{key} 設定在設定檔中，適用於所有裝置：請在該處變更"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{label}: sound file"
+msgstr "{label}：音效檔"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "{name}  except {except}"
+msgstr "{name}  除了 {except}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} ({count} messages)"
+msgstr "{name}（{count} 則訊息）"
+
+# Machine translation.
+#: src/services/pairing.rs
+msgid "{name} could not pair"
+msgstr "{name} 無法配對"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} has charged"
+msgstr "{name} 已充到您設定的電量"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name} is fully charged"
+msgstr "{name} 已完全充飽"
+
+# Machine translation.
+#: src/plugins/findthisdevice.rs
+msgid "{name} is looking for this computer"
+msgstr "{name} 正在尋找這台電腦"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} is looking for this computer."
+msgstr "{name} 正在尋找這台電腦。"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} is not a monitor"
+msgstr "{name} 不是螢幕"
+
+# Machine translation.
+#: src/cli/commands/open.rs src/plugins/notification/answer.rs
+msgid "{name} is not connected"
+msgstr "{name} 未連線"
+
+# Machine translation.
+#: src/services/pairing.rs src/services/tray/menu.rs
+msgid "{name} wants to pair"
+msgstr "{name} 要求配對"
+
+# Machine translation.
+#: src/plugins/virtualmonitor.rs
+msgid "{name} wants to use this screen"
+msgstr "{name} 想使用這個螢幕"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent (after {done} of {files} files): {reason}"
+msgstr "{name} 未傳送（{files} 個檔案中已傳送 {done} 個）：{reason}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name} was not sent: {error}"
+msgstr "{name} 未傳送：{error}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{name} was not sent: {reason}"
+msgstr "{name} 未傳送：{reason}"
+
+# Machine translation.
+#: src/services/device_popups.rs
+msgid "{name}: battery low"
+msgstr "{name}：低電量"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {command} (for every device, from the config file)"
+msgstr "{name}：{command}（適用於每個裝置，來自設定檔）"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{name}: {network}, signal {strength} of 4"
+msgstr "{name}：{network}，訊號 {strength}/4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{network}, signal {strength} of 4"
+msgstr "{network}，訊號 {strength}/4"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{number}: click to remove"
+msgstr "{number}：點擊以移除"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} does not say how large it is; send a copy of it"
+msgstr "{path} 未標示檔案大小；請傳送副本"
+
+# Machine translation.
+#: src/cli/commands/messages.rs
+msgid "{path} is not a file"
+msgstr "{path} 不是檔案"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{path} is not a regular file"
+msgstr "{path} 不是一般檔案"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{size} bytes so far"
+msgstr "目前 {size} 位元組"
+
+# Machine translation.
+#: src/cli/commands/device.rs
+msgid "{strength} of 4"
+msgstr "{strength}/4"
+
+# Machine translation.
+#: src/cli/commands/sound.rs
+msgid "{time} of {length}"
+msgstr "{time}／{length}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{used}/{room} in {count} messages"
+msgstr "{used}/{room}，在 {count} 則訊息中"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} from {device}"
+msgstr "來自 {device} 的 {what}"
+
+# Machine translation.
+#: src/cli/commands/share.rs
+msgid "{what} to {device}"
+msgstr "{what} 傳送到 {device}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "— compare with the phone"
+msgstr "— 與手機比較"

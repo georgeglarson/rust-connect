@@ -1,0 +1,243 @@
+# Icelandic translation of Rust Connect.
+#
+# In part from the translations of KDE Connect and GSConnect, by:
+#   gummi <gudmundure@gmail.com>
+#   Sveinn í Felli <sv1@fellsnet.is>
+#
+# Entries marked "Machine translation" were not checked by a person yet:
+# remove the mark from what you have read. See docs/translating.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: rust-connect\n"
+"Language: is\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Accept"
+msgstr "Samþykkja"
+
+#: src/api/ui/index.html
+msgid "Add"
+msgstr "Bæta við"
+
+#: src/cli/mod.rs
+msgid "Add a command"
+msgstr "Bæta við skipun"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Add command"
+msgstr "Bæta við skipun"
+
+#: src/plugins/sftp/by_name.rs
+msgid "All files"
+msgstr "Allar skrár"
+
+#: src/api/ui/index.html
+msgid "Back"
+msgstr "Til baka"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Browse this device"
+msgstr "Fletta í þessu tæki"
+
+#: src/plugins/sftp/by_name.rs
+msgid "Camera pictures"
+msgstr "Myndir úr myndavél"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
+msgid "Cancel"
+msgstr "Hætta við"
+
+#: src/api/ui/index.html
+msgid "Close"
+msgstr "Loka"
+
+#: src/api/ui/index.html
+msgid "Connected"
+msgstr "Tengt"
+
+#: src/api/ui/index.html
+msgid "Device Name"
+msgstr "Nafn tækis"
+
+#: src/api/ui/index.html
+msgid "Devices"
+msgstr "Tæki"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Dismiss"
+msgstr "Hafna"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Dismiss all notifications"
+msgstr "Hafna öllum tilkynningum"
+
+#: src/api/ui/index.html
+msgid "File"
+msgstr "Skrá"
+
+#: src/api/ui/index.html
+msgid "Left click"
+msgstr "Vinstrismellur"
+
+#: src/api/ui/index.html
+msgid "Middle click"
+msgstr "Miðjusmellur"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "More options…"
+msgstr "Fleiri valkostir…"
+
+#: src/services/device_popups.rs
+msgid "Mute"
+msgstr "Hljóð af"
+
+#: src/api/ui/index.html
+msgid "Name"
+msgstr "Nafn"
+
+#: src/api/ui/index.html
+msgid "Next"
+msgstr "Næsta"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "No paired devices"
+msgstr "Engin pöruð tæki"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml src/api/ui/index.html
+msgid "Notifications"
+msgstr "Tilkynningar"
+
+#: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
+msgid "Open"
+msgstr "Opna"
+
+#: src/plugins/share.rs
+msgid "Open in text editor"
+msgstr "Opna í textaritli"
+
+#: src/plugins/share.rs
+msgid "Open link"
+msgstr "Opna tengil"
+
+#: src/api/ui/index.html
+msgid "Pair"
+msgstr "Para"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
+msgid "Pair a Device…"
+msgstr "Para tæki…"
+
+#: src/api/ui/index.html
+msgid "Pause"
+msgstr "Í bið"
+
+#: src/api/ui/index.html
+msgid "Ping"
+msgstr "Ping-beiðni"
+
+#: src/plugins/ping.rs
+msgid "Ping!"
+msgstr "Ping!"
+
+#: src/api/ui/index.html
+msgid "Play"
+msgstr "Spila"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Please choose a file"
+msgstr "Veldu skrá"
+
+#: src/api/ui/index.html
+msgid "Previous"
+msgstr "Fyrra"
+
+#: src/cli/commands.rs
+msgid "Protocol version:"
+msgstr "Útgáfa samskiptamáta:"
+
+#: src/services/tray/menu.rs
+msgid "Quit"
+msgstr "Hætta"
+
+#: src/api/ui/index.html
+msgid "Refresh"
+msgstr "Endurhlaða"
+
+#: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
+msgid "Reject"
+msgstr "Hafna"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Remote Keyboard"
+msgstr "Fjartengt lyklaborð"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
+msgid "Reply"
+msgstr "Svara"
+
+#: src/api/ui/index.html
+msgid "Right click"
+msgstr "Hægrismellur"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Ring my phone"
+msgstr "Hringja í símann minn"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Run command"
+msgstr "Keyra skipun"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "SMS Messages"
+msgstr "SMS-skilaboð"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
+msgid "Send"
+msgstr "Senda"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Send Clipboard"
+msgstr "Senda klippispjald"
+
+#: src/cli/mod.rs
+msgid "Send a message"
+msgstr "Senda skilaboð"
+
+#: src/services/tray/menu.rs
+msgid "Send files…"
+msgstr "Senda skrár…"
+
+#: packaging/desktop/rust_connect_send.py
+msgid "Send to device"
+msgstr "Senda til tækis"
+
+#: src/api/ui/index.html
+msgid "Settings"
+msgstr "Stillingar"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Share file"
+msgstr "Samnýta skrá"
+
+#: src/api/ui/index.html
+msgid "Shuffle"
+msgstr "Stokka"
+
+#: src/api/ui/index.html
+msgid "Unknown"
+msgstr "Óþekkt"
+
+#: src/api/ui/index.html
+msgid "Unpair"
+msgstr "Afpara"
+
+#: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
+msgid "Virtual Display"
+msgstr "Sýndarskjár"
+
+#: src/api/ui/index.html
+msgid "Volume"
+msgstr "Hljóðstyrkur"
