@@ -425,11 +425,13 @@ impl VolumeBackend for PactlBackend {
             .collect();
         mark_default(&mut states, default.as_deref());
         if states.iter().any(LocalSinkState::lost_its_name) {
-            // Without it they go by their other name.
             let plain = self.run(&["list", "sinks"]).await.unwrap_or_default();
             for sink in states.iter_mut().filter(|sink| sink.lost_its_name()) {
                 sink.description = plain_description(&plain, &sink.name);
             }
+        }
+        for sink in &mut states {
+            sink.description.get_or_insert_with(|| sink.name.clone());
         }
         Ok(states)
     }
@@ -1001,7 +1003,7 @@ mod tests {
         let pactl = dir.path().join("pactl");
         let script = r#"#!/bin/sh
 case "$*" in
-  "--format=json list sinks") echo '[{"name":"a","description":"Speakers"},{"name":"b","description":"(null)"}]' ;;
+  "--format=json list sinks") echo '[{"name":"a","description":"Speakers"},{"name":"b","description":"(null)"},{"name":"c","description":"(null)"},{"name":"d"}]' ;;
   "list sinks") printf 'Sink #1\n\tName: a\n\tDescription: Speakers\n\tProperties:\n\t\tx = "y"\n\nSink #2\n\tName: b\n\tDescription: Kopfhörer\n\tMonitor Source: b.monitor\n' ;;
   *) echo a ;;
 esac
@@ -1015,7 +1017,8 @@ esac
             .map(|s| s.description)
             .collect();
         let is = |name: &str| Some(name.to_string());
-        assert_eq!(names, [is("Speakers"), is("Kopfhörer")]);
+        // Android takes no list in which one has none.
+        assert_eq!(names, [is("Speakers"), is("Kopfhörer"), is("c"), is("d")]);
     }
 
     /// Real `pactl --format=json list sinks` output captured 2026-08-05 on
