@@ -12,6 +12,7 @@ use crate::app::AppState;
 use crate::device::types::{DeviceEvent, DeviceId, PairingFailure};
 use crate::protocol::types::Packet;
 use crate::protocol::ConnectionManager;
+use crate::services::device_removal::let_go;
 
 use super::PairState;
 
@@ -47,7 +48,6 @@ pub(crate) async fn handle_pair_packet(
 ) -> PairOutcome {
     let cm = &state.connection_manager;
     let pairing = &state.pairing_handler;
-    let plugins = &state.plugin_registry;
 
     // Pair-packet activity starts a new pairing
     // stretch: the next unpaired stretch gets its
@@ -189,7 +189,7 @@ pub(crate) async fn handle_pair_packet(
                 return PairOutcome::Handled;
             }
             if pair_state == PairState::Paired {
-                plugins.notify_unpaired(device_id).await;
+                let_go(&state, device_id).await;
             }
             if pairing.is_paired(device_id).await {
                 // Mutual initiation auto-accepted: the
@@ -269,7 +269,7 @@ pub(crate) async fn handle_pair_packet(
                     debug!(device_id = %device_id, error = %e, "Failed to unpair after rejection");
                 }
                 // The link stays, to pair again over it (device.cpp:295-302).
-                plugins.notify_unpaired(device_id).await;
+                let_go(&state, device_id).await;
             }
             // Requested: we started pairing and got
             // rejected. RequestedByPeer: they started,

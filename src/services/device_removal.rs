@@ -30,6 +30,16 @@ pub(crate) async fn notify_peer_unpair(state: &AppState, device_id: &DeviceId) {
     }
 }
 
+/// Drop what a device sent while it was paired (its files' mount and login,
+/// notification history, lock state, …), connected as it may still be. Call
+/// it once the device is unpaired: until then it may send more.
+pub(crate) async fn let_go(state: &AppState, device_id: &DeviceId) {
+    // Told that the device is gone, the plugin leaves the mount of a
+    // connected one alone.
+    state.plugins.sftp.cleanup_device(device_id).await;
+    state.plugin_registry.notify_unpaired(device_id).await;
+}
+
 /// Everything `DELETE /api/v1/devices/{device_id}` does, in order. Run it
 /// in a task its caller cannot drop (the handler does): cut off between
 /// the device record and the switch drop, a device seen again would come

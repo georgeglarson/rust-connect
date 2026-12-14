@@ -340,10 +340,6 @@ pub async fn unpair_device(
         let _ = state.pairing_handler.reject_pairing(&device_id).await;
     }
 
-    // Unpair tears down the trust relationship; any SFTP credentials
-    // and mount belong to the previous pairing. Drop them on the way
-    // out so a fresh pairing starts clean.
-    state.plugins.sftp.cleanup_device(&device_id).await;
     // Idempotent: a peer-initiated `pair=false` may already have cleared
     // our local pair state by the time the harness's DELETE arrives — the
     // desired outcome (the device is unpaired) is already achieved, so
@@ -364,11 +360,8 @@ pub async fn unpair_device(
     } else {
         Ok(())
     };
-    // Every plugin drops what the device sent while trusted (notification
-    // history and icons, lock state, …). Only now that it is not: it may
-    // still be sending, as the link stays, to pair again over it
-    // (device.cpp:295-302).
-    state.plugin_registry.notify_unpaired(&device_id).await;
+    // The link stays, to pair again over it (device.cpp:295-302).
+    crate::services::device_removal::let_go(&state, &device_id).await;
     match unpaired {
         Ok(()) | Err(Error::DeviceNotPaired(_)) => {}
         Err(e) => return Err(api_err(e)),

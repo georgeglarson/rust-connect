@@ -301,6 +301,12 @@ impl SftpPlugin {
         }
     }
 
+    /// Test seam: the device's files are mounted, as far as we know.
+    #[cfg(any(test, feature = "test-helpers"))]
+    pub fn plant_mount_for_test(&self, device_id: &str) {
+        self.set_mount_state(device_id, MountState::Mounted);
+    }
+
     pub fn get_connection(&self, device_id: &str) -> Option<SftpConnectionInfo> {
         read_login(&self.connections, device_id)
     }

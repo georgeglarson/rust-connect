@@ -1058,6 +1058,8 @@ async fn test_connection_loop_stale_pair_false_still_unpairs() {
     let plugin = Arc::new(TornDown::default());
     state.plugin_registry.register(plugin.clone()).await;
 
+    state.plugins.sftp.plant_mount_for_test(&device_id);
+
     // pair=false dated an hour ago: outside the window, but the window must
     // not apply to it.
     let stale_unpair = Packet::new(
@@ -1092,6 +1094,8 @@ async fn test_connection_loop_stale_pair_false_still_unpairs() {
     })
     .await;
     assert!(torn_down, "the plugins let go of an unpaired device");
+    let mount = state.plugins.sftp.get_mount_status(&device_id).state;
+    assert_eq!(mount, rust_connect::plugins::sftp::MountState::Unmounted);
 
     peer_cm
         .send_packet(
