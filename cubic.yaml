@@ -1,0 +1,6 @@
+version: 1
+reviews:
+  ignore:
+    # Checked entry by entry by tests/translations.rs.
+    files:
+      - po/*.po
