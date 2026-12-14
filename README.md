@@ -2,6 +2,32 @@
 
 A modern, API-first reimplementation of KDE Connect in Rust, compatible with the existing KDE Connect Android app.
 
+## What it does
+
+Pair a phone or another computer on the same network, and:
+
+- read and answer its messages here, with pictures and groups
+- see its notifications, answer them, and send it the ones from here
+- send files, links and texts both ways, and browse the phone's files in the
+  file manager
+- share the clipboard
+- see who is calling, and have music and sound give way to the call
+- control what plays, on either side, and use the phone as touchpad, keyboard,
+  slide remote or drawing tablet
+- ring a lost phone, or this computer from the phone
+- run commands here that you chose, from the phone
+- share one mouse and keyboard between computers, or use one as an extra monitor
+
+You can use it from its web page, the icon in the tray, the command line,
+keyboard shortcuts, a Plasma widget, "Send to" in the file manager, or the
+[REST API](#api). Programs made for KDE Connect's D-Bus interface work with it
+too. Bluetooth and the GSConnect browser extension
+are supported, and off until you turn them on.
+
+What has been tried on real devices is in
+[docs/live-validation.md](docs/live-validation.md), and what has not in
+[docs/functional-coverage.md](docs/functional-coverage.md).
+
 ## Quick Start
 
 Download the `.deb` from the [latest release](https://github.com/georgeglarson/rust-connect/releases/latest) and install it:
@@ -330,16 +356,14 @@ hang. Device events and plugin events are interleaved on the one stream.
 
 ## Web UI
 
-The daemon serves a single-page troubleshooting UI from the binary itself,
-no separate build step and no CDN. Start "Rust Connect" from the applications
+The daemon serves its web page from the binary itself, with no separate build
+step and no CDN: messages, files, notifications, players, the settings of each
+device and of this computer, and help. Start "Rust Connect" from the applications
 menu, or run `rust-connect open`: the page opens signed in. At
 <http://localhost:9090/> (which redirects to `/ui`) it asks for the API key the
 first time.
 
-It is a technical interface, not a polished product surface: it exposes
-every device endpoint, every plugin action, and the live event stream, so
-that a failure can be localized to the API rather than guessed at. Disable
-it with `ui_enabled = false` in the config file; it is on by default.
+Turn it off with `ui_enabled = false` in the config file; it is on by default.
 
 ## Languages
 
@@ -572,6 +596,26 @@ Live-device integration tests (require an Android device on adb):
 ```bash
 RUST_CONNECT_TEST_USB=1 cargo test --test usb_integration -- --ignored --nocapture
 ```
+
+## Thanks
+
+- Han Ming ([@hanming5](https://github.com/hanming5)) fixed contact names with
+  accents and other scripts
+  ([#114](https://github.com/georgeglarson/rust-connect/pull/114)).
+- Tom ([@TomSchimana](https://github.com/TomSchimana)) found that a connected
+  phone kept the screen from locking, and tried the fix. Switching plugins on
+  and off per device came out of that
+  ([#102](https://github.com/georgeglarson/rust-connect/issues/102)).
+- [@abdelkadouss](https://github.com/abdelkadouss) tried to build it on a Mac
+  and reported what went wrong
+  ([#37](https://github.com/georgeglarson/rust-connect/issues/37)).
+- The people of [KDE Connect](https://invent.kde.org/network/kdeconnect-kde) and
+  [GSConnect](https://github.com/GSConnect/gnome-shell-extension-gsconnect),
+  whose protocol, ideas and translations this builds on. The translators are
+  named in the files in [`po/`](po/).
+
+Reports count as much as code. [CONTRIBUTING.md](CONTRIBUTING.md) says how to
+take part.
 
 ## License
 
