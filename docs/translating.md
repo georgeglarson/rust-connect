@@ -39,7 +39,8 @@ Georgian, Icelandic, Interlingue, Irish, Malayalam, Sanskrit and West Frisian
 have only what people had translated for KDE Connect and GSConnect. What a machine
 made of the rest was too often wrong, so it is in English: these need you most.
 
-The head of each file names the people whose translations were taken over.
+The head of each file names the people whose translations were taken over, as far
+as KDE Connect's and GSConnect's files name them.
 
 There are no plural forms. A count can be any number, so word the sentence to fit
 all of them, such as "Files: {count}".

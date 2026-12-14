@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compositor on sway and its relatives, and after the desktop's permission
   prompt on GNOME and KDE Plasma. The `.deb` now sets up `/dev/uinput`, which
   X11 needs.
-- 62 languages besides English: popups, tray, command line, launcher and Plasma
+- 62 translations, British English among them: popups, tray, command line, launcher and Plasma
   widget in that of the desktop, the web page in that of the browser. Most texts
   were translated by a machine and not checked by a person yet;
   `docs/translating.md` says how to correct one. Georgian, Icelandic, Interlingue,
