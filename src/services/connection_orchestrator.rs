@@ -1229,6 +1229,24 @@ mod tests {
         }
     }
 
+    /// A link there is already, whose packets nobody reads yet.
+    #[tokio::test]
+    async fn a_link_made_just_before_the_network_was_off_is_ended() {
+        use crate::api::handlers::device_tests::{connect_paired_peer, test_state, PEER_ID};
+        let (state, _t) = test_state();
+        let _linked = connect_paired_peer(&state).await;
+        let peer = PEER_ID.to_string();
+        let cm = &state.connection_manager;
+        let generation = cm.get_generation(&peer).await.unwrap();
+        cm.network.send_replace(false);
+        cm.network.send_replace(true);
+        let token = tokio_util::sync::CancellationToken::new();
+        let read = connection_loop::run_packet_loop(state.clone(), token, &peer, generation, 0);
+        let wait = std::time::Duration::from_secs(2);
+        assert!(tokio::time::timeout(wait, read).await.is_ok(), "kept");
+        assert!(!cm.is_connected(&peer).await);
+    }
+
     #[tokio::test]
     async fn off_the_network_there_is_no_link_and_nobody_listens() {
         use crate::services::finding::{change, ComputerChange};

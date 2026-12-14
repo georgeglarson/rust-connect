@@ -59,6 +59,9 @@ pub(crate) struct Connection {
     pub(crate) local_addr: Option<std::net::SocketAddr>,
     /// What else goes over the same Bluetooth connection. None on a network.
     pub(crate) channels: Option<Channels>,
+    /// [`ConnectionManager::network`], watched for as long as the link is
+    /// there: off and on again ends it, also before its packets are read.
+    network: tokio::sync::watch::Receiver<bool>,
     /// The state of the pins ([`CertificateManager::pins_revision`]) in
     /// which `peer_cert` was seen to be the one its device is paired with.
     /// 0: not seen yet.
@@ -1492,6 +1495,19 @@ impl ConnectionManager {
         let connections = self.connections.read().await;
         let over = connections.iter().filter(|(_, c)| c.channels.is_some());
         over.map(|(id, c)| (id.clone(), c.generation)).collect()
+    }
+
+    /// See [`Connection::network`]. None of a link over Bluetooth, and of one
+    /// that is gone.
+    pub(crate) async fn network_of(
+        &self,
+        device_id: &DeviceId,
+        generation: u64,
+    ) -> Option<tokio::sync::watch::Receiver<bool>> {
+        let connections = self.connections.read().await;
+        let link = connections.get(device_id)?;
+        let is_it = link.generation == generation && link.channels.is_none();
+        is_it.then(|| link.network.clone())
     }
 
     /// Whether the device has a link over a network, the one to keep.

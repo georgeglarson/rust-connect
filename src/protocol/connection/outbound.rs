@@ -76,6 +76,7 @@ impl ConnectionManager {
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
+            network: self.network.subscribe(),
         };
 
         let mut connections = self.connections.write().await;
@@ -382,6 +383,7 @@ impl ConnectionManager {
             pinned: AtomicU64::new(0),
             greeted: AtomicBool::new(true),
             sending: SendState::default(),
+            network: self.network.subscribe(),
         };
 
         self.put_in_place(&mut *self.connections.write().await, connection, &device_id)
