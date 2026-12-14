@@ -225,8 +225,8 @@ pub struct SmsPlugin {
     /// Conversations whose messages were asked for and have not come yet,
     /// and when that was.
     asked: Mutex<HashMap<ThreadKey, Instant>>,
-    /// Each conversation the phone sent messages of.
-    arrivals: tokio::sync::broadcast::Sender<ThreadKey>,
+    /// Who waits for messages of which conversation.
+    awaited: Mutex<Vec<(ThreadKey, tokio::sync::oneshot::Sender<()>)>>,
     attachments: attachments::Attachments,
 }
 
@@ -243,7 +243,7 @@ impl SmsPlugin {
             events: None,
             kept: None,
             asked: Mutex::default(),
-            arrivals: tokio::sync::broadcast::Sender::new(64),
+            awaited: Mutex::default(),
             attachments: attachments::Attachments::default(),
         }
     }
@@ -363,17 +363,13 @@ impl SmsPlugin {
         device_id: &str,
         thread_id: i64,
     ) -> impl std::future::Future<Output = ()> + Send + 'static {
-        use tokio::sync::broadcast::error::RecvError;
-        let mut arrivals = self.arrivals.subscribe();
-        let awaited = (device_id.to_string(), thread_id);
+        let (told, arrived) = tokio::sync::oneshot::channel();
+        let mut awaited = self.awaited.lock().unwrap_or_else(|e| e.into_inner());
+        // Those who stopped waiting.
+        awaited.retain(|(_, told)| !told.is_closed());
+        awaited.push(((device_id.to_string(), thread_id), told));
         async move {
-            loop {
-                match arrivals.recv().await {
-                    Ok(arrived) if arrived != awaited => {}
-                    // One of the missed ones may have been it.
-                    Ok(_) | Err(RecvError::Lagged(_) | RecvError::Closed) => return,
-                }
-            }
+            let _ = arrived.await;
         }
     }
 
@@ -563,9 +559,11 @@ impl Plugin for SmsPlugin {
             };
         if stored_any {
             self.announce(device_id);
-            for thread_id in arrived {
-                // Nobody may be waiting.
-                let _ = self.arrivals.send((device_id.to_string(), thread_id));
+            let mut awaited = self.awaited.lock().unwrap_or_else(|e| e.into_inner());
+            let came =
+                |(device, thread): &ThreadKey| device == device_id && arrived.contains(thread);
+            for (_, told) in awaited.extract_if(.., |(key, _)| came(key)) {
+                let _ = told.send(());
             }
         }
 

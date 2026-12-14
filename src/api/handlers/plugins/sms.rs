@@ -593,9 +593,10 @@ mod request_tests {
         let packet = peer.recv_packet(&OUR_ID.to_string()).await.unwrap();
         assert_eq!(packet.packet_type, "kdeconnect.sms.request_conversation");
 
-        let another = json!({ "version": 2, "messages": [
-            { "thread_id": 9, "body": "x", "date": 1, "type": 1, "_id": 1 },
-        ]});
+        let others = (100..300)
+            .map(|n| json!({ "thread_id": n, "body": "x", "date": 1, "type": 1, "_id": n }));
+        let others: Vec<_> = others.collect();
+        let another = json!({ "version": 2, "messages": others });
         let another = Packet::new("kdeconnect.sms.messages".to_string(), another);
         let sms = &state.plugins.sms;
         sms.handle_packet(PEER_ID, another).await.unwrap();

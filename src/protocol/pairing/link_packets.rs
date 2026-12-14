@@ -181,13 +181,15 @@ pub(crate) async fn handle_pair_packet(
             let cert_der = cm.get_peer_certificate(device_id).await;
             // The no to one that has just run out is not for this one.
             let _step = pairing.one_step_at_a_time(device_id).await;
+            // It may have been accepted here while this waited.
+            let was_paired = pairing.is_paired(device_id).await;
             let received = pairing
                 .receive_pair_request_with_cert(device_id, pair_ts, cert_der)
                 .await;
             // It ended the pairing there was, also when it failed after that,
             // but not when the request was refused.
             let is_refused = received.is_err() && pairing.is_paired(device_id).await;
-            if pair_state == PairState::Paired && !is_refused {
+            if was_paired && !is_refused {
                 let_go(&state, device_id).await;
             }
             if let Err(e) = received {

@@ -144,13 +144,20 @@ async fn a_change_is_told_as_it_is_now() {
             .await
             .expect("told");
         drop(player);
-        let event = tokio::time::timeout(Duration::from_secs(10), rx.recv())
-            .await
-            .expect("the change is told")
-            .expect("the backend is there");
-        let MprisBackendEvent::PropertiesChanged { state, changed } = event else {
-            panic!("not a change: {event:?}");
+        let told = async {
+            loop {
+                let event = rx.recv().await.expect("the backend is there");
+                let MprisBackendEvent::PropertiesChanged { state, changed } = event else {
+                    panic!("not a change: {event:?}");
+                };
+                // One of those from before may still come.
+                if changed.playback_status.is_some() {
+                    return (state, changed);
+                }
+            }
         };
+        let told = tokio::time::timeout(Duration::from_secs(10), told).await;
+        let (state, changed) = told.expect("the change is told");
         let playing = status == "Playing";
         assert_eq!(
             changed.playback_status,
