@@ -705,6 +705,10 @@ impl Cli {
 
     /// `resolve_client_opts`, with the default config file at `default_config`.
     fn resolve_client_opts_with(&self, default_config: &Path) -> Result<ClientOpts, CliError> {
+        // With the address and the key both given, nothing is taken from
+        // the default file, so a broken one does not stand in the way.
+        let flags_say_all =
+            (self.api_url.is_some() || self.api_port.is_some()) && self.api_key.is_some();
         let file_settings =
             match &self.config {
                 Some(path) => Some(AppSettings::load_from_file(&PathBuf::from(path)).map_err(
@@ -713,7 +717,7 @@ impl Cli {
                 // The daemon started without --config (as the systemd unit
                 // starts it) reads this file: so must its client, or it looks
                 // for the daemon on another port or with another key.
-                None if default_config.exists() => Some(
+                None if !flags_say_all && default_config.exists() => Some(
                     AppSettings::load_from_file(&default_config.to_path_buf()).map_err(|e| {
                         CliError::Usage(tr!(
                             "cannot read {path}: {why}",
@@ -738,22 +742,21 @@ impl Cli {
                 let from_config = file_settings
                     .as_ref()
                     .and_then(|s| s.api_keys.first().cloned());
+                let data_dir = file_settings
+                    .as_ref()
+                    .map(|s| s.data_dir.clone())
+                    .unwrap_or_else(default_data_dir);
                 // The key file is only the fallback: with a key in the
                 // config, a broken key file must not stop the CLI.
                 let from_key_file = match from_config {
                     Some(_) => None,
-                    None => read_api_key_file(
-                        &file_settings
-                            .as_ref()
-                            .map(|s| s.data_dir.clone())
-                            .unwrap_or_else(default_data_dir),
-                    )?,
+                    None => read_api_key_file(&data_dir)?,
                 };
                 from_config.or(from_key_file).ok_or_else(|| {
                     CliError::Usage(tr!(
                         "no API key: pass --api-key, set RUST_CONNECT_API_KEY, \
                          or start the daemon once so it writes {path}",
-                        path = default_data_dir().join("api_key").display()
+                        path = data_dir.join("api_key").display()
                     ))
                 })?
             }
@@ -1096,6 +1099,43 @@ mod tests {
         };
         assert!(
             err.to_string().contains(&config.display().to_string()),
+            "unexpected error: {err}"
+        );
+
+        // Unless the flags say all the file would.
+        let cli = parse(&[
+            "rust-connect",
+            "devices",
+            "--api-port",
+            "9191",
+            "--api-key",
+            "k",
+        ])
+        .expect("parse");
+        let opts = cli.resolve_client_opts_with(&config).expect("resolve");
+        assert_eq!(opts.api_url, "http://127.0.0.1:9191");
+        assert_eq!(opts.api_key, "k");
+    }
+
+    /// Without a key, the advice names the key file of the data dir the
+    /// config gives, which is where it was looked for.
+    #[test]
+    fn test_resolve_opts_missing_key_names_the_configs_data_dir() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        let config = temp.path().join("config.toml");
+        std::fs::write(
+            &config,
+            format!("data_dir = {:?}\n", data_dir.display().to_string()),
+        )
+        .expect("config");
+        let cli = parse(&["rust-connect", "devices"]).expect("parse");
+        let Err(err) = cli.resolve_client_opts_with(&config) else {
+            panic!("there is no key");
+        };
+        let key_file = data_dir.join("api_key").display().to_string();
+        assert!(
+            err.to_string().contains(&key_file),
             "unexpected error: {err}"
         );
     }
