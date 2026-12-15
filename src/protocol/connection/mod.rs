@@ -24,6 +24,7 @@ mod outbound;
 pub(crate) mod over_bluetooth;
 pub(crate) mod tls;
 
+#[cfg(any(test, feature = "test-helpers"))]
 pub(crate) use tls::TlsStream;
 
 pub(crate) trait Duplex:
