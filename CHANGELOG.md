@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The command line, and the menu entries that use it, find the daemon when
+  `config.toml` gives it another API port, address, key or data dir. Before,
+  they read that file only with `--config`, which the daemon does not need.
+
 ### Changed
 
 - Network changes are heard from the kernel directly, without `if-watch`. That

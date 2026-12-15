@@ -160,6 +160,8 @@ daemon. The API key is read from the data-dir `api_key` file
 (`~/.local/share/rust-connect/api_key`) unless `--api-key` /
 `RUST_CONNECT_API_KEY` is given; the base URL defaults to
 `http://127.0.0.1:9090` unless `--api-url` / `RUST_CONNECT_API_URL` is set.
+Short of those, the address, port and key come from `config.toml` (or the
+`--config` file) when it sets them, as the daemon reads it.
 `--json` prints the raw API envelope for scripting.
 
 A key passed as `--api-key` lands in `/proc/<pid>/cmdline`, which any

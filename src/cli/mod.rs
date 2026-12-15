@@ -695,15 +695,33 @@ impl Cli {
     /// Resolve the API base URL and key for client mode: `--api-url` /
     /// `RUST_CONNECT_API_URL` (clap `env` already folded into the field),
     /// then `--api-key` / `RUST_CONNECT_API_KEY`, then the daemon's own
-    /// config when `--config` is given (api_bind/api_port for the URL,
-    /// api_keys or the data-dir key file for auth), then the default
-    /// data-dir `api_key` file the daemon persists on first run.
+    /// config (api_bind/api_port for the URL, api_keys or the data-dir key
+    /// file for auth), then the default data-dir `api_key` file the daemon
+    /// persists on first run. The config is the `--config` file, or else
+    /// the default `config.toml` when it exists, as the daemon reads it.
     pub fn resolve_client_opts(&self) -> Result<ClientOpts, CliError> {
+        self.resolve_client_opts_with(&AppSettings::config_path())
+    }
+
+    /// `resolve_client_opts`, with the default config file at `default_config`.
+    fn resolve_client_opts_with(&self, default_config: &Path) -> Result<ClientOpts, CliError> {
         let file_settings =
             match &self.config {
                 Some(path) => Some(AppSettings::load_from_file(&PathBuf::from(path)).map_err(
                     |e| CliError::Usage(tr!("cannot read --config {path}: {why}", path, why = e)),
                 )?),
+                // The daemon started without --config (as the systemd unit
+                // starts it) reads this file: so must its client, or it looks
+                // for the daemon on another port or with another key.
+                None if default_config.exists() => Some(
+                    AppSettings::load_from_file(&default_config.to_path_buf()).map_err(|e| {
+                        CliError::Usage(tr!(
+                            "cannot read {path}: {why}",
+                            path = default_config.display(),
+                            why = e
+                        ))
+                    })?,
+                ),
                 None => None,
             };
 
@@ -1013,10 +1031,73 @@ mod tests {
 
     #[test]
     fn test_resolve_opts_flag_wins_and_defaults_apply() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let no_config = temp.path().join("config.toml");
         let cli = parse(&["rust-connect", "devices", "--api-key", "flag-key"]).expect("parse");
-        let opts = cli.resolve_client_opts().expect("resolve");
+        let opts = cli.resolve_client_opts_with(&no_config).expect("resolve");
         assert_eq!(opts.api_key, "flag-key");
         assert_eq!(opts.api_url, DEFAULT_API_URL);
+    }
+
+    /// Without --config the daemon reads the default config.toml
+    /// (bootstrap::load_settings), so the CLI finds it there too: on the
+    /// port and with the key that file gives.
+    #[test]
+    fn test_resolve_opts_reads_the_default_config_as_the_daemon_does() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        std::fs::create_dir_all(&data_dir).expect("data dir");
+        let key = "6f9619ff-8b86-4d01-b42d-00cf4fc964ff";
+        std::fs::write(data_dir.join("api_key"), key).expect("key file");
+        let config = temp.path().join("config.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "api_port = 19191\ndata_dir = {:?}\n",
+                data_dir.display().to_string()
+            ),
+        )
+        .expect("config");
+
+        let cli = parse(&["rust-connect", "devices"]).expect("parse");
+        let opts = cli.resolve_client_opts_with(&config).expect("resolve");
+        assert_eq!(opts.api_url, "http://127.0.0.1:19191");
+        assert_eq!(opts.api_key, key);
+
+        // Flags still win over it.
+        let cli = parse(&["rust-connect", "devices", "--api-port", "9191"]).expect("parse");
+        let opts = cli.resolve_client_opts_with(&config).expect("resolve");
+        assert_eq!(opts.api_url, "http://127.0.0.1:9191");
+        let cli = parse(&["rust-connect", "devices", "--api-url", "http://h:1"]).expect("parse");
+        let opts = cli.resolve_client_opts_with(&config).expect("resolve");
+        assert_eq!(opts.api_url, "http://h:1");
+
+        // And --config names another file instead.
+        let other = temp.path().join("other.toml");
+        std::fs::write(&other, "api_port = 9393\napi_keys = [\"other-key\"]\n").expect("other");
+        let other = other.to_str().expect("utf-8 path");
+        let cli = parse(&["rust-connect", "devices", "--config", other]).expect("parse");
+        let opts = cli.resolve_client_opts_with(&config).expect("resolve");
+        assert_eq!(opts.api_url, "http://127.0.0.1:9393");
+        assert_eq!(opts.api_key, "other-key");
+    }
+
+    /// A default config.toml the daemon could not start with is reported,
+    /// not passed over for the defaults.
+    #[test]
+    fn test_resolve_opts_reports_a_broken_default_config() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let config = temp.path().join("config.toml");
+        std::fs::write(&config, "api_port = \"not a port\"\n").expect("config");
+        let cli = parse(&["rust-connect", "devices", "--api-key", "k"]).expect("parse");
+        // ClientOpts holds the key, so it has no Debug for expect_err.
+        let Err(err) = cli.resolve_client_opts_with(&config) else {
+            panic!("a broken config is an error");
+        };
+        assert!(
+            err.to_string().contains(&config.display().to_string()),
+            "unexpected error: {err}"
+        );
     }
 
     /// A key in the config is used even when the data dir's key file is
