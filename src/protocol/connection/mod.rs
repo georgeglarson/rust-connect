@@ -82,6 +82,9 @@ struct SendState {
     /// as the rest of it. Nothing more is sent, and the read side ends the
     /// link.
     broken: CancellationToken,
+    /// How many packets the other side had begun to send when the first of
+    /// ours, past the identity, had gone out (`protocol::quiet_link`).
+    asked: std::sync::OnceLock<u64>,
 }
 
 /// Marks the link broken when a packet is left half sent: by an error, or
@@ -434,6 +437,17 @@ impl ConnectionManager {
             link.packets_begun
                 .load(std::sync::atomic::Ordering::Relaxed)
         })
+    }
+
+    /// How many packets `device_id` has begun on its link since the first
+    /// of ours went out; None before then. A phone that has lost the link
+    /// may still have sent what it queued first, but it answers nothing
+    /// (`protocol::quiet_link`).
+    pub(crate) async fn begun_since_asked(&self, device_id: &DeviceId) -> Option<u64> {
+        let connections = self.connections.read().await;
+        let link = connections.get(device_id)?;
+        let asked = *link.sending.asked.get()?;
+        Some(link.packets_begun.load(Ordering::Relaxed) - asked)
     }
 
     /// Note that `device_id` said nothing on its link. False when that was
@@ -1063,6 +1077,10 @@ impl ConnectionManager {
 
         match outcome {
             Ok(()) => {
+                if !packet.is_identity() {
+                    let begun = conn_handle.packets_begun.load(Ordering::Relaxed);
+                    let _ = conn_handle.sending.asked.set(begun);
+                }
                 conn_handle.info.lock().await.increment_sent();
                 debug!(
                     device_id = %device_id,

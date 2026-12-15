@@ -9,6 +9,12 @@
 //! reconnect that lands in between is removed with it: the socket stays
 //! open, the phone neither reads nor writes it, and both ends wait. A
 //! phone that is really there sends its first packets within a second.
+//!
+//! It can also lose the new link a moment after it begins to send on it
+//! (KDE Connect Android 1.37.6, `Device.removeLink` stopping the send
+//! coroutine that `addLink` kept): what it had queued goes out in the
+//! first few milliseconds, then nothing, while it still reads. So a phone
+//! counts as there once it sends after we have sent it something.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -34,17 +40,19 @@ const ASK_AFTER: [Duration; 3] = [
 ];
 
 /// Completes when the link that began at `since` is one to drop: a paired
-/// phone has sent nothing on it, nor begun a packet after the `begun`th. Never completes otherwise. Once dropped
+/// phone has not begun a packet on it since we first sent it one, or, if
+/// we have sent nothing yet, since the `begun`th. Never completes
+/// otherwise. Once dropped
 /// for this, a phone is left alone until it has been heard from, so one
 /// with nothing to say is not reconnected over and over.
 pub(crate) async fn gone_quiet(
     state: &AppState,
     device_id: &DeviceId,
-    heard: bool,
+    answered: bool,
     begun: u64,
     since: Instant,
 ) {
-    if !heard {
+    if !answered {
         tokio::time::sleep_until(since + QUIET_AFTER).await;
         let phone = state.registry.get(device_id).await.is_ok_and(|device| {
             matches!(
@@ -55,7 +63,10 @@ pub(crate) async fn gone_quiet(
         let cm = &state.connection_manager;
         if phone
             && state.pairing_handler.is_paired(device_id).await
-            && cm.packets_begun(device_id).await == begun
+            && match cm.begun_since_asked(device_id).await {
+                Some(since) => since == 0,
+                None => cm.packets_begun(device_id).await == begun,
+            }
             && cm.mark_quiet(device_id)
         {
             return;

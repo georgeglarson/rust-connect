@@ -1282,6 +1282,24 @@ mod handle_connection_tests {
         assert!(!still_linked_after_a_silence(&state).await);
     }
 
+    /// Android can also lose the new link a moment after it begins to send
+    /// on it (`protocol::quiet_link`): what it had queued goes out, then
+    /// nothing more, and it answers none of ours. A15, 2026-12-15: one
+    /// packet 33 ms after connecting, then silence until a restart.
+    #[tokio::test]
+    async fn test_a_phone_that_stops_before_it_is_asked_is_asked_again() {
+        let (state, _t) = test_state();
+        let (certs, _pt) = peer_cert_manager();
+        pair(&state, &certs).await;
+        let mut peer = link(&state, &certs).await;
+        peer_send(&mut peer, &Packet::ping()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let id = PEER_ID.to_string();
+        let cm = &state.connection_manager;
+        cm.send_packet(&id, &Packet::ping()).await.expect("sent");
+        assert!(!still_linked_after_a_silence(&state).await);
+    }
+
     /// A packet whose first part comes before an idle tick of the read and
     /// the rest after it is one packet, not a broken one.
     #[tokio::test]
@@ -1309,7 +1327,13 @@ mod handle_connection_tests {
 
     #[tokio::test]
     async fn test_other_links_may_be_silent() {
-        for who in ["spoke once", "is speaking", "not paired", "a laptop"] {
+        for who in [
+            "spoke once",
+            "answered",
+            "is speaking",
+            "not paired",
+            "a laptop",
+        ] {
             let (state, _t) = test_state();
             let (certs, _pt) = peer_cert_manager();
             if who != "not paired" {
@@ -1317,6 +1341,13 @@ mod handle_connection_tests {
             }
             let mut peer = link(&state, &certs).await;
             if who == "spoke once" {
+                peer_send(&mut peer, &Packet::ping()).await;
+            }
+            if who == "answered" {
+                let cm = &state.connection_manager;
+                cm.send_packet(&PEER_ID.to_string(), &Packet::ping())
+                    .await
+                    .expect("sent");
                 peer_send(&mut peer, &Packet::ping()).await;
             }
             if who == "is speaking" {

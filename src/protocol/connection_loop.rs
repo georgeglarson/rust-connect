@@ -91,7 +91,9 @@ pub async fn run_packet_loop(
 
     let started = tokio::time::Instant::now();
     let begun = cm.packets_begun(device_id).await;
-    let mut heard = false;
+    let mut spoke = false;
+    // It answered something we sent on this link (`quiet_link`).
+    let mut answered = false;
     let mut network = cm.network_of(device_id, generation).await;
     let is_on_network = network.is_some();
 
@@ -100,9 +102,12 @@ pub async fn run_packet_loop(
             result = cm.recv_packet_current(device_id, generation) => {
                 match result {
                     Ok(packet) => {
-                        if !heard {
-                            heard = true;
+                        if !spoke {
+                            spoke = true;
                             cm.clear_quiet(device_id);
+                        }
+                        if !answered {
+                            answered = cm.begun_since_asked(device_id).await.is_some_and(|n| n > 0);
                         }
                         trace!(
                             device_id = %device_id,
@@ -193,7 +198,7 @@ pub async fn run_packet_loop(
                     }
                 }
             }
-            _ = quiet_link::gone_quiet(&state, device_id, heard, begun, started), if is_on_network => {
+            _ = quiet_link::gone_quiet(&state, device_id, answered, begun, started), if is_on_network => {
                 let address = cm.get_peer_addr(device_id).await;
                 if !tear_down(&state, device_id, generation).await {
                     // Replaced just now: the new link has its own chance.
