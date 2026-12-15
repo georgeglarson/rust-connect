@@ -1,4 +1,4 @@
-//! A phone that never says anything on a new link
+//! A phone that answers nothing on a new link
 //!
 //! Single Responsibility: notice such a link, and ask the phone for another.
 //!
@@ -8,7 +8,7 @@
 //! object (`LanLink.startListening`, `LanLinkProvider.onConnectionLost`). A
 //! reconnect that lands in between is removed with it: the socket stays
 //! open, the phone neither reads nor writes it, and both ends wait. A
-//! phone that is really there sends its first packets within a second.
+//! phone that is really there answers what we send it within a second.
 //!
 //! It can also lose the new link a moment after it begins to send on it
 //! (KDE Connect Android 1.37.6, `Device.removeLink` stopping the send
@@ -40,36 +40,36 @@ const ASK_AFTER: [Duration; 3] = [
 ];
 
 /// Completes when the link that began at `since` is one to drop: a paired
-/// phone has not begun a packet on it since we first sent it one, or, if
-/// we have sent nothing yet, since the `begun`th. Never completes
-/// otherwise. Once dropped for this, a phone is left alone until it has
-/// answered, so one with nothing to say is not reconnected over and over.
-pub(crate) async fn gone_quiet(
-    state: &AppState,
-    device_id: &DeviceId,
-    answered: bool,
-    begun: u64,
-    since: Instant,
-) {
-    if !answered {
-        tokio::time::sleep_until(since + QUIET_AFTER).await;
-        let phone = state.registry.get(device_id).await.is_ok_and(|device| {
-            matches!(
-                device.device_type,
-                DeviceType::Phone | DeviceType::Tablet | DeviceType::Tv
-            )
-        });
-        let cm = &state.connection_manager;
-        if phone
-            && state.pairing_handler.is_paired(device_id).await
-            && match cm.begun_since_asked(device_id).await {
-                Some(since) => since == 0,
-                None => cm.packets_begun(device_id).await == begun,
-            }
-            && cm.mark_quiet(device_id)
-        {
-            return;
+/// phone has not begun a packet on it within `QUIET_AFTER` of the first
+/// we sent it, or, if we sent none in its first `QUIET_AFTER`, since the
+/// `begun`th. Decided once; never completes otherwise. Once dropped for
+/// this, a phone is left alone until it has answered, so one with nothing
+/// to say is not reconnected over and over.
+pub(crate) async fn gone_quiet(state: &AppState, device_id: &DeviceId, begun: u64, since: Instant) {
+    let window = since + QUIET_AFTER;
+    tokio::time::sleep_until(window).await;
+    let cm = &state.connection_manager;
+    let silent = match cm.begun_since_first_sent(device_id).await {
+        Some((_, sent_at)) if sent_at <= window => {
+            tokio::time::sleep_until(sent_at + QUIET_AFTER).await;
+            cm.begun_since_first_sent(device_id)
+                .await
+                .is_some_and(|(answers, _)| answers == 0)
         }
+        _ => cm.packets_begun(device_id).await == begun,
+    };
+    let phone = state.registry.get(device_id).await.is_ok_and(|device| {
+        matches!(
+            device.device_type,
+            DeviceType::Phone | DeviceType::Tablet | DeviceType::Tv
+        )
+    });
+    if silent
+        && phone
+        && state.pairing_handler.is_paired(device_id).await
+        && cm.mark_quiet(device_id)
+    {
+        return;
     }
     std::future::pending().await
 }

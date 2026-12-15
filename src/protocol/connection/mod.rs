@@ -82,9 +82,10 @@ struct SendState {
     /// as the rest of it. Nothing more is sent, and the read side ends the
     /// link.
     broken: CancellationToken,
-    /// How many packets the other side had begun to send when the first of
-    /// ours, past the identity, had gone out (`protocol::quiet_link`).
-    asked: std::sync::OnceLock<u64>,
+    /// When the first of ours, past the identity, went out, and how many
+    /// packets the other side had begun to send by then
+    /// (`protocol::quiet_link`).
+    first_sent: std::sync::OnceLock<(u64, tokio::time::Instant)>,
 }
 
 /// Marks the link broken when a packet is left half sent: by an error, or
@@ -439,15 +440,18 @@ impl ConnectionManager {
         })
     }
 
-    /// How many packets `device_id` has begun on its link since the first
-    /// of ours went out; None before then. A phone that has lost the link
-    /// may still have sent what it queued first, but it answers nothing
-    /// (`protocol::quiet_link`).
-    pub(crate) async fn begun_since_asked(&self, device_id: &DeviceId) -> Option<u64> {
+    /// When the first of ours went out on `device_id`'s link, and how many
+    /// packets it has begun since; None before then. A phone that has lost
+    /// the link may still have sent what it queued first, but it answers
+    /// nothing (`protocol::quiet_link`).
+    pub(crate) async fn begun_since_first_sent(
+        &self,
+        device_id: &DeviceId,
+    ) -> Option<(u64, tokio::time::Instant)> {
         let connections = self.connections.read().await;
         let link = connections.get(device_id)?;
-        let asked = *link.sending.asked.get()?;
-        Some(link.packets_begun.load(Ordering::Relaxed) - asked)
+        let (begun, at) = *link.sending.first_sent.get()?;
+        Some((link.packets_begun.load(Ordering::Relaxed) - begun, at))
     }
 
     /// Note that `device_id` said nothing on its link. False when that was
@@ -1072,7 +1076,8 @@ impl ConnectionManager {
                 Self::write_framed(&mut *write_stream, &bytes, device_id, &conn_handle.sending)
                     .await;
             if outcome.is_ok() && !packet.is_identity() {
-                let _ = conn_handle.sending.asked.set(begun);
+                let sent = (begun, tokio::time::Instant::now());
+                let _ = conn_handle.sending.first_sent.set(sent);
             }
             if outcome.is_ok() && packet.is_identity() {
                 conn_handle.greeted.store(true, Ordering::Relaxed);
