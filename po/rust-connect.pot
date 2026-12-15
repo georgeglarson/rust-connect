@@ -2907,7 +2907,7 @@ msgstr ""
 msgid "cannot read the API key file {path}: {why}"
 msgstr ""
 
-#: src/cli/commands/messages.rs src/cli/commands/share.rs
+#: src/cli/commands/messages.rs src/cli/commands/share.rs src/cli/mod.rs
 msgid "cannot read {path}: {why}"
 msgstr ""
 
