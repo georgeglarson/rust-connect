@@ -181,15 +181,27 @@ fn test_firewall_entries_open_every_port_this_program_uses() {
 #[test]
 fn test_unit_stops_the_daemon_before_its_helpers() {
     let unit = read("packaging/rust-connect.service");
-    let kill_modes: Vec<&str> = unit
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.starts_with('#'))
-        .filter_map(|l| l.strip_prefix("KillMode="))
+    let kill_modes: Vec<(&str, &str)> = settings_by_section(&unit)
+        .into_iter()
+        .filter_map(|(section, l)| l.strip_prefix("KillMode=").map(|v| (section, v)))
         .collect();
     assert_eq!(
         kill_modes,
-        vec!["mixed"],
-        "the unit must set KillMode=mixed exactly once, so a stop reaches the daemon before its helpers"
+        vec![("[Service]", "mixed")],
+        "the unit must set KillMode=mixed exactly once, under [Service] (systemd ignores it anywhere else), so a stop reaches the daemon before its helpers"
     );
+}
+
+/// Every setting that is not a comment, with the section it sits in.
+fn settings_by_section(unit: &str) -> Vec<(&str, &str)> {
+    let mut section = "";
+    let mut out = Vec::new();
+    for line in settings(unit) {
+        if line.starts_with('[') {
+            section = line;
+        } else {
+            out.push((section, line));
+        }
+    }
+    out
 }
