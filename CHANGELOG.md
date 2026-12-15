@@ -11,11 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-15
+
+Tried with two Galaxy phones: both reconnect within a second after this computer's Wi-Fi drops and comes back.
+
 ### Fixed
 
 - The command line, and the menu entries that use it, find the daemon when
   `config.toml` gives it another API port, address, key or data dir. Before,
   they read that file only with `--config`, which the daemon does not need.
+  Thanks to Han Ming ([#176](https://github.com/georgeglarson/rust-connect/pull/176)).
 
 ### Changed
 
@@ -796,7 +801,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/georgeglarson/rust-connect/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/georgeglarson/rust-connect/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/georgeglarson/rust-connect/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/georgeglarson/rust-connect/compare/v0.3.2...v0.3.3
