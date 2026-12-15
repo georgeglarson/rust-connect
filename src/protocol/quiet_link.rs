@@ -42,9 +42,8 @@ const ASK_AFTER: [Duration; 3] = [
 /// Completes when the link that began at `since` is one to drop: a paired
 /// phone has not begun a packet on it since we first sent it one, or, if
 /// we have sent nothing yet, since the `begun`th. Never completes
-/// otherwise. Once dropped
-/// for this, a phone is left alone until it has been heard from, so one
-/// with nothing to say is not reconnected over and over.
+/// otherwise. Once dropped for this, a phone is left alone until it has
+/// answered, so one with nothing to say is not reconnected over and over.
 pub(crate) async fn gone_quiet(
     state: &AppState,
     device_id: &DeviceId,

@@ -91,7 +91,6 @@ pub async fn run_packet_loop(
 
     let started = tokio::time::Instant::now();
     let begun = cm.packets_begun(device_id).await;
-    let mut spoke = false;
     // It answered something we sent on this link (`quiet_link`).
     let mut answered = false;
     let mut network = cm.network_of(device_id, generation).await;
@@ -102,12 +101,11 @@ pub async fn run_packet_loop(
             result = cm.recv_packet_current(device_id, generation) => {
                 match result {
                     Ok(packet) => {
-                        if !spoke {
-                            spoke = true;
+                        if !answered
+                            && cm.begun_since_asked(device_id).await.is_some_and(|n| n > 0)
+                        {
+                            answered = true;
                             cm.clear_quiet(device_id);
-                        }
-                        if !answered {
-                            answered = cm.begun_since_asked(device_id).await.is_some_and(|n| n > 0);
                         }
                         trace!(
                             device_id = %device_id,
@@ -208,7 +206,7 @@ pub async fn run_packet_loop(
                 warn!(
                     device_id = %device_id,
                     event = "quiet_link",
-                    "The phone has said nothing since it connected; starting over"
+                    "The phone has answered nothing since it connected; starting over"
                 );
                 return match address {
                     Some(address) => LoopResult::Quiet(address),

@@ -1066,9 +1066,14 @@ impl ConnectionManager {
                     "The link to {device_id} does not carry the certificate it was paired with"
                 )));
             }
+            // Taken before the write: an answer can begin before it returns.
+            let begun = conn_handle.packets_begun.load(Ordering::Relaxed);
             let outcome =
                 Self::write_framed(&mut *write_stream, &bytes, device_id, &conn_handle.sending)
                     .await;
+            if outcome.is_ok() && !packet.is_identity() {
+                let _ = conn_handle.sending.asked.set(begun);
+            }
             if outcome.is_ok() && packet.is_identity() {
                 conn_handle.greeted.store(true, Ordering::Relaxed);
             }
@@ -1077,10 +1082,6 @@ impl ConnectionManager {
 
         match outcome {
             Ok(()) => {
-                if !packet.is_identity() {
-                    let begun = conn_handle.packets_begun.load(Ordering::Relaxed);
-                    let _ = conn_handle.sending.asked.set(begun);
-                }
                 conn_handle.info.lock().await.increment_sent();
                 debug!(
                     device_id = %device_id,

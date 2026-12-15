@@ -1272,13 +1272,23 @@ mod handle_connection_tests {
         }
 
         // Still nothing to say: it is not dropped again and again.
-        let mut second = link(&state, &certs).await;
+        let _second = link(&state, &certs).await;
         assert!(still_linked_after_a_silence(&state).await);
 
-        // It spoke, so the next silence is news.
-        peer_send(&mut second, &Packet::ping()).await;
+        // Nor when it speaks first and answers nothing.
+        let id = PEER_ID.to_string();
+        let cm = &state.connection_manager;
+        let mut third = link(&state, &certs).await;
+        peer_send(&mut third, &Packet::ping()).await;
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        let _third = link(&state, &certs).await;
+        cm.send_packet(&id, &Packet::ping()).await.expect("sent");
+        assert!(still_linked_after_a_silence(&state).await);
+
+        // It answered, so the next silence is news.
+        peer_send(&mut third, &Packet::ping()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let _fourth = link(&state, &certs).await;
+        cm.send_packet(&id, &Packet::ping()).await.expect("sent");
         assert!(!still_linked_after_a_silence(&state).await);
     }
 
