@@ -95,7 +95,7 @@ pub async fn run_packet_loop(
     let mut answered = false;
     let mut network = cm.network_of(device_id, generation).await;
     let is_on_network = network.is_some();
-    let quiet = quiet_link::gone_quiet(&state, device_id, begun, started);
+    let quiet = quiet_link::gone_quiet(&state, device_id, generation, begun, started);
     tokio::pin!(quiet);
 
     loop {
@@ -104,7 +104,7 @@ pub async fn run_packet_loop(
                 match result {
                     Ok(packet) => {
                         if !answered
-                            && quiet_link::answered(cm, device_id).await
+                            && quiet_link::answered(cm, device_id, generation).await
                         {
                             answered = true;
                             cm.clear_quiet(device_id);

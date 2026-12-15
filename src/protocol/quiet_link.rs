@@ -48,11 +48,17 @@ const ASK_AFTER: [Duration; 3] = [
 /// Once dropped for this, a phone is left alone until it has answered, so
 /// one with nothing to say is not reconnected over and over; one that
 /// never answers anything is left alone until the daemon restarts.
-pub(crate) async fn gone_quiet(state: &AppState, device_id: &DeviceId, begun: u64, since: Instant) {
+pub(crate) async fn gone_quiet(
+    state: &AppState,
+    device_id: &DeviceId,
+    generation: u64,
+    begun: u64,
+    since: Instant,
+) {
     let window = since + QUIET_AFTER;
     tokio::time::sleep_until(window).await;
     let cm = &state.connection_manager;
-    if let Some((_, Some((_, sent_at)))) = cm.begun_and_first_sent(device_id).await {
+    if let Some((_, Some((_, sent_at)))) = cm.begun_and_first_sent(device_id, generation).await {
         if sent_at <= window {
             tokio::time::sleep_until(sent_at + QUIET_AFTER).await;
         }
@@ -65,7 +71,8 @@ pub(crate) async fn gone_quiet(state: &AppState, device_id: &DeviceId, begun: u6
     });
     if phone && state.pairing_handler.is_paired(device_id).await {
         // Read last: nothing is awaited between it and the mark.
-        let silent = match cm.begun_and_first_sent(device_id).await {
+        let counts = cm.begun_and_first_sent(device_id, generation).await;
+        let silent = match counts {
             Some((now, Some((first, sent_at)))) if sent_at <= window => now == first,
             Some((now, _)) => now == begun,
             None => false,
@@ -73,14 +80,22 @@ pub(crate) async fn gone_quiet(state: &AppState, device_id: &DeviceId, begun: u6
         if silent && cm.mark_quiet(device_id) {
             return;
         }
+        // An answer the loop read before our send was recorded.
+        if matches!(counts, Some((now, Some((first, _)))) if now > first) {
+            cm.clear_quiet(device_id);
+        }
     }
     std::future::pending().await
 }
 
-/// Whether `device_id` has begun a packet on its link since the first of
-/// ours went out.
-pub(crate) async fn answered(cm: &ConnectionManager, device_id: &DeviceId) -> bool {
-    cm.begun_and_first_sent(device_id)
+/// Whether `device_id` has begun a packet on its link of `generation`
+/// since the first of ours went out.
+pub(crate) async fn answered(
+    cm: &ConnectionManager,
+    device_id: &DeviceId,
+    generation: u64,
+) -> bool {
+    cm.begun_and_first_sent(device_id, generation)
         .await
         .is_some_and(|(now, first)| first.is_some_and(|(begun, _)| now > begun))
 }

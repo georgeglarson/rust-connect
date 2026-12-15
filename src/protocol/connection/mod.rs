@@ -440,18 +440,22 @@ impl ConnectionManager {
         })
     }
 
-    /// How many packets `device_id` has begun on its link, and, once the
-    /// first of ours past the identity has gone out, when that was and how
-    /// many had begun by then; None with no link. Read together, so a send
-    /// cannot land between the two (`protocol::quiet_link`).
+    /// How many packets `device_id` has begun on its link of `generation`,
+    /// and, once the first of ours past the identity has gone out, when
+    /// that was and how many had begun by then; None when that link is
+    /// gone (`protocol::quiet_link`). The first send is read before the
+    /// count, so the count is never below the one it took.
     pub(crate) async fn begun_and_first_sent(
         &self,
         device_id: &DeviceId,
+        generation: u64,
     ) -> Option<(u64, Option<(u64, tokio::time::Instant)>)> {
         let connections = self.connections.read().await;
-        let link = connections.get(device_id)?;
-        let begun = link.packets_begun.load(Ordering::Relaxed);
-        Some((begun, link.sending.first_sent.get().copied()))
+        let link = connections
+            .get(device_id)
+            .filter(|link| link.generation == generation)?;
+        let first_sent = link.sending.first_sent.get().copied();
+        Some((link.packets_begun.load(Ordering::Relaxed), first_sent))
     }
 
     /// Note that `device_id` answered nothing on its link. False when that
