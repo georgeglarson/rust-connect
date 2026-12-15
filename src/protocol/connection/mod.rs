@@ -164,8 +164,8 @@ pub struct ConnectionManager {
     pub(crate) last_mdns_unicast: Arc<RwLock<HashMap<String, Instant>>>,
     pub(crate) asked: Arc<Asked>,
     pub pending_connections: Arc<std::sync::Mutex<std::collections::HashSet<DeviceId>>>,
-    /// Phones whose last link was dropped for saying nothing, and that
-    /// have not been heard from since (`protocol::quiet_link`).
+    /// Phones whose last link was dropped for answering nothing, and that
+    /// have not answered since (`protocol::quiet_link`).
     quiet_links: std::sync::Mutex<std::collections::HashSet<DeviceId>>,
     pub(crate) cert_manager: Arc<CertificateManager>,
     pub(crate) device_id: Arc<std::sync::RwLock<String>>,
@@ -440,22 +440,22 @@ impl ConnectionManager {
         })
     }
 
-    /// When the first of ours went out on `device_id`'s link, and how many
-    /// packets it has begun since; None before then. A phone that has lost
-    /// the link may still have sent what it queued first, but it answers
-    /// nothing (`protocol::quiet_link`).
-    pub(crate) async fn begun_since_first_sent(
+    /// How many packets `device_id` has begun on its link, and, once the
+    /// first of ours past the identity has gone out, when that was and how
+    /// many had begun by then; None with no link. Read together, so a send
+    /// cannot land between the two (`protocol::quiet_link`).
+    pub(crate) async fn begun_and_first_sent(
         &self,
         device_id: &DeviceId,
-    ) -> Option<(u64, tokio::time::Instant)> {
+    ) -> Option<(u64, Option<(u64, tokio::time::Instant)>)> {
         let connections = self.connections.read().await;
         let link = connections.get(device_id)?;
-        let (begun, at) = *link.sending.first_sent.get()?;
-        Some((link.packets_begun.load(Ordering::Relaxed) - begun, at))
+        let begun = link.packets_begun.load(Ordering::Relaxed);
+        Some((begun, link.sending.first_sent.get().copied()))
     }
 
-    /// Note that `device_id` said nothing on its link. False when that was
-    /// already so the last time.
+    /// Note that `device_id` answered nothing on its link. False when that
+    /// was already so the last time.
     pub(crate) fn mark_quiet(&self, device_id: &DeviceId) -> bool {
         self.quiet_links
             .lock()
@@ -463,7 +463,7 @@ impl ConnectionManager {
             .insert(device_id.clone())
     }
 
-    /// `device_id` has been heard from, or its link was not dropped.
+    /// `device_id` has answered, or its link was not dropped.
     pub(crate) fn clear_quiet(&self, device_id: &DeviceId) {
         self.quiet_links
             .lock()

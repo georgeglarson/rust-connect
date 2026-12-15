@@ -25,6 +25,7 @@ use tracing::{debug, info, warn};
 
 use crate::app::AppState;
 use crate::device::types::{DeviceId, DeviceType};
+use crate::protocol::connection::ConnectionManager;
 
 /// How long a phone may say nothing after it connects.
 pub(crate) const QUIET_AFTER: Duration = Duration::from_secs(10);
@@ -42,36 +43,46 @@ const ASK_AFTER: [Duration; 3] = [
 /// Completes when the link that began at `since` is one to drop: a paired
 /// phone has not begun a packet on it within `QUIET_AFTER` of the first
 /// we sent it, or, if we sent none in its first `QUIET_AFTER`, since the
-/// `begun`th. Decided once; never completes otherwise. Once dropped for
-/// this, a phone is left alone until it has answered, so one with nothing
-/// to say is not reconnected over and over.
+/// `begun`th; so one first sent something just after that gets no time to
+/// answer it, nor needs any. Decided once; never completes otherwise.
+/// Once dropped for this, a phone is left alone until it has answered, so
+/// one with nothing to say is not reconnected over and over; one that
+/// never answers anything is left alone until the daemon restarts.
 pub(crate) async fn gone_quiet(state: &AppState, device_id: &DeviceId, begun: u64, since: Instant) {
     let window = since + QUIET_AFTER;
     tokio::time::sleep_until(window).await;
     let cm = &state.connection_manager;
-    let silent = match cm.begun_since_first_sent(device_id).await {
-        Some((_, sent_at)) if sent_at <= window => {
+    if let Some((_, Some((_, sent_at)))) = cm.begun_and_first_sent(device_id).await {
+        if sent_at <= window {
             tokio::time::sleep_until(sent_at + QUIET_AFTER).await;
-            cm.begun_since_first_sent(device_id)
-                .await
-                .is_some_and(|(answers, _)| answers == 0)
         }
-        _ => cm.packets_begun(device_id).await == begun,
-    };
+    }
     let phone = state.registry.get(device_id).await.is_ok_and(|device| {
         matches!(
             device.device_type,
             DeviceType::Phone | DeviceType::Tablet | DeviceType::Tv
         )
     });
-    if silent
-        && phone
-        && state.pairing_handler.is_paired(device_id).await
-        && cm.mark_quiet(device_id)
-    {
-        return;
+    if phone && state.pairing_handler.is_paired(device_id).await {
+        // Read last: nothing is awaited between it and the mark.
+        let silent = match cm.begun_and_first_sent(device_id).await {
+            Some((now, Some((first, sent_at)))) if sent_at <= window => now == first,
+            Some((now, _)) => now == begun,
+            None => false,
+        };
+        if silent && cm.mark_quiet(device_id) {
+            return;
+        }
     }
     std::future::pending().await
+}
+
+/// Whether `device_id` has begun a packet on its link since the first of
+/// ours went out.
+pub(crate) async fn answered(cm: &ConnectionManager, device_id: &DeviceId) -> bool {
+    cm.begun_and_first_sent(device_id)
+        .await
+        .is_some_and(|(now, first)| first.is_some_and(|(begun, _)| now > begun))
 }
 
 /// Tell the phone at `address` that we are here, which makes it connect.

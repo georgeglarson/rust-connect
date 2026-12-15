@@ -104,10 +104,7 @@ pub async fn run_packet_loop(
                 match result {
                     Ok(packet) => {
                         if !answered
-                            && cm
-                                .begun_since_first_sent(device_id)
-                                .await
-                                .is_some_and(|(answers, _)| answers > 0)
+                            && quiet_link::answered(cm, device_id).await
                         {
                             answered = true;
                             cm.clear_quiet(device_id);

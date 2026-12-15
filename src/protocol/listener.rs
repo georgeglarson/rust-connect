@@ -1248,11 +1248,7 @@ mod handle_connection_tests {
     /// Move the clock past the time a phone may say nothing, and see
     /// whether its link is still there.
     async fn still_linked_after_a_silence(state: &AppState) -> bool {
-        // Let the loop start waiting, and read what was sent.
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        tokio::time::pause();
-        tokio::time::advance(crate::protocol::quiet_link::QUIET_AFTER).await;
-        tokio::time::resume();
+        advance(crate::protocol::quiet_link::QUIET_AFTER).await;
         for _ in 0..20 {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             if !state
@@ -1350,22 +1346,28 @@ mod handle_connection_tests {
     }
 
     /// A phone has the whole time to answer the first thing we send it,
-    /// however late in its first seconds that goes out.
+    /// however late in its first seconds that goes out. The one that does
+    /// not answer shows the send was still inside them.
     #[tokio::test]
     async fn test_a_phone_first_sent_something_late_has_time_to_answer() {
-        let (state, _t) = test_state();
-        let (certs, _pt) = peer_cert_manager();
-        pair(&state, &certs).await;
-        let mut peer = link(&state, &certs).await;
-        peer_says(&state, &mut peer).await;
-        let window = crate::protocol::quiet_link::QUIET_AFTER;
-        advance(window - std::time::Duration::from_millis(500)).await;
-        let id = PEER_ID.to_string();
-        let cm = &state.connection_manager;
-        cm.send_packet(&id, &Packet::ping()).await.expect("sent");
-        advance(std::time::Duration::from_secs(1)).await;
-        peer_says(&state, &mut peer).await;
-        assert!(still_linked_after_a_silence(&state).await);
+        for answers in [true, false] {
+            let (state, _t) = test_state();
+            let (certs, _pt) = peer_cert_manager();
+            pair(&state, &certs).await;
+            let mut peer = link(&state, &certs).await;
+            peer_says(&state, &mut peer).await;
+            let window = crate::protocol::quiet_link::QUIET_AFTER;
+            advance(window - std::time::Duration::from_secs(2)).await;
+            let id = PEER_ID.to_string();
+            let cm = &state.connection_manager;
+            cm.send_packet(&id, &Packet::ping()).await.expect("sent");
+            advance(std::time::Duration::from_secs(3)).await;
+            if answers {
+                peer_says(&state, &mut peer).await;
+            }
+            let linked = still_linked_after_a_silence(&state).await;
+            assert_eq!(linked, answers, "answers: {answers}");
+        }
     }
 
     /// A packet whose first part comes before an idle tick of the read and
