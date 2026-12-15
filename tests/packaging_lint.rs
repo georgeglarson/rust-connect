@@ -171,3 +171,25 @@ fn test_firewall_entries_open_every_port_this_program_uses() {
     }
     assert!(conffiles.contains("/etc/ufw/applications.d/rust-connect"));
 }
+
+/// With the default `KillMode=control-group`, a stop sends SIGTERM to the
+/// daemon and its helpers (`wl-paste --watch`, `pactl subscribe`) at the
+/// same moment. The helpers die first, and the daemon's watchers report
+/// that as an unexpected exit ("Clipboard watcher stopped unexpectedly",
+/// "pactl subscribe exited") on every restart. `mixed` sends SIGTERM to
+/// the daemon alone and SIGKILLs whatever is left once it has exited.
+#[test]
+fn test_unit_stops_the_daemon_before_its_helpers() {
+    let unit = read("packaging/rust-connect.service");
+    let kill_modes: Vec<&str> = unit
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.strip_prefix("KillMode="))
+        .collect();
+    assert_eq!(
+        kill_modes,
+        vec!["mixed"],
+        "the unit must set KillMode=mixed exactly once, so a stop reaches the daemon before its helpers"
+    );
+}

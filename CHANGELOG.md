@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Stopping or restarting the daemon no longer logs its clipboard and volume
+  watchers as stopping unexpectedly. The service now stops the daemon before
+  the programs it runs (`KillMode=mixed`).
+
 ## [0.5.1] - 2026-12-15
 
 Tried with two Galaxy phones: both reconnect within a second after this computer's Wi-Fi drops and comes back.
