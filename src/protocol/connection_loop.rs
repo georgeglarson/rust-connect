@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 pub enum LoopResult {
     Shutdown,
     Disconnected,
-    /// The phone at this address never said anything, so its link was
+    /// The phone at this address answered nothing, so its link was
     /// dropped (`quiet_link`). Whoever made the link sees to the next one.
     Quiet(std::net::SocketAddr),
 }
@@ -91,17 +91,22 @@ pub async fn run_packet_loop(
 
     let started = tokio::time::Instant::now();
     let begun = cm.packets_begun(device_id).await;
-    let mut heard = false;
+    // It answered something we sent on this link (`quiet_link`).
+    let mut answered = false;
     let mut network = cm.network_of(device_id, generation).await;
     let is_on_network = network.is_some();
+    let quiet = quiet_link::gone_quiet(&state, device_id, generation, begun, started);
+    tokio::pin!(quiet);
 
     loop {
         tokio::select! {
             result = cm.recv_packet_current(device_id, generation) => {
                 match result {
                     Ok(packet) => {
-                        if !heard {
-                            heard = true;
+                        if !answered
+                            && quiet_link::answered(cm, device_id, generation).await
+                        {
+                            answered = true;
                             cm.clear_quiet(device_id);
                         }
                         trace!(
@@ -193,7 +198,7 @@ pub async fn run_packet_loop(
                     }
                 }
             }
-            _ = quiet_link::gone_quiet(&state, device_id, heard, begun, started), if is_on_network => {
+            () = &mut quiet, if is_on_network => {
                 let address = cm.get_peer_addr(device_id).await;
                 if !tear_down(&state, device_id, generation).await {
                     // Replaced just now: the new link has its own chance.
@@ -203,7 +208,7 @@ pub async fn run_packet_loop(
                 warn!(
                     device_id = %device_id,
                     event = "quiet_link",
-                    "The phone has said nothing since it connected; starting over"
+                    "The phone has answered nothing since it connected; starting over"
                 );
                 return match address {
                     Some(address) => LoopResult::Quiet(address),

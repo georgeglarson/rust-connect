@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stopping or restarting the daemon no longer logs its clipboard and volume
   watchers as stopping unexpectedly. The service now stops the daemon before
   the programs it runs (`KillMode=mixed`).
+- A phone that sends a few packets just after connecting and then answers
+  nothing the daemon sends it is now asked to connect again, the same as
+  one that sends nothing at all. The KDE Connect Android app can lose a new
+  connection this way when the daemon restarts; until now it stayed
+  connected with nothing arriving.
 
 ## [0.5.1] - 2026-12-15
 

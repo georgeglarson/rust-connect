@@ -82,6 +82,10 @@ struct SendState {
     /// as the rest of it. Nothing more is sent, and the read side ends the
     /// link.
     broken: CancellationToken,
+    /// When the first of ours, past the identity, went out, and how many
+    /// packets the other side had begun to send by then
+    /// (`protocol::quiet_link`).
+    first_sent: std::sync::OnceLock<(u64, tokio::time::Instant)>,
 }
 
 /// Marks the link broken when a packet is left half sent: by an error, or
@@ -160,8 +164,8 @@ pub struct ConnectionManager {
     pub(crate) last_mdns_unicast: Arc<RwLock<HashMap<String, Instant>>>,
     pub(crate) asked: Arc<Asked>,
     pub pending_connections: Arc<std::sync::Mutex<std::collections::HashSet<DeviceId>>>,
-    /// Phones whose last link was dropped for saying nothing, and that
-    /// have not been heard from since (`protocol::quiet_link`).
+    /// Phones whose last link was dropped for answering nothing, and that
+    /// have not answered since (`protocol::quiet_link`).
     quiet_links: std::sync::Mutex<std::collections::HashSet<DeviceId>>,
     pub(crate) cert_manager: Arc<CertificateManager>,
     pub(crate) device_id: Arc<std::sync::RwLock<String>>,
@@ -436,8 +440,26 @@ impl ConnectionManager {
         })
     }
 
-    /// Note that `device_id` said nothing on its link. False when that was
-    /// already so the last time.
+    /// How many packets `device_id` has begun on its link of `generation`,
+    /// and, once the first of ours past the identity has gone out, when
+    /// that was and how many had begun by then; None when that link is
+    /// gone (`protocol::quiet_link`). The first send is read before the
+    /// count, so the count is never below the one it took.
+    pub(crate) async fn begun_and_first_sent(
+        &self,
+        device_id: &DeviceId,
+        generation: u64,
+    ) -> Option<(u64, Option<(u64, tokio::time::Instant)>)> {
+        let connections = self.connections.read().await;
+        let link = connections
+            .get(device_id)
+            .filter(|link| link.generation == generation)?;
+        let first_sent = link.sending.first_sent.get().copied();
+        Some((link.packets_begun.load(Ordering::Relaxed), first_sent))
+    }
+
+    /// Note that `device_id` answered nothing on its link. False when that
+    /// was already so the last time.
     pub(crate) fn mark_quiet(&self, device_id: &DeviceId) -> bool {
         self.quiet_links
             .lock()
@@ -445,7 +467,7 @@ impl ConnectionManager {
             .insert(device_id.clone())
     }
 
-    /// `device_id` has been heard from, or its link was not dropped.
+    /// `device_id` has answered, or its link was not dropped.
     pub(crate) fn clear_quiet(&self, device_id: &DeviceId) {
         self.quiet_links
             .lock()
@@ -1052,9 +1074,15 @@ impl ConnectionManager {
                     "The link to {device_id} does not carry the certificate it was paired with"
                 )));
             }
+            // Taken before the write: an answer can begin before it returns.
+            let begun = conn_handle.packets_begun.load(Ordering::Relaxed);
             let outcome =
                 Self::write_framed(&mut *write_stream, &bytes, device_id, &conn_handle.sending)
                     .await;
+            if outcome.is_ok() && !packet.is_identity() {
+                let sent = (begun, tokio::time::Instant::now());
+                let _ = conn_handle.sending.first_sent.set(sent);
+            }
             if outcome.is_ok() && packet.is_identity() {
                 conn_handle.greeted.store(true, Ordering::Relaxed);
             }

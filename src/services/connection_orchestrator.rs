@@ -164,7 +164,8 @@ impl Drop for PendingGuard {
 }
 
 /// Whether to make a link again that ended with `result`. With `keep`, any
-/// that the phone or the network ended; otherwise only a silent one.
+/// that the phone or the network ended; otherwise only one that answered
+/// nothing.
 fn make_again(result: &LoopResult, keep: bool) -> bool {
     match result {
         LoopResult::Quiet(_) => true,
@@ -174,8 +175,8 @@ fn make_again(result: &LoopResult, keep: bool) -> bool {
 }
 
 /// Reconnect loop with exponential backoff. With `keep`, a link made here
-/// is made again when it ends; otherwise only when the phone never said
-/// anything on it.
+/// is made again when it ends; otherwise only when the phone answered
+/// nothing on it.
 async fn reconnect_loop(
     state: Arc<AppState>,
     identity: Identity,
@@ -493,8 +494,8 @@ pub async fn connect_and_spawn_loop(
     Ok((connected_id, generation))
 }
 
-/// Run the packet loop of a link made for the API. If the phone never says
-/// anything on it, dial `addr` again: that may be the only way to it. A link
+/// Run the packet loop of a link made for the API. If the phone answers
+/// nothing on it, dial `addr` again: that may be the only way to it. A link
 /// that ends otherwise stays down, as the API's caller may have ended it,
 /// unless the device was paired on one that was made again.
 async fn run_dialed_link(

@@ -1221,14 +1221,34 @@ mod handle_connection_tests {
         peer
     }
 
+    /// Send PEER_ID a packet from `peer` and wait until the daemon has
+    /// begun to read it.
+    async fn peer_says(state: &AppState, peer: &mut tls::TlsStream) {
+        let id = PEER_ID.to_string();
+        let cm = &state.connection_manager;
+        let before = cm.packets_begun(&id).await;
+        peer_send(peer, &Packet::ping()).await;
+        let read = async {
+            while cm.packets_begun(&id).await == before {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        };
+        let wait = std::time::Duration::from_secs(5);
+        tokio::time::timeout(wait, read).await.expect("read");
+    }
+
+    /// Move the clock on by `by`, with the daemon's tasks let run first.
+    async fn advance(by: std::time::Duration) {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        tokio::time::pause();
+        tokio::time::advance(by).await;
+        tokio::time::resume();
+    }
+
     /// Move the clock past the time a phone may say nothing, and see
     /// whether its link is still there.
     async fn still_linked_after_a_silence(state: &AppState) -> bool {
-        // Let the loop start waiting, and read what was sent.
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        tokio::time::pause();
-        tokio::time::advance(crate::protocol::quiet_link::QUIET_AFTER).await;
-        tokio::time::resume();
+        advance(crate::protocol::quiet_link::QUIET_AFTER).await;
         for _ in 0..20 {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             if !state
@@ -1272,14 +1292,82 @@ mod handle_connection_tests {
         }
 
         // Still nothing to say: it is not dropped again and again.
-        let mut second = link(&state, &certs).await;
+        let _second = link(&state, &certs).await;
         assert!(still_linked_after_a_silence(&state).await);
 
-        // It spoke, so the next silence is news.
-        peer_send(&mut second, &Packet::ping()).await;
+        // Nor when it speaks first and answers nothing.
+        let id = PEER_ID.to_string();
+        let cm = &state.connection_manager;
+        let mut third = link(&state, &certs).await;
+        peer_says(&state, &mut third).await;
+        cm.send_packet(&id, &Packet::ping()).await.expect("sent");
+        assert!(still_linked_after_a_silence(&state).await);
+
+        // It answered, so the next silence is news.
+        peer_send(&mut third, &Packet::ping()).await;
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        let _third = link(&state, &certs).await;
+        let _fourth = link(&state, &certs).await;
+        cm.send_packet(&id, &Packet::ping()).await.expect("sent");
         assert!(!still_linked_after_a_silence(&state).await);
+    }
+
+    /// Android can also lose the new link a moment after it begins to send
+    /// on it (`protocol::quiet_link`): what it had queued goes out, then
+    /// nothing more, and it answers none of ours. A15, 2026-12-15: one
+    /// packet 33 ms after connecting, then silence until a restart.
+    #[tokio::test]
+    async fn test_a_phone_that_stops_before_it_is_asked_is_asked_again() {
+        let (state, _t) = test_state();
+        let (certs, _pt) = peer_cert_manager();
+        pair(&state, &certs).await;
+        let mut peer = link(&state, &certs).await;
+        peer_says(&state, &mut peer).await;
+        let id = PEER_ID.to_string();
+        let cm = &state.connection_manager;
+        cm.send_packet(&id, &Packet::ping()).await.expect("sent");
+        assert!(!still_linked_after_a_silence(&state).await);
+    }
+
+    /// The check is made once, at the end of the time a phone may say
+    /// nothing. Something we first send it later, which it need not
+    /// answer, does not start it again.
+    #[tokio::test]
+    async fn test_a_phone_first_sent_something_later_is_not_dropped_for_it() {
+        let (state, _t) = test_state();
+        let (certs, _pt) = peer_cert_manager();
+        pair(&state, &certs).await;
+        let mut peer = link(&state, &certs).await;
+        peer_says(&state, &mut peer).await;
+        advance(crate::protocol::quiet_link::QUIET_AFTER * 30).await;
+        let id = PEER_ID.to_string();
+        let cm = &state.connection_manager;
+        cm.send_packet(&id, &Packet::ping()).await.expect("sent");
+        assert!(still_linked_after_a_silence(&state).await);
+    }
+
+    /// A phone has the whole time to answer the first thing we send it,
+    /// however late in its first seconds that goes out. The one that does
+    /// not answer shows the send was still inside them.
+    #[tokio::test]
+    async fn test_a_phone_first_sent_something_late_has_time_to_answer() {
+        for answers in [true, false] {
+            let (state, _t) = test_state();
+            let (certs, _pt) = peer_cert_manager();
+            pair(&state, &certs).await;
+            let mut peer = link(&state, &certs).await;
+            peer_says(&state, &mut peer).await;
+            let window = crate::protocol::quiet_link::QUIET_AFTER;
+            advance(window - std::time::Duration::from_secs(2)).await;
+            let id = PEER_ID.to_string();
+            let cm = &state.connection_manager;
+            cm.send_packet(&id, &Packet::ping()).await.expect("sent");
+            advance(std::time::Duration::from_secs(3)).await;
+            if answers {
+                peer_says(&state, &mut peer).await;
+            }
+            let linked = still_linked_after_a_silence(&state).await;
+            assert_eq!(linked, answers, "answers: {answers}");
+        }
     }
 
     /// A packet whose first part comes before an idle tick of the read and
@@ -1309,7 +1397,14 @@ mod handle_connection_tests {
 
     #[tokio::test]
     async fn test_other_links_may_be_silent() {
-        for who in ["spoke once", "is speaking", "not paired", "a laptop"] {
+        for who in [
+            "spoke once",
+            "answered",
+            "answered the first",
+            "is speaking",
+            "not paired",
+            "a laptop",
+        ] {
             let (state, _t) = test_state();
             let (certs, _pt) = peer_cert_manager();
             if who != "not paired" {
@@ -1317,6 +1412,20 @@ mod handle_connection_tests {
             }
             let mut peer = link(&state, &certs).await;
             if who == "spoke once" {
+                peer_send(&mut peer, &Packet::ping()).await;
+            }
+            if who == "answered the first" {
+                let id = PEER_ID.to_string();
+                let cm = &state.connection_manager;
+                cm.send_packet(&id, &Packet::ping()).await.expect("sent");
+                peer_says(&state, &mut peer).await;
+                cm.send_packet(&id, &Packet::ping()).await.expect("sent");
+            }
+            if who == "answered" {
+                let cm = &state.connection_manager;
+                cm.send_packet(&PEER_ID.to_string(), &Packet::ping())
+                    .await
+                    .expect("sent");
                 peer_send(&mut peer, &Packet::ping()).await;
             }
             if who == "is speaking" {
