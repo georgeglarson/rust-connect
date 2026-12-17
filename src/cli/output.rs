@@ -83,7 +83,7 @@ pub fn local_time(ms: i64) -> String {
     time_in(date, jiff::tz::TimeZone::system())
 }
 
-/// Maximum width of the NAME column, in letters, before truncation.
+/// Maximum width of the NAME column, in characters, before truncation.
 const MAX_NAME_WIDTH: usize = 30;
 
 /// A fingerprint in pairs, as KDE Connect shows it.
@@ -114,7 +114,7 @@ pub fn render_devices_table(rows: &[DeviceRow]) -> String {
         .map(|r| {
             [
                 short_id(&r.id),
-                truncate(&r.name, MAX_NAME_WIDTH),
+                truncate(&one_line(&r.name), MAX_NAME_WIDTH),
                 r.device_type.clone(),
                 r.state.clone(),
                 r.paired_at
@@ -211,7 +211,7 @@ mod tests {
         let rows = vec![
             DeviceRow {
                 id: "0123456789abcdef0123456789abcdef".to_string(),
-                name: "Pixel 8".to_string(),
+                name: "Pixel\n8".to_string(),
                 device_type: "phone".to_string(),
                 state: "connected".to_string(),
                 paired_at: Some("2026-07-30T12:34:56Z".to_string()),
@@ -238,7 +238,10 @@ mod tests {
 
         // Columns line up: both rows' NAME cells start at the header offset.
         let name_col = header.find("NAME").expect("header column");
-        assert!(lines[1][name_col..].starts_with("Pixel 8"));
+        assert!(
+            lines[1][name_col..].starts_with("Pixel\u{fffd}8"),
+            "one line"
+        );
         assert!(lines[2][name_col..].starts_with("Work Laptop"));
         assert!(lines[1].contains("01234567"));
         let paired = format_timestamp("2026-07-30T12:34:56Z");
@@ -275,11 +278,11 @@ mod tests {
         );
     }
 
-    /// Letters count, not their bytes: a name in another script has as much
-    /// room as an English one.
+    /// Characters count, not their bytes: a name in another script has as
+    /// much room as an English one.
     #[test]
-    fn test_truncate_counts_letters() {
-        let name = "Телефон Александра"; // 18 letters, 35 bytes
+    fn test_truncate_counts_characters() {
+        let name = "Телефон Александра"; // 18 characters, 35 bytes
         assert_eq!(truncate(name, MAX_NAME_WIDTH), name);
         assert_eq!(truncate(name, 18), name);
         assert_eq!(truncate(name, 10), "Телефон А…");
