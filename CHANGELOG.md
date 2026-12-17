@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one that sends nothing at all. The KDE Connect Android app can lose a new
   connection this way when the daemon restarts; until now it stayed
   connected with nothing arriving.
+- `rust-connect devices` shows when a device was paired in local time, as the
+  other commands show theirs, and not in UTC. A name has room for 30 letters
+  in every script; before, one in Cyrillic was cut after about 14.
 
 ## [0.5.1] - 2026-12-15
 
