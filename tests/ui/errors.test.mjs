@@ -227,7 +227,7 @@ test('resetting the settings clears the failure mark of the card lines', () => {
   card.classList.toggle('error', true);
   w.doc.querySelectorAll = (s) => (s === '.card-status' ? [card] : []);
   Object.assign(w.ctx, { lockSettings() {}, showFeatures() {}, showSettings() {} });
-  vm.runInContext('let settingsSeq = 0, scrollToCommands = false;', w.ctx);
+  vm.runInContext('let settingsSeq = 0, settingsResets = 0, scrollToCommands = false;', w.ctx);
   w.run('resetSettings');
   w.ctx.resetSettings();
   assert.ok(!red(card));
@@ -251,24 +251,23 @@ test('a failed read of the encryption details is red, and a good one is not', as
   w.ctx.encryptionText = () => 'fine';
   w.run('showEncryption');
   await w.ctx.showEncryption();
-  assert.equal(w.els['encryption-text'].textContent, 'it said no');
-  assert.ok(red(w.els['encryption-text']));
+  assert.equal(w.els['encryption-status'].textContent, 'it said no');
+  assert.ok(red(w.els['encryption-status']));
   w.ctx.fetchAPI = async () => ({ data: {} });
   await w.ctx.showEncryption();
   assert.equal(w.els['encryption-text'].textContent, 'fine');
-  assert.ok(!red(w.els['encryption-text']));
+  assert.ok(!red(w.els['encryption-status']));
 });
 
 test('no failure is written to a line through a variable', () => {
   const script = page.slice(page.indexOf('<script'));
-  assert.doesNotMatch(script, /getElementById\('encryption-text'\)\.textContent/);
   assert.doesNotMatch(script, /textContent = tr\('Could not load this conversation/);
 });
 
 test('a failed Stop for the ringing is cleared when the banner changes', async () => {
   const w = world();
   w.ctx.knownDevices = [];
-  vm.runInContext('let ringingSeq = 0;', w.ctx);
+  vm.runInContext('let ringingSeq = 0, ringingShown = null;', w.ctx);
   w.run('showRinging', 'found');
   await w.ctx.found();
   assert.equal(w.els['ringing-status'].textContent, 'it said no');
@@ -322,4 +321,38 @@ test('a send that failed for a device no longer selected still reaches the Log',
   assert.equal(w.events[0][0], 'API_ERROR');
   assert.match(w.events[0][1], /a\.txt/);
   assert.match(w.events[0][1], /it said no/);
+});
+
+// ---- the re-review follow-ups
+
+test('the banner clears a failed Stop only when the ringing device changes', async () => {
+  const w = world();
+  w.ctx.knownDevices = [];
+  vm.runInContext('let ringingSeq = 0, ringingShown = null;', w.ctx);
+  w.run('showRinging', 'found');
+  w.ctx.showRinging('d');
+  await w.ctx.found();
+  assert.ok(red(w.els['ringing-status']));
+  w.ctx.showRinging('d');
+  assert.equal(w.els['ringing-status'].textContent, 'it said no', 'same device: kept');
+  w.ctx.showRinging('e');
+  assert.equal(w.els['ringing-status'].textContent, '', 'new device: cleared');
+});
+
+test('the encryption failure has a status line of its own, and the text is not a live region', async () => {
+  assert.match(markup, /<p class="card-status" role="status" id="encryption-status"><\/p>/);
+  assert.doesNotMatch(markup, /<pre id="encryption-text"[^>]*role=/);
+  const w = world();
+  w.els.encryption = w.node({ open: true });
+  w.ctx.encryptionText = () => 'fine';
+  w.run('showEncryption');
+  await w.ctx.showEncryption();
+  assert.equal(w.els['encryption-status'].textContent, 'it said no');
+  assert.ok(red(w.els['encryption-status']));
+  assert.equal(w.els['encryption-text']?.textContent ?? '', '');
+  w.ctx.fetchAPI = async () => ({ data: {} });
+  await w.ctx.showEncryption();
+  assert.equal(w.els['encryption-text'].textContent, 'fine');
+  assert.equal(w.els['encryption-status'].textContent, '');
+  assert.ok(!red(w.els['encryption-status']));
 });

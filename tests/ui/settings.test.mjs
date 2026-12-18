@@ -837,3 +837,70 @@ test('a refused text save is tried again with Enter, and the focus stays', async
   await tick();
   assert.equal(puts.length, 2);
 });
+
+// ---- the re-review follow-ups
+
+test('a slow success does not write Saved over a newer refusal on the same card line', async () => {
+  const w = commandWorld();
+  const x = w.button();
+  const y = w.button();
+  let release;
+  const slow = new Promise((r) => { release = r; });
+  w.ctx.fetchAPI = async (method, path, body) => {
+    if (method !== 'PUT') return { data: {} };
+    if ('battery_low' in body) { await slow; return { data: {} }; }
+    throw new Error('not allowed');
+  };
+  const first = w.ctx.saveSettings({ battery_low: true }, x);
+  await w.ctx.saveSettings({ battery_full: true }, y);
+  assert.equal(w.status.textContent, 'not allowed');
+  release();
+  await first;
+  assert.equal(w.status.textContent, 'not allowed');
+  assert.ok(red(w.status));
+  // A later success is a newer word and clears it.
+  w.ctx.fetchAPI = async () => ({ data: {} });
+  await w.ctx.saveSettings({ battery_full: true }, y);
+  assert.equal(w.status.textContent, 'Saved');
+});
+
+test('a refused text edited and then entered saves once more, not twice', async () => {
+  const w = enterWorld();
+  const puts = [];
+  let refuse = true;
+  w.ctx.fetchAPI = async (method, path, body) => {
+    if (method === 'PUT') { puts.push(body); if (refuse) throw new Error('no'); }
+    return { data: {} };
+  };
+  const field = w.node({ type: 'text', value: '/nope', shown: '/old' });
+  field.onchange = () => w.ctx.saveSettings({ receive_folder: field.value }, field);
+  await w.ctx.saveSettings({ receive_folder: '/nope' }, field);
+  refuse = false;
+  field.value = '/better';
+  // A browser fires change on blur once per edit.
+  let committed = '/nope';
+  field.blur = () => { if (field.value !== committed) { committed = field.value; field.onchange(); } };
+  w.ctx.enterSaves(field, {});
+  await tick();
+  field.blur();
+  await tick();
+  await tick();
+  assert.equal(puts.length, 2);
+  assert.equal(puts[1].receive_folder, '/better');
+});
+
+test('a refusal that arrives after another device was selected leaves no mark, and a reset clears marks', async () => {
+  const w = enterWorld();
+  w.ctx.fetchAPI = async () => { w.ctx.currentDeviceId = 'other'; throw new Error('no'); };
+  const field = w.node({ type: 'text', value: 'x', shown: '' });
+  await w.ctx.saveSettings({ receive_folder: 'x' }, field);
+  assert.notEqual(field.refused, true);
+  field.refused = true;
+  field.refusedValue = 'x';
+  Object.assign(w.ctx, { lockSettings() {}, showFeatures() {}, showSettings() {} });
+  w.doc.querySelectorAll = (s) => (s === '[data-setting]' ? [field] : []);
+  vm.runInContext('let scrollToCommands = false, settingsResets = 0;', w.ctx);
+  w.run('resetSettings');
+  w.ctx.resetSettings();
+  assert.equal(field.refused, false);
+});

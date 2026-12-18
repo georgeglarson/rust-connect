@@ -330,7 +330,8 @@
                             <div id="pairing-failure" class="warn-text my-md" style="display:none;"></div>
                             <details id="encryption" class="my-md" ontoggle="showEncryption()">
                                 <summary>Encryption</summary>
-                                <pre id="encryption-text" class="wrapped" role="status"></pre>
+                                <pre id="encryption-text" class="wrapped"></pre>
+                                <p class="card-status" role="status" id="encryption-status"></p>
                             </details>
                             <details class="my-md">
                                 <summary>Technical details</summary>
@@ -1449,7 +1450,7 @@
             // Enter that picks a word in an input method is not for the page.
             if (event?.isComposing) return;
             // A refused save is tried again as it is, the keyboard staying.
-            if (field.refused) {
+            if (field.refused && field.value === field.refusedValue) {
                 field.refused = false;
                 field.enterSave = true;
                 field.onchange?.();
@@ -1477,8 +1478,12 @@
 
         let scrollToCommands = false;
 
+        // Counts the resets, that a late answer can tell its visit from the next.
+        let settingsResets = 0;
+
         function resetSettings() {
             settingsSeq++;
+            settingsResets++;
             scrollToCommands = false;
             lockSettings(true);
             showFeatures([]);
@@ -1491,6 +1496,7 @@
             for (const status of document.querySelectorAll('.card-status')) sayOn(status, '');
             // A switch that was being saved for the last device is free again.
             for (const box of document.querySelectorAll('[data-feature] input.switch')) box.disabled = false;
+            for (const field of document.querySelectorAll('[data-setting]')) field.refused = false;
         }
 
         // Where a field says how it went: the status line of its card, or
@@ -1536,13 +1542,15 @@
                 // A save counts when a newer one overtook it; a read does not.
                 if (!change && !current()) return;
                 if (change && field) field.refused = false;
-                if (change) sayOn(status, tr('Saved'));
+                // A newer refusal on this line is not written over by a slow success.
+                if (change && !(status.failedTurn > turn)) sayOn(status, tr('Saved'));
                 if (current()) show(res);
                 return true;
             } catch (e) {
                 // A refusal is said even when something newer is on screen.
-                if (change && field?.type === 'text') field.refused = true;
                 if (currentDeviceId !== device) return;
+                if (change && field?.type === 'text') { field.refused = true; field.refusedValue = field.value; }
+                status.failedTurn = turn;
                 sayOn(status, tr(e.message), true);
                 if (!current()) return;
                 // A box that was not saved goes back; a path stays, to be
@@ -1646,7 +1654,8 @@
             const inUse = document.activeElement === box;
             // Once another device is selected the switch is its own, and the
             // reset of the settings has freed it.
-            const here = () => currentDeviceId === device;
+            const visit = settingsResets;
+            const here = () => currentDeviceId === device && settingsResets === visit;
             box.disabled = true;
             try {
                 await fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked });
@@ -2233,11 +2242,14 @@
 
         // While this computer rings for a device that looks for it.
         let ringingSeq = 0;
+        let ringingShown = null;
 
         function showRinging(device) {
             ringingSeq++;
-            // A failed Stop belongs to the ringing that has just changed.
-            sayIn('ringing-status', '');
+            // A failed Stop belongs to the ringing that has just changed, not to
+            // a fresh snapshot of the same one.
+            if (device !== ringingShown) sayIn('ringing-status', '');
+            ringingShown = device;
             document.getElementById('ringing').style.display = device ? '' : 'none';
             const name = knownDevices.find((d) => d.id === device)?.name || tr('A device');
             document.getElementById('ringing-for').textContent = device ? tr('{name} is looking for this computer.', { name }) : '';
@@ -2315,7 +2327,8 @@
             if (encryption.dataset.device !== d.id || d.pair_state !== 'paired') {
                 encryption.dataset.device = d.id;
                 encryption.open = false;
-                sayIn('encryption-text', '');
+                document.getElementById('encryption-text').textContent = '';
+                sayIn('encryption-status', '');
             }
         }
 
@@ -2349,7 +2362,9 @@
                 text = tr(e.message);
                 failed = true;
             }
-            if (device === currentDeviceId) sayIn('encryption-text', text, failed);
+            if (device !== currentDeviceId) return;
+            sayIn('encryption-status', failed ? text : '', failed);
+            if (!failed) document.getElementById('encryption-text').textContent = text;
         }
 
         // --- Generic Actions ---

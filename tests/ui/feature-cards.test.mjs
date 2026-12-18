@@ -162,7 +162,7 @@ function build() {
       querySelectorAll: (sel) => root.all(sel),
     },
   });
-  vm.runInContext(`${sayInSource}\n${tables}\nlet scrollToCommands = false;\n${page.slice(page.indexOf('function statusFor('), page.indexOf('// The box that shows a password'))}${page.slice(page.indexOf('// A card for a plugin that has'), page.indexOf('// The dialog opens on the computer'))}`, ctx);
+  vm.runInContext(`${sayInSource}\n${tables}\nlet scrollToCommands = false, settingsResets = 0;\n${page.slice(page.indexOf('function statusFor('), page.indexOf('// The box that shows a password'))}${page.slice(page.indexOf('// A card for a plugin that has'), page.indexOf('// The dialog opens on the computer'))}`, ctx);
   return { ctx, root, other, puts, card: (name) => root.all('[data-feature]').find((c) => c.dataset.feature === name) };
 }
 
@@ -231,6 +231,7 @@ test('a switch used by keyboard has its focus after the save', async () => {
   w.doc.activeElement = box;
   w.ctx.statusFor = () => w.node();
   w.ctx.fetchAPI = async () => { w.doc.activeElement = w.doc.body; return {}; };
+  vm.runInContext('let settingsResets = 0;', w.ctx);
   w.run('switchFeature');
   await w.ctx.switchFeature('ping', box);
   assert.equal(w.doc.activeElement, box);
@@ -242,6 +243,7 @@ test('a switch that was not in use does not take the focus', async () => {
   const box = w.node({ checked: true });
   w.ctx.statusFor = () => w.node();
   w.ctx.fetchAPI = async () => ({});
+  vm.runInContext('let settingsResets = 0;', w.ctx);
   w.run('switchFeature');
   await w.ctx.switchFeature('ping', box);
   assert.equal(w.doc.activeElement, w.doc.body);
@@ -252,6 +254,7 @@ test('a switch that was refused says so in red, and a later Saved clears it', as
   const status = w.node();
   w.ctx.statusFor = () => status;
   const box = w.node({ checked: true });
+  vm.runInContext('let settingsResets = 0;', w.ctx);
   w.run('switchFeature');
   await w.ctx.switchFeature('ping', box);
   assert.equal(status.textContent, 'it said no');
@@ -281,6 +284,7 @@ test('a switch refused after another device was selected leaves that device alon
   w.ctx.statusFor = () => w.node();
   let fail;
   w.ctx.fetchAPI = () => new Promise((_, no) => { fail = no; });
+  vm.runInContext('let settingsResets = 0;', w.ctx);
   w.run('switchFeature');
   const switching = w.ctx.switchFeature('ping', box);
   assert.equal(box.disabled, true);
@@ -306,7 +310,27 @@ test('a switch granted after another device was selected does not touch the opti
   box.closest = () => ({ querySelector: () => options });
   w.ctx.statusFor = () => w.node();
   w.ctx.fetchAPI = async () => { w.ctx.currentDeviceId = 'b'; return {}; };
+  vm.runInContext('let settingsResets = 0;', w.ctx);
   w.run('switchFeature');
   await w.ctx.switchFeature('ping', box);
   assert.equal(options.disabled, false);
+});
+
+test('a late failure from the first visit to a device leaves the second visit alone', async () => {
+  const w = world();
+  const box = w.node({ checked: true });
+  box.closest = () => null;
+  w.ctx.statusFor = () => w.node();
+  let fail;
+  w.ctx.fetchAPI = () => new Promise((_, no) => { fail = no; });
+  vm.runInContext('let settingsSeq = 0, settingsResets = 0, scrollToCommands = false;', w.ctx);
+  Object.assign(w.ctx, { lockSettings() {}, showFeatures() {}, showSettings() {} });
+  w.run('switchFeature', 'resetSettings');
+  const switching = w.ctx.switchFeature('ping', box);
+  // A to B and back to A: the reset of the second visit frees and sets the switch.
+  w.ctx.resetSettings();
+  box.checked = false;
+  fail(new Error('no'));
+  await switching;
+  assert.equal(box.checked, false, 'the fresh state is not flipped');
 });
