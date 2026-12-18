@@ -113,7 +113,8 @@ test('a device row says its type and state in the page language, styled by the r
   // Said, but with no class of their own.
   const plain = [['discovered', 'Discovered'], ['pairing', 'Pairing']];
   const devices = kinds.map(([type], i) => ({ id: `d${i}`, name: 'x', device_type: type, state: states[i % 3][0] }));
-  // What the page does not know is shown as it came, with no class of its own.
+  // What the page does not know (a page kept open against a newer daemon)
+  // is shown as it came, with no class of its own.
   devices.push({ id: 'u', name: 'x', device_type: 'toaster', state: 'Glowing' });
   w.ctx.renderDevices(devices);
   const badges = (row) => row.children[2].children;

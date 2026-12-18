@@ -65,11 +65,11 @@
         .group-title { font-size: 0.9rem; color: var(--muted); margin: 1.5rem 0 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
         .feature { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 0.75rem; }
         .feature-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+        .feature-about { color: var(--muted); font-size: 0.8rem; text-align: end; }
         .feature-options { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
         .card-status { font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem; }
         [role="status"].error { color: var(--danger-text); }
         .feature-title { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; max-width: 100%; }
-        .feature-about { color: var(--muted); font-size: 0.8rem; text-align: end; }
         .settings-column { max-width: 45rem; }
         .list { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 0.5rem 1rem; max-height: 300px; overflow-y: auto; font-size: 0.875rem; }
         .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
@@ -215,10 +215,10 @@
             .device-item .pair-key { flex-basis: 100%; margin: 0; }
             /* A feature's description goes under its title, the full width. */
             .feature-head { row-gap: 0.4rem; }
+            .feature-about { flex-basis: 100%; text-align: start; }
             /* This computer and Help, moved after the device's pane. */
             .layout > #sidebar-more { padding: 1rem; background: var(--surface); border-top: 1px solid var(--border); }
             .layout > #sidebar-more > :first-child { margin-top: 0; }
-            .feature-about { flex-basis: 100%; text-align: start; }
         }
     </style>
 </head>
@@ -253,55 +253,55 @@
                 <div id="device-list">Loading...</div>
                 <!-- After the device's pane on a narrow screen: placeSidebarMore. -->
                 <div id="sidebar-more">
-                <details id="computer" class="mt-lg" ontoggle="saveComputer()">
-                    <summary>This computer</summary>
-                    <fieldset id="computer-form" class="mt-md" disabled>
-                        <label for="computer-name">Name other devices show</label>
-                        <div class="row">
-                            <input type="text" id="computer-name" maxlength="32" onchange="saveComputer({ name: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="grow">
-                        </div>
-                        <label><input type="checkbox" id="computer-visible" onchange="saveComputer({ visible: this.checked }, this)"> New devices can find it</label>
-                        <p class="hint">Paired devices find it either way.</p>
-                        <label><input type="checkbox" id="computer-lan" onchange="saveComputer({ lan: this.checked }, this)"> Connect over the network</label>
-                        <label><input type="checkbox" id="computer-bluetooth" onchange="saveComputer({ bluetooth: this.checked }, this)"> Connect over Bluetooth</label>
-                        <p class="hint">For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way.</p>
-                        <div id="computer-bluetooth-problem" class="warn-text" role="status"></div>
-                        <label><input type="checkbox" id="computer-tray" onchange="saveComputer({ tray: this.checked }, this)"> Icon in the desktop's tray</label>
-                        <label><input type="checkbox" id="computer-shortcuts" onchange="saveComputer({ shortcuts: this.checked }, this)"> Keyboard shortcuts</label>
-                        <div id="computer-shortcut-keys" class="hint"></div>
-                        <label><input type="checkbox" id="computer-browser" onchange="saveComputer({ browser: this.checked }, this)"> Send pages and links from the browser</label>
-                        <p data-tr class="hint">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
-                        <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
-                        <div id="computer-addresses"></div>
-                        <div class="row">
-                            <input type="text" id="new-address" placeholder="IP address or host name" class="grow">
-                            <button id="add-address" onclick="addAddress()">Add</button>
-                        </div>
-                        <details class="mt-md">
-                            <summary>What tells you of events</summary>
-                            <div id="computer-alerts"></div>
-                            <p class="hint">Without a file it is the desktop's own sound. "Do not disturb" keeps all of them quiet.</p>
-                        </details>
-                    </fieldset>
-                    <p id="computer-status" role="status"></p>
-                </details>
-                <details class="mt-lg help" ontoggle="showAbout()">
-                    <summary>Help and about</summary>
-                    <h4 class="mt-md">A phone does not appear</h4>
-                    <ol>
-                        <li>Install KDE Connect on it and keep it open the first time.</li>
-                        <li>Have it on the same network as this computer. Guest networks usually keep devices apart.</li>
-                        <li>Let ports 1714 to 1764, TCP and UDP, through this computer's firewall.</li>
-                        <li>Across a VPN, add its address under "This computer".</li>
-                    </ol>
-                    <h4 class="mt-md">Something does not work</h4>
-                    <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/blob/main/docs/troubleshooting.md">Known problems and what to do</a></p>
-                    <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/issues">Report one, or ask for something</a></p>
-                    <p>For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it.</p>
-                    <p><button id="report-log" class="secondary" onclick="reportLog()">Start a log</button> <span id="report-status" role="status"></span></p>
-                    <p id="about" class="muted mt-md"></p>
-                    <p class="muted">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
-                </details>
+                    <details id="computer" class="mt-lg" ontoggle="saveComputer()">
+                        <summary>This computer</summary>
+                        <fieldset id="computer-form" class="mt-md" disabled>
+                            <label for="computer-name">Name other devices show</label>
+                            <div class="row">
+                                <input type="text" id="computer-name" maxlength="32" onchange="saveComputer({ name: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="grow">
+                            </div>
+                            <label><input type="checkbox" id="computer-visible" onchange="saveComputer({ visible: this.checked }, this)"> New devices can find it</label>
+                            <p class="hint">Paired devices find it either way.</p>
+                            <label><input type="checkbox" id="computer-lan" onchange="saveComputer({ lan: this.checked }, this)"> Connect over the network</label>
+                            <label><input type="checkbox" id="computer-bluetooth" onchange="saveComputer({ bluetooth: this.checked }, this)"> Connect over Bluetooth</label>
+                            <p class="hint">For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way.</p>
+                            <div id="computer-bluetooth-problem" class="warn-text" role="status"></div>
+                            <label><input type="checkbox" id="computer-tray" onchange="saveComputer({ tray: this.checked }, this)"> Icon in the desktop's tray</label>
+                            <label><input type="checkbox" id="computer-shortcuts" onchange="saveComputer({ shortcuts: this.checked }, this)"> Keyboard shortcuts</label>
+                            <div id="computer-shortcut-keys" class="hint"></div>
+                            <label><input type="checkbox" id="computer-browser" onchange="saveComputer({ browser: this.checked }, this)"> Send pages and links from the browser</label>
+                            <p data-tr class="hint">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
+                            <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
+                            <div id="computer-addresses"></div>
+                            <div class="row">
+                                <input type="text" id="new-address" placeholder="IP address or host name" class="grow">
+                                <button id="add-address" onclick="addAddress()">Add</button>
+                            </div>
+                            <details class="mt-md">
+                                <summary>What tells you of events</summary>
+                                <div id="computer-alerts"></div>
+                                <p class="hint">Without a file it is the desktop's own sound. "Do not disturb" keeps all of them quiet.</p>
+                            </details>
+                        </fieldset>
+                        <p id="computer-status" role="status"></p>
+                    </details>
+                    <details class="mt-lg help" ontoggle="showAbout()">
+                        <summary>Help and about</summary>
+                        <h4 class="mt-md">A phone does not appear</h4>
+                        <ol>
+                            <li>Install KDE Connect on it and keep it open the first time.</li>
+                            <li>Have it on the same network as this computer. Guest networks usually keep devices apart.</li>
+                            <li>Let ports 1714 to 1764, TCP and UDP, through this computer's firewall.</li>
+                            <li>Across a VPN, add its address under "This computer".</li>
+                        </ol>
+                        <h4 class="mt-md">Something does not work</h4>
+                        <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/blob/main/docs/troubleshooting.md">Known problems and what to do</a></p>
+                        <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/issues">Report one, or ask for something</a></p>
+                        <p>For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it.</p>
+                        <p><button id="report-log" class="secondary" onclick="reportLog()">Start a log</button> <span id="report-status" role="status"></span></p>
+                        <p id="about" class="muted mt-md"></p>
+                        <p class="muted">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
+                    </details>
                 </div>
             </div>
             
@@ -1103,8 +1103,8 @@
             discovered: tr('Discovered'), pairing: tr('Pairing'),
             paired: tr('Paired'), connected: tr('Connected'), disconnected: tr('Disconnected'),
         };
-        // Said in the page's language; a value the page does not know is
-        // shown as it came.
+        // Said in the page's language. A value the page does not know is
+        // shown as it came: a page kept open against a newer daemon.
         function shownAs(known, value) {
             return Object.hasOwn(known, value) ? known[value] : String(value ?? '');
         }
@@ -4788,7 +4788,7 @@
             };
         }
 
-        // msg must be trusted text; it is set as text, never as markup.
+        // msg may be anything: it is set as text, never as markup.
         function logEvent(type, msg) {
             const el = document.getElementById('event-log');
             if (!el) return;

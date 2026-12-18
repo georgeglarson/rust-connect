@@ -34,6 +34,9 @@ Keep these as they are in the English text:
   You can move them within the sentence.
 - `%1` and the like, the same for the widget.
 - tags such as `<code>`, and what is between backquotes.
+- the shape of the menu's search words (`phone;android;…`): a list split by the
+  ASCII `;`, which also ends it. Not your language's own semicolon, and not a
+  comma.
 
 Georgian, Icelandic, Interlingue, Irish, Malayalam, Sanskrit and West Frisian
 have only what people had translated for KDE Connect and GSConnect. What a machine

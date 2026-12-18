@@ -15,7 +15,7 @@ export const functions = (...names) => names.map((name) => {
   return page.slice(start, page.indexOf('\n        }\n', start) + 11);
 }).join('\n');
 
-// An element as far as the page uses one; `focus` moves the document's focus.
+// Puts nodes under a parent, as the DOM does: out of where they were.
 function adopt(doc, parent, nodes) {
   for (const child of nodes) {
     if (!child || typeof child !== 'object') continue;
@@ -27,6 +27,7 @@ function adopt(doc, parent, nodes) {
   return nodes;
 }
 
+// An element as far as the page uses one; `focus` moves the document's focus.
 export function node(doc, extra = {}) {
   const classes = new Set();
   const el = {

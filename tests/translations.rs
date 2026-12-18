@@ -298,9 +298,11 @@ fn texts_are_found_where_they_are() {
 
 /// The launcher's keywords, as the desktop entry spec reads them: a list
 /// split by ASCII ';', which also ends it. Another language's semicolon
-/// (Persian '؛', Chinese '；') or comma makes the whole list one keyword.
+/// (Persian '؛', Chinese '；') makes the whole list one keyword. Commas are
+/// house style: the spec allows them in a keyword, but here one is a
+/// separator gone wrong.
 #[test]
-fn the_launchers_keywords_are_a_list_in_every_language() {
+fn the_launchers_keywords_are_a_list_in_languages_that_translate_them() {
     let entry = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/desktop/rust-connect.desktop"),
     )
