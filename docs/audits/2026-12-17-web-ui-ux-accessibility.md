@@ -1,7 +1,7 @@
 ---
 date: 2026-12-17
 scope: src/api/ui/index.html (the page at /ui), as of main c09ce5b
-method: read the whole markup and the code that builds the tabs and settings; computed WCAG 2.2 contrast for every colour pair in the stylesheet; counted patterns with grep. Not done: a rendered look in a browser (a fresh tab lands on sign-in and the key was not pasted in), a screen-reader run, axe or Lighthouse.
+method: read the whole markup and the code that builds the tabs and settings; computed WCAG 2.2 contrast for every colour pair in the stylesheet; counted patterns with grep. Rendered on a 3840px-wide window, Settings tab of a Galaxy S21. Not done: a screen-reader run, axe or Lighthouse.
 ---
 
 # Web UI: UX and accessibility audit
@@ -83,7 +83,15 @@ beyond a heading. Findings are ranked by how much they cost someone using it.
 - `<html lang="en">` is fixed although the page is translated (po/); the
   `lang` should follow the chosen language.
 
-## 6. Layout (low)
+## 6. Layout (high on a wide screen)
+
+- No maximum width. On a 3840px window text fields run about 2000px wide
+  and their Save buttons sit at the far right edge, a long way from the
+  label they belong to. The notification app list puts each app's name at
+  the left and its exception field and Save button at the right, with the
+  screen between them.
+- The app list adds a Save button per application, so the Settings tab
+  has eight Save buttons, not three.
 
 - No media queries: the sidebar is a fixed 300px, so a narrow window or a
   phone browser squeezes the main pane.
