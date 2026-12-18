@@ -67,6 +67,7 @@
         .feature-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
         .feature-options { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
         .card-status { font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem; }
+        .card-status.error { color: var(--danger-text); }
         .feature-title { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; white-space: nowrap; }
         .feature-about { color: var(--muted); font-size: 0.8rem; text-align: end; }
         .feature-options:disabled { opacity: 0.5; }
@@ -424,7 +425,7 @@
                                 <div id="clipboard-status" class="hint">Never synced</div>
                             </div>
                             <div class="row">
-                                <textarea id="clipboard-content" rows="4" aria-label="Clipboard content will appear here..." placeholder="Clipboard content will appear here..."></textarea>
+                                <textarea id="clipboard-content" rows="4" aria-label="Clipboard" placeholder="Clipboard content will appear here..."></textarea>
                             </div>
                             <div class="btn-row">
                                 <button onclick="setClipboard()">Send this text to every device</button>
@@ -1108,6 +1109,14 @@
                 apiKey = (await resp.json()).data.api_key;
                 localStorage.setItem('rust_connect_api_key', apiKey);
             } catch { /* the page says that the daemon is gone */ }
+        }
+
+        // Says in a status line how an action went; a failure looks like one.
+        function sayIn(id, text, failed = false) {
+            const line = document.getElementById(id);
+            if (!line) return;
+            line.textContent = text;
+            line.classList?.toggle?.('error', failed && !!text);
         }
 
         async function fetchAPI(method, path, body = null) {
@@ -1928,9 +1937,9 @@
             const device = currentDeviceId;
             if (!device) return;
             try {
-                document.getElementById('core-status').textContent = '';
+                sayIn('core-status', '');
                 await fetchAPI('POST', `/devices/${device}/lock`, { action: lock ? 'lock' : 'unlock' });
-            } catch (e) { document.getElementById('core-status').textContent = tr(e.message); }
+            } catch (e) { if (currentDeviceId === device) sayIn('core-status', tr(e.message), true); }
         }
 
         // --- Extra monitor ---
@@ -1961,9 +1970,9 @@
             const device = currentDeviceId;
             if (!device) return;
             try {
-                document.getElementById('core-status').textContent = '';
+                sayIn('core-status', '');
                 await fetchAPI(use ? 'POST' : 'DELETE', `/devices/${device}/virtualmonitor`);
-            } catch (e) { document.getElementById('core-status').textContent = tr(e.message); }
+            } catch (e) { if (currentDeviceId === device) sayIn('core-status', tr(e.message), true); }
         }
 
         // --- This computer ---
@@ -2131,7 +2140,7 @@
                 await fetchAPI('POST', '/computer/found');
                 // It may ring again by now.
                 if (turn === ringingSeq) showRinging(null);
-            } catch (e) { document.getElementById('ringing-status').textContent = tr(e.message); }
+            } catch (e) { sayIn('ringing-status', tr(e.message), true); }
         }
 
         async function addAddress() {
@@ -2195,11 +2204,12 @@
         }
 
         async function cancelPairing() {
-            if (!currentDeviceId) return;
+            const device = currentDeviceId;
+            if (!device) return;
             try {
-                document.getElementById('core-status').textContent = '';
-                await fetchAPI('DELETE', `/devices/${currentDeviceId}/pair`);
-            } catch (e) { document.getElementById('core-status').textContent = tr(e.message); }
+                sayIn('core-status', '');
+                await fetchAPI('DELETE', `/devices/${device}/pair`);
+            } catch (e) { if (currentDeviceId === device) sayIn('core-status', tr(e.message), true); }
             loadDevices();
         }
 
@@ -2228,9 +2238,10 @@
         // --- Generic Actions ---
         
         async function action(pathSegment) {
-            if (!currentDeviceId) return;
+            const device = currentDeviceId;
+            if (!device) return;
             try {
-                document.getElementById('core-status').textContent = '';
+                sayIn('core-status', '');
                 const method = (pathSegment === 'unpair') ? 'DELETE' : 'POST';
                 let body = null;
                 let path = `/devices/${currentDeviceId}/${pathSegment}`;
@@ -2246,17 +2257,17 @@
                 await fetchAPI(method, path, body);
                 logEvent('ACTION', `Triggered ${pathSegment}`);
                 setTimeout(loadDevices, 1000);
-            } catch(e) { document.getElementById('core-status').textContent = tr(e.message); }
+            } catch(e) { if (currentDeviceId === device) sayIn('core-status', tr(e.message), true); }
         }
 
         async function requestData(plugin) {
-            if (!currentDeviceId) return;
-            const status = document.getElementById(`${plugin}-status`);
+            const device = currentDeviceId;
+            if (!device) return;
             try {
-                status.textContent = '';
+                sayIn(`${plugin}-status`, '');
                 await fetchAPI('POST', `/devices/${currentDeviceId}/${plugin}/request`);
                 logEvent('ACTION', `Requested update for ${plugin}`);
-            } catch(e) { status.textContent = tr(e.message); }
+            } catch(e) { if (currentDeviceId === device) sayIn(`${plugin}-status`, tr(e.message), true); }
         }
 
         async function refreshData(plugin) {
@@ -2406,9 +2417,8 @@
                 el.onclick = async () => {
                     el.disabled = true;
                     pressed.set(name, el);
-                    const status = document.getElementById('notifications-status');
-                    status.textContent = '';
-                    await run().catch((e) => { status.textContent = tr(e.message); });
+                    sayIn('notifications-status', '');
+                    await run().catch((e) => sayIn('notifications-status', tr(e.message), true));
                     // News may have put another in its place.
                     (pressed.get(name) ?? el).disabled = false;
                     pressed.delete(name);
@@ -2448,11 +2458,10 @@
 
         async function dismissAllNotifications() {
             const notes = (lastNotifications.notifications || []).filter((n) => n.isClearable && !awayDevices.has(n.deviceId));
-            const status = document.getElementById('notifications-status');
-            status.textContent = '';
+            sayIn('notifications-status', '');
             for (const n of notes) {
                 await fetchAPI('POST', `/devices/${n.deviceId}/notification/${encodeURIComponent(n.id)}/dismiss`)
-                    .catch((e) => { status.textContent = tr(e.message); });
+                    .catch((e) => sayIn('notifications-status', tr(e.message), true));
             }
         }
 
@@ -2825,10 +2834,10 @@
         async function setClipboard() {
             const content = document.getElementById('clipboard-content').value;
             try {
-                document.getElementById('clipboard-result').textContent = '';
+                sayIn('clipboard-result', '');
                 await fetchAPI('POST', '/clipboard', { content });
                 logEvent('ACTION', 'Sent text to clipboard');
-            } catch(e) { document.getElementById('clipboard-result').textContent = tr(e.message); }
+            } catch(e) { sayIn('clipboard-result', tr(e.message), true); }
         }
 
         // `work` answers what to say about it.
@@ -2854,13 +2863,13 @@
         });
 
         async function sendNotification() {
-            if (!currentDeviceId) return;
+            const device = currentDeviceId;
+            if (!device) return;
             const title = document.getElementById('notif-title').value;
             const body = document.getElementById('notif-body').value;
-            const status = document.getElementById('send-notification-status');
             try {
-                status.textContent = '';
-                await fetchAPI('POST', `/devices/${currentDeviceId}/notification`, { 
+                sayIn('send-notification-status', '');
+                await fetchAPI('POST', `/devices/${device}/notification`, { 
                     id: Math.floor(Math.random()*100000).toString(),
                     title: title || tr('Test Notification'),
                     text: body || tr('Hello from rust-connect!'),
@@ -2869,7 +2878,7 @@
                 logEvent('ACTION', 'Sent test notification');
                 document.getElementById('notif-title').value = '';
                 document.getElementById('notif-body').value = '';
-            } catch(e) { status.textContent = tr(e.message); }
+            } catch(e) { if (currentDeviceId === device) sayIn('send-notification-status', tr(e.message), true); }
         }
 
         function scheduleCallsRefresh() {
@@ -3625,12 +3634,13 @@
         let playersOf = null;
 
         async function askPlayer(player, command) {
-            if (!currentDeviceId) return;
+            const device = currentDeviceId;
+            if (!device) return;
             try {
-                document.getElementById('mpris-status').textContent = '';
-                await fetchAPI('POST', `/devices/${currentDeviceId}/mpris/${encodeURIComponent(player)}/action`, command);
+                sayIn('mpris-status', '');
+                await fetchAPI('POST', `/devices/${device}/mpris/${encodeURIComponent(player)}/action`, command);
                 logEvent('ACTION', `${Object.values(command)[0]} on ${player}`);
-            } catch(e) { document.getElementById('mpris-status').textContent = tr(e.message); }
+            } catch(e) { if (currentDeviceId === device) sayIn('mpris-status', tr(e.message), true); }
         }
 
         function showPlayers(now) {
@@ -3796,7 +3806,7 @@
                     if (!resp.ok) throw new Error((await resp.json()).error?.message || tr('HTTP {status}', { status: resp.status }));
                     logEvent('ACTION', `Sent ${file.name}`);
                 } catch (e) {
-                    await sendingFailed(batch, file.name, e.message);
+                    await sendingFailed(device, batch, file.name, e.message);
                     return;
                 }
             }
@@ -3804,11 +3814,11 @@
 
         // When the connection broke while a file was going out, the daemon
         // knows better why.
-        async function sendingFailed(batch, name, message) {
+        async function sendingFailed(device, batch, name, message) {
             const mine = (await loadTransfers()).find((t) => t.batch === batch);
             if (mine?.state === 'cancelled' || mine?.state === 'done') return;
             if (mine?.state === 'running') cancelTransfer(mine.id).catch(() => {});
-            document.getElementById('transfers-status').textContent = tr('{name} was not sent: {error}', { name, error: tr(mine?.error || message) });
+            if (currentDeviceId === device) sayIn('transfers-status', tr('{name} was not sent: {error}', { name, error: tr(mine?.error || message) }), true);
         }
 
         async function sendText() {
@@ -3837,7 +3847,7 @@
             dragFiles(event, false);
             const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
             if (entries.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
-                document.getElementById('transfers-status').textContent = tr('A folder cannot be sent. Open it and choose its files.');
+                sayIn('transfers-status', tr('A folder cannot be sent. Open it and choose its files.'), true);
                 return;
             }
             const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/);
@@ -3921,7 +3931,7 @@
                 const cancel = document.createElement('button');
                 cancel.className = 'secondary';
                 cancel.textContent = tr('Cancel');
-                cancel.onclick = () => cancelTransfer(t.id).catch((e) => { document.getElementById('transfers-status').textContent = tr(e.message); });
+                cancel.onclick = () => cancelTransfer(t.id).catch((e) => { if (currentDeviceId === t.device_id) sayIn('transfers-status', tr(e.message), true); });
                 row.append(bar, cancel);
                 const about = ({ device_id, direction, state, files, filename, bytes }) =>
                     JSON.stringify([device_id, direction, state, files, files > 1 || filename, bytes]);
@@ -4003,12 +4013,13 @@
         let outputsOf = null;
 
         async function askOutput(name, change) {
-            if (!currentDeviceId) return;
+            const device = currentDeviceId;
+            if (!device) return;
             try {
-                document.getElementById('volume-status').textContent = '';
-                await fetchAPI('POST', `/devices/${currentDeviceId}/volume`, { name, ...change });
+                sayIn('volume-status', '');
+                await fetchAPI('POST', `/devices/${device}/volume`, { name, ...change });
                 logEvent('ACTION', `Changed the volume of ${name}`);
-            } catch(e) { document.getElementById('volume-status').textContent = tr(e.message); }
+            } catch(e) { if (currentDeviceId === device) sayIn('volume-status', tr(e.message), true); }
         }
 
         function showOutputs(now) {
@@ -4118,10 +4129,10 @@
         // is in English.
         async function askForCommand(device, what, name) {
             try {
-                document.getElementById('remote-commands-status').textContent = '';
+                sayIn('remote-commands-status', '');
                 await fetchAPI('POST', `/devices/${device}/remotecommands/${what}`);
                 logEvent('ACTION', name ? `Asked for ${name}` : 'Its list of commands opens on its own screen');
-            } catch (e) { document.getElementById('remote-commands-status').textContent = tr(e.message); }
+            } catch (e) { if (currentDeviceId === device) sayIn('remote-commands-status', tr(e.message), true); }
         }
 
         // --- SSE & Event Log ---

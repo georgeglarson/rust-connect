@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -24,7 +24,7 @@ function open(fetchAPI = async () => ({})) {
     loadDevices: () => { seen.loads++; },
     document: { getElementById: el },
   });
-  vm.runInContext(section, ctx);
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
   const shown = (id) => el(id).style.display !== 'none';
   return { ctx, el, seen, shown, render: (d) => ctx.renderPairing({ id: 'a', ...d }) };
 }

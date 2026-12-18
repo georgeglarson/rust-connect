@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Files ---');
@@ -17,13 +17,13 @@ const transfer = (over) => ({
   files: 1, files_done: 0, files_failed: 0, bytes_done: 0, bytes: 10, ...over,
 });
 
-function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
+function open({ answer = () => ({ ok: true }), transfers = [], deleteAnswer = answer } = {}) {
   const els = {};
   const element = (tag) => {
     const classes = new Set();
     return {
       tag, style: {}, children: [], textContent: '', classes,
-      classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name) },
+      classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
       append(...c) { this.children.push(...c); },
       replaceChildren(...c) { this.children = c; this.textContent = ''; },
     };
@@ -40,14 +40,14 @@ function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
     },
     fetchAPI: async (method, path, body) => {
       if (method === 'POST') { seen.posts.push({ path, body }); return answer(); }
-      if (method === 'DELETE') { seen.deleted.push(path); return answer(); }
+      if (method === 'DELETE') { seen.deleted.push(path); return deleteAnswer(); }
       return { data: { transfers: typeof transfers === 'function' ? transfers(seen) : transfers } };
     },
     logEvent: () => {},
     refreshData: (what) => seen.refreshed.push(what),
     document: { getElementById: el, createElement: element },
   });
-  vm.runInContext(section, ctx);
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
   const rows = () => el('transfers').children.map((row) => ({
     text: row.children[0].textContent,
     bar: row.children.find((c) => c.tag === 'progress'),
@@ -309,4 +309,22 @@ test('the drop area shows when files are over it', () => {
   assert.ok(p.el('share-drop').classes.has('over'));
   p.ctx.dragFiles(event, false);
   assert.ok(!p.el('share-drop').classes.has('over'));
+});
+
+test('a failed cancel says why in the transfers line, for the device it is about', async () => {
+  const p = open({ transfers: [transfer({ id: 3, direction: 'sending' })], deleteAnswer: () => { throw new Error('too late'); } });
+  await p.ctx.loadTransfers();
+  await p.rows()[0].cancel.onclick();
+  assert.equal(p.el('transfers-status').textContent, 'too late');
+  assert.ok(p.el('transfers-status').classes.has('error'));
+  p.el('transfers-status').textContent = '';
+  p.ctx.currentDeviceId = 'b';
+  await p.rows()[0].cancel.onclick();
+  assert.equal(p.el('transfers-status').textContent, '');
+});
+
+test('a failed send is not told in the pane of another device', async () => {
+  const p = open({ answer: () => { p.ctx.currentDeviceId = 'b'; throw new TypeError('NetworkError'); } });
+  await p.ctx.sendFiles([file('a')]);
+  assert.equal(p.el('transfers-status').textContent, '');
 });

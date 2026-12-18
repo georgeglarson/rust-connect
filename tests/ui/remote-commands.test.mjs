@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf("// --- The device's commands ---");
@@ -25,7 +25,7 @@ function open({ state = 'connected', answer }) {
     fetchAPI: async (method, path) => { seen.asked.push(`${method} ${path}`); return { data: await answer(method) }; },
     document: { createElement: element, getElementById: (id) => (els[id] ??= element()) },
   });
-  vm.runInContext(section, ctx);
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
   return { ctx, seen, list: () => els['remote-commands'], edit: () => els['edit-remote-commands'], says: () => els['remote-commands-status'] };
 }
 

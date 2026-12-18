@@ -11,3 +11,7 @@ export const trIn = (texts) => vm.runInNewContext(`(${source})`, { TEXTS: texts 
 
 /// In English.
 export const tr = trIn({});
+
+/// The status-line helper of the page, to run in the context of a test.
+const sayStart = page.indexOf('function sayIn(');
+export const sayInSource = page.slice(sayStart, page.indexOf('\n        }\n', sayStart) + 11);

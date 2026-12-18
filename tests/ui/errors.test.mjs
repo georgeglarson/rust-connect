@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const functions = (...names) => names.map((name) => {
@@ -23,7 +23,7 @@ function open(names, extra = {}) {
     document: { getElementById: el },
     ...extra,
   });
-  vm.runInContext(functions(...names), ctx);
+  vm.runInContext(`${sayInSource}\n${functions(...names)}`, ctx);
   return { ctx, el };
 }
 
@@ -87,13 +87,38 @@ test('a failed volume change shows in the volume pane', async () => {
   assert.equal(says(p, 'volume-status'), 'it said no');
 });
 
-test('a failed cancel of a transfer shows in the files pane', async () => {
-  const src = page.slice(page.indexOf('cancel.onclick = () => cancelTransfer'));
-  const line = src.slice(0, src.indexOf('\n'));
-  assert.match(line, /transfers-status/);
+test('a failure is not told in the pane of another device', async () => {
+  const gone = (p) => async () => { p.ctx.currentDeviceId = 'e'; throw new Error('it said no'); };
+  const cases = [
+    [['action'], (c) => c.action('ping'), 'core-status'],
+    [['lockDevice'], (c) => c.lockDevice(true), 'core-status'],
+    [['useAsMonitor'], (c) => c.useAsMonitor(true), 'core-status'],
+    [['cancelPairing'], (c) => c.cancelPairing(), 'core-status'],
+    [['requestData'], (c) => c.requestData('sms'), 'sms-status'],
+    [['sendNotification'], (c) => c.sendNotification(), 'send-notification-status'],
+    [['askPlayer'], (c) => c.askPlayer('vlc', {}), 'mpris-status'],
+    [['askOutput'], (c) => c.askOutput('hdmi', {}), 'volume-status'],
+    [['askForCommand'], (c) => c.askForCommand('d', 'edit'), 'remote-commands-status'],
+  ];
+  for (const [names, run, id] of cases) {
+    const p = open(names);
+    p.ctx.fetchAPI = gone(p);
+    await run(p.ctx);
+    assert.equal(says(p, id), '', names[0]);
+  }
 });
 
-test('the notification buttons show a failure in the notifications pane', () => {
-  const src = page.slice(page.indexOf('const button = (text, run, name'));
-  assert.match(src.slice(0, 700), /notifications-status/);
+test('a failure looks like one, and a line that is cleared does not', async () => {
+  const classes = new Set();
+  const p = open(['setClipboard']);
+  p.el('clipboard-result').classList = { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) };
+  await p.ctx.setClipboard();
+  assert.ok(classes.has('error'));
+  p.ctx.sayIn('clipboard-result', 'Sent');
+  assert.ok(!classes.has('error'));
+});
+
+test('a missing status line does not stop the action from reporting', async () => {
+  const p = open(['requestData'], { document: { getElementById: () => null } });
+  await p.ctx.requestData('battery');
 });

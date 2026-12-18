@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Extra monitor ---');
@@ -28,7 +28,7 @@ function open(answer) {
     },
     document: { getElementById: (id) => (id === 'core-status' ? status : button) },
   });
-  vm.runInContext(section, ctx);
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
   return { ctx, button, status, seen, isMonitor: () => vm.runInContext('isMonitor', ctx) };
 }
 

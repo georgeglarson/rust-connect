@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Volume ---');
@@ -28,7 +28,7 @@ function open() {
     logEvent() {},
     document: { getElementById: () => pane, createElement: node },
   });
-  vm.runInContext(section, ctx);
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
   const all = (el) => [el, ...el.children.flatMap(all)];
   const input = (type, i = 0) => all(pane.children[i]).find((e) => e.type === type);
   const texts = () => all(pane).map((e) => e.textContent).filter(Boolean);
