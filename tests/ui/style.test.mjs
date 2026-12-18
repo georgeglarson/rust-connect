@@ -78,7 +78,7 @@ test('red means removal', () => {
   }
   // In the script: the Remove of an offered command and the Remove of an address.
   assert.equal(script.match(/danger/g).length, 2);
-  assert.match(script, /button\(tr\('Remove'\), \(\) => saveCommand\(key, null, \[\]\), 'danger'\)/);
+  assert.match(script, /button\(tr\('Remove'\), \(b\) => saveCommand\(key, null, \[\], b\), 'danger'\)/);
   assert.match(script, /remove\.className = 'danger';\s*remove\.textContent = tr\('Remove'\)/);
 });
 

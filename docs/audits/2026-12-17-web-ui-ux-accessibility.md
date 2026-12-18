@@ -131,10 +131,14 @@ checks the key ones and fails if a colour is written outside the tokens.
   it to the browser's language and direction in `src/api/handlers/ui.rs`.)
 
 Result:
-- Focus outline: fixed in 1205108 (a 2px `--focus` ring on `:focus-visible`).
+- Focus outline: fixed in 1205108 (a 2px `--focus` ring on `:focus-visible`),
+  and on the yellow ringing banner too (the ring is `--on-accent` there).
 - Errors only in the Log tab: fixed in 55d3ca9, dcb7590 and 158035e (an error
-  now shows in the pane's own status line, guarded by device, and every
-  failure line is red).
+  now shows in the pane's own status line, guarded by device. Every
+  failure line is red, including the settings, switches, commands, computer,
+  search, control, files and log lines, and the next word clears the mark;
+  the Messages "Ask the phone again" has a line of its own that stays in view
+  when no conversation is open).
 - Touchpad: partly fixed in 55d3ca9. The pad now says "By keyboard, use the
   buttons below". Not fixed: the pad itself still cannot be reached by
   keyboard; the buttons below are the keyboard path.

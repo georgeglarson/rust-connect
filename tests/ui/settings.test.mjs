@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -31,7 +31,7 @@ function open(fetchAPI, hostname = 'localhost') {
   });
   const start = page.indexOf('let settingsSeq = 0;');
   const end = page.indexOf('async function refreshDeviceState(');
-  vm.runInContext(page.slice(page.indexOf('const FEATURES = {'), page.indexOf('function showSetup(')) + page.slice(start, end), ctx);
+  vm.runInContext(sayInSource + page.slice(page.indexOf('const FEATURES = {'), page.indexOf('function showSetup(')) + page.slice(start, end), ctx);
   return { ctx, els, set, save: ctx.saveSettings, reset: ctx.resetSettings };
 }
 const settings = (o) => ({ data: { receive_folder: null, clipboard_send: true, clipboard_send_passwords: true, ...o } });
@@ -278,10 +278,10 @@ test('saved and errors show beside the field', async () => {
   refuse = true;
   await save({ battery_low: true }, set.battery_low);
   assert.equal(els['status-battery_low'].textContent, 'not allowed');
-  assert.equal(els['settings-status']?.textContent || '', '', 'not on the line at the bottom');
+  assert.equal(els['settings-status']?.textContent || '', '', 'not on the line at the top');
 });
 
-test('with no card around a field the one line at the bottom says it', async () => {
+test('with no card around a field the one line at the top says it', async () => {
   const { els, set, save } = open(async () => settings());
   set.battery_low.closest = () => null;
   await save({ battery_low: true }, set.battery_low);

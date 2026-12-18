@@ -43,7 +43,7 @@ test('a failed ask for data shows in the status line of its own pane', async () 
   await p.ctx.requestData('mpris');
   assert.equal(says(p, 'mpris-status'), 'it said no');
   await p.ctx.requestData('sms');
-  assert.equal(says(p, 'sms-status'), 'it said no');
+  assert.equal(says(p, 'sms-list-status'), 'it said no');
 });
 
 test('a failed Stop of the ringing shows next to the button', async () => {
@@ -131,6 +131,13 @@ test('every line that can say a failure is a status line the stylesheet colours'
   for (const m of script.matchAll(/requestData\('(\w+)'\)/g)) ids.add(`${m[1]}-status`);
   for (const m of markup.matchAll(/requestData\('(\w+)'\)/g)) ids.add(`${m[1]}-status`);
   ids.add('sms-status');
+  ids.add('sms-list-status');
+  ids.add('sftp-status');
+  ids.add('control-status');
+  ids.add('search-status');
+  ids.add('computer-status');
+  ids.add('report-status');
+  ids.add('share-text-status');
   assert.ok(ids.size >= 10);
   for (const id of ids) {
     const tag = new RegExp(`<[a-z]+ [^>]*id="${id}"[^>]*>`).exec(markup)?.[0];

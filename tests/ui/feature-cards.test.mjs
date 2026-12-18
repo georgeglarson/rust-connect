@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -66,10 +66,10 @@ test('every known feature is in exactly one group', () => {
   assert.equal(known.groupFor('newthing'), 'other');
 });
 
-test('a long description does not squeeze the title', () => {
+test('a long description does not squeeze the title, and a long title does not overflow', () => {
   const css = page.match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.match(css, /\.feature-title\s*\{[^}]*flex-shrink:\s*0/);
-  assert.match(css, /\.feature-title\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(css, /\.feature-title\s*\{[^}]*max-width:\s*100%/);
 });
 
 test('the page has the groups, in order, each card once', () => {
@@ -161,7 +161,7 @@ function build() {
       querySelectorAll: (sel) => root.all(sel),
     },
   });
-  vm.runInContext(`${tables}\nlet scrollToCommands = false;\n${page.slice(page.indexOf('function statusFor('), page.indexOf('// The box that shows a password'))}${page.slice(page.indexOf('// A card for a plugin that has'), page.indexOf('// The dialog opens on the computer'))}`, ctx);
+  vm.runInContext(`${sayInSource}\n${tables}\nlet scrollToCommands = false;\n${page.slice(page.indexOf('function statusFor('), page.indexOf('// The box that shows a password'))}${page.slice(page.indexOf('// A card for a plugin that has'), page.indexOf('// The dialog opens on the computer'))}`, ctx);
   return { ctx, root, other, puts, card: (name) => root.all('[data-feature]').find((c) => c.dataset.feature === name) };
 }
 
