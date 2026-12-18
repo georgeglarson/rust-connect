@@ -1079,7 +1079,7 @@ msgstr "已經在播放了"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "It offers none."
-msgstr "它沒有提供任何項目。"
+msgstr "它沒有提供任何指令。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1164,7 +1164,7 @@ msgstr "清單中的號碼"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "KDE Connect's own"
-msgstr "KDE Connect 自己的"
+msgstr "KDE Connect 內建"
 
 # Machine translation.
 #: src/plugins/virtualmonitor/server.rs
@@ -2382,7 +2382,7 @@ msgstr "傳送文字或連結"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send copies a password manager marked as secret, too"
-msgstr "連同密碼管理員標示為機密的內容也一起傳送"
+msgstr "連同密碼管理程式標示為機密的內容也一起傳送"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3046,7 +3046,7 @@ msgstr "裝置："
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The edge of the screen this device is behind:"
-msgstr "裝置所依附的螢幕邊緣："
+msgstr "裝置位於螢幕的哪一邊："
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3506,7 +3506,7 @@ msgstr "裝置顯示的內容"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "What you type here is typed there"
-msgstr "你在這裡輸入的內容會在那裡被輸入"
+msgstr "你在這裡輸入的內容，也會輸入到那裡"
 
 # Machine translation.
 #: src/api/ui/index.html

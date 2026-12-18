@@ -228,7 +228,7 @@ msgstr "另一台电脑显示来电者"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Answer one that takes a reply"
-msgstr "回复一条可以回复的消息"
+msgstr "回复一条可回复的通知"
 
 # Machine translation.
 #: src/cli/mod.rs
