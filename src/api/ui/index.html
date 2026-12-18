@@ -2494,16 +2494,14 @@
         }
 
         async function found() {
-            // The ringing that Stop was pressed for.
-            const device = ringingShown;
+            // The ringing that Stop was pressed for: one that has changed
+            // since, even to the same device again, is not told either answer.
+            const turn = ringingSeq;
             try {
-                const turn = ringingSeq;
                 await fetchAPI('POST', '/computer/found');
-                // It may ring again by now.
                 if (turn === ringingSeq) showRinging(null);
             } catch (e) {
-                // Another device ringing since is not told this one's failure.
-                if (ringingShown === device) sayIn('ringing-status', tr(e.message), true);
+                if (turn === ringingSeq) sayIn('ringing-status', tr(e.message), true);
             }
         }
 

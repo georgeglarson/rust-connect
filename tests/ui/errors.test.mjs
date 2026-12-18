@@ -415,3 +415,20 @@ test('a failed Stop answered after another device began ringing says nothing the
   await w.ctx.found();
   assert.equal(w.els['ringing-status'].textContent, 'it said no');
 });
+
+test('a failed Stop is not said on a later ringing of the same device', async () => {
+  const w = world();
+  vm.runInContext('let ringingSeq = 0, ringingShown = null, knownDevices = [];', w.ctx);
+  w.run('showRinging', 'found');
+  w.ctx.showRinging('a');
+  let fail;
+  w.ctx.fetchAPI = () => new Promise((_, no) => { fail = no; });
+  const stopping = w.ctx.found();
+  // B rings, then A again, before Stop for the first ringing is answered.
+  w.ctx.showRinging('b');
+  w.ctx.showRinging('a');
+  fail(new Error('it said no'));
+  await stopping;
+  assert.equal(w.els['ringing-status'].textContent, '');
+  assert.ok(!red(w.els['ringing-status']));
+});
