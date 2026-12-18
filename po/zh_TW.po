@@ -787,7 +787,7 @@ msgstr "結束它並寫入檔案"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
-msgstr "結束它並寫入檔案\n\n本電腦、使用者與各裝置的名稱不會被寫入。分享給別人之前請先看過一遍：檔案名稱與播放內容的名稱可能會出現在其中。"
+msgstr "結束它並寫入檔案\n\n這台電腦、它的使用者與各裝置的名稱不會被寫入。分享給別人之前請先看過一遍：檔案名稱與播放內容的名稱可能會出現在其中。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3756,12 +3756,12 @@ msgstr "它沒有顯示任何輸出端"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "it was cancelled on this computer"
-msgstr "配對已在此電腦取消"
+msgstr "配對已在這台電腦上取消"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "it was cancelled on this computer."
-msgstr "配對已在此電腦取消。"
+msgstr "配對已在這台電腦上取消。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -4136,7 +4136,7 @@ msgstr "{count} 個已單獨設定（參閱 `rust-connect notify-apps`）"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} 不是螢幕。"
+msgstr "已停止將 {device_id} 用作額外螢幕。"
 
 # Machine translation.
 #: src/plugins/share/showing.rs

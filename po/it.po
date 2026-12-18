@@ -555,9 +555,10 @@ msgstr "Connettiti tramite Bluetooth"
 msgid "Connect over the network"
 msgstr "Connettiti tramite la rete"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Connected"
-msgstr "Connessi"
+msgstr "Connesso"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -704,7 +705,7 @@ msgstr "Disconnetti"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Disconnected"
-msgstr "Disconnessi"
+msgstr "Disconnesso"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -4127,7 +4128,7 @@ msgstr "{count} esclusi (vedi `rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} non è un monitor."
+msgstr "{device_id} non è più un monitor."
 
 # Machine translation.
 #: src/plugins/share/showing.rs
