@@ -4716,15 +4716,18 @@
             if (!el) return;
             const time = new Date().toLocaleTimeString();
             const kind = { ACTION: ' log-action', SSE: ' log-sse', API_ERROR: ' log-error' }[type] ?? '';
-            
-            const html = `
-                <div class="log-entry">
-                    <span class="log-time">[${time}]</span> 
-                    <span class="badge${kind}">${type}</span>
-                    ${escapeHtml(msg)}
-                </div>
-            `;
-            el.insertAdjacentHTML('afterbegin', html);
+            // Built as nodes: the box keeps white space, so the entry holds
+            // only the time, the badge and the text, one space apart.
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            const at = document.createElement('span');
+            at.className = 'log-time';
+            at.textContent = `[${time}]`;
+            const badge = document.createElement('span');
+            badge.className = `badge${kind}`;
+            badge.textContent = type;
+            entry.append(at, ' ', badge, ' ', String(msg ?? ''));
+            el.prepend(entry);
         }
 
         // What a device is and where it stands, in the page's language; a
@@ -4738,10 +4741,6 @@
             return Object.hasOwn(known, state) ? known[state] : '';
         }
 
-        function escapeHtml(s) {
-            if (!s) return '';
-            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        }
         function formatTime(ts) {
             if (!ts) return '';
             const d = typeof ts === 'string' ? new Date(ts) : new Date(ts * 1000);

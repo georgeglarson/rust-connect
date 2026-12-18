@@ -496,3 +496,22 @@ test('a failed Stop is said after a fresh snapshot of the same ringing, not afte
   // The event says when a ringing starts.
   assert.match(page, /showRinging\(payload\.ringing \? payload\.device_id : null, payload\.ringing\)/);
 });
+
+// ---- Chinese review: a log entry under pre-wrap
+
+test('a log entry shows its time, badge and text with no blank lines or indentation', () => {
+  const w = world();
+  w.run('logEvent');
+  const log = w.doc.getElementById('event-log');
+  log.prepend = (entry) => log.children.unshift(entry);
+  w.ctx.logEvent('API_ERROR', '<b>it</b> said no');
+  w.ctx.logEvent('SSE', 'later');
+  const text = (el) => (typeof el === 'string' ? el : el.children.length ? el.children.map(text).join('') : el.textContent);
+  const [newest, oldest] = log.children;
+  assert.equal(newest.className, 'log-entry');
+  assert.match(text(newest), /^\[[^\]\n]+\] SSE later$/);
+  assert.match(text(oldest), /^\[[^\]\n]+\] API_ERROR <b>it<\/b> said no$/, 'the text is text, not markup');
+  const badge = oldest.children.find((c) => typeof c === 'object' && /badge/.test(c.className));
+  assert.equal(badge.className, 'badge log-error');
+  assert.equal(newest.children.find((c) => typeof c === 'object' && /badge/.test(c.className)).className, 'badge log-sse');
+});
