@@ -1519,6 +1519,9 @@
             field.enterSave = true;
             field.blur();
             field.enterSave = false;
+            // Leaving it started no save (an emptied number goes back): the
+            // keyboard stays where it was.
+            if (!field.saving) field.focus?.({ preventScroll: true });
         }
 
         // A box, choice or number the daemon did not take goes back to what it

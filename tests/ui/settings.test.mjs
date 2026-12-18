@@ -1321,3 +1321,24 @@ test('a refused field typed back to what is saved, or shown again, is no longer 
   await save(null);
   assert.equal(field['attr_aria-invalid'], undefined);
 });
+
+test('Enter in an emptied number puts it back and keeps the keyboard there', async () => {
+  const { ctx, set, save } = open(async () => settings({ battery_at: 80 }));
+  const field = set.battery_at;
+  asText(field);
+  await save(null);
+  ctx.document.body = {};
+  field.focus = () => { ctx.document.activeElement = field; };
+  let saves = 0;
+  // As the page's markup has it: no number, no save.
+  field.blur = () => {
+    ctx.document.activeElement = ctx.document.body;
+    if (ctx.isNumber(field)) { saves++; save({ battery_at: Number(field.value) }, field); }
+  };
+  field.focus();
+  field.value = '';
+  ctx.enterSaves(field, {});
+  assert.equal(saves, 0);
+  assert.equal(field.value, '80');
+  assert.equal(ctx.document.activeElement, field);
+});
