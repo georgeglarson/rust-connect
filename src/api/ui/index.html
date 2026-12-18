@@ -3967,6 +3967,8 @@
 
         function closeSmsThread() {
             leaveSmsThread();
+            // What the line said was about the conversation that closes.
+            setSmsStatus('');
             clearSmsThreadPane('', '');
             openSmsThreadId = null;
             smsRecipients = null;
