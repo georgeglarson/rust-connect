@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
+import { world } from './world.mjs';
+
+const tick = () => new Promise((r) => setImmediate(r));
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- This computer ---');
@@ -306,4 +309,63 @@ test('who looks for this computer is shown, and Stop ends it', async () => {
   p.ctx.showRinging(null);
   await late;
   assert.equal(p.el('ringing').style.display, 'none');
+});
+
+// ---- the review panel's fix wave: the alert rows keep the keyboard
+
+function alertsWorld(alert) {
+  const w = world();
+  const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
+  Object.assign(w.ctx, { computerAddresses: [], showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  w.els.computer = w.node({ open: true });
+  w.els['computer-form'] = w.node();
+  w.ctx.fetchAPI = async () => ({ data: computer });
+  vm.runInContext('let computerSeq = 0, computerAddresses = [];', w.ctx);
+  w.run('showComputer', 'alertRow', 'saveComputer', 'enterSaves');
+  w.ctx.showComputer(computer);
+  const rows = () => w.els['computer-alerts'].children;
+  return { ...w, computer, rows };
+}
+
+test('a Popup toggle keeps the keyboard where it was', async () => {
+  const w = alertsWorld({ popup: true, sound: false, sound_file: '' });
+  const box = w.rows()[0].children[1];
+  assert.equal(box.type, 'checkbox');
+  w.doc.activeElement = box;
+  w.ctx.fetchAPI = async () => { w.doc.activeElement = w.doc.body; return { data: w.computer }; };
+  box.checked = false;
+  await box.onchange();
+  const now = w.rows()[0].children[1];
+  assert.notEqual(now, box, 'the row was built again');
+  assert.equal(w.doc.activeElement, now);
+  assert.equal(box.disabled, false);
+  assert.equal(w.els['computer-form'].disabled, false);
+});
+
+test('only the box that is saved is locked while the answer is out', async () => {
+  const w = alertsWorld({ popup: true, sound: false, sound_file: '' });
+  const box = w.rows()[0].children[1];
+  let during;
+  w.ctx.fetchAPI = async () => { during = [box.disabled, w.els['computer-form'].disabled]; return { data: w.computer }; };
+  await box.onchange();
+  assert.deepEqual(during, [true, false]);
+});
+
+test('the sound file is saved with Enter and keeps the keyboard', async () => {
+  const w = alertsWorld({ popup: true, sound: true, sound_file: 'a.ogg' });
+  const row = w.rows()[0];
+  const file = row.children.at(-1);
+  assert.equal(file.type, 'text');
+  assert.equal(file.shown, 'a.ogg');
+  file.value = 'b.ogg';
+  w.doc.activeElement = file;
+  const puts = [];
+  w.ctx.fetchAPI = async (method, path, body) => { puts.push(body); w.doc.activeElement = w.doc.body; return { data: w.computer }; };
+  file.blur = () => file.onchange();
+  file.onkeydown({ key: 'Enter' });
+  await tick();
+  await tick();
+  assert.equal(puts.length, 1);
+  assert.equal(puts[0].alerts.ping.sound_file, 'b.ogg');
+  assert.equal(w.doc.activeElement, w.rows()[0].children.at(-1));
 });

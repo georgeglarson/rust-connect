@@ -2147,19 +2147,30 @@
 
         function alertRow(kind, alert) {
             const make = (tag, look) => Object.assign(document.createElement(tag), look);
-            const save = (change) => saveComputer({ alerts: { [kind]: { ...alert, ...change } } });
+            const save = (change, field) => saveComputer({ alerts: { [kind]: { ...alert, ...change } } }, field);
             const label = EVENTS[kind] || kind;
             const row = make('div', { className: 'alert-row' });
+            // Saving builds the row again: its controls are found by these.
+            row.kind = kind;
+            row.parts = {};
             row.append(make('div', { textContent: label }));
             for (const [name, text] of [['popup', tr('Popup')], ['sound', tr('Sound')]]) {
                 const box = make('input', { type: 'checkbox', checked: alert[name], ariaLabel: `${label}: ${text}` });
                 // What was refused goes back.
-                box.onchange = async () => { box.checked = await save({ [name]: box.checked }) ? box.checked : alert[name]; };
+                box.onchange = async () => { box.checked = await save({ [name]: box.checked }, box) ? box.checked : alert[name]; };
+                box.part = name;
+                box.kind = kind;
+                row.parts[name] = box;
                 row.append(box, make('span', { textContent: ` ${text} ` }));
             }
             if (alert.sound) {
                 const file = make('input', { type: 'text', value: alert.sound_file, placeholder: tr('Sound file'), ariaLabel: tr('{label}: sound file', { label }) });
-                file.onchange = () => save({ sound_file: file.value.trim() });
+                file.shown = alert.sound_file;
+                file.part = 'file';
+                file.kind = kind;
+                row.parts.file = file;
+                file.onchange = () => save({ sound_file: file.value.trim() }, file);
+                file.onkeydown = (event) => { if (event.key === 'Enter') enterSaves(file, event); };
                 row.append(file);
             }
             return row;
@@ -2201,8 +2212,12 @@
             } finally {
                 if (field) {
                     field.disabled = false;
+                    // A row of the alerts is built again by the answer: the control to
+                    // give the focus back is the one that took the old one's place.
+                    const row = field.part && [...document.getElementById('computer-alerts').children].find((r) => r.kind === field.kind);
+                    const live = row?.parts?.[field.part] ?? field;
                     // A disabled box drops the focus it had; one saved with Enter gets it back.
-                    if ((byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
+                    if ((byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) live.focus?.({ preventScroll: true });
                 }
             }
         }
