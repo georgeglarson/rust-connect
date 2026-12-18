@@ -135,3 +135,22 @@ test('a feature card wraps instead of overflowing', () => {
   assert.match(css, /\.feature-title\s*\{[^}]*max-width:\s*100%/);
   assert.doesNotMatch(css, /\.feature-title\s*\{[^}]*white-space:\s*nowrap/);
 });
+
+test('a failed line on the yellow banner is dark on yellow', () => {
+  assert.match(css, /\.ringing \[role="status"\]\.error\s*\{\s*color:\s*var\(--on-accent\)/);
+  assert.ok(ratio(t('on-accent'), t('warn')) >= 4.5, 'on-accent on warn');
+});
+
+test('the list of players is not capped in height', () => {
+  assert.match(css, /\.list\.grow\s*\{\s*max-height:\s*none/);
+  assert.match(markup, /<div id="mpris-players" class="list grow">/);
+});
+
+test('a card heading marked flush loses the card heading margin', () => {
+  assert.match(css, /\.card \.flush\s*\{\s*margin:\s*0/);
+});
+
+test('the type badge has no border, and a reply field has a top margin', () => {
+  assert.match(css, /\.badge\.type\s*\{[^}]*border:\s*0/);
+  assert.match(css, /\.note-reply\s*\{\s*margin-top:\s*0\.3rem/);
+});

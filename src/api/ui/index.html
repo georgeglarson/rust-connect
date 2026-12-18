@@ -76,12 +76,15 @@
         .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
         .btn-row + .btn-row { margin-top: 1rem; }
         .list.tall { height: 60vh; max-height: none; }
+        .list.grow { max-height: none; }
         .muted { color: var(--muted); }
         .warn-text { color: var(--warn); }
         .center { text-align: center; }
         .centered { align-items: center; }
         .spread { display: flex; justify-content: space-between; align-items: center; }
         .flush { margin: 0; }
+        .card .flush { margin: 0; }
+        .note-reply { margin-top: 0.3rem; }
         .grow { flex: 1; }
         .grow-2 { flex: 2; }
         .auto-width { width: auto; }
@@ -110,6 +113,7 @@
         .ringing { padding: 1rem; background: var(--warn); color: var(--on-accent); }
         .ringing .secondary { color: var(--on-accent); border-color: var(--on-accent); }
         .ringing :focus-visible { outline-color: var(--on-accent); }
+        .ringing [role="status"].error { color: var(--on-accent); }
         .device-name { margin: 0; color: var(--text); text-transform: none; }
         .sas { margin: 1rem 0; padding: 1rem; background: var(--warn-tint); border-inline-start: 4px solid var(--warn); border-radius: 4px; }
         .sas h4 { margin: 0 0 0.5rem; color: var(--warn); }
@@ -127,7 +131,7 @@
         .alert-row { padding: 0.3rem 0; }
         .alert-row span { margin-inline-end: 0.8rem; }
         .device-item .meta + .meta { margin-top: 0.2rem; }
-        .badge.type { background: transparent; padding: 0; color: var(--muted); }
+        .badge.type { background: transparent; padding: 0; border: 0; color: var(--muted); }
         .badge.log-action { background: var(--accent); color: var(--on-accent); }
         .badge.log-sse { background: var(--ok); color: var(--on-accent); }
         .badge.log-error { background: var(--danger); color: var(--on-danger); }
@@ -448,7 +452,7 @@
                                 <button onclick="requestData('mpris')" class="secondary">Ask again</button>
                             </div>
                             <p id="mpris-status" class="card-status" role="status"></p>
-                            <div id="mpris-players" class="list"></div>
+                            <div id="mpris-players" class="list grow"></div>
                         </div>
 
                         <!-- Telephony -->
