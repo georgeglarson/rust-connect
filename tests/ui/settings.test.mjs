@@ -388,7 +388,7 @@ test('applications are listed as text, and changed one by one', async () => {
   });
   const made = () => ({ append(...c) { this.children = c; } });
   ctx.document.createElement = made;
-  els['notify-apps'] = { replaceChildren(...rows) { this.rows = this.children = rows; } };
+  els['notify-apps'] = { children: [], get rows() { return this.children; }, append(...rows) { this.children.push(...rows); } };
   await ctx.loadNotifyApps();
   const [label, pattern, ...more] = els['notify-apps'].rows[0].children;
   assert.deepEqual(more, [], 'no Save button beside the exception');
@@ -1049,4 +1049,26 @@ test('a save from an earlier visit paints nothing in the next one', async () => 
   assert.equal(els['status-battery_low']?.textContent ?? '', '');
   assert.equal(set.battery_low.checked, false);
   assert.equal(els['settings-form'].disabled, true, 'left to the read of the new visit');
+});
+
+// ---- panel round 3
+
+test('a typed exception survives a redraw of the list in the same field, and leaving it saves it', async () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true, except: 'x' }]);
+  const pattern = rowOf(w.list, 'chat').pattern;
+  pattern.value = 'x|y';
+  // A save of another row redraws the list meanwhile.
+  w.ctx.showNotifyApps([{ name: 'mail', send: false }, { name: 'chat', send: true, except: 'x' }, { name: 'new', send: true }]);
+  assert.equal(rowOf(w.list, 'chat').pattern, pattern, 'the same field');
+  assert.equal(pattern.value, 'x|y');
+  assert.equal(rowOf(w.list, 'mail').box.checked, false);
+  assert.ok(rowOf(w.list, 'new'));
+  const puts = [];
+  w.ctx.saveSettings = async (change) => { puts.push(change); return true; };
+  await pattern.onchange();
+  assert.equal(JSON.stringify(puts), JSON.stringify([{ notify_apps: { chat: { except: 'x|y' } } }]));
+  w.ctx.showNotifyApps([{ name: 'chat', send: true, except: 'x|y' }]);
+  assert.equal(rowOf(w.list, 'mail'), undefined, 'a row no longer listed goes');
+  assert.equal(rowOf(w.list, 'chat').pattern, pattern);
 });

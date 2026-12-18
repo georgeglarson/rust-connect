@@ -21,11 +21,17 @@ export function node(doc, extra = {}) {
   const el = {
     style: {}, dataset: {}, children: [], textContent: '', value: '', disabled: false,
     classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); }, contains: (name) => classes.has(name) },
-    append(...c) { this.children.push(...c); },
-    appendChild(c) { this.children.push(c); },
+    append(...c) { for (const child of c) if (child && typeof child === 'object') child.parent = this; this.children.push(...c); },
+    appendChild(c) { this.append(c); },
     replaceChildren(...c) {
       if (this.children.some((child) => child.contains?.(doc.activeElement))) doc.activeElement = doc.body;
-      this.children = c;
+      this.children = [];
+      this.append(...c);
+    },
+    remove() {
+      if (this.contains(doc.activeElement)) doc.activeElement = doc.body;
+      if (this.parent) this.parent.children = this.parent.children.filter((child) => child !== this);
+      this.parent = null;
     },
     contains(other) { return other === this || this.children.some((child) => child.contains?.(other)); },
     focus() { doc.activeElement = this; },
@@ -82,7 +88,7 @@ export function commandWorld() {
 
 export function appsWorld() {
   const w = world();
-  w.run('showNotifyApps', 'saveNotifyApp', 'loadNotifyApps');
+  w.run('showNotifyApps', 'saveNotifyApp', 'loadNotifyApps', 'beingUsed');
   vm.runInContext('let notifyAppsSeq = 0; function enterSaves() {}', w.ctx);
   w.ctx.fetchAPI = async () => ({ data: { apps: [{ name: 'mail', send: true }, { name: 'chat', send: true, except: 'x' }] } });
   const list = w.doc.getElementById('notify-apps');

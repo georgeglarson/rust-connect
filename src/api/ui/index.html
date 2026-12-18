@@ -1772,41 +1772,47 @@
         // they are set as text, never as markup.
         function showNotifyApps(apps, keep) {
             const list = document.getElementById('notify-apps');
-            // The control that has the focus, or had it before a save dropped it.
-            const active = document.activeElement;
-            const rows = [...list.children ?? []];
-            const held = rows.flatMap((row) => [['box', row.box], ['pattern', row.pattern]]
-                .filter(([, control]) => control && control === active).map(([which]) => ({ app: row.app, which })))[0];
-            const back = held ?? (!active || active === document.body ? keep : undefined);
-            // What was typed and not saved yet outlives a change elsewhere.
-            const typed = new Map(rows.filter((row) => row.pattern?.value !== row.pattern?.shown)
-                .map((row) => [row.app, row.pattern.value]));
-            list.replaceChildren(...apps.map(({ name, send, except }) => {
-                const row = document.createElement('div');
-                row.className = 'row';
-                const label = document.createElement('label');
-                label.className = 'grow';
-                const box = document.createElement('input');
-                box.type = 'checkbox';
-                box.checked = send;
-                box.onchange = () => saveNotifyApp(name, { send: box.checked }, undefined, box);
-                label.append(box, ` ${name}`);
-                const pattern = document.createElement('input');
-                pattern.type = 'text';
-                pattern.className = 'grow';
-                pattern.shown = except ?? '';
-                pattern.value = typed.get(name) ?? pattern.shown;
-                Object.assign(row, { app: name, box, pattern });
-                pattern.placeholder = tr('no exception');
-                pattern.ariaLabel = tr('Do not send from {name} what matches', { name });
-                pattern.onchange = () => saveNotifyApp(name, { except: pattern.value }, pattern);
-                pattern.onkeydown = (event) => { if (event.key === 'Enter') enterSaves(pattern, event); };
-                row.append(label, pattern);
-                return row;
-            }));
+            // The rows are changed in place: a field keeps its focus and what
+            // is typed in it, which leaving it then saves.
+            const rows = new Map([...list.children ?? []].filter((row) => row.app !== undefined).map((row) => [row.app, row]));
+            const listed = new Set(apps.map(({ name }) => name));
+            for (const [name, row] of rows) {
+                if (!listed.has(name)) {
+                    row.remove();
+                    rows.delete(name);
+                }
+            }
+            // The words said when there are none go once a row is there.
+            if (!rows.size) list.textContent = '';
+            for (const { name, send, except } of apps) {
+                let row = rows.get(name);
+                if (!row) {
+                    row = document.createElement('div');
+                    row.className = 'row';
+                    const label = document.createElement('label');
+                    label.className = 'grow';
+                    const box = document.createElement('input');
+                    box.type = 'checkbox';
+                    box.onchange = () => saveNotifyApp(name, { send: box.checked }, undefined, box);
+                    label.append(box, ` ${name}`);
+                    const pattern = document.createElement('input');
+                    pattern.type = 'text';
+                    pattern.className = 'grow';
+                    pattern.placeholder = tr('no exception');
+                    pattern.ariaLabel = tr('Do not send from {name} what matches', { name });
+                    pattern.onchange = () => saveNotifyApp(name, { except: pattern.value }, pattern);
+                    pattern.onkeydown = (event) => { if (event.key === 'Enter') enterSaves(pattern, event); };
+                    Object.assign(row, { app: name, box, pattern });
+                    row.append(label, pattern);
+                    list.append(row);
+                }
+                if (!row.box.saving) row.box.checked = send;
+                if (!beingUsed(row.pattern)) row.pattern.value = row.pattern.shown = except ?? '';
+            }
             if (!apps.length) list.textContent = tr('None has shown a notification yet.');
-            const row = back && [...list.children ?? []].find((r) => r.app === back.app);
-            row?.[back.which]?.focus?.({ preventScroll: true });
+            // A save that dropped the focus to the page gives it back.
+            const active = document.activeElement;
+            if (keep && (!active || active === document.body)) rows.get(keep.app)?.[keep.which]?.focus?.({ preventScroll: true });
         }
 
         async function saveNotifyApp(name, change, pattern, box) {
