@@ -78,7 +78,7 @@ beyond a heading. Findings are ranked by how much they cost someone using it.
   path, which is fine, but the pad itself cannot be reached by keyboard and does
   not say so.
 - Several fields have a placeholder as their only label (notification title
-  and body, clipboard text, the command name in places). Placeholders vanish
+  and body, the clipboard text). Placeholders vanish
   on typing and are not reliable labels.
 - `<html lang="en">` is fixed although the page is translated (po/); the
   `lang` should follow the chosen language.
