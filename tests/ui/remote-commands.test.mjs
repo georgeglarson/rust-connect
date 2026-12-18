@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world, commandWorld, markup, red } from './world.mjs';
+import { world, commandWorld, markup, red, appsWorld, rowOf } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf("// --- The device's commands ---");
@@ -146,7 +146,7 @@ test('a saved row gets its Save button back when the rebuild dropped the focus',
   const list = w.els['offered-commands'];
   const save = (key) => list.children.find((row) => row.key === key).children[2];
   w.doc.activeElement = save('b');
-  await w.ctx.loadCommands({ key: 'b' });
+  await w.ctx.loadCommands({ key: 'b', token: 0 });
   assert.equal(w.doc.activeElement, save('b'));
   assert.notEqual(save('b'), undefined);
 });
@@ -161,7 +161,7 @@ test('a rebuild does not take focus that is elsewhere', async () => {
   w.ctx.showCommands(data);
   const other = w.node();
   w.doc.activeElement = other;
-  await w.ctx.loadCommands({ key: 'a' });
+  await w.ctx.loadCommands({ key: 'a', token: 0 });
   assert.equal(w.doc.activeElement, other);
 });
 
@@ -178,7 +178,7 @@ test('saveCommand asks for the focus back only for a row Save that had it', asyn
   const add = w.button();
   w.doc.activeElement = add;
   await w.ctx.saveCommand('k', { name: 'a', command: 'b' }, [], add);
-  assert.deepEqual(JSON.parse(JSON.stringify(kept)), [{ key: 'k' }, { removed: 'k' }, null]);
+  assert.deepEqual(JSON.parse(JSON.stringify(kept)), [{ key: 'k', token: 1 }, { removed: 'k', token: 2 }, null]);
 });
 
 // ---- the review panel's fix wave: command rows
@@ -282,7 +282,7 @@ function rowsWorld(keys) {
 test('after a Remove the focus goes to the next row Remove button', () => {
   const w = rowsWorld(['a', 'b', 'c']);
   w.doc.activeElement = w.row('b').removeButton;
-  w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b' });
+  w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b', token: 0 });
   assert.ok(w.row('c').removeButton);
   assert.equal(w.doc.activeElement, w.row('c').removeButton);
 });
@@ -290,7 +290,7 @@ test('after a Remove the focus goes to the next row Remove button', () => {
 test('after a Remove of the last row the focus goes to Add', () => {
   const w = rowsWorld(['a', 'b']);
   w.doc.activeElement = w.row('b').removeButton;
-  w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b' });
+  w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b', token: 0 });
   assert.equal(w.doc.activeElement, w.add);
 });
 
@@ -298,22 +298,22 @@ test('after a Remove the focus is not taken from where it went', () => {
   const w = rowsWorld(['a', 'b']);
   const other = w.node();
   w.doc.activeElement = other;
-  w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b' });
+  w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b', token: 0 });
   assert.equal(w.doc.activeElement, other);
 });
 
 test('a row Save gets the focus back only when it was on the page or on that Save', () => {
   const w = rowsWorld(['a', 'b']);
   w.doc.activeElement = w.row('a').fields[0];
-  w.ctx.showCommands(w.data, { key: 'b' });
+  w.ctx.showCommands(w.data, { key: 'b', token: 0 });
   assert.equal(w.doc.activeElement, w.row('a').fields[0], 'a field being typed in keeps the focus, rebuilt');
   const w2 = rowsWorld(['a', 'b']);
   w2.doc.activeElement = w2.row('b').save;
-  w2.ctx.showCommands(w2.data, { key: 'b' });
+  w2.ctx.showCommands(w2.data, { key: 'b', token: 0 });
   assert.equal(w2.doc.activeElement, w2.row('b').save);
   const w3 = rowsWorld(['a', 'b']);
   w3.doc.activeElement = w3.doc.body;
-  w3.ctx.showCommands(w3.data, { key: 'b' });
+  w3.ctx.showCommands(w3.data, { key: 'b', token: 0 });
   assert.equal(w3.doc.activeElement, w3.row('b').save);
 });
 
@@ -332,7 +332,7 @@ test('after a Remove the focus skips the shared commands, which have no Remove',
     w.ctx.showCommands({ commands, ready_made: [] });
     const row = (key) => w.els['offered-commands'].children.find((r) => r.key === key);
     w.doc.activeElement = row('a').removeButton;
-    w.ctx.showCommands({ commands: commands.filter((c) => c.key !== 'a'), ready_made: [] }, { removed: 'a' });
+    w.ctx.showCommands({ commands: commands.filter((c) => c.key !== 'a'), ready_made: [] }, { removed: 'a', token: 0 });
     assert.equal(w.doc.activeElement, to === 'add' ? add : row(to).removeButton, keys.join());
   }
 });
@@ -343,9 +343,45 @@ test('a field being typed in keeps the focus and its caret through a rebuild of 
   field.value = 'cb and more';
   Object.assign(field, { selectionStart: 3, selectionEnd: 6 });
   field.focus();
-  w.ctx.showCommands(w.data, { key: 'a' });
+  w.ctx.showCommands(w.data, { key: 'a', token: 0 });
   const rebuilt = w.row('b').fields[1];
   assert.notEqual(rebuilt, field);
   assert.equal(w.doc.activeElement, rebuilt);
   assert.deepEqual([rebuilt.value, rebuilt.selectionStart, rebuilt.selectionEnd], ['cb and more', 3, 6]);
+});
+
+// ---- round 2 after #185: a reload gives the focus back only for the latest save
+
+test('a command list reloaded after a save gives no focus back once a newer save has started', async () => {
+  const w = rowsWorld(['a', 'b']);
+  Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
+  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'saveCommand');
+  w.ctx.fetchAPI = async (method) => {
+    if (method === 'PUT') {
+      // Another save is started meanwhile, and the page has the focus.
+      vm.runInContext('focusTurn++', w.ctx);
+      w.doc.activeElement = w.doc.body;
+      return { data: {} };
+    }
+    return { data: w.data };
+  };
+  const save = w.row('b').save;
+  save.focus();
+  await save.onclick();
+  assert.notEqual(w.doc.activeElement, w.row('b').save);
+  assert.equal(w.doc.activeElement, w.doc.body);
+});
+
+test('an application list reloaded after a save gives no focus back once a newer save has started', async () => {
+  const w = appsWorld();
+  await w.ctx.loadNotifyApps();
+  const box = rowOf(w.list, 'mail').box;
+  box.focus();
+  w.ctx.saveSettings = async () => {
+    vm.runInContext('focusTurn++', w.ctx);
+    w.doc.activeElement = w.doc.body;
+    return true;
+  };
+  await w.ctx.saveNotifyApp('mail', { send: false }, undefined, box);
+  assert.equal(w.doc.activeElement, w.doc.body);
 });

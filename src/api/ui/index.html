@@ -1882,15 +1882,18 @@
                 }
             }
             if (!apps.length) list.textContent = tr('None has shown a notification yet.');
-            // A save that dropped the focus to the page gives it back.
+            // A save that dropped the focus to the page gives it back, if no
+            // newer one has started.
             const active = document.activeElement;
-            if (keep && (!active || active === document.body)) rows.get(keep.app)?.[keep.which]?.focus?.({ preventScroll: true });
+            if (keep?.token === focusTurn && (!active || active === document.body)) rows.get(keep.app)?.[keep.which]?.focus?.({ preventScroll: true });
         }
 
         async function saveNotifyApp(name, change, pattern, box) {
             const own = pattern ?? box;
-            const keep = document.activeElement === own ? { app: name, which: pattern ? 'pattern' : 'box' } : undefined;
-            const saved = await saveSettings({ notify_apps: { [name]: change } }, own);
+            // The save and the reload after it are one turn.
+            const token = ++focusTurn;
+            const keep = document.activeElement === own ? { app: name, which: pattern ? 'pattern' : 'box', token } : undefined;
+            const saved = await saveSettings({ notify_apps: { [name]: change } }, own, token);
             // A pattern that was refused stays, to be corrected; a box goes back.
             if (saved && pattern) pattern.shown = pattern.value;
             if (saved || (saved === false && !pattern)) await loadNotifyApps(keep);
@@ -1934,9 +1937,11 @@
             const active = document.activeElement;
             const old = [...list.children ?? []];
             const onBody = !active || active === document.body;
-            // The focus is put back when the page has it, or the button that is gone had it.
-            const dropped = keep?.key && (onBody || old.find((row) => row.key === keep.key)?.save === active);
-            const removing = keep?.removed && (onBody || old.find((row) => row.key === keep.removed)?.removeButton === active);
+            // The focus is put back when the page has it, or the button that is
+            // gone had it, and only for the latest save.
+            const latest = keep?.token === focusTurn;
+            const dropped = latest && keep.key && (onBody || old.find((row) => row.key === keep.key)?.save === active);
+            const removing = latest && keep.removed && (onBody || old.find((row) => row.key === keep.removed)?.removeButton === active);
             const removedAt = old.findIndex((row) => row.key === keep?.removed);
             // A field being typed in keeps the focus and its caret.
             const typingIn = old.flatMap((row) => (row.fields ?? []).map((field, at) => ({ key: row.key, at, field })))
@@ -2011,7 +2016,7 @@
                 for (const field of fields) field.shown = field.value;
                 // Locked until the list is read again, so a click makes no second one.
                 if (button) button.disabled = true;
-                const keep = !inUse ? undefined : entry ? (fields.length ? { key } : undefined) : { removed: key };
+                const keep = !inUse ? undefined : entry ? (fields.length ? { key, token } : undefined) : { removed: key, token };
                 // The command is saved whatever becomes of the reload; a list that
                 // could not be read says so itself, on the card.
                 await loadCommands(keep);
