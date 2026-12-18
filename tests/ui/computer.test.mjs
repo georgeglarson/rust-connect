@@ -183,6 +183,49 @@ test('a box used by keyboard keeps the focus through its save, a name saved with
   assert.deepEqual(focused, [true]);
 });
 
+test('after two Enter saves in a row only the newer takes the keyboard back, and nothing does once the section is closed', async () => {
+  const answers = [];
+  const p = open(() => new Promise((r) => answers.push(() => r(desk))));
+  vm.runInContext(functions('enterSaves'), p.ctx);
+  const body = {};
+  Object.assign(p.ctx.document, { body, activeElement: body });
+  const field = (id, change) => {
+    const f = p.el(id);
+    Object.assign(f, { type: 'text', value: '', shown: '' });
+    f.focus = () => { p.ctx.document.activeElement = f; };
+    f.onchange = () => p.ctx.saveComputer(change(f), f);
+    // Leaving a changed field fires its change; the page has the focus then.
+    f.blur = () => { p.ctx.document.activeElement = body; f.onchange(); };
+    return f;
+  };
+  const name = field('computer-name', (f) => ({ name: f.value }));
+  const sound = field('alert-sound', (f) => ({ alerts: { call: { sound_file: f.value } } }));
+  sound.kind = 'call';
+  sound.dataset.part = 'file';
+  name.focus();
+  name.value = 'one';
+  p.ctx.enterSaves(name, {});
+  sound.focus();
+  sound.value = '/b.ogg';
+  p.ctx.enterSaves(sound, {});
+  while (!answers.length) await tick();
+  answers.shift()();
+  while (!answers.length) await tick();
+  assert.notEqual(p.ctx.document.activeElement, name, 'the first answer leaves the keyboard alone');
+  answers.shift()();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(p.ctx.document.activeElement, sound);
+  // The section is closed before the answer.
+  name.focus();
+  name.value = 'two';
+  p.ctx.enterSaves(name, {});
+  p.el('computer').open = false;
+  while (!answers.length) await tick();
+  answers.shift()();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(p.ctx.document.activeElement, body);
+});
+
 test('what no browser takes goes back to off', async () => {
   let found = false;
   let on = false;

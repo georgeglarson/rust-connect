@@ -2378,6 +2378,7 @@
             }
             const byEnter = !!field?.enterSave;
             if (field) field.enterSave = false;
+            const enterAt = enterTurn;
             // A box or choice used by keyboard has the focus when it saves.
             const inUse = !!field && document.activeElement === field
                 && (field.type === 'checkbox' || field.type?.startsWith('select') || field.tagName === 'SELECT');
@@ -2427,8 +2428,10 @@
                 if (field) {
                     field.saving = false;
                     field.disabled = false;
-                    // A disabled box drops the focus it had; one saved with Enter gets it back.
-                    if ((byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
+                    // A disabled box drops the focus it had; one saved with Enter gets
+                    // it back, unless the section was closed or a newer Enter save began.
+                    const mine = section.open && enterTurn === enterAt;
+                    if (mine && (byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
                 }
             }
         }
