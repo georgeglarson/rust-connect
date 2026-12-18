@@ -208,7 +208,29 @@ fn test_devices_table_request_shape_and_output() {
     assert!(output.contains("Pixel 8"), "name: {output}");
     assert!(output.contains("phone"), "type: {output}");
     assert!(output.contains("connected"), "state: {output}");
-    assert!(output.contains("2026-07-30 12:34"), "paired_at: {output}");
+    let paired_at = rust_connect::cli::output::format_timestamp("2026-07-30T12:34:56Z");
+    assert!(output.contains(&paired_at), "paired_at: {output}");
+}
+
+/// The daemon answers in UTC. The time zone is read once, so the program is
+/// run in one of its own, whatever the machine's is.
+#[test]
+fn test_devices_table_has_the_time_here() {
+    let server = MockServer::start(|_, _| {
+        let device = serde_json::json!({
+            "id": "0123456789abcdef", "name": "Pixel 8", "device_type": "phone",
+            "state": "connected", "paired_at": "2026-07-30T01:34:56Z"
+        });
+        let list = serde_json::json!({ "devices": [device], "total": 1 });
+        (200, envelope(list))
+    });
+    let ran = std::process::Command::new(env!("CARGO_BIN_EXE_rust-connect"))
+        .env("TZ", "EST5")
+        .args(["--api-url", &server.url(), "--api-key", "k", "devices"])
+        .output()
+        .expect("run");
+    let output = String::from_utf8(ran.stdout).expect("utf8");
+    assert!(output.contains("2026-07-29 20:34"), "{output}");
 }
 
 #[test]
