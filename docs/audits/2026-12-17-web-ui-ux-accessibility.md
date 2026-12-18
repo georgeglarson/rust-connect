@@ -81,8 +81,8 @@ beyond a heading. Findings are ranked by how much they cost someone using it.
 - Several fields have a placeholder as their only label (notification title
   and body, the clipboard text). Placeholders vanish
   on typing and are not reliable labels.
-- `<html lang="en">` is fixed although the page is translated (po/); the
-  `lang` should follow the chosen language.
+- (Corrected after review: `<html lang>` is not fixed. The server rewrites
+  it to the browser's language and direction in `src/api/handlers/ui.rs`.)
 
 ## 6. Layout (high on a wide screen)
 

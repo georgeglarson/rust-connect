@@ -1,0 +1,124 @@
+<style>
+  .rc { background:#1a1a2e; color:#eee; font-family:-apple-system,'Segoe UI',Roboto,sans-serif; font-size:14px; padding:16px; border-radius:8px; }
+  .rc .wrap { max-width:720px; }
+  .rc h4 { color:#9fb3c8; font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin:18px 0 8px; }
+  .rc .grp { background:#16213e; border:1px solid #3d4a66; border-radius:8px; margin-bottom:10px; }
+  .rc .feat { padding:10px 14px; border-top:1px solid #2a3654; }
+  .rc .feat:first-child { border-top:0; }
+  .rc .fh { display:flex; align-items:center; gap:10px; }
+  .rc .fh b { font-weight:600; }
+  .rc .fh span { color:#a3adbd; font-size:12px; flex:1; }
+  .rc .sw { width:34px; height:18px; border-radius:9px; background:#00d4ff; position:relative; flex:none; }
+  .rc .sw::after { content:''; position:absolute; right:2px; top:2px; width:14px; height:14px; border-radius:50%; background:#1a1a2e; }
+  .rc .sw.off { background:#4a5670; } .rc .sw.off::after { left:2px; right:auto; background:#c9d1dc; }
+  .rc .opts { margin:8px 0 2px 44px; display:grid; gap:6px; }
+  .rc .opts.dim { opacity:.45; }
+  .rc .o { display:flex; align-items:center; gap:8px; }
+  .rc .cb { width:14px; height:14px; border:1.5px solid #8a96ab; border-radius:3px; flex:none; }
+  .rc .cb.on { background:#00d4ff; border-color:#00d4ff; }
+  .rc .sel, .rc .fld { border:1px solid #6b7890; border-radius:4px; padding:3px 8px; background:#0f1528; color:#eee; font-size:12px; }
+  .rc .fld { flex:1; color:#a3adbd; }
+  .rc .hint { color:#a3adbd; font-size:12px; }
+  .rc .tabs { display:flex; gap:4px; border-bottom:1px solid #3d4a66; padding-bottom:6px; margin-bottom:12px; font-size:12px; flex-wrap:wrap; }
+  .rc .tabs i { font-style:normal; padding:3px 8px; border-radius:4px; color:#a3adbd; }
+  .rc .tabs i.a { color:#00d4ff; background:rgba(0,212,255,.12); }
+  .rc .two { display:flex; gap:12px; }
+  .rc .nav { width:150px; flex:none; display:grid; gap:2px; align-content:start; font-size:13px; }
+  .rc .nav i { font-style:normal; padding:6px 10px; border-radius:4px; color:#c9d1dc; }
+  .rc .nav i.a { background:#16213e; color:#00d4ff; border-left:3px solid #00d4ff; }
+  .rc .pane { flex:1; }
+</style>
+
+<h2>How should the Settings tab be laid out?</h2>
+<p class="subtitle">All three fix the same basics: a column about 720px wide, real switches, every setting saved as you change it (no Save buttons), borders and grey text that pass contrast. They differ in where a feature's options live. Click the one that feels right.</p>
+
+<div class="options">
+
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Groups of feature cards, all on the Settings tab</h3>
+      <p>Features are sorted into six groups (Sharing, Notifications, Calls and messages, Media and sound, Control, Status). Each feature has its switch on its header and its own options right under it, faded while it is off. One scroll, but it is clear what belongs to what.</p>
+      <div class="rc"><div class="wrap">
+        <div class="tabs"><i>Device</i><i>Messages</i><i>Calls</i><i>Files</i><i>…</i><i class="a">Settings</i></div>
+        <h4>Sharing</h4>
+        <div class="grp">
+          <div class="feat"><div class="fh"><div class="sw"></div><b>Files, links and text</b><span>Send them to each other</span></div>
+            <div class="opts">
+              <div class="o"><span class="hint" style="width:120px">Received files go to</span><span class="fld">~/Downloads</span><span class="sel">Choose…</span></div>
+              <div class="o"><div class="cb on"></div>Take files from this device</div>
+              <div class="o">Links open here by themselves <span class="sel">when shared as a link ▾</span></div>
+            </div></div>
+          <div class="feat"><div class="fh"><div class="sw"></div><b>Clipboard</b><span>What is copied on one can be pasted on the other</span></div>
+            <div class="opts">
+              <div class="o"><div class="cb on"></div>Send what I copy to this device</div>
+              <div class="o"><div class="cb"></div>Also send passwords copied from a password manager</div>
+              <div class="o"><div class="cb on"></div>Put what this device copies on my clipboard</div>
+            </div></div>
+        </div>
+        <h4>Notifications</h4>
+        <div class="grp">
+          <div class="feat"><div class="fh"><div class="sw"></div><b>The device's notifications</b><span>Shown here, and can be answered</span></div></div>
+          <div class="feat"><div class="fh"><div class="sw off"></div><b>Notifications from this computer</b><span>Shown on the device too</span></div>
+            <div class="opts dim">
+              <div class="o"><div class="cb on"></div>With their picture</div>
+              <div class="o"><div class="cb on"></div>With their text, not only the title</div>
+              <div class="o">Least urgent one to send <span class="sel">Low: all of them ▾</span></div>
+            </div></div>
+        </div>
+        <h4>Calls and messages</h4>
+        <div class="grp">
+          <div class="feat"><div class="fh"><div class="sw"></div><b>Calls</b><span>Who is calling is shown here</span></div>
+            <div class="opts"><div class="o"><div class="cb on"></div>Show who is calling</div><div class="o">While it rings, this computer's sound <span class="sel">as it is ▾</span></div></div></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Options move to each feature's own tab</h3>
+      <p>The Settings tab keeps only the grouped switches. A feature's options sit at the bottom of its tab: call options under the call list, folder and clipboard options on Files and Clipboard. Settings gets short; options are where you use the feature. Features with no tab (Battery alerts, Locking, ring sound) still need a home, likely on Settings.</p>
+      <div class="rc"><div class="wrap">
+        <div class="tabs"><i>Device</i><i>Messages</i><i class="a">Calls</i><i>Files</i><i>…</i><i>Settings</i></div>
+        <div class="grp" style="padding:10px 14px">
+          <div class="hint" style="margin-bottom:6px">12/17 7:12 PM · missed call · +1 412…</div>
+          <div class="hint">12/17 3:15 PM · missed call · +1 412…</div>
+        </div>
+        <h4>During a call on this device</h4>
+        <div class="grp">
+          <div class="feat"><div class="opts" style="margin-left:0">
+            <div class="o"><div class="cb on"></div>Show who is calling</div>
+            <div class="o">While it rings: <div class="cb on"></div>Pause music and video here, sound <span class="sel">as it is ▾</span></div>
+            <div class="o">Once you answer: <div class="cb on"></div>Pause music and video here, sound <span class="sel">as it is ▾</span></div>
+            <div class="o"><div class="cb"></div>Mute this computer's microphone</div>
+          </div></div>
+        </div>
+        <div class="hint">…and the Settings tab is just the switches, in the same six groups.</div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Settings with its own list of groups on the left</h3>
+      <p>Like a system settings window: the six groups are a list, and only the chosen group shows on the right, with the same switch-and-options cards as A. No long scroll, but one more click, and you cannot see everything at once.</p>
+      <div class="rc"><div class="two">
+        <div class="nav"><i class="a">Sharing</i><i>Notifications</i><i>Calls and messages</i><i>Media and sound</i><i>Control</i><i>Status</i></div>
+        <div class="pane">
+          <div class="grp">
+            <div class="feat"><div class="fh"><div class="sw"></div><b>Files, links and text</b><span>Send them to each other</span></div>
+              <div class="opts"><div class="o"><span class="hint" style="width:110px">Received files go to</span><span class="fld">~/Downloads</span></div><div class="o"><div class="cb on"></div>Take files from this device</div></div></div>
+            <div class="feat"><div class="fh"><div class="sw"></div><b>Clipboard</b><span>Copy on one, paste on the other</span></div>
+              <div class="opts"><div class="o"><div class="cb on"></div>Send what I copy to this device</div></div></div>
+            <div class="feat"><div class="fh"><div class="sw"></div><b>The device's files</b><span>Browse them in the file manager</span></div>
+              <div class="opts"><div class="o"><div class="cb"></div>Mount them whenever the device connects</div></div></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+</div>
