@@ -2359,11 +2359,17 @@
             }
         }
 
+        // In use, and not already what the daemon has: a save that timed
+        // out may have been kept all the same.
+        function typedOtherThan(field, value) {
+            return beingUsed(field) && (field.saving || field.value !== value);
+        }
+
         // Shows what is set for this computer. What the person is using is
         // left as it is, and the rows of the alerts are changed in place.
         function showComputer(computer) {
             const name = document.getElementById('computer-name');
-            if (!beingUsed(name)) {
+            if (!typedOtherThan(name, computer.name)) {
                 name.value = name.shown = computer.name;
                 accepted(name);
             }
@@ -2446,7 +2452,7 @@
                 if (!box.saving) box.checked = box.shown = alert[name];
             }
             let file = row.parts.file;
-            if (file && beingUsed(file)) return;
+            if (file && typedOtherThan(file, alert.sound_file)) return;
             if (!alert.sound) {
                 file?.remove();
                 delete row.parts.file;
@@ -2551,9 +2557,15 @@
                 if (res) {
                     if (here()) sayOn(status, tr('Saved'));
                     if (field?.type === 'text') {
+                        const saved = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
                         // It was locked while it was saved: nothing typed is lost.
-                        field.value = field.shown = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
-                        accepted(field);
+                        // An opening since keeps its own value and marks; only
+                        // what the field is compared with is the daemon's.
+                        if (here()) {
+                            field.value = saved;
+                            accepted(field);
+                        }
+                        field.shown = saved;
                     }
                     show(res.data);
                     // Whether it works is known a moment later.

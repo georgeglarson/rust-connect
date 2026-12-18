@@ -404,7 +404,7 @@ function alertsWorld(alert) {
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
   vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'typedOtherThan', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;
   return { ...w, computer, rows };
@@ -629,7 +629,7 @@ test('a saved sound file shows what was sent, also where an element has a part o
   Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'typedOtherThan', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const file = w.els['computer-alerts'].children[0].parts.file;
   file.value = 'b.ogg';
@@ -785,4 +785,137 @@ test('a computer save refused after the section was opened again marks nothing a
   assert.match(events[0][1], /too long/);
   (await next()).ok(desk);
   await again;
+});
+
+// ---- CodeRabbit on #185: a name saved across openings, and one the daemon kept
+
+test('a name saved in an earlier opening neither repaints the field nor clears its mark in the next', async () => {
+  const answers = [];
+  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const name = p.el('computer-name');
+  name.type = 'text';
+  // Refused once, so marked.
+  name.value = 'x'.repeat(40);
+  const refused = p.ctx.saveComputer({ name: name.value }, name);
+  (await next()).no(new Error('too long'));
+  (await next()).ok(desk);
+  await refused;
+  assert.equal(name['attr_aria-invalid'], 'true');
+  // Sent trimmed, as the field's onchange does.
+  name.value = ' box ';
+  const saving = p.ctx.saveComputer({ name: 'box' }, name);
+  p.el('computer').open = false;
+  await p.ctx.saveComputer();
+  p.el('computer').open = true;
+  const again = p.ctx.saveComputer();
+  const put = await next();
+  assert.equal(put.method, 'PUT');
+  put.ok({ ...desk, name: 'box' });
+  await saving;
+  const read = await next();
+  assert.equal(read.method, 'GET');
+  read.no(new Error('it said no'));
+  await again;
+  assert.equal(name.value, ' box ', 'not repainted');
+  assert.equal(name['attr_aria-invalid'], 'true', 'not marked accepted by the old save');
+  assert.ok(name.refused);
+  assert.equal(name.shown, 'box', 'what the daemon has is what the field is compared with');
+});
+
+// The section, with each answer given by hand.
+function byHand() {
+  const answers = [];
+  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  return { p, next };
+}
+
+test('a name whose save timed out but which the daemon kept is shown as saved', async () => {
+  const { p, next } = byHand();
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.value = 'study';
+  const saving = p.ctx.saveComputer({ name: 'study' }, name);
+  (await next()).no(new Error('The daemon did not answer in time'));
+  const read = await next();
+  assert.equal(name['attr_aria-invalid'], 'true', 'marked while the read is out');
+  read.ok({ ...desk, name: 'study' });
+  await saving;
+  assert.equal(name.value, 'study');
+  assert.equal(name.shown, 'study');
+  assert.ok(!name.refused);
+  assert.equal(name['attr_aria-invalid'], undefined);
+});
+
+test('a name that differs from what the daemon kept is left as typed, and stays marked', async () => {
+  const { p, next } = byHand();
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.value = 'study';
+  const saving = p.ctx.saveComputer({ name: 'study' }, name);
+  (await next()).no(new Error('The daemon did not answer in time'));
+  (await next()).ok({ ...desk, name: 'den' });
+  await saving;
+  assert.equal(name.value, 'study');
+  assert.equal(name.shown, 'desk');
+  assert.ok(name.refused);
+  assert.equal(name['attr_aria-invalid'], 'true');
+});
+
+test('a sound file whose save timed out but which the daemon kept is shown as saved', async () => {
+  let fail = false;
+  let now = { popup: true, sound: true, sound_file: 'a.ogg' };
+  const p = open((method, body) => {
+    const sent = body?.alerts?.ping;
+    if (sent) {
+      now = sent;
+      if (fail) throw new Error('The daemon did not answer in time');
+    }
+    return { ...desk, alerts: { ping: now } };
+  });
+  await p.ctx.saveComputer();
+  const file = p.el('computer-alerts').children[0].parts.file;
+  file.type = 'text';
+  file.value = 'b.ogg';
+  fail = true;
+  await file.onchange();
+  assert.equal(file.value, 'b.ogg');
+  assert.equal(file.shown, 'b.ogg');
+  assert.ok(!file.refused);
+  assert.equal(file['attr_aria-invalid'], undefined);
+});
+
+test('a name still being saved waits for its own answer, even one that matches it', async () => {
+  const { p, next } = byHand();
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.value = 'study';
+  p.ctx.markRefused(name);
+  const tray = p.el('computer-tray');
+  tray.type = 'checkbox';
+  tray.checked = false;
+  const box = p.ctx.saveComputer({ tray: false }, tray);
+  const naming = p.ctx.saveComputer({ name: 'study' }, name);
+  // The box's answer comes while the name waits its turn.
+  (await next()).ok({ ...desk, tray: false, name: 'study' });
+  await box;
+  assert.equal(name.shown, 'desk', 'not taken from another answer');
+  assert.equal(name['attr_aria-invalid'], 'true');
+  (await next()).ok({ ...desk, tray: false, name: 'study' });
+  await naming;
+  assert.equal(name.shown, 'study');
+  assert.equal(name['attr_aria-invalid'], undefined);
 });
