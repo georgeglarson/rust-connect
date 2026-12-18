@@ -28,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   connection this way when the daemon restarts; until now it stayed
   connected with nothing arriving.
 - The device list can be used from the keyboard.
-- The web page names every field for screen readers, keeps keyboard focus through a save, and shows a failed action in red next to the control that started it.
+- The web page names every field for screen readers, keeps keyboard focus through a save, and shows a failed action in red in the pane or card it came from.
+- Fixed focus, stale messages and put-back after refused saves on the web page.
 
 ## [0.5.1] - 2026-12-15
 

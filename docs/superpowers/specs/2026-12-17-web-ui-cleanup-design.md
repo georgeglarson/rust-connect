@@ -1,6 +1,6 @@
 ---
 date: 2026-12-17
-status: draft, for George's approval
+status: approved 2026-12-17
 audit: docs/audits/2026-12-17-web-ui-ux-accessibility.md
 ---
 
@@ -37,8 +37,9 @@ stops working.
    page he chose from is `2026-12-17-web-ui-cleanup-mockups.html` beside
    this file, option A). Feature
    cards in groups; each card has the feature's switch in its header and
-   that feature's options under it; options fade and are disabled while the
-   switch is off. Column at most about 720px wide.
+   that feature's options under it; the options stay editable while the
+   switch is off (changed 2026-12-18 at George's request; at first they
+   faded and were disabled). Column at most about 720px wide.
 4. **Every setting saves as it changes.** No Save buttons for settings. Text
    fields save on `change` (leaving the field) and on Enter, and show
    "Saved" or the error beside themselves. Applies to the receive folder,

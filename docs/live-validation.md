@@ -145,6 +145,9 @@ the sanitized facts below are the evidence.
   path).
 - Disconnect while mounted (`POST /devices/<id>/disconnect`) → mount
   released AND credentials dropped (`GET /sftp` → 404 `sftp_connection`).
+  Since 2026-12-18 (#184) a known device answers 200 with
+  `"available": false` here instead, and the `sftp_connection` error is
+  gone from this handler; an unknown device still gets 404.
 - Daemon shutdown while creds held → journal shows `sftp_cleaned_up`;
   next boot's startup sweep released the leftover mount dir
   (`sftp_startup_sweep count=1`).
