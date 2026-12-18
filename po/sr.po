@@ -559,9 +559,10 @@ msgstr "Повежите преко Bluetooth-а"
 msgid "Connect over the network"
 msgstr "Повежите преко мреже"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Connected"
-msgstr "Повезани"
+msgstr "Повезан"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -708,7 +709,7 @@ msgstr "Прекини везу"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Disconnected"
-msgstr "Неповезани"
+msgstr "Неповезан"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3296,9 +3297,10 @@ msgstr "Уписано на {device_id}."
 msgid "Unauthorized (401)"
 msgstr "Неовлашћено (401)"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Unknown"
-msgstr "непознато"
+msgstr "Непознато"
 
 # Machine translation.
 #: src/api/ui/index.html

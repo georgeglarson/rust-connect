@@ -558,9 +558,10 @@ msgstr "Conectar por Bluetooth"
 msgid "Connect over the network"
 msgstr "Conectar pola rede"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Connected"
-msgstr "Conectados"
+msgstr "Conectado"
 
 # Machine translation.
 #: src/api/ui/index.html

@@ -561,9 +561,10 @@ msgstr "Poveži se preko Bluetootha"
 msgid "Connect over the network"
 msgstr "Poveži se preko mreže"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Connected"
-msgstr "Povezani"
+msgstr "Povezan"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -711,7 +712,7 @@ msgstr "Prekini vezu"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Disconnected"
-msgstr "Nepovezani"
+msgstr "Nepovezan"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1881,7 +1882,7 @@ msgstr "Uparivanje sa uređajem (prikazuje verifikacioni kod i čeka)"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Paired"
-msgstr "Upareno"
+msgstr "Uparen"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3302,9 +3303,10 @@ msgstr "Otkucano na {device_id}."
 msgid "Unauthorized (401)"
 msgstr "Neovlašćeno (401)"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Unknown"
-msgstr "nepoznato"
+msgstr "Nepoznato"
 
 # Machine translation.
 #: src/api/ui/index.html

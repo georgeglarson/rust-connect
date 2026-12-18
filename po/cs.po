@@ -557,9 +557,10 @@ msgstr "Připojit přes Bluetooth"
 msgid "Connect over the network"
 msgstr "Připojit přes síť"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Connected"
-msgstr "Připojená"
+msgstr "Připojeno"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -706,7 +707,7 @@ msgstr "Odpojit"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Disconnected"
-msgstr "Odpojená"
+msgstr "Odpojeno"
 
 # Machine translation.
 #: src/api/ui/index.html

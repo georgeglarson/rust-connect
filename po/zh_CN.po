@@ -118,7 +118,7 @@ msgstr "API 密钥 (客户端模式)；默认：数据目录中的 api_key 文�
 # Machine translation.
 #: src/cli/mod.rs
 msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
-msgstr "API 密钥 (客户端模式)；默认：数据目录中的 api_key 文件。\n\n在命令行中传入的密钥会被本机的所有用户通过进程列表 (`ps`, `/proc/<pid>/cmdline`) 看到。请优先使用 `RUST_CONNECT_API_KEY` 或数据目录中的密钥文件。"
+msgstr "API 密钥 (客户端模式)；默认：数据目录中的 api_key 文件。\n\n在命令行中传入的密钥会被这台电脑的所有用户通过进程列表 (`ps`, `/proc/<pid>/cmdline`) 看到。请优先使用 `RUST_CONNECT_API_KEY` 或数据目录中的密钥文件。"
 
 # Machine translation.
 #: src/cli/mod.rs
