@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { world } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const css = page.match(/<style>([\s\S]*?)<\/style>/)[1];
@@ -266,4 +267,54 @@ test('on a narrow screen what the sidebar has after the device list sits after t
 
 test('on a wide screen the content column is centred in the main pane', () => {
   assert.equal(declared('.content')['margin-inline'], 'auto');
+});
+
+// ---- Panel 3: the event log's entries are evened out, and only those
+
+// The margin after an element's time, as the style sheet's rules that set it
+// on a `.log-time` would give it: descendant selectors of ids and classes.
+function marginAfter(el) {
+  const compound = (part) => ({ id: part.match(/#([\w-]+)/)?.[1], classes: [...part.matchAll(/\.([\w-]+)/g)].map((m) => m[1]) });
+  const fits = (node, { id, classes }) => (!id || node.id === id) && classes.every((c) => String(node.className ?? '').split(' ').includes(c));
+  const matches = (selector) => {
+    const parts = selector.trim().split(/\s+/).map(compound);
+    if (!fits(el, parts.at(-1))) return false;
+    let node = el.parent;
+    for (let i = parts.length - 2; i >= 0; i--) {
+      while (node && !fits(node, parts[i])) node = node.parent;
+      if (!node) return false;
+      node = node.parent;
+    }
+    return true;
+  };
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+  let best = { weight: -1, value: undefined };
+  for (const [, selectors, body] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const value = body.match(/margin-inline-end:\s*([^;]+)/)?.[1].trim();
+    if (value === undefined) continue;
+    for (const selector of selectors.split(',')) {
+      if (!/\.log-time\b/.test(selector) || !matches(selector)) continue;
+      const weight = (selector.match(/#/g) || []).length * 100 + (selector.match(/\./g) || []).length;
+      if (weight >= best.weight) best = { weight, value };
+    }
+  }
+  return best.value;
+}
+
+test('a notification row and a call row keep the gap after their time; the event log has one space', () => {
+  const w = world({ knownDevices: [], replyDrafts: new Map(), icons: new Map(), formatTime: (t) => t, console: { log() {}, warn() {} } });
+  w.doc.createTextNode = (text) => text;
+  w.run('notificationRow', 'noteKey', 'renderPluginData', 'logEvent');
+  w.ctx.callFields = () => ({ icon: '☎', tone: 'muted', label: 'Ringing', name: 'Ann', number: '1', time: '10:00' });
+  const element = (id) => Object.assign(w.doc.getElementById(id), { id });
+  element('notifications-list').append(w.ctx.notificationRow({ deviceId: 'a', id: '1', appName: 'App', title: 't', receivedAt: 'x' }).entry);
+  element('telephony-state');
+  w.ctx.renderPluginData('telephony', { calls: [{}] });
+  element('event-log');
+  w.ctx.logEvent('SSE', 'x');
+  const timeOf = (id) => w.els[id].children[0].children.find((c) => c.className === 'log-time');
+  for (const id of ['notifications-list', 'telephony-state']) {
+    assert.ok(parseFloat(marginAfter(timeOf(id))) > 0, id);
+  }
+  assert.equal(parseFloat(marginAfter(timeOf('event-log'))), 0, 'the space in the text is the gap');
 });

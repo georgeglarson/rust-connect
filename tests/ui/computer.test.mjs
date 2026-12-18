@@ -187,7 +187,9 @@ test('a box used by keyboard keeps the focus through its save, a name saved with
 
 test('after two Enter saves in a row only the newer takes the keyboard back, and nothing does once the section is closed', async () => {
   const answers = [];
-  const p = open(() => new Promise((r) => answers.push(() => r(desk))));
+  // As the daemon answers: with the alert whose sound file is saved.
+  const held = { ...desk, alerts: { call: { popup: true, sound: true, sound_file: '/b.ogg' } } };
+  const p = open(() => new Promise((r) => answers.push(() => r(held))));
   vm.runInContext(functions('enterSaves'), p.ctx);
   const body = {};
   Object.assign(p.ctx.document, { body, activeElement: body });
@@ -730,7 +732,8 @@ test('an address added and timed out that the daemon kept is in the next add', a
   const second = add('10.0.0.2');
   // Closed meanwhile: nothing is shown, and the list is kept all the same.
   p.el('computer').open = false;
-  assert.equal(await first, false);
+  // Kept by the daemon although its answer never came: saved.
+  assert.equal(await first, true);
   assert.equal(await second, true);
   assert.deepEqual(puts, [['100.64.0.7', '10.0.0.1'], ['100.64.0.7', '10.0.0.1', '10.0.0.2']]);
 });
@@ -787,15 +790,34 @@ test('a computer save refused after the section was opened again marks nothing a
   await again;
 });
 
-// ---- CodeRabbit on #185: a name saved across openings, and one the daemon kept
+// ---- CodeRabbit on #185 and the panels after it: saves across openings,
+// and saves the daemon kept although they failed
 
-test('a name saved in an earlier opening neither repaints the field nor clears its mark in the next', async () => {
-  const { p, next } = byHand();
+// The section opened, with each answer after that given by hand.
+async function byHand() {
+  const answers = [];
+  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
   const opening = p.ctx.saveComputer();
   (await next()).ok(desk);
   await opening;
   const name = p.el('computer-name');
   name.type = 'text';
+  const tray = p.el('computer-tray');
+  tray.type = 'checkbox';
+  return { p, next, name, tray, status: p.el('computer-status') };
+}
+const timedOut = () => new Error('The daemon did not answer in time');
+// Closed and opened again; resolves to the new opening's read.
+async function reopen(p) {
+  p.el('computer').open = false;
+  await p.ctx.saveComputer();
+  p.el('computer').open = true;
+  return p.ctx.saveComputer();
+}
+
+test('a name saved in an earlier opening neither repaints the field nor clears its mark in the next', async () => {
+  const { p, next, name } = await byHand();
   // Refused once, so marked.
   name.value = 'x'.repeat(40);
   const refused = p.ctx.saveComputer({ name: name.value }, name);
@@ -806,10 +828,7 @@ test('a name saved in an earlier opening neither repaints the field nor clears i
   // Sent trimmed, as the field's onchange does.
   name.value = ' box ';
   const saving = p.ctx.saveComputer({ name: 'box' }, name);
-  p.el('computer').open = false;
-  await p.ctx.saveComputer();
-  p.el('computer').open = true;
-  const again = p.ctx.saveComputer();
+  const again = reopen(p);
   const put = await next();
   assert.equal(put.method, 'PUT');
   put.ok({ ...desk, name: 'box' });
@@ -824,46 +843,43 @@ test('a name saved in an earlier opening neither repaints the field nor clears i
   assert.equal(name.shown, 'box', 'what the daemon has is what the field is compared with');
 });
 
-// The section, with each answer given by hand.
-function byHand() {
-  const answers = [];
-  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
-  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
-  return { p, next };
-}
+test('a name saved in an earlier opening is compared with what the daemon answered, not what was sent', async () => {
+  const { p, next, name } = await byHand();
+  name.value = 'box';
+  const saving = p.ctx.saveComputer({ name: 'box' }, name);
+  const again = reopen(p);
+  (await next()).ok({ ...desk, name: 'Box' });
+  await saving;
+  assert.equal(name.shown, 'Box');
+  assert.equal(name.value, 'box', 'the value is the newer opening\'s');
+  (await next()).no(new Error('it said no'));
+  await again;
+});
 
-test('a name whose save timed out but which the daemon kept is shown as saved', async () => {
-  const { p, next } = byHand();
-  const opening = p.ctx.saveComputer();
-  (await next()).ok(desk);
-  await opening;
-  const name = p.el('computer-name');
-  name.type = 'text';
-  name.value = 'study';
+test('a name typed with spaces whose save timed out but which the daemon kept counts as saved', async () => {
+  const { p, next, name, status } = await byHand();
+  name.value = ' study ';
   const saving = p.ctx.saveComputer({ name: 'study' }, name);
-  (await next()).no(new Error('The daemon did not answer in time'));
+  (await next()).no(timedOut());
   const read = await next();
   assert.equal(name['attr_aria-invalid'], 'true', 'marked while the read is out');
+  assert.equal(status.textContent, timedOut().message);
   read.ok({ ...desk, name: 'study' });
-  await saving;
+  assert.equal(await saving, true, 'kept is saved');
   assert.equal(name.value, 'study');
   assert.equal(name.shown, 'study');
   assert.ok(!name.refused);
   assert.equal(name['attr_aria-invalid'], undefined);
+  assert.equal(status.textContent, 'Saved');
 });
 
 test('a name that differs from what the daemon kept is left as typed, and stays marked', async () => {
-  const { p, next } = byHand();
-  const opening = p.ctx.saveComputer();
-  (await next()).ok(desk);
-  await opening;
-  const name = p.el('computer-name');
-  name.type = 'text';
+  const { p, next, name } = await byHand();
   name.value = 'study';
   const saving = p.ctx.saveComputer({ name: 'study' }, name);
-  (await next()).no(new Error('The daemon did not answer in time'));
+  (await next()).no(timedOut());
   (await next()).ok({ ...desk, name: 'den' });
-  await saving;
+  assert.equal(await saving, false);
   assert.equal(name.value, 'study');
   assert.equal(name.shown, 'desk');
   assert.ok(name.refused);
@@ -877,7 +893,7 @@ test('a sound file whose save timed out but which the daemon kept is shown as sa
     const sent = body?.alerts?.ping;
     if (sent) {
       now = sent;
-      if (fail) throw new Error('The daemon did not answer in time');
+      if (fail) throw timedOut();
     }
     return { ...desk, alerts: { ping: now } };
   });
@@ -894,16 +910,9 @@ test('a sound file whose save timed out but which the daemon kept is shown as sa
 });
 
 test('a name still being saved waits for its own answer, even one that matches it', async () => {
-  const { p, next } = byHand();
-  const opening = p.ctx.saveComputer();
-  (await next()).ok(desk);
-  await opening;
-  const name = p.el('computer-name');
-  name.type = 'text';
+  const { p, next, name, tray } = await byHand();
   name.value = 'study';
   p.ctx.markRefused(name);
-  const tray = p.el('computer-tray');
-  tray.type = 'checkbox';
   tray.checked = false;
   const box = p.ctx.saveComputer({ tray: false }, tray);
   const naming = p.ctx.saveComputer({ name: 'study' }, name);
@@ -918,90 +927,112 @@ test('a name still being saved waits for its own answer, even one that matches i
   assert.equal(name['attr_aria-invalid'], undefined);
 });
 
-// ---- Panel 2 on the name fixes
-
-test('a name typed with spaces, timed out and kept as sent, is confirmed, and the line says Saved', async () => {
-  const { p, next } = byHand();
-  const opening = p.ctx.saveComputer();
-  (await next()).ok(desk);
-  await opening;
-  const name = p.el('computer-name');
-  name.type = 'text';
-  name.value = ' box ';
-  const saving = p.ctx.saveComputer({ name: 'box' }, name);
-  (await next()).no(new Error('The daemon did not answer in time'));
-  const read = await next();
-  assert.equal(p.el('computer-status').textContent, 'The daemon did not answer in time');
-  read.ok({ ...desk, name: 'box' });
-  await saving;
-  assert.equal(name.value, 'box');
-  assert.equal(name.shown, 'box');
-  assert.equal(name['attr_aria-invalid'], undefined);
-  assert.equal(p.el('computer-status').textContent, 'Saved');
+test('a name being typed keeps its spaces when another save is answered', async () => {
+  const { p, next, name, tray } = await byHand();
+  // Not saved: only typed, a space after what the daemon has.
+  name.value = 'desk ';
+  tray.checked = false;
+  const box = p.ctx.saveComputer({ tray: false }, tray);
+  (await next()).ok({ ...desk, tray: false });
+  await box;
+  assert.equal(name.value, 'desk ');
+  assert.equal(name.shown, 'desk');
 });
 
 test('a read after a failed save that shows it was not kept leaves the failure said', async () => {
-  const { p, next } = byHand();
-  const opening = p.ctx.saveComputer();
-  (await next()).ok(desk);
-  await opening;
-  const tray = p.el('computer-tray');
-  tray.type = 'checkbox';
+  const { p, next, tray, status } = await byHand();
   tray.checked = false;
   const saving = p.ctx.saveComputer({ tray: false }, tray);
   (await next()).no(new Error('read-only'));
   (await next()).ok(desk);
-  await saving;
-  assert.equal(p.el('computer-status').textContent, 'read-only');
+  assert.equal(await saving, false);
+  assert.equal(status.textContent, 'read-only');
   // Kept by the daemon after all: the line agrees.
   tray.checked = false;
   const again = p.ctx.saveComputer({ tray: false }, tray);
-  (await next()).no(new Error('The daemon did not answer in time'));
+  (await next()).no(timedOut());
   (await next()).ok({ ...desk, tray: false });
-  await again;
-  assert.equal(p.el('computer-status').textContent, 'Saved');
+  assert.equal(await again, true);
+  assert.equal(status.textContent, 'Saved');
   assert.equal(tray.checked, false);
 });
 
 test('a save kept after a failure, read in a later opening, says nothing there', async () => {
-  const { p, next } = byHand();
-  const opening = p.ctx.saveComputer();
-  (await next()).ok(desk);
-  await opening;
-  const tray = p.el('computer-tray');
-  tray.type = 'checkbox';
+  const { p, next, tray, status } = await byHand();
   tray.checked = false;
   const saving = p.ctx.saveComputer({ tray: false }, tray);
-  p.el('computer').open = false;
-  await p.ctx.saveComputer();
-  p.el('computer').open = true;
-  const again = p.ctx.saveComputer();
-  p.el('computer-status').textContent = 'from the second';
-  (await next()).no(new Error('The daemon did not answer in time'));
+  const again = reopen(p);
+  status.textContent = 'from the second';
+  (await next()).no(timedOut());
   (await next()).ok({ ...desk, tray: false });
-  await saving;
-  assert.equal(p.el('computer-status').textContent, 'from the second');
+  assert.equal(await saving, true, 'kept all the same');
+  assert.equal(status.textContent, 'from the second');
   (await next()).ok({ ...desk, tray: false });
   await again;
 });
 
-test('a name saved in an earlier opening is compared with what the daemon answered, not what was sent', async () => {
-  const { p, next } = byHand();
-  const opening = p.ctx.saveComputer();
-  (await next()).ok(desk);
-  await opening;
-  const name = p.el('computer-name');
-  name.type = 'text';
-  name.value = 'box';
-  const saving = p.ctx.saveComputer({ name: 'box' }, name);
-  p.el('computer').open = false;
-  await p.ctx.saveComputer();
-  p.el('computer').open = true;
-  const again = p.ctx.saveComputer();
-  (await next()).ok({ ...desk, name: 'Box' });
-  await saving;
-  assert.equal(name.shown, 'Box');
-  assert.equal(name.value, 'box', 'the value is the newer opening\'s');
-  (await next()).no(new Error('it said no'));
+test('a late Saved is said only over the failure that save wrote', async () => {
+  const { p, next, tray, status } = await byHand();
+  tray.checked = false;
+  const saving = p.ctx.saveComputer({ tray: false }, tray);
+  (await next()).no(timedOut());
+  const read = await next();
+  // Something else said meanwhile on the same line.
+  status.textContent = 'another failure';
+  read.ok({ ...desk, tray: false });
+  assert.equal(await saving, true);
+  assert.equal(status.textContent, 'another failure');
+});
+
+test('an address added and timed out that the daemon kept empties the box', async () => {
+  const { p, next } = await byHand();
+  const box = p.el('new-address');
+  box.value = 'box.example';
+  const adding = p.ctx.addAddress();
+  (await next()).no(timedOut());
+  (await next()).ok({ ...desk, addresses: [...desk.addresses, 'box.example'] });
+  await adding;
+  assert.equal(box.value, '');
+});
+
+test('keyboard shortcuts turned on and timed out make no claim: the box shows what the daemon has', async () => {
+  const { p, next, status } = await byHand();
+  const box = p.el('computer-shortcuts');
+  box.type = 'checkbox';
+  box.checked = true;
+  // The daemon answers with what the desktop has, not with a yes or no.
+  const saving = p.ctx.saveComputer({ shortcuts: true }, box);
+  (await next()).no(timedOut());
+  (await next()).ok({ ...desk, shortcuts: { state: 'on', keys: [] } });
+  assert.equal(await saving, false);
+  assert.equal(status.textContent, timedOut().message);
+});
+
+test('a failure said in one opening is not turned into Saved in the next', async () => {
+  const { p, next, tray, status } = await byHand();
+  tray.checked = false;
+  const saving = p.ctx.saveComputer({ tray: false }, tray);
+  (await next()).no(timedOut());
+  const read = await next();
+  // Opened again while the read after the failure is out: its line still
+  // says the failure until the new opening's own read is answered.
+  const again = reopen(p);
+  read.ok({ ...desk, tray: false });
+  assert.equal(await saving, true);
+  assert.equal(status.textContent, timedOut().message);
+  (await next()).ok({ ...desk, tray: false });
   await again;
+});
+
+test('what was sent and what the daemon holds compare only when they are of one kind', () => {
+  const { ctx } = open(() => desk);
+  // "", null and absent are one value.
+  assert.equal(ctx.kept({ a: '' }, { a: null }), true);
+  assert.equal(ctx.kept({ a: null }, {}), true);
+  // A value where an object is held, or an object where a value is, is not kept.
+  assert.equal(ctx.kept({ shortcuts: true }, { shortcuts: { state: 'on', keys: [] } }), false);
+  assert.equal(ctx.kept({ alerts: { call: { sound_file: '' } } }, { alerts: { call: 'x' } }), false);
+  assert.equal(ctx.kept({ alerts: {} }, { alerts: 'x' }), false);
+  assert.equal(ctx.kept({ addresses: ['a'] }, { addresses: ['a'] }), true);
+  assert.equal(ctx.kept({ addresses: ['a'] }, { addresses: { 0: 'a' } }), false);
 });

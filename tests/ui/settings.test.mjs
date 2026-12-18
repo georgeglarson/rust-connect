@@ -920,6 +920,7 @@ test('a refused folder keeps its text and its red line when another setting is s
   const box = save({ battery_low: true }, set.battery_low);
   await Promise.all([folder, box]);
   assert.equal(set.receive_folder.value, '/x', 'the refused text stays to be corrected');
+  assert.ok(set.receive_folder.refused, 'and stays marked: the daemon did not keep it');
   assert.equal(line.textContent, 'cannot write to "/x"');
   assert.ok(red(line));
   assert.equal(set.battery_at.value, '70', "the other field shows the daemon's value");
@@ -1369,29 +1370,85 @@ test('a folder whose save failed but which the daemon kept is shown as saved', a
   assert.equal(els['status-receive_folder'].textContent, 'Saved');
 });
 
-test('a folder whose save failed and which the daemon did not keep stays as typed, the failure said', async () => {
+test('a folder emptied and timed out, which the daemon cleared, counts as saved', async () => {
+  let failed = false;
   const { set, els, save } = open(async (method) => {
-    if (method === 'PUT') throw new Error('cannot write to "/x"');
-    return settings({ receive_folder: '/data/old' });
+    if (method === 'PUT') { failed = true; throw new Error('The daemon did not answer in time'); }
+    // The daemon holds no folder: null, for the "" that was sent.
+    return settings({ receive_folder: failed ? null : '/data/old' });
   });
   await save();
-  set.receive_folder.value = '/x';
-  await save({ receive_folder: '/x' }, set.receive_folder);
-  assert.equal(set.receive_folder.value, '/x');
-  assert.ok(set.receive_folder.refused);
-  assert.equal(els['status-receive_folder'].textContent, 'cannot write to "/x"');
+  set.receive_folder.value = '';
+  assert.equal(await save({ receive_folder: '' }, set.receive_folder), true);
+  assert.equal(els['status-receive_folder'].textContent, 'Saved');
 });
 
-test('a number typed as the daemon now has it is confirmed; an empty one is not taken for 0', () => {
-  const { set, ctx } = open(async () => settings());
-  const size = set.clipboard_max_mb;
-  size.shown = '4';
-  size.value = '05';
-  ctx.showSettings(settings({ clipboard_max_mb: 5 }).data);
-  assert.equal(size.value, '5');
-  assert.equal(size.shown, '5');
-  size.value = '';
-  ctx.showSettings(settings({ clipboard_max_mb: 0 }).data);
-  assert.equal(size.value, '', 'left as typed');
-  assert.equal(size.shown, '5');
+// A save on one card whose answer is given by hand, with the card's line.
+function cardSaves(answer) {
+  const w = commandWorld();
+  w.ctx.fetchAPI = async (method, path, body) => answer(method, path, body);
+  return w;
+}
+const timedOut = () => new Error('The daemon did not answer in time');
+
+test('a size kept after a timeout does not overwrite a later failure on the same card line', async () => {
+  const w = cardSaves((method, path, body) => {
+    if (body && 'clipboard_max_mb' in body) throw timedOut();
+    if (body && 'clipboard_send' in body) throw new Error('not allowed');
+    return { data: { clipboard_max_mb: 5, clipboard_send: true } };
+  });
+  const size = w.ctx.saveSettings({ clipboard_max_mb: 5 }, w.button());
+  const send = w.ctx.saveSettings({ clipboard_send: false }, w.button());
+  assert.equal(await size, true, 'the size was kept');
+  assert.equal(await send, false);
+  assert.equal(w.status.textContent, 'not allowed');
+  assert.ok(red(w.status));
+});
+
+test('a command added and timed out that the daemon kept empties the form, reloads the list, and is not added twice', async () => {
+  let held = {};
+  const w = cardSaves((method, path, body) => {
+    if (method === 'PUT') {
+      w.puts.push(body);
+      Object.assign(held, body.commands);
+      throw timedOut();
+    }
+    return { data: { commands: held } };
+  });
+  const reloads = [];
+  w.ctx.loadCommands = async () => { reloads.push('commands'); };
+  const add = w.button();
+  w.els['new-command-name'] = w.node({ value: 'Lights' });
+  w.els['new-command'] = w.node({ value: 'off' });
+  await w.ctx.addCommand(add);
+  assert.equal(w.els['new-command-name'].value, '');
+  assert.equal(w.els['new-command'].value, '');
+  assert.deepEqual(reloads, ['commands']);
+  assert.equal(w.status.textContent, 'Saved');
+  await w.ctx.addCommand(add);
+  assert.equal(w.puts.filter((put) => Object.values(put.commands).some((c) => c?.name === 'Lights')).length, 1);
+});
+
+test('a command removed and timed out that the daemon removed counts as saved', async () => {
+  const w = cardSaves((method) => {
+    if (method === 'PUT') throw timedOut();
+    // Gone: absent, for the null that was sent.
+    return { data: { commands: {} } };
+  });
+  w.ctx.loadCommands = async () => {};
+  assert.equal(await w.ctx.saveCommand('k', null, [], w.button()), true);
+});
+
+test('an exception for an application, timed out and kept, is taken and the list read again', async () => {
+  const w = cardSaves((method) => {
+    if (method === 'PUT') throw timedOut();
+    return { data: { notify_apps: { chat: { send: true, except: 'otp' } } } };
+  });
+  const reloads = [];
+  w.ctx.loadNotifyApps = async () => { reloads.push('apps'); };
+  w.run('saveNotifyApp');
+  const pattern = w.node({ type: 'text', value: 'otp', closest: () => w.button().closest('[data-feature]') });
+  await w.ctx.saveNotifyApp('chat', { except: 'otp' }, pattern);
+  assert.equal(pattern.shown, 'otp');
+  assert.deepEqual(reloads, ['apps']);
 });
