@@ -338,7 +338,7 @@ function alertsWorld(alert) {
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
   vm.runInContext('let computerSeq = 0, computerAddresses = [];', w.ctx);
-  w.run('showComputer', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;
   return { ...w, computer, rows };
@@ -523,4 +523,32 @@ test('an address change answered after the section was closed still counts for t
   Promise.all([first, second]).then(() => { over = true; });
   while (!over) { await tick(); answers.shift()?.(); }
   assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].addresses, ['100.64.0.7', 'a', 'b']);
+});
+
+test('an address removed by keyboard hands the focus to the next Remove, or to Add after the last', async () => {
+  let addresses = ['a', 'b'];
+  const p = open((method, body) => {
+    if (body) addresses = body.addresses;
+    return { ...desk, addresses };
+  });
+  const doc = p.ctx.document;
+  const make = doc.createElement;
+  const focusable = (el) => Object.assign(el, { focus() { doc.activeElement = this; } });
+  doc.createElement = (tag) => focusable(make(tag));
+  focusable(p.el('add-address'));
+  await p.ctx.saveComputer();
+  const removeOf = (i) => p.el('computer-addresses').children[i].children[1];
+  const first = removeOf(0);
+  first.focus();
+  await first.onclick();
+  assert.deepEqual(addresses, ['b']);
+  assert.equal(doc.activeElement, removeOf(0), 'the Remove of b');
+  assert.notEqual(doc.activeElement, first);
+  // Shown again unchanged, the rows stay as they are.
+  const kept = removeOf(0);
+  await p.ctx.saveComputer();
+  assert.equal(removeOf(0), kept);
+  await kept.onclick();
+  assert.deepEqual(addresses, []);
+  assert.equal(doc.activeElement, p.el('add-address'));
 });

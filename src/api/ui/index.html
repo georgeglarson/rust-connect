@@ -256,7 +256,7 @@
                         <div id="computer-addresses"></div>
                         <div class="row">
                             <input type="text" id="new-address" placeholder="IP address or host name" class="grow">
-                            <button onclick="addAddress()">Add</button>
+                            <button id="add-address" onclick="addAddress()">Add</button>
                         </div>
                         <details class="mt-md">
                             <summary>What tells you of events</summary>
@@ -2232,9 +2232,21 @@
                 else alerts.append(alertRow(kind, alert));
             }
             computerAddresses = computer.addresses;
-            document.getElementById('computer-addresses').replaceChildren(...computer.addresses.map((address) => {
+            showAddresses(computer.addresses);
+        }
+
+        // The rows are built again only when the list changed. A Remove that
+        // had the focus hands it to the next row's Remove, or to Add.
+        function showAddresses(addresses) {
+            const list = document.getElementById('computer-addresses');
+            const old = [...list.children];
+            if (old.length === addresses.length && old.every((row, i) => row.address === addresses[i])) return;
+            const active = document.activeElement;
+            const at = old.findIndex((row) => row.removeButton === active);
+            list.replaceChildren(...addresses.map((address) => {
                 const row = document.createElement('div');
                 row.className = 'row';
+                row.address = address;
                 const name = document.createElement('span');
                 name.className = 'grow wrap-anywhere';
                 name.textContent = address;
@@ -2243,9 +2255,15 @@
                 remove.textContent = tr('Remove');
                 remove.ariaLabel = tr('Remove {address}', { address });
                 remove.onclick = () => saveComputer(() => ({ addresses: computerAddresses.filter((a) => a !== address) }));
+                row.removeButton = remove;
                 row.append(name, remove);
                 return row;
             }));
+            if (at < 0) return;
+            const rows = [...list.children];
+            const same = rows.find((row) => row.address === old[at].address);
+            const next = (same ?? rows[at])?.removeButton ?? document.getElementById('add-address');
+            next.focus({ preventScroll: true });
         }
 
         function alertRow(kind, alert) {
