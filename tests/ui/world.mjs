@@ -16,12 +16,27 @@ export const functions = (...names) => names.map((name) => {
 }).join('\n');
 
 // An element as far as the page uses one; `focus` moves the document's focus.
+function adopt(doc, parent, nodes) {
+  for (const child of nodes) {
+    if (!child || typeof child !== 'object') continue;
+    // A moved node loses the focus.
+    if (child.parent && child.contains?.(doc.activeElement)) doc.activeElement = doc.body;
+    if (child.parent) child.parent.children = child.parent.children.filter((c) => c !== child);
+    child.parent = parent;
+  }
+  return nodes;
+}
+
 export function node(doc, extra = {}) {
   const classes = new Set();
   const el = {
     style: {}, dataset: {}, children: [], textContent: '', value: '', disabled: false,
     classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); }, contains: (name) => classes.has(name) },
-    append(...c) { for (const child of c) if (child && typeof child === 'object') child.parent = this; this.children.push(...c); },
+    // As the DOM does: a node is in one place, so adding it moves it.
+    append(...c) { this.children.push(...adopt(doc, this, c)); },
+    prepend(...c) { this.children.unshift(...adopt(doc, this, c)); },
+    after(...c) { const p = this.parent; const moved = adopt(doc, p, c); p.children.splice(p.children.indexOf(this) + 1, 0, ...moved); },
+    get parentElement() { return this.parent ?? null; },
     appendChild(c) { this.append(c); },
     replaceChildren(...c) {
       if (this.children.some((child) => child.contains?.(doc.activeElement))) doc.activeElement = doc.body;
@@ -48,6 +63,10 @@ export function node(doc, extra = {}) {
 const queueAt = page.indexOf('// One queue for the daemon');
 export const queueSource = 'let settingsResets = 0;\n'
   + page.slice(queueAt, page.indexOf('\n        }\n', page.indexOf('function queueAPI(')) + 11);
+
+// What a device is and where it stands, as the page says them: run in a
+// context, after any tr it should use is in place.
+export const deviceTables = page.slice(page.indexOf('const DEVICE_TYPES = {'), page.indexOf("// Where each plugin's card sits"));
 
 export function world(extra = {}) {
   const doc = {};

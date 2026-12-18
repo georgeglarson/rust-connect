@@ -503,7 +503,6 @@ test('a log entry shows its time, badge and text with no blank lines or indentat
   const w = world();
   w.run('logEvent');
   const log = w.doc.getElementById('event-log');
-  log.prepend = (entry) => log.children.unshift(entry);
   w.ctx.logEvent('API_ERROR', '<b>it</b> said no');
   w.ctx.logEvent('SSE', 'later');
   const text = (el) => (typeof el === 'string' ? el : el.children.length ? el.children.map(text).join('') : el.textContent);

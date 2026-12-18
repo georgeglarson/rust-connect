@@ -2,7 +2,8 @@
 // `node --test tests/ui/*.test.mjs`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { world } from './world.mjs';
+import vm from 'node:vm';
+import { world, deviceTables } from './world.mjs';
 
 const DEVICES = [
   { id: 'aaaaaaaa1', name: 'Phone', state: 'connected', device_type: 'phone' },
@@ -11,8 +12,8 @@ const DEVICES = [
 
 // The list as renderDevices makes it, with selectDevice drawing it again
 // as the page's own does through loadDevices.
-function list() {
-  const w = world();
+function list(devices = DEVICES, extra = {}) {
+  const w = world(extra);
   const make = w.doc.createElement;
   w.doc.createElement = () => {
     const el = make();
@@ -31,10 +32,11 @@ function list() {
     currentDeviceId: null,
     isPairing: () => false,
     renderDeviceDetails() {},
-    selectDevice: (id) => { selected.push(id); w.ctx.currentDeviceId = id; w.ctx.renderDevices(DEVICES); },
+    selectDevice: (id) => { selected.push(id); w.ctx.currentDeviceId = id; w.ctx.renderDevices(devices); },
   });
-  w.run('renderDevices', 'deviceTypeText', 'deviceStateText');
-  w.ctx.renderDevices(DEVICES);
+  vm.runInContext(deviceTables, w.ctx);
+  w.run('renderDevices', 'shownAs');
+  w.ctx.renderDevices(devices);
   const rows = () => w.els['device-list'].children;
   return { ...w, rows, selected };
 }
@@ -104,9 +106,9 @@ test('a row that had the focus keeps it when the list is drawn again', () => {
 // ---- Chinese review: the badges are said in the page's language
 
 test('a device row says its type and state in the page language, styled by the raw state', () => {
-  const w = list();
-  w.ctx.tr = (text) => `«${text}»`;
-  const kinds = [['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop'], ['laptop', 'Laptop'], ['tv', 'TV']];
+  const w = list(DEVICES, { tr: (text) => `«${text}»` });
+  // 'unknown' is what the daemon says of a device that did not say.
+  const kinds = [['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop'], ['laptop', 'Laptop'], ['tv', 'TV'], ['unknown', 'unknown']];
   const states = [['paired', 'Paired'], ['connected', 'Connected'], ['disconnected', 'Disconnected']];
   // Said, but with no class of their own.
   const plain = [['discovered', 'Discovered'], ['pairing', 'Pairing']];
@@ -115,7 +117,7 @@ test('a device row says its type and state in the page language, styled by the r
   devices.push({ id: 'u', name: 'x', device_type: 'toaster', state: 'Glowing' });
   w.ctx.renderDevices(devices);
   const badges = (row) => row.children[2].children;
-  w.rows().slice(0, 5).forEach((row, i) => {
+  w.rows().slice(0, kinds.length).forEach((row, i) => {
     const [type, state] = badges(row);
     assert.equal(type.textContent, `«${kinds[i][1]}»`);
     assert.equal(type.className, 'badge type');
@@ -129,7 +131,7 @@ test('a device row says its type and state in the page language, styled by the r
     assert.equal(state.className, 'badge');
   });
   w.ctx.renderDevices(devices);
-  const [type, state] = badges(w.rows()[5]);
+  const [type, state] = badges(w.rows()[kinds.length]);
   assert.equal(type.textContent, 'toaster');
   assert.equal(state.textContent, 'Glowing');
   assert.equal(state.className, 'badge');
@@ -138,4 +140,18 @@ test('a device row says its type and state in the page language, styled by the r
 test('a device row marks its ID line, which a narrow screen hides', () => {
   const { rows } = list();
   assert.equal(rows()[0].children[1].className, 'meta device-id');
+});
+
+test('rows whose devices have the same name are marked, so a narrow screen shows their IDs', () => {
+  const devices = [
+    { id: 'a1', name: 'Pixel', state: 'connected', device_type: 'phone' },
+    { id: 'b2', name: 'Tablet', state: 'connected', device_type: 'tablet' },
+    { id: 'c3', name: 'Pixel', state: 'paired', device_type: 'phone' },
+    // With no name, a device is listed by its ID.
+    { id: 'Tablet', state: 'paired', device_type: 'tablet' },
+  ];
+  const { rows } = list(devices);
+  assert.deepEqual(rows().map((row) => row.className.split(' ').includes('same-name')), [true, true, true, true]);
+  const { rows: alone } = list(devices.slice(0, 2));
+  assert.deepEqual(alone().map((row) => row.className), ['device-item', 'device-item']);
 });

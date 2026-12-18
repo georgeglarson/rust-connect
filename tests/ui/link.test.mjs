@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
+import { deviceTables } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -263,20 +264,29 @@ test('a page that was cut off catches up from the snapshot', () => {
   assert.deepEqual([other.seen.resets, other.seen.asked], [[], []], 'nothing selected on that phone');
 });
 
-test('the badges follow the device as the API describes it', () => {
+test('the badges follow the device as the API describes it, its type first', () => {
   const badges = (d) => {
     const { ctx, el } = open('core');
     ctx.renderPairing = ctx.offerLock = ctx.offerMonitor = ctx.applyTabs = () => {};
-    vm.runInContext(cut('renderDeviceDetails'), ctx);
+    ctx.document.createElement = () => ({});
+    const shown = el('selected-device-badges');
+    shown.replaceChildren = (...children) => { shown.children = children; };
+    vm.runInContext(deviceTables + cut('shownAs') + cut('renderDeviceDetails'), ctx);
     ctx.d = d;
     ctx.late = { ...d, id: 'b', name: 'another' };
     vm.runInContext('renderDeviceDetails(d); renderDeviceDetails(late)', ctx);
     assert.equal(el('selected-device-name').textContent, 'a', 'an answer about another one is late');
-    return [...el('selected-device-badges').innerHTML.matchAll(/>([^<]+)</g)].map(m => m[1]);
+    return shown.children.map((b) => `${b.className}: ${b.textContent}`);
   };
-  assert.deepEqual(badges({ id: 'a', state: 'connected', pair_state: 'paired' }), ['Paired', 'Connected']);
-  assert.deepEqual(badges({ id: 'a', state: 'disconnected', pair_state: 'paired' }), ['Paired']);
-  assert.deepEqual(badges({ id: 'a', state: 'connected', pair_state: 'not_paired' }), ['Connected']);
+  assert.deepEqual(badges({ id: 'a', device_type: 'phone', state: 'connected', pair_state: 'paired' }),
+    ['badge type: Phone', 'badge paired: Paired', 'badge connected: Connected']);
+  assert.deepEqual(badges({ id: 'a', device_type: 'laptop', state: 'disconnected', pair_state: 'paired' }),
+    ['badge type: Laptop', 'badge paired: Paired']);
+  assert.deepEqual(badges({ id: 'a', device_type: 'unknown', state: 'connected', pair_state: 'not_paired' }),
+    ['badge type: unknown', 'badge connected: Connected']);
+  // The type is the peer's word: it stays text.
+  assert.deepEqual(badges({ id: 'a', device_type: '<img src=x>', state: 'connected', pair_state: 'requested_by_peer' }),
+    ['badge type: <img src=x>', 'badge connected: Connected', 'badge pairreq: Pair request']);
 });
 
 test('no button asks for what Android never answers', () => {

@@ -13,16 +13,9 @@ function layout() {
   const main = w.node({ className: 'main' });
   const more = el('sidebar-more');
   const list = el('device-list');
-  // As the DOM does: an element is in one place, after() puts it next.
-  const detach = (node) => { if (node.parent) node.parent.children = node.parent.children.filter((c) => c !== node); };
-  for (const node of [sidebar, main, more, list]) {
-    node.after = (other) => { detach(other); const at = node.parent.children.indexOf(node); node.parent.children.splice(at + 1, 0, other); other.parent = node.parent; };
-  }
-  const append = sidebar.append.bind(sidebar);
-  sidebar.append = (...c) => { c.forEach(detach); append(...c); };
   tree.append(sidebar, main);
   sidebar.append(list, more);
-  w.doc.querySelector = (selector) => ({ '.layout > .main': main, '.layout > .sidebar': sidebar }[selector] ?? null);
+  w.doc.querySelector = (selector) => ({ '.layout': tree, '.layout > .main': main, '.layout > .sidebar': sidebar }[selector] ?? null);
   w.run('placeSidebarMore');
   return { ...w, tree, sidebar, main, more, list };
 }
@@ -42,12 +35,29 @@ test('a field in a moved section keeps the keyboard', () => {
   const field = l.node();
   l.more.append(field);
   field.focus();
-  // Moving a node takes the focus away from it.
-  const after = l.main.after;
-  l.main.after = (other) => { l.doc.activeElement = l.doc.body; after(other); };
-  field.focus = function () { l.doc.activeElement = this; };
   l.ctx.placeSidebarMore(true);
+  assert.deepEqual(l.tree.children, [l.sidebar, l.main, l.more]);
   assert.equal(l.doc.activeElement, field);
+});
+
+test('sections already where they belong are left alone, focus and all', () => {
+  for (const narrow of [true, false]) {
+    const l = layout();
+    l.ctx.placeSidebarMore(narrow);
+    const field = l.node();
+    l.more.append(field);
+    field.focus();
+    const moves = [];
+    for (const parent of [l.tree, l.sidebar]) {
+      for (const verb of ['append', 'prepend']) { const was = parent[verb]; parent[verb] = (...c) => { moves.push(verb); was.call(parent, ...c); }; }
+    }
+    const after = l.main.after;
+    l.main.after = (...c) => { moves.push('after'); after.call(l.main, ...c); };
+    field.focus = () => moves.push('focus');
+    l.ctx.placeSidebarMore(narrow);
+    assert.deepEqual(moves, [], narrow ? 'narrow' : 'wide');
+    assert.equal(l.doc.activeElement, field);
+  }
 });
 
 test('the page places them on load and whenever the width crosses 800px', () => {
