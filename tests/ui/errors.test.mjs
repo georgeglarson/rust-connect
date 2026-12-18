@@ -249,6 +249,7 @@ test('a failed read of the encryption details is red, and a good one is not', as
   const w = world();
   w.els.encryption = w.node({ open: true });
   w.ctx.encryptionText = () => 'fine';
+  vm.runInContext('let encryptionSeq = 0;', w.ctx);
   w.run('showEncryption');
   await w.ctx.showEncryption();
   assert.equal(w.els['encryption-status'].textContent, 'it said no');
@@ -345,6 +346,7 @@ test('the encryption failure has a status line of its own, and the text is not a
   const w = world();
   w.els.encryption = w.node({ open: true });
   w.ctx.encryptionText = () => 'fine';
+  vm.runInContext('let encryptionSeq = 0;', w.ctx);
   w.run('showEncryption');
   await w.ctx.showEncryption();
   assert.equal(w.els['encryption-status'].textContent, 'it said no');
@@ -352,6 +354,26 @@ test('the encryption failure has a status line of its own, and the text is not a
   assert.equal(w.els['encryption-text']?.textContent ?? '', '');
   w.ctx.fetchAPI = async () => ({ data: {} });
   await w.ctx.showEncryption();
+  assert.equal(w.els['encryption-text'].textContent, 'fine');
+  assert.equal(w.els['encryption-status'].textContent, '');
+  assert.ok(!red(w.els['encryption-status']));
+});
+
+// ---- one save at a time: the separate small fixes
+
+test('a slow encryption failure after a later success is not shown', async () => {
+  const w = world();
+  w.els.encryption = w.node({ open: true });
+  w.ctx.encryptionText = () => 'fine';
+  vm.runInContext('let encryptionSeq = 0;', w.ctx);
+  w.run('showEncryption');
+  let fail;
+  w.ctx.fetchAPI = () => new Promise((_, no) => { fail = no; });
+  const slow = w.ctx.showEncryption();
+  w.ctx.fetchAPI = async () => ({ data: {} });
+  await w.ctx.showEncryption();
+  fail(new Error('it said no'));
+  await slow;
   assert.equal(w.els['encryption-text'].textContent, 'fine');
   assert.equal(w.els['encryption-status'].textContent, '');
   assert.ok(!red(w.els['encryption-status']));

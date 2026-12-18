@@ -2352,9 +2352,12 @@
             ].join('\n');
         }
 
+        // Only the newest read of the encryption details says how it went.
+        let encryptionSeq = 0;
         async function showEncryption() {
             const device = currentDeviceId;
             if (!device || !document.getElementById('encryption').open) return;
+            const turn = ++encryptionSeq;
             let text, failed = false;
             try {
                 text = encryptionText((await fetchAPI('GET', `/devices/${device}/encryption`)).data);
@@ -2362,7 +2365,7 @@
                 text = tr(e.message);
                 failed = true;
             }
-            if (device !== currentDeviceId) return;
+            if (device !== currentDeviceId || turn !== encryptionSeq) return;
             sayIn('encryption-status', failed ? text : '', failed);
             if (!failed) document.getElementById('encryption-text').textContent = text;
         }
