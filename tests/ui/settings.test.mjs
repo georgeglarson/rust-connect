@@ -17,7 +17,7 @@ function open(fetchAPI, hostname = 'localhost') {
   // A field sits in a card whose status line is els['status-<name>'].
   const card = (name) => ({ querySelector: () => (els['status-' + name] ??= {}) });
   const set = Object.fromEntries(fields.map(([, type, name]) => [name, {
-    type, dataset: { setting: name }, closest: (selector) => (selector === '[data-feature]' ? card(name) : null),
+    type, value: '', dataset: { setting: name }, closest: (selector) => (selector === '[data-feature]' ? card(name) : null),
   }]));
   const ctx = vm.createContext({
     tr,
@@ -170,14 +170,16 @@ test('two quick saves both land and leave nothing locked', async () => {
   els['settings-form'] = { disabled: false };
   const first = save({ clipboard_send: true }, set.clipboard_send);
   const second = save({ battery_low: true }, set.battery_low);
-  assert.equal(waiting.length, 2, 'both are sent');
-  waiting[1](settings({ clipboard_send: true, battery_low: true }));
+  while (!waiting.length) await tick();
   waiting[0](settings({ clipboard_send: true, battery_low: false }));
-  await Promise.all([first, second]);
+  await first;
+  while (waiting.length < 2) await tick();
+  waiting[1](settings({ clipboard_send: true, battery_low: true }));
+  await second;
   assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
   assert.equal(els['settings-form'].disabled, false);
   assert.equal(set.battery_low.checked, true, 'the latest answer is shown');
-  assert.equal(els['status-clipboard_send'].textContent, 'Saved', 'a save that landed says so, even overtaken');
+  assert.equal(els['status-clipboard_send'].textContent, 'Saved', 'a save that landed says so');
   assert.equal(els['status-battery_low'].textContent, 'Saved');
 });
 
@@ -186,28 +188,13 @@ test('a save whose answer is thrown away still frees its field', async () => {
   const { set, save } = open(async (method) => (method === 'GET' ? settings() : new Promise((answer, fail) => waiting.push(fail))));
   const first = save({ clipboard_send: true }, set.clipboard_send);
   const second = save({ battery_low: true }, set.battery_low);
-  waiting[1](new Error('no'));
+  while (!waiting.length) await tick();
   waiting[0](new Error('no'));
-  await Promise.all([first, second]);
+  await first;
+  while (waiting.length < 2) await tick();
+  waiting[1](new Error('no'));
+  await second;
   assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
-});
-
-test('a refusal is said even when a later save overtook it', async () => {
-  const waiting = {};
-  const { els, set, save } = open(async (method, path, change) => {
-    if (method === 'GET') return settings();
-    const [name] = Object.keys(change);
-    return new Promise((done, fail) => { waiting[name] = { done, fail }; });
-  });
-  const folder = save({ receive_folder: '/x' }, set.receive_folder);
-  const box = save({ battery_low: true }, set.battery_low);
-  waiting.battery_low.done(settings({ battery_low: true }));
-  await box;
-  waiting.receive_folder.fail(new Error('cannot write to "/x"'));
-  await folder;
-  assert.equal(els['status-receive_folder'].textContent, 'cannot write to "/x"');
-  assert.equal(els['status-battery_low'].textContent, 'Saved');
-  assert.ok(!set.receive_folder.disabled);
 });
 
 test('only a save that Enter started puts the keyboard back', async () => {
@@ -322,6 +309,7 @@ test('the folder can be chosen on the screen of this computer only', async () =>
   assert.equal(els['choose-folder'].hidden, false);
   await ctx.chooseFolder();
   assert.deepEqual(calls, [['POST', '/computer/choose-folder'], ['PUT', '/devices/a/settings']]);
+  assert.equal(ctx.document.querySelector('[data-setting="receive_folder"]').value, '/data/new', 'the field shows what was chosen');
   chosen = null;
   await ctx.chooseFolder();
   assert.equal(calls.length, 3, 'a closed dialog changes nothing');
@@ -367,11 +355,14 @@ test('saving one setting keeps what is typed in another, and shows what changed 
   const { set, save } = open(async (method, path, change) => settings({ receive_folder: '/data', ring_sound: ring, ...change }));
   await save(null);
   set.ring_sound.value = '/half/typ';
-  await save({ receive_folder: '/data/new' });
+  set.receive_folder.value = '/data/new';
+  await save({ receive_folder: '/data/new' }, set.receive_folder);
   assert.equal(set.receive_folder.value, '/data/new');
   assert.equal(set.ring_sound.value, '/half/typ');
   await save(null);
-  assert.equal(set.ring_sound.value, '/old.ogg');
+  assert.equal(set.ring_sound.value, '/half/typ', 'a read keeps it too');
+  // Put back as it was, it is shown as the daemon has it again.
+  set.ring_sound.value = '/old.ogg';
   ring = '/by/cli.ogg';
   await save({ call_resume: true });
   assert.equal(set.ring_sound.value, '/by/cli.ogg');
@@ -547,21 +538,22 @@ test('a command typed while the last one is added stays', async () => {
   assert.equal(els['new-command'].value, 'next');
 });
 
-test('a save that another selection overtook leaves the form to it', async () => {
+test('a save answered after a return to the same phone is the last word: the form opens, typed text stays', async () => {
   let saved;
   const { ctx, els, save, reset } = commands(new Map(), (method, path) => (method === 'PUT' ? new Promise((answer) => {
     saved = () => answer(settings());
   }) : path.endsWith('/commands') ? undefined : new Promise(() => {})));
   for (const id of ['new-command-name', 'new-command']) els[id] = { value: 'x' };
   const adding = ctx.addCommand();
-  // To another phone and back: the settings are read again.
+  // To another phone and back: the settings are read again, and that read
+  // waits on the save to show them.
   reset();
   save(null);
-  els['settings-status'].textContent = 'Saved';
   els['new-command'].value = 'half';
+  while (!saved) await tick();
   saved();
   await adding;
-  assert.equal(els['settings-form'].disabled, true);
+  assert.equal(els['settings-form'].disabled, false);
   assert.equal(els['new-command'].value, 'half');
 });
 
@@ -740,7 +732,7 @@ test('a save that dropped the focus to the page gets it back on the same control
 
 const tick = () => new Promise((r) => setImmediate(r));
 
-test('a save that a newer one overtook still counts: Add reloads the list and clears its fields', async () => {
+test('an Add with a save queued behind it still reloads the list and clears its fields', async () => {
   const w = commandWorld();
   const add = w.button();
   const box = w.button();
@@ -757,9 +749,9 @@ test('a save that a newer one overtook still counts: Add reloads the list and cl
   };
   const adding = w.ctx.addCommand(add);
   while (!puts.length) await tick();
-  await w.ctx.saveSettings({ battery_low: true }, box);
+  const saving = w.ctx.saveSettings({ battery_low: true }, box);
   release();
-  await adding;
+  await Promise.all([adding, saving]);
   assert.equal(puts.filter((p) => p.commands).length, 1);
   assert.equal(loads, 1);
   assert.equal(w.els['new-command-name'].value, '');
@@ -770,21 +762,6 @@ test('a save for a device that is no longer open counts as nothing', async () =>
   const w = commandWorld();
   w.ctx.fetchAPI = async () => { w.ctx.currentDeviceId = 'other'; return { data: {} }; };
   assert.equal(await w.ctx.saveSettings({ battery_low: true }, w.button()), undefined);
-});
-
-test('a field stays locked until the latest of its saves is answered', async () => {
-  const w = commandWorld();
-  const answers = [];
-  w.ctx.fetchAPI = () => new Promise((r) => answers.push(r));
-  const field = w.button();
-  const first = w.ctx.saveSettings({ battery_low: true }, field);
-  const second = w.ctx.saveSettings({ battery_low: false }, field);
-  answers[0]({ data: {} });
-  await first;
-  assert.equal(field.disabled, true, 'the second is still out');
-  answers[1]({ data: {} });
-  await second;
-  assert.equal(field.disabled, false);
 });
 
 // ---- the review panel's fix wave: the keyboard
@@ -840,7 +817,7 @@ test('a refused text save is tried again with Enter, and the focus stays', async
 
 // ---- the re-review follow-ups
 
-test('a slow success does not write Saved over a newer refusal on the same card line', async () => {
+test('a refusal answered after a slow success on the same card line stays red', async () => {
   const w = commandWorld();
   const x = w.button();
   const y = w.button();
@@ -852,10 +829,9 @@ test('a slow success does not write Saved over a newer refusal on the same card 
     throw new Error('not allowed');
   };
   const first = w.ctx.saveSettings({ battery_low: true }, x);
-  await w.ctx.saveSettings({ battery_full: true }, y);
-  assert.equal(w.status.textContent, 'not allowed');
+  const second = w.ctx.saveSettings({ battery_full: true }, y);
   release();
-  await first;
+  await Promise.all([first, second]);
   assert.equal(w.status.textContent, 'not allowed');
   assert.ok(red(w.status));
   // A later success is a newer word and clears it.
@@ -903,4 +879,100 @@ test('a refusal that arrives after another device was selected leaves no mark, a
   w.run('resetSettings');
   w.ctx.resetSettings();
   assert.equal(field.refused, false);
+});
+
+// ---- one save at a time: every write waits in one queue
+
+test('a second save is not sent until the first is answered', async () => {
+  const waiting = [];
+  const sent = [];
+  const { els, set, save } = open((method, path, change) => {
+    sent.push(Object.keys(change ?? {}));
+    return new Promise((answer) => waiting.push(answer));
+  });
+  els['settings-form'] = { disabled: false };
+  const first = save({ clipboard_send: true }, set.clipboard_send);
+  const second = save({ battery_low: true }, set.battery_low);
+  await tick();
+  await tick();
+  assert.deepEqual(sent, [['clipboard_send']], 'the second waits for the first answer');
+  assert.equal(set.battery_low.disabled, true, 'its field is locked meanwhile');
+  waiting[0](settings({ clipboard_send: true, battery_low: false }));
+  await first;
+  for (let i = 0; i < 5 && sent.length < 2; i++) await tick();
+  assert.deepEqual(sent, [['clipboard_send'], ['battery_low']]);
+  waiting[1](settings({ clipboard_send: true, battery_low: true }));
+  await second;
+  assert.equal(set.battery_low.checked, true, 'the last answer is shown');
+  assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
+  assert.equal(els['settings-form'].disabled, false);
+});
+
+test('a refused folder keeps its text and its red line when another setting is saved last', async () => {
+  const { els, set, save } = open(async (method, path, change) => {
+    if (change && 'receive_folder' in change) throw new Error('cannot write to "/x"');
+    return settings({ receive_folder: '/data', battery_at: 70 });
+  });
+  asText(set.receive_folder);
+  asText(set.battery_at);
+  const line = world().node();
+  els['status-receive_folder'] = line;
+  await save(null);
+  assert.equal(set.receive_folder.value, '/data');
+  set.receive_folder.value = '/x';
+  const folder = save({ receive_folder: '/x' }, set.receive_folder);
+  const box = save({ battery_low: true }, set.battery_low);
+  await Promise.all([folder, box]);
+  assert.equal(set.receive_folder.value, '/x', 'the refused text stays to be corrected');
+  assert.equal(line.textContent, 'cannot write to "/x"');
+  assert.ok(red(line));
+  assert.equal(set.battery_at.value, '70', "the other field shows the daemon's value");
+});
+
+test('a failure and then a success on one card: the line says Saved, in the order they happened', async () => {
+  const w = commandWorld();
+  const pending = [];
+  w.ctx.fetchAPI = (method, path, body) => new Promise((done, fail) => pending.push(() => (
+    body && 'battery_low' in body ? fail(new Error('not allowed')) : done({ data: {} }))));
+  const both = Promise.allSettled([
+    w.ctx.saveSettings({ battery_low: true }, w.button()),
+    w.ctx.saveSettings({ battery_full: true }, w.button()),
+  ]);
+  let over = false;
+  both.then(() => { over = true; });
+  // The daemon answers the newest request it holds first.
+  while (!over) {
+    await tick();
+    pending.pop()?.();
+  }
+  assert.equal(w.status.textContent, 'Saved');
+  assert.ok(!red(w.status));
+});
+
+test('every write of a setting goes through the one queue', () => {
+  const script = page.slice(page.indexOf('<script'));
+  assert.doesNotMatch(script, /\?\s*'PUT'/, 'a PUT chosen at run time cannot be checked');
+  // The log recording is not a setting of a device or of this computer.
+  const allowed = ["fetchAPI('PUT', '/report'"];
+  const sites = [...script.matchAll(/fetchAPI\('PUT'/g)].map((m) => m.index);
+  assert.equal(sites.length, 4, 'settings, switches, this computer and the log');
+  for (const at of sites) {
+    if (allowed.some((a) => script.startsWith(a, at))) continue;
+    const before = script.slice(script.lastIndexOf('function ', at), at);
+    assert.match(before, /queueSave\(/, script.slice(at, at + 60));
+  }
+});
+
+test('a refusal of text that was edited while it was out leaves no refused mark', async () => {
+  const w = enterWorld();
+  let fail;
+  w.ctx.fetchAPI = (method) => (method === 'PUT' ? new Promise((_, no) => { fail = no; }) : Promise.resolve({ data: {} }));
+  const field = w.node({ type: 'text', value: '/x', shown: '/old' });
+  const saving = w.ctx.saveSettings({ receive_folder: '/x' }, field);
+  while (!fail) await tick();
+  field.value = '/y';
+  fail(new Error('cannot write to "/x"'));
+  await saving;
+  assert.notEqual(field.refused, true, 'what is in the field now was never sent');
+  assert.equal(w.els['settings-status'].textContent, 'cannot write to "/x"');
 });

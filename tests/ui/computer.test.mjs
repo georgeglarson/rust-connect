@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world } from './world.mjs';
+import { world, functions, queueSource } from './world.mjs';
 
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -35,7 +35,8 @@ function open(answer) {
     document: { getElementById: el, createElement: node },
     setTimeout: (what) => later.push(what),
   });
-  vm.runInContext(`${sayInSource}\n${section}`, ctx);
+  // The queue and the helpers the section shares with the settings.
+  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused')}\n${section}`, ctx);
   return { ctx, el, asked, later };
 }
 
@@ -83,16 +84,19 @@ test('a refused change says why; what was typed stays and a box goes back', asyn
   assert.ok(p.el('computer-tray').checked);
 });
 
-test('an answer that comes late does not replace a newer one', async () => {
+test('a read answered while a save waits is left to that save', async () => {
   const waiting = [];
   const p = open(() => new Promise((done) => waiting.push(done)));
   const first = p.ctx.saveComputer();
   const second = p.ctx.saveComputer({ name: 'new' });
-  waiting[1]({ ...desk, name: 'new' });
-  await second;
+  while (waiting.length < 2) await tick();
   waiting[0](desk);
   await first;
+  assert.notEqual(p.el('computer-name').value, 'desk', 'not shown while the save waits');
+  waiting[1]({ ...desk, name: 'new' });
+  await second;
   assert.equal(p.el('computer-name').value, 'new');
+  assert.equal(p.el('computer-form').disabled, false);
 });
 
 test('saving the name locks only the name, and says how it went beside the rest', async () => {
@@ -111,22 +115,28 @@ test('saving the name locks only the name, and says how it went beside the rest'
   assert.equal(refused.el('computer-status').textContent, 'too long');
 });
 
-test('saving a box locks only that box, and a refusal is said even when overtaken', async () => {
+test('saving a box locks only that box, and a refusal answered first is followed by Saved', async () => {
   const waiting = [];
   const p = open(() => new Promise((done, fail) => waiting.push({ done, fail })));
   const form = p.el('computer-form');
   form.disabled = false;
   const tray = p.el('computer-tray');
   const name = p.el('computer-name');
-  const first = p.ctx.saveComputer({ name: 'x'.repeat(40) }, name);
+  name.type = 'text';
+  name.value = 'x'.repeat(40);
+  const first = p.ctx.saveComputer({ name: name.value }, name);
   const second = p.ctx.saveComputer({ tray: false }, tray);
   assert.deepEqual([form.disabled, name.disabled, tray.disabled], [false, true, true]);
-  waiting[1].done({ ...desk, tray: false });
-  await second;
+  while (!waiting.length) await tick();
   waiting[0].fail(new Error('too long'));
   await first;
-  assert.deepEqual([name.disabled, tray.disabled], [false, false]);
   assert.equal(p.el('computer-status').textContent, 'too long');
+  while (waiting.length < 2) await tick();
+  waiting[1].done({ ...desk, tray: false });
+  await second;
+  assert.deepEqual([name.disabled, tray.disabled], [false, false]);
+  assert.equal(p.el('computer-status').textContent, 'Saved');
+  assert.equal(name.value, 'x'.repeat(40), 'the refused name stays to be corrected');
 });
 
 test('only a name saved with Enter gets the keyboard back', async () => {
@@ -243,7 +253,7 @@ test('each kind of event has its popup and its sound', async () => {
   let refuse = false;
   const ping = { popup: true, sound: false, sound_file: '/my/own.wav' };
   const p = open((method, body) => {
-    if (refuse) throw new Error('no such file');
+    if (refuse && method === 'PUT') throw new Error('no such file');
     return { ...desk, alerts: { ping: { ...ping, ...body?.alerts.ping } } };
   });
   await p.ctx.saveComputer();
@@ -321,7 +331,7 @@ function alertsWorld(alert) {
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
   vm.runInContext('let computerSeq = 0, computerAddresses = [];', w.ctx);
-  w.run('showComputer', 'alertRow', 'saveComputer', 'enterSaves');
+  w.run('showComputer', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;
   return { ...w, computer, rows };
@@ -336,7 +346,7 @@ test('a Popup toggle keeps the keyboard where it was', async () => {
   box.checked = false;
   await box.onchange();
   const now = w.rows()[0].children[1];
-  assert.notEqual(now, box, 'the row was built again');
+  assert.equal(now, box, 'the row is changed in place, not built again');
   assert.equal(w.doc.activeElement, now);
   assert.equal(box.disabled, false);
   assert.equal(w.els['computer-form'].disabled, false);
@@ -368,4 +378,74 @@ test('the sound file is saved with Enter and keeps the keyboard', async () => {
   assert.equal(puts.length, 1);
   assert.equal(puts[0].alerts.ping.sound_file, 'b.ogg');
   assert.equal(w.doc.activeElement, w.rows()[0].children.at(-1));
+});
+
+// ---- one save at a time
+
+test('two quick changes to one alert row: the second sends what the row shows', async () => {
+  const w = alertsWorld({ popup: true, sound: false, sound_file: '' });
+  const puts = [];
+  const answers = [];
+  w.ctx.fetchAPI = (method, path, body) => {
+    puts.push(JSON.parse(JSON.stringify(body)));
+    return new Promise((r) => answers.push(() => r({ data: { ...w.computer, alerts: { ping: body.alerts.ping } } })));
+  };
+  const [, popup, , sound] = w.rows()[0].children;
+  popup.checked = false;
+  const first = popup.onchange();
+  await tick();
+  // Sound is ticked while the first is out.
+  sound.checked = true;
+  const second = sound.onchange();
+  await tick();
+  assert.equal(puts.length, 1, 'the second waits for the first answer');
+  let over = false;
+  Promise.all([first, second]).then(() => { over = true; });
+  while (!over) { await tick(); answers.shift()?.(); }
+  assert.equal(puts.length, 2);
+  assert.deepEqual([puts[1].alerts.ping.popup, puts[1].alerts.ping.sound], [false, true]);
+});
+
+test('a name typed while a box save is answered stays', async () => {
+  let answer;
+  const p = open((method, body) => (method === 'GET' ? desk : new Promise((r) => { answer = () => r({ ...desk, ...body }); })));
+  const name = p.el('computer-name');
+  name.type = 'text';
+  await p.ctx.saveComputer();
+  assert.equal(name.value, 'desk');
+  const tray = p.el('computer-tray');
+  const saving = p.ctx.saveComputer({ tray: false }, tray);
+  name.value = 'new na';
+  while (!answer) await tick();
+  answer();
+  await saving;
+  assert.equal(name.value, 'new na');
+  assert.equal(p.el('computer-tray').checked, false);
+});
+
+test('a refused name is sent again with Enter, unchanged, and keeps the keyboard', async () => {
+  let refuse = true;
+  const p = open((method, body) => {
+    if (method === 'PUT' && refuse) throw new Error('too long');
+    return { ...desk, ...body };
+  });
+  vm.runInContext(functions('enterSaves'), p.ctx);
+  p.ctx.document.body = {};
+  const name = p.el('computer-name');
+  name.type = 'text';
+  await p.ctx.saveComputer();
+  name.value = 'x'.repeat(40);
+  name.onchange = () => p.ctx.saveComputer({ name: name.value.trim() }, name);
+  // Unchanged since its change event, the browser fires none on leaving.
+  name.blur = () => { p.ctx.document.activeElement = p.ctx.document.body; };
+  name.focus = () => { p.ctx.document.activeElement = name; };
+  name.focus();
+  await name.onchange();
+  assert.equal(p.el('computer-status').textContent, 'too long');
+  refuse = false;
+  p.ctx.enterSaves(name, {});
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(p.asked.filter(([method]) => method === 'PUT').length, 2);
+  assert.equal(p.ctx.document.activeElement, name);
+  assert.equal(p.el('computer-status').textContent, 'Saved');
 });

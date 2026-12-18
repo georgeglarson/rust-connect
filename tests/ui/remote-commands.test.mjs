@@ -224,7 +224,7 @@ test('a saved command stays saved when the list cannot be read after: Add clears
   };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, crypto });
   vm.runInContext('let settingsSeq = 0;', w.ctx);
-  w.run('enableField', 'saveSettings', 'saveCommand', 'addCommand');
+  w.run('enableField', 'markRefused', 'saveSettings', 'saveCommand', 'addCommand');
   await w.ctx.addCommand(add);
   assert.equal(puts.length, 1);
   assert.equal(w.els['new-command-name'].value, '');

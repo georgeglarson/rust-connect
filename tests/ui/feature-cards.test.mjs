@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world, red } from './world.mjs';
+import { world, red, queueSource } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -162,7 +162,7 @@ function build() {
       querySelectorAll: (sel) => root.all(sel),
     },
   });
-  vm.runInContext(`${sayInSource}\n${tables}\nlet scrollToCommands = false, settingsResets = 0;\n${page.slice(page.indexOf('function statusFor('), page.indexOf('// The box that shows a password'))}${page.slice(page.indexOf('// A card for a plugin that has'), page.indexOf('// The dialog opens on the computer'))}`, ctx);
+  vm.runInContext(`${sayInSource}\n${tables}\n${queueSource}\nlet scrollToCommands = false, settingsResets = 0;\n${page.slice(page.indexOf('function statusFor('), page.indexOf('// The box that shows a password'))}${page.slice(page.indexOf('// A card for a plugin that has'), page.indexOf('// The dialog opens on the computer'))}`, ctx);
   return { ctx, root, other, puts, card: (name) => root.all('[data-feature]').find((c) => c.dataset.feature === name) };
 }
 
@@ -296,6 +296,9 @@ test('a switch refused after another device was selected leaves that device alon
   w.run('resetSettings');
   w.ctx.resetSettings();
   assert.equal(box.disabled, false, 'the reset frees the switch');
+  assert.equal(box.saving, false, 'and a refresh of the list may set it');
+  // Its turn in the queue comes a moment later.
+  while (!fail) await new Promise((r) => setImmediate(r));
   fail(new Error('no'));
   await switching;
   assert.equal(box.checked, true, 'not flipped back');
@@ -330,7 +333,31 @@ test('a late failure from the first visit to a device leaves the second visit al
   // A to B and back to A: the reset of the second visit frees and sets the switch.
   w.ctx.resetSettings();
   box.checked = false;
+  // Its turn in the queue comes a moment later.
+  while (!fail) await new Promise((r) => setImmediate(r));
   fail(new Error('no'));
   await switching;
   assert.equal(box.checked, false, 'the fresh state is not flipped');
+});
+
+// ---- one save at a time
+
+test('a switch being saved keeps its state and its lock through a refresh of the list', async () => {
+  const { ctx, card } = build();
+  ctx.showFeatures([{ name: 'clipboard', enabled: true }]);
+  const box = card('clipboard').querySelector('input.switch');
+  const options = card('clipboard').querySelector('.feature-options');
+  let answer;
+  ctx.fetchAPI = () => new Promise((r) => { answer = r; });
+  box.checked = false;
+  const switching = ctx.switchFeature('clipboard', box);
+  // A Settings visit or another client reads the list before the answer.
+  ctx.showFeatures([{ name: 'clipboard', enabled: true }]);
+  assert.equal(box.checked, false, 'what the person chose stays');
+  assert.equal(box.disabled, true, 'still locked while it is saved');
+  assert.equal(options.disabled, false, 'its options as they were');
+  while (!answer) await new Promise((r) => setImmediate(r));
+  answer({});
+  await switching;
+  assert.deepEqual([box.checked, box.disabled, options.disabled], [false, false, true]);
 });

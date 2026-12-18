@@ -35,6 +35,12 @@ export function node(doc, extra = {}) {
   };
   return el;
 }
+// The one queue every settings write waits in, with its counters: run once
+// in a context before the functions that save.
+const queueAt = page.indexOf('// One save at a time');
+export const queueSource = queueAt < 0 ? ''
+  : page.slice(queueAt, page.indexOf('\n        }\n', page.indexOf('function queueSave(')) + 11);
+
 export function world(extra = {}) {
   const doc = {};
   doc.body = node(doc);
@@ -49,7 +55,13 @@ export function world(extra = {}) {
     fetchAPI: async () => { throw new Error('it said no'); },
     ...extra,
   });
-  return { doc, els, ctx, node: (more) => node(doc, more), run: (...names) => vm.runInContext(`${sayInSource}\n${functions(...names)}`, ctx) };
+  let queued = false;
+  const run = (...names) => {
+    const queue = queued ? '' : queueSource;
+    queued = true;
+    vm.runInContext(`${queue}\n${sayInSource}\n${functions(...names)}`, ctx);
+  };
+  return { doc, els, ctx, node: (more) => node(doc, more), run };
 }
 export const red = (el) => el.classList.contains('error');
 
@@ -63,7 +75,7 @@ export function commandWorld() {
   w.ctx.fetchAPI = async (method, path, body) => { if (method === 'PUT') puts.push(body); return { data: {} }; };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, loadCommands: async () => {}, crypto });
   vm.runInContext('let settingsSeq = 0;', w.ctx);
-  w.run('statusFor', 'enableField', 'saveSettings', 'saveCommand', 'addCommand');
+  w.run('statusFor', 'enableField', 'markRefused', 'saveSettings', 'saveCommand', 'addCommand');
   return { ...w, status, button, puts };
 }
 
