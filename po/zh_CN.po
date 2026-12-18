@@ -641,6 +641,11 @@ msgstr "守护进程：  正常 (已运行 {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "台式电脑"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "设备"
 
@@ -691,6 +696,11 @@ msgstr "放电中"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "断开连接"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "未连接"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1181,6 +1191,11 @@ msgid "Known problems and what to do"
 msgstr "已知问题及处理方法"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "笔记本电脑"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "要发送或接收的已复制文件或图片的最大大小"
@@ -1488,6 +1503,11 @@ msgstr "新消息"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "下一曲"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "下一张"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1892,6 +1912,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "电话使用中时暂停此处播放的内容"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "手机"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "手机和平板连接"
@@ -1960,6 +1985,11 @@ msgstr "在文本之后按此键；要按更多键可重复使用"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "上一曲"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "上一张"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2777,6 +2807,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP 端口"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "电视"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "类型"
@@ -2785,6 +2820,11 @@ msgstr "类型"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab 键也会切换到那里。Shift+Tab 则离开此字段。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "平板"
 
 # Machine translation.
 #: src/cli/mod.rs

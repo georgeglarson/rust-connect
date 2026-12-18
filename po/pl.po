@@ -645,6 +645,11 @@ msgstr "Usługa:  ok (działa {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Komputer stacjonarny"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Urządzenie"
 
@@ -695,6 +700,11 @@ msgstr "Rozładowywanie"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Rozłącz"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Rozłączone"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1185,6 +1195,11 @@ msgid "Known problems and what to do"
 msgstr "Znane problemy i co z nimi zrobić"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Laptop"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Największy kopiowany plik lub obraz do wysłania albo pobrania"
@@ -1492,6 +1507,11 @@ msgstr "Nowa wiadomość"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Następny"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Następny slajd"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1896,6 +1916,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Wstrzymuje to, co gra tutaj, gdy telefon jest w użyciu"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Połączenie z telefonem i tabletem"
@@ -1964,6 +1989,11 @@ msgstr "Naciśnij ten klawisz, po tekście; powtórz, aby uzyskać więcej"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Poprzedni"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Poprzedni slajd"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2781,6 +2811,11 @@ msgid "TCP/UDP port"
 msgstr "Port TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Telewizor"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TYP"
@@ -2789,6 +2824,11 @@ msgstr "TYP"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tam też przechodzi Tab. Shift i Tab opuszczają to pole."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tablet"
 
 # Machine translation.
 #: src/cli/mod.rs

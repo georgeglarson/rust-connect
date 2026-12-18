@@ -646,6 +646,11 @@ msgstr "סוכן:  תקין (פעיל מאז {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "מחשב שולחני"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "מכשיר"
 
@@ -696,6 +701,11 @@ msgstr "בפריקה"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "ניתוק"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "מנותק"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1186,6 +1196,11 @@ msgid "Known problems and what to do"
 msgstr "בעיות ידועות ומה לעשות"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "מחשב נייד"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "הקובץ או התמונה הגדולה ביותר לשליחה או לקבלה"
@@ -1493,6 +1508,11 @@ msgstr "הודעה חדשה"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "הבא"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "השקופית הבאה"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1897,6 +1917,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "משהה את מה שמתנגן כאן בזמן שהטלפון בשימוש"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "טלפון"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "חיבור לטלפון ולטאבלט"
@@ -1965,6 +1990,11 @@ msgstr "יש ללחוץ על המקש הזה אחרי הטקסט; לחיצות �
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "הקודם"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "השקופית הקודמת"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2782,6 +2812,11 @@ msgid "TCP/UDP port"
 msgstr "יציאת TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "טלוויזיה"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "סוג"
@@ -2790,6 +2825,11 @@ msgstr "סוג"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "גם מקש Tab עובר לשם. Shift ו־Tab מוציאים אותך מהשדה הזה."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "טאבלט"
 
 # Machine translation.
 #: src/cli/mod.rs

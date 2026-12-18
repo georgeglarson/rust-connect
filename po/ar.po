@@ -645,6 +645,11 @@ msgstr "العفريت:  بخير (يعمل منذ {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "حاسوب مكتبي"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "الجهاز"
 
@@ -695,6 +700,11 @@ msgstr "تُفرَّغ"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "قطع الاتصال"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "غير متّصل"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1185,6 +1195,11 @@ msgid "Known problems and what to do"
 msgstr "المشكلات المعروفة وما يجب فعله"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "حاسوب محمول"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "أكبر ملف أو صورة مُنسوخة يمكن إرسالها أو أخذه"
@@ -1492,6 +1507,11 @@ msgstr "رسالة جديدة"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "التّالي"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "الشريحة التالية"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1896,6 +1916,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "يوقف مؤقتًا ما يُشغَّل هنا أثناء استخدام الهاتف"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "هاتف"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "اتصال الهاتف واللوح"
@@ -1964,6 +1989,11 @@ msgstr "اضغط هذا المفتاح، بعد النص؛ كرّره للمزي
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "السّابق"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "الشريحة السابقة"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2781,6 +2811,11 @@ msgid "TCP/UDP port"
 msgstr "منفذ TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "تلفاز"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "النوع"
@@ -2789,6 +2824,11 @@ msgstr "النوع"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab ينتقل إليها أيضًا. Shift وTab يتركان هذا الحقل."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "لوح"
 
 # Machine translation.
 #: src/cli/mod.rs

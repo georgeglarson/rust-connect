@@ -642,6 +642,11 @@ msgstr "Tarnyba:  veikia ({uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Stalinis kompiuteris"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Įrenginys"
 
@@ -692,6 +697,11 @@ msgstr "Išsikraunamas"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Atjungti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Atsijungęs"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1183,6 +1193,11 @@ msgid "Known problems and what to do"
 msgstr "Žinomos problemos ir ką daryti"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Nešiojamasis kompiuteris"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Didžiausias siunčiamas arba imamas nukopijuotas failas arba paveikslas"
@@ -1490,6 +1505,11 @@ msgstr "Nauja žinutė"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Kitas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Kita skaidrė"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1894,6 +1914,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Pristabdo čia grojamą, kol telefonas naudojamas"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefonas"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Telefono ir planšetės ryšys"
@@ -1962,6 +1987,11 @@ msgstr "Paspauskite šį klavišą po teksto; kartokite, kad pridėtumėte daugi
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Ankstesnis"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Ankstesnė skaidrė"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2780,6 +2810,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP prievadas"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televizorius"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TIPAS"
@@ -2788,6 +2823,11 @@ msgstr "TIPAS"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Ten taip pat galima pereiti su Tab. Shift ir Tab perkelia dėmesį iš šio lauko."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Planšetė"
 
 # Machine translation.
 #: src/cli/mod.rs

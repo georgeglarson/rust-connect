@@ -648,6 +648,11 @@ msgstr "Δαίμων:  εντάξει (σε λειτουργία {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Επιτραπέζιος υπολογιστής"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Συσκευή"
 
@@ -698,6 +703,11 @@ msgstr "Αποφόρτιση"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Αποσύνδεση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Αποσυνδεδεμένη"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1189,6 +1199,11 @@ msgid "Known problems and what to do"
 msgstr "Γνωστά προβλήματα και τι να κάνετε"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Φορητός υπολογιστής"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Μεγαλύτερο αρχείο ή εικόνα που αντιγράφεται για αποστολή ή λήψη"
@@ -1499,6 +1514,11 @@ msgstr "Νέο μήνυμα"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Επόμενο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Επόμενη διαφάνεια"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1905,6 +1925,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Παύση αυτού που παίζεται εδώ όσο χρησιμοποιείται το τηλέφωνο"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Τηλέφωνο"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Σύνδεση τηλεφώνου και tablet"
@@ -1973,6 +1998,11 @@ msgstr "Πατήστε αυτό το πλήκτρο μετά το κείμενο
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Προηγούμενο"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Προηγούμενη διαφάνεια"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2793,6 +2823,11 @@ msgid "TCP/UDP port"
 msgstr "Θύρα TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Τηλεόραση"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "ΤΥΠΟΣ"
@@ -2801,6 +2836,11 @@ msgstr "ΤΥΠΟΣ"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Το Tab πηγαίνει κι εκεί. Το Shift και το Tab αφήνουν αυτό το πεδίο."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tablet"
 
 # Machine translation.
 #: src/cli/mod.rs

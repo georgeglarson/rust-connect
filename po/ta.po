@@ -650,6 +650,11 @@ msgstr "டீமன்: சரி ({uptime} நேரம் இயங்கி�
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "மேசைக் கணினி"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "சாதனம்"
 
@@ -700,6 +705,11 @@ msgstr "ஆற்றல் குறைகிறது"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "இணைப்பைத் துண்டு"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "இணைப்பு இல்லை"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1194,6 +1204,11 @@ msgid "Known problems and what to do"
 msgstr "அறியப்பட்ட சிக்கல்களும், அவற்றுக்கு என்ன செய்வதும்"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "மடிக்கணினி"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "அனுப்ப அல்லது பெற மிகப் பெரிய நகலெடுக்கப்பட்ட கோப்பு அல்லது படம்"
@@ -1502,6 +1517,11 @@ msgstr "புதிய செய்தி"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "அடுத்தது"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "அடுத்த பக்கம்"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1907,6 +1927,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "தொலைபேசி பயன்படுத்தப்படும்போது இங்கே இயங்குவதை இடைநிறுத்தும்"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "தொலைபேசி"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "தொலைபேசி மற்றும் டேப்லெட் இணைப்பு"
@@ -1975,6 +2000,11 @@ msgstr "உரைக்குப் பின் இந்த விசையை
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "முந்தையது"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "முந்தைய பக்கம்"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2795,6 +2825,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP ப-ort"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "தொலைக்காட்சி"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "வகை"
@@ -2803,6 +2838,11 @@ msgstr "வகை"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab-உம் அங்கே செல்கிறது. Shift-ஐயும் Tab-ஐயும் அழுத்தினால் இந்தப் புலத்தை விட்டுச் செல்கிறது."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "டேப்லெட்"
 
 # Machine translation.
 #: src/cli/mod.rs

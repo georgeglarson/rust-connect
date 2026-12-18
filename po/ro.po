@@ -644,6 +644,11 @@ msgstr "Demon:  ok (funcționează de {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Calculator de birou"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Dispozitiv"
 
@@ -694,6 +699,11 @@ msgstr "Se descarcă"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Deconectați"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Deconectat"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1184,6 +1194,11 @@ msgid "Known problems and what to do"
 msgstr "Probleme cunoscute și ce se poate face"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Laptop"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Cel mai mare fișier sau imagine copiată care poate fi trimisă sau preluată"
@@ -1491,6 +1506,11 @@ msgstr "Mesaj nou"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Următor"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Diapozitivul următor"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1895,6 +1915,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Întrerupe ce se redă aici cât timp telefonul e în uz"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Conectare la telefon și tabletă"
@@ -1963,6 +1988,11 @@ msgstr "Apasă această tastă, după text; repetă-o pentru mai multe"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Precedent"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Diapozitivul anterior"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2780,6 +2810,11 @@ msgid "TCP/UDP port"
 msgstr "Port TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televizor"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TIP"
@@ -2788,6 +2823,11 @@ msgstr "TIP"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab merge și acolo. Shift și Tab părăsește acest câmp."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tabletă"
 
 # Machine translation.
 #: src/cli/mod.rs

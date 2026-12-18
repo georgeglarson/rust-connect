@@ -647,6 +647,11 @@ msgstr "Deemon:  ok (üleval {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Lauaarvuti"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Seade"
 
@@ -697,6 +702,11 @@ msgstr "Tühjeneb"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Ühenda lahti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Ühendus katkenud"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1188,6 +1198,11 @@ msgid "Known problems and what to do"
 msgstr "Tuntud probleemid ja mida teha"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Sülearvuti"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Suurim kopeeritud fail või pilt, mida saab saata või vastu võtta"
@@ -1498,6 +1513,11 @@ msgstr "Uus sõnum"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Järgmine"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Järgmine slaid"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1905,6 +1925,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Peatab siin mängiva sisu, kui telefoni kasutatakse"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Telefoni ja tahvli ühendamine"
@@ -1973,6 +1998,11 @@ msgstr "Vajuta see klahv pärast teksti; rohkem teksti lisamiseks vajuta seda uu
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Eelmine"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Eelmine slaid"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2794,6 +2824,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP port"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Teler"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TÜÜP"
@@ -2802,6 +2837,11 @@ msgstr "TÜÜP"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Sinna liigub ka Tab. Shift ja Tab viib sellest väljast."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tahvel"
 
 # Machine translation.
 #: src/cli/mod.rs

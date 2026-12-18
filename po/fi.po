@@ -645,6 +645,11 @@ msgstr "Taustapalvelu:  ok (käyttöaika {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Pöytäkone"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Laite"
 
@@ -695,6 +700,11 @@ msgstr "Lataus purkautuu"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Katkaise yhteys"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Ei yhteyttä"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1185,6 +1195,11 @@ msgid "Known problems and what to do"
 msgstr "Tunnettuja ongelmia ja ratkaisut"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Kannettava"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Suurin kopioitava tiedosto tai kuva lähetettäväksi tai vastaanotettavaksi"
@@ -1492,6 +1507,11 @@ msgstr "Uusi viesti"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Seuraava"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Seuraava dia"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1896,6 +1916,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Keskeyttää täällä toistuvan, kun puhelinta käytetään"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Puhelin"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Puhelimen ja tabletin yhteys"
@@ -1964,6 +1989,11 @@ msgstr "Paina tämä näppäin tekstin jälkeen; toista saadaksesi lisää"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Edellinen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Edellinen dia"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2781,6 +2811,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP-portti"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televisio"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TYYPPI"
@@ -2789,6 +2824,11 @@ msgstr "TYYPPI"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab toimii sielläkin. Shift ja Tab siirtyvät pois tästä kentästä."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tabletti"
 
 # Machine translation.
 #: src/cli/mod.rs

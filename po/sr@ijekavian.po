@@ -654,6 +654,11 @@ msgstr "Демон:  ок (ради {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Стони рачунар"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Уређај"
 
@@ -704,6 +709,11 @@ msgstr "Пражни се"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Прекини везу"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Неповезани"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1198,6 +1208,11 @@ msgid "Known problems and what to do"
 msgstr "Познати проблеми и шта учинити"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Лаптоп"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Највећи копирани фајл или слика за слање или преузимање"
@@ -1507,6 +1522,11 @@ msgstr "Нова порука"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Сљедећи"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Сљедећи слајд"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1912,6 +1932,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Паузира оно што се овдје пушта док је телефон у употреби"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Телефон"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Повезивање телефона и таблета"
@@ -1982,6 +2007,11 @@ msgstr "Притисните овај тастер након текста; по
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Претходно"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Претходни слајд"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2804,6 +2834,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP порт"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "ТВ"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "ТИП"
@@ -2812,6 +2847,11 @@ msgstr "ТИП"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab прелази и тамо. Shift и Tab напуштају ово поље."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Таблет"
 
 # Machine translation.
 #: src/cli/mod.rs

@@ -645,6 +645,11 @@ msgstr "Artalan süreç:  ok ({uptime} boyunca çalışıyor)"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Masaüstü"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Aygıt"
 
@@ -695,6 +700,11 @@ msgstr "Boşalıyor"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Bağlantıyı Kes"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Bağlı değil"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1185,6 +1195,11 @@ msgid "Known problems and what to do"
 msgstr "Bilinen sorunlar ve ne yapılmalı"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Dizüstü"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Gönderilecek veya alınacak en büyük kopyalanmış dosya veya resim"
@@ -1492,6 +1507,11 @@ msgstr "Yeni ileti"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Sonraki"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Sonraki slayt"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1896,6 +1916,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Telefon kullanıldığı sürece burada çalanı duraklatır"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Telefon ve tablet bağlantısı"
@@ -1964,6 +1989,11 @@ msgstr "Metinden sonra bu tuşa basın; daha fazlası için tekrarlayın"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Önceki"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Önceki slayt"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2781,6 +2811,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP portu"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "TV"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TİP"
@@ -2789,6 +2824,11 @@ msgstr "TİP"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Sekme de oraya gider. Shift ve Sekme bu alandan çıkar."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tablet"
 
 # Machine translation.
 #: src/cli/mod.rs

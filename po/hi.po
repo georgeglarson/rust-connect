@@ -658,6 +658,11 @@ msgstr "डेमन:  ठीक है (चल रहा है {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "डेस्कटॉप"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "उपकरण"
 
@@ -709,6 +714,11 @@ msgstr "डिस्चार्ज हो रहा है"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "विच्छेदित करें"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "डिस्कनेक्ट"
 
 # Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
@@ -1205,6 +1215,11 @@ msgid "Known problems and what to do"
 msgstr "ज्ञात समस्याएँ और क्या करें"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "लैपटॉप"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "भेजने या लेने के लिए कॉपी होने वाली सबसे बड़ी फ़ाइल या चित्र"
@@ -1518,6 +1533,11 @@ msgstr "नया संदेश"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "अगला"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "अगली स्लाइड"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1929,6 +1949,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "फ़ोन के उपयोग में होने के दौरान यहाँ जो चल रहा है उसे रोकता है"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "फ़ोन"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "फ़ोन और टैबलेट कनेक्शन"
@@ -2001,6 +2026,11 @@ msgstr "पाठ के बाद यह कुंजी दबाएँ; अ�
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "पिछला"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "पिछली स्लाइड"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2832,6 +2862,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP पोर्ट"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "टीवी"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "प्रकार"
@@ -2840,6 +2875,11 @@ msgstr "प्रकार"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab भी वहाँ जाता है। Shift और Tab इस फ़ील्ड से बाहर निकल जाता है।"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "टैबलेट"
 
 # Machine translation.
 #: src/cli/mod.rs

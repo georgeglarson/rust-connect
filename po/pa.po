@@ -653,6 +653,11 @@ msgstr "ਡੈਮਨ:  ਠੀਕ ਹੈ (ਚਲ ਰਿਹਾ {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "ਡੈਸਕਟਾਪ"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "ਡਿਵਾਈਸ"
 
@@ -703,6 +708,11 @@ msgstr "ਡਿਸਚਾਰਜਿੰਗ"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "ਡਿਸ-ਕਨੈਕਟ ਕਰੋ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "ਡਿਸ-ਕਨੈਕਟ"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1197,6 +1207,11 @@ msgid "Known problems and what to do"
 msgstr "ਜਾਣੇ-ਪਹਿਚਾਂ ਸਮੱਸਿਆਵਾਂ ਅਤੇ ਕੀ ਕਰਨਾ ਹੈ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "ਲੈਪਟਾਪ"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "ਭੇਜਣ ਜਾਂ ਲਈਣ ਲਈ ਸਭ ਤੋਂ ਵੱਡੀ ਕਾਪੀ ਕੀਤੀ ਫਾਇਲ ਜਾਂ ਤਸਵੀਰ"
@@ -1509,6 +1524,11 @@ msgstr "ਨਵਾਂ ਸੁਨੇਹਾ"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "ਅਗਲਾ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "ਅਗਲੀ ਸਲਾਈਡ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1915,6 +1935,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "ਫ਼ੋਨ ਵਰਤੇ ਜਾ ਰਿਹਾ ਹੋਵੇ ਤਾਂ ਇੱਥੇ ਜੋ ਚੱਲ ਰਿਹਾ ਹੈ ਉਸਨੂੰ ਰੋਕਦਾ ਹੈ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "ਫ਼ੋਨ"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "ਫ਼ੋਨ ਅਤੇ ਟੈਬਲੇਟ ਕਨੈਕਟੀਅਨ"
@@ -1986,6 +2011,11 @@ msgstr "ਇਹ ਕੁੰਜੀ ਦਬਾਓ, ਲਿਖਤ ਤੋਂ ਬਾਅਦ
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "ਪਿਛਲਾ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "ਪਿਛਲੀ ਸਲਾਈਡ"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2810,6 +2840,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP ਪੋਰਟ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "ਟੀਵੀ"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "ਕਿਸਮ"
@@ -2818,6 +2853,11 @@ msgstr "ਕਿਸਮ"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "ਟੈਬ ਵੀ ਉੱਥੇ ਜਾਂਦਾ ਹੈ। Shift ਅਤੇ Tab ਇਸ ਖੇਤਰ ਤੋਂ ਬਾਹਰ ਜਾਂਦੇ ਹਨ।"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "ਟੈਬਲੇਟ"
 
 # Machine translation.
 #: src/cli/mod.rs

@@ -650,6 +650,11 @@ msgstr "Démon:  rendben (fut {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Asztali számítógép"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Eszköz"
 
@@ -700,6 +705,11 @@ msgstr "Kisütés"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Leválasztás"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Leválasztva"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1191,6 +1201,11 @@ msgid "Known problems and what to do"
 msgstr "Ismert problémák és teendők"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Laptop"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "A legnagyobb másolható fájl vagy kép, amelyet küldeni vagy fogadni lehet"
@@ -1499,6 +1514,11 @@ msgstr "Új üzenet"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Következő"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Következő dia"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1903,6 +1923,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Itt szóló hang szüneteltetése, amíg a telefont használják"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Telefon és táblagép összekapcsolása"
@@ -1971,6 +1996,11 @@ msgstr "Nyomja le ezt a billentyűt a szöveg után; továbbiakhoz ismételje me
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Előző"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Előző dia"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2789,6 +2819,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP port"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "TV"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TÍPUS"
@@ -2797,6 +2832,11 @@ msgstr "TÍPUS"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "A Tab oda is elvisz. A Shift és a Tab kilép ebből a mezőből."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Táblagép"
 
 # Machine translation.
 #: src/cli/mod.rs

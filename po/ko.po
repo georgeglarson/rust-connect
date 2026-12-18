@@ -645,6 +645,11 @@ msgstr "데몬:  ok (실행 중 {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "데스크톱"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "장치"
 
@@ -695,6 +700,11 @@ msgstr "방전 중"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "연결 끊기"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "연결 끊김"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1185,6 +1195,11 @@ msgid "Known problems and what to do"
 msgstr "알려진 문제와 해결 방법"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "노트북"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "보내거나 받을 수 있는 복사 파일이나 그림의 최대 크기"
@@ -1492,6 +1507,11 @@ msgstr "새 메시지"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "다음"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "다음 슬라이드"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1896,6 +1916,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "전화를 사용하는 동안 이 컴퓨터에서 재생 중인 것을 일시 정지"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "휴대폰"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "휴대폰과 태블릿 연결"
@@ -1964,6 +1989,11 @@ msgstr "텍스트를 입력한 뒤 이 키를 누름. 더 입력하려면 반복
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "이전"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "이전 슬라이드"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2781,6 +2811,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP 포트"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "TV"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "유형"
@@ -2789,6 +2824,11 @@ msgstr "유형"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab 키로 거기에도 이동합니다. Shift와 Tab을 누르면 이 필드를 벗어납니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "태블릿"
 
 # Machine translation.
 #: src/cli/mod.rs

@@ -655,6 +655,11 @@ msgstr "Раванд:  хуб (кор карда {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Компютери мизи"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Дастгоҳ"
 
@@ -707,6 +712,11 @@ msgstr "Дар ҳоли холӣ шудан"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Ҷуд кардан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Ҷудо шуд"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1202,6 +1212,11 @@ msgid "Known problems and what to do"
 msgstr "Масъалаҳои маълум ва чӣ бояд кард"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Ноутбук"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Ҳаҷми баръалотарии файли ё сурате, ки барои фиристодан ё гирифтан нусха мешавад"
@@ -1514,6 +1529,11 @@ msgstr "Паёми нав"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Баъдӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Слайди баъдӣ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1926,6 +1946,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Вақте телефон истифода мешавад, он чи дар инҷо мехонад, пауза мекунад"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Телефон"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Пайвасти телефон ва планшет"
@@ -1997,6 +2022,11 @@ msgstr "Ин калидро пахш кунед, баъди матн; барои
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Қаблӣ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Слайди қаблӣ"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2826,6 +2856,11 @@ msgid "TCP/UDP port"
 msgstr "Порти TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Телевизор"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "ТУР"
@@ -2834,6 +2869,11 @@ msgstr "ТУР"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab он ҷо ҳам меравад. Shift ва Tab ин майдонро тарк мекунанд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Планшет"
 
 # Machine translation.
 #: src/cli/mod.rs

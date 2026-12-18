@@ -653,6 +653,11 @@ msgstr "نازارەتچى:  ok ({uptime} ئۈرۈپتى)"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "ئۈستەل كومپيۇتېرى"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "ئۈسكۈنە"
 
@@ -704,6 +709,11 @@ msgstr "توك چىكىۋاتىدۇ"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "باغلىنىشنى ئۈزەڭ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "ئۈزۈلدى"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1199,6 +1209,11 @@ msgid "Known problems and what to do"
 msgstr "ئىلگىرى كۆرگەن مەسىلىلەر ۋە نې قىلىش"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "يان كومپيۇتېر"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "يوللاش ياكى ئېلىش ئۈچۈن كۆچۈرۈلگەن ئەڭ چوڭ ھۆججەت ياكى رەسىم"
@@ -1510,6 +1525,11 @@ msgstr "يېڭى ئۇچۇر"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "كېيىنكى"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "كېيىنكى تام تەسۋىر"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1918,6 +1938,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "تېلېفون ئىشلىتىلگەندە بۇ يەردىكى قويۇلۇۋاتقاننى توڭلاتىدۇ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "تېلېفون"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "تېلېفون ۋە تەبلىت باغلىنىشى"
@@ -1989,6 +2014,11 @@ msgstr "مەتنىڭ ئاخىرىدىن كېيىن بۇ ئاچقۇچنى بېس�
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "ئالدىنقى"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "ئالدىنقى تام تەسۋىر"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2816,6 +2846,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP پورتى"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "تېلېۋىزور"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "تىپ"
@@ -2824,6 +2859,11 @@ msgstr "تىپ"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab مۇ شۇ يەرگە بارىدۇ. Shift ۋە Tab بۇ مەيداندىن چىقىدۇ."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "تەبلىت"
 
 # Machine translation.
 #: src/cli/mod.rs

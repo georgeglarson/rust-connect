@@ -651,6 +651,11 @@ msgstr "Xidmət:  ok ({uptime} ərzində işləyib)"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Masaüstü kompüter"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Cihaz"
 
@@ -701,6 +706,11 @@ msgstr "Boşalır"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Bağlantını kəsmək"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Bağlantı kəsilib"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1195,6 +1205,11 @@ msgid "Known problems and what to do"
 msgstr "Məlum problemlər və nə etmək lazım"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Noutbuk"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Göndərmək və ya götürmək üçün ən böyük kopyalanmış fayl və ya şəkil"
@@ -1504,6 +1519,11 @@ msgstr "Yeni ismarıc"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Sonrakı"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Sonrakı slayd"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1908,6 +1928,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "Telefon istifadə olunarkən burada oynananı dayandırır"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "Telefon və planşet bağlantısı"
@@ -1976,6 +2001,11 @@ msgstr "Mətndən sonra bu düyməni basın; daha çoxu üçün təkrar edin"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Əvvəlki"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Əvvəlki slayd"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2797,6 +2827,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP port"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televizor"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "NÖV"
@@ -2805,6 +2840,11 @@ msgstr "NÖV"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab da oraya gedir. Shift və Tab bu sahəni tərk edir."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Planşet"
 
 # Machine translation.
 #: src/cli/mod.rs

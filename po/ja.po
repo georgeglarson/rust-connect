@@ -654,6 +654,11 @@ msgstr "デーモン:  ok (稼働 {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "デスクトップ"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "デバイス"
 
@@ -704,6 +709,11 @@ msgstr "放電中"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "切断"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "未接続"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1197,6 +1207,11 @@ msgid "Known problems and what to do"
 msgstr "既知の問題と対処方法"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "ノートパソコン"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "送信または受信する、コピーしたファイルや画像の最大サイズ"
@@ -1505,6 +1520,11 @@ msgstr "新しいメッセージ"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "次へ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "次のスライド"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1910,6 +1930,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "電話を使用中は、ここで再生中のものを一時停止"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "スマートフォン"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "スマートフォンとタブレットの接続"
@@ -1979,6 +2004,11 @@ msgstr "テキストの後にこのキーを押す。続けて入力するには
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "前へ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "前のスライド"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2800,6 +2830,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP ポート"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "テレビ"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "種類"
@@ -2808,6 +2843,11 @@ msgstr "種類"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab でも移動します。Shift+Tab でこの項目から出ます。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "タブレット"
 
 # Machine translation.
 #: src/cli/mod.rs

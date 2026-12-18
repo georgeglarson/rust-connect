@@ -648,6 +648,11 @@ msgstr "دیمن:  ok (آپ‌تایم {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "رایانهٔ رومیزی"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "افزاره"
 
@@ -698,6 +703,11 @@ msgstr "در حال تخلیه"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "قطع اتصال"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "قطع شده"
 
 # Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
@@ -1192,6 +1202,11 @@ msgid "Known problems and what to do"
 msgstr "مشکلات شناخته‌شده و آنچه باید کرد"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "لپ‌تاپ"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "بزرگ‌ترین پرونده یا تصویر کپی‌شده که فرستاده یا گرفته می‌شود"
@@ -1503,6 +1518,11 @@ msgstr "پیام جدید"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "بعدی"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "اسلاید بعدی"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1912,6 +1932,11 @@ msgid "Pauses what plays here while the phone is in use"
 msgstr "آنچه در این‌جا پخش می‌شود را تا هنگام استفاده از تلفن مکث می‌کند"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "تلفن"
+
+# Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
 msgstr "اتصال تلفن و رایانک"
@@ -1984,6 +2009,11 @@ msgstr "این کلید را پس از متن بزنید؛ برای نویسه�
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "قبلی"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "اسلاید قبلی"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2814,6 +2844,11 @@ msgid "TCP/UDP port"
 msgstr "درگاه TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "تلویزیون"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "نوع"
@@ -2822,6 +2857,11 @@ msgstr "نوع"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab هم آنجا می‌رود. Shift و Tab از این فیلد بیرون می‌رود."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "رایانک"
 
 # Machine translation.
 #: src/cli/mod.rs
