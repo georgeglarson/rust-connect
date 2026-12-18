@@ -18,6 +18,7 @@ function open(fetchAPI, hostname = 'localhost') {
   const card = (name) => ({ querySelector: () => (els['status-' + name] ??= {}) });
   const set = Object.fromEntries(fields.map(([, type, name]) => [name, {
     type, value: '', dataset: { setting: name }, closest: (selector) => (selector === '[data-feature]' ? card(name) : null),
+    setAttribute(n, v) { this[`attr_${n}`] = String(v); }, removeAttribute(n) { delete this[`attr_${n}`]; },
   }]));
   const ctx = vm.createContext({
     tr,
@@ -387,7 +388,7 @@ test('applications are listed as text, and changed one by one', async () => {
     if (path.endsWith('notify-apps')) return { data: { apps: [{ name: '<b>x', send: true, except: null }] } };
     return settings();
   });
-  const made = () => ({ append(...c) { this.children = c; } });
+  const made = () => ({ append(...c) { this.children = c; }, setAttribute() {}, removeAttribute() {} });
   ctx.document.createElement = made;
   els['notify-apps'] = { children: [], get rows() { return this.children; }, append(...rows) { this.children.push(...rows); } };
   await ctx.loadNotifyApps();
@@ -439,7 +440,7 @@ test('commands are listed, added, changed and removed', async () => {
       ready_made: [{ name: 'Suspend', command: 'systemctl suspend' }],
     } };
   });
-  ctx.document.createElement = () => ({ append(...c) { this.children = c; } });
+  ctx.document.createElement = () => ({ append(...c) { this.children = c; }, setAttribute() {}, removeAttribute() {} });
   ctx.crypto = globalThis.crypto;
   for (const id of ['offered-commands', 'ready-made-commands']) {
     els[id] = { replaceChildren(...rows) { this.children = rows; } };
@@ -485,6 +486,7 @@ function commands(list, fetchAPI) {
   page.ctx.document.createElement = (kind) => ({
     kind,
     append(...c) { this.children = c; },
+    setAttribute() {}, removeAttribute() {},
     get value() { return this.text; },
     set value(text) { this.text = kind === 'textarea' ? text.replaceAll('\r\n', '\n') : text; },
   });
@@ -556,7 +558,7 @@ test('a link to the commands of a device opens them once, and scrolls when their
     TABS: [{ id: 'core' }, { id: 'settings' }],
     location: { hash: '#commands=b', pathname: '/ui/' },
     history: { replaceState: (a, b, to) => { opened.push(to); ctx.location.hash = ''; } },
-    selectDevice: (id) => opened.push(id),
+    selectDevice: async (id) => { opened.push(id); },
     switchTab: (tab, button) => opened.push(tab, button),
   });
   const was = ctx.document.querySelectorAll;
@@ -581,7 +583,7 @@ test('the commands card is scrolled to once it is shown, not before', () => {
     TABS: [{ id: 'settings' }],
     location: { hash: '#commands=b', pathname: '/ui/' },
     history: { replaceState: () => { ctx.location.hash = ''; } },
-    selectDevice: () => ctx.resetSettings(),
+    selectDevice: async () => ctx.resetSettings(),
     switchTab: () => {},
   });
   const getElementById = ctx.document.getElementById;
@@ -616,16 +618,17 @@ test('a failed read of the settings leaves the switches of the plugins alone', a
   }
 });
 
-test('a link to a new message passes on who it is for and how it begins', () => {
+test('a link to a new message passes on who it is for and how it begins', async () => {
   const written = [];
   const { ctx } = open(async () => settings());
   Object.assign(ctx, {
     location: { hash: '#write=b/%2B1555%2C%2B1556/a%2Fb%20%26c', pathname: '/ui/' },
     history: { replaceState: () => { ctx.location.hash = ''; } },
-    selectDevice: (id) => written.push(id),
+    selectDevice: async (id) => { written.push(id); ctx.currentDeviceId = id; },
     writeSms: (...message) => written.push(...message),
   });
   ctx.openLinked([{ id: 'b' }]);
+  await tick();
   assert.deepEqual(written, ['b', '+1555,+1556', 'a/b &c']);
 });
 
@@ -659,7 +662,9 @@ test('a device change clears what every card said', () => {
 });
 
 test('the Files tab no longer reads settings', () => {
-  assert.doesNotMatch(page, /refreshData\('sftp'\); loadTransfers\(\); saveSettings\(null\)/);
+  const files = page.slice(page.indexOf("if (tabId === 'files')"), page.indexOf("if (tabId === 'settings')"));
+  assert.ok(files.length > 0 && files.length < 200, files);
+  assert.doesNotMatch(files, /saveSettings\(/);
 });
 
 test('the settings read does not wipe what the plugin list said', async () => {
@@ -957,10 +962,19 @@ test('every read and write of the settings goes through the one queue', () => {
     'saveSettings', 'saveSettings', 'saveSettings', 'loadFeatures', 'switchFeature', 'loadNotifyApps', 'loadCommands',
     'askComputer', 'saveComputer', 'saveComputer', 'saveComputer',
   ]);
-  // The request is the job itself, so nothing can run between its turn and it.
-  for (const { at } of queued) {
-    assert.ok(script.slice(0, at).endsWith('queueAPI((signal) => '), script.slice(at - 40, at + 60));
-    assert.match(script.slice(at, script.indexOf('\n', at)), /^fetchAPI\('(GET|PUT)', .*, signal\)\)/, 'it can be given up on');
+  // The request is the job itself, so nothing can run between its turn and
+  // it; or, for a change of this computer, it is made inside its job with
+  // the read that follows a failure.
+  for (const { at, fn } of queued) {
+    const line = script.slice(at, script.indexOf('\n', at));
+    if (script.slice(0, at).endsWith('queueAPI((signal) => ')) {
+      assert.match(line, /^fetchAPI\('(GET|PUT)', .*, signal\)\)/, 'it can be given up on');
+      continue;
+    }
+    const job = script.lastIndexOf('queueAPI(', at);
+    assert.equal(fn, 'saveComputer', script.slice(at - 40, at + 60));
+    assert.ok(script.startsWith('queueAPI(async (signal) => {', job) && at - job < 600, script.slice(at - 40, at + 60));
+    assert.match(line, /^fetchAPI\('(GET|PUT)', .*, (signal|AbortSignal\.timeout\(QUEUE_TIMEOUT_MS\))\)/, 'it can be given up on');
   }
 });
 
@@ -1145,4 +1159,186 @@ test('a request the daemon never answers gives up after 30 seconds, says so in r
   release();
   assert.equal(await first, false);
   assert.equal(await second, true);
+});
+
+// ---- the follow-up to #184: put-back after a refused or failed write
+
+test('a refused number shows the value the daemon confirmed', async () => {
+  const { set, save, els } = open(async (method) => {
+    if (method === 'PUT') throw new Error('battery_at must be under 100');
+    return settings({ battery_at: 80 });
+  });
+  asText(set.battery_at);
+  await save(null);
+  set.battery_at.value = '100';
+  assert.equal(await save({ battery_at: 100 }, set.battery_at), false);
+  assert.equal(set.battery_at.value, '80');
+  assert.equal(els['status-battery_at'].textContent, 'battery_at must be under 100');
+});
+
+test('a choice and a box go back to what the daemon confirmed when the read after the refusal fails too', async () => {
+  let up = true;
+  const { set, save } = open(async (method) => {
+    if (!up || method === 'PUT') throw new Error('gone');
+    return settings({ notify_min_urgency: 'low', notify_icon: true });
+  });
+  await save(null);
+  up = false;
+  set.notify_min_urgency.value = 'critical';
+  await save({ notify_min_urgency: 'critical' }, set.notify_min_urgency);
+  assert.equal(set.notify_min_urgency.value, 'low');
+  set.notify_icon.checked = false;
+  await save({ notify_icon: false }, set.notify_icon);
+  assert.equal(set.notify_icon.checked, true);
+});
+
+test('a box put back by another answer is not turned over when the read after its refusal fails', async () => {
+  const answers = [];
+  const { set, save } = open((method, path, body) => new Promise((ok, no) => answers.push({ method, body, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const reading = save(null);
+  (await next()).ok(settings({ clipboard_send: true }));
+  await reading;
+  set.clipboard_send.checked = false;
+  const refused = save({ clipboard_send: false }, set.clipboard_send);
+  const other = save({ notify_icon: true }, set.notify_icon);
+  (await next()).no(new Error('read-only'));
+  // The other save is answered with what the daemon holds: the box is on.
+  (await next()).ok(settings({ clipboard_send: true, notify_icon: true }));
+  await other;
+  // The read after the refusal fails.
+  (await next()).no(new Error('gone'));
+  await refused;
+  assert.equal(set.clipboard_send.checked, true);
+});
+
+test('a number saves on Enter, like text, and keeps the keyboard', async () => {
+  for (const name of ['clipboard_max_mb', 'battery_at']) {
+    const tag = page.match(new RegExp(`<input type="number"[^>]*data-setting="${name}"[^>]*>`))[0];
+    assert.match(tag, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this, event\)"/, name);
+  }
+  const { ctx, set, save } = open(async () => settings({ battery_at: 80 }));
+  const field = set.battery_at;
+  asText(field);
+  await save(null);
+  ctx.document.body = {};
+  field.focus = () => { ctx.document.activeElement = field; };
+  // Leaving a changed field fires its change; the page has the focus then.
+  let saving;
+  field.blur = () => { ctx.document.activeElement = ctx.document.body; saving = save({ battery_at: Number(field.value) }, field); };
+  field.focus();
+  field.value = '30';
+  ctx.enterSaves(field, {});
+  await saving;
+  assert.equal(ctx.document.activeElement, field);
+});
+
+test('a save clears its card line when it starts, and a refused field is marked invalid until it is saved', async () => {
+  const answers = [];
+  const { set, save, els } = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const line = (els['status-receive_folder'] = { textContent: 'cannot write', classList: { on: true, toggle(n, v) { this.on = v; } } });
+  const field = set.receive_folder;
+  field.value = '/x';
+  const first = save({ receive_folder: '/x' }, field);
+  assert.deepEqual([line.textContent, line.classList.on], ['', false], 'cleared before the answer');
+  (await next()).no(new Error('cannot write to "/x"'));
+  (await next()).ok(settings());
+  await first;
+  assert.equal(field['attr_aria-invalid'], 'true');
+  field.value = '/y';
+  const second = save({ receive_folder: '/y' }, field);
+  assert.equal(line.textContent, '');
+  (await next()).ok(settings({ receive_folder: '/y' }));
+  await second;
+  assert.equal(field['attr_aria-invalid'], undefined);
+  assert.equal(line.textContent, 'Saved');
+});
+
+test('a box toggled while an Enter save waits takes the keyboard, not the older Enter save', async () => {
+  const answers = [];
+  const { ctx, set, save } = open(() => new Promise((ok) => answers.push(() => ok(settings()))));
+  const next = async () => { while (!answers.length) await tick(); answers.shift()(); };
+  ctx.document.body = {};
+  const focusable = (field) => { field.focus = () => { ctx.document.activeElement = field; }; return field; };
+  const folder = focusable(set.receive_folder);
+  const box = focusable(set.receive_files);
+  folder.value = '/a';
+  folder.enterSave = true;
+  ctx.document.activeElement = ctx.document.body;
+  const first = save({ receive_folder: '/a' }, folder);
+  // Tab to the box and press Space: it locks, and the page has the focus.
+  box.focus();
+  const second = save({ receive_files: true }, box);
+  ctx.document.activeElement = ctx.document.body;
+  await next();
+  await first;
+  assert.equal(ctx.document.activeElement, ctx.document.body, 'the older save leaves the keyboard alone');
+  await next();
+  await second;
+  assert.equal(ctx.document.activeElement, box);
+});
+
+// ---- round 2 after #185
+
+test('an application box whose save and the reads after it fail goes back to what the daemon said', async () => {
+  const w = appsWorld();
+  Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
+  w.run('statusFor', 'enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings');
+  w.ctx.fetchAPI = async () => ({ data: { apps: [{ name: 'mail', send: true }] } });
+  await w.ctx.loadNotifyApps();
+  const box = rowOf(w.list, 'mail').box;
+  assert.equal(box.checked, true);
+  w.ctx.fetchAPI = async () => { throw new Error('gone'); };
+  box.checked = false;
+  await box.onchange();
+  assert.equal(box.checked, true);
+});
+
+test('a refused field typed back to what is saved, or shown again, is no longer marked invalid', async () => {
+  let refuse = true;
+  const { ctx, set, save } = open(async (method, path, body) => {
+    if (method === 'PUT' && refuse) throw new Error('cannot write to "/x"');
+    return settings({ receive_folder: '/a' });
+  });
+  await save(null);
+  const field = set.receive_folder;
+  assert.equal(field.value, '/a');
+  field.value = '/x';
+  await save({ receive_folder: '/x' }, field);
+  assert.equal(field['attr_aria-invalid'], 'true');
+  // Typed back to what is saved.
+  field.value = '/a';
+  ctx.typedBack(field);
+  assert.equal(field['attr_aria-invalid'], undefined);
+  assert.equal(field.refused, false);
+  // Every input of the page is watched.
+  assert.match(page, /document\.addEventListener\('input', \(event\) => typedBack\(event\.target\)\);/);
+  // Refused again, then shown by a read once it holds what is saved.
+  field.value = '/x';
+  await save({ receive_folder: '/x' }, field);
+  field.value = '/a';
+  await save(null);
+  assert.equal(field['attr_aria-invalid'], undefined);
+});
+
+test('Enter in an emptied number puts it back and keeps the keyboard there', async () => {
+  const { ctx, set, save } = open(async () => settings({ battery_at: 80 }));
+  const field = set.battery_at;
+  asText(field);
+  await save(null);
+  ctx.document.body = {};
+  field.focus = () => { ctx.document.activeElement = field; };
+  let saves = 0;
+  // As the page's markup has it: no number, no save.
+  field.blur = () => {
+    ctx.document.activeElement = ctx.document.body;
+    if (ctx.isNumber(field)) { saves++; save({ battery_at: Number(field.value) }, field); }
+  };
+  field.focus();
+  field.value = '';
+  ctx.enterSaves(field, {});
+  assert.equal(saves, 0);
+  assert.equal(field.value, '80');
+  assert.equal(ctx.document.activeElement, field);
 });

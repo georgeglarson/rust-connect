@@ -290,6 +290,7 @@ function sendWorld(device = 'd') {
   w.ctx.logEvent = (type, msg) => events.push([type, msg]);
   w.ctx.loadTransfers = async () => [];
   w.ctx.cancelTransfer = async () => {};
+  vm.runInContext('const latestBatch = new Map();', w.ctx);
   w.run('sendFiles', 'sendingFailed', 'dropFiles', 'dragFiles');
   return { ...w, events };
 }
@@ -342,7 +343,7 @@ test('the banner clears a failed Stop only when the ringing device changes', asy
 
 test('the encryption failure has a status line of its own, and the text is not a live region', async () => {
   assert.match(markup, /<p class="card-status" role="status" id="encryption-status"><\/p>/);
-  assert.doesNotMatch(markup, /<pre id="encryption-text"[^>]*role=/);
+  assert.doesNotMatch(markup, /<pre id="encryption-text"[^>]*(?:role|aria-live)=/);
   const w = world();
   w.els.encryption = w.node({ open: true });
   w.ctx.encryptionText = () => 'fine';
@@ -414,4 +415,84 @@ test('a failed Stop answered after another device began ringing says nothing the
   w.ctx.fetchAPI = async () => { throw new Error('it said no'); };
   await w.ctx.found();
   assert.equal(w.els['ringing-status'].textContent, 'it said no');
+});
+
+test('a failed Stop is not said on a later ringing of the same device', async () => {
+  const w = world();
+  vm.runInContext('let ringingSeq = 0, ringingShown = null, knownDevices = [];', w.ctx);
+  w.run('showRinging', 'found');
+  w.ctx.showRinging('a');
+  let fail;
+  w.ctx.fetchAPI = () => new Promise((_, no) => { fail = no; });
+  const stopping = w.ctx.found();
+  // B rings, then A again, before Stop for the first ringing is answered.
+  w.ctx.showRinging('b');
+  w.ctx.showRinging('a');
+  fail(new Error('it said no'));
+  await stopping;
+  assert.equal(w.els['ringing-status'].textContent, '');
+  assert.ok(!red(w.els['ringing-status']));
+});
+
+test('a failure from an older batch goes to the Log, not to the line of the newer one', async () => {
+  const w = sendWorld();
+  const uploads = [];
+  w.ctx.fetch = () => new Promise((ok, no) => uploads.push({ ok, no }));
+  const older = w.ctx.sendFiles([{ name: 'a.txt', size: 1, lastModified: 1 }]);
+  while (uploads.length < 1) await tick();
+  const newer = w.ctx.sendFiles([{ name: 'b.txt', size: 1, lastModified: 1 }]);
+  while (uploads.length < 2) await tick();
+  uploads[0].no(new Error('it said no'));
+  await older;
+  assert.equal(w.els['transfers-status'].textContent, '', 'the newer batch line stays clear');
+  assert.match(w.events.at(-1)?.[1] ?? '', /a\.txt was not sent/);
+  // A failure of the newer, latest batch is said.
+  uploads[1].no(new Error('no room'));
+  await newer;
+  assert.equal(w.els['transfers-status'].textContent, 'b.txt was not sent: no room');
+});
+
+test('a failure of the latest batch to a device is said there after a send to another device', async () => {
+  const w = sendWorld('a');
+  const uploads = [];
+  w.ctx.fetch = () => new Promise((ok, no) => uploads.push({ ok, no }));
+  const toA = w.ctx.sendFiles([{ name: 'a.txt', size: 1, lastModified: 1 }]);
+  while (uploads.length < 1) await tick();
+  w.ctx.currentDeviceId = 'b';
+  const toB = w.ctx.sendFiles([{ name: 'b.txt', size: 1, lastModified: 1 }]);
+  while (uploads.length < 2) await tick();
+  w.ctx.currentDeviceId = 'a';
+  uploads[0].no(new Error('it said no'));
+  await toA;
+  assert.equal(w.els['transfers-status'].textContent, 'a.txt was not sent: it said no');
+  assert.ok(red(w.els['transfers-status']));
+  uploads[1].ok({ ok: true });
+  await toB;
+});
+
+// ---- round 2 after #185
+
+test('a failed Stop is said after a fresh snapshot of the same ringing, not after a new start of it', async () => {
+  const w = world();
+  vm.runInContext('let ringingSeq = 0, ringingShown = null, knownDevices = [];', w.ctx);
+  w.run('showRinging', 'found');
+  w.ctx.showRinging('a', true);
+  let fail;
+  w.ctx.fetchAPI = () => new Promise((_, no) => { fail = no; });
+  let stopping = w.ctx.found();
+  // The page read the computer again: the same ringing.
+  w.ctx.showRinging('a');
+  fail(new Error('it said no'));
+  await stopping;
+  assert.equal(w.els['ringing-status'].textContent, 'it said no');
+  assert.ok(red(w.els['ringing-status']));
+  // The same device began ringing again: that is another ringing.
+  w.ctx.sayIn('ringing-status', '');
+  stopping = w.ctx.found();
+  w.ctx.showRinging('a', true);
+  fail(new Error('it said no'));
+  await stopping;
+  assert.equal(w.els['ringing-status'].textContent, '');
+  // The event says when a ringing starts.
+  assert.match(page, /showRinging\(payload\.ringing \? payload\.device_id : null, payload\.ringing\)/);
 });

@@ -19,6 +19,7 @@ function open(answer) {
   const els = {};
   const node = () => ({
     style: {}, dataset: {}, children: [], value: '', textContent: '', open: true,
+    setAttribute(n, v) { this[`attr_${n}`] = String(v); }, removeAttribute(n) { delete this[`attr_${n}`]; },
     append(...c) { this.children.push(...c); },
     replaceChildren(...c) { this.children = c; },
   });
@@ -35,9 +36,10 @@ function open(answer) {
     },
     document: { getElementById: el, createElement: node },
     setTimeout: (what) => later.push(what),
+    logEvent() {},
   });
   // The queue and the helpers the section shares with the settings.
-  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused')}\n${section}`, ctx);
+  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused', 'accepted', 'putBack')}\n${section}`, ctx);
   return { ctx, el, asked, later };
 }
 
@@ -132,15 +134,15 @@ test('saving a box locks only that box, and a refusal answered first is followed
   assert.deepEqual([form.disabled, name.disabled, tray.disabled], [false, true, true]);
   while (!waiting.length) await tick();
   waiting[0].fail(new Error('too long'));
+  // The read after the refusal comes in the refusal's own turn.
   while (waiting.length < 2) await tick();
+  waiting[1].done(desk);
+  await first;
   assert.equal(p.el('computer-status').textContent, 'too long');
-  waiting[1].done({ ...desk, tray: false });
-  await second;
-  assert.equal(p.el('computer-status').textContent, 'Saved');
-  // The read after the refusal comes last.
   while (waiting.length < 3) await tick();
   waiting[2].done({ ...desk, tray: false });
-  await first;
+  await second;
+  assert.equal(p.el('computer-status').textContent, 'Saved');
   assert.deepEqual([name.disabled, tray.disabled], [false, false]);
   assert.equal(name.value, 'x'.repeat(40), 'the refused name stays to be corrected');
 });
@@ -224,6 +226,26 @@ test('after two Enter saves in a row only the newer takes the keyboard back, and
   answers.shift()();
   for (let i = 0; i < 5; i++) await tick();
   assert.equal(p.ctx.document.activeElement, body);
+});
+
+test('a box that was not saved goes back to what the daemon confirmed, even when the read after it fails', async () => {
+  let reads = 0;
+  const p = open((method, body) => {
+    if (method === 'GET' && reads++) throw new Error('gone');
+    if (body?.tray === false) throw new Error('read-only');
+    return { ...desk, ...body };
+  });
+  await p.ctx.saveComputer();
+  const tray = p.el('computer-tray');
+  const visible = p.el('computer-visible');
+  tray.type = visible.type = 'checkbox';
+  assert.equal(tray.checked, true);
+  // Another save answered meanwhile shows the box as the daemon has it.
+  tray.checked = false;
+  visible.checked = false;
+  await Promise.all([p.ctx.saveComputer({ tray: false }, tray), p.ctx.saveComputer({ visible: false }, visible)]);
+  assert.equal(tray.checked, true);
+  assert.equal(visible.checked, false);
 });
 
 test('what no browser takes goes back to off', async () => {
@@ -381,8 +403,8 @@ function alertsWorld(alert) {
   w.els.computer = w.node({ open: true });
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
-  vm.runInContext('let computerAddresses = [];', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused');
+  vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;
   return { ...w, computer, rows };
@@ -606,8 +628,8 @@ test('a saved sound file shows what was sent, also where an element has a part o
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
   Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
-  vm.runInContext('let computerAddresses = [];', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused');
+  vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const file = w.els['computer-alerts'].children[0].parts.file;
   file.value = 'b.ogg';
@@ -615,4 +637,152 @@ test('a saved sound file shows what was sent, also where an element has a part o
   await file.onchange();
   assert.equal(file.value, 'b.ogg');
   assert.equal(file.shown, 'b.ogg');
+});
+
+test('a computer save clears the line when it starts, and a refused name is marked invalid until it is saved', async () => {
+  const answers = [];
+  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const status = p.el('computer-status');
+  status.textContent = 'too long';
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.value = 'x'.repeat(40);
+  const first = p.ctx.saveComputer({ name: name.value }, name);
+  assert.equal(status.textContent, '', 'cleared before the answer');
+  (await next()).no(new Error('too long'));
+  // The read after the refusal.
+  (await next()).ok(desk);
+  await first;
+  assert.equal(name['attr_aria-invalid'], 'true');
+  name.value = 'short';
+  const second = p.ctx.saveComputer({ name: 'short' }, name);
+  (await next()).ok({ ...desk, name: 'short' });
+  await second;
+  assert.equal(name['attr_aria-invalid'], undefined);
+});
+
+// ---- the follow-up to #184: visits of the section, and a change the daemon kept
+
+test('an answer from an earlier opening of the section paints nothing in the next one', async () => {
+  const answers = [];
+  const p = open((method) => new Promise((ok) => answers.push(ok)));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const section = p.el('computer');
+  const form = p.el('computer-form');
+  const status = p.el('computer-status');
+  const first = p.ctx.saveComputer();
+  const late = await next();
+  section.open = false;
+  await p.ctx.saveComputer();
+  section.open = true;
+  const second = p.ctx.saveComputer();
+  status.textContent = 'from the second';
+  late({ ...desk, name: 'old', addresses: ['10.0.0.1'] });
+  await first;
+  assert.equal(p.el('computer-name').value, '', 'not painted');
+  assert.equal(form.disabled, true, 'not unlocked');
+  assert.equal(status.textContent, 'from the second');
+  assert.deepEqual([...vm.runInContext('computerAddresses', p.ctx)], ['10.0.0.1'], 'what the daemon holds is kept');
+  (await next())(desk);
+  await second;
+  assert.equal(p.el('computer-name').value, 'desk');
+  assert.equal(form.disabled, false);
+});
+
+test('a question about the ways asked in an earlier opening paints nothing in the next', async () => {
+  const answers = [];
+  const p = open(() => new Promise((ok) => answers.push(ok)));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const section = p.el('computer');
+  const opening = p.ctx.saveComputer();
+  (await next())(desk);
+  await opening;
+  const asking = p.ctx.askComputer();
+  const late = await next();
+  section.open = false;
+  await p.ctx.saveComputer();
+  section.open = true;
+  const again = p.ctx.saveComputer();
+  late({ ...desk, lan: false, addresses: ['10.0.0.2'] });
+  await asking;
+  assert.equal(p.el('computer-lan').checked, true, 'not painted');
+  assert.deepEqual([...vm.runInContext('computerAddresses', p.ctx)], ['10.0.0.2']);
+  (await next())(desk);
+  await again;
+});
+
+test('an address added and timed out that the daemon kept is in the next add', async () => {
+  const puts = [];
+  let held = ['100.64.0.7'];
+  const p = open((method, body) => {
+    if (method === 'PUT') {
+      puts.push(body.addresses);
+      held = body.addresses;
+      // The first is made, but its answer never comes.
+      if (puts.length === 1) { const e = new Error('The daemon did not answer in 30 seconds.'); throw e; }
+    }
+    return { ...desk, addresses: held };
+  });
+  await p.ctx.saveComputer();
+  const add = (address) => p.ctx.saveComputer(() => ({ addresses: [...vm.runInContext('computerAddresses', p.ctx), address] }));
+  const first = add('10.0.0.1');
+  const second = add('10.0.0.2');
+  // Closed meanwhile: nothing is shown, and the list is kept all the same.
+  p.el('computer').open = false;
+  assert.equal(await first, false);
+  assert.equal(await second, true);
+  assert.deepEqual(puts, [['100.64.0.7', '10.0.0.1'], ['100.64.0.7', '10.0.0.1', '10.0.0.2']]);
+});
+
+// ---- round 2 after #185
+
+test('a refused computer save says so and puts the box back before the read after it is answered', async () => {
+  const answers = [];
+  const p = open((method, body) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const tray = p.el('computer-tray');
+  tray.type = 'checkbox';
+  tray.checked = false;
+  const saving = p.ctx.saveComputer({ tray: false }, tray);
+  (await next()).no(new Error('read-only'));
+  const read = await next();
+  assert.equal(read.method, 'GET');
+  assert.equal(p.el('computer-status').textContent, 'read-only', 'said while the read is out');
+  assert.equal(tray.checked, true, 'put back while the read is out');
+  read.ok(desk);
+  await saving;
+});
+
+test('a computer save refused after the section was opened again marks nothing and goes to the Log', async () => {
+  const answers = [];
+  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const events = [];
+  p.ctx.logEvent = (type, text) => events.push([type, text]);
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.value = 'x'.repeat(40);
+  const saving = p.ctx.saveComputer({ name: name.value }, name);
+  // Closed and opened again before the answer.
+  p.el('computer').open = false;
+  await p.ctx.saveComputer();
+  p.el('computer').open = true;
+  const again = p.ctx.saveComputer();
+  (await next()).no(new Error('too long'));
+  (await next()).ok(desk);
+  await saving;
+  assert.ok(!name.refused, 'not marked refused');
+  assert.equal(name['attr_aria-invalid'], undefined);
+  assert.equal(events.length, 1);
+  assert.equal(events[0][0], 'API_ERROR');
+  assert.match(events[0][1], /too long/);
+  (await next()).ok(desk);
+  await again;
 });

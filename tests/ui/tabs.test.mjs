@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 import { world, markup } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
@@ -215,6 +215,15 @@ test('a tab that goes while it has the focus gives the focus to the device tab',
   const o = open();
   o.ctx.selectDevice('a');
   const volume = o.buttons().find((b) => b.dataset.tab === 'volume');
+  // As a browser does: a focused element that is hidden gives the focus to the page.
+  o.document.body = {};
+  for (const b of o.buttons()) {
+    let hidden = b.hidden;
+    Object.defineProperty(b, 'hidden', {
+      get: () => hidden,
+      set: (v) => { hidden = v; if (v && o.document.activeElement === b) o.document.activeElement = o.document.body; },
+    });
+  }
   volume.focus();
   assert.equal(o.document.activeElement, volume);
   o.ctx.applyTabs(s21);
@@ -251,4 +260,49 @@ test('a device that only sends share requests has a Files tab', () => {
   assert.ok(o.ctx.visibleTabs(device).includes('files'));
   const none = { outgoing_capabilities: ['kdeconnect.ping'], incoming_capabilities: [] };
   assert.ok(!o.ctx.visibleTabs(none).includes('files'));
+});
+
+// ---- round 2 after #185: links for a device with no Messages tab
+
+function linkedWorld(hash) {
+  const o = open();
+  const ids = page.slice(page.indexOf('function openLinked('), page.indexOf('async function tryRingSound()'));
+  const write = page.slice(page.indexOf('function writeSms('), page.indexOf('\n        }\n', page.indexOf('function writeSms(')) + 11);
+  // The tab buttons by their ids, as the page has them.
+  const byId = o.document.getElementById;
+  o.document.getElementById = (id) => o.buttons().find((b) => b.attrs.id === id) ?? byId(id);
+  // A detail that says the device sends no messages.
+  const detail = { ...s21, outgoing_capabilities: s21.outgoing_capabilities.filter((c) => !c.startsWith('kdeconnect.sms')) };
+  const asked = [];
+  Object.assign(o.ctx, {
+    location: { hash, pathname: '/ui/' },
+    history: { replaceState: () => {} },
+    fetchAPI: async (...a) => { asked.push(a); return { data: { notifications: [], threads: [] } }; },
+    loadAllSmsThreads: async () => ({ threads: [] }),
+    viewSmsThread: async () => {},
+    smsThreadNames: {}, smsRecipients: null,
+    newSms() { o.ctx.smsRecipients = []; }, renderSmsRecipients() {}, countSms() {},
+    refreshDeviceState: async () => { await new Promise(setImmediate); o.ctx.applyTabs(detail); },
+  });
+  vm.runInContext(`${sayInSource}\nlet linkedNote = null;\n${ids}\n${write}`, o.ctx);
+  return { ...o, asked };
+}
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(setImmediate); };
+
+test('a conversation link for a device that sends no messages opens the notification', async () => {
+  const o = linkedWorld('#conversation=a/7');
+  o.ctx.openLinked([{ id: 'a' }]);
+  await settle();
+  assert.equal(o.active(), 'pane-notifications');
+  assert.equal(vm.runInContext('linkedNote', o.ctx), 'a/7');
+  assert.deepEqual(o.asked, [], 'no conversation was looked for');
+});
+
+test('a write link for a device that sends no messages fills nothing in and says why', async () => {
+  const o = linkedWorld('#write=a/%2B1555/hi');
+  o.ctx.openLinked([{ id: 'a' }]);
+  await settle();
+  assert.equal(o.active(), 'pane-core');
+  assert.equal(o.ctx.smsRecipients, null);
+  assert.equal(o.document.getElementById('core-status').textContent, 'This device cannot show messages here.');
 });

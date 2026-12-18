@@ -378,8 +378,18 @@ msgstr "Selaa tätä laitetta"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Näppäimistöllä käytä alla olevia painikkeita."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Puhelut"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Puhelut ja viestit"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1335,6 +1345,11 @@ msgstr "Media"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Media ja ääni"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Viesti"
 
@@ -1385,6 +1400,11 @@ msgstr "Liitä laitteen tiedostot aina, kun se yhdistyy"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Liitä ne aina, kun laite yhdistyy"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Hiiri, näppäimistö ja näyttö"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1789,6 +1809,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Tai liitä avain tiedostosta <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Muut"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "PARITUSAIKA"
@@ -1986,8 +2011,8 @@ msgstr "Yhteyskäytäntöversio: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Työnnä osoitin näytön reunan yli, niin voit käyttää tätä laitetta tämän tietokoneen hiirellä ja näppäimistöllä. Tämä toimii, kun \"Käytä tämän tietokoneen hiirellä ja näppäimistöllä\" on kytketty päälle yllä."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Työnnä osoitin näytön reunan yli, niin voit käyttää tätä laitetta tämän tietokoneen hiirellä ja näppäimistöllä. Tämä toimii, kun tämä on päällä."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2083,6 +2108,11 @@ msgstr "Poista tästä"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Poista {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Poista {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2227,6 +2257,11 @@ msgstr "Tallenna viestin kuva tai tiedosto"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Tallenna loki"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Tallenna {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2502,6 +2537,11 @@ msgid "Share file"
 msgstr "Jaa tiedosto"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Jakaminen"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Näytä laitteen akku"
@@ -2692,6 +2732,11 @@ msgstr "Käynnistä se. Sitten tee se, mikä ei toimi"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Tila"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Yhä käytössä: sulje ohjelmat, joissa tiedostot ovat auki, ja yritä uudelleen."
 
@@ -2833,6 +2878,11 @@ msgstr "Se ei toiminut"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Se vaatii etätyöpöydän ohjelman, kuten KRDC:n."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Taustapalvelu ei vastannut 30 sekunnissa."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3016,8 +3066,8 @@ msgstr "Ei ole mitään lähetettävää."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Ne lähetetään, kun \"Ilmoitukset tästä tietokoneesta\" on käytössä yllä."
+msgid "They are sent once this is on."
+msgstr "Ne lähetetään, kun tämä on päällä."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3078,6 +3128,11 @@ msgstr "Tämä työpöytä ei ota komentoja ohjelmilta. Omissa asetuksissaan voi
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Tämä laite"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Tämä laite ei voi näyttää viestejä täällä."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3398,6 +3453,11 @@ msgstr "Mitä {name} suorittaa"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Minne"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Liitetäänkö ne aina laitteen yhdistäessä, asetetaan kohdassa Asetukset."
 
 # Machine translation.
 #: src/cli/mod.rs

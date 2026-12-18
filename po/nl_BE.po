@@ -380,8 +380,18 @@ msgstr "Blader door dit toestel"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Gebruik met het toetsenbord de knoppen hieronder."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Oproepen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Oproepen en berichten"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1347,6 +1357,11 @@ msgstr "Media"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Media en geluid"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Bericht"
 
@@ -1399,6 +1414,11 @@ msgstr "Koppel de bestanden van het toestel aan telkens wanneer het verbindt"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Koppel ze aan telkens wanneer het toestel verbindt"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Muis, toetsenbord en scherm"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1807,6 +1827,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Of plak de sleutel uit <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Overige"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "GEKOPPELD OP"
@@ -2011,8 +2036,8 @@ msgstr "Protocolversie: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Duw de aanwijzer over de rand van het scherm om dit toestel te gebruiken met de muis en het toetsenbord van deze computer. Dit werkt zodra \"Gebruiken met de muis en het toetsenbord van deze computer\" hierboven is ingeschakeld."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Duw de aanwijzer over de rand van het scherm om dit toestel te gebruiken met de muis en het toetsenbord van deze computer. Dit werkt zodra dit aan staat."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2111,6 +2136,11 @@ msgstr "Verwijder hier"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Verwijder {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Verwijder {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2261,6 +2291,11 @@ msgstr "Sla een afbeelding of bestand op uit een bericht"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Log opslaan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Sla {name} op"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2541,6 +2576,11 @@ msgid "Share file"
 msgstr "Deel bestand"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Delen"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Toon de accu van een toestel"
@@ -2732,6 +2772,11 @@ msgstr "Start het. Doe dan wat niet werkt"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Status"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Nog in gebruik: sluit wat de bestanden open heeft en probeer het opnieuw."
 
@@ -2874,6 +2919,11 @@ msgstr "Dat werkte niet"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Daarvoor is een programma voor externe bureaubladen nodig, zoals KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "De daemon heeft niet binnen 30 seconden geantwoord."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3057,8 +3107,8 @@ msgstr "Er is niets om te versturen."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Ze worden verstuurd zodra \"Notificaties vanaf deze computer\" aanstaat, hierboven."
+msgid "They are sent once this is on."
+msgstr "Ze worden verzonden zodra dit aan staat."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3119,6 +3169,11 @@ msgstr "Deze desktop neemt geen sneltoetsen van programma's over. Koppel in de e
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Dit toestel"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Dit toestel kan hier geen berichten tonen."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3441,6 +3496,11 @@ msgstr "Wat {name} uitvoert"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Waarheen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Of ze aangekoppeld worden telkens het toestel verbinding maakt, stelt u in onder Instellingen."
 
 # Machine translation.
 #: src/cli/mod.rs

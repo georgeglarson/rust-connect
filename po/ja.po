@@ -383,8 +383,18 @@ msgstr "このデバイスを閲覧"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "キーボードでは、下のボタンを使ってください。"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "通話"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "通話とメッセージ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1347,6 +1357,11 @@ msgstr "メディア"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "メディアとサウンド"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "メッセージ"
 
@@ -1398,6 +1413,11 @@ msgstr "接続時にデバイスのファイルをマウントします"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "接続時にデバイスのファイルがマウントされます"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "マウス、キーボード、画面"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1803,6 +1823,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "または <code>~/.local/share/rust-connect/api_key</code> のキーを貼り付けます"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "その他"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "ペアリング日時"
@@ -2001,8 +2026,8 @@ msgstr "プロトコルバージョン: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "画面のエッジからポインタを押し出すと、このコンピューターのマウスとキーボードでこのデバイスを使えます。上の\"このコンピューターのマウスとキーボードで使う\"がオンのときに機能します。"
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "画面のエッジからポインタを押し出すと、このコンピューターのマウスとキーボードでこのデバイスを使えます。これがオンのときに動作します。"
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2100,6 +2125,11 @@ msgstr "ここから削除"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "{address} を削除"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "{name} を削除"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2245,6 +2275,11 @@ msgstr "メッセージから画像やファイルを保存"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "ログを保存"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "{name} を保存"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2521,6 +2556,11 @@ msgid "Share file"
 msgstr "ファイルを共有"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "共有"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "デバイスのバッテリを表示"
@@ -2711,6 +2751,11 @@ msgstr "起動してください。それから動作しない操作を行って
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "状態"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "使用中です: ファイルを開いているものを閉じてから、もう一度お試しください。"
 
@@ -2853,6 +2898,11 @@ msgstr "動作しませんでした"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "KRDC などのリモートデスクトップ用プログラムが必要です。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "デーモンが 30 秒以内に応答しませんでした。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3036,8 +3086,8 @@ msgstr "送信するものはありません。"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "上の「このコンピューターからの通知」をオンにすると送信されます。"
+msgid "They are sent once this is on."
+msgstr "これがオンのときに送信されます。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3098,6 +3148,11 @@ msgstr "このデスクトップはプログラムからキーバインドを受
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "このデバイス"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "このデバイスのメッセージはここに表示できません。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3419,6 +3474,11 @@ msgstr "{name} が実行するもの"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "保存先"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "デバイスが接続するたびにマウントするかどうかは「設定」で決めます。"
 
 # Machine translation.
 #: src/cli/mod.rs

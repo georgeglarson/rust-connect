@@ -51,17 +51,23 @@ test('each device row is a button the keyboard reaches', () => {
   }
 });
 
-test('Enter and Space select a device row, and Space does not scroll the page', () => {
+test('Enter selects a device row on its press, Space on its release, and a held key selects once', () => {
   const { rows, selected } = list();
-  const enter = key('Enter');
-  rows()[1].fire('keydown', enter);
+  rows()[1].fire('keydown', key('Enter'));
   assert.deepEqual(selected, ['bbbbbbbb2']);
+  rows()[1].fire('keydown', { ...key('Enter'), repeat: true });
+  assert.deepEqual(selected, ['bbbbbbbb2'], 'a held Enter does not select again');
   const space = key(' ');
   rows()[0].fire('keydown', space);
+  assert.equal(space.prevented, true, 'Space does not scroll the page');
+  const held = { ...key(' '), repeat: true };
+  rows()[0].fire('keydown', held);
+  assert.deepEqual(selected, ['bbbbbbbb2'], 'Space selects on its release');
+  rows()[0].fire('keyup', key(' '));
   assert.deepEqual(selected, ['bbbbbbbb2', 'aaaaaaaa1']);
-  assert.equal(space.prevented, true);
   const tab = key('Tab');
   rows()[1].fire('keydown', tab);
+  rows()[1].fire('keyup', key('Tab'));
   assert.deepEqual(selected, ['bbbbbbbb2', 'aaaaaaaa1'], 'other keys do nothing');
   assert.equal(tab.prevented, false);
 });

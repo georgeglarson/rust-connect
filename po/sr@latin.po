@@ -382,8 +382,18 @@ msgstr "Pregledaj ovaj uređaj"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Sa tastature koristite dugmad ispod."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Pozivi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Pozivi i poruke"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1340,6 +1350,11 @@ msgstr "Mediji"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Mediji i zvuk"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Poruka"
 
@@ -1390,6 +1405,11 @@ msgstr "montira fajlove uređaja svaki put kada se poveže"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Montiraj ih svaki put kad se uređaj poveže"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Miš, tastatura i ekran"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1795,6 +1815,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Ili zalepite ključ iz <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Ostalo"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "UPARENO"
@@ -1995,8 +2020,8 @@ msgstr "Verzija protokola: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Gurnite pokazivač kroz ivicu ekrana da biste koristili ovaj uređaj mišem i tastaturom ovog računara. Ovo radi kada je uključeno „Koristite ga mišem i tastaturom ovog računara“, iznad."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Gurnite pokazivač kroz ivicu ekrana da biste koristili ovaj uređaj mišem i tastaturom ovog računara. Radi kada je ovo uključeno."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2092,6 +2117,11 @@ msgstr "Ukloni ovde"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Ukloni {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Ukloni {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2236,6 +2266,11 @@ msgstr "sačuvava sliku ili fajl iz poruke"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Sačuvaj zapisnik"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Snimi {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2512,6 +2547,11 @@ msgid "Share file"
 msgstr "Podeli fajl"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Deljenje"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Prikaži bateriju uređaja"
@@ -2703,6 +2743,11 @@ msgstr "Pokrenite ga. Zatim uradite ono što ne radi"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Stanje"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Još u upotrebi: zatvorite ono što ima fajlove otvorene i pokušajte ponovo."
 
@@ -2844,6 +2889,11 @@ msgstr "Nije uspelo"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Za to je potreban program za daljinske radne površine, kao KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Demon nije odgovorio za 30 sekundi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3027,8 +3077,8 @@ msgstr "Nema ničega za slanje."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Šalju se kada se uključi „Obaveštenja sa ovog računara“, koje se nalazi iznad."
+msgid "They are sent once this is on."
+msgstr "Šalju se kada je ovo uključeno."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3089,6 +3139,11 @@ msgstr "Ova radna površina ne preuzima ništa od programa. U svojim postavkama 
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Ovaj uređaj"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Ovaj uređaj ne može da prikaže poruke ovde."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3409,6 +3464,11 @@ msgstr "Šta pokreće {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Kuda"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Da li se montiraju svaki put kada se uređaj poveže postavlja se pod Postavke."
 
 # Machine translation.
 #: src/cli/mod.rs

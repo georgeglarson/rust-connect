@@ -381,8 +381,18 @@ msgstr "Намоиш додани ин дастгоҳ"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Бо клавиатура тугмаҳои зеринро истифода баред."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Зангҳо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Зангҳо ва паёмҳо"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1353,6 +1363,11 @@ msgstr "Медиа"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Медиа ва садо"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Паём"
 
@@ -1405,6 +1420,11 @@ msgstr "Монтир кардани файлҳои дастгоҳ ҳар даф�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Монтир кардани онҳо ҳар дафа ки дастгоҳ пайваст мешавад"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Муш, клавиатура ва экран"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1816,6 +1836,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Ё калидро аз <code>~/.local/share/rust-connect/api_key</code> гузоред"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Дигар"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "ПАЙВАСТШУД ДАР"
@@ -2020,8 +2045,8 @@ msgstr "Версияи протокол: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Нишонаро ба сӯи канори экран равош кун, то ин дастгоҳро бо муш ва клавиатураи ин компютер истифода кунӣ. Ин танҳо пас аз фуръ кардани \"Бо муш ва клавиатураи ин компютер истифода кунад\" дар болои ҳамон кор мекунад."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Нишонаро ба сӯи канори экран равош кун, то ин дастгоҳро бо муш ва клавиатураи ин компютер истифода кунӣ. Ин вақте кор мекунад, ки ин фаъол бошад."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2120,6 +2145,11 @@ msgstr "Дар инҷо нест кун"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Нест кардани {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Нест кардани {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2266,6 +2296,11 @@ msgstr "Нигоҳ доштани сурат ё файл аз паём"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Нигоҳ доштани логи"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Нигоҳ доштани {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2546,6 +2581,11 @@ msgid "Share file"
 msgstr "Мубодилаи файлҳо"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Мубодила"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Нишон додани қувваи батареяи дастгоҳ"
@@ -2737,6 +2777,11 @@ msgstr "Оғоз кунед. Баъд он чи кор намекунадро а
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Вазъ"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Ҳанӯз истифода мешавад: он чи файлҳоро кушодааст пӯшида, дубора кӯшиш кунед."
 
@@ -2879,6 +2924,11 @@ msgstr "Аз он кор накард"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Барои ин барномаи мизи дурдаст лозим аст, монанди KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Раванд дар 30 сония ҷавоб надод."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3062,8 +3112,8 @@ msgstr "Чизе барои фиристодан нест."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Онҳо фиристода мешаванд, вақте \"Огоҳиҳо аз ин компютер\" дар болои он фаъол шавад."
+msgid "They are sent once this is on."
+msgstr "Онҳо вақте фиристода мешаванд, ки ин фаъол бошад."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3124,6 +3174,11 @@ msgstr "Ин мизи кории аз барномаҳо ҳеҷ чизро қа�
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Ин дастгоҳ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Ин дастгоҳ паёмҳоро дар ин ҷо нишон дода наметавонад."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3449,6 +3504,11 @@ msgstr "Он чиза, ки {name} кор мекунад"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Кӯҷо"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Оё онҳо ҳар дафъае, ки дастгоҳ пайваст мешавад, васл карда шаванд, дар Танзимот муайян карда мешавад."
 
 # Machine translation.
 #: src/cli/mod.rs

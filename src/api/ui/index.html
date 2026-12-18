@@ -503,7 +503,7 @@
                                     <p><label><input type="checkbox" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked }, this)"> Also send passwords copied from a password manager</label></p>
                                     <p><label><input type="checkbox" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked }, this)"> Put what this device copies on my clipboard</label></p>
                                     <p><label>Copied files and pictures, up to
-                                        <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) }, this)" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
+                                        <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
                                     <p class="hint">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
                                 </fieldset></fieldset>
                                 <p class="card-status" role="status"></p>
@@ -534,7 +534,7 @@
                                     <span class="feature-about" id="about-sendnotifications"></span>
                                 </div>
                                 <fieldset class="read-lock" disabled><fieldset class="feature-options">
-                                    <p class="hint">They are sent once "Notifications from this computer" is on, above.</p>
+                                    <p class="hint">They are sent once this is on.</p>
                                     <p><label><input type="checkbox" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked }, this)"> With their picture</label></p>
                                     <p><label><input type="checkbox" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked }, this)"> With their text, not only the title</label></p>
                                     <p><label><input type="checkbox" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked }, this)"> None that go away after a time of their own</label></p>
@@ -713,7 +713,7 @@
                                     <span class="feature-about" id="about-shareinputdevices"></span>
                                 </div>
                                 <fieldset class="read-lock" disabled><fieldset class="feature-options">
-                                    <p class="hint">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once "Use it with this computer's mouse and keyboard" is on, above.</p>
+                                    <p class="hint">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on.</p>
                                     <p><label>The edge of the screen this device is behind:
                                         <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value }, this)" class="auto-width">
                                             <option value="left">left edge</option>
@@ -788,7 +788,7 @@
                                     <p><label><input type="checkbox" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked }, this)"> Tell me when it is low</label></p>
                                     <p><label><input type="checkbox" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked }, this)"> Tell me when it is fully charged</label></p>
                                     <p><label>Tell me when it has charged to this percentage (0: do not):
-                                        <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) }, this)" class="w-5rem"></label></p>
+                                        <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="w-5rem"></label></p>
                                 </fieldset></fieldset>
                                 <p class="card-status" role="status"></p>
                             </section>
@@ -1012,13 +1012,13 @@
         function applyTabs(device) {
             const shown = visibleTabs(device);
             const tabs = Array.from(document.querySelectorAll('#plugin-tabs .tab'));
+            // Hiding the focused tab drops the focus, so it is noted first.
+            const focused = tabs.find((tab) => tab === document.activeElement);
             for (const tab of tabs) tab.hidden = !shown.includes(tab.dataset.tab);
             const open = tabs.find((tab) => tab.classList.contains('active'));
             if (open?.hidden) switchTab('core', open);
             // A tab that is gone cannot keep the keyboard.
-            if (tabs.some((tab) => tab.hidden && tab === document.activeElement)) {
-                tabs.find((tab) => tab.dataset.tab === 'core')?.focus();
-            }
+            if (focused?.hidden) tabs.find((tab) => tab.dataset.tab === 'core')?.focus();
         }
 
         // Arrows, Home and End move between the tabs and open the one they
@@ -1256,15 +1256,21 @@
                     const item = document.createElement('div');
                     item.className = 'device-item' + (d.id === currentDeviceId ? ' active' : '');
                     item.deviceId = d.id;
-                    // A button for the keyboard too: Enter or Space selects it.
+                    // A button for the keyboard too, as a button does: Enter
+                    // selects it when pressed, Space when let go, and a held
+                    // key selects it once.
                     item.tabIndex = 0;
                     item.setAttribute('role', 'button');
                     if (d.id === currentDeviceId) item.setAttribute('aria-current', 'true');
                     item.addEventListener('click', () => selectDevice(d.id));
                     item.addEventListener('keydown', (e) => {
-                        if (e.key !== 'Enter' && e.key !== ' ') return;
+                        if (e.key === ' ') e.preventDefault();
+                        if (e.key !== 'Enter' || e.repeat) return;
                         e.preventDefault();
                         selectDevice(d.id);
+                    });
+                    item.addEventListener('keyup', (e) => {
+                        if (e.key === ' ') selectDevice(d.id);
                     });
 
                     const h3 = document.createElement('h3');
@@ -1346,7 +1352,8 @@
             const known = knownDevices.find((d) => d.id === id);
             if (known) applyTabs(known);
 
-            refreshDeviceState();
+            // Resolves once the detail, with what the device can do, is shown.
+            return refreshDeviceState();
         }
 
         // Empties every pane that shows one phone's data, and abandons the
@@ -1449,13 +1456,21 @@
         // the one before it is answered, so no two cross and every answer
         // holds every change sent before it.
         let apiQueue = Promise.resolve();
-        // Counts the saves started with Enter: a save gives the keyboard
-        // back only if none started after it.
-        let enterTurn = 0;
+        // Counts the saves a person starts (Enter, a box, a choice, a switch,
+        // a Save): a save gives the keyboard back only if none started after it.
+        let focusTurn = 0;
+        // A save gives the keyboard back to its control only while it is the
+        // latest one started, and the focus is on the page or that control.
+        function mayRefocus(token, control) {
+            const at = document.activeElement;
+            return token === focusTurn && (!at || at === document.body || at === control);
+        }
         // A request the daemon never answers (a wedged connection, a stat on
         // a dead network mount) would hold up every later read and write
         // here. Each gives up after 30 seconds, far above the milliseconds it
-        // takes, and fails like any other failure; the queue moves on.
+        // takes, and fails like any other failure; the queue moves on. A
+        // failed change of this computer reads it again in the same turn, with
+        // 30 seconds of its own, so it can hold the queue for 60 seconds.
         const QUEUE_TIMEOUT_MS = 30000;
         function queueAPI(job) {             // job: (signal) => Promise; result is job's result
             const run = apiQueue.then(() => job(AbortSignal.timeout(QUEUE_TIMEOUT_MS)));
@@ -1476,8 +1491,10 @@
             for (const field of document.querySelectorAll('[data-setting]')) {
                 if (beingUsed(field)) continue;
                 const value = settings[field.dataset.setting];
+                // Shown as the daemon has it, it is refused no more.
+                accepted(field);
                 if (field.type === 'checkbox') {
-                    field.checked = value ?? false;
+                    field.checked = field.shown = value ?? false;
                     continue;
                 }
                 field.value = field.shown = String(value ?? '');
@@ -1494,22 +1511,42 @@
             // A refused save is tried again as it is, the keyboard staying.
             if (field.refused && field.value === field.refusedValue) {
                 field.refused = false;
-                enterTurn++;
                 field.enterSave = true;
                 field.onchange?.();
                 return;
             }
             if (field.value === field.shown) return;
-            enterTurn++;
             field.enterSave = true;
             field.blur();
             field.enterSave = false;
+            // Leaving it started no save (an emptied number goes back): the
+            // keyboard stays where it was.
+            if (!field.saving) field.focus?.({ preventScroll: true });
+        }
+
+        // A box, choice or number the daemon did not take goes back to what it
+        // last confirmed; a refused text stays, to be corrected (markRefused).
+        function putBack(field) {
+            if (field.type === 'checkbox') field.checked = !!field.shown;
+            else field.value = field.shown ?? '';
+        }
+
+        // Saved, or another device's: nothing about the field is refused.
+        function accepted(field) {
+            field.refused = false;
+            field.removeAttribute('aria-invalid');
+        }
+
+        // A refused text typed back to what is saved is refused no more.
+        function typedBack(field) {
+            if (field?.refused && field.value === (field.shown ?? '')) accepted(field);
         }
 
         // A refused text stays, to be corrected or sent again with Enter.
         function markRefused(field) {
             field.refused = true;
             field.refusedValue = field.value;
+            field.setAttribute('aria-invalid', 'true');
         }
 
         // A field for a number is empty for what is none. It goes back.
@@ -1538,7 +1575,7 @@
             showFeatures([]);
             // What the fields held for the last device goes with it.
             for (const field of document.querySelectorAll('[data-setting]')) {
-                field.refused = false;
+                accepted(field);
                 field.saving = false;
                 field.shown = field.value;
             }
@@ -1576,7 +1613,7 @@
         // function, called when its turn comes. A refusal is followed by a
         // read, which puts a box back. True if it was saved, false if not,
         // and nothing when the answer no longer belongs on screen.
-        async function saveSettings(change, field) {
+        async function saveSettings(change, field, token) {
             const device = currentDeviceId;
             if (!device) return;
             const visit = settingsResets;
@@ -1601,7 +1638,8 @@
             }
             const byEnter = !!field?.enterSave;
             if (field) field.enterSave = false;
-            const enterAt = enterTurn;
+            // A Save that writes the settings passes its own turn.
+            token ??= ++focusTurn;
             // A box or choice used by keyboard has the focus when it saves.
             const inUse = !!field && document.activeElement === field
                 && (field.type === 'checkbox' || field.type?.startsWith('select') || field.tagName === 'SELECT' || field.tagName === 'BUTTON');
@@ -1610,6 +1648,8 @@
                 field.disabled = true;
             }
             const status = statusFor(field);
+            // A line that changes is read out; an old one would stand meanwhile.
+            sayOn(status, '');
             try {
                 // What is sent is read when its turn comes.
                 let sent, typed;
@@ -1625,13 +1665,13 @@
                     answered();
                     if (!here()) return undefined;
                     sayOn(status, tr('Saved'));
-                    if (field) field.refused = false;
+                    if (field) accepted(field);
                     for (const [name, value] of Object.entries(sent)) {
                         const text = document.querySelector(`[data-setting="${name}"]`);
                         if (text?.type !== 'text' && text?.type !== 'number') continue;
                         // It was locked while it was saved: nothing typed is lost.
                         text.value = text.shown = String(value);
-                        text.refused = false;
+                        accepted(text);
                     }
                     show(res);
                     return true;
@@ -1640,16 +1680,15 @@
                     if (!here()) return undefined;
                     sayOn(status, tr(e.message), true);
                     // Only what is still in the field was refused.
-                    if (field?.type === 'text' && field.value === typed) markRefused(field);
+                    if (field?.type === 'text') {
+                        if (field.value === typed) markRefused(field);
+                    } else if (field) putBack(field);
                     return false;
                 });
-                // What the daemon holds after a refusal: a box goes back, a
-                // refused text stays; with no answer, the box goes back here.
+                // What the daemon holds after a refusal is read and shown.
                 if (saved === false) {
                     const res = await queueAPI((signal) => fetchAPI('GET', path, null, signal)).catch(() => null);
-                    if (!here()) return saved;
-                    if (res) show(res);
-                    else if (field?.type === 'checkbox') field.checked = !field.checked;
+                    if (res && here()) show(res);
                 }
                 return saved;
             } finally {
@@ -1657,9 +1696,8 @@
                     field.saving = false;
                     enableField(field);
                     // A disabled box drops the focus it had; one saved with Enter gets
-                    // it back, unless the phone changed or a newer Enter save began.
-                    const mine = here() && enterTurn === enterAt;
-                    if (mine && (byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
+                    // it back, unless the phone changed or a newer save began.
+                    if ((byEnter || inUse) && here() && mayRefocus(token, field)) field.focus?.({ preventScroll: true });
                 }
             }
         }
@@ -1747,18 +1785,23 @@
             const status = statusFor(box);
             // A switch used by keyboard has the focus when it saves.
             const inUse = document.activeElement === box;
+            const token = ++focusTurn;
+            // What it was turned to, read now: by its turn the box may show
+            // another device's switch.
+            const enabled = box.checked;
             // Once another device is selected the switch is its own, and the
             // reset of the settings has freed it.
             const visit = settingsResets;
             const here = () => currentDeviceId === device && settingsResets === visit;
             box.saving = true;
             box.disabled = true;
+            sayOn(status, '');
             try {
-                await queueAPI((signal) => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked }, signal));
+                await queueAPI((signal) => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled }, signal));
                 if (here()) sayOn(status, tr('Saved'));
             } catch (e) {
                 if (here()) {
-                    box.checked = !box.checked;
+                    box.checked = !enabled;
                     sayOn(status, tr(e.message), true);
                 }
             } finally {
@@ -1766,7 +1809,7 @@
                     box.saving = false;
                     box.disabled = false;
                     // A disabled box drops the focus it had.
-                    if (inUse && (!document.activeElement || document.activeElement === document.body)) box.focus?.({ preventScroll: true });
+                    if (inUse && mayRefocus(token, box)) box.focus?.({ preventScroll: true });
                 }
             }
         }
@@ -1832,19 +1875,25 @@
                     row.append(label, pattern);
                     list.append(row);
                 }
-                if (!row.box.saving) row.box.checked = send;
-                if (!beingUsed(row.pattern)) row.pattern.value = row.pattern.shown = except ?? '';
+                if (!row.box.saving) row.box.checked = row.box.shown = send;
+                if (!beingUsed(row.pattern)) {
+                    row.pattern.value = row.pattern.shown = except ?? '';
+                    accepted(row.pattern);
+                }
             }
             if (!apps.length) list.textContent = tr('None has shown a notification yet.');
-            // A save that dropped the focus to the page gives it back.
+            // A save that dropped the focus to the page gives it back, if no
+            // newer one has started.
             const active = document.activeElement;
-            if (keep && (!active || active === document.body)) rows.get(keep.app)?.[keep.which]?.focus?.({ preventScroll: true });
+            if (keep?.token === focusTurn && (!active || active === document.body)) rows.get(keep.app)?.[keep.which]?.focus?.({ preventScroll: true });
         }
 
         async function saveNotifyApp(name, change, pattern, box) {
             const own = pattern ?? box;
-            const keep = document.activeElement === own ? { app: name, which: pattern ? 'pattern' : 'box' } : undefined;
-            const saved = await saveSettings({ notify_apps: { [name]: change } }, own);
+            // The save and the reload after it are one turn.
+            const token = ++focusTurn;
+            const keep = document.activeElement === own ? { app: name, which: pattern ? 'pattern' : 'box', token } : undefined;
+            const saved = await saveSettings({ notify_apps: { [name]: change } }, own, token);
             // A pattern that was refused stays, to be corrected; a box goes back.
             if (saved && pattern) pattern.shown = pattern.value;
             if (saved || (saved === false && !pattern)) await loadNotifyApps(keep);
@@ -1888,10 +1937,16 @@
             const active = document.activeElement;
             const old = [...list.children ?? []];
             const onBody = !active || active === document.body;
-            // The focus is put back when the page has it, or the button that is gone had it.
-            const dropped = keep?.key && (onBody || old.find((row) => row.key === keep.key)?.save === active);
-            const removing = keep?.removed && (onBody || old.find((row) => row.key === keep.removed)?.remove === active);
+            // The focus is put back when the page has it, or the button that is
+            // gone had it, and only for the latest save.
+            const latest = keep?.token === focusTurn;
+            const dropped = latest && keep.key && (onBody || old.find((row) => row.key === keep.key)?.save === active);
+            const removing = latest && keep.removed && (onBody || old.find((row) => row.key === keep.removed)?.removeButton === active);
             const removedAt = old.findIndex((row) => row.key === keep?.removed);
+            // A field being typed in keeps the focus and its caret.
+            const typingIn = old.flatMap((row) => (row.fields ?? []).map((field, at) => ({ key: row.key, at, field })))
+                .find(({ field }) => field === active);
+            const caret = [active?.selectionStart, active?.selectionEnd];
             // What was typed and not saved yet outlives a change elsewhere.
             const typed = new Map([...list.children ?? []].filter((row) => row.fields)
                 .map((row) => [row.key, row.fields.map((f) => (f.value !== f.shown ? f.value : undefined))]));
@@ -1904,22 +1959,28 @@
                 }
                 const nameField = input('input', name, tr('Name of {name}', { name }), 1);
                 const commandField = input('textarea', command, tr('What {name} runs', { name }), 2);
-                Object.assign(row, { key, fields: [nameField, commandField], save: null, remove: null });
+                // removeButton, not remove: every element has a remove().
+                Object.assign(row, { key, fields: [nameField, commandField], save: null, removeButton: null });
                 row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
                 const save = (button) => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields, button);
                 row.save = button(tr('Save'), (b) => save(b));
                 row.save.ariaLabel = tr('Save {name}', { name });
-                row.remove = button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger');
-                row.remove.ariaLabel = tr('Remove {name}', { name });
-                row.append(nameField, commandField, row.save, row.remove);
+                row.removeButton = button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger');
+                row.removeButton.ariaLabel = tr('Remove {name}', { name });
+                row.append(nameField, commandField, row.save, row.removeButton);
                 return row;
             }));
             if (!commands.length) list.textContent = tr('None yet.');
             if (dropped) [...list.children].find((row) => row.key === keep.key)?.save?.focus?.({ preventScroll: true });
             // After a Remove the next row's Remove, or Add when it was the last.
             if (removing) {
-                const next = [...list.children].slice(Math.max(removedAt, 0)).find((row) => row.remove);
-                (next?.remove ?? document.getElementById('add-command'))?.focus?.({ preventScroll: true });
+                const next = [...list.children].slice(Math.max(removedAt, 0)).find((row) => row.removeButton);
+                (next?.removeButton ?? document.getElementById('add-command'))?.focus?.({ preventScroll: true });
+            }
+            const same = typingIn && [...list.children].find((row) => row.key === typingIn.key)?.fields?.[typingIn.at];
+            if (same) {
+                same.focus({ preventScroll: true });
+                [same.selectionStart, same.selectionEnd] = caret;
             }
             readyMade = ready_made;
             const choose = document.getElementById('ready-made-commands');
@@ -1945,16 +2006,17 @@
             const inUse = !!button && document.activeElement === button;
             const device = currentDeviceId;
             const visit = settingsResets;
-            const enterAt = enterTurn;
+            // The Save and the write of the settings it makes are one turn.
+            const token = ++focusTurn;
             // The row is locked until the list is read again: nothing is typed into
             // what is about to be replaced.
             for (const field of fields) field.disabled = true;
             try {
-                if (!await saveSettings({ commands: { [key]: entry } }, button)) return false;
+                if (!await saveSettings({ commands: { [key]: entry } }, button, token)) return false;
                 for (const field of fields) field.shown = field.value;
                 // Locked until the list is read again, so a click makes no second one.
                 if (button) button.disabled = true;
-                const keep = !inUse ? undefined : entry ? (fields.length ? { key } : undefined) : { removed: key };
+                const keep = !inUse ? undefined : entry ? (fields.length ? { key, token } : undefined) : { removed: key, token };
                 // The command is saved whatever becomes of the reload; a list that
                 // could not be read says so itself, on the card.
                 await loadCommands(keep);
@@ -1962,9 +2024,9 @@
             } finally {
                 for (const field of fields) field.disabled = false;
                 if (button) button.disabled = false;
-                // Not for another phone or visit, nor after a newer Enter save.
-                const mine = currentDeviceId === device && settingsResets === visit && enterTurn === enterAt;
-                if (mine && inUse && (!document.activeElement || document.activeElement === document.body)) button?.focus?.({ preventScroll: true });
+                // Not for another phone or visit, nor after a newer save.
+                const here = currentDeviceId === device && settingsResets === visit;
+                if (inUse && here && mayRefocus(token, button)) button?.focus?.({ preventScroll: true });
             }
         }
 
@@ -2001,7 +2063,9 @@
             if (!link || !devices.some((d) => d.id === link[2])) return;
             const [, what, device, note] = link;
             history.replaceState(null, '', location.pathname);
-            selectDevice(device);
+            // Which tabs the device has is known once its detail is shown.
+            const shown = selectDevice(device);
+            const once = (then) => shown.then(() => { if (currentDeviceId === device) then(); });
             if (what === 'commands') {
                 openTab('settings');
                 scrollToCommands = true;
@@ -2010,10 +2074,10 @@
             } else if (what === 'control') {
                 openTab('control');
             } else if (what === 'write') {
-                writeSms(...(note ?? '').split('/').map(decodeURIComponent));
+                once(() => writeSms(...(note ?? '').split('/').map(decodeURIComponent)));
             } else {
                 const id = decodeURIComponent(note ?? '');
-                if (what === 'conversation') openConversationOf(device, id);
+                if (what === 'conversation') once(() => openConversationOf(device, id));
                 else openNotification(device, id);
             }
         }
@@ -2030,6 +2094,8 @@
         // The conversation an SMS notification is of: the one with its
         // title's name or number. Without one, the notification itself.
         async function openConversationOf(device, id) {
+            // A device whose messages are not read here has no tab for them.
+            if (document.getElementById('tab-sms')?.hidden) return openNotification(device, id);
             openTab('sms');
             const digits = (text) => String(text ?? '').replace(/\D/g, '');
             // Either may lack the country's code.
@@ -2195,7 +2261,7 @@
 
         function showShortcuts({ state, keys }) {
             const box = document.getElementById('computer-shortcuts');
-            if (!box.saving) box.checked = state !== 'off' && state !== 'refused';
+            if (!box.saving) box.checked = box.shown = state !== 'off' && state !== 'refused';
             const lines = [SHORTCUTS[state], ...keys.map((s) => `${s.keys}: ${s.does}`)];
             document.getElementById('computer-shortcut-keys').replaceChildren(...lines.map((line) => {
                 const row = document.createElement('div');
@@ -2207,7 +2273,7 @@
         function showWays(computer) {
             for (const way of ['lan', 'bluetooth']) {
                 const box = document.getElementById(`computer-${way}`);
-                if (!box.saving) box.checked = computer[way];
+                if (!box.saving) box.checked = box.shown = computer[way];
             }
             document.getElementById('computer-bluetooth-problem').textContent = computer.bluetooth_problem || '';
         }
@@ -2215,11 +2281,12 @@
         // What changes outside of the page: the desktop's dialog for the keys
         // is answered, Bluetooth is turned off in the system.
         async function askComputer() {
-            if (!document.getElementById('computer').open) return;
+            const section = document.getElementById('computer');
+            if (!section.open) return;
+            const visit = computerVisit;
             const { data } = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal));
-            // Every answer is what the next change of the list builds on.
-            computerAddresses = data.addresses;
-            if (!document.getElementById('computer').open) return;
+            keepComputer(data);
+            if (!section.open || computerVisit !== visit) return;
             showShortcuts(data.shortcuts);
             showWays(data);
         }
@@ -2238,15 +2305,29 @@
         };
 
         let computerAddresses = [];
+        // Counts the openings of the section: an answer is shown only in its own.
+        let computerVisit = 0;
+
+        // What the daemon holds is what the next change builds on, from
+        // every answer, the section open or not.
+        function keepComputer(computer) {
+            computerAddresses = computer.addresses;
+            for (const row of [...document.getElementById('computer-alerts').children]) {
+                if (computer.alerts?.[row.kind]) row.alert = computer.alerts[row.kind];
+            }
+        }
 
         // Shows what is set for this computer. What the person is using is
         // left as it is, and the rows of the alerts are changed in place.
         function showComputer(computer) {
             const name = document.getElementById('computer-name');
-            if (!beingUsed(name)) name.value = name.shown = computer.name;
+            if (!beingUsed(name)) {
+                name.value = name.shown = computer.name;
+                accepted(name);
+            }
             for (const box of ['visible', 'tray', 'browser']) {
                 const field = document.getElementById(`computer-${box}`);
-                if (!field.saving) field.checked = computer[box];
+                if (!field.saving) field.checked = field.shown = computer[box];
             }
             showShortcuts(computer.shortcuts);
             showWays(computer);
@@ -2320,7 +2401,7 @@
             row.alert = alert;
             for (const name of ['popup', 'sound']) {
                 const box = row.parts[name];
-                if (!box.saving) box.checked = alert[name];
+                if (!box.saving) box.checked = box.shown = alert[name];
             }
             let file = row.parts.file;
             if (file && beingUsed(file)) return;
@@ -2342,43 +2423,48 @@
                 row.append(file);
             }
             file.value = file.shown = alert.sound_file;
+            accepted(file);
         }
 
         // Reads what is set for this computer, or changes it, in the queue,
-        // and shows each answer while the section is open. A change locks
-        // only its field; `change` may be a function, called when its turn
-        // comes. A refusal is followed by a read, which puts a box back.
-        // Resolves to whether that worked.
+        // and shows each answer in the opening of the section it was asked
+        // in. A change locks only its field; `change` may be a function,
+        // called when its turn comes. A change that fails is followed, in its
+        // own turn, by a read: the daemon may have made it all the same, and
+        // the next change builds on what it holds. Resolves to whether the
+        // change or read worked.
         async function saveComputer(change, field) {
             const section = document.getElementById('computer');
             const form = document.getElementById('computer-form');
             const status = document.getElementById('computer-status');
-            const show = (res) => {
-                // What the daemon accepted is what the next change builds on,
-                // the section open or not.
-                computerAddresses = res.data.addresses;
-                for (const row of [...document.getElementById('computer-alerts').children]) {
-                    if (res.data.alerts?.[row.kind]) row.alert = res.data.alerts[row.kind];
-                }
-                if (!section.open) return;
-                showComputer(res.data);
+            // Each opening of the section is a visit of its own.
+            if (!change) {
+                if (!section.open) return false;
+                computerVisit++;
+            }
+            const visit = computerVisit;
+            const here = () => section.open && computerVisit === visit;
+            const show = (data) => {
+                if (!here()) return;
+                showComputer(data);
                 form.disabled = false;
             };
             if (!change) {
-                if (!section.open) return false;
                 form.disabled = true;
                 try {
-                    show(await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal)));
-                    sayOn(status, '');
+                    const res = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal));
+                    keepComputer(res.data);
+                    show(res.data);
+                    if (here()) sayOn(status, '');
                     return true;
                 } catch (e) {
-                    sayOn(status, tr(e.message), true);
+                    if (here()) sayOn(status, tr(e.message), true);
                     return false;
                 }
             }
             const byEnter = !!field?.enterSave;
             if (field) field.enterSave = false;
-            const enterAt = enterTurn;
+            const token = ++focusTurn;
             // A box or choice used by keyboard has the focus when it saves.
             const inUse = !!field && document.activeElement === field
                 && (field.type === 'checkbox' || field.type?.startsWith('select') || field.tagName === 'SELECT');
@@ -2386,52 +2472,61 @@
                 field.saving = true;
                 field.disabled = true;
             }
+            sayOn(status, '');
             try {
                 // What is sent is read when its turn comes.
                 let sent, typed;
-                const atTurn = () => {
+                // Said, and the field put back, at once: the read after it
+                // may take a while. An opening since is not told; the Log is.
+                const refused = (error) => {
+                    if (!here()) {
+                        logEvent('API_ERROR', `This computer's settings were not saved: ${error.message}`);
+                        return;
+                    }
+                    sayOn(status, tr(error.message), true);
+                    // Only what is still in the field was refused.
+                    if (field?.type === 'text') {
+                        if (field.value === typed) markRefused(field);
+                    } else if (field) putBack(field);
+                };
+                const { res, held } = await queueAPI(async (signal) => {
                     sent = typeof change === 'function' ? change() : change;
                     typed = field?.value;
-                    return sent;
-                };
-                // Answered, the field is shown as the daemon has it. Both run
-                // before the next job in the queue starts, which builds on them.
-                const answered = () => { if (field) field.saving = false; };
-                const saved = await queueAPI((signal) => fetchAPI('PUT', '/computer', atTurn(), signal)).then((res) => {
-                    answered();
-                    sayOn(status, tr('Saved'));
+                    try {
+                        const res = await fetchAPI('PUT', '/computer', sent, signal);
+                        keepComputer(res.data);
+                        return { res };
+                    } catch (error) {
+                        refused(error);
+                        // Its own 30 seconds: the change's may be spent.
+                        const held = await fetchAPI('GET', '/computer', null, AbortSignal.timeout(QUEUE_TIMEOUT_MS)).catch(() => null);
+                        if (held) keepComputer(held.data);
+                        return { held };
+                    }
+                });
+                // Answered, the field is shown as the daemon has it.
+                if (field) field.saving = false;
+                if (res) {
+                    if (here()) sayOn(status, tr('Saved'));
                     if (field?.type === 'text') {
                         // It was locked while it was saved: nothing typed is lost.
                         field.value = field.shown = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
-                        field.refused = false;
+                        accepted(field);
                     }
-                    show(res);
+                    show(res.data);
                     // Whether it works is known a moment later.
                     if ('bluetooth' in sent) setTimeout(() => askComputer().catch(() => {}), 2000);
                     return true;
-                }, (e) => {
-                    answered();
-                    sayOn(status, tr(e.message), true);
-                    // Only what is still in the field was refused.
-                    if (field?.type === 'text' && field.value === typed) markRefused(field);
-                    return false;
-                });
-                // What the daemon holds after a refusal: a box goes back, a
-                // refused text stays; with no answer, the box goes back here.
-                if (!saved) {
-                    const res = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal)).catch(() => null);
-                    if (res) show(res);
-                    else if (field?.type === 'checkbox') field.checked = !field.checked;
                 }
-                return saved;
+                if (held) show(held.data);
+                return false;
             } finally {
                 if (field) {
                     field.saving = false;
                     field.disabled = false;
                     // A disabled box drops the focus it had; one saved with Enter gets
-                    // it back, unless the section was closed or a newer Enter save began.
-                    const mine = section.open && enterTurn === enterAt;
-                    if (mine && (byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
+                    // it back, unless the section was closed or a newer save began.
+                    if ((byEnter || inUse) && here() && mayRefocus(token, field)) field.focus?.({ preventScroll: true });
                 }
             }
         }
@@ -2440,10 +2535,12 @@
         let ringingSeq = 0;
         let ringingShown = null;
 
-        function showRinging(device) {
-            ringingSeq++;
-            // A failed Stop belongs to the ringing that has just changed, not to
-            // a fresh snapshot of the same one.
+        // started: the event of a ringing that has just begun, which may be
+        // the same device again; a read of the computer only says who rings.
+        function showRinging(device, started = false) {
+            // A Stop is answered for its own ringing: not one that has changed or
+            // begun again since, but still after a fresh read of the same one.
+            if (device !== ringingShown || started) ringingSeq++;
             if (device !== ringingShown) sayIn('ringing-status', '');
             ringingShown = device;
             document.getElementById('ringing').style.display = device ? '' : 'none';
@@ -2459,16 +2556,14 @@
         }
 
         async function found() {
-            // The ringing that Stop was pressed for.
-            const device = ringingShown;
+            // The ringing that Stop was pressed for: one that has changed
+            // since, even to the same device again, is not told either answer.
+            const turn = ringingSeq;
             try {
-                const turn = ringingSeq;
                 await fetchAPI('POST', '/computer/found');
-                // It may ring again by now.
                 if (turn === ringingSeq) showRinging(null);
             } catch (e) {
-                // Another device ringing since is not told this one's failure.
-                if (ringingShown === device) sayIn('ringing-status', tr(e.message), true);
+                if (turn === ringingSeq) sayIn('ringing-status', tr(e.message), true);
             }
         }
 
@@ -3617,6 +3712,11 @@
 
         // A message another program wants written: `to`, and how it begins.
         function writeSms(to = '', text = '') {
+            // Nothing is filled in where it cannot be seen.
+            if (document.getElementById('tab-sms')?.hidden) {
+                sayIn('core-status', tr('This device cannot show messages here.'));
+                return;
+            }
             openTab('sms');
             newSms();
             smsRecipients = [...new Set(to.split(/[,;]/).map((number) => number.trim()).filter(Boolean))];
@@ -3961,6 +4061,8 @@
 
         function closeSmsThread() {
             leaveSmsThread();
+            // What the line said was about the conversation that closes.
+            setSmsStatus('');
             clearSmsThreadPane('', '');
             openSmsThreadId = null;
             smsRecipients = null;
@@ -4127,6 +4229,10 @@
 
         // --- Files ---
 
+        // The batch sent last to each device: an older one's failure goes to
+        // the Log only.
+        const latestBatch = new Map();
+
         // Sent one after the other, and shown as one transfer.
         async function sendFiles(files) {
             const device = currentDeviceId;
@@ -4136,6 +4242,7 @@
             sayIn('transfers-status', '');
             const open = document.getElementById('share-open').checked;
             const batch = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            latestBatch.set(device, batch);
             const total = files.reduce((sum, file) => sum + file.size, 0);
             for (const file of files) {
                 const about = new URLSearchParams({
@@ -4163,8 +4270,9 @@
             if (mine?.state === 'cancelled' || mine?.state === 'done') return;
             if (mine?.state === 'running') cancelTransfer(mine.id).catch(() => {});
             const said = tr('{name} was not sent: {error}', { name, error: tr(mine?.error || message) });
-            // The line is for the device that is open; the Log keeps the rest.
-            if (currentDeviceId === device) sayIn('transfers-status', said, true);
+            // The line is for the latest batch to the device that is open;
+            // the Log keeps the rest.
+            if (currentDeviceId === device && batch === latestBatch.get(device)) sayIn('transfers-status', said, true);
             else logEvent('API_ERROR', said);
         }
 
@@ -4548,7 +4656,7 @@
                     // Two a second, for each file on its way.
                     if (eventType !== 'TransferUpdate') logEvent('SSE', `Event: ${eventType} (Device: ${payload.device_id || 'Global'})`);
 
-                    if (eventType === 'Ringing') showRinging(payload.ringing ? payload.device_id : null);
+                    if (eventType === 'Ringing') showRinging(payload.ringing ? payload.device_id : null, payload.ringing);
 
                     // Core UI Refresh triggers
                     if (['discovered', 'state_changed', 'paired', 'connected', 'disconnected', 'removed', 'pair_requested', 'pairing_failed'].includes(eventType)) {
@@ -4630,6 +4738,7 @@
 
         // --- Init ---
 
+        document.addEventListener('input', (event) => typedBack(event.target));
         addEventListener('focus', () => { if (apiKey) askComputer().catch(() => {}); });
         
         signIn().then(() => {

@@ -380,8 +380,18 @@ msgstr "Sirvi seda seadet"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Klaviatuuriga kasuta allolevaid nuppe."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Kõned"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Kõned ja sõnumid"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1339,6 +1349,11 @@ msgstr "Meedia"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Meedia ja heli"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Sõnum"
 
@@ -1391,6 +1406,11 @@ msgstr "Seadme failide ühendamine iga kord, kui see ühendub"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Ühenda need iga kord, kui seade ühendub"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Hiir, klaviatuur ja ekraan"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1797,6 +1817,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Või kleepi võti failist <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Muu"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "PAARDITUD ALATES"
@@ -1996,8 +2021,8 @@ msgstr "Protokolli versioon: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Lükka kursor ekraani servast üle, et kasutada seda seadet selle arvuti hiire ja klaviatuuriga. See töötab siis, kui ülal olev \"Kasuta selle arvuti hiire ja klaviatuuriga\" on sisse lülitatud."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Lükka kursor ekraani servast üle, et kasutada seda seadet selle arvuti hiire ja klaviatuuriga. Toimib, kui see on sisse lülitatud."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2093,6 +2118,11 @@ msgstr "Eemalda siin"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Eemalda {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Eemalda {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2238,6 +2268,11 @@ msgstr "Pildi või faili salvestamine sõnumist"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Logi salvestamine"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Salvesta {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2514,6 +2549,11 @@ msgid "Share file"
 msgstr "Jaga faili"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Jagamine"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Näita seadme akut"
@@ -2705,6 +2745,11 @@ msgstr "Käivita see. Seejärel tee see, mis ei tööta"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Olek"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Endiselt kasutusel: sulge failid avanud rakendus ja proovi uuesti."
 
@@ -2846,6 +2891,11 @@ msgstr "See ei töötanud"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "See vajab kaugtöolauale programmi, näiteks KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Deemon ei vastanud 30 sekundi jooksul."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3029,8 +3079,8 @@ msgstr "Saada pole midagi."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Need saadetakse, kui ülal on sisse lülitatud \"Teated sellest arvutist\"."
+msgid "They are sent once this is on."
+msgstr "Need saadetakse, kui see on sisse lülitatud."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3091,6 +3141,11 @@ msgstr "See töölaud ei võta programmidelt käske. Oma seadistustes seo käsud
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "See seade"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "See seade ei saa siin sõnumeid näidata."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3412,6 +3467,11 @@ msgstr "Mida {name} käivitab"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Kuhu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Kas need ühendatakse iga kord, kui seade ühendub, määratakse Seadistustes."
 
 # Machine translation.
 #: src/cli/mod.rs

@@ -380,8 +380,18 @@ msgstr "Uşbu qurilmani körib çiqiş"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Klaviatura bilan quyidagi tugmalardan foydalaning."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Qoʻngiroqlar"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Qönğiroqlar va xabarlar"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1345,6 +1355,11 @@ msgstr "Media"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Media va ovoz"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Xabar"
 
@@ -1395,6 +1410,11 @@ msgstr "Qurilma ulangan har safar uning fayllarini ulab turish"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Qurilma ulangan har safar ularni ulab turish"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Sichqoncha, klaviatura va ekran"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1801,6 +1821,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Yoki <code>~/.local/share/rust-connect/api_key</code> manzilidan kalitni yopistiring"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Boshqa"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "JUFTLASHGAN VAQTI"
@@ -2002,8 +2027,8 @@ msgstr "Protokol versiyasi: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Ushbu qurilmadan bu kompyuterning sichqoncha va klaviatura bilan foydalaniş uchun körsatkichni ekran chetidan tashqariga suring. Bu yuqoridagi \"Bu kompyuterning sichqoncha va klaviatura bilan foydalanish\" yoqilganida ishlaydi."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Ushbu qurilmadan bu kompyuterning sichqoncha va klaviatura bilan foydalaniş uchun körsatkichni ekran chetidan tashqariga suring. Bu yoqilganda ishlaydi."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2100,6 +2125,11 @@ msgstr "Shu yerdan olib tashlaş"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "{address} ni olib tashlaş"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "{name} ni olib tashlaş"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2245,6 +2275,11 @@ msgstr "Xabardan rasm yoki fayl saqlash"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Logni saqlash"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "{name} ni saqlaş"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2521,6 +2556,11 @@ msgid "Share file"
 msgstr "Faylni ulaşiş"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Ulashish"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Qurilmaning batareyasini körsatish"
@@ -2712,6 +2752,11 @@ msgstr "uni uni? — uni ishga tushiring. Keyin ishlam? Final below"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Holat"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Hali ishlatilmoqda: fayllarni ochib turgan dasturni yopib, yana urinib köring."
 
@@ -2854,6 +2899,11 @@ msgstr "Bu ishlamadi"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Buning uchun masofaviy ish stolilar uchun dastur kerak, masalan KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Demon 30 soniya ichida javob bermadi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3037,8 +3087,8 @@ msgstr "Yuboriladigan narsa yoʻq."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Yuqoridagi \"Bu kompyuterdan bildirişnomalar\" yoqilgandan keyin ular yuboriladi."
+msgid "They are sent once this is on."
+msgstr "Ular bu yoqilganda yuboriladi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3099,6 +3149,11 @@ msgstr "Bu ish stoli dasturlardan hech birini qabul qilmaydi. Oʻz sozlamalarida
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Ushbu qurilma"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Bu qurilma xabarlarni bu yerda ko‘rsata olmaydi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3421,6 +3476,11 @@ msgstr "{name} nimani işga tushiradi"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Qayerga"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Qurilma har safar ulanganda ular ulanishi yoki ulanmasligi Sozlamalar bölimida belgilanadi."
 
 # Machine translation.
 #: src/cli/mod.rs

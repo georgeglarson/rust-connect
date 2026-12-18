@@ -381,8 +381,18 @@ msgstr "Εμφάνιση αυτής της συσκευής"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Με το πληκτρολόγιο, χρησιμοποιήστε τα κουμπιά παρακάτω."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Κλήσεις"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Κλήσεις και μηνύματα"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1340,6 +1350,11 @@ msgstr "Πολυμέσα"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Πολυμέσα και ήχος"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Μήνυμα"
 
@@ -1392,6 +1407,11 @@ msgstr "Προσάρτηση των αρχείων της συσκευής κά�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Προσάρτησή τους κάθε φορά που συνδέεται η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Ποντίκι, πληκτρολόγιο και οθόνη"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1798,6 +1818,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Ή επικολλήστε το κλειδί από <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Άλλα"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "ΣΥΖΕΥΘΗΚΕ ΣΤΙΣ"
@@ -1996,8 +2021,8 @@ msgstr "Έκδοση πρωτοκόλλου: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Ωθήστε τον δείκτη πέρα από την άκρη της οθόνης για να χρησιμοποιήσετε αυτή τη συσκευή με το ποντίκι και το πληκτρολόγιο αυτού του υπολογιστή. Λειτουργεί μόλις ενεργοποιηθεί η επιλογή \"Χρήση με το ποντίκι και το πληκτρολόγιο αυτού του υπολογιστή\", παραπάνω."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Ωθήστε τον δείκτη πέρα από την άκρη της οθόνης για να χρησιμοποιήσετε αυτή τη συσκευή με το ποντίκι και το πληκτρολόγιο αυτού του υπολογιστή. Λειτουργεί μόλις ενεργοποιηθεί αυτό."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2093,6 +2118,11 @@ msgstr "Αφαίρεση από εδώ"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Αφαίρεση {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Αφαίρεση {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2238,6 +2268,11 @@ msgstr "Αποθήκευση μιας εικόνας ή ενός αρχείου 
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Αποθήκευση της καταγραφής"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Αποθήκευση {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2514,6 +2549,11 @@ msgid "Share file"
 msgstr "Διαμοιρασμός αρχείου"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Κοινή χρήση"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Εμφάνιση της μπαταρίας μιας συσκευής"
@@ -2704,6 +2744,11 @@ msgstr "Ξεκινήστε το. Έπειτα κάντε αυτό που δεν 
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Κατάσταση"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Ακόμη σε χρήση: κλείστε αυτά που έχουν τα αρχεία ανοιχτά και δοκιμάστε ξανά."
 
@@ -2845,6 +2890,11 @@ msgstr "Απέτυχε"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Απαιτεί πρόγραμμα για απομακρυσμένες επιφάνειες εργασίας, όπως το KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Ο δαίμονας δεν απάντησε μέσα σε 30 δευτερόλεπτα."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3028,8 +3078,8 @@ msgstr "Δεν υπάρχει τίποτα για αποστολή."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Αποστέλλονται μόλις ενεργοποιηθεί η επιλογή «Ειδοποιήσεις από αυτόν τον υπολογιστή», παραπάνω."
+msgid "They are sent once this is on."
+msgstr "Αποστέλλονται μόλις ενεργοποιηθεί αυτό."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3090,6 +3140,11 @@ msgstr "Αυτή η επιφάνεια εργασίας δεν δέχεται ε
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Αυτή η συσκευή"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Αυτή η συσκευή δεν μπορεί να εμφανίσει μηνύματα εδώ."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3411,6 +3466,11 @@ msgstr "Τι εκτελεί το {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Πού να αποθευτεί"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Το αν προσαρτώνται κάθε φορά που συνδέεται η συσκευή ορίζεται στις Ρυθμίσεις."
 
 # Machine translation.
 #: src/cli/mod.rs

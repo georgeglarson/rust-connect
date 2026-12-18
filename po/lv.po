@@ -382,8 +382,18 @@ msgstr "Pārlūkot ierīci"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Ar tastatūru izmantojiet pogas zemāk."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Zvani"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Zvani un ziņas"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1348,6 +1358,11 @@ msgstr "Multivide"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Multivide un skaņa"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Ziņojums"
 
@@ -1399,6 +1414,11 @@ msgstr "Piemontēt ierīces datnes katru reizi, kad tā pievienojās"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Piemontēt tās katru reizi, kad ierīce pievienojās"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Pele, tastatūra un ekrāns"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1806,6 +1826,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Vai ielīmējiet atslēgu no <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Citi"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "SAPAROJUMA LAIKS"
@@ -2007,8 +2032,8 @@ msgstr "Protokola versija: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Pabīdiet kursora rādītāju pāri ekrāna malai, lai izmantotu šo ierīci ar šī datora peli un tastatūru. Tas darbojas, kad augstāk esošā izvēle \"Izmantot to ar šī datora peli un tastatūru\" ir ieslēgta."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Pabīdiet kursora rādītāju pāri ekrāna malai, lai izmantotu šo ierīci ar šī datora peli un tastatūru. Darbojas, kad tas ir ieslēgts."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2105,6 +2130,11 @@ msgstr "Noņemt šeit"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Noņemt {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Noņemt {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2250,6 +2280,11 @@ msgstr "Saglabāt attēlu vai datni no ziņojuma"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Saglabāt žurnālu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Saglabāt {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2526,6 +2561,11 @@ msgid "Share file"
 msgstr "Nosūtīt datni"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Koplietošana"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Parādīt ierīces akumulatora uzlādes līmeni"
@@ -2717,6 +2757,11 @@ msgstr "Palaidiet to. Tad dariet to, kas nedarbojas"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Stāvoklis"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Joprojām lietošanā: aizvērt to, kas turi datnes atvērtas, un mēģināt vēlreiz."
 
@@ -2859,6 +2904,11 @@ msgstr "Tas neizdevās"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Tam vajag attālo darbvirsmu programmu, piemēram, KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Dēmons neatbildēja 30 sekunžu laikā."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3042,8 +3092,8 @@ msgstr "Nav ko sūtīt."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Tās tiek sūtītas, kad augstāk esošais „Paziņojumi no šī datora“ ir ieslēgts."
+msgid "They are sent once this is on."
+msgstr "Tie tiek sūtīti, kad tas ir ieslēgts."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3104,6 +3154,11 @@ msgstr "Šis darbvirsma no programmatūrām neko neņem. Savos iestatījumos sai
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Šī ierīce"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Šī ierīce šeit nevar parādīt ziņojumus."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3426,6 +3481,11 @@ msgstr "Ko izpilda {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Kur"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Vai tos montēt katru reizi, kad ierīce pieslēdzas, iestata sadaļā Iestatījumi."
 
 # Machine translation.
 #: src/cli/mod.rs

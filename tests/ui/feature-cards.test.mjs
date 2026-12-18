@@ -118,6 +118,7 @@ class El {
   replaceChildren(...c) { this.kids = []; this.append(...c); }
   remove() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; }
   setAttribute(name, value) { this[`attr_${name}`] = value; }
+  removeAttribute(name) { delete this[`attr_${name}`]; }
   matches(sel) {
     if (sel.startsWith('[')) { const key = sel.slice(1, -1).replace(/^data-/, ''); return key in this.dataset; }
     const [, tag, cls] = sel.match(/^(\w*)\.?([\w-]*)$/);
@@ -203,7 +204,7 @@ test('with notifications from this computer off, an application exception and "o
   const options = card('sendnotifications').querySelector('.feature-options');
   assert.equal(options.disabled, false, 'the options can be changed');
   Object.assign(ctx, { showSettings() {}, lockSettings() {}, markRefused() {}, loadNotifyApps: async () => {} });
-  vm.runInContext(functions('enableField', 'saveSettings', 'saveNotifyApp'), ctx);
+  vm.runInContext(functions('enableField', 'accepted', 'saveSettings', 'saveNotifyApp'), ctx);
   const away = Object.assign(new El('input'), { type: 'checkbox', checked: true });
   const pattern = Object.assign(new El('input'), { type: 'text', value: 'spam' });
   options.append(away, pattern);
@@ -394,4 +395,41 @@ test('a switch of an Other card being saved survives a refresh of the list', asy
   answer({});
   await switching;
   assert.equal(box.disabled, false);
+});
+
+test('a switch clears its card line when it starts', async () => {
+  const { ctx, card } = build();
+  ctx.showFeatures([{ name: 'clipboard', enabled: true }]);
+  const box = card('clipboard').querySelector('input.switch');
+  const status = card('clipboard').querySelector('.card-status');
+  status.textContent = 'read-only';
+  let answer;
+  ctx.fetchAPI = () => new Promise((r) => { answer = r; });
+  box.checked = false;
+  const switching = ctx.switchFeature('clipboard', box);
+  assert.equal(status.textContent, '');
+  while (!answer) await new Promise((r) => setImmediate(r));
+  answer({});
+  await switching;
+  assert.equal(status.textContent, 'Saved');
+});
+
+test('a switch sends what it was turned to, even if another device is shown before its turn', async () => {
+  const { ctx, card } = build();
+  ctx.showFeatures([{ name: 'clipboard', enabled: true }]);
+  const box = card('clipboard').querySelector('input.switch');
+  // A request ahead of it in the queue.
+  let release;
+  ctx.queueAPI(() => new Promise((r) => { release = r; }));
+  const sent = [];
+  ctx.fetchAPI = async (method, path, body) => { sent.push([path, body]); return {}; };
+  box.checked = false;
+  const switching = ctx.switchFeature('clipboard', box);
+  // Device B is selected, and its list shows the switch on.
+  ctx.currentDeviceId = 'b';
+  box.checked = true;
+  while (!release) await new Promise((r) => setImmediate(r));
+  release();
+  await switching;
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['/devices/a/plugins/clipboard', { enabled: false }]]);
 });

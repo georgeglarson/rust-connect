@@ -379,8 +379,18 @@ msgstr "עיון במכשיר הזה"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "במקלדת, יש להשתמש בכפתורים שלהלן."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "שיחות"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "שיחות והודעות"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1336,6 +1346,11 @@ msgstr "מדיה"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "מדיה וצליל"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "הודעה"
 
@@ -1386,6 +1401,11 @@ msgstr "עיגון קבצי המכשיר בכל פעם שהוא מתחבר"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "עיגון הקבצים בכל פעם שהמכשיר מתחבר"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "עכבר, מקלדת ומסך"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1790,6 +1810,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "או להדביק את המפתח מתוך <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "אחר"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "מצומד מאז"
@@ -1987,8 +2012,8 @@ msgstr "גרסת פרוטוקול: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "דחיפת המצביע דרך קצה של המסך מאפשרת להשתמש במכשיר הזה עם העכבר והמקלדת של מחשב זה. זה עובד לאחר שהאפשרות \"שימוש בו עם העכבר והמקלדת של מחשב זה\" למעלה מופעלת."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "דחיפת המצביע דרך קצה של המסך מאפשרת להשתמש במכשיר הזה עם העכבר והמקלדת של מחשב זה. זה עובד כשזה מופעל."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2084,6 +2109,11 @@ msgstr "הסרה מכאן"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "הסרת {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "הסרת {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2228,6 +2258,11 @@ msgstr "שמירת תמונה או קובץ מהודעה"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "שמירת היומן"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "שמירת {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2503,6 +2538,11 @@ msgid "Share file"
 msgstr "שיתוף קובץ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "שיתוף"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "הצגת סוללת מכשיר"
@@ -2693,6 +2733,11 @@ msgstr "הפעילו אותו. לאחר מכן בצעו את מה שאינו ע�
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "מצב"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "עדיין בשימוש: סגור את מה שמחזיק את הקבצים פתוחים ונסה שוב."
 
@@ -2834,6 +2879,11 @@ msgstr "זה לא עבד"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "זה דורש תוכנית לשולחנות עבודה מרוחקת, כגון KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "הסוכן לא ענה תוך 30 שניות."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3017,8 +3067,8 @@ msgstr "אין מה לשלוח."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "הן נשלחות לאחר ש\"התראות ממחשב זה\" מופעל, למעלה."
+msgid "They are sent once this is on."
+msgstr "הן נשלחות כשזה מופעל."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3079,6 +3129,11 @@ msgstr "שולחן העבודה הזה אינו מקבל כלום מתוכניו
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "מכשיר זה"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "מכשיר זה אינו יכול להציג הודעות כאן."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3399,6 +3454,11 @@ msgstr "מה ש־{name} מריץ"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "אל היכן"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "האם לעגן אותם בכל פעם שהמכשיר מתחבר נקבע תחת הגדרות."
 
 # Machine translation.
 #: src/cli/mod.rs

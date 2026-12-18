@@ -36,6 +36,7 @@ export function node(doc, extra = {}) {
     contains(other) { return other === this || this.children.some((child) => child.contains?.(other)); },
     focus() { doc.activeElement = this; },
     setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
     closest: () => null,
     ...extra,
   };
@@ -81,13 +82,13 @@ export function commandWorld() {
   const puts = [];
   w.ctx.fetchAPI = async (method, path, body) => { if (method === 'PUT') puts.push(body); return { data: {} }; };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, loadCommands: async () => {}, crypto });
-  w.run('statusFor', 'enableField', 'markRefused', 'saveSettings', 'saveCommand', 'addCommand');
+  w.run('statusFor', 'enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'saveCommand', 'addCommand');
   return { ...w, status, button, puts };
 }
 
 export function appsWorld() {
   const w = world();
-  w.run('showNotifyApps', 'saveNotifyApp', 'loadNotifyApps', 'beingUsed');
+  w.run('showNotifyApps', 'saveNotifyApp', 'loadNotifyApps', 'beingUsed', 'accepted');
   vm.runInContext('function enterSaves() {}', w.ctx);
   w.ctx.fetchAPI = async () => ({ data: { apps: [{ name: 'mail', send: true }, { name: 'chat', send: true, except: 'x' }] } });
   const list = w.doc.getElementById('notify-apps');

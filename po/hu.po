@@ -383,8 +383,18 @@ msgstr "Eszköz böngészése"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Billentyűzettel használja a lenti gombokat."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Hívások"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Hívások és üzenetek"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1341,6 +1351,11 @@ msgstr "Média"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Média és hang"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Üzenet"
 
@@ -1392,6 +1407,11 @@ msgstr "Az eszköz fájljainak csatolása minden csatlakozáskor"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "A fájlok csatolása az eszköz minden csatlakozásakor"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Egér, billentyűzet és képernyő"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1796,6 +1816,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Vagy illessze be a kulcsot innen: <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Egyéb"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "PÁROSÍTÁS IDEJE"
@@ -1994,8 +2019,8 @@ msgstr "Protokollverzió: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Nyomja ki a pointert a képernyő valamelyik szélén, hogy ezt az eszközt a számítógép egérével és billentyűzetével használhassa. Ez akkor működik, ha a fenti „Használja a számítógép egérével és billentyűzetével” be van kapcsolva."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Nyomja ki a pointert a képernyő valamelyik szélén, hogy ezt az eszközt a számítógép egérével és billentyűzetével használhassa. Ez akkor működik, ha ez be van kapcsolva."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2091,6 +2116,11 @@ msgstr "Eltávolítás innen"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "{address} eltávolítása"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "{name} eltávolítása"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2235,6 +2265,11 @@ msgstr "Kép vagy fájl mentése egy üzenetből"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Napló mentése"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "{name} mentése"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2510,6 +2545,11 @@ msgid "Share file"
 msgstr "Fájl megosztása"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Megosztás"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Egy eszköz akkujának megjelenítése"
@@ -2700,6 +2740,11 @@ msgstr "Indítsa el. Ezután próbálja meg, ami nem működik"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Állapot"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Még használatban van: zárja be a fájlokat megnyitva tartó programot, és próbálja újra."
 
@@ -2841,6 +2886,11 @@ msgstr "Ez nem működött"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Ehhez távoli asztalokhoz való program szükséges, például KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "A démon 30 másodpercen belül nem válaszolt."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3024,8 +3074,8 @@ msgstr "Nincs mit küldeni."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Ezeket csak akkor küldi el, ha a fenti \"Értesítések erről a számítógépről\" be van kapcsolva."
+msgid "They are sent once this is on."
+msgstr "Akkor küldi el őket, ha ez be van kapcsolva."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3086,6 +3136,11 @@ msgstr "Ez az asztal nem fogad el gyorsbillentyűket a programoktól. A saját b
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Ez az eszköz"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Ez az eszköz itt nem tud üzeneteket megjeleníteni."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3406,6 +3461,11 @@ msgstr "Amit a(z) {name} futtat"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Hová"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Hogy az eszköz minden csatlakozásakor csatolva legyenek-e, a Beállítások alatt adható meg."
 
 # Machine translation.
 #: src/cli/mod.rs

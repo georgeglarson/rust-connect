@@ -381,8 +381,18 @@ msgstr "Gennemse denne enhed"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Med tastaturet bruges knapperne nedenfor."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Opkald"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Opkald og beskeder"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1339,6 +1349,11 @@ msgstr "Medier"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Medier og lyd"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Besked"
 
@@ -1390,6 +1405,11 @@ msgstr "Monter enhedens filer, hver gang den forbindes"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Monter dem, hver gang enheden forbindes"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Mus, tastatur og skærm"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1794,6 +1814,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Eller indsæt nøglen fra <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Andet"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "PARRET TIDSPUNKT"
@@ -1993,8 +2018,8 @@ msgstr "Protokolversion: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Skub markøren gennem en kant af skærmen for at bruge denne enhed med denne computers mus og tastatur. Dette virker, når \"Brug den med denne computers mus og tastatur\" er slået til ovenfor."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Skub markøren gennem en kant af skærmen for at bruge denne enhed med denne computers mus og tastatur. Det virker, når dette er slået til."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2090,6 +2115,11 @@ msgstr "Fjern her"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Fjern {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Fjern {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2234,6 +2264,11 @@ msgstr "Gem et billede eller en fil fra en besked"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Gem loggen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Gem {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2510,6 +2545,11 @@ msgid "Share file"
 msgstr "Del fil"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Deling"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Vis en enheds batteri"
@@ -2701,6 +2741,11 @@ msgstr "Start den. Gør så det, der ikke virker"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Status"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Stadig i brug: luk det, der har filerne åbne, og prøv igen."
 
@@ -2842,6 +2887,11 @@ msgstr "Det virkede ikke"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Det kræver et fjernskrivebordsprogram, såsom KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Dæmonen svarede ikke inden for 30 sekunder."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3025,8 +3075,8 @@ msgstr "Der er intet at sende."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "De sendes, når \"Notifikationer fra denne computer\" er slået til, ovenfor."
+msgid "They are sent once this is on."
+msgstr "De sendes, når dette er slået til."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3087,6 +3137,11 @@ msgstr "Denne skrivebordsplatform modtager intet fra programmer. I dens egne ind
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Denne enhed"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Denne enhed kan ikke vise beskeder her."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3407,6 +3462,11 @@ msgstr "Hvad {name} kører"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Hvor til"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Om de monteres, hver gang enheden forbinder, indstilles under Indstillinger."
 
 # Machine translation.
 #: src/cli/mod.rs

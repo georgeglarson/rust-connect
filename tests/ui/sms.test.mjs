@@ -757,3 +757,30 @@ test('a failed load of a conversation is red in its own line', async () => {
   assert.match(line.textContent, /it said no/);
   assert.ok(red(line));
 });
+
+test('a failure on the messages line goes when a conversation opens or closes, or the phone changes', async () => {
+  const { ctx, el, run } = smsPage(async () => ({ data: { messages: [] } }));
+  const status = el('sms-status');
+  const marks = new Set();
+  status.classList = { toggle: (name, on) => (on ? marks.add(name) : marks.delete(name)), contains: (name) => marks.has(name) };
+  const fail = () => run("setSmsStatus('not sent', true)");
+  for (const [what, code] of [['open', 'viewSmsThread(7)'], ['close', 'closeSmsThread()'], ['reset', 'resetSmsView()']]) {
+    fail();
+    assert.equal(status.textContent, 'not sent');
+    await run(code);
+    assert.deepEqual([status.textContent, marks.has('error')], ['', false], what);
+  }
+});
+
+test('a message to write for a device with no Messages tab fills in nothing', () => {
+  const o = smsPage(async () => ({ data: { sims: [] } }), { opened: [] });
+  o.ctx.openTab = (tab) => o.ctx.opened.push(tab);
+  o.el('tab-sms').hidden = true;
+  let focused = false;
+  o.el('sms-msg').focus = () => { focused = true; };
+  o.ctx.writeSms('+1 555', 'see you');
+  assert.deepEqual(plain(o.ctx.opened), []);
+  assert.equal(o.el('sms-msg').value, '');
+  assert.equal(o.ctx.smsRecipients, null);
+  assert.equal(focused, false);
+});

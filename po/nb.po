@@ -383,8 +383,18 @@ msgstr "Bla i denne enheten"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Med tastaturet bruker du knappene nedenfor."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Samtaler"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Anrop og meldinger"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1354,6 +1364,11 @@ msgstr "Medier"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Medier og lyd"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Melding"
 
@@ -1405,6 +1420,11 @@ msgstr "Monter enhetens filer hver gang den kobles til"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Monter dem hver gang enheten kobles til"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Mus, tastatur og skjerm"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1817,6 +1837,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Eller lim inn nøkkelen fra <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Annet"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "PARET VED"
@@ -2021,8 +2046,8 @@ msgstr "Protokollversjon: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Skyv pekeren over en kant av skjermen for å bruke denne enheten med denne datamaskinens mus og tastatur. Dette virker når \"Bruk den med denne datamaskinens mus og tastatur\" er slått på, over."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Skyv pekeren over en kant av skjermen for å bruke denne enheten med denne datamaskinens mus og tastatur. Dette virker når dette er slått på."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2121,6 +2146,11 @@ msgstr "Fjern her"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Fjern {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Fjern {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2269,6 +2299,11 @@ msgstr "Lagre et bilde eller en fil fra en melding"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Lagre loggen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Lagre {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2548,6 +2583,11 @@ msgid "Share file"
 msgstr "Del fil"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Deling"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Vis batteriet til en enhet"
@@ -2739,6 +2779,11 @@ msgstr "Start den. Gjør så det som ikke fungerer"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Status"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Fortatt i bruk: lukk det som har filene åpne, og prøv igjen."
 
@@ -2881,6 +2926,11 @@ msgstr "Det fungerte ikke"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Det krever et program for fjernskrivebord, som KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Daemonen svarte ikke innen 30 sekunder."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3064,8 +3114,8 @@ msgstr "Det er ingenting å sende."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "De sendes når \"Varsler fra denne datamaskinen\" er slått på, over."
+msgid "They are sent once this is on."
+msgstr "De sendes når dette er slått på."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3126,6 +3176,11 @@ msgstr "Dette skrivebordet tar ikke imot snarveier fra programmer. I dets egne i
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Denne enheten"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Denne enheten kan ikke vise meldinger her."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3450,6 +3505,11 @@ msgstr "Hva {name} kjører"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Hvor til"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Om de monteres hver gang enheten kobler til, stilles inn under Innstillinger."
 
 # Machine translation.
 #: src/cli/mod.rs

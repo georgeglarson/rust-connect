@@ -384,8 +384,18 @@ msgstr "इस उपकरण को ब्राउज़ करें"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "कुंजीपटल से, नीचे दिए बटन उपयोग करें।"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "कॉल"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "कॉल और संदेश"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1356,6 +1366,11 @@ msgstr "मीडिया"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "मीडिया और ध्वनि"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "संदेश"
 
@@ -1408,6 +1423,11 @@ msgstr "जब भी उपकरण जुड़े, उसकी फ़ाइ
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "जब भी उपकरण जुड़े, उन्हें माउंट करें"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "माउस, कुंजीपटल और स्क्रीन"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1820,6 +1840,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "या <code>~/.local/share/rust-connect/api_key</code> से कुंजी चिपकाएँ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "अन्य"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "जुड़ने का समय"
@@ -2024,8 +2049,8 @@ msgstr "प्रोटोकॉल संस्करण: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "इस उपकरण को इस कंप्यूटर के माउस और कुंजीपटल से उपयोग करने के लिए सूचक को स्क्रीन के किनारे से बाहर धकेलें। यह तब काम करता है जब ऊपर \"इस कंप्यूटर के माउस और कुंजीपटल से उपयोग करें\" चालू हो।"
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "इस उपकरण को इस कंप्यूटर के माउस और कुंजीपटल से उपयोग करने के लिए सूचक को स्क्रीन के किनारे से बाहर धकेलें। इसके चालू होने पर यह काम करता है।"
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2124,6 +2149,11 @@ msgstr "यहाँ से हटाएँ"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "{address} हटाएँ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "{name} हटाएँ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2273,6 +2303,11 @@ msgstr "संदेश से कोई चित्र या फ़ाइल 
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "लॉग सहेजें"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "{name} सहेजें"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2552,6 +2587,11 @@ msgid "Share file"
 msgstr "फ़ाइल साझा करें"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "साझा करना"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "उपकरण की बैटरी दिखाएँ"
@@ -2743,6 +2783,11 @@ msgstr "इसे शुरू करें। फिर जो काम नह
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "स्थिति"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "अब भी उपयोग में: जिसने फ़ाइलें खोली हैं उसे बंद करें और फिर कोशिश करें।"
 
@@ -2885,6 +2930,11 @@ msgstr "वह काम नहीं आया"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "इसके लिए दूरस्थ डेस्कटॉप का एक प्रोग्राम चाहिए, जैसे KRDC।"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "डेमन ने 30 सेकंड में उत्तर नहीं दिया।"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3068,8 +3118,8 @@ msgstr "भेजने के लिए कुछ नहीं है।"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "ऊपर \"इस कंप्यूटर से सूचनाएँ\" चालू होने पर ही वे भेजे जाते हैं।"
+msgid "They are sent once this is on."
+msgstr "यह चालू होने पर वे भेजे जाते हैं।"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3130,6 +3180,11 @@ msgstr "यह डेस्कटॉप प्रोग्रामों से
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "यह उपकरण"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "यह डिवाइस यहाँ संदेश नहीं दिखा सकता।"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3454,6 +3509,11 @@ msgstr "{name} क्या चलाता है"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "कहाँ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "उपकरण के हर बार जुड़ने पर उन्हें माउंट किया जाए या नहीं, यह सेटिंग्स में तय होता है।"
 
 # Machine translation.
 #: src/cli/mod.rs

@@ -1640,7 +1640,7 @@ msgid "Protocol version: {version}"
 msgstr ""
 
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
 msgstr ""
 
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2500,7 +2500,7 @@ msgid "There is nothing to send."
 msgstr ""
 
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
+msgid "They are sent once this is on."
 msgstr ""
 
 #: src/api/ui/index.html
@@ -2549,6 +2549,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "This device"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
 msgstr ""
 
 #: src/api/ui/index.html

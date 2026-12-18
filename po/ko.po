@@ -378,8 +378,18 @@ msgstr "이 장치 탐색"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "키보드로는 아래 버튼을 사용하십시오."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "통화"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "통화 및 메시지"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1335,6 +1345,11 @@ msgstr "미디어"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "미디어 및 소리"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "메시지"
 
@@ -1385,6 +1400,11 @@ msgstr "장치가 연결될 때마다 파일을 마운트합니다"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "장치가 연결될 때마다 마운트합니다"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "마우스, 키보드 및 화면"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1789,6 +1809,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "또는 <code>~/.local/share/rust-connect/api_key</code>의 키를 붙여 넣으십시오"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "기타"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "페어링 시각"
@@ -1986,8 +2011,8 @@ msgstr "프로토콜 버전: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "화면 가장자리를 넘어 포인터를 밀어 이 컴퓨터의 마우스와 키보드로 이 장치를 사용하십시오. 위의 \"이 컴퓨터의 마우스와 키보드로 사용\"이 켜져 있어야 동작합니다."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "화면 가장자리를 넘어 포인터를 밀어 이 컴퓨터의 마우스와 키보드로 이 장치를 사용하십시오. 이 항목이 켜져 있으면 작동합니다."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2083,6 +2108,11 @@ msgstr "여기서 제거"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "{address} 제거"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "{name} 제거"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2227,6 +2257,11 @@ msgstr "메시지의 이미지나 파일을 저장함"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "로그 저장"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "{name} 저장"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2502,6 +2537,11 @@ msgid "Share file"
 msgstr "파일 공유"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "공유"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "장치의 배터리 표시"
@@ -2692,6 +2732,11 @@ msgstr "실행하십시오. 그런 다음 오작동하는 동작을 해 보십�
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "상태"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "아직 사용 중입니다: 파일을 열고 있는 것을 닫고 다시 시도하십시오."
 
@@ -2833,6 +2878,11 @@ msgstr "작동하지 않았습니다"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "KRDC 같은 원격 데스크톱 프로그램이 필요합니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "데몬이 30초 안에 응답하지 않았습니다."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3016,8 +3066,8 @@ msgstr "보낼 것이 없습니다."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "위의 \"이 컴퓨터의 알림\"을 켜면 전송됩니다."
+msgid "They are sent once this is on."
+msgstr "이 항목이 켜져 있으면 전송됩니다."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3078,6 +3128,11 @@ msgstr "이 데스크톱은 프로그램에서 어떤 출력도 받지 않습니
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "이 장치"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "이 장치의 메시지는 여기에 표시할 수 없습니다."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3398,6 +3453,11 @@ msgstr "{name}이(가) 실행하는 것"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "저장 위치"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "장치가 연결될 때마다 마운트할지는 설정에서 정합니다."
 
 # Machine translation.
 #: src/cli/mod.rs

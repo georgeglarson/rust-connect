@@ -381,8 +381,18 @@ msgstr "Explorar este dispositivo"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Co teclado, use os botóns de embaixo."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Chamadas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Chamadas e mensaxes"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1339,6 +1349,11 @@ msgstr "Multimedia"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Multimedia e son"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Mensaxe"
 
@@ -1390,6 +1405,11 @@ msgstr "Montar os ficheiros do dispositivo cada vez que se conecta"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Montalos cada vez que o dispositivo se conecta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Rato, teclado e pantalla"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1794,6 +1814,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Ou pegue a chave de <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Outros"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "EMPARELLADO O"
@@ -1991,8 +2016,8 @@ msgstr "Versión do protocolo: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Empuja o punteiro a través dunha borda da pantalla para usar este dispositivo co rato e o teclado deste ordenador. Isto funciona unha vez que \"Utilizalo co rato e o teclado deste ordenador\" estea activado, arriba."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Empuja o punteiro a través dunha borda da pantalla para usar este dispositivo co rato e o teclado deste ordenador. Funciona cando isto está activado."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2088,6 +2113,11 @@ msgstr "Retirar aquí"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Retirar {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Retirar {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2232,6 +2262,11 @@ msgstr "Gardar unha imaxe ou un ficheiro dunha mensaxe"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Gardar o rexistro"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Gardar {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2507,6 +2542,11 @@ msgid "Share file"
 msgstr "Compartir o ficheiro"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Compartición"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Amosar a batería dun dispositivo"
@@ -2697,6 +2737,11 @@ msgstr "Inícielo. A continuación, faga o que non funcione."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Estado"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Aínda está en uso: peche o que ten os ficheiros abertos e téntelo de novo."
 
@@ -2838,6 +2883,11 @@ msgstr "Isto non funcionou"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Isto precisa un programa para escritorios remotos, como KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "O servizo non respondeu en 30 segundos."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3021,8 +3071,8 @@ msgstr "Non hai nada que enviar."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Envíanse unha vez que se active «Notificacións deste ordenador», arriba."
+msgid "They are sent once this is on."
+msgstr "Envíanse cando isto está activado."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3083,6 +3133,11 @@ msgstr "Este escritorio non acepta ningún atallo dos programas. Na súa propia 
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "Este dispositivo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Este dispositivo non pode amosar mensaxes aquí."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3403,6 +3458,11 @@ msgstr "Que executa {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Onde"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Se se montan cada vez que o dispositivo se conecta defínese en Configuración."
 
 # Machine translation.
 #: src/cli/mod.rs

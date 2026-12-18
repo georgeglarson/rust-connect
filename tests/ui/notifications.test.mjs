@@ -43,7 +43,7 @@ function open({ hash = '', threads = [], answer = () => ({}), fetch } = {}) {
     awayDevices: new Set(), lastNotifications: {}, knownDevices: [{ id: 'a', name: 'S21' }],
     currentDeviceId: null, smsThreadNames: {},
     formatTime: (t) => t, logEvent() {},
-    selectDevice: (id) => { seen.selected.push(id); ctx.currentDeviceId = id; },
+    selectDevice: async (id) => { seen.selected.push(id); ctx.currentDeviceId = id; },
     switchTab: (tab, button) => { assert.equal(tab, button); seen.tabs.push(tab); },
     loadAllSmsThreads: async () => ({ threads }),
     viewSmsThread: async (id) => { seen.threads.push(id); },
@@ -257,4 +257,14 @@ test('a failed Dismiss shows in the notifications line, and a later press clears
   works = true;
   await dismiss.onclick();
   assert.equal(p.els['notifications-status'].textContent, '');
+});
+
+test('an SMS link for a device with no Messages tab opens the notification', async () => {
+  const o = open({ hash: '#conversation=a/0%7Capp%2Fx', threads: [{ thread_id: 3, name: 'Ann', addresses: [{ address: '+1' }] }],
+    answer: () => ({ data: { notifications: [note({ title: 'Ann' })] } }) });
+  o.document.getElementById('tab-sms').hidden = true;
+  o.ctx.openLinked([{ id: 'a' }]);
+  await new Promise(setImmediate);
+  assert.deepEqual([o.seen.tabs, o.seen.threads], [['notifications'], []]);
+  assert.equal(vm.runInContext('linkedNote', o.ctx), 'a/0|app/x');
 });

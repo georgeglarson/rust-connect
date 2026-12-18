@@ -381,8 +381,18 @@ msgstr "瀏覽此裝置"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "使用鍵盤時，請用下方的按鈕。"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "通話"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "通話與訊息"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1338,6 +1348,11 @@ msgstr "媒體"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "媒體與聲音"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "訊息"
 
@@ -1388,6 +1403,11 @@ msgstr "裝置每次連線時都掛載其檔案"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "裝置每次連線時都掛載"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "滑鼠、鍵盤與螢幕"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1792,6 +1812,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "或貼上 <code>~/.local/share/rust-connect/api_key</code> 中的金鑰"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "其他"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "配對時間"
@@ -1989,8 +2014,8 @@ msgstr "協定版本：{version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "將指標推到螢幕邊緣之外，就能用這台電腦的滑鼠與鍵盤操作該裝置。開啟上方的「使用這台電腦的滑鼠和鍵盤」之後就會生效。"
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "將指標推到螢幕邊緣之外，就能用這台電腦的滑鼠與鍵盤操作該裝置。開啟此項後即可使用。"
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2086,6 +2111,11 @@ msgstr "從這裡移除"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "移除 {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "移除 {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2230,6 +2260,11 @@ msgstr "儲存訊息中的圖片或檔案"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "儲存記錄檔"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "儲存 {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2505,6 +2540,11 @@ msgid "Share file"
 msgstr "分享檔案"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "分享"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "顯示裝置的電池電量"
@@ -2695,6 +2735,11 @@ msgstr "先啟動它，然後再做無法運作的操作"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "狀態"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "仍在使用中：關閉正在開啟這些檔案的程式，然後再試一次。"
 
@@ -2836,6 +2881,11 @@ msgstr "沒有成功"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "這需要遠端桌面程式，例如 KRDC。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "守護程式未在 30 秒內回應。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3019,8 +3069,8 @@ msgstr "沒有可傳送的內容。"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "在上方開啟「從這台電腦傳送通知」後才會傳送。"
+msgid "They are sent once this is on."
+msgstr "開啟此項後才會傳送。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3081,6 +3131,11 @@ msgstr "這個桌面不會從程式接收任何指令。請在它自己的設定
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "此裝置"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "此裝置無法在此顯示訊息。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3401,6 +3456,11 @@ msgstr "{name} 執行的內容"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "存到哪裡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "是否在裝置每次連線時掛載，在「設定」中設定。"
 
 # Machine translation.
 #: src/cli/mod.rs

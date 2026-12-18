@@ -374,8 +374,18 @@ msgstr "浏览此设备"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "使用键盘时，请用下面的按钮。"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "通话"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "通话和短信"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1331,6 +1341,11 @@ msgstr "媒体"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "媒体和声音"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "消息"
 
@@ -1381,6 +1396,11 @@ msgstr "设备连接时自动挂载其文件"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "设备连接时自动挂载文件"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "鼠标、键盘和屏幕"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1785,6 +1805,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "或粘贴 <code>~/.local/share/rust-connect/api_key</code> 中的密钥"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "其他"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "配对时间"
@@ -1982,8 +2007,8 @@ msgstr "协议版本：{version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "将指针推到屏幕边缘，即可使用本机的鼠标和键盘操作此设备。需先开启上方的“使用本机的鼠标和键盘操作此设备”。"
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "将指针推到屏幕边缘，即可使用本机的鼠标和键盘操作此设备。开启此项后即可使用。"
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2079,6 +2104,11 @@ msgstr "在此移除"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "移除 {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "移除 {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2223,6 +2253,11 @@ msgstr "保存消息中的图片或文件"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "保存日志"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "保存 {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2498,6 +2533,11 @@ msgid "Share file"
 msgstr "分享文件"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "共享"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "显示设备的电量"
@@ -2688,6 +2728,11 @@ msgstr "启动它。然后执行无法使用的功能"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "状态"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "仍在使用中：请关闭打开这些文件的程序后重试。"
 
@@ -2829,6 +2874,11 @@ msgstr "没有成功"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "这需要远程桌面程序，例如 KRDC。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "守护进程在 30 秒内没有应答。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3012,8 +3062,8 @@ msgstr "没有可发送的内容。"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "开启上方的\"来自此电脑的通知\"后，它们才会被发送。"
+msgid "They are sent once this is on."
+msgstr "开启此项后才会发送。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3074,6 +3124,11 @@ msgstr "此桌面环境不从程序获取任何功能。在它自己的设置中
 #: src/api/ui/index.html
 msgid "This device"
 msgstr "此设备"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "此设备无法在此显示消息。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3394,6 +3449,11 @@ msgstr "{name} 运行的内容"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "保存到"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "是否在设备每次连接时挂载，在“设置”中设定。"
 
 # Machine translation.
 #: src/cli/mod.rs
