@@ -1468,7 +1468,9 @@
         // A request the daemon never answers (a wedged connection, a stat on
         // a dead network mount) would hold up every later read and write
         // here. Each gives up after 30 seconds, far above the milliseconds it
-        // takes, and fails like any other failure; the queue moves on.
+        // takes, and fails like any other failure; the queue moves on. A
+        // failed change of this computer reads it again in the same turn, with
+        // 30 seconds of its own, so it can hold the queue for 60 seconds.
         const QUEUE_TIMEOUT_MS = 30000;
         function queueAPI(job) {             // job: (signal) => Promise; result is job's result
             const run = apiQueue.then(() => job(AbortSignal.timeout(QUEUE_TIMEOUT_MS)));
@@ -2452,7 +2454,20 @@
             try {
                 // What is sent is read when its turn comes.
                 let sent, typed;
-                const { res, error, held } = await queueAPI(async (signal) => {
+                // Said, and the field put back, at once: the read after it
+                // may take a while. An opening since is not told; the Log is.
+                const refused = (error) => {
+                    if (!here()) {
+                        logEvent('API_ERROR', `This computer's settings were not saved: ${error.message}`);
+                        return;
+                    }
+                    sayOn(status, tr(error.message), true);
+                    // Only what is still in the field was refused.
+                    if (field?.type === 'text') {
+                        if (field.value === typed) markRefused(field);
+                    } else if (field) putBack(field);
+                };
+                const { res, held } = await queueAPI(async (signal) => {
                     sent = typeof change === 'function' ? change() : change;
                     typed = field?.value;
                     try {
@@ -2460,10 +2475,11 @@
                         keepComputer(res.data);
                         return { res };
                     } catch (error) {
+                        refused(error);
                         // Its own 30 seconds: the change's may be spent.
                         const held = await fetchAPI('GET', '/computer', null, AbortSignal.timeout(QUEUE_TIMEOUT_MS)).catch(() => null);
                         if (held) keepComputer(held.data);
-                        return { error, held };
+                        return { held };
                     }
                 });
                 // Answered, the field is shown as the daemon has it.
@@ -2480,11 +2496,6 @@
                     if ('bluetooth' in sent) setTimeout(() => askComputer().catch(() => {}), 2000);
                     return true;
                 }
-                if (here()) sayOn(status, tr(error.message), true);
-                // Only what is still in the field was refused.
-                if (field?.type === 'text') {
-                    if (field.value === typed) markRefused(field);
-                } else if (field) putBack(field);
                 if (held) show(held.data);
                 return false;
             } finally {

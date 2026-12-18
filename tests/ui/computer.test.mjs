@@ -36,6 +36,7 @@ function open(answer) {
     },
     document: { getElementById: el, createElement: node },
     setTimeout: (what) => later.push(what),
+    logEvent() {},
   });
   // The queue and the helpers the section shares with the settings.
   vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused', 'accepted', 'putBack')}\n${section}`, ctx);
@@ -732,4 +733,56 @@ test('an address added and timed out that the daemon kept is in the next add', a
   assert.equal(await first, false);
   assert.equal(await second, true);
   assert.deepEqual(puts, [['100.64.0.7', '10.0.0.1'], ['100.64.0.7', '10.0.0.1', '10.0.0.2']]);
+});
+
+// ---- round 2 after #185
+
+test('a refused computer save says so and puts the box back before the read after it is answered', async () => {
+  const answers = [];
+  const p = open((method, body) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const tray = p.el('computer-tray');
+  tray.type = 'checkbox';
+  tray.checked = false;
+  const saving = p.ctx.saveComputer({ tray: false }, tray);
+  (await next()).no(new Error('read-only'));
+  const read = await next();
+  assert.equal(read.method, 'GET');
+  assert.equal(p.el('computer-status').textContent, 'read-only', 'said while the read is out');
+  assert.equal(tray.checked, true, 'put back while the read is out');
+  read.ok(desk);
+  await saving;
+});
+
+test('a computer save refused after the section was opened again marks nothing and goes to the Log', async () => {
+  const answers = [];
+  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const events = [];
+  p.ctx.logEvent = (type, text) => events.push([type, text]);
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.value = 'x'.repeat(40);
+  const saving = p.ctx.saveComputer({ name: name.value }, name);
+  // Closed and opened again before the answer.
+  p.el('computer').open = false;
+  await p.ctx.saveComputer();
+  p.el('computer').open = true;
+  const again = p.ctx.saveComputer();
+  (await next()).no(new Error('too long'));
+  (await next()).ok(desk);
+  await saving;
+  assert.equal(name.refused, undefined, 'not marked refused');
+  assert.equal(name['attr_aria-invalid'], undefined);
+  assert.equal(events.length, 1);
+  assert.equal(events[0][0], 'API_ERROR');
+  assert.match(events[0][1], /too long/);
+  (await next()).ok(desk);
+  await again;
 });
