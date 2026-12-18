@@ -984,7 +984,7 @@
         const TAB_NEEDS = {
             sms: { out: ['kdeconnect.sms.messages'] },
             telephony: { out: ['kdeconnect.telephony'] },
-            files: { in: ['kdeconnect.share.request'], out: ['kdeconnect.sftp'] },
+            files: { in: ['kdeconnect.share.request'], out: ['kdeconnect.share.request', 'kdeconnect.sftp'] },
             mpris: { out: ['kdeconnect.mpris'] },
             volume: { out: ['kdeconnect.systemvolume'] },
             remotecommands: { out: ['kdeconnect.runcommand'] },
@@ -1012,6 +1012,10 @@
             for (const tab of tabs) tab.hidden = !shown.includes(tab.dataset.tab);
             const open = tabs.find((tab) => tab.classList.contains('active'));
             if (open?.hidden) switchTab('core', open);
+            // A tab that is gone cannot keep the keyboard.
+            if (tabs.some((tab) => tab.hidden && tab === document.activeElement)) {
+                tabs.find((tab) => tab.dataset.tab === 'core')?.focus();
+            }
         }
 
         // Arrows, Home and End move between the tabs and open the one they
@@ -1319,7 +1323,10 @@
             
             document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
             document.getElementById('pane-core').classList.add('active');
-            
+            // What the device can do is known already, when the list has it.
+            const known = knownDevices.find((d) => d.id === id);
+            if (known) applyTabs(known);
+
             refreshDeviceState();
         }
 

@@ -86,7 +86,7 @@ test('switching phones forgets the other phone\'s calls', () => {
   const ctx = {
     tr,
     document: { getElementById: id => (els[id] ??= el()), querySelectorAll: () => [], createElement: () => el() },
-    paneResets: 0, awayDevices: new Set(), TABS: [], loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
+    paneResets: 0, awayDevices: new Set(), TABS: [], knownDevices: [], applyTabs() {}, loadDevices() {}, refreshDeviceState() {}, resetSmsView() {},
     callsSeq: 3, callsShown: 1, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0,
   };
   vm.createContext(ctx);

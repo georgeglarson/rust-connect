@@ -102,7 +102,7 @@ function smsPage(answer, more = {}) {
     smsRecipients: null, smsFiles: [], smsSending: [], smsMessages: [], smsDrafts: new Map(), smsSeen: new Map(),
     console: { warn() {} }, logEvent() {}, clearTimeout() {}, setTimeout() {},
     URL: { createObjectURL: (blob) => `blob:${blob.name}`, revokeObjectURL: (url) => ctx.revoked.push(url) }, revoked: [],
-    TABS: [], loadDevices() {}, refreshDeviceState() {}, resetDevicePanes() {}, resetSettings() {}, withdrawLock() {},
+    TABS: [], knownDevices: [], applyTabs() {}, loadDevices() {}, refreshDeviceState() {}, resetDevicePanes() {}, resetSettings() {}, withdrawLock() {},
     ...more,
   });
   vm.runInContext(sayInSource, ctx);

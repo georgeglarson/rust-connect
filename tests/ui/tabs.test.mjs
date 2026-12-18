@@ -208,3 +208,47 @@ test('arrows with a modifier are left to the browser', () => {
     w.ctx.moveTab({ key: 'ArrowRight', target: tabs[0], [mod]: true, preventDefault() { throw new Error('prevented'); } });
   }
 });
+
+// ---- the review panel's fix wave
+
+test('a tab that goes while it has the focus gives the focus to the device tab', () => {
+  const o = open();
+  o.ctx.selectDevice('a');
+  const volume = o.buttons().find((b) => b.dataset.tab === 'volume');
+  volume.focus();
+  assert.equal(o.document.activeElement, volume);
+  o.ctx.applyTabs(s21);
+  assert.equal(o.document.activeElement, o.buttons()[0]);
+});
+
+test('a tab that goes while the focus is elsewhere leaves the focus alone', () => {
+  const o = open();
+  o.ctx.selectDevice('a');
+  const other = element();
+  other.document = o.document;
+  other.focus();
+  o.ctx.applyTabs(s21);
+  assert.equal(o.document.activeElement, other);
+});
+
+test('a known device gets its tabs at once, with no flash of all of them', () => {
+  const o = open();
+  o.ctx.knownDevices = [{ id: 'a', ...s21 }];
+  o.ctx.selectDevice('a');
+  assert.ok(o.buttons().find((b) => b.dataset.tab === 'volume').hidden);
+  assert.ok(!o.buttons().find((b) => b.dataset.tab === 'sms').hidden);
+});
+
+test('a device not known yet shows every tab until it is', () => {
+  const o = open();
+  o.ctx.selectDevice('a');
+  assert.ok(o.buttons().every((b) => !b.hidden));
+});
+
+test('a device that only sends share requests has a Files tab', () => {
+  const o = open();
+  const device = { outgoing_capabilities: ['kdeconnect.share.request'], incoming_capabilities: ['kdeconnect.ping'] };
+  assert.ok(o.ctx.visibleTabs(device).includes('files'));
+  const none = { outgoing_capabilities: ['kdeconnect.ping'], incoming_capabilities: [] };
+  assert.ok(!o.ctx.visibleTabs(none).includes('files'));
+});
