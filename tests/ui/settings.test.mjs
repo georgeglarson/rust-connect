@@ -959,10 +959,19 @@ test('every read and write of the settings goes through the one queue', () => {
     'saveSettings', 'saveSettings', 'saveSettings', 'loadFeatures', 'switchFeature', 'loadNotifyApps', 'loadCommands',
     'askComputer', 'saveComputer', 'saveComputer', 'saveComputer',
   ]);
-  // The request is the job itself, so nothing can run between its turn and it.
-  for (const { at } of queued) {
-    assert.ok(script.slice(0, at).endsWith('queueAPI((signal) => '), script.slice(at - 40, at + 60));
-    assert.match(script.slice(at, script.indexOf('\n', at)), /^fetchAPI\('(GET|PUT)', .*, signal\)\)/, 'it can be given up on');
+  // The request is the job itself, so nothing can run between its turn and
+  // it; or, for a change of this computer, it is made inside its job with
+  // the read that follows a failure.
+  for (const { at, fn } of queued) {
+    const line = script.slice(at, script.indexOf('\n', at));
+    if (script.slice(0, at).endsWith('queueAPI((signal) => ')) {
+      assert.match(line, /^fetchAPI\('(GET|PUT)', .*, signal\)\)/, 'it can be given up on');
+      continue;
+    }
+    const job = script.lastIndexOf('queueAPI(', at);
+    assert.equal(fn, 'saveComputer', script.slice(at - 40, at + 60));
+    assert.ok(script.startsWith('queueAPI(async (signal) => {', job) && at - job < 600, script.slice(at - 40, at + 60));
+    assert.match(line, /^fetchAPI\('(GET|PUT)', .*, (signal|AbortSignal\.timeout\(QUEUE_TIMEOUT_MS\))\)/, 'it can be given up on');
   }
 });
 

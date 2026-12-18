@@ -2258,11 +2258,12 @@
         // What changes outside of the page: the desktop's dialog for the keys
         // is answered, Bluetooth is turned off in the system.
         async function askComputer() {
-            if (!document.getElementById('computer').open) return;
+            const section = document.getElementById('computer');
+            if (!section.open) return;
+            const visit = computerVisit;
             const { data } = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal));
-            // Every answer is what the next change of the list builds on.
-            computerAddresses = data.addresses;
-            if (!document.getElementById('computer').open) return;
+            keepComputer(data);
+            if (!section.open || computerVisit !== visit) return;
             showShortcuts(data.shortcuts);
             showWays(data);
         }
@@ -2281,6 +2282,17 @@
         };
 
         let computerAddresses = [];
+        // Counts the openings of the section: an answer is shown only in its own.
+        let computerVisit = 0;
+
+        // What the daemon holds is what the next change builds on, from
+        // every answer, the section open or not.
+        function keepComputer(computer) {
+            computerAddresses = computer.addresses;
+            for (const row of [...document.getElementById('computer-alerts').children]) {
+                if (computer.alerts?.[row.kind]) row.alert = computer.alerts[row.kind];
+            }
+        }
 
         // Shows what is set for this computer. What the person is using is
         // left as it is, and the rows of the alerts are changed in place.
@@ -2388,34 +2400,38 @@
         }
 
         // Reads what is set for this computer, or changes it, in the queue,
-        // and shows each answer while the section is open. A change locks
-        // only its field; `change` may be a function, called when its turn
-        // comes. A refusal is followed by a read, which puts a box back.
-        // Resolves to whether that worked.
+        // and shows each answer in the opening of the section it was asked
+        // in. A change locks only its field; `change` may be a function,
+        // called when its turn comes. A change that fails is followed, in its
+        // own turn, by a read: the daemon may have made it all the same, and
+        // the next change builds on what it holds. Resolves to whether the
+        // change or read worked.
         async function saveComputer(change, field) {
             const section = document.getElementById('computer');
             const form = document.getElementById('computer-form');
             const status = document.getElementById('computer-status');
-            const show = (res) => {
-                // What the daemon accepted is what the next change builds on,
-                // the section open or not.
-                computerAddresses = res.data.addresses;
-                for (const row of [...document.getElementById('computer-alerts').children]) {
-                    if (res.data.alerts?.[row.kind]) row.alert = res.data.alerts[row.kind];
-                }
-                if (!section.open) return;
-                showComputer(res.data);
+            // Each opening of the section is a visit of its own.
+            if (!change) {
+                if (!section.open) return false;
+                computerVisit++;
+            }
+            const visit = computerVisit;
+            const here = () => section.open && computerVisit === visit;
+            const show = (data) => {
+                if (!here()) return;
+                showComputer(data);
                 form.disabled = false;
             };
             if (!change) {
-                if (!section.open) return false;
                 form.disabled = true;
                 try {
-                    show(await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal)));
-                    sayOn(status, '');
+                    const res = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal));
+                    keepComputer(res.data);
+                    show(res.data);
+                    if (here()) sayOn(status, '');
                     return true;
                 } catch (e) {
-                    sayOn(status, tr(e.message), true);
+                    if (here()) sayOn(status, tr(e.message), true);
                     return false;
                 }
             }
@@ -2433,48 +2449,48 @@
             try {
                 // What is sent is read when its turn comes.
                 let sent, typed;
-                const atTurn = () => {
+                const { res, error, held } = await queueAPI(async (signal) => {
                     sent = typeof change === 'function' ? change() : change;
                     typed = field?.value;
-                    return sent;
-                };
-                // Answered, the field is shown as the daemon has it. Both run
-                // before the next job in the queue starts, which builds on them.
-                const answered = () => { if (field) field.saving = false; };
-                const saved = await queueAPI((signal) => fetchAPI('PUT', '/computer', atTurn(), signal)).then((res) => {
-                    answered();
-                    sayOn(status, tr('Saved'));
+                    try {
+                        const res = await fetchAPI('PUT', '/computer', sent, signal);
+                        keepComputer(res.data);
+                        return { res };
+                    } catch (error) {
+                        // Its own 30 seconds: the change's may be spent.
+                        const held = await fetchAPI('GET', '/computer', null, AbortSignal.timeout(QUEUE_TIMEOUT_MS)).catch(() => null);
+                        if (held) keepComputer(held.data);
+                        return { error, held };
+                    }
+                });
+                // Answered, the field is shown as the daemon has it.
+                if (field) field.saving = false;
+                if (res) {
+                    if (here()) sayOn(status, tr('Saved'));
                     if (field?.type === 'text') {
                         // It was locked while it was saved: nothing typed is lost.
                         field.value = field.shown = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
                         accepted(field);
                     }
-                    show(res);
+                    show(res.data);
                     // Whether it works is known a moment later.
                     if ('bluetooth' in sent) setTimeout(() => askComputer().catch(() => {}), 2000);
                     return true;
-                }, (e) => {
-                    answered();
-                    sayOn(status, tr(e.message), true);
-                    // Only what is still in the field was refused.
-                    if (field?.type === 'text') {
-                        if (field.value === typed) markRefused(field);
-                    } else if (field) putBack(field);
-                    return false;
-                });
-                // What the daemon holds after a refusal is read and shown.
-                if (!saved) {
-                    const res = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal)).catch(() => null);
-                    if (res) show(res);
                 }
-                return saved;
+                if (here()) sayOn(status, tr(error.message), true);
+                // Only what is still in the field was refused.
+                if (field?.type === 'text') {
+                    if (field.value === typed) markRefused(field);
+                } else if (field) putBack(field);
+                if (held) show(held.data);
+                return false;
             } finally {
                 if (field) {
                     field.saving = false;
                     field.disabled = false;
                     // A disabled box drops the focus it had; one saved with Enter gets
                     // it back, unless the section was closed or a newer save began.
-                    if ((byEnter || inUse) && section.open && mayRefocus(token, field)) field.focus?.({ preventScroll: true });
+                    if ((byEnter || inUse) && here() && mayRefocus(token, field)) field.focus?.({ preventScroll: true });
                 }
             }
         }
