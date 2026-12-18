@@ -17,7 +17,8 @@ const laptop = {
 
 function open(answer) {
   const button = { style: {}, textContent: '' };
-  const seen = { asked: [], alerts: [] };
+  const status = { textContent: '' };
+  const seen = { asked: [] };
   const ctx = vm.createContext({
     tr,
     currentDeviceId: 'a',
@@ -25,11 +26,10 @@ function open(answer) {
       seen.asked.push([method, path, body?.action]);
       return { data: await answer(method) };
     },
-    alert: (text) => seen.alerts.push(text),
-    document: { getElementById: () => button },
+    document: { getElementById: (id) => (id === 'core-status' ? status : button) },
   });
   vm.runInContext(section, ctx);
-  return { ctx, button, seen, isLocked: () => vm.runInContext('deviceLocked', ctx) };
+  return { ctx, button, status, seen, isLocked: () => vm.runInContext('deviceLocked', ctx) };
 }
 
 test('the button does the opposite of how the computer is', async () => {
@@ -121,5 +121,5 @@ test('what was known before it went away is not known when it is back', async ()
 test('why it could not be asked is said', async () => {
   const p = open(() => { throw new Error('The plugin is turned off'); });
   await p.ctx.lockDevice(true);
-  assert.deepEqual(p.seen.alerts, ['The plugin is turned off']);
+  assert.equal(p.status.textContent, 'The plugin is turned off');
 });

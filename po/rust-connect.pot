@@ -304,6 +304,10 @@ msgid "Browse this device"
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr ""
 

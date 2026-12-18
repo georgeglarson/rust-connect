@@ -29,7 +29,7 @@ function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
     };
   };
   const el = (id) => (els[id] ??= element(id));
-  const seen = { posts: [], deleted: [], alerts: [], refreshed: [] };
+  const seen = { posts: [], deleted: [], refreshed: [] };
   const ctx = vm.createContext({
     tr,
     currentDeviceId: 'a', apiKey: 'k', API_BASE: '/api/v1', crypto: webcrypto, URLSearchParams, console,
@@ -43,7 +43,6 @@ function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
       if (method === 'DELETE') { seen.deleted.push(path); return answer(); }
       return { data: { transfers: typeof transfers === 'function' ? transfers(seen) : transfers } };
     },
-    alert: (text) => seen.alerts.push(text),
     logEvent: () => {},
     refreshData: (what) => seen.refreshed.push(what),
     document: { getElementById: el, createElement: element },
@@ -71,7 +70,7 @@ test('several files go one after the other, as one batch', async () => {
   assert.deepEqual([first.files, first.total_size], ['2', '5']);
   assert.equal(first.batch.length, 32);
   assert.equal(second.batch, first.batch);
-  assert.deepEqual(p.seen.alerts, []);
+  assert.equal(p.el('transfers-status').textContent, '');
 });
 
 test('a failure ends the batch, and says what the daemon knows', async () => {
@@ -81,14 +80,14 @@ test('a failure ends the batch, and says what the daemon knows', async () => {
   });
   await p.ctx.sendFiles([file('a'), file('b')]);
   assert.equal(p.seen.posts.length, 1);
-  assert.deepEqual(p.seen.alerts, ['a was not sent: out of reach']);
+  assert.equal(p.el('transfers-status').textContent, 'a was not sent: out of reach');
   assert.deepEqual(p.seen.deleted, ['/transfers/4']);
 });
 
 test('a refusal is told as it is', async () => {
   const p = open({ answer: () => ({ ok: false, status: 409, json: async () => ({ error: { message: 'turned off' } }) }) });
   await p.ctx.sendFiles([file('a')]);
-  assert.deepEqual(p.seen.alerts, ['a was not sent: turned off']);
+  assert.equal(p.el('transfers-status').textContent, 'a was not sent: turned off');
 });
 
 test('what the user cancelled needs no message', async () => {
@@ -98,7 +97,7 @@ test('what the user cancelled needs no message', async () => {
   });
   await p.ctx.sendFiles([file('a'), file('b')]);
   assert.equal(p.seen.posts.length, 1);
-  assert.deepEqual(p.seen.alerts, []);
+  assert.equal(p.el('transfers-status').textContent, '');
 });
 
 test('transfers of this device are listed, the latest first', async () => {
@@ -181,7 +180,7 @@ test('a dropped folder is refused, dropped files are sent', async () => {
   });
   p.ctx.dropFiles(drop(true));
   assert.equal(p.seen.posts.length, 0);
-  assert.match(p.seen.alerts[0], /folder/);
+  assert.match(p.el('transfers-status').textContent, /folder/);
   p.ctx.dropFiles(drop(false));
   assert.equal(p.seen.posts.length, 1);
 });

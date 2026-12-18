@@ -18,16 +18,15 @@ function open({ state = 'connected', answer }) {
     el.replaceChildren = (...c) => { el.children = c; el.textContent = ''; };
     return el;
   };
-  const seen = { asked: [], alerts: [] };
+  const seen = { asked: [] };
   const ctx = vm.createContext({
     tr,
     currentDeviceId: 'd', knownDevices: [{ id: 'd', state }], logEvent() {},
-    alert: (text) => seen.alerts.push(text),
     fetchAPI: async (method, path) => { seen.asked.push(`${method} ${path}`); return { data: await answer(method) }; },
     document: { createElement: element, getElementById: (id) => (els[id] ??= element()) },
   });
   vm.runInContext(section, ctx);
-  return { ctx, seen, list: () => els['remote-commands'], edit: () => els['edit-remote-commands'] };
+  return { ctx, seen, list: () => els['remote-commands'], edit: () => els['edit-remote-commands'], says: () => els['remote-commands-status'] };
 }
 
 const some = { commands: { 'b/1': { name: 'Sleep', command: 'zzz' }, a: { name: 'Lights', command: 'off' } }, can_add_command: true };
@@ -55,7 +54,7 @@ test('a device without commands, and one that refuses', async () => {
   assert.match(p.list().textContent, /none/);
   assert.equal(p.edit().style.display, 'none');
   await p.ctx.editRemoteCommands();
-  assert.deepEqual(p.seen.alerts, ['no']);
+  assert.equal(p.says().textContent, 'no');
 });
 
 test('an answer about a device that is not shown any more changes nothing', async () => {

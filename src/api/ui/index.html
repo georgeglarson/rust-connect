@@ -217,6 +217,7 @@
         <div id="ringing" class="ringing" role="alert" style="display:none;">
             <span id="ringing-for"></span>
             <button class="secondary" onclick="found()">Stop</button>
+            <span id="ringing-status" role="status"></span>
         </div>
 
         <div class="layout">
@@ -312,6 +313,7 @@
                             <div class="btn-row">
                                 <button id="unpair-device" onclick="action('unpair')" class="danger">Unpair</button>
                             </div>
+                            <p id="core-status" class="card-status" role="status"></p>
                             <div id="sas-display" class="sas" style="display:none;">
                                 <h4>Pairing Request Pending</h4>
                                 <div class="lead">
@@ -337,13 +339,15 @@
                                 <button onclick="refreshData('notifications')" class="secondary">Refresh</button>
                                 <button id="dismiss-all" onclick="dismissAllNotifications()" class="secondary" disabled>Dismiss all</button>
                             </div>
+                            <p id="notifications-status" class="card-status" role="status"></p>
                             <div id="notifications-list" class="list"></div>
                             
                             <h3 class="mt-lg">Show a notification on the device</h3>
                             <p class="hint mb-sm">This needs "Notifications from this computer" turned on in Settings, which also sends it those shown here.</p>
-                            <input type="text" id="notif-title" placeholder="Title">
-                            <textarea id="notif-body" placeholder="Body" rows="3"></textarea>
+                            <input type="text" id="notif-title" aria-label="Title" placeholder="Title">
+                            <textarea id="notif-body" aria-label="Body" placeholder="Body" rows="3"></textarea>
                             <button onclick="sendNotification()">Show it there</button>
+                            <p id="send-notification-status" class="card-status" role="status"></p>
                         </div>
                         
                         <!-- Battery -->
@@ -395,7 +399,7 @@
                                     <textarea id="sms-msg" rows="2" placeholder="Message" aria-label="Message" oninput="countSms()"
                                         onkeydown="if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendSms(); }"></textarea>
                                     <div class="row flush centered">
-                                        <input type="file" id="sms-file" multiple style="display:none;" onchange="addSmsFiles(this.files); this.value = '';">
+                                        <input type="file" id="sms-file" aria-label="Attach" multiple style="display:none;" onchange="addSmsFiles(this.files); this.value = '';">
                                         <button onclick="document.getElementById('sms-file').click()" class="secondary">Attach</button>
                                         <select id="sms-sim" aria-label="SIM" class="auto-width flush" style="display:none;"></select>
                                         <span id="sms-count" class="hint grow"></span>
@@ -420,7 +424,7 @@
                                 <div id="clipboard-status" class="hint">Never synced</div>
                             </div>
                             <div class="row">
-                                <textarea id="clipboard-content" rows="4" placeholder="Clipboard content will appear here..."></textarea>
+                                <textarea id="clipboard-content" rows="4" aria-label="Clipboard content will appear here..." placeholder="Clipboard content will appear here..."></textarea>
                             </div>
                             <div class="btn-row">
                                 <button onclick="setClipboard()">Send this text to every device</button>
@@ -440,6 +444,7 @@
                             <div class="btn-row mb-md">
                                 <button onclick="requestData('mpris')" class="secondary">Ask again</button>
                             </div>
+                            <p id="mpris-status" class="card-status" role="status"></p>
                             <div id="mpris-players" class="list"></div>
                         </div>
 
@@ -820,6 +825,7 @@
                             </div>
                             <p id="share-text-status" role="status" class="hint"></p>
                             <h4>Transfers</h4>
+                            <p id="transfers-status" class="card-status" role="status"></p>
                             <div id="transfers" class="mt-sm">None yet.</div>
 
                             <h4 class="mt-lg">The device's files</h4>
@@ -834,12 +840,14 @@
                         <!-- System Volume -->
                         <div id="pane-volume" role="tabpanel" aria-labelledby="tab-volume" class="tab-pane card">
                             <h3>Volume</h3>
+                            <p id="volume-status" class="card-status" role="status"></p>
                             <div id="volume-outputs"></div>
                         </div>
                         
                         <!-- The device's commands -->
                         <div id="pane-remotecommands" role="tabpanel" aria-labelledby="tab-remotecommands" class="tab-pane card">
                             <h3>Commands it runs when asked</h3>
+                            <p id="remote-commands-status" class="card-status" role="status"></p>
                             <div id="remote-commands"></div>
                             <p><button id="edit-remote-commands" class="secondary" onclick="editRemoteCommands()">Change them on the device</button></p>
                         </div>
@@ -847,7 +855,7 @@
                         <!-- Mouse and keyboard of the device -->
                         <div id="pane-control" role="tabpanel" aria-labelledby="tab-control" class="tab-pane card">
                             <h3>Use it from here</h3>
-                            <div id="touchpad" class="touchpad">Drag here to move its pointer. Click, hold and scroll as usual.</div>
+                            <div id="touchpad" class="touchpad">Drag here to move its pointer. Click, hold and scroll as usual. <span>By keyboard, use the buttons below.</span></div>
                             <div class="btn-row">
                                 <button class="secondary" onclick="pointer({ action: 'click', button: 'single' })">Left click</button>
                                 <button class="secondary" onclick="pointer({ action: 'click', button: 'middle' })">Middle click</button>
@@ -1920,8 +1928,9 @@
             const device = currentDeviceId;
             if (!device) return;
             try {
+                document.getElementById('core-status').textContent = '';
                 await fetchAPI('POST', `/devices/${device}/lock`, { action: lock ? 'lock' : 'unlock' });
-            } catch (e) { alert(e.message); }
+            } catch (e) { document.getElementById('core-status').textContent = tr(e.message); }
         }
 
         // --- Extra monitor ---
@@ -1952,8 +1961,9 @@
             const device = currentDeviceId;
             if (!device) return;
             try {
+                document.getElementById('core-status').textContent = '';
                 await fetchAPI(use ? 'POST' : 'DELETE', `/devices/${device}/virtualmonitor`);
-            } catch (e) { alert(e.message); }
+            } catch (e) { document.getElementById('core-status').textContent = tr(e.message); }
         }
 
         // --- This computer ---
@@ -2121,7 +2131,7 @@
                 await fetchAPI('POST', '/computer/found');
                 // It may ring again by now.
                 if (turn === ringingSeq) showRinging(null);
-            } catch (e) { alert(e.message); }
+            } catch (e) { document.getElementById('ringing-status').textContent = tr(e.message); }
         }
 
         async function addAddress() {
@@ -2187,8 +2197,9 @@
         async function cancelPairing() {
             if (!currentDeviceId) return;
             try {
+                document.getElementById('core-status').textContent = '';
                 await fetchAPI('DELETE', `/devices/${currentDeviceId}/pair`);
-            } catch (e) { alert(e.message); }
+            } catch (e) { document.getElementById('core-status').textContent = tr(e.message); }
             loadDevices();
         }
 
@@ -2219,6 +2230,7 @@
         async function action(pathSegment) {
             if (!currentDeviceId) return;
             try {
+                document.getElementById('core-status').textContent = '';
                 const method = (pathSegment === 'unpair') ? 'DELETE' : 'POST';
                 let body = null;
                 let path = `/devices/${currentDeviceId}/${pathSegment}`;
@@ -2234,15 +2246,17 @@
                 await fetchAPI(method, path, body);
                 logEvent('ACTION', `Triggered ${pathSegment}`);
                 setTimeout(loadDevices, 1000);
-            } catch(e) { alert(tr(e.message)); }
+            } catch(e) { document.getElementById('core-status').textContent = tr(e.message); }
         }
 
         async function requestData(plugin) {
             if (!currentDeviceId) return;
+            const status = document.getElementById(`${plugin}-status`);
             try {
+                status.textContent = '';
                 await fetchAPI('POST', `/devices/${currentDeviceId}/${plugin}/request`);
                 logEvent('ACTION', `Requested update for ${plugin}`);
-            } catch(e) { alert(tr(e.message)); }
+            } catch(e) { status.textContent = tr(e.message); }
         }
 
         async function refreshData(plugin) {
@@ -2392,8 +2406,9 @@
                 el.onclick = async () => {
                     el.disabled = true;
                     pressed.set(name, el);
-                    // fetchAPI says in the log what went wrong.
-                    await run().catch(() => {});
+                    const status = document.getElementById('notifications-status');
+                    status.textContent = '';
+                    await run().catch((e) => { status.textContent = tr(e.message); });
                     // News may have put another in its place.
                     (pressed.get(name) ?? el).disabled = false;
                     pressed.delete(name);
@@ -2404,6 +2419,7 @@
             if (n.replyId) {
                 reply = make('input', '', 'note-reply');
                 reply.type = 'text';
+                reply.ariaLabel = tr('Reply to {name}', { name: n.groupName || n.title || n.appName });
                 reply.placeholder = tr('Reply to {name}', { name: n.groupName || n.title || n.appName });
                 reply.value = replyDrafts.get(key) ?? '';
                 reply.noteKey = key;
@@ -2432,8 +2448,11 @@
 
         async function dismissAllNotifications() {
             const notes = (lastNotifications.notifications || []).filter((n) => n.isClearable && !awayDevices.has(n.deviceId));
+            const status = document.getElementById('notifications-status');
+            status.textContent = '';
             for (const n of notes) {
-                await fetchAPI('POST', `/devices/${n.deviceId}/notification/${encodeURIComponent(n.id)}/dismiss`).catch(() => {});
+                await fetchAPI('POST', `/devices/${n.deviceId}/notification/${encodeURIComponent(n.id)}/dismiss`)
+                    .catch((e) => { status.textContent = tr(e.message); });
             }
         }
 
@@ -2806,9 +2825,10 @@
         async function setClipboard() {
             const content = document.getElementById('clipboard-content').value;
             try {
+                document.getElementById('clipboard-result').textContent = '';
                 await fetchAPI('POST', '/clipboard', { content });
                 logEvent('ACTION', 'Sent text to clipboard');
-            } catch(e) { alert(tr(e.message)); }
+            } catch(e) { document.getElementById('clipboard-result').textContent = tr(e.message); }
         }
 
         // `work` answers what to say about it.
@@ -2837,7 +2857,9 @@
             if (!currentDeviceId) return;
             const title = document.getElementById('notif-title').value;
             const body = document.getElementById('notif-body').value;
+            const status = document.getElementById('send-notification-status');
             try {
+                status.textContent = '';
                 await fetchAPI('POST', `/devices/${currentDeviceId}/notification`, { 
                     id: Math.floor(Math.random()*100000).toString(),
                     title: title || tr('Test Notification'),
@@ -2847,7 +2869,7 @@
                 logEvent('ACTION', 'Sent test notification');
                 document.getElementById('notif-title').value = '';
                 document.getElementById('notif-body').value = '';
-            } catch(e) { alert(tr(e.message)); }
+            } catch(e) { status.textContent = tr(e.message); }
         }
 
         function scheduleCallsRefresh() {
@@ -3605,9 +3627,10 @@
         async function askPlayer(player, command) {
             if (!currentDeviceId) return;
             try {
+                document.getElementById('mpris-status').textContent = '';
                 await fetchAPI('POST', `/devices/${currentDeviceId}/mpris/${encodeURIComponent(player)}/action`, command);
                 logEvent('ACTION', `${Object.values(command)[0]} on ${player}`);
-            } catch(e) { alert(e.message); }
+            } catch(e) { document.getElementById('mpris-status').textContent = tr(e.message); }
         }
 
         function showPlayers(now) {
@@ -3785,7 +3808,7 @@
             const mine = (await loadTransfers()).find((t) => t.batch === batch);
             if (mine?.state === 'cancelled' || mine?.state === 'done') return;
             if (mine?.state === 'running') cancelTransfer(mine.id).catch(() => {});
-            alert(tr('{name} was not sent: {error}', { name, error: tr(mine?.error || message) }));
+            document.getElementById('transfers-status').textContent = tr('{name} was not sent: {error}', { name, error: tr(mine?.error || message) });
         }
 
         async function sendText() {
@@ -3814,7 +3837,7 @@
             dragFiles(event, false);
             const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
             if (entries.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
-                alert(tr('A folder cannot be sent. Open it and choose its files.'));
+                document.getElementById('transfers-status').textContent = tr('A folder cannot be sent. Open it and choose its files.');
                 return;
             }
             const links = event.dataTransfer.getData('text/uri-list').split(/\r?\n/);
@@ -3898,7 +3921,7 @@
                 const cancel = document.createElement('button');
                 cancel.className = 'secondary';
                 cancel.textContent = tr('Cancel');
-                cancel.onclick = () => cancelTransfer(t.id).catch((e) => alert(tr(e.message)));
+                cancel.onclick = () => cancelTransfer(t.id).catch((e) => { document.getElementById('transfers-status').textContent = tr(e.message); });
                 row.append(bar, cancel);
                 const about = ({ device_id, direction, state, files, filename, bytes }) =>
                     JSON.stringify([device_id, direction, state, files, files > 1 || filename, bytes]);
@@ -3982,9 +4005,10 @@
         async function askOutput(name, change) {
             if (!currentDeviceId) return;
             try {
+                document.getElementById('volume-status').textContent = '';
                 await fetchAPI('POST', `/devices/${currentDeviceId}/volume`, { name, ...change });
                 logEvent('ACTION', `Changed the volume of ${name}`);
-            } catch(e) { alert(e.message); }
+            } catch(e) { document.getElementById('volume-status').textContent = tr(e.message); }
         }
 
         function showOutputs(now) {
@@ -4094,9 +4118,10 @@
         // is in English.
         async function askForCommand(device, what, name) {
             try {
+                document.getElementById('remote-commands-status').textContent = '';
                 await fetchAPI('POST', `/devices/${device}/remotecommands/${what}`);
                 logEvent('ACTION', name ? `Asked for ${name}` : 'Its list of commands opens on its own screen');
-            } catch (e) { alert(tr(e.message)); }
+            } catch (e) { document.getElementById('remote-commands-status').textContent = tr(e.message); }
         }
 
         // --- SSE & Event Log ---
