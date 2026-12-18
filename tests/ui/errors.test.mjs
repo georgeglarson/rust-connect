@@ -290,7 +290,7 @@ function sendWorld(device = 'd') {
   w.ctx.logEvent = (type, msg) => events.push([type, msg]);
   w.ctx.loadTransfers = async () => [];
   w.ctx.cancelTransfer = async () => {};
-  vm.runInContext('let latestBatch = null;', w.ctx);
+  vm.runInContext('const latestBatch = new Map();', w.ctx);
   w.run('sendFiles', 'sendingFailed', 'dropFiles', 'dragFiles');
   return { ...w, events };
 }
@@ -450,4 +450,22 @@ test('a failure from an older batch goes to the Log, not to the line of the newe
   uploads[1].no(new Error('no room'));
   await newer;
   assert.equal(w.els['transfers-status'].textContent, 'b.txt was not sent: no room');
+});
+
+test('a failure of the latest batch to a device is said there after a send to another device', async () => {
+  const w = sendWorld('a');
+  const uploads = [];
+  w.ctx.fetch = () => new Promise((ok, no) => uploads.push({ ok, no }));
+  const toA = w.ctx.sendFiles([{ name: 'a.txt', size: 1, lastModified: 1 }]);
+  while (uploads.length < 1) await tick();
+  w.ctx.currentDeviceId = 'b';
+  const toB = w.ctx.sendFiles([{ name: 'b.txt', size: 1, lastModified: 1 }]);
+  while (uploads.length < 2) await tick();
+  w.ctx.currentDeviceId = 'a';
+  uploads[0].no(new Error('it said no'));
+  await toA;
+  assert.equal(w.els['transfers-status'].textContent, 'a.txt was not sent: it said no');
+  assert.ok(red(w.els['transfers-status']));
+  uploads[1].ok({ ok: true });
+  await toB;
 });
