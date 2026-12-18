@@ -146,6 +146,7 @@ Result:
 - Placeholder-only fields: fixed in 55d3ca9 (every field has an accessible
   name, `aria-label` or a label). The placeholders remain as examples; there
   are no new visible labels.
+- Device list: now keyboard-operable (each device is a button; Enter or Space selects it, and the selected one is marked current).
 
 ## 6. Layout (high on a wide screen)
 

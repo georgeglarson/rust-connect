@@ -1227,6 +1227,8 @@
 
         function renderDevices(devices) {
                 const listEl = document.getElementById('device-list');
+                // A row that has the focus gets it back once drawn again.
+                const focused = [...listEl.children].find((row) => row === document.activeElement)?.deviceId;
                 listEl.replaceChildren();
                 // A selected device that is no longer known (unpaired or
                 // pruned while this tab was disconnected) must not keep a
@@ -1253,7 +1255,17 @@
                     // below keeps every byte outside the HTML parser.
                     const item = document.createElement('div');
                     item.className = 'device-item' + (d.id === currentDeviceId ? ' active' : '');
+                    item.deviceId = d.id;
+                    // A button for the keyboard too: Enter or Space selects it.
+                    item.tabIndex = 0;
+                    item.setAttribute('role', 'button');
+                    if (d.id === currentDeviceId) item.setAttribute('aria-current', 'true');
                     item.addEventListener('click', () => selectDevice(d.id));
+                    item.addEventListener('keydown', (e) => {
+                        if (e.key !== 'Enter' && e.key !== ' ') return;
+                        e.preventDefault();
+                        selectDevice(d.id);
+                    });
 
                     const h3 = document.createElement('h3');
                     h3.textContent = d.name || d.id;
@@ -1304,6 +1316,7 @@
                     }
 
                     listEl.appendChild(item);
+                    if (d.id === focused) item.focus({ preventScroll: true });
                 }
 
                 if (currentDeviceId) {
@@ -1695,7 +1708,7 @@
 
         // Shows the card of each plugin the daemon reports, with its switch
         // as the daemon has it, and hides the others, and a group without any.
-        // The options of a switched-off feature are faded: nothing is written.
+        // Nothing is written; the options of a feature that is off stay usable.
         function showFeatures(plugins) {
             // The cards under Other are kept while their plugin is reported:
             // a switch being saved stays where it is.

@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one that sends nothing at all. The KDE Connect Android app can lose a new
   connection this way when the daemon restarts; until now it stayed
   connected with nothing arriving.
+- The device list can be used from the keyboard.
 - The web page names every field for screen readers, keeps keyboard focus through a save, and shows a failed action in red next to the control that started it.
 
 ## [0.5.1] - 2026-12-15
