@@ -783,6 +783,47 @@ async fn test_sftp_unmount_when_not_mounted_returns_404() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
+/// A known device that shared nothing yet, but whose files are mounted:
+/// GET /sftp answers 200 with `available: false` and `mounted: true`.
+#[tokio::test]
+async fn test_sftp_info_with_a_mount_and_no_credentials() {
+    let (state, _temp, api_key) = create_test_app().await;
+    let device_id = "sftp-mount-no-creds-aaaaaaaaaaaa";
+    state
+        .registry
+        .add(Device::new(
+            device_id.into(),
+            "Phone".into(),
+            DeviceType::Phone,
+            7,
+        ))
+        .await
+        .unwrap();
+    state.plugins.sftp.plant_mount_for_test(device_id);
+    assert!(state.plugins.sftp.get_connection(device_id).is_none());
+    let app = build_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!("/api/v1/devices/{device_id}/sftp"))
+                .header("X-API-Key", &api_key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(body["data"]["available"], false, "{body}");
+    assert_eq!(body["data"]["mounted"], true, "{body}");
+}
+
 /// GET /api/v1/devices/{id}/sftp response now carries `mounted` and
 /// `mount_point` (and `mount_state`).
 #[tokio::test]

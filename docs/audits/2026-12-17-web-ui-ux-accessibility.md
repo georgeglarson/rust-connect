@@ -138,7 +138,8 @@ Result:
   failure line is red, including the settings, switches, commands, computer,
   search, control, files and log lines, and the next word clears the mark;
   the Messages "Ask the phone again" has a line of its own that stays in view
-  when no conversation is open).
+  when no conversation is open). Background refreshes that fail still go to
+  the Log only.
 - Touchpad: partly fixed in 55d3ca9. The pad now says "By keyboard, use the
   buttons below". Not fixed: the pad itself still cannot be reached by
   keyboard; the buttons below are the keyboard path.

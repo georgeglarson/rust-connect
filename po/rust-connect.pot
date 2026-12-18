@@ -1724,6 +1724,10 @@ msgid "Remove {address}"
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Repeat"
 msgstr ""
 
@@ -1841,6 +1845,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Save the log"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Save {name}"
 msgstr ""
 
 #: src/api/ui/index.html

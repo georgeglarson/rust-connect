@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The web page's Settings tab is grouped: each feature is one card with its switch and its options together, and every setting saves as it changes. Tabs show only what the selected device can do, and the arrow keys move between them. Mounting a device's files when it connects moved from the Files tab to that device's Settings.
+- `GET /devices/{id}/sftp` answers 200 with `"available": false` for a known device that has shared nothing yet, where it answered 404. An unknown device still gets 404.
+
 ### Fixed
 
 - Stopping or restarting the daemon no longer logs its clipboard and volume
@@ -21,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one that sends nothing at all. The KDE Connect Android app can lose a new
   connection this way when the daemon restarts; until now it stayed
   connected with nothing arriving.
+- The web page names every field for screen readers, keeps keyboard focus through a save, and shows a failed action in red next to the control that started it.
 
 ## [0.5.1] - 2026-12-15
 
