@@ -108,6 +108,8 @@ test('a device row says its type and state in the page language, styled by the r
   w.ctx.tr = (text) => `«${text}»`;
   const kinds = [['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop'], ['laptop', 'Laptop'], ['tv', 'TV']];
   const states = [['paired', 'Paired'], ['connected', 'Connected'], ['disconnected', 'Disconnected']];
+  // Said, but with no class of their own.
+  const plain = [['discovered', 'Discovered'], ['pairing', 'Pairing']];
   const devices = kinds.map(([type], i) => ({ id: `d${i}`, name: 'x', device_type: type, state: states[i % 3][0] }));
   // What the page does not know is shown as it came, with no class of its own.
   devices.push({ id: 'u', name: 'x', device_type: 'toaster', state: 'Glowing' });
@@ -120,6 +122,13 @@ test('a device row says its type and state in the page language, styled by the r
     assert.equal(state.textContent, `«${states[i % 3][1]}»`);
     assert.equal(state.className, `badge ${states[i % 3][0]}`);
   });
+  w.ctx.renderDevices(plain.map(([state], i) => ({ id: `p${i}`, name: 'x', device_type: 'phone', state })));
+  w.rows().forEach((row, i) => {
+    const state = badges(row)[1];
+    assert.equal(state.textContent, `«${plain[i][1]}»`);
+    assert.equal(state.className, 'badge');
+  });
+  w.ctx.renderDevices(devices);
   const [type, state] = badges(w.rows()[5]);
   assert.equal(type.textContent, 'toaster');
   assert.equal(state.textContent, 'Glowing');

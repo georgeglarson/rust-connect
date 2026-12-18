@@ -575,6 +575,10 @@ msgstr ""
 msgid "Disconnected"
 msgstr ""
 
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr ""
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr ""
@@ -1525,6 +1529,10 @@ msgstr ""
 
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Pairing"
 msgstr ""
 
 #: src/api/ui/index.html

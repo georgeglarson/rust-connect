@@ -1310,7 +1310,8 @@
                     // still shows the raw value. (CodeRabbit, PR #22)
                     const stateKey = (d.state || '').toLowerCase();
                     const stateText = deviceStateText(stateKey);
-                    stateBadge.className = 'badge' + (stateText ? ' ' + stateKey : '');
+                    const styled = ['paired', 'connected', 'disconnected'].includes(stateKey);
+                    stateBadge.className = 'badge' + (styled ? ' ' + stateKey : '');
                     stateBadge.textContent = stateText || d.state || '';
                     stateMeta.appendChild(stateBadge);
 
@@ -4750,7 +4751,10 @@
             return Object.hasOwn(known, type) ? known[type] : (type || '');
         }
         function deviceStateText(state) {
-            const known = { paired: tr('Paired'), connected: tr('Connected'), disconnected: tr('Disconnected') };
+            const known = {
+                discovered: tr('Discovered'), pairing: tr('Pairing'),
+                paired: tr('Paired'), connected: tr('Connected'), disconnected: tr('Disconnected'),
+            };
             return Object.hasOwn(known, state) ? known[state] : '';
         }
 
