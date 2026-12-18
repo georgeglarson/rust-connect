@@ -295,3 +295,44 @@ fn texts_are_found_where_they_are() {
     ];
     assert_eq!(found, expected);
 }
+
+/// The launcher's keywords, as the desktop entry spec reads them: a list
+/// split by ASCII ';', which also ends it. Another language's semicolon
+/// (Persian '؛', Chinese '；') or comma makes the whole list one keyword.
+#[test]
+fn the_launchers_keywords_are_a_list_in_every_language() {
+    let entry = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/desktop/rust-connect.desktop"),
+    )
+    .unwrap();
+    let keywords = entry
+        .lines()
+        .find_map(|line| line.strip_prefix("Keywords="))
+        .expect("the entry has keywords");
+    let others = ['؛', '；', '⁏', '\u{37e}', '︔', '﹔', ',', '，', '、', '،'];
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    for (file, source) in files("po", "po") {
+        let Some((_, translated)) = po::parse(&source)
+            .unwrap()
+            .into_iter()
+            .find(|(text, _)| text == keywords)
+        else {
+            continue;
+        };
+        checked += 1;
+        let Some(list) = translated.strip_suffix(';') else {
+            wrong.push(format!("{file}: does not end with ';': {translated}"));
+            continue;
+        };
+        for keyword in list.split(';') {
+            if keyword.trim().is_empty() || keyword.trim() != keyword || keyword.contains(others) {
+                wrong.push(format!(
+                    "{file}: not one keyword: {keyword:?} in {translated}"
+                ));
+            }
+        }
+    }
+    assert!(checked > 0, "no language has the keywords");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
