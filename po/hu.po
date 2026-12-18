@@ -711,6 +711,11 @@ msgstr "Leválasztás"
 msgid "Disconnected"
 msgstr "Leválasztva"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Felfedezve"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Bezárás"
@@ -1882,6 +1887,11 @@ msgstr "A párosított eszközök mindkét módon megtalálják."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Párosítva ezzel: {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Párosítás folyamatban"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3570,7 +3580,7 @@ msgstr "Fájl nélkül az asztal saját hangja szól. A „Ne zavarj” minden h
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "Melyik alkalmazással írja meg az üzenetet"
+msgstr "Melyik eszközzel írja meg az üzenetet"
 
 # Machine translation.
 #: src/api/ui/index.html

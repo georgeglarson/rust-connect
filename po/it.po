@@ -706,6 +706,11 @@ msgstr "Disconnetti"
 msgid "Disconnected"
 msgstr "Disconnessi"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Rilevato"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Ignora"
@@ -1875,6 +1880,11 @@ msgstr "I dispositivi associati lo trovano in ogni modo."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Associato a {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Associazione in corso"
 
 # Machine translation.
 #: src/api/ui/index.html

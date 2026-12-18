@@ -706,6 +706,11 @@ msgstr "Bağlantıyı Kes"
 msgid "Disconnected"
 msgstr "Bağlı değil"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Bulundu"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "At"
@@ -1875,6 +1880,11 @@ msgstr "Eşleşmiş aygıtlar onu her iki durumda da bulur."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} ile eşleşildi."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Eşleşiyor"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3177,7 +3187,7 @@ msgstr "Bu aygıt"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This device cannot show messages here."
-msgstr "Bu cihaz mesajları burada gösteremez."
+msgstr "Bu aygıt iletileri burada gösteremez."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3562,7 +3572,7 @@ msgstr "Dosya verilmezse masaüstünün kendi sesidir. \"Rahatsız etmeyin\" hep
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "Mesajı yazdırmak için kullanılacak uygulama"
+msgstr "İletinin yazılacağı aygıt"
 
 # Machine translation.
 #: src/api/ui/index.html

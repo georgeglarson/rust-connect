@@ -711,6 +711,11 @@ msgstr "Prekini povezavo"
 msgid "Disconnected"
 msgstr "Nepovezana"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Najdena"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Zavrzi"
@@ -1883,6 +1888,11 @@ msgstr "Uparjene naprave ga najdejo na oba načina."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Uparjeno z {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Uparjanje …"
 
 # Machine translation.
 #: src/api/ui/index.html

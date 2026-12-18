@@ -714,6 +714,11 @@ msgid "Disconnected"
 msgstr "Niet verbonden"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Gevonden"
+
+# Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Wegsluiten"
@@ -1894,6 +1899,11 @@ msgstr "Gekoppelde toestellen vinden het hoe dan ook."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Gekoppeld met {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Bezig met koppelen"
 
 # Machine translation.
 #: src/api/ui/index.html

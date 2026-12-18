@@ -712,6 +712,11 @@ msgstr "Uzish"
 msgid "Disconnected"
 msgstr "Uzilgan"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Topildi"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Yopiş"
@@ -1887,6 +1892,11 @@ msgstr "Juftlangan qurilmalar uni baribir topadi."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} bilan juftlangan."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Juftlanmoqda"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3585,7 +3595,7 @@ msgstr "Fayl bölmasa, bu ish stolining öz tovuşi böladi. \"Tinchlantirish\" 
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "Xabarni yozish uçun ishlatiladigan dastur"
+msgstr "Xabarni qaysi qurilma bilan yozish"
 
 # Machine translation.
 #: src/api/ui/index.html

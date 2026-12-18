@@ -703,6 +703,11 @@ msgstr "Atjungti"
 msgid "Disconnected"
 msgstr "Atsijungęs"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Aptiktas"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Atmesti"
@@ -1873,6 +1878,11 @@ msgstr "Suporuoti įrenginiai randa jį abiemais būdais."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Suporuota su {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Poruojama"
 
 # Machine translation.
 #: src/api/ui/index.html

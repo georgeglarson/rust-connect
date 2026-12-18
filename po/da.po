@@ -709,6 +709,11 @@ msgstr "Afbryd forbindelsen"
 msgid "Disconnected"
 msgstr "Afbrudt"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Fundet"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Afvis"
@@ -1880,6 +1885,11 @@ msgstr "Parrede enheder finder den uanset vej."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Parret med {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Parrer"
 
 # Machine translation.
 #: src/api/ui/index.html

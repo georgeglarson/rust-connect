@@ -710,6 +710,11 @@ msgid "Disconnected"
 msgstr "Адлучана"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Знойдзена"
+
+# Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Скасаваць"
@@ -1890,6 +1895,11 @@ msgstr "Спалучаныя прылады знаходзяць яго ў лю�
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Спалучана з {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Спалучэнне…"
 
 # Machine translation.
 #: src/api/ui/index.html

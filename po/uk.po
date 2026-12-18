@@ -705,6 +705,11 @@ msgstr "Від’єднати"
 msgid "Disconnected"
 msgstr "Від’єднаний"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Виявлений"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Відкинути"
@@ -1874,6 +1879,11 @@ msgstr "Пов'язані пристрої знаходять його в буд
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Пов'язано з {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Пов’язування…"
 
 # Machine translation.
 #: src/api/ui/index.html

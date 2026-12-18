@@ -715,6 +715,11 @@ msgstr "Atvienot"
 msgid "Disconnected"
 msgstr "Atvienots"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Atrasts"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Aizvākt"
@@ -1892,6 +1897,11 @@ msgstr "Sapārotās ierīces to atrod jebkurā gadījumā."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Sapārots ar {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Notiek sapārošana"
 
 # Machine translation.
 #: src/api/ui/index.html

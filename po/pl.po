@@ -706,6 +706,11 @@ msgstr "Rozłącz"
 msgid "Disconnected"
 msgstr "Rozłączone"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Wykryte"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Odrzuć"
@@ -1875,6 +1880,11 @@ msgstr "Sparowane urządzenia znajdą go tak czy owak."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Sparowano z {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Parowanie…"
 
 # Machine translation.
 #: src/api/ui/index.html

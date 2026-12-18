@@ -706,6 +706,11 @@ msgstr "연결 끊기"
 msgid "Disconnected"
 msgstr "연결 끊김"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "발견됨"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "무시"
@@ -1875,6 +1880,11 @@ msgstr "페어링된 장치는 어느 쪽으로든 찾을 수 있습니다."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id}와 페어링했습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "페어링 중"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3562,7 +3572,7 @@ msgstr "파일을 지정하지 않으면 데스크톱의 기본 소리를 사용
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "메시지를 작성할 프로그램"
+msgstr "메시지를 작성할 장치"
 
 # Machine translation.
 #: src/api/ui/index.html

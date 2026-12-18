@@ -710,6 +710,11 @@ msgid "Disconnected"
 msgstr "قطع شده"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "پیدا شده"
+
+# Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "نادیده گرفتن"
@@ -1890,6 +1895,11 @@ msgstr "افزاره‌های جفت‌شده آن را به هر صورت می�
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "با {device_id} جفت شد."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "در حال جفت شدن"
 
 # Machine translation.
 #: src/api/ui/index.html

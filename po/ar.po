@@ -706,6 +706,11 @@ msgstr "قطع الاتصال"
 msgid "Disconnected"
 msgstr "غير متّصل"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "مكتشَف"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "تجاهل"
@@ -1875,6 +1880,11 @@ msgstr "الأجهزة المقترنة تجدّه في الحالتين."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "تمّ الاقتران مع {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "جارٍ الاقتران"
 
 # Machine translation.
 #: src/api/ui/index.html

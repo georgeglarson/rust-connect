@@ -709,6 +709,11 @@ msgstr "Malkonekti"
 msgid "Disconnected"
 msgstr "Malkonektita"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Trovita"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Forĵeti"
@@ -1886,6 +1891,11 @@ msgstr "Parigitaj aparatoj trovas ĝin ambaŭmaniere."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Parigita kun {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Pariĝanta"
 
 # Machine translation.
 #: src/api/ui/index.html

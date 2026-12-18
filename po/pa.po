@@ -714,6 +714,11 @@ msgstr "ਡਿਸ-ਕਨੈਕਟ ਕਰੋ"
 msgid "Disconnected"
 msgstr "ਡਿਸ-ਕਨੈਕਟ"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "ਲੱਭਿਆ"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "ਖ਼ਾਰਜ ਕਰੋ"
@@ -1893,6 +1898,11 @@ msgstr "ਪੇਅਰ ਕੀਤੇ ਡਿਵਾਈਸ ਨੂੰ ਕਿਸੇ ਵ�
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} ਨਾਲ ਪੇਅਰ ਕੀਤਾ।"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "ਪੇਅਰ ਹੋ ਰਿਹਾ ਹੈ"
 
 # Machine translation.
 #: src/api/ui/index.html

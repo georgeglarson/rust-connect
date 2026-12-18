@@ -712,6 +712,11 @@ msgstr "中斷連線"
 msgid "Disconnected"
 msgstr "未連線"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "已發現"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "忽略"
@@ -1882,6 +1887,11 @@ msgstr "已配對的裝置無論如何都找得到它。"
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "已與 {device_id} 配對。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "正在配對"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3541,7 +3551,7 @@ msgstr "這裡會顯示來電者"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Who is it for?"
-msgstr "是要給誰的？"
+msgstr "要傳給誰？"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3571,7 +3581,7 @@ msgstr "沒有檔案時就是桌面本身的音效。「勿擾模式」會讓它
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "撰寫訊息所用的程式"
+msgstr "用哪台裝置撰寫這則訊息"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -4051,7 +4061,7 @@ msgstr "這台電腦的通訊錄"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "this desktop takes none from programs"
-msgstr "這款桌面環境不接受來自程式的內容"
+msgstr "這個桌面環境不接受程式設定的快捷鍵"
 
 # Machine translation.
 #: src/api/ui/index.html

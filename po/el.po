@@ -709,6 +709,11 @@ msgstr "Αποσύνδεση"
 msgid "Disconnected"
 msgstr "Αποσυνδεδεμένη"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Εντοπίστηκε"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Απόρριψη"
@@ -1884,6 +1889,11 @@ msgstr "Οι συζευγμένες συσκευές τον βρίσκουν ό�
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Συζευγμένη με {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Σύζευξη…"
 
 # Machine translation.
 #: src/api/ui/index.html

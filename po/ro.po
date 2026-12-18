@@ -705,6 +705,11 @@ msgstr "Deconectați"
 msgid "Disconnected"
 msgstr "Deconectat"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Descoperit"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Revocă"
@@ -1874,6 +1879,11 @@ msgstr "Dispozitivele asociate îl găsesc oricum."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Asociat cu {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Se asociază"
 
 # Machine translation.
 #: src/api/ui/index.html

@@ -718,6 +718,11 @@ msgstr "Ҷуд кардан"
 msgid "Disconnected"
 msgstr "Ҷудо шуд"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Ёфт шуд"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Нодида гузарондан"
@@ -1873,7 +1878,7 @@ msgstr "ПАЙВАСТШУД ДАР"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pair"
-msgstr "Пайваст кардан"
+msgstr "Ҷуфт кардан"
 
 # Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
@@ -1883,7 +1888,7 @@ msgstr "Пайваст кардани дастгоҳ…"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pair request"
-msgstr "Дархости пайваст"
+msgstr "Дархости ҷуфтшавӣ"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1893,7 +1898,7 @@ msgstr "Пайваст кардани дастгоҳ (коди тасдиқро 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Paired"
-msgstr "Пайваст"
+msgstr "Ҷуфтшуда"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1904,6 +1909,11 @@ msgstr "Дастгоҳҳои пайваст онро бо ҳар тарз пай
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Бо {device_id} пайваст шуд."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Ҷуфтшавӣ…"
 
 # Machine translation.
 #: src/api/ui/index.html

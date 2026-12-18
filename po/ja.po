@@ -715,6 +715,11 @@ msgstr "切断"
 msgid "Disconnected"
 msgstr "未接続"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "検出済み"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "無視"
@@ -1889,6 +1894,11 @@ msgstr "ペアリング済みのデバイスならどちらの方法でも見つ
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} とペアリングしました。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "ペアリング中"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3583,7 +3593,7 @@ msgstr "ファイルを指定しない場合は、デスクトップ自身の音
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "メッセージを書くときに使うもの"
+msgstr "メッセージを書くデバイス"
 
 # Machine translation.
 #: src/api/ui/index.html

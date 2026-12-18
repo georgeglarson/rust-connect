@@ -710,6 +710,11 @@ msgstr "Putuskan"
 msgid "Disconnected"
 msgstr "Terputus"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Ditemukan"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Buang"
@@ -1886,6 +1891,11 @@ msgstr "Peranti tersanding menemukannya dengan cara apa pun."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Tersanding dengan {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Menyandingkan"
 
 # Machine translation.
 #: src/api/ui/index.html

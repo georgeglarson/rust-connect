@@ -711,6 +711,11 @@ msgstr "இணைப்பைத் துண்டு"
 msgid "Disconnected"
 msgstr "இணைப்பு இல்லை"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "கண்டறியப்பட்டது"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "அகற்று"
@@ -1865,7 +1870,7 @@ msgstr "சாதனத்தை இணை…"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pair request"
-msgstr "இணைப்புக் கோரிக்கை"
+msgstr "ஜோடியாக்கக் கோரிக்கை"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1875,7 +1880,7 @@ msgstr "ஒரு சாதனத்துடன் இணை (சரிபா�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Paired"
-msgstr "இணைக்கப்பட்டுள்ளது"
+msgstr "ஜோடியாக்கப்பட்டது"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1886,6 +1891,11 @@ msgstr "இணைக்கப்பட்ட சாதனங்கள் எப�
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} உடன் இணைக்கப்பட்டது."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "ஜோடியாக்குகிறது"
 
 # Machine translation.
 #: src/api/ui/index.html

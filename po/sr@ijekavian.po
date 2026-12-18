@@ -715,6 +715,11 @@ msgstr "Прекини везу"
 msgid "Disconnected"
 msgstr "Неповезани"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Откривен"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Одбаци"
@@ -1890,6 +1895,11 @@ msgstr "Упарени уређаји га налазе на оба начина
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Упарено са {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Упаривање…"
 
 # Machine translation.
 #: src/api/ui/index.html

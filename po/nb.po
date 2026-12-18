@@ -719,6 +719,11 @@ msgid "Disconnected"
 msgstr "Frakoblet"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Funnet"
+
+# Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Avvis"
@@ -1904,6 +1909,11 @@ msgstr "Parede enheter finner den uansett."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Paret med {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Parer"
 
 # Machine translation.
 #: src/api/ui/index.html

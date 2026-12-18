@@ -706,6 +706,11 @@ msgstr "Katkaise yhteys"
 msgid "Disconnected"
 msgstr "Ei yhteyttä"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Löydetty"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Hylkää"
@@ -1875,6 +1880,11 @@ msgstr "Paritetut laitteet löytävät sen kummallakin tavalla."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Paritettu laitteen {device_id} kanssa."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Paritetaan"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3532,7 +3542,7 @@ msgstr "Soittaja näytetään tässä"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Who is it for?"
-msgstr "Kelle puhelu on tarkoitettu?"
+msgstr "Kenelle viesti on?"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3562,7 +3572,7 @@ msgstr "Ilman tiedostoa ääni on työpöydän oma ääni. ”Älä häiritse”
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "Kirjoita viesti ohjelmalla"
+msgstr "Millä laitteella viesti kirjoitetaan"
 
 # Machine translation.
 #: src/api/ui/index.html

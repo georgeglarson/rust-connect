@@ -712,6 +712,11 @@ msgstr "Bağlantını kəsmək"
 msgid "Disconnected"
 msgstr "Bağlantı kəsilib"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Tapıldı"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Qəbul etməmək"
@@ -1866,7 +1871,7 @@ msgstr "Cihazı qoşun..."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pair request"
-msgstr "Qoşulma sorğusu"
+msgstr "Cütləşdirmə sorğusu"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1876,7 +1881,7 @@ msgstr "Cihazla qoşulmaq (doğrulama kodunu göstərir və gözləyir)"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Paired"
-msgstr "Qoşulub"
+msgstr "Cütləşdirilib"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1887,6 +1892,11 @@ msgstr "Qoşulmuş cihazlar onu hər iki halda da tapır."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} ilə qoşulub."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Cütləşdirilir"
 
 # Machine translation.
 #: src/api/ui/index.html

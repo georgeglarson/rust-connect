@@ -707,6 +707,11 @@ msgstr "Прекъсване на връзката"
 msgid "Disconnected"
 msgstr "Без връзка"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Открито"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Отхвърляне"
@@ -1877,6 +1882,11 @@ msgstr "Сдвоените устройства го намират по два�
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Сдвоено с {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Сдвояване…"
 
 # Machine translation.
 #: src/api/ui/index.html

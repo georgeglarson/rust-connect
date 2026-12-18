@@ -704,6 +704,11 @@ msgid "Disconnected"
 msgstr "未连接"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "已发现"
+
+# Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "清除"
@@ -1873,6 +1878,11 @@ msgstr "已配对的设备都能找到它。"
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "已与 {device_id} 配对。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "正在配对"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3531,7 +3541,7 @@ msgstr "这里会显示来电者"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Who is it for?"
-msgstr "它是给谁用的？"
+msgstr "要发给谁？"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3561,7 +3571,7 @@ msgstr "没有文件时使用系统自带的声音。“请勿打扰”会让所
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "用来写入消息"
+msgstr "用哪台设备写这条消息"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3991,7 +4001,7 @@ msgstr "文件仍被占用；请关闭占用它们的程序后重试"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "the list"
-msgstr "列表"
+msgstr "播放列表"
 
 # Machine translation.
 #: src/api/ui/index.html

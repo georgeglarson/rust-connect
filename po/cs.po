@@ -708,6 +708,11 @@ msgstr "Odpojit"
 msgid "Disconnected"
 msgstr "Odpojená"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Nalezená"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Zahodit"
@@ -1877,6 +1882,11 @@ msgstr "Spárovaná zařízení jej najdou v každém případě."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Spárováno se zařízením {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Párování…"
 
 # Machine translation.
 #: src/api/ui/index.html

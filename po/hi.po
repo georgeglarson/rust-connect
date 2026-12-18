@@ -721,6 +721,11 @@ msgid "Disconnected"
 msgstr "डिस्कनेक्ट"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "मिला"
+
+# Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "खारिज करें"
@@ -1907,6 +1912,11 @@ msgstr "युग्मित उपकरण इसे किसी भी त�
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} के साथ युग्मित।"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "युग्मित हो रहा है"
 
 # Machine translation.
 #: src/api/ui/index.html

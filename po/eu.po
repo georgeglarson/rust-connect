@@ -717,6 +717,11 @@ msgstr "Deskonektatu"
 msgid "Disconnected"
 msgstr "Deskonektatuta"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Aurkituta"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Baztertu"
@@ -1889,6 +1894,11 @@ msgstr "Parekatutako gailuek modu guztietan aurkituko dute."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} gailuarekin parekatuta."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Parekatzen"
 
 # Machine translation.
 #: src/api/ui/index.html

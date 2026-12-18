@@ -712,6 +712,11 @@ msgstr "Kopla frå"
 msgid "Disconnected"
 msgstr "Fråkopla"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Funnen"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Lukk"
@@ -1884,6 +1889,11 @@ msgstr "Para einingar finn han på begge måtar."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Para med {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Parar"
 
 # Machine translation.
 #: src/api/ui/index.html

@@ -715,6 +715,11 @@ msgstr "باغلىنىشنى ئۈزەڭ"
 msgid "Disconnected"
 msgstr "ئۈزۈلدى"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "بايقالدى"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "تاشلىۋەت"
@@ -1896,6 +1901,11 @@ msgstr "جۈپلاشقان ئۈسكۈنەلەر ئىككى يۆنىلىش بوي
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} بىلەن جۈپلاشتى."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "جۈپلىنىۋاتىدۇ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3571,7 +3581,7 @@ msgstr "چاقىرىش قىلىۋاتقان كىم بۇ يەردە كۆرسىت�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Who is it for?"
-msgstr "بۇ چاقىرىش كىم ئۈچۈن؟"
+msgstr "بۇ ئۇچۇر كىمگە؟"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3601,7 +3611,7 @@ msgstr "ھۆججەتسىز بولسا، ئۈسكۈنىنىڭ ئۆز ئاۋازى
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "مەتۇننى شۇ پروگرامما بىلەن يازىڭ"
+msgstr "ئۇچۇرنى قايسى ئۈسكۈنە بىلەن يازىسىز"
 
 # Machine translation.
 #: src/api/ui/index.html

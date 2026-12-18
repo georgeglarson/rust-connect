@@ -708,6 +708,11 @@ msgstr "Ühenda lahti"
 msgid "Disconnected"
 msgstr "Ühendus katkenud"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Leitud"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Tühista"
@@ -1884,6 +1889,11 @@ msgstr "Paardunud seadmed leiavad selle mõlemal juhul."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Paardunud seadmega {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Paardumine…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3576,7 +3586,7 @@ msgstr "Ilma failita on see töölaua enda heli. \"Ära häirita\" vaigistab kõ
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "Kirjuta sõnum rakendusega"
+msgstr "Millise seadmega sõnum kirjutada"
 
 # Machine translation.
 #: src/api/ui/index.html
