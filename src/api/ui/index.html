@@ -1491,6 +1491,8 @@
             for (const field of document.querySelectorAll('[data-setting]')) {
                 if (beingUsed(field)) continue;
                 const value = settings[field.dataset.setting];
+                // Shown as the daemon has it, it is refused no more.
+                accepted(field);
                 if (field.type === 'checkbox') {
                     field.checked = field.shown = value ?? false;
                     continue;
@@ -1530,6 +1532,11 @@
         function accepted(field) {
             field.refused = false;
             field.removeAttribute('aria-invalid');
+        }
+
+        // A refused text typed back to what is saved is refused no more.
+        function typedBack(field) {
+            if (field?.refused && field.value === (field.shown ?? '')) accepted(field);
         }
 
         // A refused text stays, to be corrected or sent again with Enter.
@@ -1866,7 +1873,10 @@
                     list.append(row);
                 }
                 if (!row.box.saving) row.box.checked = row.box.shown = send;
-                if (!beingUsed(row.pattern)) row.pattern.value = row.pattern.shown = except ?? '';
+                if (!beingUsed(row.pattern)) {
+                    row.pattern.value = row.pattern.shown = except ?? '';
+                    accepted(row.pattern);
+                }
             }
             if (!apps.length) list.textContent = tr('None has shown a notification yet.');
             // A save that dropped the focus to the page gives it back.
@@ -2303,7 +2313,10 @@
         // left as it is, and the rows of the alerts are changed in place.
         function showComputer(computer) {
             const name = document.getElementById('computer-name');
-            if (!beingUsed(name)) name.value = name.shown = computer.name;
+            if (!beingUsed(name)) {
+                name.value = name.shown = computer.name;
+                accepted(name);
+            }
             for (const box of ['visible', 'tray', 'browser']) {
                 const field = document.getElementById(`computer-${box}`);
                 if (!field.saving) field.checked = field.shown = computer[box];
@@ -2402,6 +2415,7 @@
                 row.append(file);
             }
             file.value = file.shown = alert.sound_file;
+            accepted(file);
         }
 
         // Reads what is set for this computer, or changes it, in the queue,
@@ -4714,6 +4728,7 @@
 
         // --- Init ---
 
+        document.addEventListener('input', (event) => typedBack(event.target));
         addEventListener('focus', () => { if (apiKey) askComputer().catch(() => {}); });
         
         signIn().then(() => {

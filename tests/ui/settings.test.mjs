@@ -1294,3 +1294,30 @@ test('an application box whose save and the reads after it fail goes back to wha
   await box.onchange();
   assert.equal(box.checked, true);
 });
+
+test('a refused field typed back to what is saved, or shown again, is no longer marked invalid', async () => {
+  let refuse = true;
+  const { ctx, set, save } = open(async (method, path, body) => {
+    if (method === 'PUT' && refuse) throw new Error('cannot write to "/x"');
+    return settings({ receive_folder: '/a' });
+  });
+  await save(null);
+  const field = set.receive_folder;
+  assert.equal(field.value, '/a');
+  field.value = '/x';
+  await save({ receive_folder: '/x' }, field);
+  assert.equal(field['attr_aria-invalid'], 'true');
+  // Typed back to what is saved.
+  field.value = '/a';
+  ctx.typedBack(field);
+  assert.equal(field['attr_aria-invalid'], undefined);
+  assert.equal(field.refused, false);
+  // Every input of the page is watched.
+  assert.match(page, /document\.addEventListener\('input', \(event\) => typedBack\(event\.target\)\);/);
+  // Refused again, then shown by a read once it holds what is saved.
+  field.value = '/x';
+  await save({ receive_folder: '/x' }, field);
+  field.value = '/a';
+  await save(null);
+  assert.equal(field['attr_aria-invalid'], undefined);
+});

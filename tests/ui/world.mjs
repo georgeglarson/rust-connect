@@ -88,7 +88,7 @@ export function commandWorld() {
 
 export function appsWorld() {
   const w = world();
-  w.run('showNotifyApps', 'saveNotifyApp', 'loadNotifyApps', 'beingUsed');
+  w.run('showNotifyApps', 'saveNotifyApp', 'loadNotifyApps', 'beingUsed', 'accepted');
   vm.runInContext('function enterSaves() {}', w.ctx);
   w.ctx.fetchAPI = async () => ({ data: { apps: [{ name: 'mail', send: true }, { name: 'chat', send: true, except: 'x' }] } });
   const list = w.doc.getElementById('notify-apps');

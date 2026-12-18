@@ -778,7 +778,7 @@ test('a computer save refused after the section was opened again marks nothing a
   (await next()).no(new Error('too long'));
   (await next()).ok(desk);
   await saving;
-  assert.equal(name.refused, undefined, 'not marked refused');
+  assert.ok(!name.refused, 'not marked refused');
   assert.equal(name['attr_aria-invalid'], undefined);
   assert.equal(events.length, 1);
   assert.equal(events[0][0], 'API_ERROR');
