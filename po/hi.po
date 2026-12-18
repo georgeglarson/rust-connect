@@ -3953,7 +3953,7 @@ msgstr "रुका हुआ"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;फ़ोन;टैबलेट;संदेश;सूचनाएँ;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

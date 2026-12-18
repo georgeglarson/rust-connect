@@ -1076,7 +1076,7 @@ msgstr "它没有提供任何命令。"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "It offers none. Phones never do."
-msgstr "它没有提供任何输出。手机从来都没有。"
+msgstr "它没有提供任何命令。手机从不提供命令。"
 
 # Machine translation.
 #: src/plugins/findthisdevice.rs
@@ -1992,7 +1992,7 @@ msgstr "按它的某个按键"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Press this key, after the text; repeat it for more"
-msgstr "在文本之后按此键；要按更多键可重复使用"
+msgstr "在文本之后按此键；需要多个按键时，请重复指定此选项"
 
 #: src/api/ui/index.html
 msgid "Previous"
@@ -2986,7 +2986,7 @@ msgstr "设备在这里移动指针和键入文字"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The device points at and turns slides"
-msgstr "设备指向并切换幻灯片"
+msgstr "设备可指向幻灯片并翻页"
 
 # Machine translation.
 #: src/plugins/sftp/mod.rs
@@ -3176,7 +3176,7 @@ msgstr "这台电脑："
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
-msgstr "此桌面环境不从程序获取任何功能。在它自己的设置中绑定如下命令：rust-connect ring NAME"
+msgstr "此桌面环境不接受程序设置的快捷键。请在它自己的设置中绑定命令，例如：rust-connect ring NAME"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3571,7 +3571,7 @@ msgstr "没有文件时使用系统自带的声音。“请勿打扰”会让所
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "用哪台设备写这条消息"
+msgstr "用哪台设备发送这条消息"
 
 # Machine translation.
 #: src/api/ui/index.html

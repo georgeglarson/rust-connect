@@ -339,7 +339,7 @@ msgstr "電量：{percent}%，充電中"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Between computers, in both directions"
-msgstr "電腦之間，雙向傳送"
+msgstr "電腦之間，雙向皆可"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1084,7 +1084,7 @@ msgstr "它沒有提供任何項目。"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "It offers none. Phones never do."
-msgstr "它沒有提供任何項目。手機從來都不會提供。"
+msgstr "它沒有提供任何指令。手機從不提供指令。"
 
 # Machine translation.
 #: src/plugins/findthisdevice.rs
@@ -1991,7 +1991,7 @@ msgstr "桌面通知"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Position"
-msgstr "位置"
+msgstr "播放位置"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2184,7 +2184,7 @@ msgstr "回覆 {name}"
 # Machine translation.
 #: src/plugins/notification/popup.rs
 msgid "Reply to {name}…"
-msgstr "回覆給 {name}…"
+msgstr "回覆 {name}…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3186,7 +3186,7 @@ msgstr "這台電腦："
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
-msgstr "這個桌面不會從程式接收任何指令。請在它自己的設定中綁定指令，例如：rust-connect ring NAME"
+msgstr "這個桌面環境不接受程式設定的快捷鍵。請在它自己的設定中綁定指令，例如：rust-connect ring NAME"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3581,7 +3581,7 @@ msgstr "沒有檔案時就是桌面本身的音效。「勿擾模式」會讓它
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "用哪台裝置撰寫這則訊息"
+msgstr "用哪台裝置傳送這則訊息"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3906,7 +3906,7 @@ msgstr "已暫停"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;手機;平板;訊息;簡訊;通知;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

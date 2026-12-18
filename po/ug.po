@@ -3936,7 +3936,7 @@ msgstr "توختىتىلدى"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;تېلېفون;تەبلىت;ئۇچۇرلار;ئۇقتۇرۇش;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

@@ -3931,7 +3931,7 @@ msgstr "مکث"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "تلفن؛android؛رایانک؛پیامک؛آگاهی؛kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;تلفن;رایانک;پیامک;آگاهی;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

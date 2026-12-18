@@ -3897,7 +3897,7 @@ msgstr "일시 정지됨"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;휴대폰;태블릿;메시지;문자;알림;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

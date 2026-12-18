@@ -3903,7 +3903,7 @@ msgstr "pausiert"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;Telefon;Handy;Nachrichten;Benachrichtigungen;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
