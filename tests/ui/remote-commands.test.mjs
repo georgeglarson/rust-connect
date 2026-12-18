@@ -224,7 +224,7 @@ test('a saved command stays saved when the list cannot be read after: Add clears
     throw new Error('list down');
   };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, crypto });
-  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'saveCommand', 'addCommand');
+  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'kept', 'saveCommand', 'addCommand');
   await w.ctx.addCommand(add);
   assert.equal(puts.length, 1);
   assert.equal(w.els['new-command-name'].value, '');
@@ -355,7 +355,7 @@ test('a field being typed in keeps the focus and its caret through a rebuild of 
 test('a command list reloaded after a save gives no focus back once a newer save has started', async () => {
   const w = rowsWorld(['a', 'b']);
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
-  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'saveCommand');
+  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'kept', 'saveCommand');
   w.ctx.fetchAPI = async (method) => {
     if (method === 'PUT') {
       // Another save is started meanwhile, and the page has the focus.

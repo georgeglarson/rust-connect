@@ -39,7 +39,7 @@ function open(answer) {
     logEvent() {},
   });
   // The queue and the helpers the section shares with the settings.
-  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused', 'accepted', 'putBack')}\n${section}`, ctx);
+  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'asSent', 'typedOtherThan', 'kept', 'markRefused', 'accepted', 'putBack')}\n${section}`, ctx);
   return { ctx, el, asked, later };
 }
 
@@ -404,7 +404,7 @@ function alertsWorld(alert) {
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
   vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'typedOtherThan', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'asSent', 'typedOtherThan', 'kept', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;
   return { ...w, computer, rows };
@@ -629,7 +629,7 @@ test('a saved sound file shows what was sent, also where an element has a part o
   Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'typedOtherThan', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'asSent', 'typedOtherThan', 'kept', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const file = w.els['computer-alerts'].children[0].parts.file;
   file.value = 'b.ogg';
@@ -918,4 +918,92 @@ test('a name still being saved waits for its own answer, even one that matches i
   await naming;
   assert.equal(name.shown, 'study');
   assert.equal(name['attr_aria-invalid'], undefined);
+});
+
+// ---- Panel 2 on the name fixes
+
+test('a name typed with spaces, timed out and kept as sent, is confirmed, and the line says Saved', async () => {
+  const { p, next } = byHand();
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.value = ' box ';
+  const saving = p.ctx.saveComputer({ name: 'box' }, name);
+  (await next()).no(new Error('The daemon did not answer in time'));
+  const read = await next();
+  assert.equal(p.el('computer-status').textContent, 'The daemon did not answer in time');
+  read.ok({ ...desk, name: 'box' });
+  await saving;
+  assert.equal(name.value, 'box');
+  assert.equal(name.shown, 'box');
+  assert.equal(name['attr_aria-invalid'], undefined);
+  assert.equal(p.el('computer-status').textContent, 'Saved');
+});
+
+test('a read after a failed save that shows it was not kept leaves the failure said', async () => {
+  const { p, next } = byHand();
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const tray = p.el('computer-tray');
+  tray.type = 'checkbox';
+  tray.checked = false;
+  const saving = p.ctx.saveComputer({ tray: false }, tray);
+  (await next()).no(new Error('read-only'));
+  (await next()).ok(desk);
+  await saving;
+  assert.equal(p.el('computer-status').textContent, 'read-only');
+  // Kept by the daemon after all: the line agrees.
+  tray.checked = false;
+  const again = p.ctx.saveComputer({ tray: false }, tray);
+  (await next()).no(new Error('The daemon did not answer in time'));
+  (await next()).ok({ ...desk, tray: false });
+  await again;
+  assert.equal(p.el('computer-status').textContent, 'Saved');
+  assert.equal(tray.checked, false);
+});
+
+test('a save kept after a failure, read in a later opening, says nothing there', async () => {
+  const { p, next } = byHand();
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const tray = p.el('computer-tray');
+  tray.type = 'checkbox';
+  tray.checked = false;
+  const saving = p.ctx.saveComputer({ tray: false }, tray);
+  p.el('computer').open = false;
+  await p.ctx.saveComputer();
+  p.el('computer').open = true;
+  const again = p.ctx.saveComputer();
+  p.el('computer-status').textContent = 'from the second';
+  (await next()).no(new Error('The daemon did not answer in time'));
+  (await next()).ok({ ...desk, tray: false });
+  await saving;
+  assert.equal(p.el('computer-status').textContent, 'from the second');
+  (await next()).ok({ ...desk, tray: false });
+  await again;
+});
+
+test('a name saved in an earlier opening is compared with what the daemon answered, not what was sent', async () => {
+  const { p, next } = byHand();
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.value = 'box';
+  const saving = p.ctx.saveComputer({ name: 'box' }, name);
+  p.el('computer').open = false;
+  await p.ctx.saveComputer();
+  p.el('computer').open = true;
+  const again = p.ctx.saveComputer();
+  (await next()).ok({ ...desk, name: 'Box' });
+  await saving;
+  assert.equal(name.shown, 'Box');
+  assert.equal(name.value, 'box', 'the value is the newer opening\'s');
+  (await next()).no(new Error('it said no'));
+  await again;
 });

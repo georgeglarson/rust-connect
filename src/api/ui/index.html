@@ -1527,11 +1527,31 @@
             return !!(field.saving || (typing && field.value !== (field.shown ?? '')));
         }
 
+        // A field's value as its save sends it: text trimmed, a number as one.
+        function asSent(field) {
+            if (field.type === 'number') return field.value === '' ? '' : String(Number(field.value));
+            return field.type === 'text' ? field.value.trim() : field.value;
+        }
+
+        // In use, and not already what the daemon has: a save that timed
+        // out may have been kept all the same.
+        function typedOtherThan(field, value) {
+            return beingUsed(field) && (field.saving || asSent(field) !== String(value ?? ''));
+        }
+
+        // Whether what the daemon holds has all that was sent.
+        function kept(sent, held) {
+            if (sent && typeof sent === 'object' && !Array.isArray(sent)) {
+                return !!held && typeof held === 'object' && Object.entries(sent).every(([key, value]) => kept(value, held[key]));
+            }
+            return JSON.stringify(sent) === JSON.stringify(held);
+        }
+
         // Each field of the form is named after the setting it shows.
         function showSettings(settings) {
             for (const field of document.querySelectorAll('[data-setting]')) {
-                if (beingUsed(field)) continue;
                 const value = settings[field.dataset.setting];
+                if (typedOtherThan(field, value)) continue;
                 // Shown as the daemon has it, it is refused no more.
                 accepted(field);
                 if (field.type === 'checkbox') {
@@ -1729,7 +1749,11 @@
                 // What the daemon holds after a refusal is read and shown.
                 if (saved === false) {
                     const res = await queueAPI((signal) => fetchAPI('GET', path, null, signal)).catch(() => null);
-                    if (res && here()) show(res);
+                    if (res && here()) {
+                        show(res);
+                        // Kept all the same: the line says so.
+                        if (kept(sent, res.data)) sayOn(status, tr('Saved'));
+                    }
                 }
                 return saved;
             } finally {
@@ -2359,12 +2383,6 @@
             }
         }
 
-        // In use, and not already what the daemon has: a save that timed
-        // out may have been kept all the same.
-        function typedOtherThan(field, value) {
-            return beingUsed(field) && (field.saving || field.value !== value);
-        }
-
         // Shows what is set for this computer. What the person is using is
         // left as it is, and the rows of the alerts are changed in place.
         function showComputer(computer) {
@@ -2557,7 +2575,7 @@
                 if (res) {
                     if (here()) sayOn(status, tr('Saved'));
                     if (field?.type === 'text') {
-                        const saved = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
+                        const saved = field.dataset.part === 'file' ? res.data.alerts[field.kind]?.sound_file : res.data.name;
                         // It was locked while it was saved: nothing typed is lost.
                         // An opening since keeps its own value and marks; only
                         // what the field is compared with is the daemon's.
@@ -2572,7 +2590,11 @@
                     if ('bluetooth' in sent) setTimeout(() => askComputer().catch(() => {}), 2000);
                     return true;
                 }
-                if (held) show(held.data);
+                if (held) {
+                    show(held.data);
+                    // Kept all the same: the line says so.
+                    if (here() && kept(sent, held.data)) sayOn(status, tr('Saved'));
+                }
                 return false;
             } finally {
                 if (field) {

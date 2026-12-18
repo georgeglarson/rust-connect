@@ -672,7 +672,7 @@ test('the settings read does not wipe what the plugin list said', async () => {
   let answer;
   w.ctx.fetchAPI = (method, path) => (path.endsWith('/plugins') ? Promise.reject(new Error('plugins down')) : new Promise((r) => { answer = r; }));
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
-  w.run('statusFor', 'enableField', 'saveSettings', 'loadFeatures');
+  w.run('statusFor', 'enableField', 'saveSettings', 'kept', 'loadFeatures');
   const features = w.ctx.loadFeatures();
   const read = w.ctx.saveSettings(null);
   await features;
@@ -1284,7 +1284,7 @@ test('a box toggled while an Enter save waits takes the keyboard, not the older 
 test('an application box whose save and the reads after it fail goes back to what the daemon said', async () => {
   const w = appsWorld();
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
-  w.run('statusFor', 'enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings');
+  w.run('statusFor', 'enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'kept');
   w.ctx.fetchAPI = async () => ({ data: { apps: [{ name: 'mail', send: true }] } });
   await w.ctx.loadNotifyApps();
   const box = rowOf(w.list, 'mail').box;
@@ -1349,4 +1349,49 @@ test('the clipboard size line ends at the size, and who takes files is a help li
   assert.match(markup, /class="w-6rem"> MB, a copied picture 100 MB at most<\/label><\/p>\s*<p id="clipboard-size-hint" class="hint">Computers only; phones take text\.<\/p>/);
   assert.match(markup, /data-setting="clipboard_max_mb"[^>]*aria-describedby="clipboard-size-hint"/);
   assert.doesNotMatch(markup, /computers only; phones take text\)/);
+});
+
+// ---- Panel 2: a setting the daemon kept after its save failed
+
+test('a folder whose save failed but which the daemon kept is shown as saved', async () => {
+  let failed = false;
+  const { set, els, save } = open(async (method, path, change) => {
+    if (method === 'PUT') { failed = true; throw new Error('The daemon did not answer in time'); }
+    return settings({ receive_folder: failed ? '/data/new' : '/data/old' });
+  });
+  await save();
+  set.receive_folder.value = ' /data/new ';
+  await save({ receive_folder: '/data/new' }, set.receive_folder);
+  assert.equal(set.receive_folder.value, '/data/new');
+  assert.equal(set.receive_folder.shown, '/data/new');
+  assert.ok(!set.receive_folder.refused);
+  assert.equal(set.receive_folder['attr_aria-invalid'], undefined);
+  assert.equal(els['status-receive_folder'].textContent, 'Saved');
+});
+
+test('a folder whose save failed and which the daemon did not keep stays as typed, the failure said', async () => {
+  const { set, els, save } = open(async (method) => {
+    if (method === 'PUT') throw new Error('cannot write to "/x"');
+    return settings({ receive_folder: '/data/old' });
+  });
+  await save();
+  set.receive_folder.value = '/x';
+  await save({ receive_folder: '/x' }, set.receive_folder);
+  assert.equal(set.receive_folder.value, '/x');
+  assert.ok(set.receive_folder.refused);
+  assert.equal(els['status-receive_folder'].textContent, 'cannot write to "/x"');
+});
+
+test('a number typed as the daemon now has it is confirmed; an empty one is not taken for 0', () => {
+  const { set, ctx } = open(async () => settings());
+  const size = set.clipboard_max_mb;
+  size.shown = '4';
+  size.value = '05';
+  ctx.showSettings(settings({ clipboard_max_mb: 5 }).data);
+  assert.equal(size.value, '5');
+  assert.equal(size.shown, '5');
+  size.value = '';
+  ctx.showSettings(settings({ clipboard_max_mb: 0 }).data);
+  assert.equal(size.value, '', 'left as typed');
+  assert.equal(size.shown, '5');
 });
