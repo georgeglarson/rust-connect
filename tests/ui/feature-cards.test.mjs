@@ -66,6 +66,12 @@ test('every known feature is in exactly one group', () => {
   assert.equal(known.groupFor('newthing'), 'other');
 });
 
+test('a long description does not squeeze the title', () => {
+  const css = page.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(css, /\.feature-title\s*\{[^}]*flex-shrink:\s*0/);
+  assert.match(css, /\.feature-title\s*\{[^}]*white-space:\s*nowrap/);
+});
+
 test('the page has the groups, in order, each card once', () => {
   const titles = [...pane.matchAll(/<h3 class="group-title">([^<]*)<\/h3>/g)].map((m) => m[1]);
   assert.deepEqual(titles, [...GROUPS.map((g) => g[1]), 'Other']);
@@ -97,6 +103,8 @@ test('the lists live in their cards, and each card has a switch with a name and 
   }
   for (const [plugin, card] of cards.map((c) => [c[1], c[2]])) {
     assert.match(card, /<label class="feature-title"><input type="checkbox" class="switch"[^>]*> <b class="feature-name">/, plugin);
+    const id = `about-${plugin}`;
+    assert.ok(card.includes(`aria-describedby="${id}"`) && card.includes(`<span class="feature-about" id="${id}">`), plugin);
     assert.match(card, /<p class="card-status" role="status"><\/p>\s*$/, plugin);
     assert.equal(card.includes('<fieldset class="feature-options"'), TABLE[plugin].length > 0 || plugin === 'runcommand', plugin);
   }
@@ -153,7 +161,7 @@ function build() {
       querySelectorAll: (sel) => root.all(sel),
     },
   });
-  vm.runInContext(`${tables}\n${page.slice(page.indexOf('function statusFor('), page.indexOf('// The box that shows a password'))}${page.slice(page.indexOf('// A card for a plugin that has'), page.indexOf('// The dialog opens on the computer'))}`, ctx);
+  vm.runInContext(`${tables}\nlet scrollToCommands = false;\n${page.slice(page.indexOf('function statusFor('), page.indexOf('// The box that shows a password'))}${page.slice(page.indexOf('// A card for a plugin that has'), page.indexOf('// The dialog opens on the computer'))}`, ctx);
   return { ctx, root, other, puts, card: (name) => root.all('[data-feature]').find((c) => c.dataset.feature === name) };
 }
 
@@ -165,6 +173,8 @@ test('an unknown plugin gets a card under Other', () => {
   assert.equal(other.style.display, '');
   assert.equal(made[0].querySelector('.feature-name').textContent, 'newthing');
   assert.equal(made[0].querySelector('input.switch').checked, true);
+  assert.equal(made[0].querySelector('input.switch').attr_aria_describedby ?? made[0].querySelector('input.switch')['attr_aria-describedby'], 'about-newthing');
+  assert.equal(made[0].querySelector('.feature-about').id, 'about-newthing');
   assert.equal(made[0].querySelector('.card-status').attr_role, 'status');
   assert.deepEqual(root.all('[data-group]').filter((g) => g.style.display === '').length, 1);
   // Reported again, it is not made twice; gone, Other hides.
@@ -201,10 +211,15 @@ test('a switch reports in its own card, and a refusal puts it back', async () =>
   const box = card('clipboard').querySelector('input.switch');
   const status = card('clipboard').querySelector('.card-status');
   box.checked = false;
+  const asked = [];
+  ctx.fetchAPI = async (...a) => { asked.push(a); return {}; };
   await ctx.switchFeature('clipboard', box);
+  assert.deepEqual(JSON.parse(JSON.stringify(asked)), [['PUT', '/devices/a/plugins/clipboard', { enabled: false }]]);
+  assert.equal(box.disabled, false);
   assert.deepEqual([status.textContent, card('clipboard').querySelector('.feature-options').disabled], ['Saved', true]);
   ctx.fetchAPI = async () => { throw new Error('read-only'); };
   box.checked = true;
   await ctx.switchFeature('clipboard', box);
   assert.deepEqual([box.checked, status.textContent, card('clipboard').querySelector('.feature-options').disabled], [false, 'read-only', true]);
+  assert.equal(box.disabled, false);
 });

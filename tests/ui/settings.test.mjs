@@ -25,13 +25,13 @@ function open(fetchAPI, hostname = 'localhost') {
     location: { hostname },
     document: {
       getElementById: (id) => (els[id] ??= id === 'group-other' ? { querySelector: () => ({}), replaceChildren() {} } : {}),
-      querySelectorAll: (selector) => (selector === '[data-setting]' ? Object.values(set) : []),
+      querySelectorAll: (selector) => (selector === '[data-setting]' ? Object.values(set) : selector === '.read-lock' ? [(els['settings-form'] ??= {})] : []),
       querySelector: (selector) => set[selector.match(/"(\w+)"/)[1]],
     },
   });
   const start = page.indexOf('let settingsSeq = 0;');
   const end = page.indexOf('async function refreshDeviceState(');
-  vm.runInContext(page.slice(start, end), ctx);
+  vm.runInContext(page.slice(page.indexOf('const FEATURES = {'), page.indexOf('function showSetup(')) + page.slice(start, end), ctx);
   return { ctx, els, set, save: ctx.saveSettings, reset: ctx.resetSettings };
 }
 const settings = (o) => ({ data: { receive_folder: null, clipboard_send: true, clipboard_send_passwords: true, ...o } });
@@ -564,7 +564,7 @@ test('a save that another selection overtook leaves the form to it', async () =>
   assert.equal(els['new-command'].value, 'half');
 });
 
-test('a link to the commands of a device opens them once', () => {
+test('a link to the commands of a device opens them once, and scrolls when their card is there', () => {
   const opened = [];
   const { ctx } = open(async () => settings());
   Object.assign(ctx, {
@@ -574,13 +574,61 @@ test('a link to the commands of a device opens them once', () => {
     selectDevice: (id) => opened.push(id),
     switchTab: (tab, button) => opened.push(tab, button),
   });
-  ctx.document.querySelectorAll = () => ['first', 'second'];
-  ctx.document.getElementById = () => ({ scrollIntoView: () => opened.push('seen') });
+  const was = ctx.document.querySelectorAll;
+  ctx.document.querySelectorAll = (selector) => (selector === '.tab' || selector === '#plugin-tabs .tab' ? ['first', 'second'] : was(selector));
+  const getElementById = ctx.document.getElementById;
+  ctx.document.getElementById = (id) => (id === 'commands-heading' ? { scrollIntoView: () => opened.push('seen') } : getElementById(id));
   ctx.openLinked([{ id: 'a' }]);
   assert.deepEqual(opened, [], 'not a device here');
   ctx.openLinked([{ id: 'a' }, { id: 'b' }]);
   ctx.openLinked([{ id: 'a' }, { id: 'b' }]);
-  assert.deepEqual(opened, ['/ui/', 'b', 'settings', 'second', 'seen']);
+  assert.deepEqual(opened, ['/ui/', 'b', 'settings', 'second'], 'nothing to scroll to yet');
+  ctx.showFeatures([{ name: 'share', enabled: true }]);
+  assert.deepEqual(opened.slice(4), [], 'no commands card reported');
+  ctx.openLinked([{ id: 'b' }]);
+  assert.equal(opened.includes('seen'), false);
+});
+
+test('the commands card is scrolled to once it is shown, not before', () => {
+  const opened = [];
+  const { ctx } = open(async () => settings());
+  Object.assign(ctx, {
+    TABS: [{ id: 'settings' }],
+    location: { hash: '#commands=b', pathname: '/ui/' },
+    history: { replaceState: () => { ctx.location.hash = ''; } },
+    selectDevice: () => ctx.resetSettings(),
+    switchTab: () => {},
+  });
+  const getElementById = ctx.document.getElementById;
+  ctx.document.getElementById = (id) => (id === 'commands-heading' ? { scrollIntoView: () => opened.push('seen') } : getElementById(id));
+  const was = ctx.document.querySelectorAll;
+  ctx.document.querySelectorAll = (selector) => (selector === '#plugin-tabs .tab' ? ['x'] : was(selector));
+  ctx.openLinked([{ id: 'b' }]);
+  assert.deepEqual(opened, []);
+  ctx.showFeatures([{ name: 'runcommand', enabled: true }]);
+  assert.deepEqual(opened, ['seen']);
+  ctx.showFeatures([{ name: 'runcommand', enabled: true }]);
+  assert.deepEqual(opened, ['seen'], 'once');
+});
+
+test('a failed read of the settings leaves the switches of the plugins alone', async () => {
+  const { ctx, els, save } = open(async () => { throw new Error('no'); });
+  await save(null);
+  assert.equal(els['settings-form'].disabled, true, 'settings stay shut');
+  assert.equal(els['settings-status'].textContent, 'no');
+  // The lock reaches only what is marked for it.
+  const queried = [];
+  const was = ctx.document.querySelectorAll;
+  ctx.document.querySelectorAll = (selector) => { queried.push(selector); return was(selector); };
+  await save(null);
+  assert.ok(queried.includes('.read-lock'));
+  const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
+  const pane = page.slice(page.indexOf('id="pane-settings"'), page.indexOf('id="pane-files"'));
+  assert.ok(!pane.includes('<fieldset id="settings-form"'));
+  for (const card of pane.split('<section class="feature"').slice(1)) {
+    const head = card.slice(0, card.includes('<fieldset') ? card.indexOf('<fieldset') : undefined);
+    assert.match(head, /class="switch"/, 'the switch is before any fieldset of its card');
+  }
 });
 
 test('a link to a new message passes on who it is for and how it begins', () => {
