@@ -1146,3 +1146,54 @@ test('a request the daemon never answers gives up after 30 seconds, says so in r
   assert.equal(await first, false);
   assert.equal(await second, true);
 });
+
+// ---- the follow-up to #184: put-back after a refused or failed write
+
+test('a refused number shows the value the daemon confirmed', async () => {
+  const { set, save, els } = open(async (method) => {
+    if (method === 'PUT') throw new Error('battery_at must be under 100');
+    return settings({ battery_at: 80 });
+  });
+  asText(set.battery_at);
+  await save(null);
+  set.battery_at.value = '100';
+  assert.equal(await save({ battery_at: 100 }, set.battery_at), false);
+  assert.equal(set.battery_at.value, '80');
+  assert.equal(els['status-battery_at'].textContent, 'battery_at must be under 100');
+});
+
+test('a choice and a box go back to what the daemon confirmed when the read after the refusal fails too', async () => {
+  let up = true;
+  const { set, save } = open(async (method) => {
+    if (!up || method === 'PUT') throw new Error('gone');
+    return settings({ notify_min_urgency: 'low', notify_icon: true });
+  });
+  await save(null);
+  up = false;
+  set.notify_min_urgency.value = 'critical';
+  await save({ notify_min_urgency: 'critical' }, set.notify_min_urgency);
+  assert.equal(set.notify_min_urgency.value, 'low');
+  set.notify_icon.checked = false;
+  await save({ notify_icon: false }, set.notify_icon);
+  assert.equal(set.notify_icon.checked, true);
+});
+
+test('a box put back by another answer is not turned over when the read after its refusal fails', async () => {
+  const answers = [];
+  const { set, save } = open((method, path, body) => new Promise((ok, no) => answers.push({ method, body, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const reading = save(null);
+  (await next()).ok(settings({ clipboard_send: true }));
+  await reading;
+  set.clipboard_send.checked = false;
+  const refused = save({ clipboard_send: false }, set.clipboard_send);
+  const other = save({ notify_icon: true }, set.notify_icon);
+  (await next()).no(new Error('read-only'));
+  // The other save is answered with what the daemon holds: the box is on.
+  (await next()).ok(settings({ clipboard_send: true, notify_icon: true }));
+  await other;
+  // The read after the refusal fails.
+  (await next()).no(new Error('gone'));
+  await refused;
+  assert.equal(set.clipboard_send.checked, true);
+});

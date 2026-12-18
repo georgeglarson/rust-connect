@@ -223,7 +223,7 @@ test('a saved command stays saved when the list cannot be read after: Add clears
     throw new Error('list down');
   };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, crypto });
-  w.run('enableField', 'markRefused', 'saveSettings', 'saveCommand', 'addCommand');
+  w.run('enableField', 'markRefused', 'putBack', 'saveSettings', 'saveCommand', 'addCommand');
   await w.ctx.addCommand(add);
   assert.equal(puts.length, 1);
   assert.equal(w.els['new-command-name'].value, '');

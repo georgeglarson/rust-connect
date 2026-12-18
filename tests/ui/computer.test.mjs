@@ -37,7 +37,7 @@ function open(answer) {
     setTimeout: (what) => later.push(what),
   });
   // The queue and the helpers the section shares with the settings.
-  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused')}\n${section}`, ctx);
+  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused', 'putBack')}\n${section}`, ctx);
   return { ctx, el, asked, later };
 }
 
@@ -226,6 +226,26 @@ test('after two Enter saves in a row only the newer takes the keyboard back, and
   assert.equal(p.ctx.document.activeElement, body);
 });
 
+test('a box that was not saved goes back to what the daemon confirmed, even when the read after it fails', async () => {
+  let reads = 0;
+  const p = open((method, body) => {
+    if (method === 'GET' && reads++) throw new Error('gone');
+    if (body?.tray === false) throw new Error('read-only');
+    return { ...desk, ...body };
+  });
+  await p.ctx.saveComputer();
+  const tray = p.el('computer-tray');
+  const visible = p.el('computer-visible');
+  tray.type = visible.type = 'checkbox';
+  assert.equal(tray.checked, true);
+  // Another save answered meanwhile shows the box as the daemon has it.
+  tray.checked = false;
+  visible.checked = false;
+  await Promise.all([p.ctx.saveComputer({ tray: false }, tray), p.ctx.saveComputer({ visible: false }, visible)]);
+  assert.equal(tray.checked, true);
+  assert.equal(visible.checked, false);
+});
+
 test('what no browser takes goes back to off', async () => {
   let found = false;
   let on = false;
@@ -382,7 +402,7 @@ function alertsWorld(alert) {
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
   vm.runInContext('let computerAddresses = [];', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'putBack');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;
   return { ...w, computer, rows };
@@ -607,7 +627,7 @@ test('a saved sound file shows what was sent, also where an element has a part o
   Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   vm.runInContext('let computerAddresses = [];', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'putBack');
   w.ctx.showComputer(computer);
   const file = w.els['computer-alerts'].children[0].parts.file;
   file.value = 'b.ogg';

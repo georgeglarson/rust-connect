@@ -1477,7 +1477,7 @@
                 if (beingUsed(field)) continue;
                 const value = settings[field.dataset.setting];
                 if (field.type === 'checkbox') {
-                    field.checked = value ?? false;
+                    field.checked = field.shown = value ?? false;
                     continue;
                 }
                 field.value = field.shown = String(value ?? '');
@@ -1504,6 +1504,13 @@
             field.enterSave = true;
             field.blur();
             field.enterSave = false;
+        }
+
+        // A box, choice or number the daemon did not take goes back to what it
+        // last confirmed; a refused text stays, to be corrected (markRefused).
+        function putBack(field) {
+            if (field.type === 'checkbox') field.checked = !!field.shown;
+            else field.value = field.shown ?? '';
         }
 
         // A refused text stays, to be corrected or sent again with Enter.
@@ -1640,16 +1647,15 @@
                     if (!here()) return undefined;
                     sayOn(status, tr(e.message), true);
                     // Only what is still in the field was refused.
-                    if (field?.type === 'text' && field.value === typed) markRefused(field);
+                    if (field?.type === 'text') {
+                        if (field.value === typed) markRefused(field);
+                    } else if (field) putBack(field);
                     return false;
                 });
-                // What the daemon holds after a refusal: a box goes back, a
-                // refused text stays; with no answer, the box goes back here.
+                // What the daemon holds after a refusal is read and shown.
                 if (saved === false) {
                     const res = await queueAPI((signal) => fetchAPI('GET', path, null, signal)).catch(() => null);
-                    if (!here()) return saved;
-                    if (res) show(res);
-                    else if (field?.type === 'checkbox') field.checked = !field.checked;
+                    if (res && here()) show(res);
                 }
                 return saved;
             } finally {
@@ -2195,7 +2201,7 @@
 
         function showShortcuts({ state, keys }) {
             const box = document.getElementById('computer-shortcuts');
-            if (!box.saving) box.checked = state !== 'off' && state !== 'refused';
+            if (!box.saving) box.checked = box.shown = state !== 'off' && state !== 'refused';
             const lines = [SHORTCUTS[state], ...keys.map((s) => `${s.keys}: ${s.does}`)];
             document.getElementById('computer-shortcut-keys').replaceChildren(...lines.map((line) => {
                 const row = document.createElement('div');
@@ -2207,7 +2213,7 @@
         function showWays(computer) {
             for (const way of ['lan', 'bluetooth']) {
                 const box = document.getElementById(`computer-${way}`);
-                if (!box.saving) box.checked = computer[way];
+                if (!box.saving) box.checked = box.shown = computer[way];
             }
             document.getElementById('computer-bluetooth-problem').textContent = computer.bluetooth_problem || '';
         }
@@ -2246,7 +2252,7 @@
             if (!beingUsed(name)) name.value = name.shown = computer.name;
             for (const box of ['visible', 'tray', 'browser']) {
                 const field = document.getElementById(`computer-${box}`);
-                if (!field.saving) field.checked = computer[box];
+                if (!field.saving) field.checked = field.shown = computer[box];
             }
             showShortcuts(computer.shortcuts);
             showWays(computer);
@@ -2320,7 +2326,7 @@
             row.alert = alert;
             for (const name of ['popup', 'sound']) {
                 const box = row.parts[name];
-                if (!box.saving) box.checked = alert[name];
+                if (!box.saving) box.checked = box.shown = alert[name];
             }
             let file = row.parts.file;
             if (file && beingUsed(file)) return;
@@ -2413,15 +2419,15 @@
                     answered();
                     sayOn(status, tr(e.message), true);
                     // Only what is still in the field was refused.
-                    if (field?.type === 'text' && field.value === typed) markRefused(field);
+                    if (field?.type === 'text') {
+                        if (field.value === typed) markRefused(field);
+                    } else if (field) putBack(field);
                     return false;
                 });
-                // What the daemon holds after a refusal: a box goes back, a
-                // refused text stays; with no answer, the box goes back here.
+                // What the daemon holds after a refusal is read and shown.
                 if (!saved) {
                     const res = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal)).catch(() => null);
                     if (res) show(res);
-                    else if (field?.type === 'checkbox') field.checked = !field.checked;
                 }
                 return saved;
             } finally {

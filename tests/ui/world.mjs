@@ -81,7 +81,7 @@ export function commandWorld() {
   const puts = [];
   w.ctx.fetchAPI = async (method, path, body) => { if (method === 'PUT') puts.push(body); return { data: {} }; };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, loadCommands: async () => {}, crypto });
-  w.run('statusFor', 'enableField', 'markRefused', 'saveSettings', 'saveCommand', 'addCommand');
+  w.run('statusFor', 'enableField', 'markRefused', 'putBack', 'saveSettings', 'saveCommand', 'addCommand');
   return { ...w, status, button, puts };
 }
 
