@@ -67,6 +67,10 @@
         .feature-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
         .feature-options { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
         .card-status { font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem; }
+        .feature-title { display: flex; align-items: center; gap: 0.75rem; }
+        .feature-about { color: var(--muted); font-size: 0.8rem; text-align: end; }
+        .feature-options:disabled { opacity: 0.5; }
+        .settings-column { max-width: 45rem; }
         .list { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 0.5rem 1rem; max-height: 300px; overflow-y: auto; font-size: 0.875rem; }
         .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
         .btn-row + .btn-row { margin-top: 1rem; }
@@ -449,114 +453,353 @@
                         </div>
                         
                         <!-- Per-device settings -->
-                        <div id="pane-settings" class="tab-pane card">
-                            <h3>What this device and this computer do for each other</h3>
-                            <div id="features"></div>
-                            <p id="features-status" role="status"></p>
-                            <h3 class="mt-lg">Settings for this device</h3>
+                        <div id="pane-settings" class="tab-pane">
+                            <div class="settings-column">
+                            <p id="settings-status" role="status" class="card-status"></p>
                             <fieldset id="settings-form" disabled>
-                            <h4>Folder for received files</h4>
-                            <div class="row">
-                                <input type="text" data-setting="receive_folder" aria-label="Folder for received files" placeholder="Downloads" onchange="saveSettings({ receive_folder: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this)" class="grow">
-                                <button id="choose-folder" class="secondary" onclick="chooseFolder()">Choose…</button>
+                            <div id="group-sharing" data-group="sharing" style="display:none">
+                                <h3 class="group-title">Sharing</h3>
+                            <section class="feature" data-feature="share" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('share', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <h4>Folder for received files</h4>
+                                    <div class="row">
+                                        <input type="text" data-setting="receive_folder" aria-label="Folder for received files" placeholder="Downloads" onchange="saveSettings({ receive_folder: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this)" class="grow">
+                                        <button id="choose-folder" class="secondary" onclick="chooseFolder()">Choose…</button>
+                                    </div>
+                                    <p data-tr class="hint"><code>%1</code> in it stands for the device's name.</p>
+                                    <p><label><input type="checkbox" data-setting="receive_files" onchange="saveSettings({ receive_files: this.checked }, this)"> Take files from this device</label></p>
+                                    <p><label>Links from it open here by themselves:
+                                        <select data-setting="open_links" onchange="saveSettings({ open_links: this.value }, this)" class="auto-width">
+                                            <option value="never">never, a popup has a button for it</option>
+                                            <option value="links">when shared as a link</option>
+                                            <option value="text">also when a shared text ends with one</option>
+                                        </select></label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="clipboard" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('clipboard', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p><label><input type="checkbox" data-setting="clipboard_send" onchange="saveSettings({ clipboard_send: this.checked }, this)"> Send what I copy to this device</label></p>
+                                    <p><label><input type="checkbox" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked }, this)"> Also send passwords copied from a password manager</label></p>
+                                    <p><label><input type="checkbox" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked }, this)"> Put what this device copies on my clipboard</label></p>
+                                    <p><label>Copied files and pictures, up to
+                                        <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) }, this)" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
+                                    <p class="hint">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="sftp" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('sftp', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p><label><input type="checkbox" data-setting="mount_files" onchange="saveSettings({ mount_files: this.checked }, this)"> Mount them whenever the device connects</label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
                             </div>
-                            <p data-tr class="hint"><code>%1</code> in it stands for the device's name.</p>
-                            <p><label><input type="checkbox" data-setting="receive_files" onchange="saveSettings({ receive_files: this.checked }, this)"> Take files from this device</label></p>
-                            <p><label>Links from it open here by themselves:
-                                <select data-setting="open_links" onchange="saveSettings({ open_links: this.value }, this)" class="auto-width">
-                                    <option value="never">never, a popup has a button for it</option>
-                                    <option value="links">when shared as a link</option>
-                                    <option value="text">also when a shared text ends with one</option>
-                                </select></label></p>
-                            <h4 class="mt-lg">Clipboard</h4>
-                            <p><label><input type="checkbox" data-setting="clipboard_send" onchange="saveSettings({ clipboard_send: this.checked }, this)"> Send what I copy to this device</label></p>
-                            <p><label><input type="checkbox" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked }, this)"> Also send passwords copied from a password manager</label></p>
-                            <p><label><input type="checkbox" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked }, this)"> Put what this device copies on my clipboard</label></p>
-                            <p><label>Copied files and pictures, up to
-                                <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) }, this)" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
-                            <p class="hint">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
-                            <h4 class="mt-lg">Notifications this computer sends to the device</h4>
-                            <p class="hint">They are sent once "Notifications from this computer" is on, above.</p>
-                            <p><label><input type="checkbox" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked }, this)"> With their picture</label></p>
-                            <p><label><input type="checkbox" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked }, this)"> With their text, not only the title</label></p>
-                            <p><label><input type="checkbox" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked }, this)"> None that go away after a time of their own</label></p>
-                            <p><label><input type="checkbox" data-setting="notify_away_only" onchange="saveSettings({ notify_away_only: this.checked }, this)"> Only while this computer is locked, or has been left alone for 5 minutes</label></p>
-                            <p class="hint">None is sent while "do not disturb" is on here.</p>
-                            <p><label>Least urgent one to send
-                                <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value }, this)" class="auto-width">
-                                    <option value="low">Low: all of them</option>
-                                    <option value="normal">Normal</option>
-                                    <option value="critical">Critical</option>
-                                </select></label></p>
-                            <p>From these applications, except where the title or text matches (a regular expression):</p>
-                            <div id="notify-apps"></div>
-                            <h4 id="commands-heading" class="mt-lg">Commands this device can run here</h4>
-                            <div id="offered-commands"></div>
-                            <div class="row">
-                                <input type="text" id="new-command-name" aria-label="Name of a new command" placeholder="Name" class="grow">
-                                <textarea id="new-command" rows="1" aria-label="What a new command runs" placeholder="What it runs, as in a terminal" class="grow-2"></textarea>
-                                <button onclick="addCommand()">Add</button>
-                                <select id="ready-made-commands" aria-label="Common commands" class="auto-width" onchange="fillInCommand(this)"></select>
+                            <div id="group-notifications" data-group="notifications" style="display:none">
+                                <h3 class="group-title">Notifications</h3>
+                            <section class="feature" data-feature="notification" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('notification', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="sendnotifications" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('sendnotifications', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p class="hint">They are sent once "Notifications from this computer" is on, above.</p>
+                                    <p><label><input type="checkbox" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked }, this)"> With their picture</label></p>
+                                    <p><label><input type="checkbox" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked }, this)"> With their text, not only the title</label></p>
+                                    <p><label><input type="checkbox" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked }, this)"> None that go away after a time of their own</label></p>
+                                    <p><label><input type="checkbox" data-setting="notify_away_only" onchange="saveSettings({ notify_away_only: this.checked }, this)"> Only while this computer is locked, or has been left alone for 5 minutes</label></p>
+                                    <p class="hint">None is sent while "do not disturb" is on here.</p>
+                                    <p><label>Least urgent one to send
+                                        <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value }, this)" class="auto-width">
+                                            <option value="low">Low: all of them</option>
+                                            <option value="normal">Normal</option>
+                                            <option value="critical">Critical</option>
+                                        </select></label></p>
+                                    <p>From these applications, except where the title or text matches (a regular expression):</p>
+                                    <div id="notify-apps"></div>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
                             </div>
-                            <h4 class="mt-lg">Locking</h4>
-                            <p><label><input type="checkbox" data-setting="unlock_computer" onchange="saveSettings({ unlock_computer: this.checked }, this)"> This device may unlock this computer, not only lock it</label></p>
-                            <h4 class="mt-lg">Mouse and keyboard</h4>
-                            <p class="hint">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once "Use it with this computer's mouse and keyboard" is on, above.</p>
-                            <p><label>The edge of the screen this device is behind:
-                                <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value }, this)" class="auto-width">
-                                    <option value="left">left edge</option>
-                                    <option value="right">right edge</option>
-                                    <option value="top">top edge</option>
-                                    <option value="bottom">bottom edge</option>
-                                </select></label></p>
-                            <p><label>What it moves when it points at slides:
-                                <select data-setting="presenter_pointer" onchange="saveSettings({ presenter_pointer: this.value }, this)" class="auto-width">
-                                    <option value="red_dot">a red dot</option>
-                                    <option value="electric">an electric spark</option>
-                                    <option value="mouse">the mouse pointer</option>
-                                </select></label></p>
-                            <h4 class="mt-lg">During a call on this device</h4>
-                            <p><label><input type="checkbox" data-setting="call_popup" onchange="saveSettings({ call_popup: this.checked }, this)"> Show who is calling</label></p>
-                            <p>While it rings:</p>
-                            <p><label><input type="checkbox" data-setting="call_ringing_pause" onchange="saveSettings({ call_ringing_pause: this.checked }, this)"> Pause music and video here</label></p>
-                            <p><label>This computer's sound:
-                                <select data-setting="call_ringing_volume" onchange="saveSettings({ call_ringing_volume: this.value }, this)" class="auto-width">
-                                    <option value="keep">as it is</option>
-                                    <option value="lower">lower</option>
-                                    <option value="mute">muted</option>
-                                </select></label></p>
-                            <p>Once you answer:</p>
-                            <p><label><input type="checkbox" data-setting="call_talking_pause" onchange="saveSettings({ call_talking_pause: this.checked }, this)"> Pause music and video here</label></p>
-                            <p><label>This computer's sound:
-                                <select data-setting="call_talking_volume" onchange="saveSettings({ call_talking_volume: this.value }, this)" class="auto-width">
-                                    <option value="keep">as it is</option>
-                                    <option value="lower">lower</option>
-                                    <option value="mute">muted</option>
-                                </select></label></p>
-                            <p><label><input type="checkbox" data-setting="call_talking_microphone" onchange="saveSettings({ call_talking_microphone: this.checked }, this)"> Mute this computer's microphone</label></p>
-                            <p><label><input type="checkbox" data-setting="call_resume" onchange="saveSettings({ call_resume: this.checked }, this)"> Put it all back when the call ends</label></p>
-                            <h4 class="mt-lg">Contacts</h4>
-                            <p><label>Names and pictures for its calls and messages come from:
-                                <select data-setting="contacts_from" onchange="saveSettings({ contacts_from: this.value }, this)" class="auto-width">
-                                    <option value="phone">the device itself</option>
-                                    <option value="computer">this computer's address book</option>
-                                </select></label></p>
-                            <h4 class="mt-lg">Battery of this device</h4>
-                            <p><label><input type="checkbox" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked }, this)"> Tell me when it is low</label></p>
-                            <p><label><input type="checkbox" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked }, this)"> Tell me when it is fully charged</label></p>
-                            <p><label>Tell me when it has charged to this percentage (0: do not):
-                                <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) }, this)" class="w-5rem"></label></p>
-                            <h4 class="mt-lg">Media</h4>
-                            <p><label><input type="checkbox" data-setting="show_players" onchange="saveSettings({ show_players: this.checked }, this)"> What plays on this device is a player of this desktop: media keys, panel, lock screen</label></p>
-                            <p><label><input type="checkbox" data-setting="share_players" onchange="saveSettings({ share_players: this.checked }, this)"> This device sees and controls what plays on this computer</label></p>
-                            <h4 class="mt-lg">Sound when this device looks for this computer</h4>
-                            <div class="row">
-                                <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" onchange="saveSettings({ ring_sound: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this)" class="grow">
-                                <button class="secondary" onclick="tryRingSound()">Try it</button>
+                            <div id="group-calls" data-group="calls" style="display:none">
+                                <h3 class="group-title">Calls and messages</h3>
+                            <section class="feature" data-feature="telephony" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('telephony', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p><label><input type="checkbox" data-setting="call_popup" onchange="saveSettings({ call_popup: this.checked }, this)"> Show who is calling</label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="pausemusic" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('pausemusic', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p>While it rings:</p>
+                                    <p><label><input type="checkbox" data-setting="call_ringing_pause" onchange="saveSettings({ call_ringing_pause: this.checked }, this)"> Pause music and video here</label></p>
+                                    <p><label>This computer's sound:
+                                        <select data-setting="call_ringing_volume" onchange="saveSettings({ call_ringing_volume: this.value }, this)" class="auto-width">
+                                            <option value="keep">as it is</option>
+                                            <option value="lower">lower</option>
+                                            <option value="mute">muted</option>
+                                        </select></label></p>
+                                    <p>Once you answer:</p>
+                                    <p><label><input type="checkbox" data-setting="call_talking_pause" onchange="saveSettings({ call_talking_pause: this.checked }, this)"> Pause music and video here</label></p>
+                                    <p><label>This computer's sound:
+                                        <select data-setting="call_talking_volume" onchange="saveSettings({ call_talking_volume: this.value }, this)" class="auto-width">
+                                            <option value="keep">as it is</option>
+                                            <option value="lower">lower</option>
+                                            <option value="mute">muted</option>
+                                        </select></label></p>
+                                    <p><label><input type="checkbox" data-setting="call_talking_microphone" onchange="saveSettings({ call_talking_microphone: this.checked }, this)"> Mute this computer's microphone</label></p>
+                                    <p><label><input type="checkbox" data-setting="call_resume" onchange="saveSettings({ call_resume: this.checked }, this)"> Put it all back when the call ends</label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="sms" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('sms', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="contacts" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('contacts', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p><label>Names and pictures for its calls and messages come from:
+                                        <select data-setting="contacts_from" onchange="saveSettings({ contacts_from: this.value }, this)" class="auto-width">
+                                            <option value="phone">the device itself</option>
+                                            <option value="computer">this computer's address book</option>
+                                        </select></label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="mmtelephony" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('mmtelephony', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
                             </div>
-                            <p><label><input type="checkbox" data-setting="ring_until_found" onchange="saveSettings({ ring_until_found: this.checked }, this)"> Ring until somebody is here, not once</label></p>
+                            <div id="group-media" data-group="media" style="display:none">
+                                <h3 class="group-title">Media and sound</h3>
+                            <section class="feature" data-feature="mpris" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('mpris', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p><label><input type="checkbox" data-setting="show_players" onchange="saveSettings({ show_players: this.checked }, this)"> What plays on this device is a player of this desktop: media keys, panel, lock screen</label></p>
+                                    <p><label><input type="checkbox" data-setting="share_players" onchange="saveSettings({ share_players: this.checked }, this)"> This device sees and controls what plays on this computer</label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="systemvolume" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('systemvolume', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="findmyphone" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('findmyphone', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="findthisdevice" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('findthisdevice', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <h4 class="mt-lg">Sound when this device looks for this computer</h4>
+                                    <div class="row">
+                                        <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" onchange="saveSettings({ ring_sound: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this)" class="grow">
+                                        <button class="secondary" onclick="tryRingSound()">Try it</button>
+                                    </div>
+                                    <p><label><input type="checkbox" data-setting="ring_until_found" onchange="saveSettings({ ring_until_found: this.checked }, this)"> Ring until somebody is here, not once</label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            </div>
+                            <div id="group-input" data-group="input" style="display:none">
+                                <h3 class="group-title">Mouse, keyboard and screen</h3>
+                            <section class="feature" data-feature="mousepad" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('mousepad', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="remotekeyboard" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('remotekeyboard', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="shareinputdevicesremote" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('shareinputdevicesremote', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="digitizer" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('digitizer', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="virtualmonitor" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('virtualmonitor', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="screensaver-inhibit" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('screensaver-inhibit', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="shareinputdevices" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('shareinputdevices', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p class="hint">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once "Use it with this computer's mouse and keyboard" is on, above.</p>
+                                    <p><label>The edge of the screen this device is behind:
+                                        <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value }, this)" class="auto-width">
+                                            <option value="left">left edge</option>
+                                            <option value="right">right edge</option>
+                                            <option value="top">top edge</option>
+                                            <option value="bottom">bottom edge</option>
+                                        </select></label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="presenter" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('presenter', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p><label>What it moves when it points at slides:
+                                        <select data-setting="presenter_pointer" onchange="saveSettings({ presenter_pointer: this.value }, this)" class="auto-width">
+                                            <option value="red_dot">a red dot</option>
+                                            <option value="electric">an electric spark</option>
+                                            <option value="mouse">the mouse pointer</option>
+                                        </select></label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="lock" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('lock', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p><label><input type="checkbox" data-setting="unlock_computer" onchange="saveSettings({ unlock_computer: this.checked }, this)"> This device may unlock this computer, not only lock it</label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            </div>
+                            <div id="group-commands" data-group="commands" style="display:none">
+                                <h3 class="group-title">Commands</h3>
+                            <section class="feature" data-feature="runcommand" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('runcommand', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <h4 id="commands-heading" class="mt-lg">Commands this device can run here</h4>
+                                    <div id="offered-commands"></div>
+                                    <div class="row">
+                                        <input type="text" id="new-command-name" aria-label="Name of a new command" placeholder="Name" class="grow">
+                                        <textarea id="new-command" rows="1" aria-label="What a new command runs" placeholder="What it runs, as in a terminal" class="grow-2"></textarea>
+                                        <button onclick="addCommand()">Add</button>
+                                        <select id="ready-made-commands" aria-label="Common commands" class="auto-width" onchange="fillInCommand(this)"></select>
+                                    </div>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="remotecommands" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('remotecommands', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            </div>
+                            <div id="group-status" data-group="status" style="display:none">
+                                <h3 class="group-title">Status</h3>
+                            <section class="feature" data-feature="battery" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('battery', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <fieldset class="feature-options">
+                                    <p><label><input type="checkbox" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked }, this)"> Tell me when it is low</label></p>
+                                    <p><label><input type="checkbox" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked }, this)"> Tell me when it is fully charged</label></p>
+                                    <p><label>Tell me when it has charged to this percentage (0: do not):
+                                        <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) }, this)" class="w-5rem"></label></p>
+                                </fieldset>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="connectivity" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('connectivity', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            <section class="feature" data-feature="ping" style="display:none">
+                                <div class="feature-head">
+                                    <label class="feature-title"><input type="checkbox" class="switch" onchange="switchFeature('ping', this)"> <b class="feature-name"></b></label>
+                                    <span class="feature-about"></span>
+                                </div>
+                                <p class="card-status" role="status"></p>
+                            </section>
+                            </div>
+                            <div id="group-other" data-group="other" style="display:none">
+                                <h3 class="group-title">Other</h3>
+                            </div>
                             </fieldset>
-                            <p id="settings-status" role="status" class="mt-md"></p>
+                            </div>
                         </div>
 
                         <!-- SFTP & Share -->
@@ -586,7 +829,6 @@
                             </div>
                             <p id="sftp-status" class="hint">Opens them in this computer's file manager.</p>
                             <div id="sftp-info"></div>
-                            <p><label><input type="checkbox" data-setting="mount_files" onchange="saveSettings({ mount_files: this.checked }, this)"> Mount them whenever the device connects</label></p>
                         </div>
                         
                         <!-- System Volume -->
@@ -752,6 +994,22 @@
             telephony: [tr('Calls'), tr('Who is calling is shown here')],
             mmtelephony: [tr("Calls on this computer's modem"), tr('Another computer shows who is calling')],
         };
+
+        // Where each plugin's card sits, most used first.
+        const FEATURE_GROUPS = [
+            { id: 'sharing', label: tr('Sharing'), features: ['share', 'clipboard', 'sftp'] },
+            { id: 'notifications', label: tr('Notifications'), features: ['notification', 'sendnotifications'] },
+            { id: 'calls', label: tr('Calls and messages'), features: ['telephony', 'pausemusic', 'sms', 'contacts', 'mmtelephony'] },
+            { id: 'media', label: tr('Media and sound'), features: ['mpris', 'systemvolume', 'findmyphone', 'findthisdevice'] },
+            { id: 'input', label: tr('Mouse, keyboard and screen'), features: ['mousepad', 'remotekeyboard', 'shareinputdevicesremote', 'digitizer', 'virtualmonitor', 'screensaver-inhibit', 'shareinputdevices', 'presenter', 'lock'] },
+            { id: 'commands', label: tr('Commands'), features: ['runcommand', 'remotecommands'] },
+            { id: 'status', label: tr('Status'), features: ['battery', 'connectivity', 'ping'] },
+        ];
+
+        // The group of a plugin, 'other' for one that is not known.
+        function groupFor(plugin) {
+            return FEATURE_GROUPS.find((group) => group.features.includes(plugin))?.id ?? 'other';
+        }
 
         function showSetup() {
             document.getElementById('setup-screen').style.display = 'block';
@@ -1107,18 +1365,18 @@
         function resetSettings() {
             settingsSeq++;
             document.getElementById('settings-form').disabled = true;
-            document.getElementById('features').textContent = '';
-            document.getElementById('features-status').textContent = '';
+            showFeatures([]);
             showSettings({});
             document.getElementById('notify-apps').textContent = '';
             document.getElementById('offered-commands').textContent = '';
             document.getElementById('new-command-name').value = '';
             document.getElementById('new-command').value = '';
             document.getElementById('settings-status').textContent = '';
+            for (const status of document.querySelectorAll('.card-status')) status.textContent = '';
         }
 
         // Where a field says how it went: the status line of its card, or
-        // the one at the bottom of the tab.
+        // the one at the top of the tab.
         function statusFor(field) {
             return field?.closest?.('[data-feature]')?.querySelector('.card-status')
                 ?? document.getElementById('settings-status');
@@ -1195,32 +1453,69 @@
             if (res && turn === featuresSeq && currentDeviceId === device) showFeatures(res.data.plugins);
         }
 
+        // A card for a plugin that has no place in the page, with only its switch.
+        function otherCard(name) {
+            const card = document.createElement('section');
+            card.className = 'feature';
+            card.dataset.feature = name;
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.className = 'switch';
+            box.onchange = () => switchFeature(name, box);
+            const title = document.createElement('b');
+            title.className = 'feature-name';
+            const label = document.createElement('label');
+            label.className = 'feature-title';
+            label.append(box, ' ', title);
+            const about = document.createElement('span');
+            about.className = 'feature-about';
+            const head = document.createElement('div');
+            head.className = 'feature-head';
+            head.append(label, about);
+            const status = document.createElement('p');
+            status.className = 'card-status';
+            status.setAttribute('role', 'status');
+            card.append(head, status);
+            return card;
+        }
+
+        // Shows the card of each plugin the daemon reports, with its switch
+        // as the daemon has it, and hides the others, and a group without any.
+        // The options of a switched-off feature are faded: nothing is written.
         function showFeatures(plugins) {
-            const row = ({ name, enabled }) => {
+            const other = document.getElementById('group-other');
+            const heading = other.querySelector('.group-title');
+            const unknown = plugins.filter(({ name }) => groupFor(name) === 'other');
+            other.replaceChildren(heading, ...unknown.map(({ name }) => otherCard(name)));
+            const reported = new Map(plugins.map(({ name, enabled }) => [name, enabled]));
+            const used = new Set();
+            for (const card of document.querySelectorAll('[data-feature]')) {
+                const name = card.dataset.feature;
+                const shown = reported.has(name);
+                card.style.display = shown ? '' : 'none';
+                if (!shown) continue;
+                used.add(card.closest('[data-group]'));
                 const [label, what] = FEATURES[name] || [name, ''];
-                const row = document.createElement('label');
-                row.className = 'plain-row';
-                const box = document.createElement('input');
-                box.type = 'checkbox';
-                box.checked = enabled;
-                box.onchange = () => switchFeature(name, box);
-                const about = document.createElement('span');
-                about.className = 'hint';
-                about.textContent = ` ${what}`;
-                row.append(box, ` ${label}`, about);
-                return [label, row];
-            };
-            const rows = plugins.map(row).sort(([a], [b]) => a.localeCompare(b));
-            document.getElementById('features').replaceChildren(...rows.map(([, row]) => row));
+                card.querySelector('.feature-name').textContent = label;
+                card.querySelector('.feature-about').textContent = what;
+                card.querySelector('input.switch').checked = reported.get(name);
+                const options = card.querySelector('.feature-options');
+                if (options) options.disabled = !reported.get(name);
+            }
+            for (const group of document.querySelectorAll('[data-group]')) group.style.display = used.has(group) ? '' : 'none';
         }
 
         async function switchFeature(name, box) {
             const device = currentDeviceId;
-            const status = document.getElementById('features-status');
+            const status = statusFor(box);
+            const options = box.closest('[data-feature]')?.querySelector('.feature-options');
             box.disabled = true;
             try {
                 await fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked });
-                if (currentDeviceId === device) status.textContent = tr('Saved');
+                if (currentDeviceId === device) {
+                    status.textContent = tr('Saved');
+                    if (options) options.disabled = !box.checked;
+                }
             } catch (e) {
                 box.checked = !box.checked;
                 if (currentDeviceId === device) status.textContent = tr(e.message);

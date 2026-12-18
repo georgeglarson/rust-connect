@@ -326,11 +326,6 @@ msgid "Battery low or charged"
 msgstr "ਬੈਟਰੀ ਘੱਟ ਹੈ ਜਾਂ ਚਾਰਜ ਹੋ ਗਈ"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "ਇਸ ਡਿਵਾਈਸ ਦੀ ਬੈਟਰੀ"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "ਬੈਟਰੀ: {percent}%"
@@ -736,11 +731,6 @@ msgstr "ਡਰਾਅਿੰਗ ਟੈਬਲਿਟ"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "ਫਾਈਲਾਂ, ਲਿਖਤ ਜਾਂ ਲਿੰਕ ਇੱਥੇ ਛੱਡੋ, ਜਾਂ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਕਾਲ ਦੌਰਾਨ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1318,11 +1308,6 @@ msgstr "ਸਕ੍ਰੀਨ ਲਾਕ ਕਰੋ"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "ਲਾਕ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "ਲੌਗ"
 
@@ -1415,11 +1400,6 @@ msgstr "ਡਿਵਾਈਸ ਕਨੈਕਟ ਹੋਣ ਉੱਤੇ ਹਰ ਵਾ�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "ਡਿਵਾਈਸ ਕਨੈਕਟ ਹੋਣ ਉੱਤੇ ਹਰ ਵਾਰ ਉਨ੍ਹਾਂ ਨੂੰ ਮਾਊਂਟ ਕਰੋ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "ਮਾਊਸ ਅਤੇ ਕੀਬੋਰਡ"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1693,11 +1673,6 @@ msgstr "ਨੋਟੀਫਿਕੇਸ਼ਨ"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "ਇਸ ਕੰਪਿਊਟਰ ਤੋਂ ਨੋਟੀਫਿਕੇਸ਼ਨ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "ਜੋ ਨੋਟੀਫਿਕੇਸ਼ਨ ਇਹ ਕੰਪਿਊਟਰ ਡਿਵਾਈਸ ਨੂੰ ਭੇਜਦਾ ਹੈ"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2549,11 +2524,6 @@ msgstr "ਕਨੈਕਟ ਕੀਤੇ ਡਿਵਾਈਸਾਂ 'ਤੇ ਕਲਿ�
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "ਸੈਟਿੰਗਾਂ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "ਇਸ ਡਿਵਾਈਸ ਦੀਆਂ ਸੈਟਿੰਗਾਂ"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3445,11 +3415,6 @@ msgstr "ਜਦੋਂ ਡਿਵਾਈਸ ਸਲਾਈਡਾਂ ਵੱਲ ਇਸ�
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "ਡਿਵਾਈਸ ਕੀ ਦਿਖਾਉੰਦਾ ਹੈ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "ਇਹ ਡਿਵਾਈਸ ਅਤੇ ਇਹ ਕੰਪਿਊਟਰ ਇੱਕ-ਦੂਜੇ ਲਈ ਕੀ ਕਰਦੇ ਹਨ"
 
 # Machine translation.
 #: src/api/ui/index.html

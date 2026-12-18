@@ -322,11 +322,6 @@ msgid "Battery low or charged"
 msgstr "Bateria malplena aŭ ŝargita"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Baterio de ĉi tiu aparato"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Baterio: {percent}%"
@@ -731,11 +726,6 @@ msgstr "Desenotabulo"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Faligu dosierojn, tekston aŭ ligilojn ĉi tie, aŭ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Dum voko sur ĉi tiu aparato"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1313,11 +1303,6 @@ msgstr "Ŝlosi la ekranon"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Ŝlosado"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Registro"
 
@@ -1410,11 +1395,6 @@ msgstr "Munti la dosierojn de la aparato ĉiufoje kiam ĝi konektiĝas"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Munti ilin ĉiufoje kiam la aparato konektiĝas"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Muso kaj klavaro"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1686,11 +1666,6 @@ msgstr "Sciigoj"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Sciigoj de ĉi tiu komputilo"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Sciigoj kiujn ĉi tiu komputilo sendas al la aparato"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2536,11 +2511,6 @@ msgstr "Agordi la enhavon de la tondujo sur konektitaj aparatoj"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Agordoj"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Agordoj por ĉi tiu aparato"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3430,11 +3400,6 @@ msgstr "Kion la aparato movas, kiam ĝi montras lumbildojn"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Kion la aparato montras"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Kion ĉi tiu aparato kaj ĉi tiu komputilo faras unu por la alia"
 
 # Machine translation.
 #: src/api/ui/index.html

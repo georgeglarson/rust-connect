@@ -326,11 +326,6 @@ msgid "Battery low or charged"
 msgstr "Battery low or charged"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Battery of this device"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Battery: {percent}%"
@@ -736,11 +731,6 @@ msgstr "Drawing tablet"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Drop files, text or links here, or"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "During a call on this device"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1318,11 +1308,6 @@ msgstr "Lock the screen"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Locking"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Log"
 
@@ -1415,11 +1400,6 @@ msgstr "Mount the device's files whenever it connects"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Mount them whenever the device connects"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Mouse and keyboard"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1693,11 +1673,6 @@ msgstr "Notifications"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Notifications from this computer"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Notifications this computer sends to the device"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2548,11 +2523,6 @@ msgstr "Set the clipboard content on connected devices"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Settings"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Settings for this device"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3444,11 +3414,6 @@ msgstr "What the device moves when it points at slides"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "What the device shows"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "What this device and this computer do for each other"
 
 # Machine translation.
 #: src/api/ui/index.html

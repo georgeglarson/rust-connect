@@ -326,11 +326,6 @@ msgid "Battery low or charged"
 msgstr "Batería baixa ou cargada"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Batería deste dispositivo"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Batería: {percent}%"
@@ -731,11 +726,6 @@ msgstr "Tábleta de debuxo"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Solte aquí ficheiros, texto ou ligazóns, ou"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Durante unha chamada neste dispositivo"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1309,11 +1299,6 @@ msgstr "Bloquear a pantalla"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Bloqueando"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Rexistro"
 
@@ -1405,11 +1390,6 @@ msgstr "Montar os ficheiros do dispositivo cada vez que se conecta"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Montalos cada vez que o dispositivo se conecta"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Rato e teclado"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1680,11 +1660,6 @@ msgstr "Notificacións"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Notificacións deste ordenador"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Notificacións que este ordenador envía ao dispositivo"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2526,11 +2501,6 @@ msgstr "Establecer o contido do portapapeis nos dispositivos conectados"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Configuración"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Configuración deste dispositivo"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3418,11 +3388,6 @@ msgstr "O que move o dispositivo cando apunta as diapositivas"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "O que amosa o dispositivo"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "O que este dispositivo e este ordenador fan o un polo outro"
 
 # Machine translation.
 #: src/api/ui/index.html

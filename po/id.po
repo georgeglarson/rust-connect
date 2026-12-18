@@ -326,11 +326,6 @@ msgid "Battery low or charged"
 msgstr "Baterai lemah atau terisi penuh"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Baterai peranti ini"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Baterai: {percent}%"
@@ -732,11 +727,6 @@ msgstr "Tablet gambar"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Jatuhkan berkas, teks atau tautan di sini, atau"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Selama panggilan di peranti ini"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1311,11 +1301,6 @@ msgstr "Kunci layar"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Mengunci"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Log"
 
@@ -1408,11 +1393,6 @@ msgstr "Kaitkan berkas peranti setiap kali ia terhubung"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Kaitkan setiap kali peranti terhubung"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Tetikus dan papan ketik"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1683,11 +1663,6 @@ msgstr "Notifikasi"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Notifikasi dari komputer ini"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Notifikasi yang dikirim komputer ini ke peranti"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2534,11 +2509,6 @@ msgstr "Atur isi papan klip pada peranti yang terkoneksi"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Pengaturan"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Pengaturan untuk peranti ini"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3427,11 +3397,6 @@ msgstr "Yang digerakkan peranti ketika ia menunjuk slide"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Yang ditunjukkan peranti"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Yang dikerjakan peranti ini dan komputer ini satu sama lain"
 
 # Machine translation.
 #: src/api/ui/index.html

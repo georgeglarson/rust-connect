@@ -327,11 +327,6 @@ msgid "Battery low or charged"
 msgstr "Bateria baixa ou carregada"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Bateria deste dispositivo"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Bateria: {percent}%"
@@ -731,11 +726,6 @@ msgstr "Mesa digitalizadora"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Solte arquivos, textos ou links aqui, ou"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Durante uma chamada neste dispositivo"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1309,11 +1299,6 @@ msgstr "Bloquear a tela"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Bloqueando"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Registro"
 
@@ -1404,11 +1389,6 @@ msgstr "Montar os arquivos do dispositivo sempre que ele se conectar"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Montar os arquivos sempre que o dispositivo se conectar"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Mouse e teclado"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1679,11 +1659,6 @@ msgstr "Notificações"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Notificações deste computador"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Notificações que este computador envia para o dispositivo"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2525,11 +2500,6 @@ msgstr "Definir o conteúdo da área de transferência nos dispositivos conectad
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Configurações"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Configurações deste dispositivo"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3417,11 +3387,6 @@ msgstr "O que o dispositivo move quando aponta para slides"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "O que o dispositivo mostra"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "O que este dispositivo e este computador fazem um pelo outro"
 
 # Machine translation.
 #: src/api/ui/index.html

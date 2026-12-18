@@ -324,11 +324,6 @@ msgid "Battery low or charged"
 msgstr "Ниска батерия или заредена"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Батерията на това устройство"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Батерия: {percent}%"
@@ -729,11 +724,6 @@ msgstr "Графичен планшет"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Пуснете тук файлове, текст или връзки, или"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "По време на разговор на това устройство"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1307,11 +1297,6 @@ msgstr "Заключване на екрана"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Заключване"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Журнал"
 
@@ -1402,11 +1387,6 @@ msgstr "Монтиране на файловете на устройството
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Монтиране на файловете при всяко свързване на устройството"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Мишка и клавиатура"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1677,11 +1657,6 @@ msgstr "Известия"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Известия от този компютър"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Известия, които този компютър изпраща към устройството"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2523,11 +2498,6 @@ msgstr "Задаване на съдържанието на клипборда �
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Настройки"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Настройки за това устройство"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3415,11 +3385,6 @@ msgstr "Какво премества устройството, когато с�
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Какво показва устройството"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Какво правят това устройство и този компютър един за друг"
 
 # Machine translation.
 #: src/api/ui/index.html

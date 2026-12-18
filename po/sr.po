@@ -327,11 +327,6 @@ msgid "Battery low or charged"
 msgstr "Батерија ниска или напуњена"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Батерија овог уређаја"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Батерија: {percent}%"
@@ -732,11 +727,6 @@ msgstr "Графичка табла"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Овде препустите фајлове, текст или везе, или"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Током позива на овом уређају"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1310,11 +1300,6 @@ msgstr "Закључај екран"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Закључавање"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Дневник"
 
@@ -1405,11 +1390,6 @@ msgstr "монтира фајлове уређаја сваки пут ка се
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Монтирај их сваки пут ка се уређај повеже"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Миш и тастатура"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1680,11 +1660,6 @@ msgstr "Обавештења"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Обавештења са овог рачунара"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Обавештења која овај рачунар шаље уређају"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2531,11 +2506,6 @@ msgstr "Постави садржај клипборда на повезаним
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Поставке"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Поставке за овај уређај"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3425,11 +3395,6 @@ msgstr "Шта уређај помера када показује на слај
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Шта уређај приказује"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Шта овај уређај и овај рачунар чине једни за другог"
 
 # Machine translation.
 #: src/api/ui/index.html

@@ -328,11 +328,6 @@ msgid "Battery low or charged"
 msgstr "बैटरी कम या चार्ज हो गई"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "इस उपकरण की बैटरी"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "बैटरी: {percent}%"
@@ -744,11 +739,6 @@ msgstr "ड्रॉइंग टैबलेट"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "फ़ाइलें, पाठ या कड़ियाँ यहाँ छोड़ें, या"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "इस उपकरण पर हो रही कॉल के दौरान"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1326,11 +1316,6 @@ msgstr "स्क्रीन पर ताला लगाएँ"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "ताला लगाया जा रहा है"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "लॉग"
 
@@ -1423,11 +1408,6 @@ msgstr "जब भी उपकरण जुड़े, उसकी फ़ाइ
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "जब भी उपकरण जुड़े, उन्हें माउंट करें"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "माउस और कीबोर्ड"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1703,11 +1683,6 @@ msgstr "सूचनाएँ"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "इस कंप्यूटर से सूचनाएँ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "वे सूचनाएँ जो यह कंप्यूटर उपकरण को भेजता है"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2571,11 +2546,6 @@ msgstr "जुड़े हुए उपकरणों पर क्लिप�
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "सेटिंग्स"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "इस उपकरण की सेटिंग्स"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3469,11 +3439,6 @@ msgstr "स्लाइड की तरफ़ संकेत करने प�
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "उपकरण क्या दिखाता है"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "यह उपकरण और यह कंप्यूटर एक-दूसरे के लिए क्या करते हैं"
 
 # Machine translation.
 #: src/api/ui/index.html

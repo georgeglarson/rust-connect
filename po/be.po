@@ -323,11 +323,6 @@ msgid "Battery low or charged"
 msgstr "Акумулятар разраджаны або зараджаны"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Акумулятар гэтай прылады"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Акумулятар: {percent}%"
@@ -733,11 +728,6 @@ msgstr "Планшэт для малявання"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Перацяніце сюды файлы, тэкст або спасылкі, або"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Падчас выкліку на гэтай прыладзе"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1313,11 +1303,6 @@ msgstr "Заблакіраваць экран"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Блакіроўка"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Журнал"
 
@@ -1410,11 +1395,6 @@ msgstr "Падлучаць файлы прылады кожны раз, калі
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Падлучаць іх кожны раз, калі прылада падключаецца"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Мыш і клавіятура"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1687,11 +1667,6 @@ msgstr "Апавяшчэнні"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Апавяшчэнні ад гэтага камп'ютара"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Апавяшчэнні, якія гэты камп'ютар адпраўляе на прыладу"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2553,11 +2528,6 @@ msgstr "Задаць змесціва буфера абмену на падкл�
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Налады"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Налады гэтай прылады"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3447,11 +3417,6 @@ msgstr "Што перамяшчае прылада, калі ўказвае на
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Што паказвае прылада"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Што гэтая прылада і гэты камп'ютар робяць адзін для аднаго"
 
 # Machine translation.
 #: src/api/ui/index.html

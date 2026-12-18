@@ -322,11 +322,6 @@ msgid "Battery low or charged"
 msgstr "Acumulator scăzut sau încărcat"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Acumulatorul acestui dispozitiv"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Acumulator: {percent}%"
@@ -726,11 +721,6 @@ msgstr "Planșetă grafică"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Trageți aici fișiere, text sau legături, sau"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "În timpul unui apel pe acest dispozitiv"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1304,11 +1294,6 @@ msgstr "Blochează ecranul"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Se blochează"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Jurnal"
 
@@ -1399,11 +1384,6 @@ msgstr "Montează fișierele dispozitivului de fiecare dată când se conecteaz�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Montează-le de fiecare dată când dispozitivul se conectează"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Șoricel și tastatură"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1674,11 +1654,6 @@ msgstr "Notificări"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Notificări de la acest calculator"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Notificări pe care acest calculator le trimite dispozitivului"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2520,11 +2495,6 @@ msgstr "Setează conținutul clipboard-ului pe dispozitivele conectate"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Configurări"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Configurări pentru acest dispozitiv"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3412,11 +3382,6 @@ msgstr "Ce deplasează dispozitivul când indică spre prezentări"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Ce afișează dispozitivul"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Ce fac acest dispozitiv și acest computer unul pentru altul"
 
 # Machine translation.
 #: src/api/ui/index.html

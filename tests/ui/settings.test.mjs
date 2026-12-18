@@ -24,8 +24,8 @@ function open(fetchAPI, hostname = 'localhost') {
     fetchAPI,
     location: { hostname },
     document: {
-      getElementById: (id) => (els[id] ??= {}),
-      querySelectorAll: () => Object.values(set),
+      getElementById: (id) => (els[id] ??= id === 'group-other' ? { querySelector: () => ({}), replaceChildren() {} } : {}),
+      querySelectorAll: (selector) => (selector === '[data-setting]' ? Object.values(set) : []),
       querySelector: (selector) => set[selector.match(/"(\w+)"/)[1]],
     },
   });
@@ -596,42 +596,31 @@ test('a link to a new message passes on who it is for and how it begins', () => 
   assert.deepEqual(written, ['b', '+1555,+1556', 'a/b &c']);
 });
 
-// Enough of the page's elements for a list of switches.
-function withElements(ctx, els) {
-  const element = () => ({ append(...c) { this.kids = c; }, replaceChildren(...c) { this.kids = c; } });
-  ctx.document.createElement = element;
-  els.features = element();
-  ctx.FEATURES = { share: ['Files', 'Send them'], battery: ['Battery', 'Its level'] };
-  return () => els.features.kids.map((row) => [row.kids[1].trim(), row.kids[0]]);
-}
-
-test('what a device and this computer do for each other is switched here', async () => {
+// The cards and their switches are in feature-cards.test.mjs; here, which answer is shown.
+test('what the daemon reports for the device is shown as cards', async () => {
   const asked = [];
-  let answer = async () => ({ data: { plugins: [
-    { name: 'share', enabled: true }, { name: 'unheard-of', enabled: false }, { name: 'battery', enabled: false },
-  ] } });
-  const { ctx, els } = open((...a) => { asked.push(a); return answer(); });
-  const rows = withElements(ctx, els);
+  const plugins = [{ name: 'share', enabled: true }];
+  const { ctx } = open(async (...a) => { asked.push(a); return { data: { plugins } }; });
+  const shown = [];
+  ctx.showFeatures = (list) => shown.push(list);
   await ctx.loadFeatures();
-  assert.deepEqual(rows().map(([label, box]) => [label, box.checked]),
-    [['Battery', false], ['Files', true], ['unheard-of', false]]);
-  const box = rows()[0][1];
-  box.checked = true;
-  answer = async () => ({});
-  await box.onchange();
-  assert.deepEqual(JSON.parse(JSON.stringify(asked.at(-1))), ['PUT', '/devices/a/plugins/battery', { enabled: true }]);
-  assert.deepEqual([box.checked, els['features-status'].textContent], [true, 'Saved']);
-  answer = async () => { throw new Error('read-only'); };
-  box.checked = false;
-  await box.onchange();
-  assert.deepEqual([box.checked, els['features-status'].textContent], [true, 'read-only']);
-  assert.equal(box.disabled, false);
+  assert.deepEqual(asked, [['GET', '/devices/a/plugins']]);
+  assert.deepEqual(shown, [plugins]);
 });
 
 test('the switches of a device that is not selected any more are not shown', async () => {
-  const { ctx, els } = open(async () => { ctx.currentDeviceId = 'b'; return { data: { plugins: [] } }; });
-  withElements(ctx, els);
-  els.features.kids = 'as it was';
+  const { ctx } = open(async () => { ctx.currentDeviceId = 'b'; return { data: { plugins: [] } }; });
+  const shown = [];
+  ctx.showFeatures = (list) => shown.push(list);
   await ctx.loadFeatures();
-  assert.equal(els.features.kids, 'as it was');
+  assert.deepEqual(shown, []);
+});
+
+test('a device change clears what every card said', () => {
+  const { ctx, reset } = open(async () => ({}));
+  const lines = [{ textContent: 'Saved' }, { textContent: 'read-only' }];
+  const was = ctx.document.querySelectorAll;
+  ctx.document.querySelectorAll = (selector) => (selector === '.card-status' ? lines : was(selector));
+  reset();
+  assert.deepEqual(lines.map((l) => l.textContent), ['', '']);
 });

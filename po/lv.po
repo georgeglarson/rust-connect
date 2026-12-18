@@ -327,11 +327,6 @@ msgid "Battery low or charged"
 msgstr "Baterija zema vai uzlādēta"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Šīs ierīces baterija"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Baterija: {percent}%"
@@ -737,11 +732,6 @@ msgstr "Grafiskā planšete"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Ievelciet šeit datnes, tekstu vai saites vai arī"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Šīs ierīces zvana laikā"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1318,11 +1308,6 @@ msgstr "Bloķēt ekrānu"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Bloķēšana"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Žurnāls"
 
@@ -1414,11 +1399,6 @@ msgstr "Piemontēt ierīces datnes katru reizi, kad tā pievienojās"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Piemontēt tās katru reizi, kad ierīce pievienojās"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Pele un tastatūra"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1692,11 +1672,6 @@ msgstr "Paziņojumi"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Paziņojumi no šī datora"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Paziņojumi, ko šis dators nosūta ierīcei"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2545,11 +2520,6 @@ msgstr "Iestatīt starpliktuves saturu savienotajās ierīcēs"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Iestatījumi"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Šīs ierīces iestatījumi"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3441,11 +3411,6 @@ msgstr "Ko ierīce pārvieto, kad rāda uz slaidiem"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Ko ierīce rāda"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Ko šī ierīce un šis dators dara vienam par otru"
 
 # Machine translation.
 #: src/api/ui/index.html

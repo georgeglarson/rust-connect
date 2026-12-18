@@ -325,11 +325,6 @@ msgid "Battery low or charged"
 msgstr "Batareya quvvati kam yoki quvvatlangan"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Ushbu qurilmaning batareyasi"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Batareya: {percent}%"
@@ -734,11 +729,6 @@ msgstr "Chizish plansheti"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Fayl, matn yoki havolalarni shu yerga tashlang yoki"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Bu qurilmada qoʻngiroq paytida"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1315,11 +1305,6 @@ msgstr "Ekranni quflash"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Qulflanmoqda"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Jurnal"
 
@@ -1410,11 +1395,6 @@ msgstr "Qurilma ulangan har safar uning fayllarini ulab turish"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Qurilma ulangan har safar ularni ulab turish"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Sichqoncha va klaviatura"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1687,11 +1667,6 @@ msgstr "Xabarnomalar"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Bu kompyuterdan kelgan xabarnomalar"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Bu kompyuterning qurilmaga yuboradigan xabarnomalari"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2540,11 +2515,6 @@ msgstr "Ulangan quilma? — Ulangan quilma? Final below"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Sozlamalar"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Shu qurilma uchun sozlamalar"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3436,11 +3406,6 @@ msgstr "Qurilma slaydlarga ishora qilganda nimani suradi"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Qurilma nimani koʼrsatadi"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Bu qurilma va bu kompyuter bir-biriga nima qiladi"
 
 # Machine translation.
 #: src/api/ui/index.html
