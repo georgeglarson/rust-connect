@@ -18,7 +18,7 @@ const desk = { name: 'desk', visible: true, lan: true, bluetooth: true, tray: tr
 function open(answer) {
   const els = {};
   const node = () => ({
-    style: {}, children: [], value: '', textContent: '', open: true,
+    style: {}, dataset: {}, children: [], value: '', textContent: '', open: true,
     append(...c) { this.children.push(...c); },
     replaceChildren(...c) { this.children = c; },
   });
@@ -551,4 +551,24 @@ test('an address removed by keyboard hands the focus to the next Remove, or to A
   await kept.onclick();
   assert.deepEqual(addresses, []);
   assert.equal(doc.activeElement, p.el('add-address'));
+});
+
+test('a saved sound file shows what was sent, also where an element has a part of its own', async () => {
+  const w = world();
+  // In a browser `part` is the element's DOMTokenList, not a place for a word.
+  const make = w.doc.createElement;
+  w.doc.createElement = (tag) => Object.defineProperty(make(tag), 'part', { get: () => ({ value: '' }), set() {} });
+  const alert = { popup: true, sound: true, sound_file: 'a.ogg' };
+  const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  w.els.computer = w.node({ open: true });
+  vm.runInContext('let computerAddresses = [];', w.ctx);
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused');
+  w.ctx.showComputer(computer);
+  const file = w.els['computer-alerts'].children[0].parts.file;
+  file.value = 'b.ogg';
+  w.ctx.fetchAPI = async (method, path, body) => ({ data: { ...computer, alerts: { ping: body?.alerts?.ping ?? alert } } });
+  await file.onchange();
+  assert.equal(file.value, 'b.ogg');
+  assert.equal(file.shown, 'b.ogg');
 });

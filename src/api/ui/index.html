@@ -2291,7 +2291,7 @@
             for (const [name, text] of [['popup', tr('Popup')], ['sound', tr('Sound')]]) {
                 const box = make('input', { type: 'checkbox', ariaLabel: `${label}: ${text}` });
                 box.onchange = () => row.save(box, () => ({ [name]: box.checked }));
-                box.part = name;
+                box.dataset.part = name;
                 box.kind = kind;
                 row.parts[name] = box;
                 row.append(box, make('span', { textContent: ` ${text} ` }));
@@ -2320,7 +2320,7 @@
                 file.type = 'text';
                 file.placeholder = tr('Sound file');
                 file.ariaLabel = tr('{label}: sound file', { label: row.label });
-                file.part = 'file';
+                file.dataset.part = 'file';
                 file.kind = row.kind;
                 file.onchange = () => row.save(file, () => ({ sound_file: file.value.trim() }));
                 file.onkeydown = (event) => { if (event.key === 'Enter') enterSaves(file, event); };
@@ -2383,7 +2383,7 @@
                         sayOn(status, tr('Saved'));
                         if (field?.type === 'text') {
                             // It was locked while it was saved: nothing typed is lost.
-                            field.value = field.shown = field.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
+                            field.value = field.shown = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
                             field.refused = false;
                         }
                         show(res);
