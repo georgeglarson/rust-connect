@@ -1433,6 +1433,9 @@
         // the one before it is answered, so no two cross and every answer
         // holds every change sent before it.
         let apiQueue = Promise.resolve();
+        // Counts the saves started with Enter: a save gives the keyboard
+        // back only if none started after it.
+        let enterTurn = 0;
         function queueAPI(job) {             // job: () => Promise; result is job's result
             const run = apiQueue.then(job);
             apiQueue = run.catch(() => {});
@@ -1470,11 +1473,13 @@
             // A refused save is tried again as it is, the keyboard staying.
             if (field.refused && field.value === field.refusedValue) {
                 field.refused = false;
+                enterTurn++;
                 field.enterSave = true;
                 field.onchange?.();
                 return;
             }
             if (field.value === field.shown) return;
+            enterTurn++;
             field.enterSave = true;
             field.blur();
             field.enterSave = false;
@@ -1575,6 +1580,7 @@
             }
             const byEnter = !!field?.enterSave;
             if (field) field.enterSave = false;
+            const enterAt = enterTurn;
             // A box or choice used by keyboard has the focus when it saves.
             const inUse = !!field && document.activeElement === field
                 && (field.type === 'checkbox' || field.type?.startsWith('select') || field.tagName === 'SELECT' || field.tagName === 'BUTTON');
@@ -1626,8 +1632,10 @@
                 if (field) {
                     field.saving = false;
                     enableField(field);
-                    // A disabled box drops the focus it had; one saved with Enter gets it back.
-                    if ((byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
+                    // A disabled box drops the focus it had; one saved with Enter gets
+                    // it back, unless the phone changed or a newer Enter save began.
+                    const mine = here() && enterTurn === enterAt;
+                    if (mine && (byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
                 }
             }
         }
@@ -1917,6 +1925,9 @@
         async function saveCommand(key, entry, fields, button) {
             // A button used by keyboard has the focus when it saves.
             const inUse = !!button && document.activeElement === button;
+            const device = currentDeviceId;
+            const visit = settingsResets;
+            const enterAt = enterTurn;
             // The row is locked until the list is read again: nothing is typed into
             // what is about to be replaced.
             for (const field of fields) field.disabled = true;
@@ -1936,7 +1947,9 @@
             } finally {
                 for (const field of fields) field.disabled = false;
                 if (button) button.disabled = false;
-                if (inUse && (!document.activeElement || document.activeElement === document.body)) button?.focus?.({ preventScroll: true });
+                // Not for another phone or visit, nor after a newer Enter save.
+                const mine = currentDeviceId === device && settingsResets === visit && enterTurn === enterAt;
+                if (mine && inUse && (!document.activeElement || document.activeElement === document.body)) button?.focus?.({ preventScroll: true });
             }
         }
 

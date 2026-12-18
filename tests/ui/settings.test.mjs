@@ -1072,3 +1072,40 @@ test('a typed exception survives a redraw of the list in the same field, and lea
   assert.equal(rowOf(w.list, 'mail'), undefined, 'a row no longer listed goes');
   assert.equal(rowOf(w.list, 'chat').pattern, pattern);
 });
+
+test('after two Enter saves in a row only the newer takes the keyboard back, and nothing does for another phone', async () => {
+  const w = enterWorld();
+  const answers = [];
+  w.ctx.fetchAPI = () => new Promise((r) => answers.push(() => r({ data: {} })));
+  const field = (name) => {
+    const f = w.node({ type: 'text', value: '', shown: '' });
+    f.onchange = () => w.ctx.saveSettings({ [name]: f.value }, f);
+    // Leaving a changed field fires its change; the page has the focus then.
+    f.blur = () => { w.doc.activeElement = w.doc.body; f.onchange(); };
+    return f;
+  };
+  const one = field('receive_folder');
+  const two = field('ring_sound');
+  one.focus();
+  one.value = '/a';
+  w.ctx.enterSaves(one, {});
+  two.focus();
+  two.value = '/b.ogg';
+  w.ctx.enterSaves(two, {});
+  while (!answers.length) await tick();
+  answers.shift()();
+  while (!answers.length) await tick();
+  assert.notEqual(w.doc.activeElement, one, 'the first answer leaves the keyboard alone');
+  answers.shift()();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(w.doc.activeElement, two);
+  // Another phone is selected before the answer.
+  one.focus();
+  one.value = '/c';
+  w.ctx.enterSaves(one, {});
+  w.ctx.currentDeviceId = 'other';
+  while (!answers.length) await tick();
+  answers.shift()();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(w.doc.activeElement, w.doc.body);
+});
