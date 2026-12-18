@@ -74,4 +74,3 @@ export function appsWorld() {
   return { ...w, list };
 }
 export const rowOf = (list, app) => list.children.find((row) => row.app === app);
-

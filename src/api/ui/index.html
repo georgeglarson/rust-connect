@@ -2908,7 +2908,7 @@
             const body = document.getElementById('notif-body').value;
             try {
                 sayIn('send-notification-status', '');
-                await fetchAPI('POST', `/devices/${device}/notification`, { 
+                await fetchAPI('POST', `/devices/${device}/notification`, {
                     id: Math.floor(Math.random()*100000).toString(),
                     title: title || tr('Test Notification'),
                     text: body || tr('Hello from rust-connect!'),
@@ -4303,7 +4303,7 @@
             const html = `
                 <div class="log-entry">
                     <span class="log-time">[${time}]</span> 
-                    <span class="badge${kind}">${type}</span> 
+                    <span class="badge${kind}">${type}</span>
                     ${escapeHtml(msg)}
                 </div>
             `;
