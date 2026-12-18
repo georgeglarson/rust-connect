@@ -214,3 +214,13 @@ test('on a narrow screen a device row is one line: its name and state', () => {
   // The ID line is the one the page marks.
   assert.match(page, /idMeta\.className = 'meta device-id';/);
 });
+
+test('on a narrow screen a feature\'s description is a full line under its title', () => {
+  const about = declared('.feature-about', '(max-width: 800px)');
+  assert.equal(about['flex-basis'], '100%');
+  assert.equal(about['text-align'], 'start');
+  // Close under the title, not a whole gap away.
+  assert.equal(declared('.feature-head', '(max-width: 800px)')['row-gap'], '0.4rem');
+  // The wide layout keeps it beside the title.
+  assert.equal(declared('.feature-about')['text-align'], 'end');
+});
