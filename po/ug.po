@@ -381,8 +381,18 @@ msgstr "بۇ ئۈسكۈنىنى كۆز يۈگۈر"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "ھەرپتاختا ئارقىلىق تۆۋەندىكى توپچىلارنى ئىشلىتىڭ."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "چاقىرىشلار"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "چاقىرىش ۋە ئۇچۇرلار"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1350,6 +1360,11 @@ msgstr "ۋاسىتە"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "ۋاسىتە ۋە ئاۋاز"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "ئۇچۇر"
 
@@ -1401,6 +1416,11 @@ msgstr "ئۈسكۈنە باغلانغان ھەر قېتىم ئۇنىڭ ھۆجج�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "ئۈسكۈنە باغلانغان ھەر قېتىم ئۇلارنى مونت قىلىڭ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "ماوس، ھەرپتاختا ۋە ئېكران"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1809,6 +1829,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Yoki <code>~/.local/share/rust-connect/api_key</code> دىن ئاچقۇچنى چاپلاڭ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "باشقا"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "جۈپلاشقان ۋاقتى"
@@ -2012,8 +2037,8 @@ msgstr "پروتوكول نەشرى: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "بۇ ئۈسكۈنىنى بۇ كومپيۇتېرنىڭ ماوس ۋە كونپۇكى بىلەن ئىشلىتىش ئۈچۈن، كۆرسەتكۈنى ئېكراننىڭ چېكىسىدىن سۈرۈپ ئۆتكۈزۈڭ. بۇ يەردە، يۇقىرىدا «بۇ كومپيۇتېرنىڭ ماوس ۋە كونپۇكى بىلەن ئىشلىتىڭ» تەڭشەكى قوزغاتالغاندا ئىشلەيدۇ."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "بۇ ئۈسكۈنىنى بۇ كومپيۇتېرنىڭ ماوس ۋە كونپۇكى بىلەن ئىشلىتىش ئۈچۈن، كۆرسەتكۈنى ئېكراننىڭ چېكىسىدىن سۈرۈپ ئۆتكۈزۈڭ. بۇ ئېچىلغاندا بۇ ئىشلەيدۇ."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2111,6 +2136,11 @@ msgstr "بۇ يەردىن ئۆچۈرۈڭ"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "{address} نى ئۆچۈرۈڭ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "{name} نى ئۆچۈرۈڭ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2259,6 +2289,11 @@ msgstr "ئۇچۇردىن رەسىم ياكى ھۆججەت ساقلاش"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "خاتىرىنى ساقلاش"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "{name} نى ساقلاش"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2536,6 +2571,11 @@ msgid "Share file"
 msgstr "ھۆججەت ھەمبەھىر"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "ھەمبەھىرلەش"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "ئۈسكۈنىنىڭ توكدان توكىنى كۆرسەت"
@@ -2727,6 +2767,11 @@ msgstr "ئۇنى باشلاڭ. ئاندىن ئىشلەمىگەن ئىشنى تە
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "ھالەت"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "يەنىلا ئىشلىتىلىۋاتىدۇ: ھۆججەتلەرنى ئېچىپ تۇرغان ئىشلەرنى تاقلاپ، قايتا سىناق قىلىڭ."
 
@@ -2869,6 +2914,11 @@ msgstr "ئۇ ئىشلەمىدى"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "بۇغا يېراق تەشتە ئۈسكۈنىلىرىنىڭ پروگراممىسى كېرەك، مەسىلەن KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "نازارەتچى 30 سېكۇنت ئىچىدە جاۋاب بەرمىدى."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3052,8 +3102,8 @@ msgstr "يوللايدىغان نەرسە يوق."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "يۇقىرىدىكى «بۇ كومپيۇتېردىن ئۇقتۇرۇش» ئېچىلغاندا ئۇلار يوللىنىدۇ."
+msgid "They are sent once this is on."
+msgstr "بۇ ئېچىلغاندا ئۇلار يوللىنىدۇ."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3437,6 +3487,11 @@ msgstr "{name} نىمە ئىجرا قىلىدۇ"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "نە قەيەرگە"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "ئۈسكۈنە ھەر قېتىم ئۇلانغاندا ئۇلارنى ئېگەرلەش ياكى ئېگەرلىمەسلىك تەڭشەك ئاستىدا بەلگىلىنىدۇ."
 
 # Machine translation.
 #: src/cli/mod.rs

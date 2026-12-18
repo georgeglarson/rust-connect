@@ -379,8 +379,18 @@ msgstr "சாதனத்தில் உலாவு"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "விசைப்பலகை மூலம், கீழே உள்ள பொத்தான்களைப் பயன்படுத்துங்கள்."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "அழைப்புகள்"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "அழைப்புகளும் செய்திகளும்"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1344,6 +1354,11 @@ msgstr "ஊடகம்"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "ஊடகமும் ஒலியும்"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "செய்தி"
 
@@ -1395,6 +1410,11 @@ msgstr "சாதனம் இணைந்தவுடன் அதன் கோ
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "சாதனம் இணைந்தவுடன் அவற்றை ஏற்று"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "சுட்டி, விசைப்பலகை மற்றும் திரை"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1800,6 +1820,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "அல்லது <code>~/.local/share/rust-connect/api_key</code> கொண்ட சாவியை ஒட்டவும்"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "பிற"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "இணைக்கப்பட்ட நேரம்"
@@ -1998,8 +2023,8 @@ msgstr "நெறிமுறை பதிப்பு: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "இந்தக் கணினியின் சுட்டியும் விசைப்பலகையும் உள்ள சாதனத்தைப் பயன்படுத்த, சுட்டியைத் திரையின் ஒரு விசிற்றுக்கு வெளியேத் தள்ளுங்கள். இது மேலே உள்ள \"Use it with this computer's mouse and keyboard\" ஏற்றப்பட்ட பின் செயல்படும்."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "இந்தக் கணினியின் சுட்டியும் விசைப்பலகையும் உள்ள சாதனத்தைப் பயன்படுத்த, சுட்டியைத் திரையின் ஒரு விசிற்றுக்கு வெளியேத் தள்ளுங்கள். இது இயக்கப்பட்டதும் வேலை செய்யும்."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2096,6 +2121,11 @@ msgstr "இங்கு அகற்று"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "{address} அகற்று"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "{name} அகற்று"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2241,6 +2271,11 @@ msgstr "செய்தியிலிருந்து ஒரு படம் 
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "பதிவைச் சேமி"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "{name} சேமி"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2516,6 +2551,11 @@ msgid "Share file"
 msgstr "கோப்பை பகிர்"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "பகிர்தல்"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "ஒரு சாதனத்தின் மின்கலத்தைக் காட்டு"
@@ -2706,6 +2746,11 @@ msgstr "தொடங்குங்கள். பின்னர் செயல
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "நிலை"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "இன்னும் பயன்படுத்தப்படுகிறது: கோப்புகளைத் திறந்திருக்கும் விஷயங்களை மூடிவிட்டு மீண்டும் முயற்சிக்கவும்."
 
@@ -2848,6 +2893,11 @@ msgstr "அது தவறாகிவிட்டது"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "தொலை மேசைகளுக்கான நிரல் தேவை, KRDC போன்றவை."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "daemon 30 விநாடிகளில் பதிலளிக்கவில்லை."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3031,8 +3081,8 @@ msgstr "அனுப்பதற்கு எதுவும் இல்லை.
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "இவை அனுப்பப்படும், மேலே உள்ள \"இந்த கணினியிலிருந்து அறிவிப்புகள்\" இயக்கப்பட்டதும்."
+msgid "They are sent once this is on."
+msgstr "இது இயக்கப்பட்டதும் அவை அனுப்பப்படும்."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3414,6 +3464,11 @@ msgstr "{name} இயக்குவது"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "எங்கு"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "சாதனம் இணையும் ஒவ்வொரு முறையும் அவை ஏற்றப்பட வேண்டுமா என்பது அமைப்புகள் என்பதில் அமைக்கப்படும்."
 
 # Machine translation.
 #: src/cli/mod.rs

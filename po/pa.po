@@ -381,8 +381,18 @@ msgstr "ਇਸ ਡਿਵਾਈਸ ਦੀ ਝਲਕ"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "ਕੀਬੋਰਡ ਨਾਲ, ਹੇਠਾਂ ਦਿੱਤੇ ਬਟਨ ਵਰਤੋ।"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "ਕਾਲਾਂ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "ਕਾਲਾਂ ਅਤੇ ਸੁਨੇਹੇ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1348,6 +1358,11 @@ msgstr "ਮੀਡੀਆ"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "ਮੀਡੀਆ ਅਤੇ ਆਵਾਜ਼"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "ਸੁਨੇਹਾ"
 
@@ -1400,6 +1415,11 @@ msgstr "ਡਿਵਾਈਸ ਕਨੈਕਟ ਹੋਣ ਉੱਤੇ ਹਰ ਵਾ�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "ਡਿਵਾਈਸ ਕਨੈਕਟ ਹੋਣ ਉੱਤੇ ਹਰ ਵਾਰ ਉਨ੍ਹਾਂ ਨੂੰ ਮਾਊਂਟ ਕਰੋ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "ਮਾਊਸ, ਕੀਬੋਰਡ ਅਤੇ ਸਕ੍ਰੀਨ"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1807,6 +1827,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "ਜਾਂ <code>~/.local/share/rust-connect/api_key</code> ਤੋਂ ਕੁੰਜੀ ਚਿਪਕਾਓ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "ਹੋਰ"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "ਪੇਅਰ ਦਾ ਸਮਾਂ"
@@ -2009,8 +2034,8 @@ msgstr "ਪ੍ਰੋਟੋਕੋਲ ਵਰਜਨ: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "ਇਸ ਡਿਵਾਈਸ ਨੂੰ ਇਸ ਕੰਪਿਊਟਰ ਦੀ ਮਾਊਸ ਅਤੇ ਕੀਬੋਰਡ ਨਾਲ ਵਰਤਣ ਲਈ ਪੋਇੰਟਰ ਨੂੰ ਸਕ੍ਰੀਨ ਦੇ ਕਿਨਾਰੇ ਤੋਂ ਬਾਹਰ ਧੱਕੋ। ਇਹ ਕੰਮ ਤਦੋਂ ਹੁੰਦਾ ਹੈ ਜਦੋਂ ਉੱਪਰ \"ਇਸ ਕੰਪਿਊਟਰ ਦੀ ਮਾਊਸ ਅਤੇ ਕੀਬੋਰਡ ਨਾਲ ਵਰਤੋ\" ਚਾਲੂ ਹੋਵੇ।"
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "ਇਸ ਡਿਵਾਈਸ ਨੂੰ ਇਸ ਕੰਪਿਊਟਰ ਦੀ ਮਾਊਸ ਅਤੇ ਕੀਬੋਰਡ ਨਾਲ ਵਰਤਣ ਲਈ ਪੋਇੰਟਰ ਨੂੰ ਸਕ੍ਰੀਨ ਦੇ ਕਿਨਾਰੇ ਤੋਂ ਬਾਹਰ ਧੱਕੋ। ਇਸਦੇ ਚਾਲੂ ਹੋਣ 'ਤੇ ਇਹ ਕੰਮ ਕਰਦਾ ਹੈ।"
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2107,6 +2132,11 @@ msgstr "ਇੱਥੇ ਹਟਾਓ"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "{address} ਹਟਾਓ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "{name} ਹਟਾਓ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2253,6 +2283,11 @@ msgstr "ਸੁਨੇਹੇ ਤੋਂ ਤਸਵੀਰ ਜਾਂ ਫਾਇਲ ਸ�
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "ਲੌਗ ਸੰਭਾਲੋ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "{name} ਸੰਭਾਲੋ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2530,6 +2565,11 @@ msgid "Share file"
 msgstr "ਫਾਇਲ ਸਾਂਝੀ ਕਰੋ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "ਸਾਂਝਾ ਕਰਨਾ"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "ਡਿਵਾਈਸ ਦੀ ਬੈਟਰੀ ਵੇਖੋ"
@@ -2721,6 +2761,11 @@ msgstr "ਇਸ ਨੂੰ ਸ਼ੁਰੂ ਕਰੋ। ਫਿਰ ਉਹ ਕਰੋ
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "ਸਥਿਤੀ"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "ਅਜੇ ਵੀ ਵਰਤੀ ਜਾ ਰਹੀ ਹੈ: ਜਿਸ ਕੋਲ ਫਾਇਲਾਂ ਖੁੱਲ੍ਹੀਆਂ ਹਨ ਉਸ ਨੂੰ ਬੰਦ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
 
@@ -2863,6 +2908,11 @@ msgstr "ਉਹ ਕੰਮ ਨਹੀਂ ਕੀਤਾ"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "ਇਸ ਲਈ ਰਿਮੋਟ ਡੇਸਕਟਾਪਾਂ ਵਾਲਾ ਕੋਈ ਪ੍ਰੋਗਰਾਮ ਚਾਹੀਦਾ ਹੈ, ਜਿਵੇਂ KRDC।"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "ਡੈਮਨ ਨੇ 30 ਸਕਿੰਟਾਂ ਵਿੱਚ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ।"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3046,8 +3096,8 @@ msgstr "ਭੇਜਣ ਲਈ ਕੁਛ ਨਹੀਂ ਹੈ।"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "ਉਹ ਤਦੋਂ ਭੇਜੀਆਂ ਜਾਂਦੀਆਂ ਹਨ ਜਦ ਉੱਪਰ \"ਇਸ ਕੰਪਿਊਟਰ ਤੋਂ ਨੋਟੀਫਿਕੇਸ਼ਨਾਂ\" ਚਾਲੂ ਹੋਵੇ।"
+msgid "They are sent once this is on."
+msgstr "ਇਹ ਚਾਲੂ ਹੋਣ 'ਤੇ ਉਹ ਭੇਜੇ ਜਾਂਦੇ ਹਨ।"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3430,6 +3480,11 @@ msgstr "{name} ਕੀ ਚਲਾਉੰਦਾ ਹੈ"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "ਕਿੱਥੇ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "ਡਿਵਾਈਸ ਦੇ ਹਰ ਵਾਰ ਜੁੜਨ 'ਤੇ ਉਹ ਮਾਊਂਟ ਹੋਣ ਜਾਂ ਨਹੀਂ, ਇਹ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਤੈਅ ਹੁੰਦਾ ਹੈ।"
 
 # Machine translation.
 #: src/cli/mod.rs

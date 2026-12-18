@@ -381,8 +381,18 @@ msgstr "Navega per este dispositiu"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Amb el teclat, utilitzeu els botons de davall."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Trucades"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Telefonades i missatges"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1346,6 +1356,11 @@ msgstr "Multimèdia"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Multimèdia i so"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Missatge"
 
@@ -1396,6 +1411,11 @@ msgstr "Munta els fitxers del dispositiu cada vegada que es connecta"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Munta'ls cada vegada que el dispositiu es connecta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Ratolí, teclat i pantalla"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1802,6 +1822,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "O pegueu la clau de <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Altres"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "APARELLAT EL"
@@ -2003,8 +2028,8 @@ msgstr "Versió del protocol: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Empenyeu el punter cap al marge de la pantalla per a utilitzar este dispositiu amb el ratolí i el teclat d'aquest ordinador. Això funciona una vegada activada l'opció «Utilitza'l amb el ratolí i el teclat d'aquest ordinador», que es troba més amunt."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Empenyeu el punter cap al marge de la pantalla per a utilitzar este dispositiu amb el ratolí i el teclat d'aquest ordinador. Funciona quan açò està activat."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2101,6 +2126,11 @@ msgstr "Elimina d'aquí"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Elimina {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Elimina {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2246,6 +2276,11 @@ msgstr "Desa una imatge o un fitxer d'un missatge"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Desa el registre"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Desa {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2522,6 +2557,11 @@ msgid "Share file"
 msgstr "Compartix el fitxer"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Compartició"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Mostra la bateria d'un dispositiu"
@@ -2713,6 +2753,11 @@ msgstr "Inicieu-lo. Després feu allò que no funciona"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Estat"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Encara s'usa: tanqueu allò que té els fitxers oberts i torneu a provar."
 
@@ -2855,6 +2900,11 @@ msgstr "No ha funcionat"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Això necessita un programa d'escriptors remots, com ara KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "El dimoni no ha respost en 30 segons."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3038,8 +3088,8 @@ msgstr "No hi ha res per a enviar."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "S'envien quan està activada «Notificacions d'este ordinador», a dalt."
+msgid "They are sent once this is on."
+msgstr "S'envien quan açò està activat."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3422,6 +3472,11 @@ msgstr "Allò que executa {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "On"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Si es munten cada vegada que el dispositiu es connecta es defineix a Configuració."
 
 # Machine translation.
 #: src/cli/mod.rs

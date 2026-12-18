@@ -378,8 +378,18 @@ msgstr "تصفّح هذا الجهاز"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "باستخدام لوحة المفاتيح، استخدم الأزرار أدناه."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "المكالمات"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "المكالمات والرسائل"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1335,6 +1345,11 @@ msgstr "الوسائط"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "الوسائط والصوت"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "رسالة"
 
@@ -1385,6 +1400,11 @@ msgstr "ضمّ ملفات الجهاز كلما اتّصل"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "ضمّها كلما اتّصل الجهاز"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "الفأرة ولوحة المفاتيح والشاشة"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1789,6 +1809,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "أو الصق المفتاح من <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "أخرى"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "وقت الاقتران"
@@ -1986,8 +2011,8 @@ msgstr "إصدار الميثاق: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "ادفع المؤشر عبر أحد حواف الشاشة لاستخدام هذا الجهاز بفأرة ولوحة مفاتيح هذا الحاسوب. يعمل هذا بمجرد تفعيل \"استخدمه بفأرة ولوحة مفاتيح هذا الحاسوب\" بالأعلى."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "ادفع المؤشر عبر أحد حواف الشاشة لاستخدام هذا الجهاز بفأرة ولوحة مفاتيح هذا الحاسوب. يعمل هذا بمجرد تفعيله."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2083,6 +2108,11 @@ msgstr "أزل من هنا"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "أزل {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "أزل {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2227,6 +2257,11 @@ msgstr "احفظ صورة أو ملفًا من رسالة"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "احفظ السجلّ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "احفظ {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2502,6 +2537,11 @@ msgid "Share file"
 msgstr "شارك ملف"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "المشاركة"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "اعرض بطارية جهاز"
@@ -2692,6 +2732,11 @@ msgstr "شغّله. ثم افعل ما لا يعمل"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "الحالة"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "لا يزال مستخدمًا: أغلق ما يفتح الملفّات وأعد المحاولة."
 
@@ -2833,6 +2878,11 @@ msgstr "لم ينجح ذلك"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "ذلك يحتاج برنامجًا لأجهزة المكتب البعيدة، مثل KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "لم تُجب الخدمة الخلفية خلال 30 ثانية."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3016,8 +3066,8 @@ msgstr "لا يوجد شيء لإرساله."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "تُرسَل بمجرّد تفعيل «الإشعارات من هذا الجهاز» في الأعلى."
+msgid "They are sent once this is on."
+msgstr "تُرسَل بمجرّد تفعيل هذا."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3398,6 +3448,11 @@ msgstr "ما ينفّذه {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "إلى أين"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "يُحدَّد في «إعدادات» ما إذا كانت تُركَّب كلما اتصل الجهاز."
 
 # Machine translation.
 #: src/cli/mod.rs

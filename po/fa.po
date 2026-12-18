@@ -379,8 +379,18 @@ msgstr "پیمایش این افزاره"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "با صفحه‌کلید، از دکمه‌های زیر استفاده کنید."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "تماس‌ها"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "تماس‌ها و پیام‌ها"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1343,6 +1353,11 @@ msgstr "رسانه"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "رسانه و صدا"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "پیام"
 
@@ -1395,6 +1410,11 @@ msgstr "سوار کردن پرونده‌های افزاره هر بار که و
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "سوار کردن آن‌ها هر بار که افزاره وصل می‌شود"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "موشی، صفحه‌کلید و صفحه‌نمایش"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1803,6 +1823,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "یا کلید را از <code>~/.local/share/rust-connect/api_key</code> بچسبانید"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "دیگر"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "جفت شد در"
@@ -2007,8 +2032,8 @@ msgstr "نگارش پروتکل: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "نشانگر را از لبهٔ صفحه بیرون ببرید تا با موشی و صفحه‌کلید این رایانه از این افزاره استفاده کنید. این کار پس از روشن کردن «استفاده از آن با موشی و صفحه‌کلید این رایانه» در بالا کار می‌کند."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "نشانگر را از لبهٔ صفحه بیرون ببرید تا با موشی و صفحه‌کلید این رایانه از این افزاره استفاده کنید. این کار وقتی این روشن باشد انجام می‌شود."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2106,6 +2131,11 @@ msgstr "برداشتن از این‌جا"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "برداشتن {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "برداشتن {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2254,6 +2284,11 @@ msgstr "ذخیرهٔ یک تصویر یا پرونده از پیام"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "ذخیرهٔ گزارش"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "ذخیرهٔ {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2534,6 +2569,11 @@ msgid "Share file"
 msgstr "هم رسانی پرونده"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "هم‌رسانی"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "نمایش باتری یک افزاره"
@@ -2725,6 +2765,11 @@ msgstr "آن را آغاز کنید. سپس آنچه کار نمی‌کند را
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "وضعیت"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "هنوز در حال استفاده است: آنچه پرونده‌ها را باز نگه داشته ببندید و دوباره بیازمایید."
 
@@ -2866,6 +2911,11 @@ msgstr "آن کار نکرد"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "این نیازمند برنامه‌ای برای میزکارهای دوردست، مانند KRDC است."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "دیمن در ۳۰ ثانیه پاسخ نداد."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3049,8 +3099,8 @@ msgstr "چیزی برای فرستادن نیست."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "آن‌ها یکبار پس از روشن شدن «آگاهی‌ها از این رایانه» در بالا فرستاده می‌شوند."
+msgid "They are sent once this is on."
+msgstr "وقتی این روشن باشد فرستاده می‌شوند."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3432,6 +3482,11 @@ msgstr "آنچه {name} اجرا می‌کند"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "کجا"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "این‌که هر بار افزاره وصل می‌شود سوار شوند یا نه، در تنظیمات تعیین می‌شود."
 
 # Machine translation.
 #: src/cli/mod.rs

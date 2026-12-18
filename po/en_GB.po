@@ -381,8 +381,18 @@ msgstr "Browse this device"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "By keyboard, use the buttons below."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Calls"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Calls and messages"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1348,6 +1358,11 @@ msgstr "Media"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Media and sound"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Message"
 
@@ -1400,6 +1415,11 @@ msgstr "Mount the device's files whenever it connects"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Mount them whenever the device connects"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Mouse, keyboard and screen"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1807,6 +1827,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Other"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "PAIRED AT"
@@ -2009,8 +2034,8 @@ msgstr "Protocol version: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2107,6 +2132,11 @@ msgstr "Remove here"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Remove {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Remove {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2253,6 +2283,11 @@ msgstr "Save a picture or file from a message"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Save the log"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Save {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2529,6 +2564,11 @@ msgid "Share file"
 msgstr "Share file"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Sharing"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Show a device's battery"
@@ -2720,6 +2760,11 @@ msgstr "Start it. Then do what does not work"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Status"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Still in use: close what has the files open and try again."
 
@@ -2862,6 +2907,11 @@ msgstr "That did not work"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "That needs a program for remote desktops, such as KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "The daemon did not answer in 30 seconds."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3045,8 +3095,8 @@ msgstr "There is nothing to send."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "They are sent once \"Notifications from this computer\" is on, above."
+msgid "They are sent once this is on."
+msgstr "They are sent once this is on."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3429,6 +3479,11 @@ msgstr "What {name} runs"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Where to"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Whether they are mounted whenever the device connects is set under Settings."
 
 # Machine translation.
 #: src/cli/mod.rs

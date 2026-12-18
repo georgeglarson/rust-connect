@@ -381,8 +381,18 @@ msgstr "Telusuri peranti ini"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Dengan papan ketik, gunakan tombol di bawah."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Panggilan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Panggilan dan pesan"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1341,6 +1351,11 @@ msgstr "Media"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Media dan suara"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Pesan"
 
@@ -1393,6 +1408,11 @@ msgstr "Kaitkan berkas peranti setiap kali ia terhubung"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Kaitkan setiap kali peranti terhubung"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Tetikus, papan ketik, dan layar"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1799,6 +1819,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Atau tempel kunci dari <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Lainnya"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "DISANDINGKAN PADA"
@@ -1998,8 +2023,8 @@ msgstr "Versi protokol: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Dorong penunjuk ke tepi layar untuk memakai peranti ini dengan tetikus dan papan ketik komputer ini. Ini berfungsi setelah \"Gunakan peranti ini dengan tetikus dan papan ketik komputer ini\" diaktifkan, di atas."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Dorong penunjuk ke tepi layar untuk memakai peranti ini dengan tetikus dan papan ketik komputer ini. Berfungsi setelah ini dinyalakan."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2095,6 +2120,11 @@ msgstr "Hapus di sini"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Hapus {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Hapus {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2240,6 +2270,11 @@ msgstr "Simpan gambar atau berkas dari sebuah pesan"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Simpan log"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Simpan {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2515,6 +2550,11 @@ msgid "Share file"
 msgstr "Berbagi file"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Berbagi"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Tampilkan baterai peranti"
@@ -2705,6 +2745,11 @@ msgstr "Jalankan. Lalu lakukan yang tidak berfungsi."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Status"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Masih dipakai: tutup yang sedang membuka berkas dan coba lagi."
 
@@ -2846,6 +2891,11 @@ msgstr "Tidak berhasil"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Ini perlu program untuk desktop jarak jauh, seperti KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Daemon tidak menjawab dalam 30 detik."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3029,8 +3079,8 @@ msgstr "Tidak ada yang dikirim."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Mereka dikirim setelah \"Notifikasi dari komputer ini\" dinyalakan, di atas."
+msgid "They are sent once this is on."
+msgstr "Dikirim setelah ini dinyalakan."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3412,6 +3462,11 @@ msgstr "Yang dijalankan {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Ke mana"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Apakah dikaitkan setiap kali peranti terhubung diatur di Pengaturan."
 
 # Machine translation.
 #: src/cli/mod.rs

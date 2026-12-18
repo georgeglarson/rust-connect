@@ -385,8 +385,18 @@ msgstr "Arakatu gailu hau"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Teklatuarekin, erabili beheko botoiak."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Deiak"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Deiak eta mezuak"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1349,6 +1359,11 @@ msgstr "Multimedia"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Multimedia eta soinua"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Mezua"
 
@@ -1399,6 +1414,11 @@ msgstr "Muntatu gailuaren fitxategiak konektatzen den guztian"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Muntatu fitxategiak gailua konektatzen den guztian"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Sagua, teklatua eta pantaila"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1803,6 +1823,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Edo itsatsi <code>~/.local/share/rust-connect/api_key</code> fitxategiko gakoa"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Besterik"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "PARETATUTA NOIZ"
@@ -2001,8 +2026,8 @@ msgstr "Protokoloaren bertsioa: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Eraman kurtsa pantailaren ertz bat zehar, gailu hau konputagailu honen sagu eta teklatuarekin erabiltzeko. Honek funtzionatzen du goikoan dagoen \"Erabili konputagailu honen sagu eta teklatuarekin\" aukera piztuta dagoenean."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Eraman kurtsa pantailaren ertz bat zehar, gailu hau konputagailu honen sagu eta teklatuarekin erabiltzeko. Hau aktibatuta dagoenean funtzionatzen du."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2099,6 +2124,11 @@ msgstr "Kendu hemen"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Kendu {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Kendu {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2244,6 +2274,11 @@ msgstr "Gorde mezuko argazki edo fitxategi bat"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Gorde egunkaria"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Gorde {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2519,6 +2554,11 @@ msgid "Share file"
 msgstr "Partekatu fitxategia"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Partekatzea"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Erakusi gailu baten bateria"
@@ -2709,6 +2749,11 @@ msgstr "Hasi. Ondoren, egin ez duena funtzionatzen."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Egoera"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Oraindik erabilian: itxi fitxategiak irekita dituztenak eta saiatu berriro."
 
@@ -2851,6 +2896,11 @@ msgstr "Hori ez da funtzionatu"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Horrek urruneko mahaietako programa behar du, KRDC bezala."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Daimonak ez du 30 segundotan erantzun."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3034,8 +3084,8 @@ msgstr "Ez dago bidaltzeko ezer."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Behain \"Ordenagailu honeko jakinarazpenak\" goian aktibo dagoenean bidaltzen dira."
+msgid "They are sent once this is on."
+msgstr "Hau aktibatuta dagoenean bidaltzen dira."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3417,6 +3467,11 @@ msgstr "{name}-k exekutatzen duena"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Non"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Gailua konektatzen den bakoitzean muntatzen diren ala ez Ezarpenak atalean ezartzen da."
 
 # Machine translation.
 #: src/cli/mod.rs

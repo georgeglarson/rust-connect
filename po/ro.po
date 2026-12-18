@@ -377,8 +377,18 @@ msgstr "Răsfoiește acest dispozitiv"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "De la tastatură, folosește butoanele de mai jos."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Apeluri"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Apeluri și mesaje"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1334,6 +1344,11 @@ msgstr "Multimedia"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Multimedia și sunet"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Mesaj"
 
@@ -1384,6 +1399,11 @@ msgstr "Montează fișierele dispozitivului de fiecare dată când se conecteaz�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Montează-le de fiecare dată când dispozitivul se conectează"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Maus, tastatură și ecran"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1788,6 +1808,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Sau lipiți cheia din <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Altele"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "ASOCIAT LA"
@@ -1985,8 +2010,8 @@ msgstr "Versiune protocol: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Împinge cursorul printr-o margine a ecranului pentru a folosi acest dispozitiv cu mausul și tastatura acestui computer. Funcționează odată ce \"Folosește-l cu mausul și tastatura acestui computer\" este activ, mai sus."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Împinge cursorul printr-o margine a ecranului pentru a folosi acest dispozitiv cu mausul și tastatura acestui computer. Funcționează când aceasta este activată."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2082,6 +2107,11 @@ msgstr "Elimină aici"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Elimină {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Elimină {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2226,6 +2256,11 @@ msgstr "Salvează o imagine sau un fișier dintr-un mesaj"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Salvează jurnalul"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Salvează {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2501,6 +2536,11 @@ msgid "Share file"
 msgstr "Partajează un fișier"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Partajare"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Afișează acumulatorul unui dispozitiv"
@@ -2691,6 +2731,11 @@ msgstr "Porniți-l. Apoi faceți ce nu funcționează."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Stare"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Încă în uz: închideți ce are fișierele deschise și încercați din nou."
 
@@ -2832,6 +2877,11 @@ msgstr "Nu a funcționat"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Pentru asta este necesar un program pentru desktopuri la distanță, cum ar fi KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Daemonul nu a răspuns în 30 de secunde."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3015,8 +3065,8 @@ msgstr "Nu este nimic de trimis."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Sunt trimise după ce activezi „Notificări de la acest computer”, mai sus."
+msgid "They are sent once this is on."
+msgstr "Sunt trimise când aceasta este activată."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3397,6 +3447,11 @@ msgstr "Ce rulează {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Destinație"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Dacă sunt montate de fiecare dată când dispozitivul se conectează se stabilește în Configurări."
 
 # Machine translation.
 #: src/cli/mod.rs

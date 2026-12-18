@@ -377,8 +377,18 @@ msgstr "Bläddra på apparaten"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Med tangentbordet använder du knapparna nedan."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Samtal"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Samtal och meddelanden"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1334,6 +1344,11 @@ msgstr "Media"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Media och ljud"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Meddelande"
 
@@ -1384,6 +1399,11 @@ msgstr "Montera enhetens filer varje gång den ansluter"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Montera dem varje gång enheten ansluter"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Mus, tangentbord och skärm"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1788,6 +1808,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Eller klistra in nyckeln från <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Övrigt"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "PARKOPPLAD SEDAN"
@@ -1985,8 +2010,8 @@ msgstr "Protokollversion: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "För pekaren genom en kant av skärmen för att använda den här apparaten med den här datorns mus och tangentbord. Det här fungerar när \"Använd den med den här datorns mus och tangentbord\" ovan är påslaget."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "För pekaren genom en kant av skärmen för att använda den här apparaten med den här datorns mus och tangentbord. Det fungerar när detta är påslaget."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2082,6 +2107,11 @@ msgstr "Ta bort här"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Ta bort {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Ta bort {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2226,6 +2256,11 @@ msgstr "Spara en bild eller fil från ett meddelande"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Spara loggen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Spara {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2501,6 +2536,11 @@ msgid "Share file"
 msgstr "Dela fil"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Delning"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Visa en enhets batteri"
@@ -2691,6 +2731,11 @@ msgstr "Starta den. Gör sedan det som inte fungerar"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Status"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Används fortfarande: stäng det som har filerna öppna och försök igen."
 
@@ -2832,6 +2877,11 @@ msgstr "Det fungerade inte"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Det kräver ett program för fjärrskrivbord, till exempel KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Demonen svarade inte inom 30 sekunder."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3015,8 +3065,8 @@ msgstr "Det finns ingenting att skicka."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "De skickas när \"Underrättelser från den här datorn\" är påslaget, ovanför."
+msgid "They are sent once this is on."
+msgstr "De skickas när detta är påslaget."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3397,6 +3447,11 @@ msgstr "Vad {name} kör"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Vart till"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Om de monteras varje gång apparaten ansluter ställs in under Inställningar."
 
 # Machine translation.
 #: src/cli/mod.rs

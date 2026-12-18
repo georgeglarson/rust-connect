@@ -380,8 +380,18 @@ msgstr "Prehliadať toto zariadenie"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Z klávesnice použite tlačidlá nižšie."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Hovory"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Hovory a správy"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1337,6 +1347,11 @@ msgstr "Médiá"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Médiá a zvuk"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Správa"
 
@@ -1387,6 +1402,11 @@ msgstr "Pripojiť súbory zariadenia vždy pri jeho pripojení"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Pripojiť ich vždy, keď sa zariadenie pripojí"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Myš, klávesnica a obrazovka"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1791,6 +1811,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Alebo prilepte kľúč z <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Ostatné"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "SPÁROVANÉ DŇA"
@@ -1988,8 +2013,8 @@ msgstr "Verzia protokolu: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Posuňte kurzor cez okraj obrazovky, aby ste mohli toto zariadenie používať myšou a klávesnicou tohto počítača. Funguje to, keď je vyššie zapnutá možnosť \"Použiť ho myšou a klávesnicou tohto počítača\"."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Posuňte kurzor cez okraj obrazovky, aby ste mohli toto zariadenie používať myšou a klávesnicou tohto počítača. Funguje to, keď je toto zapnuté."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2085,6 +2110,11 @@ msgstr "Odstrániť tu"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Odstrániť {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Odstrániť {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2229,6 +2259,11 @@ msgstr "Uložiť obrázok alebo súbor zo správy"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Uložiť záznam"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Uložiť {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2504,6 +2539,11 @@ msgid "Share file"
 msgstr "Zdieľať súbor"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Zdieľanie"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Zobraziť batériu zariadenia"
@@ -2694,6 +2734,11 @@ msgstr "Spustite ho. Potom to, čo nefunguje"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Stav"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Stále sa používa: zatvorte programy, ktoré majú súbory otvorené, a skúste to znova."
 
@@ -2835,6 +2880,11 @@ msgstr "To sa nepodarilo."
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "To vyžaduje program pre vzdialené plochy, napríklad KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Služba neodpovedala do 30 sekúnd."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3018,8 +3068,8 @@ msgstr "Nie je čo poslať."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Posielajú sa, keď je hore zapnutá možnosť „Oznámenia z tohto počítača“."
+msgid "They are sent once this is on."
+msgstr "Odosielajú sa, keď je toto zapnuté."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3400,6 +3450,11 @@ msgstr "Čo spúšťa {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Kam"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Či sa pripoja vždy, keď sa zariadenie pripojí, sa nastavuje v Nastaveniach."
 
 # Machine translation.
 #: src/cli/mod.rs

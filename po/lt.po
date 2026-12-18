@@ -375,8 +375,18 @@ msgstr "Naršyti šį įrenginį"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "Klaviatūra naudokite toliau esančius mygtukus."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Skambučiai"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Skambučiai ir žinutės"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1333,6 +1343,11 @@ msgstr "Medija"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Medija ir garsas"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Žinutė"
 
@@ -1383,6 +1398,11 @@ msgstr "Prijungti įrenginio failus kiekvieną kartą, kai jis prisijungia"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Prijungti juos kiekvieną kartą, kai įrenginys prisijungia"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Pelė, klaviatūra ir ekranas"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1787,6 +1807,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Arba įklijuokite raktą iš <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Kita"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "SUPORAVIMO LAIKAS"
@@ -1985,8 +2010,8 @@ msgstr "Protokolo versija: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Stumkite žymeklį per ekrano kraštą, kad galėtumėte naudoti šį įrenginį šio kompiuterio pele ir klaviatūra. Tai veikia, kai aukščiau įjungta „Naudoti ją su šio kompiuterio pele ir klaviatūra“."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Stumkite žymeklį per ekrano kraštą, kad galėtumėte naudoti šį įrenginį šio kompiuterio pele ir klaviatūra. Veikia, kai tai įjungta."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2082,6 +2107,11 @@ msgstr "Pašalinti čia"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Pašalinti {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Pašalinti {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2226,6 +2256,11 @@ msgstr "Išsaugoti paveikslą arba failą iš žinutės"
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Išsaugoti žurnalą"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Įrašyti {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2501,6 +2536,11 @@ msgid "Share file"
 msgstr "Bendrinti failą"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Bendrinimas"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Rodyti įrenginio akumuliatorių"
@@ -2691,6 +2731,11 @@ msgstr "Paleiskite ją. Tada atlikite tai, kas neveikia."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Būsena"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Vis dar naudojama: uždarykite tai, kas turi atidarytus failus, ir bandykite dar kartą."
 
@@ -2832,6 +2877,11 @@ msgstr "Tai nepavyko"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Tam reikia programos nuotoliniams darbastalams, pvz., KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Tarnyba neatsakė per 30 sekundžių."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3015,8 +3065,8 @@ msgstr "Nėra ko siųsti."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Jie siunčiami, kai aukščiau įjungta \"Pranešimai iš šio kompiuterio\"."
+msgid "They are sent once this is on."
+msgstr "Jie siunčiami, kai tai įjungta."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3397,6 +3447,11 @@ msgstr "Ką paleidžia {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Kur saugoti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Ar juos prijungti kaskart, kai įrenginys prisijungia, nustatoma skiltyje Nuostatos."
 
 # Machine translation.
 #: src/cli/mod.rs

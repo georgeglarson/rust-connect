@@ -382,8 +382,18 @@ msgstr "Просмотреть это устройство"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr "С клавиатуры пользуйтесь кнопками ниже."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Calls"
 msgstr "Звонки"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Calls and messages"
+msgstr "Звонки и сообщения"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1339,6 +1349,11 @@ msgstr "Мультимедиа"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Media and sound"
+msgstr "Мультимедиа и звук"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Message"
 msgstr "Сообщение"
 
@@ -1389,6 +1404,11 @@ msgstr "Подключать файлы устройства при каждом
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Подключать их при каждом подключении устройства"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Mouse, keyboard and screen"
+msgstr "Мышь, клавиатура и экран"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1793,6 +1813,11 @@ msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
 msgstr "Или вставьте ключ из <code>~/.local/share/rust-connect/api_key</code>"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Other"
+msgstr "Другое"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "PAIRED AT"
 msgstr "ВРЕМЯ СОПРЯЖЕНИЯ"
@@ -1990,8 +2015,8 @@ msgstr "Версия протокола: {version}"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once \"Use it with this computer's mouse and keyboard\" is on, above."
-msgstr "Проведите указатель за край экрана, чтобы управлять этим устройством мышью и клавиатурой этого компьютера. Это работает, когда включён параметр «Использовать мышь и клавиатуру этого компьютера» выше."
+msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
+msgstr "Проведите указатель за край экрана, чтобы управлять этим устройством мышью и клавиатурой этого компьютера. Работает, когда это включено."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2087,6 +2112,11 @@ msgstr "Удалить здесь"
 #: src/api/ui/index.html
 msgid "Remove {address}"
 msgstr "Удалить {address}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr "Удалить {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2231,6 +2261,11 @@ msgstr "Сохранить картинку или файл из сообщен�
 #: src/api/ui/index.html
 msgid "Save the log"
 msgstr "Сохранить журнал"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Save {name}"
+msgstr "Сохранить {name}"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2506,6 +2541,11 @@ msgid "Share file"
 msgstr "Отправить файл"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Sharing"
+msgstr "Обмен"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
 msgstr "Показать заряд батареи устройства"
@@ -2696,6 +2736,11 @@ msgstr "Запустите его. Затем сделайте то, что не
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Status"
+msgstr "Состояние"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr "Всё ещё используется: закройте то, что открывает эти файлы, и попробуйте снова."
 
@@ -2837,6 +2882,11 @@ msgstr "Не получилось"
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
 msgstr "Для этого нужна программа для удалённого рабочего стола, например KRDC."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr "Фоновая служба не ответила за 30 секунд."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3020,8 +3070,8 @@ msgstr "Отправлять нечего."
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "They are sent once \"Notifications from this computer\" is on, above."
-msgstr "Они отправляются, когда включается «Уведомления с этого компьютера» выше."
+msgid "They are sent once this is on."
+msgstr "Они отправляются, когда это включено."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3402,6 +3452,11 @@ msgstr "Что выполняет {name}"
 #: src/cli/mod.rs
 msgid "Where to"
 msgstr "Куда"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr "Подключать ли их при каждом подключении устройства, задаётся в разделе «Параметры»."
 
 # Machine translation.
 #: src/cli/mod.rs
