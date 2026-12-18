@@ -322,3 +322,116 @@ test('arrows with a modifier are left to the browser', () => {
     w.ctx.moveTab({ key: 'ArrowRight', target: tabs[0], [mod]: true, preventDefault() { throw new Error('prevented'); } });
   }
 });
+
+// ---- the re-review: Add stays locked until the list is read again
+
+test('a click while the list is read again after an Add makes no second command', async () => {
+  const w = commandWorld();
+  const add = w.button();
+  w.els['new-command-name'] = w.node({ value: 'Lights' });
+  w.els['new-command'] = w.node({ value: 'off' });
+  let release;
+  const reading = new Promise((resolve) => { release = resolve; });
+  w.ctx.loadCommands = () => reading;
+  const click = () => { if (!add.disabled) return w.ctx.addCommand(add); };
+  const first = click();
+  while (w.puts.length < 1 || !add.disabled) await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.ok(add.disabled, 'still locked while the list is read');
+  click();
+  release();
+  await first;
+  assert.equal(w.puts.length, 1);
+  assert.equal(add.disabled, false);
+});
+
+test('Add keeps its focus through the whole save', async () => {
+  const w = commandWorld();
+  const add = w.button();
+  w.els['new-command-name'] = w.node({ value: 'Lights' });
+  w.els['new-command'] = w.node({ value: 'off' });
+  w.doc.activeElement = add;
+  w.ctx.loadCommands = async () => { w.doc.activeElement = w.doc.body; };
+  await w.ctx.addCommand(add);
+  assert.equal(w.doc.activeElement, add);
+});
+
+// ---- the race: an error from /plugins is not wiped by the settings read
+
+test('the settings read does not wipe what the plugin list said', async () => {
+  const w = world();
+  let answer;
+  w.ctx.fetchAPI = (method, path) => (path.endsWith('/plugins') ? Promise.reject(new Error('plugins down')) : new Promise((r) => { answer = r; }));
+  Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
+  vm.runInContext('let settingsSeq = 0, featuresSeq = 0;', w.ctx);
+  w.run('statusFor', 'enableField', 'saveSettings', 'loadFeatures');
+  const features = w.ctx.loadFeatures();
+  const read = w.ctx.saveSettings(null);
+  await features;
+  assert.equal(w.els['settings-status'].textContent, 'plugins down');
+  answer({ data: {} });
+  await read;
+  assert.equal(w.els['settings-status'].textContent, 'plugins down');
+  assert.ok(red(w.els['settings-status']));
+});
+
+test('entering Settings clears the line once, before the reads', () => {
+  assert.match(page, /if \(tabId === 'settings'\) \{ sayIn\('settings-status', ''\); loadFeatures\(\); saveSettings\(null\);/);
+});
+
+// ---- a command row's Save keeps the keyboard
+
+test('a saved row gets its Save button back when the rebuild dropped the focus', async () => {
+  const w = world();
+  w.els['ready-made-commands'] = w.node();
+  w.run('showCommands', 'loadCommands');
+  vm.runInContext('let readyMade = [], commandsSeq = 0;', w.ctx);
+  const data = { commands: [{ key: 'a', name: 'n', command: 'c' }, { key: 'b', name: 'm', command: 'd' }], ready_made: [] };
+  w.ctx.fetchAPI = async () => ({ data });
+  w.ctx.showCommands(data);
+  const list = w.els['offered-commands'];
+  const save = (key) => list.children.find((row) => row.key === key).children[2];
+  w.doc.activeElement = save('b');
+  await w.ctx.loadCommands({ key: 'b' });
+  assert.equal(w.doc.activeElement, save('b'));
+  assert.notEqual(save('b'), undefined);
+});
+
+test('a rebuild does not take focus that is elsewhere', async () => {
+  const w = world();
+  w.els['ready-made-commands'] = w.node();
+  w.run('showCommands', 'loadCommands');
+  vm.runInContext('let readyMade = [], commandsSeq = 0;', w.ctx);
+  const data = { commands: [{ key: 'a', name: 'n', command: 'c' }], ready_made: [] };
+  w.ctx.fetchAPI = async () => ({ data });
+  w.ctx.showCommands(data);
+  const other = w.node();
+  w.doc.activeElement = other;
+  await w.ctx.loadCommands({ key: 'a' });
+  assert.equal(w.doc.activeElement, other);
+});
+
+test('saveCommand asks for the focus back only for a row Save that had it', async () => {
+  const w = commandWorld();
+  const kept = [];
+  w.ctx.loadCommands = async (keep) => { kept.push(keep); };
+  const save = w.button();
+  w.doc.activeElement = save;
+  await w.ctx.saveCommand('k', { name: 'a', command: 'b' }, [{}], save);
+  const remove = w.button();
+  w.doc.activeElement = remove;
+  await w.ctx.saveCommand('k', null, [], remove);
+  assert.deepEqual(JSON.parse(JSON.stringify(kept)), [{ key: 'k' }, null]);
+});
+
+// ---- a browse that opened nothing is a failure
+
+test('no file manager is said in red', async () => {
+  const w = world();
+  w.ctx.fetchAPI = async () => ({ data: { opened: false } });
+  w.ctx.refreshData = () => {};
+  w.run('browseFiles');
+  await w.ctx.browseFiles();
+  assert.equal(w.els['sftp-status'].textContent, 'No file manager could be started on this computer.');
+  assert.ok(red(w.els['sftp-status']));
+});

@@ -1409,7 +1409,7 @@
             if (tabId === 'control') loadControl();
             if (tabId === 'telephony') refreshData('telephony');
             if (tabId === 'files') { refreshData('sftp'); loadTransfers(); }
-            if (tabId === 'settings') { loadFeatures(); saveSettings(null); loadNotifyApps(); loadCommands(); }
+            if (tabId === 'settings') { sayIn('settings-status', ''); loadFeatures(); saveSettings(null); loadNotifyApps(); loadCommands(); }
         }
 
         // Another phone was selected: the last one's settings must not be
@@ -1512,7 +1512,7 @@
                 const res = change ? await fetchAPI('PUT', path, change) : await fetchAPI('GET', path);
                 if (!current()) return;
                 show(res);
-                sayOn(status, change ? tr('Saved') : '');
+                if (change) sayOn(status, tr('Saved'));
                 return true;
             } catch (e) {
                 // A refusal is said even when something newer is on screen.
@@ -1717,7 +1717,7 @@
         // What the selected phone can run here. Those from the config file
         // are shown and not edited: they are there for every device.
         let readyMade = [];
-        function showCommands({ commands, ready_made }) {
+        function showCommands({ commands, ready_made }, keep) {
             // A command can have more than one line.
             const input = (kind, value, label, flex) => {
                 const field = document.createElement(kind);
@@ -1738,6 +1738,8 @@
                 return button;
             };
             const list = document.getElementById('offered-commands');
+            const active = document.activeElement;
+            const dropped = keep && (!active || active === document.body || [...list.children].some((row) => row.contains?.(active)));
             // What was typed and not saved yet outlives a change elsewhere.
             const typed = new Map([...list.children ?? []].filter((row) => row.fields)
                 .map((row) => [row.key, row.fields.map((f) => (f.value !== f.shown ? f.value : undefined))]));
@@ -1750,13 +1752,15 @@
                 }
                 const nameField = input('input', name, tr('Name of {name}', { name }), 1);
                 const commandField = input('textarea', command, tr('What {name} runs', { name }), 2);
-                Object.assign(row, { key, fields: [nameField, commandField] });
+                Object.assign(row, { key, fields: [nameField, commandField], save: null });
                 row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
                 const save = (button) => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields, button);
-                row.append(nameField, commandField, button(tr('Save'), (b) => save(b)), button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger'));
+                row.save = button(tr('Save'), (b) => save(b));
+                row.append(nameField, commandField, row.save, button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger'));
                 return row;
             }));
             if (!commands.length) list.textContent = tr('None yet.');
+            if (dropped) [...list.children].find((row) => row.key === keep.key)?.save?.focus?.({ preventScroll: true });
             readyMade = ready_made;
             const choose = document.getElementById('ready-made-commands');
             choose.replaceChildren(...[tr('Common ones'), ...ready_made.map((c) => c.name)].map((name) => {
@@ -1777,13 +1781,23 @@
 
         // False if it was refused; what was typed stays then, to be corrected.
         async function saveCommand(key, entry, fields, button) {
-            const saved = await saveSettings({ commands: { [key]: entry } }, button);
-            if (saved === undefined) return false;
-            lockSettings(false);
-            if (!saved) return false;
-            for (const field of fields) field.shown = field.value;
-            await loadCommands();
-            return true;
+            // A button used by keyboard has the focus when it saves.
+            const inUse = !!button && document.activeElement === button;
+            const saving = saveSettings({ commands: { [key]: entry } }, button);
+            try {
+                const saved = await saving;
+                if (saved === undefined) return false;
+                lockSettings(false);
+                if (!saved) return false;
+                for (const field of fields) field.shown = field.value;
+                // Locked until the list is read again, so a click makes no second one.
+                if (button) button.disabled = true;
+                await loadCommands(inUse && entry && fields.length ? { key } : undefined);
+                return true;
+            } finally {
+                if (button) button.disabled = false;
+                if (inUse && (!document.activeElement || document.activeElement === document.body)) button?.focus?.({ preventScroll: true });
+            }
         }
 
         async function addCommand(button) {
@@ -1799,13 +1813,13 @@
         }
 
         let commandsSeq = 0;
-        async function loadCommands() {
+        async function loadCommands(keep) {
             const device = currentDeviceId;
             if (!device) return;
             const turn = ++commandsSeq;
             const res = await fetchAPI('GET', `/devices/${device}/settings/commands`).catch(() => null);
             // An answer from before a later change is not shown over it.
-            if (res && turn === commandsSeq && currentDeviceId === device) showCommands(res.data);
+            if (res && turn === commandsSeq && currentDeviceId === device) showCommands(res.data, keep);
         }
 
         // The daemon opens this page at `#commands=<device>` for "Add a
@@ -3984,7 +3998,7 @@
             say(tr('Asking the device…'));
             try {
                 const { data } = await fetchAPI('POST', `/devices/${device}/sftp/browse`, { open: true, folder });
-                say(data.opened ? '' : tr('No file manager could be started on this computer.'));
+                say(data.opened ? '' : tr('No file manager could be started on this computer.'), !data.opened);
                 if (currentDeviceId === device) refreshData('sftp');
             } catch (e) {
                 say(tr(e.message), true);
