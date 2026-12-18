@@ -378,3 +378,21 @@ test('a slow encryption failure after a later success is not shown', async () =>
   assert.equal(w.els['encryption-status'].textContent, '');
   assert.ok(!red(w.els['encryption-status']));
 });
+
+// ---- panel round 3
+
+test('another device selected: every failure line of the device panes is empty and not red', async () => {
+  const w = world();
+  w.ctx.resetCallsView = () => {};
+  vm.runInContext('let paneResets = 0;', w.ctx);
+  w.run('action', 'resetDevicePanes');
+  await w.ctx.action('ping');
+  assert.ok(red(w.els['core-status']), 'Ping failed on A');
+  const lines = ['core-status', 'send-notification-status', 'mpris-status', 'volume-status', 'remote-commands-status', 'transfers-status'];
+  for (const id of lines.slice(1)) w.ctx.sayIn(id, 'it said no', true);
+  w.ctx.resetDevicePanes();
+  for (const id of lines) {
+    assert.equal(w.els[id].textContent, '', id);
+    assert.ok(!red(w.els[id]), id);
+  }
+});

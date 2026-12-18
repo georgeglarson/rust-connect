@@ -1357,6 +1357,8 @@
             sayIn('share-text-status', '');
             sayIn('clipboard-result', '');
             sayIn('sftp-status', '');
+            // What failed for the last device is not said of this one.
+            for (const line of ['core-status', 'send-notification-status', 'mpris-status', 'volume-status', 'remote-commands-status', 'transfers-status']) sayIn(line, '');
             document.getElementById('browse-files').disabled = false;
         }
 
