@@ -187,6 +187,8 @@
         .log-entry { border-bottom: 1px solid var(--border); padding: 0.5rem 0; }
         .log-entry:last-child { border-bottom: none; }
         .log-time { color: var(--muted); margin-inline-end: 0.5rem; }
+        /* One space apart, as the entry's text has them: no margin besides. */
+        .log-entry .log-time, .log-entry .badge { margin-inline-end: 0; }
 
         a { color: var(--accent); }
         .badge { display: inline-block; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.7rem; background: var(--field); border: 1px solid var(--border); color: var(--text); margin-inline-end: 0.25rem; }
@@ -1095,7 +1097,7 @@
         // (DeviceType and DeviceState in src/device/types.rs).
         const DEVICE_TYPES = {
             phone: tr('Phone'), tablet: tr('Tablet'), desktop: tr('Desktop'), laptop: tr('Laptop'), tv: tr('TV'),
-            unknown: tr('unknown'),
+            unknown: tr('Unknown'),
         };
         const DEVICE_STATES = {
             discovered: tr('Discovered'), pairing: tr('Pairing'),

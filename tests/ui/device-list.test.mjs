@@ -108,7 +108,7 @@ test('a row that had the focus keeps it when the list is drawn again', () => {
 test('a device row says its type and state in the page language, styled by the raw state', () => {
   const w = list(DEVICES, { tr: (text) => `«${text}»` });
   // 'unknown' is what the daemon says of a device that did not say.
-  const kinds = [['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop'], ['laptop', 'Laptop'], ['tv', 'TV'], ['unknown', 'unknown']];
+  const kinds = [['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop'], ['laptop', 'Laptop'], ['tv', 'TV'], ['unknown', 'Unknown']];
   const states = [['paired', 'Paired'], ['connected', 'Connected'], ['disconnected', 'Disconnected']];
   // Said, but with no class of their own.
   const plain = [['discovered', 'Discovered'], ['pairing', 'Pairing']];

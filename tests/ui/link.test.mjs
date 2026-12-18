@@ -283,7 +283,7 @@ test('the badges follow the device as the API describes it, its type first', () 
   assert.deepEqual(badges({ id: 'a', device_type: 'laptop', state: 'disconnected', pair_state: 'paired' }),
     ['badge type: Laptop', 'badge paired: Paired']);
   assert.deepEqual(badges({ id: 'a', device_type: 'unknown', state: 'connected', pair_state: 'not_paired' }),
-    ['badge type: unknown', 'badge connected: Connected']);
+    ['badge type: Unknown', 'badge connected: Connected']);
   // The type is the peer's word: it stays text.
   assert.deepEqual(badges({ id: 'a', device_type: '<img src=x>', state: 'connected', pair_state: 'requested_by_peer' }),
     ['badge type: <img src=x>', 'badge connected: Connected', 'badge pairreq: Pair request']);
