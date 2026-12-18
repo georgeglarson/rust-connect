@@ -1256,15 +1256,21 @@
                     const item = document.createElement('div');
                     item.className = 'device-item' + (d.id === currentDeviceId ? ' active' : '');
                     item.deviceId = d.id;
-                    // A button for the keyboard too: Enter or Space selects it.
+                    // A button for the keyboard too, as a button does: Enter
+                    // selects it when pressed, Space when let go, and a held
+                    // key selects it once.
                     item.tabIndex = 0;
                     item.setAttribute('role', 'button');
                     if (d.id === currentDeviceId) item.setAttribute('aria-current', 'true');
                     item.addEventListener('click', () => selectDevice(d.id));
                     item.addEventListener('keydown', (e) => {
-                        if (e.key !== 'Enter' && e.key !== ' ') return;
+                        if (e.key === ' ') e.preventDefault();
+                        if (e.key !== 'Enter' || e.repeat) return;
                         e.preventDefault();
                         selectDevice(d.id);
+                    });
+                    item.addEventListener('keyup', (e) => {
+                        if (e.key === ' ') selectDevice(d.id);
                     });
 
                     const h3 = document.createElement('h3');
