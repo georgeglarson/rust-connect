@@ -30,7 +30,8 @@ beyond a heading. Findings are ranked by how much they cost someone using it.
 ## 2. Inconsistent controls (high)
 
 - Two ways to save: 27 settings save the moment they change; the receive
-  folder, the ring sound and the computer name need their own Save button.
+  folder, the ring sound, the computer name and each application's
+  notification exception need their own Save button.
   Nothing on screen says which is which.
 - Text sizes for secondary text: 0.7, 0.75, 0.8, 0.875 and 0.9rem, all used
   for the same role (a hint under a control).
