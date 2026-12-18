@@ -1845,8 +1845,10 @@
                 // Locked until the list is read again, so a click makes no second one.
                 if (button) button.disabled = true;
                 const keep = !inUse ? undefined : entry ? (fields.length ? { key } : undefined) : { removed: key };
-                // A list that could not be read is not claimed to be current.
-                return (await loadCommands(keep)) !== false;
+                // The command is saved whatever becomes of the reload; a list that
+                // could not be read says so itself, on the card.
+                await loadCommands(keep);
+                return true;
             } finally {
                 for (const field of fields) field.disabled = false;
                 if (button) button.disabled = false;

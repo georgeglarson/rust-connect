@@ -212,14 +212,25 @@ test('a refused row save frees its fields', async () => {
   assert.equal(field.disabled, false);
 });
 
-test('a list that cannot be read after a save leaves the fields of Add as they are', async () => {
-  const w = commandWorld();
+test('a saved command stays saved when the list cannot be read after: Add clears, the card line is red', async () => {
+  const w = listWorld();
+  const puts = [];
+  const add = w.node({ tagName: 'BUTTON', closest: () => null });
   w.els['new-command-name'] = w.node({ value: 'Lights' });
   w.els['new-command'] = w.node({ value: 'off' });
-  w.ctx.loadCommands = async () => false;
-  await w.ctx.addCommand(w.button());
-  assert.equal(w.els['new-command-name'].value, 'Lights');
-  assert.equal(w.els['new-command'].value, 'off');
+  w.ctx.fetchAPI = async (method, path, body) => {
+    if (method === 'PUT') { puts.push(body); return { data: {} }; }
+    throw new Error('list down');
+  };
+  Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, crypto });
+  vm.runInContext('let settingsSeq = 0;', w.ctx);
+  w.run('enableField', 'saveSettings', 'saveCommand', 'addCommand');
+  await w.ctx.addCommand(add);
+  assert.equal(puts.length, 1);
+  assert.equal(w.els['new-command-name'].value, '');
+  assert.equal(w.els['new-command'].value, '');
+  assert.equal(w.status.textContent, 'list down');
+  assert.ok(red(w.status));
 });
 
 function listWorld() {
