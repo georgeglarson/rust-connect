@@ -519,7 +519,7 @@ msgstr "這台電腦上的指令"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Commands this device can run here"
-msgstr "此裝置可在本機執行的指令"
+msgstr "此裝置可在這台電腦上執行的指令"
 
 # Machine translation.
 #: src/api/ui/index.html
