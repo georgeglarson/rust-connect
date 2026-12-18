@@ -956,8 +956,9 @@ test('every read and write of the settings goes through the one queue', () => {
     'saveSettings', 'saveSettings', 'saveSettings', 'loadFeatures', 'switchFeature', 'loadNotifyApps', 'loadCommands',
     'askComputer', 'saveComputer', 'saveComputer', 'saveComputer',
   ]);
-  for (const { at, from } of queued) {
-    assert.match(script.slice(from, at), /queueAPI\(/, script.slice(at, at + 60));
+  // The request is the job itself, so nothing can run between its turn and it.
+  for (const { at } of queued) {
+    assert.ok(script.slice(0, at).endsWith('queueAPI(() => '), script.slice(at - 40, at + 60));
   }
 });
 

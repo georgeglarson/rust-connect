@@ -1590,34 +1590,37 @@
             }
             const status = statusFor(field);
             try {
-                const saved = await queueAPI(async () => {
-                    const sent = typeof change === 'function' ? change() : change;
-                    const typed = field?.value;
-                    // Answered, the field is shown as the daemon has it.
-                    const answered = () => { if (field) field.saving = false; };
-                    try {
-                        const res = await fetchAPI('PUT', path, sent);
-                        answered();
-                        if (!here()) return undefined;
-                        sayOn(status, tr('Saved'));
-                        if (field) field.refused = false;
-                        for (const [name, value] of Object.entries(sent)) {
-                            const text = document.querySelector(`[data-setting="${name}"]`);
-                            if (text?.type !== 'text' && text?.type !== 'number') continue;
-                            // It was locked while it was saved: nothing typed is lost.
-                            text.value = text.shown = String(value);
-                            text.refused = false;
-                        }
-                        show(res);
-                        return true;
-                    } catch (e) {
-                        answered();
-                        if (!here()) return undefined;
-                        sayOn(status, tr(e.message), true);
-                        // Only what is still in the field was refused.
-                        if (field?.type === 'text' && field.value === typed) markRefused(field);
-                        return false;
+                // What is sent is read when its turn comes.
+                let sent, typed;
+                const atTurn = () => {
+                    sent = typeof change === 'function' ? change() : change;
+                    typed = field?.value;
+                    return sent;
+                };
+                // Answered, the field is shown as the daemon has it. Both run
+                // before the next job in the queue starts.
+                const answered = () => { if (field) field.saving = false; };
+                const saved = await queueAPI(() => fetchAPI('PUT', path, atTurn())).then((res) => {
+                    answered();
+                    if (!here()) return undefined;
+                    sayOn(status, tr('Saved'));
+                    if (field) field.refused = false;
+                    for (const [name, value] of Object.entries(sent)) {
+                        const text = document.querySelector(`[data-setting="${name}"]`);
+                        if (text?.type !== 'text' && text?.type !== 'number') continue;
+                        // It was locked while it was saved: nothing typed is lost.
+                        text.value = text.shown = String(value);
+                        text.refused = false;
                     }
+                    show(res);
+                    return true;
+                }, (e) => {
+                    answered();
+                    if (!here()) return undefined;
+                    sayOn(status, tr(e.message), true);
+                    // Only what is still in the field was refused.
+                    if (field?.type === 'text' && field.value === typed) markRefused(field);
+                    return false;
                 });
                 // What the daemon holds after a refusal: a box goes back, a
                 // refused text stays; with no answer, the box goes back here.
@@ -2372,31 +2375,34 @@
                 field.disabled = true;
             }
             try {
-                const saved = await queueAPI(async () => {
-                    const sent = typeof change === 'function' ? change() : change;
-                    const typed = field?.value;
-                    // Answered, the field is shown as the daemon has it.
-                    const answered = () => { if (field) field.saving = false; };
-                    try {
-                        const res = await fetchAPI('PUT', '/computer', sent);
-                        answered();
-                        sayOn(status, tr('Saved'));
-                        if (field?.type === 'text') {
-                            // It was locked while it was saved: nothing typed is lost.
-                            field.value = field.shown = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
-                            field.refused = false;
-                        }
-                        show(res);
-                        // Whether it works is known a moment later.
-                        if ('bluetooth' in sent) setTimeout(() => askComputer().catch(() => {}), 2000);
-                        return true;
-                    } catch (e) {
-                        answered();
-                        sayOn(status, tr(e.message), true);
-                        // Only what is still in the field was refused.
-                        if (field?.type === 'text' && field.value === typed) markRefused(field);
-                        return false;
+                // What is sent is read when its turn comes.
+                let sent, typed;
+                const atTurn = () => {
+                    sent = typeof change === 'function' ? change() : change;
+                    typed = field?.value;
+                    return sent;
+                };
+                // Answered, the field is shown as the daemon has it. Both run
+                // before the next job in the queue starts, which builds on them.
+                const answered = () => { if (field) field.saving = false; };
+                const saved = await queueAPI(() => fetchAPI('PUT', '/computer', atTurn())).then((res) => {
+                    answered();
+                    sayOn(status, tr('Saved'));
+                    if (field?.type === 'text') {
+                        // It was locked while it was saved: nothing typed is lost.
+                        field.value = field.shown = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
+                        field.refused = false;
                     }
+                    show(res);
+                    // Whether it works is known a moment later.
+                    if ('bluetooth' in sent) setTimeout(() => askComputer().catch(() => {}), 2000);
+                    return true;
+                }, (e) => {
+                    answered();
+                    sayOn(status, tr(e.message), true);
+                    // Only what is still in the field was refused.
+                    if (field?.type === 'text' && field.value === typed) markRefused(field);
+                    return false;
                 });
                 // What the daemon holds after a refusal: a box goes back, a
                 // refused text stays; with no answer, the box goes back here.
