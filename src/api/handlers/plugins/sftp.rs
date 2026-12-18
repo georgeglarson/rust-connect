@@ -24,11 +24,12 @@ pub struct SftpRequestResponse {
     pub message: String,
 }
 
-/// GET /devices/{id}/sftp. The connection block (`ip`, `port`, `user`,
-/// `path`, `multi_paths`, `path_names`) is omitted when the device has
-/// not yet sent credentials — the mount block (`mounted`, `mount_point`,
-/// `mount_state`) is always present so the UI can render "not mounted"
-/// honestly rather than 404-ing.
+/// GET /devices/{id}/sftp. Answers 200 for every known device (404 only
+/// for an unknown one). `available` says whether the device has shared its
+/// files: while it has sent no credentials it is `false` and the connection
+/// block (`ip`, `port`, `user`, `path`, `multi_paths`, `path_names`) is
+/// omitted. The mount block (`mounted`, `mount_point`, `mount_state`) is
+/// always present.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SftpInfoResponse {
     pub device_id: String,
@@ -40,8 +41,8 @@ pub struct SftpInfoResponse {
     pub user: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// Present (possibly empty) whenever credentials exist; absent in the
-    /// mounted-without-credentials case, as the two legacy literals were.
+    /// Present (possibly empty) whenever credentials exist; absent while
+    /// `available` is false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multi_paths: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -117,7 +118,7 @@ pub async fn request_sftp(
         device_id,
         sent: true,
         message:
-            "SFTP session requested. Poll GET /devices/{device_id}/sftp for connection details."
+            "SFTP session requested. Poll GET /devices/{device_id}/sftp until `available` is true for the connection details."
                 .to_string(),
     })))
 }

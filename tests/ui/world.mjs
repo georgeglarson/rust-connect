@@ -81,7 +81,6 @@ export function commandWorld() {
   const puts = [];
   w.ctx.fetchAPI = async (method, path, body) => { if (method === 'PUT') puts.push(body); return { data: {} }; };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, loadCommands: async () => {}, crypto });
-  vm.runInContext('let settingsSeq = 0;', w.ctx);
   w.run('statusFor', 'enableField', 'markRefused', 'saveSettings', 'saveCommand', 'addCommand');
   return { ...w, status, button, puts };
 }
@@ -89,7 +88,7 @@ export function commandWorld() {
 export function appsWorld() {
   const w = world();
   w.run('showNotifyApps', 'saveNotifyApp', 'loadNotifyApps', 'beingUsed');
-  vm.runInContext('let notifyAppsSeq = 0; function enterSaves() {}', w.ctx);
+  vm.runInContext('function enterSaves() {}', w.ctx);
   w.ctx.fetchAPI = async () => ({ data: { apps: [{ name: 'mail', send: true }, { name: 'chat', send: true, except: 'x' }] } });
   const list = w.doc.getElementById('notify-apps');
   return { ...w, list };

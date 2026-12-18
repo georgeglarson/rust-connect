@@ -842,6 +842,7 @@
                                 <button onclick="unmountFiles()" class="secondary">Unmount</button>
                             </div>
                             <p id="sftp-status" class="hint" role="status">Opens them in this computer's file manager.</p>
+                            <p class="hint">Whether they are mounted whenever the device connects is set under Settings.</p>
                             <div id="sftp-info"></div>
                         </div>
                         
@@ -980,8 +981,10 @@
         ];
 
         // What a device must say it can do for a tab to be of use: a message
-        // it sends (out) or one it takes (in). A tab not named here is the
-        // computer's own and always shows.
+        // it sends (out) or one it takes (in). A tab not named here always
+        // shows: Device, Settings and Log are the computer's own, and
+        // Notifications and Clipboard list every phone's, not only the
+        // selected one's.
         const TAB_NEEDS = {
             sms: { out: ['kdeconnect.sms.messages'] },
             telephony: { out: ['kdeconnect.telephony'] },
@@ -1429,8 +1432,6 @@
             if (tabId === 'settings') { sayIn('settings-status', ''); loadFeatures(); saveSettings(null); loadNotifyApps(); loadCommands(); }
         }
 
-        // Another phone was selected, or the same one again: an answer for
-        // the last visit is not shown (settingsResets, below).
         // One queue for the daemon's settings: each read or write of a
         // device's settings and plugins, and of this computer, waits until
         // the one before it is answered, so no two cross and every answer
@@ -1942,11 +1943,8 @@
             // The row is locked until the list is read again: nothing is typed into
             // what is about to be replaced.
             for (const field of fields) field.disabled = true;
-            const saving = saveSettings({ commands: { [key]: entry } }, button);
             try {
-                const saved = await saving;
-                if (saved === undefined) return false;
-                if (!saved) return false;
+                if (!await saveSettings({ commands: { [key]: entry } }, button)) return false;
                 for (const field of fields) field.shown = field.value;
                 // Locked until the list is read again, so a click makes no second one.
                 if (button) button.disabled = true;
@@ -1986,7 +1984,6 @@
                 if (res) showCommands(res.data, keep);
                 else sayOn(statusFor(document.getElementById('offered-commands')), tr(failure.message), true);
             }
-            return !!res;
         }
 
         // The daemon opens this page at `#commands=<device>` for "Add a
@@ -4320,7 +4317,7 @@
                 text = tr(e.message);
             }
             if (currentDeviceId !== device) return;
-            sayIn('sftp-status', text, true);
+            sayIn('sftp-status', text, !!text);
             refreshData('sftp');
         }
 

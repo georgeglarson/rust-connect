@@ -334,11 +334,11 @@ test('who looks for this computer is shown, and Stop ends it', async () => {
 function alertsWorld(alert) {
   const w = world();
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
-  Object.assign(w.ctx, { computerAddresses: [], showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
-  vm.runInContext('let computerSeq = 0, computerAddresses = [];', w.ctx);
+  vm.runInContext('let computerAddresses = [];', w.ctx);
   w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;

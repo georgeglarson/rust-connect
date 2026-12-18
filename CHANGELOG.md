@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The web page's Settings tab is grouped: each feature is one card with its switch and its options together, and every setting saves as it changes. Tabs show only what the selected device can do, and the arrow keys move between them. Mounting a device's files when it connects moved from the Files tab to that device's Settings.
+- The web page's Settings tab is grouped: each feature is one card with its switch and its options together, and every setting saves as it changes (offered commands keep their Save button). Tabs show only what the selected device can do, and the arrow keys move between them. Mounting a device's files when it connects moved from the Files tab to that device's Settings.
 - `GET /devices/{id}/sftp` answers 200 with `"available": false` for a known device that has shared nothing yet, where it answered 404. An unknown device still gets 404.
 
 ### Fixed

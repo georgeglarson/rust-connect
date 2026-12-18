@@ -2811,6 +2811,10 @@ msgstr ""
 msgid "Where to"
 msgstr ""
 
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
+msgstr ""
+
 #: src/cli/mod.rs
 msgid "Which application it says it is from"
 msgstr ""

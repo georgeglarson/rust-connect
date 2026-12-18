@@ -156,7 +156,6 @@ function build() {
     tr,
     AbortSignal,
     currentDeviceId: 'a',
-    featuresSeq: 0,
     fetchAPI: async (...a) => { puts.push(a); return { data: { plugins: [] } }; },
     document: {
       getElementById: (id) => byId[id] ??= el('div'),
@@ -267,7 +266,6 @@ test('a switch that was refused says so in red, and a later Saved clears it', as
 test('a plugin list that cannot be read is said at the top of Settings', async () => {
   const w = world();
   w.run('loadFeatures');
-  vm.runInContext('let featuresSeq = 0;', w.ctx);
   await w.ctx.loadFeatures();
   assert.equal(w.els['settings-status'].textContent, 'it said no');
   assert.ok(red(w.els['settings-status']));
@@ -290,7 +288,7 @@ test('a switch refused after another device was selected leaves that device alon
   w.ctx.currentDeviceId = 'b';
   w.ctx.document.querySelectorAll = (s) => (s === '[data-feature] input.switch' ? [box] : []);
   Object.assign(w.ctx, { lockSettings() {}, showFeatures() {}, showSettings() {} });
-  vm.runInContext('let settingsSeq = 0, scrollToCommands = false;', w.ctx);
+  vm.runInContext('let scrollToCommands = false;', w.ctx);
   w.run('resetSettings');
   w.ctx.resetSettings();
   assert.equal(box.disabled, false, 'the reset frees the switch');

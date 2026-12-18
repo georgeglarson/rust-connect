@@ -667,7 +667,6 @@ test('the settings read does not wipe what the plugin list said', async () => {
   let answer;
   w.ctx.fetchAPI = (method, path) => (path.endsWith('/plugins') ? Promise.reject(new Error('plugins down')) : new Promise((r) => { answer = r; }));
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
-  vm.runInContext('let settingsSeq = 0, featuresSeq = 0;', w.ctx);
   w.run('statusFor', 'enableField', 'saveSettings', 'loadFeatures');
   const features = w.ctx.loadFeatures();
   const read = w.ctx.saveSettings(null);
@@ -921,7 +920,7 @@ test('a refused folder keeps its text and its red line when another setting is s
   assert.equal(set.battery_at.value, '70', "the other field shows the daemon's value");
 });
 
-test('a failure and then a success on one card: the line says Saved, in the order they happened', async () => {
+test('a failure and then a success queued on one card: the line ends on Saved', async () => {
   const w = commandWorld();
   const pending = [];
   w.ctx.fetchAPI = (method, path, body) => new Promise((done, fail) => pending.push(() => (
@@ -932,7 +931,8 @@ test('a failure and then a success on one card: the line says Saved, in the orde
   ]);
   let over = false;
   both.then(() => { over = true; });
-  // The daemon answers the newest request it holds first.
+  // The daemon answers the newest request it holds; the queue has only
+  // one out at a time, so they are answered in the order sent.
   while (!over) {
     await tick();
     pending.pop()?.();
@@ -1014,7 +1014,7 @@ test('a refused box goes back even when a switch is saved after it', async () =>
   assert.equal(set.clipboard_send.checked, true);
 });
 
-test('a read sent before a save but answered after it does not undo the save', async () => {
+test('a read queued before a save is shown first, and the save then shows the saved value', async () => {
   const state = { battery_low: false };
   const pending = [];
   const { set, save } = open((method, path, change) => {
@@ -1027,7 +1027,8 @@ test('a read sent before a save but answered after it does not undo the save', a
   const saving = save({ battery_low: true }, set.battery_low);
   let over = false;
   Promise.all([reading, saving]).then(() => { over = true; });
-  // The daemon answers the newest request it holds first.
+  // The daemon answers the newest request it holds; the queue has only
+  // one out at a time, so they are answered in the order sent.
   while (!over) {
     await tick();
     pending.pop()?.();

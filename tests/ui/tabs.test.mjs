@@ -11,7 +11,7 @@ const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url
 const between = (from, to) => page.slice(page.indexOf(from), page.indexOf(to, page.indexOf(from)));
 const code = between('const TABS = [', '// The plugins, as whoever')
   + between('function selectDevice(id)', '// Empties every pane')
-  + between('function switchTab(', '// Another phone was selected');
+  + between('function switchTab(', '// One queue for the daemon');
 
 // What the Galaxy S21 says it can do (its Technical details).
 const s21 = {

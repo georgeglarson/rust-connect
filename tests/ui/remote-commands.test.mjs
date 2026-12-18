@@ -139,7 +139,7 @@ test('a saved row gets its Save button back when the rebuild dropped the focus',
   const w = world();
   w.els['ready-made-commands'] = w.node();
   w.run('showCommands', 'loadCommands');
-  vm.runInContext('let readyMade = [], commandsSeq = 0;', w.ctx);
+  vm.runInContext('let readyMade = [];', w.ctx);
   const data = { commands: [{ key: 'a', name: 'n', command: 'c' }, { key: 'b', name: 'm', command: 'd' }], ready_made: [] };
   w.ctx.fetchAPI = async () => ({ data });
   w.ctx.showCommands(data);
@@ -155,7 +155,7 @@ test('a rebuild does not take focus that is elsewhere', async () => {
   const w = world();
   w.els['ready-made-commands'] = w.node();
   w.run('showCommands', 'loadCommands');
-  vm.runInContext('let readyMade = [], commandsSeq = 0;', w.ctx);
+  vm.runInContext('let readyMade = [];', w.ctx);
   const data = { commands: [{ key: 'a', name: 'n', command: 'c' }], ready_made: [] };
   w.ctx.fetchAPI = async () => ({ data });
   w.ctx.showCommands(data);
@@ -223,7 +223,6 @@ test('a saved command stays saved when the list cannot be read after: Add clears
     throw new Error('list down');
   };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, crypto });
-  vm.runInContext('let settingsSeq = 0;', w.ctx);
   w.run('enableField', 'markRefused', 'saveSettings', 'saveCommand', 'addCommand');
   await w.ctx.addCommand(add);
   assert.equal(puts.length, 1);
@@ -241,23 +240,24 @@ function listWorld() {
   w.els['ready-made-commands'] = w.node();
   w.els['offered-commands'] = w.node({ closest: () => card });
   w.els['notify-apps'] = w.node({ closest: () => card });
-  vm.runInContext('let readyMade = [], commandsSeq = 0, notifyAppsSeq = 0;', w.ctx);
+  vm.runInContext('let readyMade = [];', w.ctx);
   w.run('statusFor', 'showCommands', 'loadCommands', 'showNotifyApps', 'loadNotifyApps');
   return { ...w, status };
 }
 
-test('a commands list that cannot be read says so in red on its card, and says false', async () => {
+test('a commands list that cannot be read says so in red on its card', async () => {
   const w = listWorld();
-  assert.equal(await w.ctx.loadCommands(), false);
+  await w.ctx.loadCommands();
   assert.equal(w.status.textContent, 'it said no');
   assert.ok(red(w.status));
 });
 
-test('a commands list that is read says true and writes nothing', async () => {
+test('a commands list that is read writes nothing on the card line', async () => {
   const w = listWorld();
   w.ctx.fetchAPI = async () => ({ data: { commands: [], ready_made: [] } });
-  assert.equal(await w.ctx.loadCommands(), true);
+  await w.ctx.loadCommands();
   assert.equal(w.status.textContent, '');
+  assert.ok(!red(w.status));
 });
 
 test('notification apps that cannot be read say so in red on their card', async () => {
