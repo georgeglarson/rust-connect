@@ -65,8 +65,8 @@ const queueAt = page.indexOf('// One queue for the daemon');
 export const queueSource = 'let settingsResets = 0;\n'
   + page.slice(queueAt, page.indexOf('\n        }\n', page.indexOf('function queueAPI(')) + 11);
 
-// What a device is and where it stands, as the page says them: run in a
-// context, after any tr it should use is in place.
+// What a device is and where it stands, as the page says them, and shownAs:
+// run in a context, after any tr it should use is in place.
 export const deviceTables = page.slice(page.indexOf('const DEVICE_TYPES = {'), page.indexOf("// Where each plugin's card sits"));
 
 export function world(extra = {}) {

@@ -35,7 +35,7 @@ function list(devices = DEVICES, extra = {}) {
     selectDevice: (id) => { selected.push(id); w.ctx.currentDeviceId = id; w.ctx.renderDevices(devices); },
   });
   vm.runInContext(deviceTables, w.ctx);
-  w.run('renderDevices', 'shownAs');
+  w.run('renderDevices');
   w.ctx.renderDevices(devices);
   const rows = () => w.els['device-list'].children;
   return { ...w, rows, selected };

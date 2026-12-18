@@ -3,6 +3,7 @@
 // `node --test tests/ui/*.test.mjs`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { world, pageText } from './world.mjs';
 
 function layout() {
@@ -61,5 +62,19 @@ test('sections already where they belong are left alone, focus and all', () => {
 });
 
 test('the page places them on load and whenever the width crosses 800px', () => {
-  assert.match(pageText, /const narrow = matchMedia\('\(max-width: 800px\)'\);\s*placeSidebarMore\(narrow\.matches\);\s*narrow\.addEventListener\('change', \(e\) => placeSidebarMore\(e\.matches\)\);/);
+  // The lines of the page's start that watch the width.
+  const from = pageText.indexOf("const narrow = matchMedia('(max-width: 800px)');");
+  const to = pageText.indexOf('\n', pageText.indexOf("narrow.addEventListener('change'", from));
+  assert.ok(from >= 0 && to > from);
+  for (const wide of [true, false]) {
+    const l = layout();
+    const width = { matches: !wide, listeners: [], addEventListener(type, fn) { if (type === 'change') this.listeners.push(fn); } };
+    l.ctx.matchMedia = (query) => { assert.equal(query, '(max-width: 800px)'); return width; };
+    vm.runInContext(`{ ${pageText.slice(from, to)} }`, l.ctx);
+    const after = wide ? [l.sidebar, l.main] : [l.sidebar, l.main, l.more];
+    assert.deepEqual(l.tree.children, after, 'placed on load');
+    for (const fn of width.listeners) fn({ matches: wide });
+    const crossed = wide ? [l.sidebar, l.main, l.more] : [l.sidebar, l.main];
+    assert.deepEqual(l.tree.children, crossed, 'placed again when the width crosses');
+  }
 });

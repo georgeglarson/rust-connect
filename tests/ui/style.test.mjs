@@ -194,8 +194,9 @@ function declared(selector, media) {
 const narrow = (selector) => declared(selector, '(max-width: 800px)');
 
 test('a section heading in a pane or in a feature\'s options has room below it', () => {
-  assert.ok(declared('.tab-pane > h4')['margin-bottom'], 'in a pane');
-  assert.ok(declared('.feature-options > h4')['margin-bottom'], 'in a feature\'s options');
+  const room = (selector) => parseFloat(declared(selector)['margin-bottom'] ?? '0');
+  assert.ok(room('.tab-pane > h4') > 0, 'in a pane');
+  assert.ok(room('.feature-options > h4') > 0, 'in a feature\'s options');
   // The headings named are such headings.
   assert.match(markup, /id="pane-files"[^>]*>\s*<h3>Files<\/h3>\s*<h4>Send files to the device<\/h4>/);
   assert.match(markup, /<fieldset class="feature-options">\s*<h4>Folder for received files<\/h4>/);

@@ -790,9 +790,7 @@ test('a computer save refused after the section was opened again marks nothing a
 // ---- CodeRabbit on #185: a name saved across openings, and one the daemon kept
 
 test('a name saved in an earlier opening neither repaints the field nor clears its mark in the next', async () => {
-  const answers = [];
-  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
-  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const { p, next } = byHand();
   const opening = p.ctx.saveComputer();
   (await next()).ok(desk);
   await opening;

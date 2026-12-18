@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
+import { world } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Control ---');
@@ -201,6 +202,9 @@ test('it is said when the keyboard there is not ready, or nothing arrives', asyn
 test('the slide buttons say "Previous slide" and "Next slide"; a player keeps "Previous" and "Next"', () => {
   assert.match(page, /onclick="pressThere\('PageUp'\)">Previous slide<\/button>/);
   assert.match(page, /onclick="pressThere\('PageDown'\)">Next slide<\/button>/);
-  assert.match(page, /button\(`⏮ \$\{tr\('Previous'\)\}`, 'Previous'\)/);
-  assert.match(page, /button\(`⏭ \$\{tr\('Next'\)\}`, 'Next'\)/);
+  const w = world();
+  w.run('playerCard');
+  const card = w.ctx.playerCard('vlc');
+  assert.equal(card.previous.textContent, '⏮ Previous');
+  assert.equal(card.next.textContent, '⏭ Next');
 });

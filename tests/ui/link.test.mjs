@@ -271,7 +271,7 @@ test('the badges follow the device as the API describes it, its type first', () 
     ctx.document.createElement = () => ({});
     const shown = el('selected-device-badges');
     shown.replaceChildren = (...children) => { shown.children = children; };
-    vm.runInContext(deviceTables + cut('shownAs') + cut('renderDeviceDetails'), ctx);
+    vm.runInContext(deviceTables + cut('renderDeviceDetails'), ctx);
     ctx.d = d;
     ctx.late = { ...d, id: 'b', name: 'another' };
     vm.runInContext('renderDeviceDetails(d); renderDeviceDetails(late)', ctx);
