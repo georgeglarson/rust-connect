@@ -4188,6 +4188,9 @@
 
         // --- Files ---
 
+        // The batch sent last: an older one's failure goes to the Log only.
+        let latestBatch = null;
+
         // Sent one after the other, and shown as one transfer.
         async function sendFiles(files) {
             const device = currentDeviceId;
@@ -4197,6 +4200,7 @@
             sayIn('transfers-status', '');
             const open = document.getElementById('share-open').checked;
             const batch = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            latestBatch = batch;
             const total = files.reduce((sum, file) => sum + file.size, 0);
             for (const file of files) {
                 const about = new URLSearchParams({
@@ -4224,8 +4228,9 @@
             if (mine?.state === 'cancelled' || mine?.state === 'done') return;
             if (mine?.state === 'running') cancelTransfer(mine.id).catch(() => {});
             const said = tr('{name} was not sent: {error}', { name, error: tr(mine?.error || message) });
-            // The line is for the device that is open; the Log keeps the rest.
-            if (currentDeviceId === device) sayIn('transfers-status', said, true);
+            // The line is for the latest batch to the device that is open;
+            // the Log keeps the rest.
+            if (currentDeviceId === device && batch === latestBatch) sayIn('transfers-status', said, true);
             else logEvent('API_ERROR', said);
         }
 
