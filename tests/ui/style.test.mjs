@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const css = page.match(/<style>([\s\S]*?)<\/style>/)[1];
+const cssText = css;
 const root = (css.match(/:root\s*\{([^}]*)\}/) || [, ''])[1];
 const tokens = Object.fromEntries([...root.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{3,6})\s*;/g)].map(([, n, v]) => [n, v]));
 
@@ -162,4 +163,39 @@ test('options of a feature that is off keep their contrast', () => {
     if (!/feature|read-lock|fieldset/.test(selector)) continue;
     assert.doesNotMatch(body, /opacity|filter/, selector.trim());
   }
+});
+
+// ---- Chinese review: spacing and the narrow layout
+
+// The declarations a selector gets from the rules at the top level of the
+// style sheet, or from those inside the @media block named.
+function declared(selector, media) {
+  const css = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
+  let sheet = css;
+  if (media) {
+    const start = css.indexOf(`@media ${media} {`);
+    assert.ok(start >= 0, media);
+    let depth = 0, i = css.indexOf('{', start);
+    for (; i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}' && --depth === 0) break;
+    }
+    sheet = css.slice(css.indexOf('{', start) + 1, i);
+  } else {
+    sheet = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+  }
+  const out = {};
+  for (const [, selectors, body] of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!selectors.split(',').map((s) => s.trim().replace(/\s+/g, ' ')).includes(selector)) continue;
+    for (const [, prop, value] of body.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) out[prop] = value.trim();
+  }
+  return out;
+}
+
+test('a section heading in a pane or in a feature\'s options has room below it', () => {
+  assert.equal(declared('.tab-pane > h4')['margin-bottom'], '0.4rem');
+  assert.equal(declared('.feature-options > h4')['margin-bottom'], '0.4rem');
+  // The headings named are such headings.
+  assert.match(markup, /id="pane-files"[^>]*>\s*<h3>Files<\/h3>\s*<h4>Send files to the device<\/h4>/);
+  assert.match(markup, /<fieldset class="feature-options">\s*<h4>Folder for received files<\/h4>/);
 });
