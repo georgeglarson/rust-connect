@@ -33,9 +33,10 @@ export function node(doc, extra = {}) {
   const el = {
     style: {}, dataset: {}, children: [], textContent: '', value: '', disabled: false,
     classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); }, contains: (name) => classes.has(name) },
-    // As the DOM does: a node is in one place, so adding it moves it.
-    append(...c) { this.children.push(...adopt(doc, this, c)); },
-    prepend(...c) { this.children.unshift(...adopt(doc, this, c)); },
+    // As the DOM does: a node is in one place, so adding it moves it. It is
+    // taken out first: `children` is a new list after that.
+    append(...c) { const moved = adopt(doc, this, c); this.children.push(...moved); },
+    prepend(...c) { const moved = adopt(doc, this, c); this.children.unshift(...moved); },
     after(...c) { const p = this.parent; const moved = adopt(doc, p, c); p.children.splice(p.children.indexOf(this) + 1, 0, ...moved); },
     get parentElement() { return this.parent ?? null; },
     appendChild(c) { this.append(c); },

@@ -66,15 +66,29 @@ test('the page places them on load and whenever the width crosses 800px', () => 
   const from = pageText.indexOf("const narrow = matchMedia('(max-width: 800px)');");
   const to = pageText.indexOf('\n', pageText.indexOf("narrow.addEventListener('change'", from));
   assert.ok(from >= 0 && to > from);
-  for (const wide of [true, false]) {
+  for (const narrow of [true, false]) {
+    const at = narrow ? 'narrow' : 'wide';
     const l = layout();
-    const width = { matches: !wide, listeners: [], addEventListener(type, fn) { if (type === 'change') this.listeners.push(fn); } };
+    const width = { matches: narrow, listeners: [], addEventListener(type, fn) { if (type === 'change') this.listeners.push(fn); } };
     l.ctx.matchMedia = (query) => { assert.equal(query, '(max-width: 800px)'); return width; };
     vm.runInContext(`{ ${pageText.slice(from, to)} }`, l.ctx);
-    const after = wide ? [l.sidebar, l.main] : [l.sidebar, l.main, l.more];
-    assert.deepEqual(l.tree.children, after, 'placed on load');
-    for (const fn of width.listeners) fn({ matches: wide });
-    const crossed = wide ? [l.sidebar, l.main, l.more] : [l.sidebar, l.main];
-    assert.deepEqual(l.tree.children, crossed, 'placed again when the width crosses');
+    const placed = narrow ? [l.sidebar, l.main, l.more] : [l.sidebar, l.main];
+    assert.deepEqual(l.tree.children, placed, `placed on load, ${at}`);
+    for (const fn of width.listeners) fn({ matches: !narrow });
+    const crossed = narrow ? [l.sidebar, l.main] : [l.sidebar, l.main, l.more];
+    assert.deepEqual(l.tree.children, crossed, `placed again when the width crosses from ${at}`);
   }
+});
+
+test('the fake DOM moves a node within its own parent as the DOM does', () => {
+  const w = world();
+  const parent = w.node();
+  const [a, b, c] = [w.node(), w.node(), w.node()];
+  parent.append(a, b, c);
+  parent.append(a);
+  assert.deepEqual(parent.children, [b, c, a]);
+  parent.prepend(c);
+  assert.deepEqual(parent.children, [c, b, a]);
+  a.after(c);
+  assert.deepEqual(parent.children, [b, a, c]);
 });
