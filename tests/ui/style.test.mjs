@@ -125,3 +125,13 @@ test('the main pane sits in a capped .content, the sidebar outside it', () => {
   assert.ok(markup.indexOf('class="sidebar"') < markup.indexOf('<div class="main">'));
   assert.ok(!markup.slice(0, markup.indexOf('<div class="main">')).includes('class="content"'));
 });
+
+test('the focus ring shows on the yellow banner', () => {
+  assert.match(css, /\.ringing :focus-visible\s*\{\s*outline-color:\s*var\(--on-accent\)/);
+});
+
+test('a feature card wraps instead of overflowing', () => {
+  assert.match(css, /\.feature-head\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(css, /\.feature-title\s*\{[^}]*max-width:\s*100%/);
+  assert.doesNotMatch(css, /\.feature-title\s*\{[^}]*white-space:\s*nowrap/);
+});

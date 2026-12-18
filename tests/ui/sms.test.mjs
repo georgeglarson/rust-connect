@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
+import { world, red, markup } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -719,4 +720,24 @@ test('a message another program wants written is begun here', () => {
   o.ctx.writeSms('+1557');
   assert.deepEqual(plain(o.ctx.smsRecipients), ['+1557']);
   assert.equal(o.el('sms-msg').value, 'see you', 'what was being written is not lost');
+});
+
+test('the Messages header has a status line of its own, outside the open conversation', () => {
+  const line = markup.match(/<p [^>]*id="sms-list-status"[^>]*>/)?.[0];
+  assert.ok(line, 'sms-list-status');
+  assert.match(line, /role="status"/);
+  assert.match(line, /class="card-status"/);
+  const detail = markup.indexOf('id="sms-thread-detail"');
+  const end = markup.indexOf('<dialog id="sms-viewer"');
+  const at = markup.indexOf('id="sms-list-status"');
+  assert.ok(at < detail || at > end, 'not inside #sms-thread-detail');
+});
+
+test('a failed ask for the messages is said in that line, in red', async () => {
+  const w = world();
+  w.run('requestData');
+  await w.ctx.requestData('sms');
+  assert.equal(w.els['sms-list-status'].textContent, 'it said no');
+  assert.ok(red(w.els['sms-list-status']));
+  assert.equal(w.els['sms-status']?.textContent ?? '', '');
 });

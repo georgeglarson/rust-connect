@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
+import { world, red } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -222,4 +223,50 @@ test('a switch reports in its own card, and a refusal puts it back', async () =>
   await ctx.switchFeature('clipboard', box);
   assert.deepEqual([box.checked, status.textContent, card('clipboard').querySelector('.feature-options').disabled], [false, 'read-only', true]);
   assert.equal(box.disabled, false);
+});
+
+test('a switch used by keyboard has its focus after the save', async () => {
+  const w = world();
+  const box = w.node({ checked: true });
+  w.doc.activeElement = box;
+  w.ctx.statusFor = () => w.node();
+  w.ctx.fetchAPI = async () => { w.doc.activeElement = w.doc.body; return {}; };
+  w.run('switchFeature');
+  await w.ctx.switchFeature('ping', box);
+  assert.equal(w.doc.activeElement, box);
+  assert.equal(box.disabled, false);
+});
+
+test('a switch that was not in use does not take the focus', async () => {
+  const w = world();
+  const box = w.node({ checked: true });
+  w.ctx.statusFor = () => w.node();
+  w.ctx.fetchAPI = async () => ({});
+  w.run('switchFeature');
+  await w.ctx.switchFeature('ping', box);
+  assert.equal(w.doc.activeElement, w.doc.body);
+});
+
+test('a switch that was refused says so in red, and a later Saved clears it', async () => {
+  const w = world();
+  const status = w.node();
+  w.ctx.statusFor = () => status;
+  const box = w.node({ checked: true });
+  w.run('switchFeature');
+  await w.ctx.switchFeature('ping', box);
+  assert.equal(status.textContent, 'it said no');
+  assert.ok(red(status));
+  w.ctx.fetchAPI = async () => ({});
+  await w.ctx.switchFeature('ping', box);
+  assert.equal(status.textContent, 'Saved');
+  assert.ok(!red(status));
+});
+
+test('a plugin list that cannot be read is said at the top of Settings', async () => {
+  const w = world();
+  w.run('loadFeatures');
+  vm.runInContext('let featuresSeq = 0;', w.ctx);
+  await w.ctx.loadFeatures();
+  assert.equal(w.els['settings-status'].textContent, 'it said no');
+  assert.ok(red(w.els['settings-status']));
 });

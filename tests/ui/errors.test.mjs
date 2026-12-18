@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
+import { world, red, commandWorld, markup } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const functions = (...names) => names.map((name) => {
@@ -166,4 +167,78 @@ test('a failure and then a success on the messages line leaves no failure mark',
   assert.ok(classes.has('error'));
   p.ctx.setSmsStatus('Sending…');
   assert.ok(!classes.has('error'));
+});
+
+test('sayOn marks a failure and the next word clears it', () => {
+  const w = world();
+  w.run('sayOn');
+  const el = w.node();
+  w.ctx.sayOn(el, 'no', true);
+  assert.ok(red(el));
+  w.ctx.sayOn(el, 'Saved');
+  assert.ok(!red(el));
+  assert.equal(el.textContent, 'Saved');
+});
+
+test('a setting that was refused is red, and Saved clears it', async () => {
+  const w = commandWorld();
+  const field = w.button();
+  w.ctx.fetchAPI = async (method) => { if (method === 'PUT') throw new Error('not allowed'); return { data: {} }; };
+  await w.ctx.saveSettings({ battery_low: true }, field);
+  assert.ok(red(w.status));
+  w.ctx.fetchAPI = async () => ({ data: {} });
+  await w.ctx.saveSettings({ battery_low: true }, field);
+  assert.equal(w.status.textContent, 'Saved');
+  assert.ok(!red(w.status));
+});
+
+test('the failures of the search, the sound, the folder, the report and the files are red', async () => {
+  const w = world();
+  w.run('searchAgain', 'tryRingSound', 'chooseFolder', 'reportLog', 'browseFiles', 'unmountFiles');
+  const status = w.node();
+  w.ctx.statusFor = () => status;
+  w.ctx.refreshData = () => {};
+  await w.ctx.searchAgain();
+  assert.ok(red(w.els['search-status']), 'search');
+  await w.ctx.tryRingSound();
+  assert.ok(red(status), 'sound');
+  status.classList.toggle('error', false);
+  w.ctx.document.querySelector = () => w.node();
+  await w.ctx.chooseFolder();
+  assert.ok(red(status), 'folder');
+  await w.ctx.browseFiles();
+  assert.ok(red(w.els['sftp-status']), 'browse');
+  w.els['sftp-status'].classList.toggle('error', false);
+  await w.ctx.unmountFiles();
+  assert.ok(red(w.els['sftp-status']), 'unmount');
+});
+
+test('every failure writer says failed, and the Files line is a status line', () => {
+  const script = page.slice(page.indexOf('<script'));
+  assert.doesNotMatch(script, /textContent = tr\(e\.message\)/);
+  assert.doesNotMatch(script, /textContent = tr\('Not sent/);
+  assert.doesNotMatch(script, /textContent = tr\('That did not arrive/);
+  assert.match(markup, /<p id="sftp-status"[^>]*role="status"/);
+});
+
+test('resetting the settings clears the failure mark of the card lines', () => {
+  const w = world();
+  const card = w.node();
+  card.classList.toggle('error', true);
+  w.doc.querySelectorAll = (s) => (s === '.card-status' ? [card] : []);
+  Object.assign(w.ctx, { lockSettings() {}, showFeatures() {}, showSettings() {} });
+  vm.runInContext('let settingsSeq = 0, scrollToCommands = false;', w.ctx);
+  w.run('resetSettings');
+  w.ctx.resetSettings();
+  assert.ok(!red(card));
+});
+
+test('no file manager is said in red', async () => {
+  const w = world();
+  w.ctx.fetchAPI = async () => ({ data: { opened: false } });
+  w.ctx.refreshData = () => {};
+  w.run('browseFiles');
+  await w.ctx.browseFiles();
+  assert.equal(w.els['sftp-status'].textContent, 'No file manager could be started on this computer.');
+  assert.ok(red(w.els['sftp-status']));
 });

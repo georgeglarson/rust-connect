@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr } from './tr.mjs';
+import { world, markup } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const between = (from, to) => page.slice(page.indexOf(from), page.indexOf(to, page.indexOf(from)));
@@ -190,4 +191,20 @@ test('a link to a tab the device lacks opens the device tab', () => {
   const volume = o.buttons().find((b) => b.dataset.tab === 'volume');
   o.ctx.switchTab('volume', volume);
   assert.equal(o.active(), 'pane-core');
+});
+
+test('the list of tabs is named by the selected device', () => {
+  assert.match(markup, /<div class="tabs" id="plugin-tabs" role="tablist" aria-labelledby="selected-device-name">/);
+});
+
+test('arrows with a modifier are left to the browser', () => {
+  const w = world();
+  const tabs = [w.node({ dataset: { tab: 'a' } }), w.node({ dataset: { tab: 'b' } })];
+  w.doc.querySelectorAll = () => tabs;
+  w.ctx.switchTab = () => { throw new Error('switched'); };
+  w.doc.documentElement = { dir: 'ltr' };
+  w.run('moveTab');
+  for (const mod of ['altKey', 'ctrlKey', 'metaKey']) {
+    w.ctx.moveTab({ key: 'ArrowRight', target: tabs[0], [mod]: true, preventDefault() { throw new Error('prevented'); } });
+  }
 });

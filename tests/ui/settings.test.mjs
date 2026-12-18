@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
+import { world, appsWorld, rowOf, red } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -671,4 +672,66 @@ test('a device change clears what every card said', () => {
   ctx.document.querySelectorAll = (selector) => (selector === '.card-status' ? lines : was(selector));
   reset();
   assert.deepEqual(lines.map((l) => l.textContent), ['', '']);
+});
+
+test('the Files tab no longer reads settings', () => {
+  assert.doesNotMatch(page, /refreshData\('sftp'\); loadTransfers\(\); saveSettings\(null\)/);
+});
+
+test('the settings read does not wipe what the plugin list said', async () => {
+  const w = world();
+  let answer;
+  w.ctx.fetchAPI = (method, path) => (path.endsWith('/plugins') ? Promise.reject(new Error('plugins down')) : new Promise((r) => { answer = r; }));
+  Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
+  vm.runInContext('let settingsSeq = 0, featuresSeq = 0;', w.ctx);
+  w.run('statusFor', 'enableField', 'saveSettings', 'loadFeatures');
+  const features = w.ctx.loadFeatures();
+  const read = w.ctx.saveSettings(null);
+  await features;
+  assert.equal(w.els['settings-status'].textContent, 'plugins down');
+  answer({ data: {} });
+  await read;
+  assert.equal(w.els['settings-status'].textContent, 'plugins down');
+  assert.ok(red(w.els['settings-status']));
+});
+
+test('entering Settings clears the line once, before the reads', () => {
+  assert.match(page, /if \(tabId === 'settings'\) \{ sayIn\('settings-status', ''\); loadFeatures\(\); saveSettings\(null\);/);
+});
+
+test('a rebuild puts the focus back on the pattern that had it', () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true }]);
+  w.doc.activeElement = rowOf(w.list, 'chat').pattern;
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true }]);
+  assert.equal(w.doc.activeElement, rowOf(w.list, 'chat').pattern);
+});
+
+test('a rebuild puts the focus back on the box that had it', () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true }]);
+  w.doc.activeElement = rowOf(w.list, 'mail').box;
+  w.ctx.showNotifyApps([{ name: 'mail', send: false }, { name: 'chat', send: true }]);
+  assert.equal(w.doc.activeElement, rowOf(w.list, 'mail').box);
+});
+
+test('focus elsewhere is not taken by a rebuild', () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }]);
+  const other = w.node();
+  w.doc.activeElement = other;
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }]);
+  assert.equal(w.doc.activeElement, other);
+});
+
+test('a save that dropped the focus to the page gets it back on the same control', async () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true }]);
+  for (const which of ['box', 'pattern']) {
+    const control = rowOf(w.list, 'chat')[which];
+    w.doc.activeElement = control;
+    w.ctx.saveSettings = async () => { w.doc.activeElement = w.doc.body; return true; };
+    await w.ctx.saveNotifyApp('chat', {}, which === 'pattern' ? control : undefined, which === 'box' ? control : undefined);
+    assert.equal(w.doc.activeElement, rowOf(w.list, 'chat')[which], which);
+  }
 });

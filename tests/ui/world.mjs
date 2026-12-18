@@ -1,0 +1,77 @@
+// A stand-in document and the page's own functions, for the tests that run
+// a part of it. `node --test tests/ui/*.test.mjs`
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { tr, sayInSource } from './tr.mjs';
+
+export const pageText = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
+export const markup = pageText.slice(0, pageText.indexOf('<script'));
+export const script = pageText.slice(pageText.indexOf('<script'));
+const page = pageText;
+export const functions = (...names) => names.map((name) => {
+  const start = page.search(new RegExp(`(async )?function ${name}\\(`));
+  assert.ok(start >= 0, name);
+  return page.slice(start, page.indexOf('\n        }\n', start) + 11);
+}).join('\n');
+
+// An element as far as the page uses one; `focus` moves the document's focus.
+export function node(doc, extra = {}) {
+  const classes = new Set();
+  const el = {
+    style: {}, dataset: {}, children: [], textContent: '', value: '', disabled: false,
+    classList: { toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); }, contains: (name) => classes.has(name) },
+    append(...c) { this.children.push(...c); },
+    replaceChildren(...c) {
+      if (this.children.some((child) => child.contains?.(doc.activeElement))) doc.activeElement = doc.body;
+      this.children = c;
+    },
+    contains(other) { return other === this || this.children.some((child) => child.contains?.(other)); },
+    focus() { doc.activeElement = this; },
+    closest: () => null,
+    ...extra,
+  };
+  return el;
+}
+export function world(extra = {}) {
+  const doc = {};
+  doc.body = node(doc);
+  doc.activeElement = doc.body;
+  const els = {};
+  doc.getElementById = (id) => (els[id] ??= node(doc));
+  doc.createElement = () => node(doc);
+  doc.querySelector = () => null;
+  doc.querySelectorAll = () => [];
+  const ctx = vm.createContext({
+    tr, currentDeviceId: 'd', logEvent() {}, setTimeout, document: doc,
+    fetchAPI: async () => { throw new Error('it said no'); },
+    ...extra,
+  });
+  return { doc, els, ctx, node: (more) => node(doc, more), run: (...names) => vm.runInContext(`${sayInSource}\n${functions(...names)}`, ctx) };
+}
+export const red = (el) => el.classList.contains('error');
+
+export function commandWorld() {
+  const w = world();
+  const card = w.node();
+  const status = w.node();
+  card.querySelector = () => status;
+  const button = () => w.node({ tagName: 'BUTTON', closest: (s) => (s === '[data-feature]' ? card : null) });
+  const puts = [];
+  w.ctx.fetchAPI = async (method, path, body) => { if (method === 'PUT') puts.push(body); return { data: {} }; };
+  Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, loadCommands: async () => {}, crypto });
+  vm.runInContext('let settingsSeq = 0;', w.ctx);
+  w.run('statusFor', 'enableField', 'saveSettings', 'saveCommand', 'addCommand');
+  return { ...w, status, button, puts };
+}
+
+export function appsWorld() {
+  const w = world();
+  w.run('showNotifyApps', 'saveNotifyApp', 'loadNotifyApps');
+  vm.runInContext('let notifyAppsSeq = 0; function enterSaves() {}', w.ctx);
+  w.ctx.fetchAPI = async () => ({ data: { apps: [{ name: 'mail', send: true }, { name: 'chat', send: true, except: 'x' }] } });
+  const list = w.doc.getElementById('notify-apps');
+  return { ...w, list };
+}
+export const rowOf = (list, app) => list.children.find((row) => row.app === app);
+
