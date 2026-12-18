@@ -1277,3 +1277,19 @@ test('a box toggled while an Enter save waits takes the keyboard, not the older 
   await second;
   assert.equal(ctx.document.activeElement, box);
 });
+
+// ---- round 2 after #185
+
+test('an application box whose save and the reads after it fail goes back to what the daemon said', async () => {
+  const w = appsWorld();
+  Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
+  w.run('statusFor', 'enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings');
+  w.ctx.fetchAPI = async () => ({ data: { apps: [{ name: 'mail', send: true }] } });
+  await w.ctx.loadNotifyApps();
+  const box = rowOf(w.list, 'mail').box;
+  assert.equal(box.checked, true);
+  w.ctx.fetchAPI = async () => { throw new Error('gone'); };
+  box.checked = false;
+  await box.onchange();
+  assert.equal(box.checked, true);
+});

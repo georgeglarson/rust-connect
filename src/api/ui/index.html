@@ -1862,7 +1862,7 @@
                     row.append(label, pattern);
                     list.append(row);
                 }
-                if (!row.box.saving) row.box.checked = send;
+                if (!row.box.saving) row.box.checked = row.box.shown = send;
                 if (!beingUsed(row.pattern)) row.pattern.value = row.pattern.shown = except ?? '';
             }
             if (!apps.length) list.textContent = tr('None has shown a notification yet.');
