@@ -1228,6 +1228,10 @@ msgid "Next"
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Next slide"
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "No SIM"
 msgstr ""
 
@@ -1617,6 +1621,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Previous"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Previous slide"
 msgstr ""
 
 #: src/cli/mod.rs

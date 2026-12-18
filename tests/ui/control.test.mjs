@@ -195,3 +195,12 @@ test('it is said when the keyboard there is not ready, or nothing arrives', asyn
   await settled();
   assert.equal(p.asked.length, 2);
 });
+
+// ---- Chinese review: the slide buttons say they are for slides
+
+test('the slide buttons say "Previous slide" and "Next slide"; a player keeps "Previous" and "Next"', () => {
+  assert.match(page, /onclick="pressThere\('PageUp'\)">Previous slide<\/button>/);
+  assert.match(page, /onclick="pressThere\('PageDown'\)">Next slide<\/button>/);
+  assert.match(page, /button\(`⏮ \$\{tr\('Previous'\)\}`, 'Previous'\)/);
+  assert.match(page, /button\(`⏭ \$\{tr\('Next'\)\}`, 'Next'\)/);
+});
