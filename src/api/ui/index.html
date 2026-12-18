@@ -52,7 +52,7 @@
         .tab:hover { color: var(--text); background: var(--surface); }
         .tab.active { color: var(--accent); background: var(--accent-tint); }
         .tab-pane { display: none; }
-        .touchpad { height: 260px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; margin-bottom: 0.5rem; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: var(--muted); touch-action: none; user-select: none; }
+        .touchpad { height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1rem; margin-bottom: 0.5rem; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: var(--muted); touch-action: none; user-select: none; }
         .tab-pane.active { display: block; }
 
         .card { background: var(--surface); border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; }
@@ -170,7 +170,7 @@
         .output-name { margin-inline-start: 0.5rem; }
 
         input[type=checkbox], input[type=radio] { width: auto; }
-        input, select, textarea { width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; background: var(--field); color: var(--text); font-size: 0.875rem; margin-bottom: 0.5rem; }
+        input, select, textarea { width: 100%; font-family: inherit; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; background: var(--field); color: var(--text); font-size: 0.875rem; margin-bottom: 0.5rem; }
         button { padding: 0.5rem 1rem; background: var(--accent); border: 1px solid transparent; border-radius: 4px; color: var(--on-accent); font-weight: bold; cursor: pointer; font-size: 0.875rem; transition: opacity 0.2s; }
         button:hover { opacity: 0.8; }
         button.secondary, .secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
@@ -212,6 +212,8 @@
             .device-item .pair-key { flex-basis: 100%; margin: 0; }
             /* A feature's description goes under its title, the full width. */
             .feature-head { row-gap: 0.4rem; }
+            /* This computer and Help, moved after the device's pane. */
+            .layout > #sidebar-more { padding: 1rem; background: var(--surface); border-top: 1px solid var(--border); }
             .feature-about { flex-basis: 100%; text-align: start; }
         }
     </style>
@@ -245,6 +247,8 @@
                 </div>
                 <p id="search-status" class="hint" role="status"></p>
                 <div id="device-list">Loading...</div>
+                <!-- After the device's pane on a narrow screen: placeSidebarMore. -->
+                <div id="sidebar-more">
                 <details id="computer" class="mt-lg" ontoggle="saveComputer()">
                     <summary>This computer</summary>
                     <fieldset id="computer-form" class="mt-md" disabled>
@@ -294,6 +298,7 @@
                     <p id="about" class="muted mt-md"></p>
                     <p class="muted">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
                 </details>
+                </div>
             </div>
             
             <div class="main">
@@ -883,7 +888,7 @@
                                 <button class="secondary" onclick="pointer({ action: 'click', button: 'right' })">Right click</button>
                                 <button class="secondary" onclick="document.getElementById('touchpad').requestPointerLock()">Use the whole mouse</button>
                             </div>
-                            <p id="pointer-hint" class="hint"></p>
+                            <p id="pointer-hint" class="hint mt-sm"></p>
                             <h4 class="mt-lg">Keyboard</h4>
                             <input type="text" id="typed-there" aria-label="Type on the device" placeholder="What you type here is typed there" autocomplete="off" spellcheck="false">
                             <p id="keyboard-hint" role="status" class="hint"></p>
@@ -4764,9 +4769,27 @@
             return d.toLocaleTimeString();
         }
 
+        // On a narrow screen the device's pane comes right after the device
+        // list, and "This computer" and "Help and about" after the pane. They
+        // are moved in the document, not only on screen, so the keyboard
+        // goes through them in the order they are seen.
+        function placeSidebarMore(narrow) {
+            const more = document.getElementById('sidebar-more');
+            const main = document.querySelector('.layout > .main');
+            if (!more || !main) return;
+            const had = more.contains(document.activeElement) ? document.activeElement : null;
+            if (narrow) main.after(more);
+            else document.querySelector('.layout > .sidebar')?.append(more);
+            // A moved node loses the focus; it is given back.
+            if (had && document.activeElement !== had) had.focus({ preventScroll: true });
+        }
+
         // --- Init ---
 
         document.addEventListener('input', (event) => typedBack(event.target));
+        const narrow = matchMedia('(max-width: 800px)');
+        placeSidebarMore(narrow.matches);
+        narrow.addEventListener('change', (e) => placeSidebarMore(e.matches));
         addEventListener('focus', () => { if (apiKey) askComputer().catch(() => {}); });
         
         signIn().then(() => {

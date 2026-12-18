@@ -224,3 +224,34 @@ test('on a narrow screen a feature\'s description is a full line under its title
   // The wide layout keeps it beside the title.
   assert.equal(declared('.feature-about')['text-align'], 'end');
 });
+
+// ---- Chinese review, round 3
+
+test('the touchpad says its two sentences as one centred block, the second under the first', () => {
+  const pad = declared('.touchpad');
+  assert.equal(pad.display, 'flex');
+  assert.equal(pad['flex-direction'], 'column');
+  assert.equal(pad['align-items'], 'center');
+  assert.equal(pad['text-align'], 'center');
+  // At every width: no narrow rule lays it out otherwise.
+  assert.deepEqual(declared('.touchpad', '(max-width: 800px)'), {});
+  assert.match(markup, /<div id="touchpad" class="touchpad">Drag here to move its pointer\. Click, hold and scroll as usual\. <span>By keyboard, use the buttons below\.<\/span><\/div>/);
+});
+
+test('the help line under the mouse buttons has the room other help lines under controls have', () => {
+  assert.match(markup, /<p id="pointer-hint" class="hint mt-sm"><\/p>/);
+  assert.match(markup, /<p id="clipboard-result" role="status" class="hint mt-sm">/);
+});
+
+test('text fields use the page\'s font; the log keeps monospace', () => {
+  for (const field of ['input', 'select', 'textarea']) assert.equal(declared(field)['font-family'], 'inherit', field);
+  assert.equal(declared('.log-box')['font-family'], 'monospace');
+});
+
+test('on a narrow screen what the sidebar has after the device list sits after the device\'s pane', () => {
+  assert.match(markup, /<div id="device-list">Loading\.\.\.<\/div>\s*(?:<!--[^>]*-->\s*)?<div id="sidebar-more">\s*<details id="computer"/);
+  assert.match(markup, /Free software, GPL 2 or later\.[^<]*<\/p>\s*<\/details>\s*<\/div>\s*<\/div>\s*<div class="main">/);
+  const after = declared('.layout > #sidebar-more', '(max-width: 800px)');
+  assert.equal(after.padding, '1rem');
+  assert.equal(after['border-top'], '1px solid var(--border)');
+});
