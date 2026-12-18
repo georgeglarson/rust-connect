@@ -1902,8 +1902,12 @@
             const onBody = !active || active === document.body;
             // The focus is put back when the page has it, or the button that is gone had it.
             const dropped = keep?.key && (onBody || old.find((row) => row.key === keep.key)?.save === active);
-            const removing = keep?.removed && (onBody || old.find((row) => row.key === keep.removed)?.remove === active);
+            const removing = keep?.removed && (onBody || old.find((row) => row.key === keep.removed)?.removeButton === active);
             const removedAt = old.findIndex((row) => row.key === keep?.removed);
+            // A field being typed in keeps the focus and its caret.
+            const typingIn = old.flatMap((row) => (row.fields ?? []).map((field, at) => ({ key: row.key, at, field })))
+                .find(({ field }) => field === active);
+            const caret = [active?.selectionStart, active?.selectionEnd];
             // What was typed and not saved yet outlives a change elsewhere.
             const typed = new Map([...list.children ?? []].filter((row) => row.fields)
                 .map((row) => [row.key, row.fields.map((f) => (f.value !== f.shown ? f.value : undefined))]));
@@ -1916,22 +1920,28 @@
                 }
                 const nameField = input('input', name, tr('Name of {name}', { name }), 1);
                 const commandField = input('textarea', command, tr('What {name} runs', { name }), 2);
-                Object.assign(row, { key, fields: [nameField, commandField], save: null, remove: null });
+                // removeButton, not remove: every element has a remove().
+                Object.assign(row, { key, fields: [nameField, commandField], save: null, removeButton: null });
                 row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
                 const save = (button) => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields, button);
                 row.save = button(tr('Save'), (b) => save(b));
                 row.save.ariaLabel = tr('Save {name}', { name });
-                row.remove = button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger');
-                row.remove.ariaLabel = tr('Remove {name}', { name });
-                row.append(nameField, commandField, row.save, row.remove);
+                row.removeButton = button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger');
+                row.removeButton.ariaLabel = tr('Remove {name}', { name });
+                row.append(nameField, commandField, row.save, row.removeButton);
                 return row;
             }));
             if (!commands.length) list.textContent = tr('None yet.');
             if (dropped) [...list.children].find((row) => row.key === keep.key)?.save?.focus?.({ preventScroll: true });
             // After a Remove the next row's Remove, or Add when it was the last.
             if (removing) {
-                const next = [...list.children].slice(Math.max(removedAt, 0)).find((row) => row.remove);
-                (next?.remove ?? document.getElementById('add-command'))?.focus?.({ preventScroll: true });
+                const next = [...list.children].slice(Math.max(removedAt, 0)).find((row) => row.removeButton);
+                (next?.removeButton ?? document.getElementById('add-command'))?.focus?.({ preventScroll: true });
+            }
+            const same = typingIn && [...list.children].find((row) => row.key === typingIn.key)?.fields?.[typingIn.at];
+            if (same) {
+                same.focus({ preventScroll: true });
+                [same.selectionStart, same.selectionEnd] = caret;
             }
             readyMade = ready_made;
             const choose = document.getElementById('ready-made-commands');

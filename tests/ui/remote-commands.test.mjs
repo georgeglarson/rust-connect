@@ -280,15 +280,15 @@ function rowsWorld(keys) {
 
 test('after a Remove the focus goes to the next row Remove button', () => {
   const w = rowsWorld(['a', 'b', 'c']);
-  w.doc.activeElement = w.row('b').remove;
+  w.doc.activeElement = w.row('b').removeButton;
   w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b' });
-  assert.ok(w.row('c').remove);
-  assert.equal(w.doc.activeElement, w.row('c').remove);
+  assert.ok(w.row('c').removeButton);
+  assert.equal(w.doc.activeElement, w.row('c').removeButton);
 });
 
 test('after a Remove of the last row the focus goes to Add', () => {
   const w = rowsWorld(['a', 'b']);
-  w.doc.activeElement = w.row('b').remove;
+  w.doc.activeElement = w.row('b').removeButton;
   w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b' });
   assert.equal(w.doc.activeElement, w.add);
 });
@@ -305,7 +305,7 @@ test('a row Save gets the focus back only when it was on the page or on that Sav
   const w = rowsWorld(['a', 'b']);
   w.doc.activeElement = w.row('a').fields[0];
   w.ctx.showCommands(w.data, { key: 'b' });
-  assert.notEqual(w.doc.activeElement, w.row('b').save, 'a field being typed in is left alone');
+  assert.equal(w.doc.activeElement, w.row('a').fields[0], 'a field being typed in keeps the focus, rebuilt');
   const w2 = rowsWorld(['a', 'b']);
   w2.doc.activeElement = w2.row('b').save;
   w2.ctx.showCommands(w2.data, { key: 'b' });
@@ -319,5 +319,32 @@ test('a row Save gets the focus back only when it was on the page or on that Sav
 test('the buttons of a row name the command', () => {
   const w = rowsWorld(['a']);
   assert.equal(w.row('a').save.ariaLabel, 'Save na');
-  assert.equal(w.row('a').remove.ariaLabel, 'Remove na');
+  assert.equal(w.row('a').removeButton.ariaLabel, 'Remove na');
+});
+
+test('after a Remove the focus skips the shared commands, which have no Remove', () => {
+  for (const [keys, to] of [[['a', 's', 'c'], 'c'], [['a', 's'], 'add']]) {
+    const w = listWorld();
+    const add = w.node();
+    w.els['add-command'] = add;
+    const commands = keys.map((key) => ({ key, name: `n${key}`, command: `c${key}`, shared: key === 's' }));
+    w.ctx.showCommands({ commands, ready_made: [] });
+    const row = (key) => w.els['offered-commands'].children.find((r) => r.key === key);
+    w.doc.activeElement = row('a').removeButton;
+    w.ctx.showCommands({ commands: commands.filter((c) => c.key !== 'a'), ready_made: [] }, { removed: 'a' });
+    assert.equal(w.doc.activeElement, to === 'add' ? add : row(to).removeButton, keys.join());
+  }
+});
+
+test('a field being typed in keeps the focus and its caret through a rebuild of the list', () => {
+  const w = rowsWorld(['a', 'b']);
+  const field = w.row('b').fields[1];
+  field.value = 'cb and more';
+  Object.assign(field, { selectionStart: 3, selectionEnd: 6 });
+  field.focus();
+  w.ctx.showCommands(w.data, { key: 'a' });
+  const rebuilt = w.row('b').fields[1];
+  assert.notEqual(rebuilt, field);
+  assert.equal(w.doc.activeElement, rebuilt);
+  assert.deepEqual([rebuilt.value, rebuilt.selectionStart, rebuilt.selectionEnd], ['cb and more', 3, 6]);
 });
