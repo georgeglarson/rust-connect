@@ -1440,10 +1440,11 @@
         }
 
         // An answer does not write over a control the person is using: one
-        // being saved, or text typed and not saved yet (a refused text is
-        // that too).
+        // being saved, or text or a number typed and not saved yet (a
+        // refused text is that too).
         function beingUsed(field) {
-            return !!(field.saving || (field.type === 'text' && field.value !== (field.shown ?? '')));
+            const typing = field.type === 'text' || field.type === 'number';
+            return !!(field.saving || (typing && field.value !== (field.shown ?? '')));
         }
 
         // Each field of the form is named after the setting it shows.
@@ -1596,9 +1597,9 @@
                         if (field) field.refused = false;
                         for (const [name, value] of Object.entries(sent)) {
                             const text = document.querySelector(`[data-setting="${name}"]`);
-                            if (text?.type !== 'text') continue;
+                            if (text?.type !== 'text' && text?.type !== 'number') continue;
                             // It was locked while it was saved: nothing typed is lost.
-                            text.value = text.shown = value;
+                            text.value = text.shown = String(value);
                             text.refused = false;
                         }
                         show(res);

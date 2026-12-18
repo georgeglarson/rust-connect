@@ -356,13 +356,17 @@ test('the sound can be tried', async () => {
 
 test('saving one setting keeps what is typed in another, and shows what changed elsewhere', async () => {
   let ring = '/old.ogg';
-  const { set, save } = open(async (method, path, change) => settings({ receive_folder: '/data', ring_sound: ring, ...change }));
+  const { set, save } = open(async (method, path, change) => settings({ receive_folder: '/data', ring_sound: ring, battery_at: 80, ...change }));
   await save(null);
+  assert.equal(set.battery_at.value, '80');
   set.ring_sound.value = '/half/typ';
+  // A number half typed is kept the same way.
+  set.battery_at.value = '7';
   set.receive_folder.value = '/data/new';
   await save({ receive_folder: '/data/new' }, set.receive_folder);
   assert.equal(set.receive_folder.value, '/data/new');
   assert.equal(set.ring_sound.value, '/half/typ');
+  assert.equal(set.battery_at.value, '7');
   await save(null);
   assert.equal(set.ring_sound.value, '/half/typ', 'a read keeps it too');
   // Put back as it was, it is shown as the daemon has it again.
