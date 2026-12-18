@@ -2245,17 +2245,13 @@
             const label = EVENTS[kind] || kind;
             const row = make('div', { className: 'alert-row' });
             Object.assign(row, { kind, label, alert, parts: {} });
-            // What is sent is what the row shows when its turn comes.
-            row.save = (field) => saveComputer(() => ({ alerts: { [kind]: {
-                ...row.alert,
-                popup: row.parts.popup.checked,
-                sound: row.parts.sound.checked,
-                ...(row.parts.file ? { sound_file: row.parts.file.value.trim() } : {}),
-            } } }), field);
+            // A change goes on top of what the daemon last accepted, read when
+            // its turn comes: a refused sound file is not sent with a box.
+            row.save = (field, change) => saveComputer(() => ({ alerts: { [kind]: { ...row.alert, ...change() } } }), field);
             row.append(make('div', { textContent: label }));
             for (const [name, text] of [['popup', tr('Popup')], ['sound', tr('Sound')]]) {
                 const box = make('input', { type: 'checkbox', ariaLabel: `${label}: ${text}` });
-                box.onchange = () => row.save(box);
+                box.onchange = () => row.save(box, () => ({ [name]: box.checked }));
                 box.part = name;
                 box.kind = kind;
                 row.parts[name] = box;
@@ -2287,7 +2283,7 @@
                 file.ariaLabel = tr('{label}: sound file', { label: row.label });
                 file.part = 'file';
                 file.kind = row.kind;
-                file.onchange = () => row.save(file);
+                file.onchange = () => row.save(file, () => ({ sound_file: file.value.trim() }));
                 file.onkeydown = (event) => { if (event.key === 'Enter') enterSaves(file, event); };
                 row.parts.file = file;
                 row.append(file);
@@ -2305,6 +2301,10 @@
             const form = document.getElementById('computer-form');
             const status = document.getElementById('computer-status');
             const show = (res) => {
+                // What the daemon accepted is what the next change builds on.
+                for (const row of [...document.getElementById('computer-alerts').children]) {
+                    if (res.data.alerts?.[row.kind]) row.alert = res.data.alerts[row.kind];
+                }
                 if (!section.open) return;
                 showComputer(res.data);
                 form.disabled = false;

@@ -475,3 +475,32 @@ test('two quick address adds both stay', async () => {
   while (!over) { await tick(); answers.shift()?.(); }
   assert.deepEqual([...addresses], ['100.64.0.7', 'a', 'b']);
 });
+
+// ---- panel round 3
+
+test('a refused sound file stays in its field, and the boxes send the last accepted one', async () => {
+  let now = { popup: true, sound: true, sound_file: 'a.ogg' };
+  const p = open((method, body) => {
+    const sent = body?.alerts?.ping;
+    if (sent?.sound_file === 'bad') throw new Error('no such file');
+    if (sent) now = sent;
+    return { ...desk, alerts: { ping: now } };
+  });
+  await p.ctx.saveComputer();
+  const row = () => p.el('computer-alerts').children[0];
+  const file = row().parts.file;
+  file.type = 'text';
+  file.value = 'bad';
+  await file.onchange();
+  assert.equal(file.value, 'bad', 'kept to be corrected');
+  assert.equal(p.el('computer-status').textContent, 'no such file');
+  const sound = row().parts.sound;
+  sound.checked = false;
+  assert.equal(await sound.onchange(), true);
+  assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].alerts.ping, { popup: true, sound: false, sound_file: 'a.ogg' });
+  assert.equal(p.el('computer-status').textContent, 'Saved');
+  const popup = row().parts.popup;
+  popup.checked = false;
+  assert.equal(await popup.onchange(), true);
+  assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].alerts.ping, { popup: false, sound: false, sound_file: 'a.ogg' });
+});
