@@ -255,3 +255,10 @@ test('on a narrow screen what the sidebar has after the device list sits after t
   assert.equal(after.padding, '1rem');
   assert.equal(after['border-top'], '1px solid var(--border)');
 });
+
+test('on a wide screen the content column is centred in the main pane, at its own width', () => {
+  const content = declared('.content');
+  assert.equal(content['max-width'], '60rem');
+  assert.equal(content['margin-inline'], 'auto');
+  assert.deepEqual(declared('.content', '(max-width: 800px)'), {});
+});
