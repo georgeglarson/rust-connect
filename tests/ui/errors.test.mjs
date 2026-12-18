@@ -469,3 +469,30 @@ test('a failure of the latest batch to a device is said there after a send to an
   uploads[1].ok({ ok: true });
   await toB;
 });
+
+// ---- round 2 after #185
+
+test('a failed Stop is said after a fresh snapshot of the same ringing, not after a new start of it', async () => {
+  const w = world();
+  vm.runInContext('let ringingSeq = 0, ringingShown = null, knownDevices = [];', w.ctx);
+  w.run('showRinging', 'found');
+  w.ctx.showRinging('a', true);
+  let fail;
+  w.ctx.fetchAPI = () => new Promise((_, no) => { fail = no; });
+  let stopping = w.ctx.found();
+  // The page read the computer again: the same ringing.
+  w.ctx.showRinging('a');
+  fail(new Error('it said no'));
+  await stopping;
+  assert.equal(w.els['ringing-status'].textContent, 'it said no');
+  assert.ok(red(w.els['ringing-status']));
+  // The same device began ringing again: that is another ringing.
+  w.ctx.sayIn('ringing-status', '');
+  stopping = w.ctx.found();
+  w.ctx.showRinging('a', true);
+  fail(new Error('it said no'));
+  await stopping;
+  assert.equal(w.els['ringing-status'].textContent, '');
+  // The event says when a ringing starts.
+  assert.match(page, /showRinging\(payload\.ringing \? payload\.device_id : null, payload\.ringing\)/);
+});

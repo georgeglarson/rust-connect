@@ -2535,10 +2535,12 @@
         let ringingSeq = 0;
         let ringingShown = null;
 
-        function showRinging(device) {
-            ringingSeq++;
-            // A failed Stop belongs to the ringing that has just changed, not to
-            // a fresh snapshot of the same one.
+        // started: the event of a ringing that has just begun, which may be
+        // the same device again; a read of the computer only says who rings.
+        function showRinging(device, started = false) {
+            // A Stop is answered for its own ringing: not one that has changed or
+            // begun again since, but still after a fresh read of the same one.
+            if (device !== ringingShown || started) ringingSeq++;
             if (device !== ringingShown) sayIn('ringing-status', '');
             ringingShown = device;
             document.getElementById('ringing').style.display = device ? '' : 'none';
@@ -4654,7 +4656,7 @@
                     // Two a second, for each file on its way.
                     if (eventType !== 'TransferUpdate') logEvent('SSE', `Event: ${eventType} (Device: ${payload.device_id || 'Global'})`);
 
-                    if (eventType === 'Ringing') showRinging(payload.ringing ? payload.device_id : null);
+                    if (eventType === 'Ringing') showRinging(payload.ringing ? payload.device_id : null, payload.ringing);
 
                     // Core UI Refresh triggers
                     if (['discovered', 'state_changed', 'paired', 'connected', 'disconnected', 'removed', 'pair_requested', 'pairing_failed'].includes(eventType)) {
