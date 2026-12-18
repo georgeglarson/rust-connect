@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The web page's Settings tab is grouped: each feature is one card with its switch and its options together, and every setting saves as it changes (offered commands keep their Save button). Tabs show only what the selected device can do, and the arrow keys move between them. Mounting a device's files when it connects moved from the Files tab to that device's Settings.
 - A feature's options can be set before it is turned on.
+- On a narrow screen the web page puts more on the first screen: each device takes one line in the list, a feature's description sits under its name, and "This computer" and "Help and about" come after the selected device's tabs.
+- On a wide screen the web page's content is centred.
+- The slide buttons on the web page say "Previous slide" and "Next slide".
 - `GET /devices/{id}/sftp` answers 200 with `"available": false` for a known device that has shared nothing yet, where it answered 404. An unknown device still gets 404.
 
 ### Fixed
@@ -32,7 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   characters in every script; before, one in Cyrillic was cut after about 14.
 - The device list can be used from the keyboard.
 - The web page names every field for screen readers, keeps keyboard focus through a save, and shows a failed action in red in the pane or card it came from.
-- Fixed focus, stale messages and put-back after refused saves on the web page.
+- When the daemon refuses a setting on the web page, the field shows what is really saved, the keyboard stays where it was, and an old error message no longer stays on screen.
+- The web page shows what kind of device each one is, and whether it is paired or connected, in the page's language.
+- On the web page, log entries no longer start with blank lines, headings in the tabs no longer sit on the box under them, text boxes use the page's font, the touchpad's two sentences no longer split into columns, and the clipboard size setting no longer leaves one word alone on a line.
+- Chinese (simplified and traditional) wording is corrected throughout: settings that said the opposite of what they do, one thing called by different names, and stiff phrasing. Mistakes found on the way in other languages are fixed too, and the words that find Rust Connect in the applications menu are now translated in 25 more languages.
 
 ## [0.5.1] - 2026-12-15
 
