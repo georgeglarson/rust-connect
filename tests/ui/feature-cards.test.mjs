@@ -270,3 +270,43 @@ test('a plugin list that cannot be read is said at the top of Settings', async (
   assert.equal(w.els['settings-status'].textContent, 'it said no');
   assert.ok(red(w.els['settings-status']));
 });
+
+// ---- the review panel's fix wave
+
+test('a switch refused after another device was selected leaves that device alone', async () => {
+  const w = world();
+  const box = w.node({ checked: true });
+  const options = w.node();
+  box.closest = () => ({ querySelector: () => options });
+  w.ctx.statusFor = () => w.node();
+  let fail;
+  w.ctx.fetchAPI = () => new Promise((_, no) => { fail = no; });
+  w.run('switchFeature');
+  const switching = w.ctx.switchFeature('ping', box);
+  assert.equal(box.disabled, true);
+  // The device list moves on: B is selected, and its own reset frees the switches.
+  w.ctx.currentDeviceId = 'b';
+  w.ctx.document.querySelectorAll = (s) => (s === '[data-feature] input.switch' ? [box] : []);
+  Object.assign(w.ctx, { lockSettings() {}, showFeatures() {}, showSettings() {} });
+  vm.runInContext('let settingsSeq = 0, scrollToCommands = false;', w.ctx);
+  w.run('resetSettings');
+  w.ctx.resetSettings();
+  assert.equal(box.disabled, false, 'the reset frees the switch');
+  fail(new Error('no'));
+  await switching;
+  assert.equal(box.checked, true, 'not flipped back');
+  assert.equal(box.disabled, false);
+  assert.equal(options.disabled, false);
+});
+
+test('a switch granted after another device was selected does not touch the options', async () => {
+  const w = world();
+  const box = w.node({ checked: false });
+  const options = w.node();
+  box.closest = () => ({ querySelector: () => options });
+  w.ctx.statusFor = () => w.node();
+  w.ctx.fetchAPI = async () => { w.ctx.currentDeviceId = 'b'; return {}; };
+  w.run('switchFeature');
+  await w.ctx.switchFeature('ping', box);
+  assert.equal(options.disabled, false);
+});

@@ -741,3 +741,19 @@ test('a failed ask for the messages is said in that line, in red', async () => {
   assert.ok(red(w.els['sms-list-status']));
   assert.equal(w.els['sms-status']?.textContent ?? '', '');
 });
+
+// ---- the review panel's fix wave
+
+test('a failed load of a conversation is red in its own line', async () => {
+  const w = world();
+  const container = w.node();
+  w.els['sms-thread-messages'] = container;
+  w.ctx.fetchAPI = async () => { throw new Error('it said no'); };
+  Object.assign(w.ctx, { smsThreadShown: 0, smsThreadShownId: null, smsThreadNames: {}, openSmsThreadId: 't' });
+  vm.runInContext('let smsThreadSeq = 0, smsThreadShown = 0, smsThreadShownId = null, openSmsThreadId = "t", smsThreadNames = {};', w.ctx);
+  w.run('renderSmsThread');
+  await w.ctx.renderSmsThread('t');
+  const line = container.children[0];
+  assert.match(line.textContent, /it said no/);
+  assert.ok(red(line));
+});

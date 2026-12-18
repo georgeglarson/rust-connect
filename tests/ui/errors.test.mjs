@@ -242,3 +242,84 @@ test('no file manager is said in red', async () => {
   assert.equal(w.els['sftp-status'].textContent, 'No file manager could be started on this computer.');
   assert.ok(red(w.els['sftp-status']));
 });
+
+// ---- the review panel's fix wave
+
+test('a failed read of the encryption details is red, and a good one is not', async () => {
+  const w = world();
+  w.els.encryption = w.node({ open: true });
+  w.ctx.encryptionText = () => 'fine';
+  w.run('showEncryption');
+  await w.ctx.showEncryption();
+  assert.equal(w.els['encryption-text'].textContent, 'it said no');
+  assert.ok(red(w.els['encryption-text']));
+  w.ctx.fetchAPI = async () => ({ data: {} });
+  await w.ctx.showEncryption();
+  assert.equal(w.els['encryption-text'].textContent, 'fine');
+  assert.ok(!red(w.els['encryption-text']));
+});
+
+test('no failure is written to a line through a variable', () => {
+  const script = page.slice(page.indexOf('<script'));
+  assert.doesNotMatch(script, /getElementById\('encryption-text'\)\.textContent/);
+  assert.doesNotMatch(script, /textContent = tr\('Could not load this conversation/);
+});
+
+test('a failed Stop for the ringing is cleared when the banner changes', async () => {
+  const w = world();
+  w.ctx.knownDevices = [];
+  vm.runInContext('let ringingSeq = 0;', w.ctx);
+  w.run('showRinging', 'found');
+  await w.ctx.found();
+  assert.equal(w.els['ringing-status'].textContent, 'it said no');
+  assert.ok(red(w.els['ringing-status']));
+  w.ctx.showRinging('d');
+  assert.equal(w.els['ringing-status'].textContent, '');
+  assert.ok(!red(w.els['ringing-status']));
+  await w.ctx.found();
+  assert.ok(red(w.els['ringing-status']));
+  w.ctx.showRinging(null);
+  assert.equal(w.els['ringing-status'].textContent, '');
+});
+
+function sendWorld(device = 'd') {
+  const w = world({ crypto, URLSearchParams, API_BASE: '', apiKey: '', fetch: async () => ({ ok: true }) });
+  w.ctx.currentDeviceId = device;
+  w.els['share-open'] = w.node({ checked: false });
+  const events = [];
+  w.ctx.logEvent = (type, msg) => events.push([type, msg]);
+  w.ctx.loadTransfers = async () => [];
+  w.ctx.cancelTransfer = async () => {};
+  w.run('sendFiles', 'sendingFailed', 'dropFiles', 'dragFiles');
+  return { ...w, events };
+}
+
+test('a good send clears the failure the last batch left', async () => {
+  const w = sendWorld();
+  w.ctx.sayIn('transfers-status', 'a.txt was not sent: no', true);
+  await w.ctx.sendFiles([{ name: 'b.txt', size: 1, lastModified: 1 }]);
+  assert.equal(w.els['transfers-status'].textContent, '');
+  assert.ok(!red(w.els['transfers-status']));
+});
+
+test('a drop of text clears the failure of a folder that was dropped before', () => {
+  const w = sendWorld();
+  w.ctx.sayIn('transfers-status', 'A folder cannot be sent.', true);
+  w.els['share-drop'] = w.node();
+  w.els['share-text'] = w.node();
+  w.ctx.dropFiles({
+    preventDefault() {},
+    dataTransfer: { items: [], files: [], getData: (type) => (type === 'text/plain' ? 'hello' : '') },
+  });
+  assert.equal(w.els['transfers-status'].textContent, '');
+});
+
+test('a send that failed for a device no longer selected still reaches the Log', async () => {
+  const w = sendWorld('other');
+  await w.ctx.sendingFailed('d', 'batch', 'a.txt', 'it said no');
+  assert.equal(w.els['transfers-status']?.textContent ?? '', '', 'not on this device line');
+  assert.equal(w.events.length, 1);
+  assert.equal(w.events[0][0], 'API_ERROR');
+  assert.match(w.events[0][1], /a\.txt/);
+  assert.match(w.events[0][1], /it said no/);
+});

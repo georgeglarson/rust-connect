@@ -20,14 +20,16 @@ export function node(doc, extra = {}) {
   const classes = new Set();
   const el = {
     style: {}, dataset: {}, children: [], textContent: '', value: '', disabled: false,
-    classList: { toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); }, contains: (name) => classes.has(name) },
+    classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); }, contains: (name) => classes.has(name) },
     append(...c) { this.children.push(...c); },
+    appendChild(c) { this.children.push(c); },
     replaceChildren(...c) {
       if (this.children.some((child) => child.contains?.(doc.activeElement))) doc.activeElement = doc.body;
       this.children = c;
     },
     contains(other) { return other === this || this.children.some((child) => child.contains?.(other)); },
     focus() { doc.activeElement = this; },
+    setAttribute(name, value) { this[name] = value; },
     closest: () => null,
     ...extra,
   };

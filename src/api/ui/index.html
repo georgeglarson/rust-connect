@@ -330,7 +330,7 @@
                             <div id="pairing-failure" class="warn-text my-md" style="display:none;"></div>
                             <details id="encryption" class="my-md" ontoggle="showEncryption()">
                                 <summary>Encryption</summary>
-                                <pre id="encryption-text" class="wrapped"></pre>
+                                <pre id="encryption-text" class="wrapped" role="status"></pre>
                             </details>
                             <details class="my-md">
                                 <summary>Technical details</summary>
@@ -1482,6 +1482,8 @@
             document.getElementById('new-command').value = '';
             sayIn('settings-status', '');
             for (const status of document.querySelectorAll('.card-status')) sayOn(status, '');
+            // A switch that was being saved for the last device is free again.
+            for (const box of document.querySelectorAll('[data-feature] input.switch')) box.disabled = false;
         }
 
         // Where a field says how it went: the status line of its card, or
@@ -1635,20 +1637,27 @@
             const options = box.closest('[data-feature]')?.querySelector('.feature-options');
             // A switch used by keyboard has the focus when it saves.
             const inUse = document.activeElement === box;
+            // Once another device is selected the switch is its own, and the
+            // reset of the settings has freed it.
+            const here = () => currentDeviceId === device;
             box.disabled = true;
             try {
                 await fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked });
-                if (currentDeviceId === device) {
+                if (here()) {
                     sayOn(status, tr('Saved'));
                     if (options) options.disabled = !box.checked;
                 }
             } catch (e) {
-                box.checked = !box.checked;
-                if (currentDeviceId === device) sayOn(status, tr(e.message), true);
+                if (here()) {
+                    box.checked = !box.checked;
+                    sayOn(status, tr(e.message), true);
+                }
             } finally {
-                box.disabled = false;
-                // A disabled box drops the focus it had.
-                if (inUse && (!document.activeElement || document.activeElement === document.body)) box.focus?.({ preventScroll: true });
+                if (here()) {
+                    box.disabled = false;
+                    // A disabled box drops the focus it had.
+                    if (inUse && (!document.activeElement || document.activeElement === document.body)) box.focus?.({ preventScroll: true });
+                }
             }
         }
 
@@ -2203,6 +2212,8 @@
 
         function showRinging(device) {
             ringingSeq++;
+            // A failed Stop belongs to the ringing that has just changed.
+            sayIn('ringing-status', '');
             document.getElementById('ringing').style.display = device ? '' : 'none';
             const name = knownDevices.find((d) => d.id === device)?.name || tr('A device');
             document.getElementById('ringing-for').textContent = device ? tr('{name} is looking for this computer.', { name }) : '';
@@ -2280,7 +2291,7 @@
             if (encryption.dataset.device !== d.id || d.pair_state !== 'paired') {
                 encryption.dataset.device = d.id;
                 encryption.open = false;
-                document.getElementById('encryption-text').textContent = '';
+                sayIn('encryption-text', '');
             }
         }
 
@@ -2307,13 +2318,14 @@
         async function showEncryption() {
             const device = currentDeviceId;
             if (!device || !document.getElementById('encryption').open) return;
-            let text;
+            let text, failed = false;
             try {
                 text = encryptionText((await fetchAPI('GET', `/devices/${device}/encryption`)).data);
             } catch (e) {
                 text = tr(e.message);
+                failed = true;
             }
-            if (device === currentDeviceId) document.getElementById('encryption-text').textContent = text;
+            if (device === currentDeviceId) sayIn('encryption-text', text, failed);
         }
 
         // --- Generic Actions ---
@@ -3662,7 +3674,8 @@
                 container.replaceChildren();
                 const err = document.createElement('div');
                 err.className = 'empty';
-                err.textContent = tr('Could not load this conversation: {error}', { error: tr(e.message) });
+                err.setAttribute('role', 'status');
+                sayOn(err, tr('Could not load this conversation: {error}', { error: tr(e.message) }), true);
                 container.appendChild(err);
             }
         }
@@ -3873,6 +3886,8 @@
             const device = currentDeviceId;
             files = [...files];
             if (!device || !files.length) return;
+            // The last batch's failure is not this one's.
+            sayIn('transfers-status', '');
             const open = document.getElementById('share-open').checked;
             const batch = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
             const total = files.reduce((sum, file) => sum + file.size, 0);
@@ -3901,7 +3916,10 @@
             const mine = (await loadTransfers()).find((t) => t.batch === batch);
             if (mine?.state === 'cancelled' || mine?.state === 'done') return;
             if (mine?.state === 'running') cancelTransfer(mine.id).catch(() => {});
-            if (currentDeviceId === device) sayIn('transfers-status', tr('{name} was not sent: {error}', { name, error: tr(mine?.error || message) }), true);
+            const said = tr('{name} was not sent: {error}', { name, error: tr(mine?.error || message) });
+            // The line is for the device that is open; the Log keeps the rest.
+            if (currentDeviceId === device) sayIn('transfers-status', said, true);
+            else logEvent('API_ERROR', said);
         }
 
         async function sendText() {
@@ -3927,6 +3945,7 @@
         // links can be dropped, too.
         function dropFiles(event) {
             event.preventDefault();
+            sayIn('transfers-status', '');
             dragFiles(event, false);
             const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
             if (entries.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
