@@ -38,7 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When the daemon refuses a setting on the web page, the field shows what is really saved, the keyboard stays where it was, and an old error message no longer stays on screen.
 - The web page shows what kind of device each one is, and whether it is paired or connected, in the page's language.
 - On the web page, log entries no longer start with blank lines, headings in the tabs no longer sit on the box under them, text boxes use the page's font, the touchpad's two sentences no longer split into columns, and the clipboard size setting no longer leaves one word alone on a line.
-- In "This computer" on the web page, a name or sound file whose save timed out but which the daemon kept is no longer left marked as failed, and a save answered after the section was closed and opened again no longer changes the field there.
+- On the web page, a setting whose save timed out but which the daemon kept counts as saved: it is no longer left marked as failed, and an added command, address or exception clears its box as after any save. In "This computer", a save answered after the section was closed and opened again no longer changes the field there.
+- `rust-connect monitor --stop` says the device is no longer a monitor; it said it "is no monitor".
 - Chinese (simplified and traditional) wording is corrected throughout: settings that said the opposite of what they do, one thing called by different names, and stiff phrasing. Mistakes found on the way in other languages are fixed too, and the words that find Rust Connect in the applications menu are now translated in 25 more languages.
 
 ## [0.5.1] - 2026-12-15
