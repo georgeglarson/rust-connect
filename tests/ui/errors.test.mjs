@@ -48,7 +48,7 @@ test('a failed ask for data shows in the status line of its own pane', async () 
 });
 
 test('a failed Stop of the ringing shows next to the button', async () => {
-  const p = open(['found'], { ringingSeq: 0, showRinging() {} });
+  const p = open(['found'], { ringingSeq: 0, ringingShown: 'd', showRinging() {} });
   await p.ctx.found();
   assert.equal(says(p, 'ringing-status'), 'it said no');
 });
@@ -395,4 +395,23 @@ test('another device selected: every failure line of the device panes is empty a
     assert.equal(w.els[id].textContent, '', id);
     assert.ok(!red(w.els[id]), id);
   }
+});
+
+test('a failed Stop answered after another device began ringing says nothing there', async () => {
+  const w = world();
+  vm.runInContext('let ringingSeq = 0, ringingShown = null, knownDevices = [];', w.ctx);
+  w.run('showRinging', 'found');
+  w.ctx.showRinging('a');
+  let fail;
+  w.ctx.fetchAPI = () => new Promise((_, no) => { fail = no; });
+  const stopping = w.ctx.found();
+  w.ctx.showRinging('b');
+  fail(new Error('it said no'));
+  await stopping;
+  assert.equal(w.els['ringing-status'].textContent, '');
+  assert.ok(!red(w.els['ringing-status']));
+  // For the same ringing it is said.
+  w.ctx.fetchAPI = async () => { throw new Error('it said no'); };
+  await w.ctx.found();
+  assert.equal(w.els['ringing-status'].textContent, 'it said no');
 });

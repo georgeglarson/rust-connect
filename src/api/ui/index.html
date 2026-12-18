@@ -2426,12 +2426,17 @@
         }
 
         async function found() {
+            // The ringing that Stop was pressed for.
+            const device = ringingShown;
             try {
                 const turn = ringingSeq;
                 await fetchAPI('POST', '/computer/found');
                 // It may ring again by now.
                 if (turn === ringingSeq) showRinging(null);
-            } catch (e) { sayIn('ringing-status', tr(e.message), true); }
+            } catch (e) {
+                // Another device ringing since is not told this one's failure.
+                if (ringingShown === device) sayIn('ringing-status', tr(e.message), true);
+            }
         }
 
         async function addAddress() {
