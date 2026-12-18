@@ -13,7 +13,11 @@ const fields = [...page.matchAll(/<(?:input type="(\w+)"|select)[^>]*? data-sett
 
 function open(fetchAPI, hostname = 'localhost') {
   const els = {};
-  const set = Object.fromEntries(fields.map(([, type, name]) => [name, { type, dataset: { setting: name } }]));
+  // A field sits in a card whose status line is els['status-<name>'].
+  const card = (name) => ({ querySelector: () => (els['status-' + name] ??= {}) });
+  const set = Object.fromEntries(fields.map(([, type, name]) => [name, {
+    type, dataset: { setting: name }, closest: (selector) => (selector === '[data-feature]' ? card(name) : null),
+  }]));
   const ctx = vm.createContext({
     tr,
     currentDeviceId: 'a',
@@ -39,7 +43,7 @@ test('the form has every setting, and each field saves the one it shows', () => 
   // The applications and the commands have lists of their own.
   const known = [...struct.matchAll(/pub (\w+):/g)].map((m) => m[1]).filter((name) => !['notify_apps', 'commands'].includes(name));
   assert.deepEqual(fields.map((f) => f[2]).sort(), known.sort());
-  const saved = [...page.matchAll(/data-setting="(\w+)"[^]*?saveSettings\(\{ (\w+):/g)];
+  const saved = [...page.matchAll(/<(?:input|select)[^>]*? data-setting="(\w+)"[^]*?saveSettings\(\{ (\w+):/g)];
   assert.equal(saved.length, known.length);
   for (const [, shown, changed] of saved) assert.equal(changed, shown);
 });
@@ -78,13 +82,14 @@ test('the tab shows what the daemon holds', async () => {
   assert.equal(set.clipboard_send_passwords.disabled, true, 'nothing is sent, so nothing to choose');
 });
 
-test('a refused folder says why and stays to be corrected', async () => {
+test('a refused folder says why beside it and stays to be corrected', async () => {
   const { els, set, save } = open(async () => { throw new Error('cannot write to "/x"'); });
   set.receive_folder.value = '/x';
-  await save({ receive_folder: '/x' });
-  assert.equal(els['settings-status'].textContent, 'cannot write to "/x"');
+  await save({ receive_folder: '/x' }, set.receive_folder);
+  assert.equal(els['status-receive_folder'].textContent, 'cannot write to "/x"');
+  assert.ok(!set.receive_folder.disabled);
   assert.equal(set.receive_folder.value, '/x');
-  assert.equal(els['settings-form'].disabled, false);
+  assert.ok(!els['settings-form']?.disabled);
 });
 
 test('a box that was not saved goes back', async () => {
@@ -93,9 +98,9 @@ test('a box that was not saved goes back', async () => {
     return settings();
   });
   set.clipboard_send_passwords.checked = false;
-  await save({ clipboard_send_passwords: false });
+  await save({ clipboard_send_passwords: false }, set.clipboard_send_passwords);
   assert.equal(set.clipboard_send_passwords.checked, true);
-  assert.equal(els['settings-status'].textContent, 'no');
+  assert.equal(els['status-clipboard_send_passwords'].textContent, 'no');
 });
 
 test('a choice that was not saved goes back', async () => {
@@ -105,8 +110,9 @@ test('a choice that was not saved goes back', async () => {
   });
   await save(null);
   set.notify_min_urgency.value = 'critical';
-  await save({ notify_min_urgency: 'critical' });
+  await save({ notify_min_urgency: 'critical' }, set.notify_min_urgency);
   assert.equal(set.notify_min_urgency.value, 'low');
+  assert.equal(set.notify_min_urgency.disabled, false);
 });
 
 test('a list of applications read before a change is not shown after it', async () => {
@@ -133,18 +139,91 @@ test('an answer for another phone is not shown', async () => {
   assert.equal(els['settings-form'].disabled, true);
 });
 
-test('nothing can be edited until the settings are read, or while a change is sent', async () => {
+test('nothing can be edited until the settings are read', async () => {
   const { els, set, save, reset } = open(async (method) => {
     assert.equal(els['settings-form'].disabled, true, method);
     return settings({ receive_folder: '/data/a' });
   });
   await save(null);
   assert.equal(els['settings-form'].disabled, false);
-  await save({ clipboard_send: true });
-  assert.equal(els['settings-form'].disabled, false);
   reset();
   assert.equal(els['settings-form'].disabled, true);
   assert.equal(set.receive_folder.value, '');
+});
+
+test('a save locks only the field it saves', async () => {
+  let during;
+  const { els, set, save } = open(async () => {
+    during = [els['settings-form'].disabled, set.clipboard_send.disabled, set.battery_low.disabled];
+    return settings({ clipboard_send: true });
+  });
+  els['settings-form'] = { disabled: false };
+  await save({ clipboard_send: true }, set.clipboard_send);
+  assert.deepEqual(during, [false, true, undefined]);
+  assert.equal(set.clipboard_send.disabled, false);
+});
+
+test('two quick saves both land and leave nothing locked', async () => {
+  const waiting = [];
+  const { els, set, save } = open(() => new Promise((answer) => waiting.push(answer)));
+  els['settings-form'] = { disabled: false };
+  const first = save({ clipboard_send: true }, set.clipboard_send);
+  const second = save({ battery_low: true }, set.battery_low);
+  assert.equal(waiting.length, 2, 'both are sent');
+  waiting[1](settings({ clipboard_send: true, battery_low: true }));
+  waiting[0](settings({ clipboard_send: true, battery_low: false }));
+  await Promise.all([first, second]);
+  assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
+  assert.equal(els['settings-form'].disabled, false);
+  assert.equal(set.battery_low.checked, true, 'the latest answer is shown');
+  assert.ok(!els['status-clipboard_send'].textContent, 'no stale message');
+  assert.equal(els['status-battery_low'].textContent, 'Saved');
+});
+
+test('a save whose answer is thrown away still frees its field', async () => {
+  const waiting = [];
+  const { set, save } = open(async (method) => (method === 'GET' ? settings() : new Promise((answer, fail) => waiting.push(fail))));
+  const first = save({ clipboard_send: true }, set.clipboard_send);
+  const second = save({ battery_low: true }, set.battery_low);
+  waiting[1](new Error('no'));
+  waiting[0](new Error('no'));
+  await Promise.all([first, second]);
+  assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
+});
+
+test('saved and errors show beside the field', async () => {
+  let refuse = false;
+  const { els, set, save } = open(async () => {
+    if (refuse) throw new Error('not allowed');
+    return settings();
+  });
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(els['status-battery_low'].textContent, 'Saved');
+  refuse = true;
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(els['status-battery_low'].textContent, 'not allowed');
+  assert.equal(els['settings-status']?.textContent || '', '', 'not on the line at the bottom');
+});
+
+test('with no card around a field the one line at the bottom says it', async () => {
+  const { els, set, save } = open(async () => settings());
+  set.battery_low.closest = () => null;
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(els['settings-status'].textContent, 'Saved');
+});
+
+test('text fields save on change and on Enter, and no Save button saves a setting', () => {
+  for (const name of ['receive_folder', 'ring_sound']) {
+    const tag = page.match(new RegExp(`<input[^>]*data-setting="${name}"[^>]*>`))[0];
+    assert.match(tag, new RegExp(`onchange="saveSettings\\(\\{ ${name}: this\\.value\\.trim\\(\\) \\}, this\\)"`));
+    assert.match(tag, /onkeydown="if \(event\.key === 'Enter'\) this\.blur\(\)"/);
+  }
+  const name = page.match(/<input[^>]*id="computer-name"[^>]*>/)[0];
+  assert.match(name, /onchange="saveComputer\(\{ name: this\.value\.trim\(\) \}, this\)"/);
+  assert.match(name, /onkeydown="if \(event\.key === 'Enter'\) this\.blur\(\)"/);
+  for (const [button] of page.matchAll(/<button[^>]*>/g)) {
+    assert.doesNotMatch(button, /saveSettings\(|saveComputer\(\{ name|saveNotifyApp\(/, button);
+  }
 });
 
 test('settings that cannot be read cannot be edited', async () => {
@@ -193,7 +272,7 @@ test('why no folder was chosen is not said of another phone', async () => {
       throw new Error('no dialog');
     });
     await ctx.chooseFolder();
-    assert.equal(els['settings-status']?.textContent || '', other ? '' : 'no dialog');
+    assert.equal(els['status-receive_folder']?.textContent || '', other ? '' : 'no dialog');
   }
 });
 
@@ -203,7 +282,7 @@ test('the sound can be tried', async () => {
     return { data: { ringing: true } };
   });
   await ctx.tryRingSound();
-  assert.equal(els['settings-status'].textContent, 'Playing the saved sound');
+  assert.equal(els['status-ring_sound'].textContent, 'Playing the saved sound');
 });
 
 test('saving one setting keeps what is typed in another, and shows what changed elsewhere', async () => {
@@ -235,7 +314,8 @@ test('applications are listed as text, and changed one by one', async () => {
   ctx.document.createElement = made;
   els['notify-apps'] = { replaceChildren(...rows) { this.rows = this.children = rows; } };
   await ctx.loadNotifyApps();
-  const [label, pattern, button] = els['notify-apps'].rows[0].children;
+  const [label, pattern, ...more] = els['notify-apps'].rows[0].children;
+  assert.deepEqual(more, [], 'no Save button beside the exception');
   const [box, name] = label.children;
   assert.equal(name, ' <b>x');
   assert.equal(box.checked, true);
@@ -249,15 +329,21 @@ test('applications are listed as text, and changed one by one', async () => {
   const shown = els['notify-apps'].rows[0].children;
   shown[1].value = 'half';
   await shown[0].children[0].onchange();
-  const [, again, saveAgain] = els['notify-apps'].rows[0].children;
+  const [, again] = els['notify-apps'].rows[0].children;
   assert.equal(again.value, 'half');
-  await saveAgain.onclick();
+  let blurred = 0;
+  again.blur = () => blurred++;
+  again.onkeydown({ key: 'a' });
+  again.onkeydown({ key: 'Enter' });
+  assert.equal(blurred, 1, 'Enter leaves the field, which saves it once');
+  await again.onchange();
   assert.equal(els['notify-apps'].rows[0].children[1].value, '');
   calls.length = 0;
   refuse = true;
   pattern.value = '(';
-  await button.onclick();
+  await pattern.onchange();
   assert.equal(JSON.stringify(calls[0]), JSON.stringify(put({ except: '(' })));
+  assert.equal(pattern.disabled, false);
   assert.ok(!calls.some(([, path]) => path.endsWith('notify-apps')), 'what was typed stays');
 });
 

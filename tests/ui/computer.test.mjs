@@ -92,6 +92,22 @@ test('an answer that comes late does not replace a newer one', async () => {
   assert.equal(p.el('computer-name').value, 'new');
 });
 
+test('saving the name locks only the name, and says how it went beside the rest', async () => {
+  let during;
+  const p = open(() => { during = [p.el('computer-form').disabled, field.disabled]; return { ...desk, name: 'new' }; });
+  const field = p.el('computer-name');
+  p.el('computer-form').disabled = false;
+  assert.equal(await p.ctx.saveComputer({ name: 'new' }, field), true);
+  assert.deepEqual(during, [false, true]);
+  assert.equal(field.disabled, false);
+  assert.equal(p.el('computer-status').textContent, 'Saved');
+  const refused = open(() => { throw new Error('too long'); });
+  const f = refused.el('computer-name');
+  assert.equal(await refused.ctx.saveComputer({ name: 'x' }, f), false);
+  assert.equal(f.disabled, false);
+  assert.equal(refused.el('computer-status').textContent, 'too long');
+});
+
 test('what no browser takes goes back to off', async () => {
   let found = false;
   let on = false;

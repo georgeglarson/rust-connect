@@ -228,8 +228,7 @@
                     <fieldset id="computer-form" class="mt-md" disabled>
                         <label for="computer-name">Name other devices show</label>
                         <div class="row">
-                            <input type="text" id="computer-name" maxlength="32" class="grow">
-                            <button class="secondary" onclick="saveComputer({ name: document.getElementById('computer-name').value.trim() })">Save</button>
+                            <input type="text" id="computer-name" maxlength="32" onchange="saveComputer({ name: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') this.blur()" class="grow">
                         </div>
                         <label><input type="checkbox" id="computer-visible" onchange="saveComputer({ visible: this.checked })"> New devices can find it</label>
                         <p class="hint">Paired devices find it either way.</p>
@@ -458,34 +457,33 @@
                             <fieldset id="settings-form" disabled>
                             <h4>Folder for received files</h4>
                             <div class="row">
-                                <input type="text" data-setting="receive_folder" aria-label="Folder for received files" placeholder="Downloads" class="grow">
-                                <button class="secondary" onclick="saveSettings({ receive_folder: this.previousElementSibling.value.trim() })">Save</button>
+                                <input type="text" data-setting="receive_folder" aria-label="Folder for received files" placeholder="Downloads" onchange="saveSettings({ receive_folder: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') this.blur()" class="grow">
                                 <button id="choose-folder" class="secondary" onclick="chooseFolder()">Choose…</button>
                             </div>
                             <p data-tr class="hint"><code>%1</code> in it stands for the device's name.</p>
-                            <p><label><input type="checkbox" data-setting="receive_files" onchange="saveSettings({ receive_files: this.checked })"> Take files from this device</label></p>
+                            <p><label><input type="checkbox" data-setting="receive_files" onchange="saveSettings({ receive_files: this.checked }, this)"> Take files from this device</label></p>
                             <p><label>Links from it open here by themselves:
-                                <select data-setting="open_links" onchange="saveSettings({ open_links: this.value })" class="auto-width">
+                                <select data-setting="open_links" onchange="saveSettings({ open_links: this.value }, this)" class="auto-width">
                                     <option value="never">never, a popup has a button for it</option>
                                     <option value="links">when shared as a link</option>
                                     <option value="text">also when a shared text ends with one</option>
                                 </select></label></p>
                             <h4 class="mt-lg">Clipboard</h4>
-                            <p><label><input type="checkbox" data-setting="clipboard_send" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
-                            <p><label><input type="checkbox" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
-                            <p><label><input type="checkbox" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked })"> Put what this device copies on my clipboard</label></p>
+                            <p><label><input type="checkbox" data-setting="clipboard_send" onchange="saveSettings({ clipboard_send: this.checked }, this)"> Send what I copy to this device</label></p>
+                            <p><label><input type="checkbox" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked }, this)"> Also send passwords copied from a password manager</label></p>
+                            <p><label><input type="checkbox" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked }, this)"> Put what this device copies on my clipboard</label></p>
                             <p><label>Copied files and pictures, up to
-                                <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) })" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
+                                <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) }, this)" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
                             <p class="hint">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
                             <h4 class="mt-lg">Notifications this computer sends to the device</h4>
                             <p class="hint">They are sent once "Notifications from this computer" is on, above.</p>
-                            <p><label><input type="checkbox" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked })"> With their picture</label></p>
-                            <p><label><input type="checkbox" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked })"> With their text, not only the title</label></p>
-                            <p><label><input type="checkbox" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked })"> None that go away after a time of their own</label></p>
-                            <p><label><input type="checkbox" data-setting="notify_away_only" onchange="saveSettings({ notify_away_only: this.checked })"> Only while this computer is locked, or has been left alone for 5 minutes</label></p>
+                            <p><label><input type="checkbox" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked }, this)"> With their picture</label></p>
+                            <p><label><input type="checkbox" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked }, this)"> With their text, not only the title</label></p>
+                            <p><label><input type="checkbox" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked }, this)"> None that go away after a time of their own</label></p>
+                            <p><label><input type="checkbox" data-setting="notify_away_only" onchange="saveSettings({ notify_away_only: this.checked }, this)"> Only while this computer is locked, or has been left alone for 5 minutes</label></p>
                             <p class="hint">None is sent while "do not disturb" is on here.</p>
                             <p><label>Least urgent one to send
-                                <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value })" class="auto-width">
+                                <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value }, this)" class="auto-width">
                                     <option value="low">Low: all of them</option>
                                     <option value="normal">Normal</option>
                                     <option value="critical">Critical</option>
@@ -501,63 +499,62 @@
                                 <select id="ready-made-commands" aria-label="Common commands" class="auto-width" onchange="fillInCommand(this)"></select>
                             </div>
                             <h4 class="mt-lg">Locking</h4>
-                            <p><label><input type="checkbox" data-setting="unlock_computer" onchange="saveSettings({ unlock_computer: this.checked })"> This device may unlock this computer, not only lock it</label></p>
+                            <p><label><input type="checkbox" data-setting="unlock_computer" onchange="saveSettings({ unlock_computer: this.checked }, this)"> This device may unlock this computer, not only lock it</label></p>
                             <h4 class="mt-lg">Mouse and keyboard</h4>
                             <p class="hint">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once "Use it with this computer's mouse and keyboard" is on, above.</p>
                             <p><label>The edge of the screen this device is behind:
-                                <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value })" class="auto-width">
+                                <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value }, this)" class="auto-width">
                                     <option value="left">left edge</option>
                                     <option value="right">right edge</option>
                                     <option value="top">top edge</option>
                                     <option value="bottom">bottom edge</option>
                                 </select></label></p>
                             <p><label>What it moves when it points at slides:
-                                <select data-setting="presenter_pointer" onchange="saveSettings({ presenter_pointer: this.value })" class="auto-width">
+                                <select data-setting="presenter_pointer" onchange="saveSettings({ presenter_pointer: this.value }, this)" class="auto-width">
                                     <option value="red_dot">a red dot</option>
                                     <option value="electric">an electric spark</option>
                                     <option value="mouse">the mouse pointer</option>
                                 </select></label></p>
                             <h4 class="mt-lg">During a call on this device</h4>
-                            <p><label><input type="checkbox" data-setting="call_popup" onchange="saveSettings({ call_popup: this.checked })"> Show who is calling</label></p>
+                            <p><label><input type="checkbox" data-setting="call_popup" onchange="saveSettings({ call_popup: this.checked }, this)"> Show who is calling</label></p>
                             <p>While it rings:</p>
-                            <p><label><input type="checkbox" data-setting="call_ringing_pause" onchange="saveSettings({ call_ringing_pause: this.checked })"> Pause music and video here</label></p>
+                            <p><label><input type="checkbox" data-setting="call_ringing_pause" onchange="saveSettings({ call_ringing_pause: this.checked }, this)"> Pause music and video here</label></p>
                             <p><label>This computer's sound:
-                                <select data-setting="call_ringing_volume" onchange="saveSettings({ call_ringing_volume: this.value })" class="auto-width">
+                                <select data-setting="call_ringing_volume" onchange="saveSettings({ call_ringing_volume: this.value }, this)" class="auto-width">
                                     <option value="keep">as it is</option>
                                     <option value="lower">lower</option>
                                     <option value="mute">muted</option>
                                 </select></label></p>
                             <p>Once you answer:</p>
-                            <p><label><input type="checkbox" data-setting="call_talking_pause" onchange="saveSettings({ call_talking_pause: this.checked })"> Pause music and video here</label></p>
+                            <p><label><input type="checkbox" data-setting="call_talking_pause" onchange="saveSettings({ call_talking_pause: this.checked }, this)"> Pause music and video here</label></p>
                             <p><label>This computer's sound:
-                                <select data-setting="call_talking_volume" onchange="saveSettings({ call_talking_volume: this.value })" class="auto-width">
+                                <select data-setting="call_talking_volume" onchange="saveSettings({ call_talking_volume: this.value }, this)" class="auto-width">
                                     <option value="keep">as it is</option>
                                     <option value="lower">lower</option>
                                     <option value="mute">muted</option>
                                 </select></label></p>
-                            <p><label><input type="checkbox" data-setting="call_talking_microphone" onchange="saveSettings({ call_talking_microphone: this.checked })"> Mute this computer's microphone</label></p>
-                            <p><label><input type="checkbox" data-setting="call_resume" onchange="saveSettings({ call_resume: this.checked })"> Put it all back when the call ends</label></p>
+                            <p><label><input type="checkbox" data-setting="call_talking_microphone" onchange="saveSettings({ call_talking_microphone: this.checked }, this)"> Mute this computer's microphone</label></p>
+                            <p><label><input type="checkbox" data-setting="call_resume" onchange="saveSettings({ call_resume: this.checked }, this)"> Put it all back when the call ends</label></p>
                             <h4 class="mt-lg">Contacts</h4>
                             <p><label>Names and pictures for its calls and messages come from:
-                                <select data-setting="contacts_from" onchange="saveSettings({ contacts_from: this.value })" class="auto-width">
+                                <select data-setting="contacts_from" onchange="saveSettings({ contacts_from: this.value }, this)" class="auto-width">
                                     <option value="phone">the device itself</option>
                                     <option value="computer">this computer's address book</option>
                                 </select></label></p>
                             <h4 class="mt-lg">Battery of this device</h4>
-                            <p><label><input type="checkbox" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked })"> Tell me when it is low</label></p>
-                            <p><label><input type="checkbox" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked })"> Tell me when it is fully charged</label></p>
+                            <p><label><input type="checkbox" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked }, this)"> Tell me when it is low</label></p>
+                            <p><label><input type="checkbox" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked }, this)"> Tell me when it is fully charged</label></p>
                             <p><label>Tell me when it has charged to this percentage (0: do not):
-                                <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) })" class="w-5rem"></label></p>
+                                <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) }, this)" class="w-5rem"></label></p>
                             <h4 class="mt-lg">Media</h4>
-                            <p><label><input type="checkbox" data-setting="show_players" onchange="saveSettings({ show_players: this.checked })"> What plays on this device is a player of this desktop: media keys, panel, lock screen</label></p>
-                            <p><label><input type="checkbox" data-setting="share_players" onchange="saveSettings({ share_players: this.checked })"> This device sees and controls what plays on this computer</label></p>
+                            <p><label><input type="checkbox" data-setting="show_players" onchange="saveSettings({ show_players: this.checked }, this)"> What plays on this device is a player of this desktop: media keys, panel, lock screen</label></p>
+                            <p><label><input type="checkbox" data-setting="share_players" onchange="saveSettings({ share_players: this.checked }, this)"> This device sees and controls what plays on this computer</label></p>
                             <h4 class="mt-lg">Sound when this device looks for this computer</h4>
                             <div class="row">
-                                <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" class="grow">
-                                <button class="secondary" onclick="saveSettings({ ring_sound: this.previousElementSibling.value.trim() })">Save</button>
+                                <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" onchange="saveSettings({ ring_sound: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') this.blur()" class="grow">
                                 <button class="secondary" onclick="tryRingSound()">Try it</button>
                             </div>
-                            <p><label><input type="checkbox" data-setting="ring_until_found" onchange="saveSettings({ ring_until_found: this.checked })"> Ring until somebody is here, not once</label></p>
+                            <p><label><input type="checkbox" data-setting="ring_until_found" onchange="saveSettings({ ring_until_found: this.checked }, this)"> Ring until somebody is here, not once</label></p>
                             </fieldset>
                             <p id="settings-status" role="status" class="mt-md"></p>
                         </div>
@@ -589,7 +586,7 @@
                             </div>
                             <p id="sftp-status" class="hint">Opens them in this computer's file manager.</p>
                             <div id="sftp-info"></div>
-                            <p><label><input type="checkbox" data-setting="mount_files" onchange="saveSettings({ mount_files: this.checked })"> Mount them whenever the device connects</label></p>
+                            <p><label><input type="checkbox" data-setting="mount_files" onchange="saveSettings({ mount_files: this.checked }, this)"> Mount them whenever the device connects</label></p>
                         </div>
                         
                         <!-- System Volume -->
@@ -1111,19 +1108,36 @@
             document.getElementById('settings-status').textContent = '';
         }
 
+        // Where a field says how it went: the status line of its card, or
+        // the one at the bottom of the tab.
+        function statusFor(field) {
+            return field?.closest?.('[data-feature]')?.querySelector('.card-status')
+                ?? document.getElementById('settings-status');
+        }
+
+        // The box that shows a password goes on being off while nothing is sent.
+        function enableField(field) {
+            const sending = document.querySelector('[data-setting="clipboard_send"]');
+            field.disabled = field.dataset?.setting === 'clipboard_send_passwords' && sending ? !sending.checked : false;
+        }
+
         // Reads the selected phone's settings, or changes them, and shows
-        // what the daemon holds. Nothing can be edited until they are read,
-        // nor while a change is on its way. An answer that comes after
-        // another phone was selected is not shown. True if it was saved, false
-        // if not, and nothing when something newer is on screen.
-        async function saveSettings(change) {
+        // what the daemon holds. A read locks the whole form until it is
+        // answered; a change locks only the field that is saved, so the
+        // others can be used meanwhile. An answer that comes after another
+        // phone was selected is not shown. True if it was saved, false if
+        // not, and nothing when something newer is on screen.
+        async function saveSettings(change, field) {
             const device = currentDeviceId;
             if (!device) return;
             const turn = ++settingsSeq;
             const current = () => turn === settingsSeq && currentDeviceId === device;
             const form = document.getElementById('settings-form');
-            form.disabled = true;
-            const status = document.getElementById('settings-status');
+            // A disabled box drops the focus it had; it gets it back.
+            const focused = !!field && document.activeElement === field;
+            if (!change) form.disabled = true;
+            else if (field) field.disabled = true;
+            const status = statusFor(field);
             const path = `/devices/${device}/settings`;
             const show = (res) => {
                 showSettings(res.data, change);
@@ -1141,13 +1155,18 @@
                 // A box that was not saved goes back; a path stays, to be
                 // corrected.
                 const typed = (name) => document.querySelector(`[data-setting="${name}"]`)?.type === 'text';
-                if (change && Object.keys(change).some(typed)) form.disabled = false;
-                else if (change) {
+                if (change && !Object.keys(change).some(typed)) {
                     const res = await fetchAPI('GET', path).catch(() => null);
                     if (!current()) return;
                     if (res) show(res);
                 }
                 return false;
+            } finally {
+                // Whatever became of the answer, this field is free again.
+                if (change && field) {
+                    enableField(field);
+                    if (focused && (!document.activeElement || document.activeElement === document.body)) field.focus?.();
+                }
             }
         }
 
@@ -1202,12 +1221,13 @@
         async function chooseFolder() {
             const device = currentDeviceId;
             const button = document.getElementById('choose-folder');
+            const folder = document.querySelector('[data-setting="receive_folder"]');
             button.disabled = true;
             try {
                 const { data } = await fetchAPI('POST', '/computer/choose-folder');
-                if (data.folder && currentDeviceId === device) await saveSettings({ receive_folder: data.folder });
+                if (data.folder && currentDeviceId === device) await saveSettings({ receive_folder: data.folder }, folder);
             } catch (e) {
-                if (currentDeviceId === device) document.getElementById('settings-status').textContent = tr(e.message);
+                if (currentDeviceId === device) statusFor(folder).textContent = tr(e.message);
             } finally {
                 button.disabled = false;
             }
@@ -1229,7 +1249,7 @@
                 const box = document.createElement('input');
                 box.type = 'checkbox';
                 box.checked = send;
-                box.onchange = () => saveNotifyApp(name, { send: box.checked });
+                box.onchange = () => saveNotifyApp(name, { send: box.checked }, undefined, box);
                 label.append(box, ` ${name}`);
                 const pattern = document.createElement('input');
                 pattern.type = 'text';
@@ -1239,18 +1259,16 @@
                 Object.assign(row, { app: name, pattern });
                 pattern.placeholder = tr('no exception');
                 pattern.ariaLabel = tr('Do not send from {name} what matches', { name });
-                const save = document.createElement('button');
-                save.className = 'secondary';
-                save.textContent = tr('Save');
-                save.onclick = () => saveNotifyApp(name, { except: pattern.value }, pattern);
-                row.append(label, pattern, save);
+                pattern.onchange = () => saveNotifyApp(name, { except: pattern.value }, pattern);
+                pattern.onkeydown = (event) => { if (event.key === 'Enter') pattern.blur(); };
+                row.append(label, pattern);
                 return row;
             }));
             if (!apps.length) list.textContent = tr('None has shown a notification yet.');
         }
 
-        async function saveNotifyApp(name, change, pattern) {
-            const saved = await saveSettings({ notify_apps: { [name]: change } });
+        async function saveNotifyApp(name, change, pattern, box) {
+            const saved = await saveSettings({ notify_apps: { [name]: change } }, pattern ?? box);
             // A pattern that was refused stays, to be corrected; a box goes back.
             if (saved && pattern) pattern.shown = pattern.value;
             if (saved || (saved === false && !pattern)) await loadNotifyApps();
@@ -1427,7 +1445,7 @@
         async function tryRingSound() {
             const device = currentDeviceId;
             if (!device) return;
-            const status = document.getElementById('settings-status');
+            const status = statusFor(document.querySelector('[data-setting="ring_sound"]'));
             const show = (text) => { if (currentDeviceId === device) status.textContent = text; };
             try {
                 const res = await fetchAPI('POST', `/devices/${device}/settings/ring-sound/play`);
@@ -1649,12 +1667,14 @@
 
         // Reads what is set for this computer, or changes it, and shows what
         // the daemon holds. Resolves to whether that worked.
-        async function saveComputer(change) {
+        async function saveComputer(change, field) {
             if (!change && !document.getElementById('computer').open) return false;
             const turn = ++computerSeq;
             const form = document.getElementById('computer-form');
             const status = document.getElementById('computer-status');
-            form.disabled = true;
+            // A field that is saved is the only one locked.
+            if (change && field) field.disabled = true;
+            else form.disabled = true;
             try {
                 const res = await fetchAPI(change ? 'PUT' : 'GET', '/computer', change);
                 if (turn !== computerSeq) return true;
@@ -1673,6 +1693,8 @@
                     if (change && box in change) document.getElementById(`computer-${box}`).checked = !change[box];
                 }
                 return false;
+            } finally {
+                if (field) field.disabled = false;
             }
         }
 
