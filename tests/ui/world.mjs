@@ -58,7 +58,7 @@ export function world(extra = {}) {
   doc.querySelector = () => null;
   doc.querySelectorAll = () => [];
   const ctx = vm.createContext({
-    tr, currentDeviceId: 'd', logEvent() {}, setTimeout, document: doc,
+    tr, currentDeviceId: 'd', logEvent() {}, setTimeout, AbortSignal, document: doc,
     fetchAPI: async () => { throw new Error('it said no'); },
     ...extra,
   });

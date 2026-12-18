@@ -2352,6 +2352,10 @@ msgid "That needs a program for remote desktops, such as KRDC."
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "The device can have it ring"
 msgstr ""
 

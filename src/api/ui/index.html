@@ -1134,10 +1134,11 @@
             sayOn(document.getElementById(id), text, failed);
         }
 
-        async function fetchAPI(method, path, body = null) {
+        async function fetchAPI(method, path, body = null, signal = undefined) {
             const opts = {
                 method,
-                headers: apiKey ? { 'X-API-Key': apiKey } : {}
+                headers: apiKey ? { 'X-API-Key': apiKey } : {},
+                signal,
             };
             if (body) {
                 opts.headers['Content-Type'] = 'application/json';
@@ -1156,6 +1157,8 @@
                 return data;
             } catch (e) {
                 logEvent('API_ERROR', `${method} ${path} -> ${e.message}`);
+                // Given up on by the queue (QUEUE_TIMEOUT_MS).
+                if (e?.name === 'TimeoutError') throw new Error(tr('The daemon did not answer in 30 seconds.'));
                 throw e;
             }
         }
@@ -1436,8 +1439,13 @@
         // Counts the saves started with Enter: a save gives the keyboard
         // back only if none started after it.
         let enterTurn = 0;
-        function queueAPI(job) {             // job: () => Promise; result is job's result
-            const run = apiQueue.then(job);
+        // A request the daemon never answers (a wedged connection, a stat on
+        // a dead network mount) would hold up every later read and write
+        // here. Each gives up after 30 seconds, far above the milliseconds it
+        // takes, and fails like any other failure; the queue moves on.
+        const QUEUE_TIMEOUT_MS = 30000;
+        function queueAPI(job) {             // job: (signal) => Promise; result is job's result
+            const run = apiQueue.then(() => job(AbortSignal.timeout(QUEUE_TIMEOUT_MS)));
             apiQueue = run.catch(() => {});
             return run;
         }
@@ -1568,7 +1576,7 @@
             if (!change) {
                 lockSettings(true);
                 try {
-                    const res = await queueAPI(() => fetchAPI('GET', path));
+                    const res = await queueAPI((signal) => fetchAPI('GET', path, null, signal));
                     if (!here()) return;
                     show(res);
                     return true;
@@ -1600,7 +1608,7 @@
                 // Answered, the field is shown as the daemon has it. Both run
                 // before the next job in the queue starts.
                 const answered = () => { if (field) field.saving = false; };
-                const saved = await queueAPI(() => fetchAPI('PUT', path, atTurn())).then((res) => {
+                const saved = await queueAPI((signal) => fetchAPI('PUT', path, atTurn(), signal)).then((res) => {
                     answered();
                     if (!here()) return undefined;
                     sayOn(status, tr('Saved'));
@@ -1625,7 +1633,7 @@
                 // What the daemon holds after a refusal: a box goes back, a
                 // refused text stays; with no answer, the box goes back here.
                 if (saved === false) {
-                    const res = await queueAPI(() => fetchAPI('GET', path)).catch(() => null);
+                    const res = await queueAPI((signal) => fetchAPI('GET', path, null, signal)).catch(() => null);
                     if (!here()) return saved;
                     if (res) show(res);
                     else if (field?.type === 'checkbox') field.checked = !field.checked;
@@ -1650,7 +1658,7 @@
             const visit = settingsResets;
             const here = () => currentDeviceId === device && settingsResets === visit;
             try {
-                const res = await queueAPI(() => fetchAPI('GET', `/devices/${device}/plugins`));
+                const res = await queueAPI((signal) => fetchAPI('GET', `/devices/${device}/plugins`, null, signal));
                 if (here()) showFeatures(res.data.plugins);
             } catch (e) {
                 if (here()) sayIn('settings-status', tr(e.message), true);
@@ -1736,7 +1744,7 @@
             box.saving = true;
             box.disabled = true;
             try {
-                await queueAPI(() => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked }));
+                await queueAPI((signal) => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked }, signal));
                 if (here()) {
                     sayOn(status, tr('Saved'));
                     if (options) options.disabled = !box.checked;
@@ -1840,7 +1848,7 @@
             if (!device) return;
             const visit = settingsResets;
             let failure;
-            const res = await queueAPI(() => fetchAPI('GET', `/devices/${device}/settings/notify-apps`)).catch((e) => { failure = e; return null; });
+            const res = await queueAPI((signal) => fetchAPI('GET', `/devices/${device}/settings/notify-apps`, null, signal)).catch((e) => { failure = e; return null; });
             if (currentDeviceId !== device || settingsResets !== visit) return;
             if (res) showNotifyApps(res.data.apps, keep);
             else sayOn(statusFor(document.getElementById('notify-apps')), tr(failure.message), true);
@@ -1973,7 +1981,7 @@
             if (!device) return;
             const visit = settingsResets;
             let failure;
-            const res = await queueAPI(() => fetchAPI('GET', `/devices/${device}/settings/commands`)).catch((e) => { failure = e; return null; });
+            const res = await queueAPI((signal) => fetchAPI('GET', `/devices/${device}/settings/commands`, null, signal)).catch((e) => { failure = e; return null; });
             if (currentDeviceId === device && settingsResets === visit) {
                 if (res) showCommands(res.data, keep);
                 else sayOn(statusFor(document.getElementById('offered-commands')), tr(failure.message), true);
@@ -2205,7 +2213,7 @@
         // is answered, Bluetooth is turned off in the system.
         async function askComputer() {
             if (!document.getElementById('computer').open) return;
-            const { data } = await queueAPI(() => fetchAPI('GET', '/computer'));
+            const { data } = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal));
             // Every answer is what the next change of the list builds on.
             computerAddresses = data.addresses;
             if (!document.getElementById('computer').open) return;
@@ -2357,7 +2365,7 @@
                 if (!section.open) return false;
                 form.disabled = true;
                 try {
-                    show(await queueAPI(() => fetchAPI('GET', '/computer')));
+                    show(await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal)));
                     sayOn(status, '');
                     return true;
                 } catch (e) {
@@ -2385,7 +2393,7 @@
                 // Answered, the field is shown as the daemon has it. Both run
                 // before the next job in the queue starts, which builds on them.
                 const answered = () => { if (field) field.saving = false; };
-                const saved = await queueAPI(() => fetchAPI('PUT', '/computer', atTurn())).then((res) => {
+                const saved = await queueAPI((signal) => fetchAPI('PUT', '/computer', atTurn(), signal)).then((res) => {
                     answered();
                     sayOn(status, tr('Saved'));
                     if (field?.type === 'text') {
@@ -2407,7 +2415,7 @@
                 // What the daemon holds after a refusal: a box goes back, a
                 // refused text stays; with no answer, the box goes back here.
                 if (!saved) {
-                    const res = await queueAPI(() => fetchAPI('GET', '/computer')).catch(() => null);
+                    const res = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal)).catch(() => null);
                     if (res) show(res);
                     else if (field?.type === 'checkbox') field.checked = !field.checked;
                 }

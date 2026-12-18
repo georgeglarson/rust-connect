@@ -21,6 +21,7 @@ function open(fetchAPI, hostname = 'localhost') {
   }]));
   const ctx = vm.createContext({
     tr,
+    AbortSignal,
     currentDeviceId: 'a',
     fetchAPI,
     location: { hostname },
@@ -636,7 +637,7 @@ test('what the daemon reports for the device is shown as cards', async () => {
   const shown = [];
   ctx.showFeatures = (list) => shown.push(list);
   await ctx.loadFeatures();
-  assert.deepEqual(asked, [['GET', '/devices/a/plugins']]);
+  assert.deepEqual(asked.map((a) => a.slice(0, 2)), [['GET', '/devices/a/plugins']]);
   assert.deepEqual(shown, [plugins]);
 });
 
@@ -958,7 +959,8 @@ test('every read and write of the settings goes through the one queue', () => {
   ]);
   // The request is the job itself, so nothing can run between its turn and it.
   for (const { at } of queued) {
-    assert.ok(script.slice(0, at).endsWith('queueAPI(() => '), script.slice(at - 40, at + 60));
+    assert.ok(script.slice(0, at).endsWith('queueAPI((signal) => '), script.slice(at - 40, at + 60));
+    assert.match(script.slice(at, script.indexOf('\n', at)), /^fetchAPI\('(GET|PUT)', .*, signal\)\)/, 'it can be given up on');
   }
 });
 
@@ -1109,4 +1111,37 @@ test('after two Enter saves in a row only the newer takes the keyboard back, and
   answers.shift()();
   for (let i = 0; i < 5; i++) await tick();
   assert.equal(w.doc.activeElement, w.doc.body);
+});
+
+test('a request the daemon never answers gives up after 30 seconds, says so in red, and the queue moves on', async () => {
+  const w = commandWorld();
+  const calls = [];
+  const signals = [];
+  let release;
+  const answer = { status: 200, ok: true, headers: { get: () => 'application/json' }, json: async () => ({ data: {} }) };
+  Object.assign(w.ctx, {
+    apiKey: 'k', API_BASE: '', localStorage: { removeItem() {} }, showSetup() {},
+    AbortSignal: { timeout: (ms) => { const c = new AbortController(); signals.push({ ms, c }); return c.signal; } },
+    // The first request is never answered; a real fetch gives up when its signal does.
+    fetch: (url, opts) => new Promise((done, no) => {
+      calls.push(url);
+      if (calls.length === 2) release = () => done(answer);
+      else if (calls.length > 2) done(answer);
+      else opts.signal?.addEventListener('abort', () => no(opts.signal.reason));
+    }),
+  });
+  w.run('fetchAPI');
+  const first = w.ctx.saveSettings({ battery_low: true }, w.button());
+  const second = w.ctx.saveSettings({ battery_full: true }, w.button());
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(calls.length, 1, 'the second waits');
+  assert.equal(signals[0]?.ms, 30000);
+  signals[0].c.abort(new DOMException('signal timed out', 'TimeoutError'));
+  for (let i = 0; i < 20 && calls.length < 2; i++) await tick();
+  assert.equal(calls.length, 2, 'the next one in the queue is sent');
+  assert.equal(w.status.textContent, 'The daemon did not answer in 30 seconds.');
+  assert.ok(red(w.status));
+  release();
+  assert.equal(await first, false);
+  assert.equal(await second, true);
 });

@@ -27,6 +27,7 @@ function open(answer) {
   const later = [];
   const ctx = vm.createContext({
     tr,
+    AbortSignal,
     fetchAPI: async (method, path, body) => {
       // From the page's realm: compared as plain data.
       asked.push(JSON.parse(JSON.stringify([method, path, body ?? null])));

@@ -154,6 +154,7 @@ function build() {
   const puts = [];
   const ctx = vm.createContext({
     tr,
+    AbortSignal,
     currentDeviceId: 'a',
     featuresSeq: 0,
     fetchAPI: async (...a) => { puts.push(a); return { data: { plugins: [] } }; },
@@ -214,7 +215,7 @@ test('a switch reports in its own card, and a refusal puts it back', async () =>
   const status = card('clipboard').querySelector('.card-status');
   box.checked = false;
   const asked = [];
-  ctx.fetchAPI = async (...a) => { asked.push(a); return {}; };
+  ctx.fetchAPI = async (...a) => { asked.push(a.slice(0, 3)); return {}; };
   await ctx.switchFeature('clipboard', box);
   assert.deepEqual(JSON.parse(JSON.stringify(asked)), [['PUT', '/devices/a/plugins/clipboard', { enabled: false }]]);
   assert.equal(box.disabled, false);
