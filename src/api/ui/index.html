@@ -2190,6 +2190,8 @@
         async function askComputer() {
             if (!document.getElementById('computer').open) return;
             const { data } = await queueAPI(() => fetchAPI('GET', '/computer'));
+            // Every answer is what the next change of the list builds on.
+            computerAddresses = data.addresses;
             if (!document.getElementById('computer').open) return;
             showShortcuts(data.shortcuts);
             showWays(data);
@@ -2307,7 +2309,9 @@
             const form = document.getElementById('computer-form');
             const status = document.getElementById('computer-status');
             const show = (res) => {
-                // What the daemon accepted is what the next change builds on.
+                // What the daemon accepted is what the next change builds on,
+                // the section open or not.
+                computerAddresses = res.data.addresses;
                 for (const row of [...document.getElementById('computer-alerts').children]) {
                     if (res.data.alerts?.[row.kind]) row.alert = res.data.alerts[row.kind];
                 }

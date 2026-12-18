@@ -504,3 +504,23 @@ test('a refused sound file stays in its field, and the boxes send the last accep
   assert.equal(await popup.onchange(), true);
   assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].alerts.ping, { popup: false, sound: false, sound_file: 'a.ogg' });
 });
+
+test('an address change answered after the section was closed still counts for the next one', async () => {
+  let addresses = ['100.64.0.7'];
+  const answers = [];
+  const p = open((method, body) => {
+    if (method === 'GET') return { ...desk, addresses };
+    return new Promise((r) => answers.push(() => { addresses = body.addresses; r({ ...desk, addresses }); }));
+  });
+  await p.ctx.saveComputer();
+  const field = p.el('new-address');
+  field.value = 'a';
+  const first = p.ctx.addAddress();
+  p.el('computer').open = false;
+  field.value = 'b';
+  const second = p.ctx.addAddress();
+  let over = false;
+  Promise.all([first, second]).then(() => { over = true; });
+  while (!over) { await tick(); answers.shift()?.(); }
+  assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].addresses, ['100.64.0.7', 'a', 'b']);
+});
