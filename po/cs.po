@@ -2014,7 +2014,7 @@ msgstr "Verze protokolu: {version}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
-msgstr "Posuňte ukazatel myši k okraji obrazovky, abyste toto zařízení mohli ovládat myší a klávesnicí tohoto počítače. Funguje to, jakmile je toto zapnuto."
+msgstr "Posuňte ukazatel myši přes okraj obrazovky, abyste toto zařízení mohli ovládat myší a klávesnicí tohoto počítače. Funguje to, jakmile je toto zapnuto."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs

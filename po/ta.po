@@ -2024,7 +2024,7 @@ msgstr "நெறிமுறை பதிப்பு: {version}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
-msgstr "இந்தக் கணினியின் சுட்டியும் விசைப்பலகையும் உள்ள சாதனத்தைப் பயன்படுத்த, சுட்டியைத் திரையின் ஒரு விசிற்றுக்கு வெளியேத் தள்ளுங்கள். இது இயக்கப்பட்டதும் வேலை செய்யும்."
+msgstr "இந்தக் கணினியின் சுட்டி மற்றும் விசைப்பலகையுடன் இந்தச் சாதனத்தைப் பயன்படுத்த, சுட்டியைத் திரையின் ஒரு விளிம்பைத் தாண்டித் தள்ளுங்கள். இது இயக்கப்பட்டதும் வேலை செய்யும்."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs

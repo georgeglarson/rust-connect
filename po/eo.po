@@ -2024,7 +2024,7 @@ msgstr "Versio de protokolo: {version}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
-msgstr "Pushi la montrilon tra la rando de la ekrano por uzi ĉi tiun aparaton kun la muso kaj klavaro de ĉi tiu komputilo. Tio funkcias, kiam ĉi tio estas ŝaltita."
+msgstr "Puŝu la montrilon tra rando de la ekrano por uzi ĉi tiun aparaton kun la muso kaj klavaro de ĉi tiu komputilo. Tio funkcias, kiam ĉi tio estas ŝaltita."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
