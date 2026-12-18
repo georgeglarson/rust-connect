@@ -290,12 +290,12 @@
                         <div id="selected-device-badges"></div>
                     </div>
                     
-                    <div class="tabs" id="plugin-tabs"></div>
+                    <div class="tabs" id="plugin-tabs" role="tablist"></div>
                     
                     <div id="tab-content">
                         
                         <!-- Core / Management -->
-                        <div id="pane-core" class="tab-pane active card">
+                        <div id="pane-core" role="tabpanel" aria-labelledby="tab-core" class="tab-pane active card">
                             <h3>This device</h3>
                             <div class="btn-row">
                                 <button id="pair-button" onclick="action('pair')">Pair</button>
@@ -331,7 +331,7 @@
                         </div>
                         
                         <!-- Notifications -->
-                        <div id="pane-notifications" class="tab-pane card">
+                        <div id="pane-notifications" role="tabpanel" aria-labelledby="tab-notifications" class="tab-pane card">
                             <h3>Notifications</h3>
                             <div class="btn-row mb-md">
                                 <button onclick="refreshData('notifications')" class="secondary">Refresh</button>
@@ -347,7 +347,7 @@
                         </div>
                         
                         <!-- Battery -->
-                        <div id="pane-battery" class="tab-pane card">
+                        <div id="pane-battery" role="tabpanel" aria-labelledby="tab-battery" class="tab-pane card">
                             <h3>Battery</h3>
                             <div class="row centered">
                                 <div class="col battery-level" id="battery-level">--%</div>
@@ -363,7 +363,7 @@
                         </div>
                         
                         <!-- SMS -->
-                        <div id="pane-sms" class="tab-pane card">
+                        <div id="pane-sms" role="tabpanel" aria-labelledby="tab-sms" class="tab-pane card">
                             <div class="row centered">
                                 <h3 class="flush grow">Messages</h3>
                                 <button onclick="newSms()">New message</button>
@@ -414,7 +414,7 @@
                         </div>
                         
                         <!-- Clipboard -->
-                        <div id="pane-clipboard" class="tab-pane card">
+                        <div id="pane-clipboard" role="tabpanel" aria-labelledby="tab-clipboard" class="tab-pane card">
                             <div class="spread mb-md">
                                 <h3 class="flush">Clipboard</h3>
                                 <div id="clipboard-status" class="hint">Never synced</div>
@@ -435,7 +435,7 @@
                         </div>
                         
                         <!-- Media (MPRIS) -->
-                        <div id="pane-mpris" class="tab-pane card">
+                        <div id="pane-mpris" role="tabpanel" aria-labelledby="tab-mpris" class="tab-pane card">
                             <h3>Media</h3>
                             <div class="btn-row mb-md">
                                 <button onclick="requestData('mpris')" class="secondary">Ask again</button>
@@ -444,7 +444,7 @@
                         </div>
 
                         <!-- Telephony -->
-                        <div id="pane-telephony" class="tab-pane card">
+                        <div id="pane-telephony" role="tabpanel" aria-labelledby="tab-telephony" class="tab-pane card">
                             <h3>Calls</h3>
                             <div id="telephony-state" class="list"></div>
                             <p class="hint mt-sm">
@@ -453,7 +453,7 @@
                         </div>
                         
                         <!-- Per-device settings -->
-                        <div id="pane-settings" class="tab-pane">
+                        <div id="pane-settings" role="tabpanel" aria-labelledby="tab-settings" class="tab-pane">
                             <div class="settings-column">
                             <p id="settings-status" role="status" class="card-status"></p>
                             <div id="settings-form">
@@ -803,7 +803,7 @@
                         </div>
 
                         <!-- SFTP & Share -->
-                        <div id="pane-files" class="tab-pane card">
+                        <div id="pane-files" role="tabpanel" aria-labelledby="tab-files" class="tab-pane card">
                             <h3>Files</h3>
                             <h4>Send files to the device</h4>
                             <div id="share-drop" class="card dropzone"
@@ -832,20 +832,20 @@
                         </div>
                         
                         <!-- System Volume -->
-                        <div id="pane-volume" class="tab-pane card">
+                        <div id="pane-volume" role="tabpanel" aria-labelledby="tab-volume" class="tab-pane card">
                             <h3>Volume</h3>
                             <div id="volume-outputs"></div>
                         </div>
                         
                         <!-- The device's commands -->
-                        <div id="pane-remotecommands" class="tab-pane card">
+                        <div id="pane-remotecommands" role="tabpanel" aria-labelledby="tab-remotecommands" class="tab-pane card">
                             <h3>Commands it runs when asked</h3>
                             <div id="remote-commands"></div>
                             <p><button id="edit-remote-commands" class="secondary" onclick="editRemoteCommands()">Change them on the device</button></p>
                         </div>
                         
                         <!-- Mouse and keyboard of the device -->
-                        <div id="pane-control" class="tab-pane card">
+                        <div id="pane-control" role="tabpanel" aria-labelledby="tab-control" class="tab-pane card">
                             <h3>Use it from here</h3>
                             <div id="touchpad" class="touchpad">Drag here to move its pointer. Click, hold and scroll as usual.</div>
                             <div class="btn-row">
@@ -869,7 +869,7 @@
                         </div>
                         
                         <!-- Live Event Stream -->
-                        <div id="pane-events" class="tab-pane card">
+                        <div id="pane-events" role="tabpanel" aria-labelledby="tab-events" class="tab-pane card">
                             <h3>What happened since this page was opened</h3>
                             <div id="event-log" class="log-box"></div>
                         </div>
@@ -962,6 +962,59 @@
             { id: 'settings', label: tr('Settings') },
             { id: 'events', label: tr('Log') }
         ];
+
+        // What a device must say it can do for a tab to be of use: a message
+        // it sends (out) or one it takes (in). A tab not named here is the
+        // computer's own and always shows.
+        const TAB_NEEDS = {
+            sms: { out: ['kdeconnect.sms.messages'] },
+            telephony: { out: ['kdeconnect.telephony'] },
+            files: { in: ['kdeconnect.share.request'], out: ['kdeconnect.sftp'] },
+            mpris: { out: ['kdeconnect.mpris'] },
+            volume: { out: ['kdeconnect.systemvolume'] },
+            remotecommands: { out: ['kdeconnect.runcommand'] },
+            control: { in: ['kdeconnect.mousepad.request'] },
+            battery: { out: ['kdeconnect.battery', 'kdeconnect.connectivity_report'] },
+        };
+
+        // The ids of the tabs this device can fill. One that has told nothing
+        // yet gets them all.
+        function visibleTabs(device) {
+            const out = device?.outgoing_capabilities ?? [];
+            const inc = device?.incoming_capabilities ?? [];
+            return TABS.filter((t) => {
+                const need = TAB_NEEDS[t.id];
+                if (!need || (!out.length && !inc.length)) return true;
+                return (need.out ?? []).some((c) => out.includes(c)) || (need.in ?? []).some((c) => inc.includes(c));
+            }).map((t) => t.id);
+        }
+
+        // Hides the tabs the device cannot use. When the one that is open is
+        // among them, the device's own tab opens.
+        function applyTabs(device) {
+            const shown = visibleTabs(device);
+            const tabs = Array.from(document.querySelectorAll('#plugin-tabs .tab'));
+            for (const tab of tabs) tab.hidden = !shown.includes(tab.dataset.tab);
+            const open = tabs.find((tab) => tab.classList.contains('active'));
+            if (open?.hidden) switchTab('core', open);
+        }
+
+        // Arrows, Home and End move between the tabs and open the one they
+        // reach; the open tab is the only one in the order of Tab.
+        function moveTab(event) {
+            const tabs = Array.from(document.querySelectorAll('#plugin-tabs .tab:not([hidden])'));
+            const at = tabs.indexOf(event.target);
+            if (at < 0) return;
+            const back = document.documentElement.dir === 'rtl' ? 1 : -1;
+            const to = {
+                ArrowRight: at - back, ArrowLeft: at + back, Home: 0, End: tabs.length - 1,
+            }[event.key];
+            if (to === undefined) return;
+            event.preventDefault();
+            const next = tabs[(to + tabs.length) % tabs.length];
+            switchTab(next.dataset.tab, next);
+            next.focus();
+        }
 
         // The plugins, as whoever uses them would say it.
         const FEATURES = {
@@ -1234,7 +1287,7 @@
             
             const tabsEl = document.getElementById('plugin-tabs');
             tabsEl.innerHTML = TABS.map((t, i) => `
-                <button class="tab ${i === 0 ? 'active' : ''}" onclick="switchTab('${t.id}', this)">${t.label}</button>
+                <button class="tab ${i === 0 ? 'active' : ''}" id="tab-${t.id}" role="tab" data-tab="${t.id}" aria-controls="pane-${t.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" onclick="switchTab('${t.id}', this)" onkeydown="moveTab(event)">${t.label}</button>
             `).join('');
             
             document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
@@ -1306,9 +1359,20 @@
         }
 
         function switchTab(tabId, btnEl) {
-            document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+            // A tab this device lacks is not there to open.
+            if (btnEl?.hidden) {
+                tabId = 'core';
+                btnEl = Array.from(document.querySelectorAll('.tab')).find((el) => el.dataset.tab === 'core');
+            }
+            document.querySelectorAll('.tab').forEach(el => {
+                el.classList.remove('active');
+                el.setAttribute('aria-selected', 'false');
+                el.setAttribute('tabindex', '-1');
+            });
             document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
             btnEl.classList.add('active');
+            btnEl.setAttribute('aria-selected', 'true');
+            btnEl.setAttribute('tabindex', '0');
             document.getElementById(`pane-${tabId}`).classList.add('active');
             
             // Auto fetch if tab needs fresh data
@@ -1803,6 +1867,7 @@
             if (d.pair_state === 'requested_by_peer') badges += `<span class="badge pairreq">${tr('Pair request')}</span>`;
             document.getElementById('selected-device-badges').innerHTML = badges;
 
+            applyTabs(d);
             renderPairing(d);
             offerLock(d);
             offerMonitor(d);

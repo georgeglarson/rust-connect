@@ -265,7 +265,7 @@ test('a page that was cut off catches up from the snapshot', () => {
 test('the badges follow the device as the API describes it', () => {
   const badges = (d) => {
     const { ctx, el } = open('core');
-    ctx.renderPairing = ctx.offerLock = ctx.offerMonitor = () => {};
+    ctx.renderPairing = ctx.offerLock = ctx.offerMonitor = ctx.applyTabs = () => {};
     vm.runInContext(cut('renderDeviceDetails'), ctx);
     ctx.d = d;
     ctx.late = { ...d, id: 'b', name: 'another' };
@@ -297,7 +297,7 @@ test('the files tab shows its setting, and another device can be asked', () => {
   o.ctx.document.querySelectorAll = () => [];
   o.ctx.document.getElementById = (id) => Object.assign(o.el(id), { classList: { add() {} } });
   vm.runInContext(cut('switchTab'), o.ctx);
-  o.ctx.switchTab('files', { classList: { add() {} } });
+  o.ctx.switchTab('files', { classList: { add() {} }, setAttribute() {} });
   assert.deepEqual(read, [null]);
   o.el('browse-files').disabled = true;
   o.f.resetDevicePanes();
