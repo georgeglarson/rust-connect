@@ -35,11 +35,12 @@ export function node(doc, extra = {}) {
   };
   return el;
 }
-// The one queue every settings write waits in, with its counters: run once
-// in a context before the functions that save.
-const queueAt = page.indexOf('// One save at a time');
-export const queueSource = queueAt < 0 ? ''
-  : page.slice(queueAt, page.indexOf('\n        }\n', page.indexOf('function queueSave(')) + 11);
+// The one queue every read and write of the settings waits in, and the
+// count of visits its answers are checked against: run once in a context
+// before the functions that use them.
+const queueAt = page.indexOf('// One queue for the daemon');
+export const queueSource = 'let settingsResets = 0;\n'
+  + page.slice(queueAt, page.indexOf('\n        }\n', page.indexOf('function queueAPI(')) + 11);
 
 export function world(extra = {}) {
   const doc = {};

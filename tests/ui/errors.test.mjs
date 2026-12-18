@@ -227,7 +227,7 @@ test('resetting the settings clears the failure mark of the card lines', () => {
   card.classList.toggle('error', true);
   w.doc.querySelectorAll = (s) => (s === '.card-status' ? [card] : []);
   Object.assign(w.ctx, { lockSettings() {}, showFeatures() {}, showSettings() {} });
-  vm.runInContext('let settingsSeq = 0, settingsResets = 0, scrollToCommands = false;', w.ctx);
+  vm.runInContext('let scrollToCommands = false;', w.ctx);
   w.run('resetSettings');
   w.ctx.resetSettings();
   assert.ok(!red(card));

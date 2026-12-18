@@ -25,12 +25,12 @@ function open(fetchAPI, hostname = 'localhost') {
     fetchAPI,
     location: { hostname },
     document: {
-      getElementById: (id) => (els[id] ??= id === 'group-other' ? { querySelector: () => ({}), replaceChildren() {} } : {}),
+      getElementById: (id) => (els[id] ??= id === 'group-other' ? { querySelectorAll: () => [], append() {} } : {}),
       querySelectorAll: (selector) => (selector === '[data-setting]' ? Object.values(set) : selector === '.read-lock' ? [(els['settings-form'] ??= {})] : []),
       querySelector: (selector) => set[selector.match(/"(\w+)"/)[1]],
     },
   });
-  const start = page.indexOf('let settingsSeq = 0;');
+  const start = page.indexOf('// One queue for the daemon');
   const end = page.indexOf('async function refreshDeviceState(');
   vm.runInContext(sayInSource + page.slice(page.indexOf('const FEATURES = {'), page.indexOf('function showSetup(')) + page.slice(start, end), ctx);
   return { ctx, els, set, save: ctx.saveSettings, reset: ctx.resetSettings };
@@ -116,16 +116,19 @@ test('a choice that was not saved goes back', async () => {
   assert.equal(set.notify_min_urgency.disabled, false);
 });
 
-test('a list of applications read before a change is not shown after it', async () => {
+test('two reads of the applications are answered in order, the later shown last', async () => {
   const waiting = [];
   const { ctx } = open(() => new Promise((answer) => waiting.push(answer)));
   const shown = [];
   ctx.showNotifyApps = (apps) => shown.push(apps);
   const both = [ctx.loadNotifyApps(), ctx.loadNotifyApps()];
-  waiting[1]({ data: { apps: ['new'] } });
+  while (!waiting.length) await tick();
+  assert.equal(waiting.length, 1, 'the second waits for the first answer');
   waiting[0]({ data: { apps: ['old'] } });
+  while (waiting.length < 2) await tick();
+  waiting[1]({ data: { apps: ['new'] } });
   await Promise.all(both);
-  assert.deepEqual(shown, [['new']]);
+  assert.deepEqual(shown, [['old'], ['new']]);
 });
 
 test('an answer for another phone is not shown', async () => {
@@ -134,6 +137,7 @@ test('an answer for another phone is not shown', async () => {
   const loading = save(null);
   ctx.currentDeviceId = 'b';
   reset();
+  while (!answer) await tick();
   answer(settings({ receive_folder: '/data/a' }));
   await loading;
   assert.equal(set.receive_folder.value, '');
@@ -190,10 +194,10 @@ test('a save whose answer is thrown away still frees its field', async () => {
   const second = save({ battery_low: true }, set.battery_low);
   while (!waiting.length) await tick();
   waiting[0](new Error('no'));
-  await first;
+  // The read after the refusal waits behind the second save.
   while (waiting.length < 2) await tick();
   waiting[1](new Error('no'));
-  await second;
+  await Promise.all([first, second]);
   assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
 });
 
@@ -518,13 +522,15 @@ test('saving one command keeps what is typed in another', async () => {
   assert.deepEqual(rows().map((row) => row[1].value), ['a --half', 'by the cli']);
 });
 
-test('an older list is not shown over a newer one', async () => {
+test('two reads of the commands are answered in order, the later shown last', async () => {
   const answers = [];
   const { ctx, rows } = commands(new Map(), () => new Promise((answer) => answers.push(answer)));
   const list = (name) => ({ data: { commands: [{ key: 'k', name, command: 'x', shared: false }], ready_made: [] } });
   const loads = [ctx.loadCommands(), ctx.loadCommands()];
-  answers[1](list('new'));
+  while (!answers.length) await tick();
   answers[0](list('old'));
+  while (answers.length < 2) await tick();
+  answers[1](list('new'));
   await Promise.all(loads);
   assert.equal(rows()[0][0].value, 'new');
 });
@@ -536,25 +542,6 @@ test('a command typed while the last one is added stays', async () => {
   for (const id of ['new-command-name', 'new-command']) els[id] = { value: 'x' };
   await ctx.addCommand();
   assert.equal(els['new-command'].value, 'next');
-});
-
-test('a save answered after a return to the same phone is the last word: the form opens, typed text stays', async () => {
-  let saved;
-  const { ctx, els, save, reset } = commands(new Map(), (method, path) => (method === 'PUT' ? new Promise((answer) => {
-    saved = () => answer(settings());
-  }) : path.endsWith('/commands') ? undefined : new Promise(() => {})));
-  for (const id of ['new-command-name', 'new-command']) els[id] = { value: 'x' };
-  const adding = ctx.addCommand();
-  // To another phone and back: the settings are read again, and that read
-  // waits on the save to show them.
-  reset();
-  save(null);
-  els['new-command'].value = 'half';
-  while (!saved) await tick();
-  saved();
-  await adding;
-  assert.equal(els['settings-form'].disabled, false);
-  assert.equal(els['new-command'].value, 'half');
 });
 
 test('a link to the commands of a device opens them once, and scrolls when their card is there', () => {
@@ -875,7 +862,7 @@ test('a refusal that arrives after another device was selected leaves no mark, a
   field.refusedValue = 'x';
   Object.assign(w.ctx, { lockSettings() {}, showFeatures() {}, showSettings() {} });
   w.doc.querySelectorAll = (s) => (s === '[data-setting]' ? [field] : []);
-  vm.runInContext('let scrollToCommands = false, settingsResets = 0;', w.ctx);
+  vm.runInContext('let scrollToCommands = false;', w.ctx);
   w.run('resetSettings');
   w.ctx.resetSettings();
   assert.equal(field.refused, false);
@@ -949,17 +936,24 @@ test('a failure and then a success on one card: the line says Saved, in the orde
   assert.ok(!red(w.status));
 });
 
-test('every write of a setting goes through the one queue', () => {
+test('every read and write of the settings goes through the one queue', () => {
   const script = page.slice(page.indexOf('<script'));
-  assert.doesNotMatch(script, /\?\s*'PUT'/, 'a PUT chosen at run time cannot be checked');
-  // The log recording is not a setting of a device or of this computer.
-  const allowed = ["fetchAPI('PUT', '/report'"];
-  const sites = [...script.matchAll(/fetchAPI\('PUT'/g)].map((m) => m.index);
-  assert.equal(sites.length, 4, 'settings, switches, this computer and the log');
-  for (const at of sites) {
-    if (allowed.some((a) => script.startsWith(a, at))) continue;
-    const before = script.slice(script.lastIndexOf('function ', at), at);
-    assert.match(before, /queueSave\(/, script.slice(at, at + 60));
+  assert.doesNotMatch(script, /\?\s*'(PUT|GET)'/, 'a method chosen at run time cannot be checked');
+  const starts = [...script.matchAll(/function (\w+)\(/g)];
+  const sites = [...script.matchAll(/fetchAPI\('(GET|PUT)', ([^,)]+)/g)].map((m) => {
+    const fn = starts.filter((f) => f.index < m.index).at(-1);
+    return { at: m.index, fn: fn[1], from: fn.index, arg: m[2] };
+  });
+  // The settings of a device and its plugins, and this computer's; the
+  // ringing banner reads /computer for whether it rings, not for the form.
+  const settingsRead = ({ arg, fn }) => /settings|plugins/.test(arg) || arg === "'/computer'" || (arg === 'path' && fn === 'saveSettings');
+  const queued = sites.filter(settingsRead).filter(({ fn }) => fn !== 'askRinging');
+  assert.deepEqual(queued.map(({ fn }) => fn), [
+    'saveSettings', 'saveSettings', 'saveSettings', 'loadFeatures', 'switchFeature', 'loadNotifyApps', 'loadCommands',
+    'askComputer', 'saveComputer', 'saveComputer', 'saveComputer',
+  ]);
+  for (const { at, from } of queued) {
+    assert.match(script.slice(from, at), /queueAPI\(/, script.slice(at, at + 60));
   }
 });
 
@@ -975,4 +969,80 @@ test('a refusal of text that was edited while it was out leaves no refused mark'
   await saving;
   assert.notEqual(field.refused, true, 'what is in the field now was never sent');
   assert.equal(w.els['settings-status'].textContent, 'cannot write to "/x"');
+});
+
+// ---- one queue for reads and writes: every answer that still belongs is shown
+
+test('another phone selected while a save waits: its settings show and the form opens', async () => {
+  let release;
+  const { ctx, els, set, save, reset } = open(async (method, path) => {
+    if (method === 'PUT') return new Promise((r) => { release = () => r(settings({ receive_folder: '/a' })); });
+    return settings({ receive_folder: path.includes('/b/') ? '/b' : '/a' });
+  });
+  const saving = save({ battery_low: true }, set.battery_low);
+  while (!release) await tick();
+  ctx.currentDeviceId = 'b';
+  reset();
+  const reading = save(null);
+  release();
+  await Promise.all([saving, reading]);
+  assert.equal(set.receive_folder.value, '/b');
+  assert.equal(els['settings-form'].disabled, false);
+});
+
+test('a refused box goes back even when a switch is saved after it', async () => {
+  let on = true;
+  const { ctx, set, save } = open(async (method, path, change) => {
+    if (method === 'PUT' && path.endsWith('/settings')) throw new Error('read-only');
+    if (method === 'PUT') return {};
+    return settings({ clipboard_send: on });
+  });
+  await save(null);
+  set.clipboard_send.checked = false;
+  const refused = save({ clipboard_send: false }, set.clipboard_send);
+  const box = { checked: true, closest: () => null };
+  const switching = ctx.switchFeature('ping', box);
+  await Promise.all([refused, switching]);
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(set.clipboard_send.checked, true);
+});
+
+test('a read sent before a save but answered after it does not undo the save', async () => {
+  const state = { battery_low: false };
+  const pending = [];
+  const { set, save } = open((method, path, change) => {
+    if (method === 'PUT') Object.assign(state, change);
+    const answer = settings({ ...state });
+    return new Promise((r) => pending.push(() => r(answer)));
+  });
+  const reading = save(null);
+  set.battery_low.checked = true;
+  const saving = save({ battery_low: true }, set.battery_low);
+  let over = false;
+  Promise.all([reading, saving]).then(() => { over = true; });
+  // The daemon answers the newest request it holds first.
+  while (!over) {
+    await tick();
+    pending.pop()?.();
+  }
+  assert.equal(set.battery_low.checked, true);
+});
+
+test('a save from an earlier visit paints nothing in the next one', async () => {
+  let release;
+  const { els, set, save, reset } = open(async (method) => {
+    if (method === 'PUT') return new Promise((r) => { release = () => r(settings({ battery_low: true })); });
+    return settings();
+  });
+  await save(null);
+  const saving = save({ battery_low: true }, set.battery_low);
+  while (!release) await tick();
+  // To another phone and back to this one.
+  reset();
+  set.battery_low.checked = false;
+  release();
+  await saving;
+  assert.equal(els['status-battery_low']?.textContent ?? '', '');
+  assert.equal(set.battery_low.checked, false);
+  assert.equal(els['settings-form'].disabled, true, 'left to the read of the new visit');
 });

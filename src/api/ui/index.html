@@ -1424,25 +1424,24 @@
             if (tabId === 'settings') { sayIn('settings-status', ''); loadFeatures(); saveSettings(null); loadNotifyApps(); loadCommands(); }
         }
 
-        // Another phone was selected, or the settings were read again: an
-        // older read is not shown.
-        let settingsSeq = 0;
-        // One save at a time: each waits until the one before it is answered,
-        // so no two writes cross and the last answer holds every change.
-        let saveQueue = Promise.resolve();
-        let savesWaiting = 0;
-        function queueSave(job) {            // job: () => Promise; result is job's result
-            savesWaiting++;
-            const run = saveQueue.then(job);
-            saveQueue = run.catch(() => {}).finally(() => { savesWaiting--; });
+        // Another phone was selected, or the same one again: an answer for
+        // the last visit is not shown (settingsResets, below).
+        // One queue for the daemon's settings: each read or write of a
+        // device's settings and plugins, and of this computer, waits until
+        // the one before it is answered, so no two cross and every answer
+        // holds every change sent before it.
+        let apiQueue = Promise.resolve();
+        function queueAPI(job) {             // job: () => Promise; result is job's result
+            const run = apiQueue.then(job);
+            apiQueue = run.catch(() => {});
             return run;
         }
 
         // An answer does not write over a control the person is using: one
-        // being saved, a refused text kept to be corrected, text typed and
-        // not saved yet.
+        // being saved, or text typed and not saved yet (a refused text is
+        // that too).
         function beingUsed(field) {
-            return !!(field.saving || field.refused || (field.type === 'text' && field.value !== (field.shown ?? '')));
+            return !!(field.saving || (field.type === 'text' && field.value !== (field.shown ?? '')));
         }
 
         // Each field of the form is named after the setting it shows.
@@ -1504,7 +1503,6 @@
         let settingsResets = 0;
 
         function resetSettings() {
-            settingsSeq++;
             settingsResets++;
             scrollToCommands = false;
             lockSettings(true);
@@ -1542,33 +1540,34 @@
             field.disabled = field.dataset?.setting === 'clipboard_send_passwords' && sending ? !sending.checked : false;
         }
 
-        // Reads the selected phone's settings, or changes them. A read locks
-        // the whole form until it is answered, and shows what the daemon
-        // holds unless a save is waiting: the last save shows it then. A
-        // change waits its turn in the queue and locks only its field, so the
-        // others can be used meanwhile; `change` may be a function, called
-        // when its turn comes. True if it was saved, false if not, and nothing
-        // when another phone was selected or a newer read is on screen.
+        // Reads the selected phone's settings, or changes them, in the queue,
+        // and shows each answer while that phone and visit are on screen. A
+        // read locks the whole form until it is answered; a change locks only
+        // its field, so the others can be used meanwhile. `change` may be a
+        // function, called when its turn comes. A refusal is followed by a
+        // read, which puts a box back. True if it was saved, false if not,
+        // and nothing when the answer no longer belongs on screen.
         async function saveSettings(change, field) {
             const device = currentDeviceId;
             if (!device) return;
+            const visit = settingsResets;
+            const here = () => currentDeviceId === device && settingsResets === visit;
             const path = `/devices/${device}/settings`;
+            const show = (res) => {
+                showSettings(res.data);
+                lockSettings(false);
+            };
             if (!change) {
-                const turn = ++settingsSeq;
-                const current = () => turn === settingsSeq && currentDeviceId === device;
                 lockSettings(true);
                 try {
-                    const res = await fetchAPI('GET', path);
-                    if (!current()) return;
-                    if (savesWaiting === 0) {
-                        showSettings(res.data);
-                        lockSettings(false);
-                    }
+                    const res = await queueAPI(() => fetchAPI('GET', path));
+                    if (!here()) return;
+                    show(res);
                     return true;
                 } catch (e) {
-                    if (currentDeviceId !== device) return;
+                    if (!here()) return;
                     sayIn('settings-status', tr(e.message), true);
-                    return current() ? false : undefined;
+                    return false;
                 }
             }
             const byEnter = !!field?.enterSave;
@@ -1581,12 +1580,8 @@
                 field.disabled = true;
             }
             const status = statusFor(field);
-            const show = (res) => {
-                showSettings(res.data);
-                lockSettings(false);
-            };
             try {
-                return await queueSave(async () => {
+                const saved = await queueAPI(async () => {
                     const sent = typeof change === 'function' ? change() : change;
                     const typed = field?.value;
                     // Answered, the field is shown as the daemon has it.
@@ -1594,30 +1589,36 @@
                     try {
                         const res = await fetchAPI('PUT', path, sent);
                         answered();
-                        if (currentDeviceId !== device) return undefined;
+                        if (!here()) return undefined;
                         sayOn(status, tr('Saved'));
                         if (field) field.refused = false;
                         for (const [name, value] of Object.entries(sent)) {
                             const text = document.querySelector(`[data-setting="${name}"]`);
                             if (text?.type !== 'text') continue;
-                            text.shown = value;
+                            // It was locked while it was saved: nothing typed is lost.
+                            text.value = text.shown = value;
                             text.refused = false;
                         }
-                        if (savesWaiting === 1) show(res);
+                        show(res);
                         return true;
                     } catch (e) {
                         answered();
-                        if (currentDeviceId !== device) return undefined;
+                        if (!here()) return undefined;
                         sayOn(status, tr(e.message), true);
                         // Only what is still in the field was refused.
                         if (field?.type === 'text' && field.value === typed) markRefused(field);
-                        if (savesWaiting === 1) {
-                            const res = await fetchAPI('GET', path).catch(() => null);
-                            if (res && currentDeviceId === device && savesWaiting === 1) show(res);
-                        }
                         return false;
                     }
                 });
+                // What the daemon holds after a refusal: a box goes back, a
+                // refused text stays; with no answer, the box goes back here.
+                if (saved === false) {
+                    const res = await queueAPI(() => fetchAPI('GET', path)).catch(() => null);
+                    if (!here()) return saved;
+                    if (res) show(res);
+                    else if (field?.type === 'checkbox') field.checked = !field.checked;
+                }
+                return saved;
             } finally {
                 if (field) {
                     field.saving = false;
@@ -1629,16 +1630,16 @@
         }
 
         // Which plugins are on for the selected phone.
-        let featuresSeq = 0;
         async function loadFeatures() {
             const device = currentDeviceId;
             if (!device) return;
-            const turn = ++featuresSeq;
+            const visit = settingsResets;
+            const here = () => currentDeviceId === device && settingsResets === visit;
             try {
-                const res = await fetchAPI('GET', `/devices/${device}/plugins`);
-                if (turn === featuresSeq && currentDeviceId === device) showFeatures(res.data.plugins);
+                const res = await queueAPI(() => fetchAPI('GET', `/devices/${device}/plugins`));
+                if (here()) showFeatures(res.data.plugins);
             } catch (e) {
-                if (turn === featuresSeq && currentDeviceId === device) sayIn('settings-status', tr(e.message), true);
+                if (here()) sayIn('settings-status', tr(e.message), true);
             }
         }
 
@@ -1674,10 +1675,14 @@
         // as the daemon has it, and hides the others, and a group without any.
         // The options of a switched-off feature are faded: nothing is written.
         function showFeatures(plugins) {
+            // The cards under Other are kept while their plugin is reported:
+            // a switch being saved stays where it is.
             const other = document.getElementById('group-other');
-            const heading = other.querySelector('.group-title');
-            const unknown = plugins.filter(({ name }) => groupFor(name) === 'other');
-            other.replaceChildren(heading, ...unknown.map(({ name }) => otherCard(name)));
+            const unknown = new Set(plugins.filter(({ name }) => groupFor(name) === 'other').map(({ name }) => name));
+            const there = [...other.querySelectorAll('[data-feature]')];
+            for (const card of there) if (!unknown.has(card.dataset.feature)) card.remove();
+            const made = new Set(there.map((card) => card.dataset.feature));
+            for (const name of unknown) if (!made.has(name)) other.append(otherCard(name));
             const reported = new Map(plugins.map(({ name, enabled }) => [name, enabled]));
             const used = new Set();
             for (const card of document.querySelectorAll('[data-feature]')) {
@@ -1717,7 +1722,7 @@
             box.saving = true;
             box.disabled = true;
             try {
-                await queueSave(() => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked }));
+                await queueAPI(() => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked }));
                 if (here()) {
                     sayOn(status, tr('Saved'));
                     if (options) options.disabled = !box.checked;
@@ -1810,15 +1815,13 @@
             if (saved || (saved === false && !pattern)) await loadNotifyApps(keep);
         }
 
-        let notifyAppsSeq = 0;
         async function loadNotifyApps(keep) {
             const device = currentDeviceId;
             if (!device) return;
-            const turn = ++notifyAppsSeq;
+            const visit = settingsResets;
             let failure;
-            const res = await fetchAPI('GET', `/devices/${device}/settings/notify-apps`).catch((e) => { failure = e; return null; });
-            // An answer from before a later change is not shown over it.
-            if (turn !== notifyAppsSeq || currentDeviceId !== device) return;
+            const res = await queueAPI(() => fetchAPI('GET', `/devices/${device}/settings/notify-apps`)).catch((e) => { failure = e; return null; });
+            if (currentDeviceId !== device || settingsResets !== visit) return;
             if (res) showNotifyApps(res.data.apps, keep);
             else sayOn(statusFor(document.getElementById('notify-apps')), tr(failure.message), true);
         }
@@ -1940,15 +1943,13 @@
             if (name.value === typed[0] && command.value === typed[1]) name.value = command.value = '';
         }
 
-        let commandsSeq = 0;
         async function loadCommands(keep) {
             const device = currentDeviceId;
             if (!device) return;
-            const turn = ++commandsSeq;
+            const visit = settingsResets;
             let failure;
-            const res = await fetchAPI('GET', `/devices/${device}/settings/commands`).catch((e) => { failure = e; return null; });
-            // An answer from before a later change is not shown over it.
-            if (turn === commandsSeq && currentDeviceId === device) {
+            const res = await queueAPI(() => fetchAPI('GET', `/devices/${device}/settings/commands`)).catch((e) => { failure = e; return null; });
+            if (currentDeviceId === device && settingsResets === visit) {
                 if (res) showCommands(res.data, keep);
                 else sayOn(statusFor(document.getElementById('offered-commands')), tr(failure.message), true);
             }
@@ -2179,9 +2180,8 @@
         // is answered, Bluetooth is turned off in the system.
         async function askComputer() {
             if (!document.getElementById('computer').open) return;
-            const turn = computerSeq;
-            const { data } = await fetchAPI('GET', '/computer');
-            if (turn !== computerSeq) return;
+            const { data } = await queueAPI(() => fetchAPI('GET', '/computer'));
+            if (!document.getElementById('computer').open) return;
             showShortcuts(data.shortcuts);
             showWays(data);
         }
@@ -2199,7 +2199,6 @@
             problem: tr('Something did not work'),
         };
 
-        let computerSeq = 0;
         let computerAddresses = [];
 
         // Shows what is set for this computer. What the person is using is
@@ -2232,7 +2231,7 @@
                 remove.className = 'danger';
                 remove.textContent = tr('Remove');
                 remove.ariaLabel = tr('Remove {address}', { address });
-                remove.onclick = () => saveComputer({ addresses: computerAddresses.filter((a) => a !== address) });
+                remove.onclick = () => saveComputer(() => ({ addresses: computerAddresses.filter((a) => a !== address) }));
                 row.append(name, remove);
                 return row;
             }));
@@ -2293,25 +2292,25 @@
             file.value = file.shown = alert.sound_file;
         }
 
-        // Reads what is set for this computer, or changes it, and shows what
-        // the daemon holds. A change waits its turn in the queue and locks
+        // Reads what is set for this computer, or changes it, in the queue,
+        // and shows each answer while the section is open. A change locks
         // only its field; `change` may be a function, called when its turn
-        // comes. Resolves to whether that worked.
+        // comes. A refusal is followed by a read, which puts a box back.
+        // Resolves to whether that worked.
         async function saveComputer(change, field) {
+            const section = document.getElementById('computer');
             const form = document.getElementById('computer-form');
             const status = document.getElementById('computer-status');
+            const show = (res) => {
+                if (!section.open) return;
+                showComputer(res.data);
+                form.disabled = false;
+            };
             if (!change) {
-                if (!document.getElementById('computer').open) return false;
-                const turn = ++computerSeq;
+                if (!section.open) return false;
                 form.disabled = true;
                 try {
-                    const res = await fetchAPI('GET', '/computer');
-                    if (turn !== computerSeq) return true;
-                    // While a save waits, the last one shows what the daemon holds.
-                    if (savesWaiting === 0) {
-                        showComputer(res.data);
-                        form.disabled = false;
-                    }
+                    show(await queueAPI(() => fetchAPI('GET', '/computer')));
                     sayOn(status, '');
                     return true;
                 } catch (e) {
@@ -2328,12 +2327,8 @@
                 field.saving = true;
                 field.disabled = true;
             }
-            const show = (res) => {
-                showComputer(res.data);
-                form.disabled = false;
-            };
             try {
-                return await queueSave(async () => {
+                const saved = await queueAPI(async () => {
                     const sent = typeof change === 'function' ? change() : change;
                     const typed = field?.value;
                     // Answered, the field is shown as the daemon has it.
@@ -2343,10 +2338,11 @@
                         answered();
                         sayOn(status, tr('Saved'));
                         if (field?.type === 'text') {
-                            field.shown = field.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
+                            // It was locked while it was saved: nothing typed is lost.
+                            field.value = field.shown = field.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
                             field.refused = false;
                         }
-                        if (savesWaiting === 1) show(res);
+                        show(res);
                         // Whether it works is known a moment later.
                         if ('bluetooth' in sent) setTimeout(() => askComputer().catch(() => {}), 2000);
                         return true;
@@ -2355,13 +2351,17 @@
                         sayOn(status, tr(e.message), true);
                         // Only what is still in the field was refused.
                         if (field?.type === 'text' && field.value === typed) markRefused(field);
-                        if (savesWaiting === 1) {
-                            const res = await fetchAPI('GET', '/computer').catch(() => null);
-                            if (res && savesWaiting === 1) show(res);
-                        }
                         return false;
                     }
                 });
+                // What the daemon holds after a refusal: a box goes back, a
+                // refused text stays; with no answer, the box goes back here.
+                if (!saved) {
+                    const res = await queueAPI(() => fetchAPI('GET', '/computer')).catch(() => null);
+                    if (res) show(res);
+                    else if (field?.type === 'checkbox') field.checked = !field.checked;
+                }
+                return saved;
             } finally {
                 if (field) {
                     field.saving = false;
@@ -2406,7 +2406,10 @@
         async function addAddress() {
             const field = document.getElementById('new-address');
             const address = field.value.trim();
-            if (address && await saveComputer({ addresses: [...computerAddresses, address] })) field.value = '';
+            // The list is read when its turn comes: one added meanwhile is kept.
+            if (!address || !await saveComputer(() => ({ addresses: [...computerAddresses, address] }))) return;
+            // The next one may be typed already.
+            if (field.value.trim() === address) field.value = '';
         }
 
         async function searchAgain() {

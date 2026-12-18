@@ -84,15 +84,17 @@ test('a refused change says why; what was typed stays and a box goes back', asyn
   assert.ok(p.el('computer-tray').checked);
 });
 
-test('a read answered while a save waits is left to that save', async () => {
+test('a read and then a save are answered in order, each shown', async () => {
   const waiting = [];
   const p = open(() => new Promise((done) => waiting.push(done)));
   const first = p.ctx.saveComputer();
   const second = p.ctx.saveComputer({ name: 'new' });
-  while (waiting.length < 2) await tick();
+  while (!waiting.length) await tick();
+  assert.equal(waiting.length, 1, 'the save waits for the read');
   waiting[0](desk);
   await first;
-  assert.notEqual(p.el('computer-name').value, 'desk', 'not shown while the save waits');
+  assert.equal(p.el('computer-name').value, 'desk');
+  while (waiting.length < 2) await tick();
   waiting[1]({ ...desk, name: 'new' });
   await second;
   assert.equal(p.el('computer-name').value, 'new');
@@ -129,13 +131,16 @@ test('saving a box locks only that box, and a refusal answered first is followed
   assert.deepEqual([form.disabled, name.disabled, tray.disabled], [false, true, true]);
   while (!waiting.length) await tick();
   waiting[0].fail(new Error('too long'));
-  await first;
-  assert.equal(p.el('computer-status').textContent, 'too long');
   while (waiting.length < 2) await tick();
+  assert.equal(p.el('computer-status').textContent, 'too long');
   waiting[1].done({ ...desk, tray: false });
   await second;
-  assert.deepEqual([name.disabled, tray.disabled], [false, false]);
   assert.equal(p.el('computer-status').textContent, 'Saved');
+  // The read after the refusal comes last.
+  while (waiting.length < 3) await tick();
+  waiting[2].done({ ...desk, tray: false });
+  await first;
+  assert.deepEqual([name.disabled, tray.disabled], [false, false]);
   assert.equal(name.value, 'x'.repeat(40), 'the refused name stays to be corrected');
 });
 
@@ -252,9 +257,11 @@ test('shortcuts show their keys once the desktop has them', async () => {
 test('each kind of event has its popup and its sound', async () => {
   let refuse = false;
   const ping = { popup: true, sound: false, sound_file: '/my/own.wav' };
+  let now = ping;
   const p = open((method, body) => {
     if (refuse && method === 'PUT') throw new Error('no such file');
-    return { ...desk, alerts: { ping: { ...ping, ...body?.alerts.ping } } };
+    if (body) now = { ...now, ...body.alerts.ping };
+    return { ...desk, alerts: { ping: now } };
   });
   await p.ctx.saveComputer();
   const row = () => p.el('computer-alerts').children[0].children;
@@ -448,4 +455,23 @@ test('a refused name is sent again with Enter, unchanged, and keeps the keyboard
   assert.deepEqual(p.asked.filter(([method]) => method === 'PUT').length, 2);
   assert.equal(p.ctx.document.activeElement, name);
   assert.equal(p.el('computer-status').textContent, 'Saved');
+});
+
+test('two quick address adds both stay', async () => {
+  let addresses = ['100.64.0.7'];
+  const answers = [];
+  const p = open((method, body) => {
+    if (method === 'GET') return { ...desk, addresses };
+    return new Promise((r) => answers.push(() => { addresses = body.addresses; r({ ...desk, addresses }); }));
+  });
+  await p.ctx.saveComputer();
+  const field = p.el('new-address');
+  field.value = 'a';
+  const first = p.ctx.addAddress();
+  field.value = 'b';
+  const second = p.ctx.addAddress();
+  let over = false;
+  Promise.all([first, second]).then(() => { over = true; });
+  while (!over) { await tick(); answers.shift()?.(); }
+  assert.deepEqual([...addresses], ['100.64.0.7', 'a', 'b']);
 });
