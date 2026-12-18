@@ -125,3 +125,8 @@ test('a device row says its type and state in the page language, styled by the r
   assert.equal(state.textContent, 'Glowing');
   assert.equal(state.className, 'badge');
 });
+
+test('a device row marks its ID line, which a narrow screen hides', () => {
+  const { rows } = list();
+  assert.equal(rows()[0].children[1].className, 'meta device-id');
+});

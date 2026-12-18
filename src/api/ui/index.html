@@ -203,6 +203,13 @@
             .layout { flex-direction: column; overflow-y: auto; }
             .sidebar { width: 100%; border-inline-end: none; border-bottom: 1px solid var(--border); overflow-y: visible; }
             .main { overflow-y: visible; }
+            /* A device row is one line, its name and state, so the selected
+               device's tabs start higher. */
+            .device-item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; }
+            .device-item h3 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+            .device-item .device-id, .device-item .badge.type { display: none; }
+            .device-item .meta + .meta { margin-top: 0; }
+            .device-item .pair-key { flex-basis: 100%; margin: 0; }
         }
     </style>
 </head>
@@ -1281,7 +1288,7 @@
                     item.appendChild(h3);
 
                     const idMeta = document.createElement('div');
-                    idMeta.className = 'meta';
+                    idMeta.className = 'meta device-id';
                     idMeta.textContent = tr('ID: {id}...', { id: (d.id || '').substring(0, 8) });
                     item.appendChild(idMeta);
 

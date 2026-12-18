@@ -28,7 +28,7 @@ const SAME = new Set([
   'status connected', 'status disconnected', 'badge pairreq', 'noopener noreferrer',
   'badge type', 'grow wrap-anywhere', 'muted pre-wrap', 'secondary note-btn', 'log-entry sms-thread',
   'sms-title unread', 'sms-snippet unread', 'bubble sent', 'secondary compact', 'secondary attachment',
-  'secondary chip', 'line top', 'row centered',
+  'secondary chip', 'line top', 'row centered', 'meta device-id',
   // The log is in English: it is for reports.
   'Global',
 ]);

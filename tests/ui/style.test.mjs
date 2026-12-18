@@ -199,3 +199,18 @@ test('a section heading in a pane or in a feature\'s options has room below it',
   assert.match(markup, /id="pane-files"[^>]*>\s*<h3>Files<\/h3>\s*<h4>Send files to the device<\/h4>/);
   assert.match(markup, /<fieldset class="feature-options">\s*<h4>Folder for received files<\/h4>/);
 });
+
+test('on a narrow screen a device row is one line: its name and state', () => {
+  const narrow = (selector) => declared(selector, '(max-width: 800px)');
+  assert.equal(narrow('.device-item').display, 'flex');
+  assert.equal(narrow('.device-item')['flex-wrap'], 'wrap');
+  assert.equal(narrow('.device-item')['align-items'], 'center');
+  assert.equal(narrow('.device-item h3').margin, '0');
+  assert.equal(narrow('.device-item h3').flex, '1');
+  assert.equal(narrow('.device-item .device-id').display, 'none');
+  assert.equal(narrow('.device-item .badge.type').display, 'none');
+  // A pairing's key still shows, on a line of its own.
+  assert.equal(narrow('.device-item .pair-key')['flex-basis'], '100%');
+  // The ID line is the one the page marks.
+  assert.match(page, /idMeta\.className = 'meta device-id';/);
+});
