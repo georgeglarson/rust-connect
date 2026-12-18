@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('async function reportClipboard(');
@@ -19,6 +19,7 @@ function open(answer) {
     document: { getElementById: () => result },
     fetchAPI: async (...request) => { asked.push(request); return answer(ctx); },
   });
+  vm.runInContext(sayInSource, ctx);
   vm.runInContext(`${section}; globalThis.send = sendClipboard; globalThis.take = takeClipboard;`, ctx);
   return { ctx, result, asked };
 }

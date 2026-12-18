@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -37,6 +37,7 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
     document: { getElementById: el, querySelector: () => ({ id: `pane-${tab}` }) },
   });
   const names = ['routePluginEvent', 'phoneLinkChanged', 'resetDevicePanes', 'refreshData'];
+  vm.runInContext(sayInSource, ctx);
   vm.runInContext(names.map(cut).join('\n') + `\n;globalThis.__f = {${names.join(',')}};`, ctx);
   const linked = (id, connected) => ctx.__f.phoneLinkChanged(id, connected);
   return { f: ctx.__f, ctx, els, el, seen, linked };

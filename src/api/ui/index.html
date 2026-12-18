@@ -67,7 +67,7 @@
         .feature-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
         .feature-options { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
         .card-status { font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem; }
-        .card-status.error { color: var(--danger-text); }
+        [role="status"].error { color: var(--danger-text); }
         .feature-title { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; white-space: nowrap; }
         .feature-about { color: var(--muted); font-size: 0.8rem; text-align: end; }
         .feature-options:disabled { opacity: 0.5; }
@@ -1337,7 +1337,7 @@
             document.getElementById('keyboard-hint').textContent = '';
             document.getElementById('sftp-info').textContent = '';
             document.getElementById('share-text-status').textContent = '';
-            document.getElementById('clipboard-result').textContent = '';
+            sayIn('clipboard-result', '');
             document.getElementById('sftp-status').textContent = '';
             document.getElementById('browse-files').disabled = false;
         }
@@ -2842,14 +2842,13 @@
 
         // `work` answers what to say about it.
         async function reportClipboard(work) {
-            const result = document.getElementById('clipboard-result');
             const device = currentDeviceId;
             if (!device) return;
-            let said;
+            let said, failed = false;
             try {
                 said = await work(device);
-            } catch(e) { said = tr(e.message); }
-            if (currentDeviceId === device) result.textContent = said;
+            } catch(e) { said = tr(e.message); failed = true; }
+            if (currentDeviceId === device) sayIn('clipboard-result', said, failed);
         }
 
         const sendClipboard = () => reportClipboard(async (device) => {
@@ -3165,7 +3164,7 @@
                 save.download = a.unique_identifier || 'file';
                 document.getElementById('sms-viewer').showModal();
             } catch (e) {
-                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(tr(e.message));
+                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(tr(e.message), true);
             } finally {
                 button.disabled = false;
             }
@@ -3177,8 +3176,8 @@
             document.getElementById('sms-viewer-content').replaceChildren();
         }
 
-        function setSmsStatus(text) {
-            document.getElementById('sms-status').textContent = text;
+        function setSmsStatus(text, failed = false) {
+            sayIn('sms-status', text, failed);
         }
 
         // 160 characters to a message in the basic alphabet, 70 in any
@@ -3398,7 +3397,7 @@
                 setSmsStatus('');
                 document.getElementById('sms-thread-messages').appendChild(smsSendingRow(sent)).scrollIntoView?.();
             } catch (e) {
-                if (isStill()) setSmsStatus(tr(e.message));
+                if (isStill()) setSmsStatus(tr(e.message), true);
             } finally {
                 button.disabled = false;
             }
@@ -3459,7 +3458,7 @@
                     setSmsStatus(smsMessages.length > had ? '' : tr('The phone has sent nothing older.'));
                 }, 5000);
             } catch (e) {
-                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(tr(e.message));
+                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(tr(e.message), true);
             } finally {
                 button.disabled = false;
             }
@@ -3473,7 +3472,7 @@
                 await fetchAPI('DELETE', `/devices/${device}/sms/threads/${thread}`);
                 if (currentDeviceId === device && openSmsThreadId === thread) closeSmsThread();
             } catch (e) {
-                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(tr(e.message));
+                if (currentDeviceId === device && openSmsThreadId === thread) setSmsStatus(tr(e.message), true);
             }
         }
 

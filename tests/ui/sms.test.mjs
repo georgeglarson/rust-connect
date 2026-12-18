@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -22,6 +22,7 @@ function cut(name) {
 
 function load(names, globals) {
   const ctx = vm.createContext({ tr, ...globals });
+  vm.runInContext(sayInSource, ctx);
   vm.runInContext(names.map(cut).join('\n') + `\n;globalThis.__f = {${names.join(',')}};`, ctx);
   return ctx.__f;
 }
@@ -103,6 +104,7 @@ function smsPage(answer, more = {}) {
     TABS: [], loadDevices() {}, refreshDeviceState() {}, resetDevicePanes() {}, resetSettings() {}, withdrawLock() {},
     ...more,
   });
+  vm.runInContext(sayInSource, ctx);
   vm.runInContext(between('// --- Messages ---', '// --- Media ---') + cut('refreshData') + cut('selectDevice'), ctx);
   // The list as drawn, unless a test looks at what was to be drawn.
   ctx.renderPluginData = (plugin, data) => {

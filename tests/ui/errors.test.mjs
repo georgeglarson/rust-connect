@@ -122,3 +122,41 @@ test('a missing status line does not stop the action from reporting', async () =
   const p = open(['requestData'], { document: { getElementById: () => null } });
   await p.ctx.requestData('battery');
 });
+
+test('every line that can say a failure is a status line the stylesheet colours', () => {
+  const markup = page.slice(0, page.indexOf('<script'));
+  const script = page.slice(page.indexOf('<script'));
+  assert.match(markup, /\[role="status"\]\.error\s*\{/);
+  const ids = new Set([...script.matchAll(/sayIn\('([\w-]+)'/g)].map((m) => m[1]));
+  for (const m of script.matchAll(/requestData\('(\w+)'\)/g)) ids.add(`${m[1]}-status`);
+  for (const m of markup.matchAll(/requestData\('(\w+)'\)/g)) ids.add(`${m[1]}-status`);
+  ids.add('sms-status');
+  assert.ok(ids.size >= 10);
+  for (const id of ids) {
+    const tag = new RegExp(`<[a-z]+ [^>]*id="${id}"[^>]*>`).exec(markup)?.[0];
+    assert.ok(tag, `${id} is not in the page`);
+    assert.match(tag, /role="status"/, id);
+  }
+});
+
+test('a failure and then a success on the clipboard line leaves no failure mark', async () => {
+  const classes = new Set();
+  const p = open(['reportClipboard']);
+  p.el('clipboard-result').classList = { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) };
+  await p.ctx.reportClipboard(async () => { throw new Error('it said no'); });
+  assert.equal(says(p, 'clipboard-result'), 'it said no');
+  assert.ok(classes.has('error'));
+  await p.ctx.reportClipboard(async () => 'Sent to this device.');
+  assert.equal(says(p, 'clipboard-result'), 'Sent to this device.');
+  assert.ok(!classes.has('error'));
+});
+
+test('a failure and then a success on the messages line leaves no failure mark', () => {
+  const classes = new Set();
+  const p = open(['setSmsStatus']);
+  p.el('sms-status').classList = { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) };
+  p.ctx.setSmsStatus('no', true);
+  assert.ok(classes.has('error'));
+  p.ctx.setSmsStatus('Sending…');
+  assert.ok(!classes.has('error'));
+});

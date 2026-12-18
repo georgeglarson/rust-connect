@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -24,6 +24,7 @@ function cut(name) {
 
 function load(names, globals) {
   const ctx = vm.createContext({ tr, ...globals });
+  vm.runInContext(sayInSource, ctx);
   vm.runInContext(names.map(cut).join('\n') + `\n;globalThis.__f = {${names.join(',')}};`, ctx);
   return ctx.__f;
 }
@@ -89,6 +90,7 @@ test('switching phones forgets the other phone\'s calls', () => {
     callsSeq: 3, callsShown: 1, callsRefreshTimer: null, clearTimeout() {}, currentDeviceId: 'phone-a', awayDevices: new Set(), paneResets: 0,
   };
   vm.createContext(ctx);
+  vm.runInContext(sayInSource, ctx);
   vm.runInContext(['selectDevice', 'resetDevicePanes', 'resetCallsView'].map(cut).join('\n'), ctx);
   ctx.resetSettings = ctx.withdrawLock = () => {};
   vm.runInContext("selectDevice('phone-b')", ctx);
