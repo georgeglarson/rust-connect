@@ -215,6 +215,15 @@ test('a tab that goes while it has the focus gives the focus to the device tab',
   const o = open();
   o.ctx.selectDevice('a');
   const volume = o.buttons().find((b) => b.dataset.tab === 'volume');
+  // As a browser does: a focused element that is hidden gives the focus to the page.
+  o.document.body = {};
+  for (const b of o.buttons()) {
+    let hidden = b.hidden;
+    Object.defineProperty(b, 'hidden', {
+      get: () => hidden,
+      set: (v) => { hidden = v; if (v && o.document.activeElement === b) o.document.activeElement = o.document.body; },
+    });
+  }
   volume.focus();
   assert.equal(o.document.activeElement, volume);
   o.ctx.applyTabs(s21);

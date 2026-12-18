@@ -1012,13 +1012,13 @@
         function applyTabs(device) {
             const shown = visibleTabs(device);
             const tabs = Array.from(document.querySelectorAll('#plugin-tabs .tab'));
+            // Hiding the focused tab drops the focus, so it is noted first.
+            const focused = tabs.find((tab) => tab === document.activeElement);
             for (const tab of tabs) tab.hidden = !shown.includes(tab.dataset.tab);
             const open = tabs.find((tab) => tab.classList.contains('active'));
             if (open?.hidden) switchTab('core', open);
             // A tab that is gone cannot keep the keyboard.
-            if (tabs.some((tab) => tab.hidden && tab === document.activeElement)) {
-                tabs.find((tab) => tab.dataset.tab === 'core')?.focus();
-            }
+            if (focused?.hidden) tabs.find((tab) => tab.dataset.tab === 'core')?.focus();
         }
 
         // Arrows, Home and End move between the tabs and open the one they
