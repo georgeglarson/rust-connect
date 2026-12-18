@@ -44,7 +44,7 @@ test('a call shows when it arrived', () => {
 test('a missed call gets the missed icon and a plain label', () => {
   const f = fns().callFields({ event: 'missedCall', phoneNumber: '+15550000001', receivedAt: at });
   assert.equal(f.icon, '📵');
-  assert.equal(f.color, '#ff4444');
+  assert.equal(f.tone, 'call-missed');
   assert.equal(f.label, 'missed call');
 });
 

@@ -21,6 +21,12 @@
             --focus: #ffc800;
             --danger-text: #ff6b6b;
             --on-danger: #ffffff;
+            --sent: #0b3a4a;
+            --accent-tint: rgba(0, 212, 255, 0.1);
+            --accent-wash: rgba(0, 212, 255, 0.2);
+            --ok-wash: rgba(0, 255, 136, 0.2);
+            --warn-tint: rgba(255, 200, 0, 0.1);
+            --warn-wash: rgba(255, 200, 0, 0.2);
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
@@ -44,7 +50,7 @@
         .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem; padding-bottom: 0.5rem; }
         .tab { background: none; border: none; color: var(--muted); padding: 0.5rem 0.75rem; cursor: pointer; border-radius: 4px; font-size: 0.9rem; white-space: nowrap; }
         .tab:hover { color: var(--text); background: var(--surface); }
-        .tab.active { color: var(--accent); background: rgba(0, 212, 255, 0.1); }
+        .tab.active { color: var(--accent); background: var(--accent-tint); }
         .tab-pane { display: none; }
         .touchpad { height: 260px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; margin-bottom: 0.5rem; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: var(--muted); touch-action: none; user-select: none; }
         .tab-pane.active { display: block; }
@@ -63,7 +69,96 @@
         .card-status { font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem; }
         .list { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 0.5rem 1rem; max-height: 300px; overflow-y: auto; font-size: 0.875rem; }
         .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+        .btn-row + .btn-row { margin-top: 1rem; }
+        .list.tall { height: 60vh; max-height: none; }
+        .muted { color: var(--muted); }
+        .warn-text { color: var(--warn); }
+        .center { text-align: center; }
+        .centered { align-items: center; }
+        .spread { display: flex; justify-content: space-between; align-items: center; }
+        .flush { margin: 0; }
+        .grow { flex: 1; }
+        .grow-2 { flex: 2; }
+        .auto-width { width: auto; }
+        .w-5rem { width: 5rem; }
+        .w-6rem { width: 6rem; }
+        .mt-sm { margin-top: 0.5rem; }
+        .mt-md { margin-top: 1rem; }
+        .mt-lg { margin-top: 1.5rem; }
+        .mb-sm { margin-bottom: 0.5rem; }
+        .mb-md { margin-bottom: 1rem; }
+        .my-md { margin: 1rem 0; }
+        .wrap-anywhere { overflow-wrap: anywhere; }
+        .pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .empty { color: var(--muted); padding: 1rem; text-align: center; }
+        .lead { font-size: 1.1rem; }
+        .plain-row { display: block; padding: 0.25rem 0; }
+        .line { display: flex; gap: 0.5rem; align-items: center; }
+        .line.top { margin-top: 0.5rem; }
+        fieldset { border: 0; min-width: 0; }
+        pre { background: var(--field); padding: 1rem; border-radius: 4px; font-size: 0.8rem; overflow-x: auto; }
+        pre.wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
+        textarea { resize: vertical; }
+        dialog { margin: auto; padding: 1rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); max-width: 95vw; }
+        .screen { height: 100%; display: flex; flex-direction: column; }
+        .setup h2 { color: var(--accent); text-transform: none; letter-spacing: 0; }
+        .ringing { padding: 1rem; background: var(--warn); color: var(--on-accent); }
+        .ringing .secondary { color: var(--on-accent); border-color: var(--on-accent); }
+        .device-name { margin: 0; color: var(--text); text-transform: none; }
+        .sas { margin: 1rem 0; padding: 1rem; background: var(--warn-tint); border-inline-start: 4px solid var(--warn); border-radius: 4px; }
+        .sas h4 { margin: 0 0 0.5rem; color: var(--warn); }
+        .sas code { background: var(--field); padding: 0.2rem 0.5rem; border-radius: 3px; color: var(--ok); }
+        .battery-level { font-size: 2.5rem; color: var(--accent); }
+        .battery-state { font-size: 1.2rem; color: var(--muted); }
+        .sms-pane-list { flex: 1; min-width: 240px; }
+        .sms-detail { flex: 2; min-width: 300px; padding: 1rem; background: var(--field); border-radius: 4px; }
+        .sms-messages { height: 45vh; overflow-y: auto; }
+        .help { font-size: 0.875rem; line-height: 1.6; }
+        .help ol { padding-inline-start: 1.2rem; }
+        .dropzone { border: 2px dashed var(--border); text-align: center; }
+        .dropzone.over { border-color: var(--accent); }
+        .flash { background: var(--surface); }
+        .alert-row { padding: 0.3rem 0; }
+        .alert-row span { margin-inline-end: 0.8rem; }
+        .device-item .meta + .meta { margin-top: 0.2rem; }
+        .badge.type { background: transparent; padding: 0; color: var(--muted); }
+        .badge.log-action { background: var(--accent); color: var(--on-accent); }
+        .badge.log-sse { background: var(--ok); color: var(--on-accent); }
+        .badge.log-error { background: var(--danger); color: var(--on-danger); }
+        .pair-key { margin: 0.5rem 0; color: var(--warn); }
+        .call-ringing { color: var(--warn); font-weight: bold; }
+        .call-talking { color: var(--accent); font-weight: bold; }
+        .call-missed { color: var(--danger-text); font-weight: bold; }
+        .call-other { color: var(--muted); font-weight: bold; }
+        .note-icon { width: 1rem; height: 1rem; margin-inline-end: 0.3rem; vertical-align: middle; }
+        .note-btn { margin: 0.3rem 0.3rem 0 0; }
+        .sms-thread { cursor: pointer; display: flex; gap: 0.5rem; }
+        .sms-photo { width: 2.5rem; height: 2.5rem; border-radius: 50%; object-fit: cover; }
+        .sms-words { flex: 1; min-width: 0; }
+        .sms-title { color: var(--text); }
+        .sms-title.unread { font-weight: bold; }
+        .sms-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+        .sms-snippet.unread { color: var(--text); }
+        .bubble { margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 8px; width: fit-content; max-width: 85%; background: var(--bg); }
+        .bubble.sent { margin-inline-start: auto; background: var(--sent); }
+        .bubble.pending { opacity: 0.6; }
+        .bubble-sender { color: var(--accent); }
+        .bubble-foot { display: flex; gap: 0.75rem; align-items: center; color: var(--muted); font-size: 0.7rem; }
+        .bubble-note { color: var(--muted); font-size: 0.7rem; }
+        .compact { padding: 0 0.4rem; font-size: 0.7rem; }
+        .attachment { display: block; margin-top: 0.25rem; padding: 0.25rem; }
+        .attachment-thumb { max-width: 200px; display: block; }
+        .viewer-media { max-width: 90vw; max-height: 80vh; }
+        .chip { margin: 0 0.5rem 0.5rem 0; }
+        .player { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 1rem; }
+        .player h4 { color: var(--accent); margin-bottom: 0.5rem; }
+        .player-art { max-width: 10rem; max-height: 10rem; margin-bottom: 0.5rem; }
+        .player-title { font-weight: bold; }
+        .player-by { color: var(--muted); margin-bottom: 0.5rem; }
+        .output { margin-bottom: 1rem; }
+        .output-name { margin-inline-start: 0.5rem; }
 
+        input[type=checkbox], input[type=radio] { width: auto; }
         input, select, textarea { width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; background: var(--field); color: var(--text); font-size: 0.875rem; margin-bottom: 0.5rem; }
         button { padding: 0.5rem 1rem; background: var(--accent); border: 1px solid transparent; border-radius: 4px; color: var(--on-accent); font-weight: bold; cursor: pointer; font-size: 0.875rem; transition: opacity 0.2s; }
         button:hover { opacity: 0.8; }
@@ -77,16 +172,16 @@
         input[type=checkbox].switch:checked::after { transform: translateX(1.1rem); background: var(--on-accent); }
         [dir=rtl] input[type=checkbox].switch:checked::after { transform: translateX(-1.1rem); }
 
-        .log-box { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 1rem; height: 300px; overflow-y: auto; font-family: monospace; font-size: 0.8rem; color: var(--muted); white-space: pre-wrap; }
+        .log-box { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 1rem; height: 500px; overflow-y: auto; font-family: monospace; font-size: 0.8rem; color: var(--muted); white-space: pre-wrap; }
         .log-entry { border-bottom: 1px solid var(--border); padding: 0.5rem 0; }
         .log-entry:last-child { border-bottom: none; }
         .log-time { color: var(--muted); margin-inline-end: 0.5rem; }
 
         a { color: var(--accent); }
         .badge { display: inline-block; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.7rem; background: var(--field); border: 1px solid var(--border); color: var(--text); margin-inline-end: 0.25rem; }
-        .badge.paired { background: rgba(0, 255, 136, 0.2); color: var(--ok); }
-        .badge.connected { background: rgba(0, 212, 255, 0.2); color: var(--accent); }
-        .badge.pairreq { background: rgba(255, 200, 0, 0.2); color: var(--warn); }
+        .badge.paired { background: var(--ok-wash); color: var(--ok); }
+        .badge.connected { background: var(--accent-wash); color: var(--accent); }
+        .badge.pairreq { background: var(--warn-wash); color: var(--warn); }
 
         .setup { background: var(--surface); border-radius: 8px; padding: 2rem; text-align: center; max-width: 500px; margin: 4rem auto; }
         .setup p { color: var(--muted); margin-bottom: 1rem; line-height: 1.6; font-size: 0.875rem; }
@@ -102,92 +197,92 @@
 </head>
 <body>
     <div id="setup-screen" class="setup" style="display: none;">
-        <h2 style="color:#00d4ff; text-transform:none; letter-spacing:0;">Sign in</h2>
+        <h2>Sign in</h2>
         <p data-tr>Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in.</p>
         <p data-tr>Or paste the key from <code>~/.local/share/rust-connect/api_key</code></p>
         <input type="password" id="api-key-input" aria-label="API key" placeholder="API key" onkeydown="if (event.key === 'Enter') submitApiKey()">
         <button onclick="submitApiKey()">Sign in</button>
     </div>
 
-    <div id="main-screen" style="display: none; height: 100%; display: flex; flex-direction: column;">
+    <div id="main-screen" class="screen">
         <header>
             <h1 translate="no">Rust Connect</h1>
             <span id="daemon-status" class="status">Connecting...</span>
         </header>
 
-        <div id="ringing" role="alert" style="display:none; padding:1rem; background:#ffc800; color:#1a1a2e;">
+        <div id="ringing" class="ringing" role="alert" style="display:none;">
             <span id="ringing-for"></span>
-            <button class="danger" onclick="found()">Stop</button>
+            <button class="secondary" onclick="found()">Stop</button>
         </div>
 
         <div class="layout">
             <div class="sidebar">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div class="spread">
                     <h2>Devices</h2>
                     <button class="secondary" onclick="searchAgain()">Search again</button>
                 </div>
-                <p id="search-status" role="status" style="color:#888; font-size:0.8rem;"></p>
+                <p id="search-status" class="hint" role="status"></p>
                 <div id="device-list">Loading...</div>
-                <details id="computer" style="margin-top:1.5rem;" ontoggle="saveComputer()">
+                <details id="computer" class="mt-lg" ontoggle="saveComputer()">
                     <summary>This computer</summary>
-                    <fieldset id="computer-form" disabled style="border:0; padding:0; margin:1rem 0 0;">
+                    <fieldset id="computer-form" class="mt-md" disabled>
                         <label for="computer-name">Name other devices show</label>
                         <div class="row">
-                            <input type="text" id="computer-name" maxlength="32" style="flex:1;">
-                            <button onclick="saveComputer({ name: document.getElementById('computer-name').value.trim() })">Save</button>
+                            <input type="text" id="computer-name" maxlength="32" class="grow">
+                            <button class="secondary" onclick="saveComputer({ name: document.getElementById('computer-name').value.trim() })">Save</button>
                         </div>
-                        <label><input type="checkbox" id="computer-visible" style="width:auto;" onchange="saveComputer({ visible: this.checked })"> New devices can find it</label>
-                        <p style="color:#888; font-size:0.8rem;">Paired devices find it either way.</p>
-                        <label><input type="checkbox" id="computer-lan" style="width:auto;" onchange="saveComputer({ lan: this.checked })"> Connect over the network</label>
-                        <label><input type="checkbox" id="computer-bluetooth" style="width:auto;" onchange="saveComputer({ bluetooth: this.checked })"> Connect over Bluetooth</label>
-                        <p style="color:#888; font-size:0.8rem;">For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way.</p>
-                        <div id="computer-bluetooth-problem" role="status" style="color:#ffc800;"></div>
-                        <label><input type="checkbox" id="computer-tray" style="width:auto;" onchange="saveComputer({ tray: this.checked })"> Icon in the desktop's tray</label>
-                        <label><input type="checkbox" id="computer-shortcuts" style="width:auto;" onchange="saveComputer({ shortcuts: this.checked })"> Keyboard shortcuts</label>
-                        <div id="computer-shortcut-keys" style="color:#888; font-size:0.8rem;"></div>
-                        <label><input type="checkbox" id="computer-browser" style="width:auto;" onchange="saveComputer({ browser: this.checked })"> Send pages and links from the browser</label>
-                        <p data-tr style="color:#888; font-size:0.8rem;">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
+                        <label><input type="checkbox" id="computer-visible" onchange="saveComputer({ visible: this.checked })"> New devices can find it</label>
+                        <p class="hint">Paired devices find it either way.</p>
+                        <label><input type="checkbox" id="computer-lan" onchange="saveComputer({ lan: this.checked })"> Connect over the network</label>
+                        <label><input type="checkbox" id="computer-bluetooth" onchange="saveComputer({ bluetooth: this.checked })"> Connect over Bluetooth</label>
+                        <p class="hint">For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way.</p>
+                        <div id="computer-bluetooth-problem" class="warn-text" role="status"></div>
+                        <label><input type="checkbox" id="computer-tray" onchange="saveComputer({ tray: this.checked })"> Icon in the desktop's tray</label>
+                        <label><input type="checkbox" id="computer-shortcuts" onchange="saveComputer({ shortcuts: this.checked })"> Keyboard shortcuts</label>
+                        <div id="computer-shortcut-keys" class="hint"></div>
+                        <label><input type="checkbox" id="computer-browser" onchange="saveComputer({ browser: this.checked })"> Send pages and links from the browser</label>
+                        <p data-tr class="hint">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
                         <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
                         <div id="computer-addresses"></div>
                         <div class="row">
-                            <input type="text" id="new-address" placeholder="IP address or host name" style="flex:1;">
+                            <input type="text" id="new-address" placeholder="IP address or host name" class="grow">
                             <button onclick="addAddress()">Add</button>
                         </div>
-                        <details style="margin-top:1rem;">
+                        <details class="mt-md">
                             <summary>What tells you of events</summary>
                             <div id="computer-alerts"></div>
-                            <p style="color:#888; font-size:0.8rem;">Without a file it is the desktop's own sound. "Do not disturb" keeps all of them quiet.</p>
+                            <p class="hint">Without a file it is the desktop's own sound. "Do not disturb" keeps all of them quiet.</p>
                         </details>
                     </fieldset>
                     <p id="computer-status" role="status"></p>
                 </details>
-                <details style="margin-top:1.5rem; font-size:0.875rem; line-height:1.6;" ontoggle="showAbout()">
+                <details class="mt-lg help" ontoggle="showAbout()">
                     <summary>Help and about</summary>
-                    <h4 style="margin-top:1rem;">A phone does not appear</h4>
-                    <ol style="padding-inline-start:1.2rem;">
+                    <h4 class="mt-md">A phone does not appear</h4>
+                    <ol>
                         <li>Install KDE Connect on it and keep it open the first time.</li>
                         <li>Have it on the same network as this computer. Guest networks usually keep devices apart.</li>
                         <li>Let ports 1714 to 1764, TCP and UDP, through this computer's firewall.</li>
                         <li>Across a VPN, add its address under "This computer".</li>
                     </ol>
-                    <h4 style="margin-top:1rem;">Something does not work</h4>
+                    <h4 class="mt-md">Something does not work</h4>
                     <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/blob/main/docs/troubleshooting.md">Known problems and what to do</a></p>
                     <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/issues">Report one, or ask for something</a></p>
                     <p>For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it.</p>
-                    <p><button id="report-log" onclick="reportLog()">Start a log</button> <span id="report-status" role="status"></span></p>
-                    <p id="about" style="margin-top:1rem; color:#888;"></p>
-                    <p style="color:#888;">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
+                    <p><button id="report-log" class="secondary" onclick="reportLog()">Start a log</button> <span id="report-status" role="status"></span></p>
+                    <p id="about" class="muted mt-md"></p>
+                    <p class="muted">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
                 </details>
             </div>
             
             <div class="main">
-                <div id="no-device-selected" class="card" style="text-align:center; color:#888;">
+                <div id="no-device-selected" class="card center muted">
                     Choose a device from the list.
                 </div>
                 
                 <div id="device-details" style="display: none;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                        <h2 id="selected-device-name" style="margin:0; color:#eee; text-transform:none;">Device Name</h2>
+                    <div class="spread mb-md">
+                        <h2 id="selected-device-name" class="device-name">Device Name</h2>
                         <div id="selected-device-badges"></div>
                     </div>
                     
@@ -198,44 +293,50 @@
                         <!-- Core / Management -->
                         <div id="pane-core" class="tab-pane active card">
                             <h3>This device</h3>
-                            <div class="row">
+                            <div class="btn-row">
                                 <button id="pair-button" onclick="action('pair')">Pair</button>
-                                <button id="pair-cancel" onclick="cancelPairing()" class="danger" style="display:none;">Cancel</button>
-                                <button id="ping-device" onclick="action('ping')">Ping</button>
-                                <button id="ring-device" onclick="action('findmyphone')">Ring it</button>
+                                <button id="pair-cancel" onclick="cancelPairing()" class="secondary" style="display:none;">Cancel</button>
                                 <button id="connect-device" onclick="action('connect')" class="secondary">Connect</button>
                                 <button id="disconnect-device" onclick="action('disconnect')" class="secondary">Disconnect</button>
+                            </div>
+                            <div class="btn-row">
+                                <button id="ping-device" onclick="action('ping')" class="secondary">Ping</button>
+                                <button id="ring-device" onclick="action('findmyphone')" class="secondary">Ring it</button>
                                 <button id="lock-device" onclick="lockDevice(!deviceLocked)" class="secondary" style="display:none;"></button>
                                 <button id="use-as-monitor" onclick="useAsMonitor(!isMonitor)" class="secondary" style="display:none;"></button>
+                            </div>
+                            <div class="btn-row">
                                 <button id="unpair-device" onclick="action('unpair')" class="danger">Unpair</button>
                             </div>
-                            <div id="sas-display" style="display:none; margin:1rem 0; padding:1rem; background:rgba(255,200,0,0.1); border-inline-start:4px solid #ffc800; border-radius:4px;">
-                                <h4 style="margin:0 0 0.5rem 0; color:#ffc800;">Pairing Request Pending</h4>
-                                <div style="font-size:1.1rem;">
-                                    Verification key: <code id="sas-key" style="background:#0a0a15; padding:0.2rem 0.5rem; border-radius:3px; color:#00ff88;"></code>
+                            <div id="sas-display" class="sas" style="display:none;">
+                                <h4>Pairing Request Pending</h4>
+                                <div class="lead">
+                                    Verification key: <code id="sas-key"></code>
                                 </div>
-                                <div style="color:#888; margin-top:0.5rem;">Compare this code with the one shown on your phone</div>
+                                <div class="muted mt-sm">Compare this code with the one shown on your phone</div>
                             </div>
-                            <div id="pairing-failure" style="display:none; margin:1rem 0; color:#ffc800;"></div>
-                            <details id="encryption" style="margin:1rem 0;" ontoggle="showEncryption()">
+                            <div id="pairing-failure" class="warn-text my-md" style="display:none;"></div>
+                            <details id="encryption" class="my-md" ontoggle="showEncryption()">
                                 <summary>Encryption</summary>
-                                <pre id="encryption-text" style="white-space:pre-wrap; overflow-wrap:anywhere;"></pre>
+                                <pre id="encryption-text" class="wrapped"></pre>
                             </details>
-                            <details style="margin:1rem 0;">
+                            <details class="my-md">
                                 <summary>Technical details</summary>
-                                <pre id="core-state-json" style="background:#0a0a15; padding:1rem; border-radius:4px; font-size:0.8rem; overflow-x:auto;"></pre>
+                                <pre id="core-state-json"></pre>
                             </details>
                         </div>
                         
                         <!-- Notifications -->
                         <div id="pane-notifications" class="tab-pane card">
                             <h3>Notifications</h3>
-                            <button onclick="refreshData('notifications')" class="secondary" style="margin-bottom:1rem;">Refresh</button>
-                            <button id="dismiss-all" onclick="dismissAllNotifications()" class="secondary" style="margin-bottom:1rem;" disabled>Dismiss all</button>
-                            <div id="notifications-list" class="log-box"></div>
+                            <div class="btn-row mb-md">
+                                <button onclick="refreshData('notifications')" class="secondary">Refresh</button>
+                                <button id="dismiss-all" onclick="dismissAllNotifications()" class="secondary" disabled>Dismiss all</button>
+                            </div>
+                            <div id="notifications-list" class="list"></div>
                             
-                            <h3 style="margin-top: 1.5rem;">Show a notification on the device</h3>
-                            <p style="font-size:0.8rem; color:#888; margin-bottom:0.5rem;">This needs "Notifications from this computer" turned on in Settings, which also sends it those shown here.</p>
+                            <h3 class="mt-lg">Show a notification on the device</h3>
+                            <p class="hint mb-sm">This needs "Notifications from this computer" turned on in Settings, which also sends it those shown here.</p>
                             <input type="text" id="notif-title" placeholder="Title">
                             <textarea id="notif-body" placeholder="Body" rows="3"></textarea>
                             <button onclick="sendNotification()">Show it there</button>
@@ -244,65 +345,65 @@
                         <!-- Battery -->
                         <div id="pane-battery" class="tab-pane card">
                             <h3>Battery</h3>
-                            <div class="row" style="align-items:center;">
-                                <div class="col" style="font-size: 2.5rem; color: #00d4ff;" id="battery-level">--%</div>
-                                <div class="col" id="battery-charging" style="color: #888; font-size:1.2rem;">Unknown</div>
+                            <div class="row centered">
+                                <div class="col battery-level" id="battery-level">--%</div>
+                                <div class="col battery-state" id="battery-charging">Unknown</div>
                             </div>
-                            <p id="battery-left" style="color:#888;"></p>
-                            <p style="font-size:0.75rem; color:#888; margin-top:1rem;">
+                            <p id="battery-left" class="muted"></p>
+                            <p class="hint mt-md">
                                 The phone sends its level when it connects and when it changes.
                                 How long it lasts is shown once its level has changed a few times.
                             </p>
-                            <h3 style="margin-top:1.5rem;">Mobile signal</h3>
+                            <h3 class="mt-lg">Mobile signal</h3>
                             <div id="signal">Unknown</div>
                         </div>
                         
                         <!-- SMS -->
                         <div id="pane-sms" class="tab-pane card">
-                            <div class="row" style="align-items:center;">
-                                <h3 style="margin:0; flex:1;">Messages</h3>
+                            <div class="row centered">
+                                <h3 class="flush grow">Messages</h3>
                                 <button onclick="newSms()">New message</button>
                                 <button onclick="requestData('sms')" class="secondary">Ask the phone again</button>
                             </div>
                             <div class="row">
-                                <div style="flex:1; min-width:240px;">
+                                <div class="sms-pane-list">
                                     <input type="search" id="sms-search" placeholder="Search conversations" aria-label="Search conversations" oninput="renderSmsList()">
-                                    <div id="sms-threads" class="log-box" style="height:60vh; font-family:inherit;"></div>
+                                    <div id="sms-threads" class="list tall"></div>
                                 </div>
-                                <div id="sms-thread-detail" style="display:none; flex:2; min-width:300px; padding:1rem; background:#0a0a15; border-radius:4px;">
-                                    <div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:0.5rem;">
-                                        <h4 id="sms-thread-title" style="flex:1;"></h4>
+                                <div id="sms-thread-detail" class="sms-detail" style="display:none;">
+                                    <div class="row centered">
+                                        <h4 id="sms-thread-title" class="grow"></h4>
                                         <button id="sms-forget" onclick="forgetSmsThread()" class="secondary" title="The phone keeps it">Remove here</button>
                                         <button onclick="closeSmsThread()" class="secondary">Close</button>
                                     </div>
                                     <div id="sms-to-row" style="display:none;">
                                         <div id="sms-recipients"></div>
-                                        <div class="row" style="margin:0;">
-                                            <input type="text" id="sms-to" list="sms-contacts" placeholder="Name or number" aria-label="Send to" style="flex:1;"
+                                        <div class="row flush">
+                                            <input type="text" id="sms-to" list="sms-contacts" placeholder="Name or number" aria-label="Send to" class="grow"
                                                 onchange="addSmsRecipient()" onkeydown="if (event.key === 'Enter') addSmsRecipient()">
                                             <button onclick="addSmsRecipient()" class="secondary">Add</button>
                                         </div>
                                         <datalist id="sms-contacts"></datalist>
                                     </div>
-                                    <div style="text-align:center;"><button id="sms-older" onclick="olderSms()" class="secondary" style="display:none;">Older messages</button></div>
-                                    <div id="sms-thread-messages" style="height:45vh; overflow-y:auto;"></div>
+                                    <div class="center"><button id="sms-older" onclick="olderSms()" class="secondary" style="display:none;">Older messages</button></div>
+                                    <div id="sms-thread-messages" class="sms-messages"></div>
                                     <div id="sms-files"></div>
-                                    <textarea id="sms-msg" rows="2" placeholder="Message" aria-label="Message" style="resize:vertical;" oninput="countSms()"
+                                    <textarea id="sms-msg" rows="2" placeholder="Message" aria-label="Message" oninput="countSms()"
                                         onkeydown="if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendSms(); }"></textarea>
-                                    <div class="row" style="margin:0; align-items:center;">
+                                    <div class="row flush centered">
                                         <input type="file" id="sms-file" multiple style="display:none;" onchange="addSmsFiles(this.files); this.value = '';">
                                         <button onclick="document.getElementById('sms-file').click()" class="secondary">Attach</button>
-                                        <select id="sms-sim" aria-label="SIM" style="display:none; width:auto; margin:0;"></select>
-                                        <span id="sms-count" style="flex:1; color:#888; font-size:0.75rem;"></span>
+                                        <select id="sms-sim" aria-label="SIM" class="auto-width flush" style="display:none;"></select>
+                                        <span id="sms-count" class="hint grow"></span>
                                         <button id="sms-send" onclick="sendSms()">Send</button>
                                     </div>
-                                    <p id="sms-status" role="status" style="color:#888; font-size:0.8rem;"></p>
+                                    <p id="sms-status" role="status" class="hint"></p>
                                 </div>
                             </div>
-                            <dialog id="sms-viewer" style="margin:auto; padding:1rem; background:#16213e; color:#eee; border:1px solid #333; max-width:95vw;" onclose="closeSmsFile()">
+                            <dialog id="sms-viewer" onclose="closeSmsFile()">
                                 <div id="sms-viewer-content"></div>
-                                <div class="row" style="margin:0.5rem 0 0;">
-                                    <a id="sms-viewer-save" style="color:#00d4ff; flex:1;">Save</a>
+                                <div class="row mt-sm">
+                                    <a id="sms-viewer-save" class="grow">Save</a>
                                     <button onclick="document.getElementById('sms-viewer').close()" class="secondary">Close</button>
                                 </div>
                             </dialog>
@@ -310,21 +411,21 @@
                         
                         <!-- Clipboard -->
                         <div id="pane-clipboard" class="tab-pane card">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                                <h3 style="margin:0;">Clipboard</h3>
-                                <div id="clipboard-status" style="font-size: 0.75rem; color: #888;">Never synced</div>
+                            <div class="spread mb-md">
+                                <h3 class="flush">Clipboard</h3>
+                                <div id="clipboard-status" class="hint">Never synced</div>
                             </div>
                             <div class="row">
                                 <textarea id="clipboard-content" rows="4" placeholder="Clipboard content will appear here..."></textarea>
                             </div>
-                            <div class="row">
-                                <button onclick="setClipboard()">Send this text to every device</button>
+                            <div class="btn-row">
+                                <button class="secondary" onclick="setClipboard()">Send this text to every device</button>
                             </div>
-                            <div class="row" style="margin-top: 0.5rem;">
+                            <div class="btn-row">
                                 <button class="secondary" onclick="sendClipboard()">Send what I copied to this device</button>
                                 <button class="secondary" onclick="takeClipboard()">Take what this device copied</button>
                             </div>
-                            <p id="clipboard-result" role="status" style="font-size: 0.75rem; color: #888; margin-top: 0.5rem;">
+                            <p id="clipboard-result" role="status" class="hint mt-sm">
                                 Text copied on the phone appears here when the phone sends it.
                             </p>
                         </div>
@@ -332,15 +433,17 @@
                         <!-- Media (MPRIS) -->
                         <div id="pane-mpris" class="tab-pane card">
                             <h3>Media</h3>
-                            <button onclick="requestData('mpris')" class="secondary" style="margin-bottom:1rem;">Ask again</button>
-                            <div id="mpris-players" class="log-box" style="height:auto; min-height:150px;"></div>
+                            <div class="btn-row mb-md">
+                                <button onclick="requestData('mpris')" class="secondary">Ask again</button>
+                            </div>
+                            <div id="mpris-players" class="list"></div>
                         </div>
 
                         <!-- Telephony -->
                         <div id="pane-telephony" class="tab-pane card">
                             <h3>Calls</h3>
-                            <div id="telephony-state" class="log-box" style="height:400px;"></div>
-                            <p style="font-size:0.75rem; color:#888; margin-top:0.5rem;">
+                            <div id="telephony-state" class="list"></div>
+                            <p class="hint mt-sm">
                                 Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls.
                             </p>
                         </div>
@@ -350,142 +453,142 @@
                             <h3>What this device and this computer do for each other</h3>
                             <div id="features"></div>
                             <p id="features-status" role="status"></p>
-                            <h3 style="margin-top:1.5rem;">Settings for this device</h3>
-                            <fieldset id="settings-form" disabled style="border:0; padding:0; margin:0;">
+                            <h3 class="mt-lg">Settings for this device</h3>
+                            <fieldset id="settings-form" disabled>
                             <h4>Folder for received files</h4>
                             <div class="row">
-                                <input type="text" data-setting="receive_folder" aria-label="Folder for received files" placeholder="Downloads" style="flex:1;">
-                                <button onclick="saveSettings({ receive_folder: this.previousElementSibling.value.trim() })">Save</button>
+                                <input type="text" data-setting="receive_folder" aria-label="Folder for received files" placeholder="Downloads" class="grow">
+                                <button class="secondary" onclick="saveSettings({ receive_folder: this.previousElementSibling.value.trim() })">Save</button>
                                 <button id="choose-folder" class="secondary" onclick="chooseFolder()">Choose…</button>
                             </div>
-                            <p data-tr style="font-size:0.75rem; color:#888;"><code>%1</code> in it stands for the device's name.</p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="receive_files" onchange="saveSettings({ receive_files: this.checked })"> Take files from this device</label></p>
+                            <p data-tr class="hint"><code>%1</code> in it stands for the device's name.</p>
+                            <p><label><input type="checkbox" data-setting="receive_files" onchange="saveSettings({ receive_files: this.checked })"> Take files from this device</label></p>
                             <p><label>Links from it open here by themselves:
-                                <select data-setting="open_links" onchange="saveSettings({ open_links: this.value })" style="width:auto;">
+                                <select data-setting="open_links" onchange="saveSettings({ open_links: this.value })" class="auto-width">
                                     <option value="never">never, a popup has a button for it</option>
                                     <option value="links">when shared as a link</option>
                                     <option value="text">also when a shared text ends with one</option>
                                 </select></label></p>
-                            <h4 style="margin-top: 1.5rem;">Clipboard</h4>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_send" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked })"> Put what this device copies on my clipboard</label></p>
+                            <h4 class="mt-lg">Clipboard</h4>
+                            <p><label><input type="checkbox" data-setting="clipboard_send" onchange="saveSettings({ clipboard_send: this.checked })"> Send what I copy to this device</label></p>
+                            <p><label><input type="checkbox" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked })"> Also send passwords copied from a password manager</label></p>
+                            <p><label><input type="checkbox" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked })"> Put what this device copies on my clipboard</label></p>
                             <p><label>Copied files and pictures, up to
-                                <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) })" style="width:6rem;"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
-                            <p style="font-size:0.75rem; color:#888;">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
-                            <h4 style="margin-top: 1.5rem;">Notifications this computer sends to the device</h4>
-                            <p style="font-size:0.75rem; color:#888;">They are sent once "Notifications from this computer" is on, above.</p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked })"> With their picture</label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked })"> With their text, not only the title</label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked })"> None that go away after a time of their own</label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="notify_away_only" onchange="saveSettings({ notify_away_only: this.checked })"> Only while this computer is locked, or has been left alone for 5 minutes</label></p>
-                            <p style="font-size:0.75rem; color:#888;">None is sent while "do not disturb" is on here.</p>
+                                <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) })" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
+                            <p class="hint">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
+                            <h4 class="mt-lg">Notifications this computer sends to the device</h4>
+                            <p class="hint">They are sent once "Notifications from this computer" is on, above.</p>
+                            <p><label><input type="checkbox" data-setting="notify_icon" onchange="saveSettings({ notify_icon: this.checked })"> With their picture</label></p>
+                            <p><label><input type="checkbox" data-setting="notify_text" onchange="saveSettings({ notify_text: this.checked })"> With their text, not only the title</label></p>
+                            <p><label><input type="checkbox" data-setting="notify_lasting_only" onchange="saveSettings({ notify_lasting_only: this.checked })"> None that go away after a time of their own</label></p>
+                            <p><label><input type="checkbox" data-setting="notify_away_only" onchange="saveSettings({ notify_away_only: this.checked })"> Only while this computer is locked, or has been left alone for 5 minutes</label></p>
+                            <p class="hint">None is sent while "do not disturb" is on here.</p>
                             <p><label>Least urgent one to send
-                                <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value })" style="width:auto;">
+                                <select data-setting="notify_min_urgency" onchange="saveSettings({ notify_min_urgency: this.value })" class="auto-width">
                                     <option value="low">Low: all of them</option>
                                     <option value="normal">Normal</option>
                                     <option value="critical">Critical</option>
                                 </select></label></p>
                             <p>From these applications, except where the title or text matches (a regular expression):</p>
                             <div id="notify-apps"></div>
-                            <h4 id="commands-heading" style="margin-top: 1.5rem;">Commands this device can run here</h4>
+                            <h4 id="commands-heading" class="mt-lg">Commands this device can run here</h4>
                             <div id="offered-commands"></div>
                             <div class="row">
-                                <input type="text" id="new-command-name" aria-label="Name of a new command" placeholder="Name" style="flex:1;">
-                                <textarea id="new-command" rows="1" aria-label="What a new command runs" placeholder="What it runs, as in a terminal" style="flex:2;"></textarea>
+                                <input type="text" id="new-command-name" aria-label="Name of a new command" placeholder="Name" class="grow">
+                                <textarea id="new-command" rows="1" aria-label="What a new command runs" placeholder="What it runs, as in a terminal" class="grow-2"></textarea>
                                 <button onclick="addCommand()">Add</button>
-                                <select id="ready-made-commands" aria-label="Common commands" style="width:auto;" onchange="fillInCommand(this)"></select>
+                                <select id="ready-made-commands" aria-label="Common commands" class="auto-width" onchange="fillInCommand(this)"></select>
                             </div>
-                            <h4 style="margin-top: 1.5rem;">Locking</h4>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="unlock_computer" onchange="saveSettings({ unlock_computer: this.checked })"> This device may unlock this computer, not only lock it</label></p>
-                            <h4 style="margin-top: 1.5rem;">Mouse and keyboard</h4>
-                            <p style="font-size:0.75rem; color:#888;">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once "Use it with this computer's mouse and keyboard" is on, above.</p>
+                            <h4 class="mt-lg">Locking</h4>
+                            <p><label><input type="checkbox" data-setting="unlock_computer" onchange="saveSettings({ unlock_computer: this.checked })"> This device may unlock this computer, not only lock it</label></p>
+                            <h4 class="mt-lg">Mouse and keyboard</h4>
+                            <p class="hint">Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once "Use it with this computer's mouse and keyboard" is on, above.</p>
                             <p><label>The edge of the screen this device is behind:
-                                <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value })" style="width:auto;">
+                                <select data-setting="screen_edge" onchange="saveSettings({ screen_edge: this.value })" class="auto-width">
                                     <option value="left">left edge</option>
                                     <option value="right">right edge</option>
                                     <option value="top">top edge</option>
                                     <option value="bottom">bottom edge</option>
                                 </select></label></p>
                             <p><label>What it moves when it points at slides:
-                                <select data-setting="presenter_pointer" onchange="saveSettings({ presenter_pointer: this.value })" style="width:auto;">
+                                <select data-setting="presenter_pointer" onchange="saveSettings({ presenter_pointer: this.value })" class="auto-width">
                                     <option value="red_dot">a red dot</option>
                                     <option value="electric">an electric spark</option>
                                     <option value="mouse">the mouse pointer</option>
                                 </select></label></p>
-                            <h4 style="margin-top: 1.5rem;">During a call on this device</h4>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="call_popup" onchange="saveSettings({ call_popup: this.checked })"> Show who is calling</label></p>
+                            <h4 class="mt-lg">During a call on this device</h4>
+                            <p><label><input type="checkbox" data-setting="call_popup" onchange="saveSettings({ call_popup: this.checked })"> Show who is calling</label></p>
                             <p>While it rings:</p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="call_ringing_pause" onchange="saveSettings({ call_ringing_pause: this.checked })"> Pause music and video here</label></p>
+                            <p><label><input type="checkbox" data-setting="call_ringing_pause" onchange="saveSettings({ call_ringing_pause: this.checked })"> Pause music and video here</label></p>
                             <p><label>This computer's sound:
-                                <select data-setting="call_ringing_volume" onchange="saveSettings({ call_ringing_volume: this.value })" style="width:auto;">
+                                <select data-setting="call_ringing_volume" onchange="saveSettings({ call_ringing_volume: this.value })" class="auto-width">
                                     <option value="keep">as it is</option>
                                     <option value="lower">lower</option>
                                     <option value="mute">muted</option>
                                 </select></label></p>
                             <p>Once you answer:</p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="call_talking_pause" onchange="saveSettings({ call_talking_pause: this.checked })"> Pause music and video here</label></p>
+                            <p><label><input type="checkbox" data-setting="call_talking_pause" onchange="saveSettings({ call_talking_pause: this.checked })"> Pause music and video here</label></p>
                             <p><label>This computer's sound:
-                                <select data-setting="call_talking_volume" onchange="saveSettings({ call_talking_volume: this.value })" style="width:auto;">
+                                <select data-setting="call_talking_volume" onchange="saveSettings({ call_talking_volume: this.value })" class="auto-width">
                                     <option value="keep">as it is</option>
                                     <option value="lower">lower</option>
                                     <option value="mute">muted</option>
                                 </select></label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="call_talking_microphone" onchange="saveSettings({ call_talking_microphone: this.checked })"> Mute this computer's microphone</label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="call_resume" onchange="saveSettings({ call_resume: this.checked })"> Put it all back when the call ends</label></p>
-                            <h4 style="margin-top: 1.5rem;">Contacts</h4>
+                            <p><label><input type="checkbox" data-setting="call_talking_microphone" onchange="saveSettings({ call_talking_microphone: this.checked })"> Mute this computer's microphone</label></p>
+                            <p><label><input type="checkbox" data-setting="call_resume" onchange="saveSettings({ call_resume: this.checked })"> Put it all back when the call ends</label></p>
+                            <h4 class="mt-lg">Contacts</h4>
                             <p><label>Names and pictures for its calls and messages come from:
-                                <select data-setting="contacts_from" onchange="saveSettings({ contacts_from: this.value })" style="width:auto;">
+                                <select data-setting="contacts_from" onchange="saveSettings({ contacts_from: this.value })" class="auto-width">
                                     <option value="phone">the device itself</option>
                                     <option value="computer">this computer's address book</option>
                                 </select></label></p>
-                            <h4 style="margin-top: 1.5rem;">Battery of this device</h4>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked })"> Tell me when it is low</label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked })"> Tell me when it is fully charged</label></p>
+                            <h4 class="mt-lg">Battery of this device</h4>
+                            <p><label><input type="checkbox" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked })"> Tell me when it is low</label></p>
+                            <p><label><input type="checkbox" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked })"> Tell me when it is fully charged</label></p>
                             <p><label>Tell me when it has charged to this percentage (0: do not):
-                                <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) })" style="width:5rem;"></label></p>
-                            <h4 style="margin-top: 1.5rem;">Media</h4>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="show_players" onchange="saveSettings({ show_players: this.checked })"> What plays on this device is a player of this desktop: media keys, panel, lock screen</label></p>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="share_players" onchange="saveSettings({ share_players: this.checked })"> This device sees and controls what plays on this computer</label></p>
-                            <h4 style="margin-top: 1.5rem;">Sound when this device looks for this computer</h4>
+                                <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) })" class="w-5rem"></label></p>
+                            <h4 class="mt-lg">Media</h4>
+                            <p><label><input type="checkbox" data-setting="show_players" onchange="saveSettings({ show_players: this.checked })"> What plays on this device is a player of this desktop: media keys, panel, lock screen</label></p>
+                            <p><label><input type="checkbox" data-setting="share_players" onchange="saveSettings({ share_players: this.checked })"> This device sees and controls what plays on this computer</label></p>
+                            <h4 class="mt-lg">Sound when this device looks for this computer</h4>
                             <div class="row">
-                                <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" style="flex:1;">
-                                <button onclick="saveSettings({ ring_sound: this.previousElementSibling.value.trim() })">Save</button>
-                                <button onclick="tryRingSound()">Try it</button>
+                                <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" class="grow">
+                                <button class="secondary" onclick="saveSettings({ ring_sound: this.previousElementSibling.value.trim() })">Save</button>
+                                <button class="secondary" onclick="tryRingSound()">Try it</button>
                             </div>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="ring_until_found" onchange="saveSettings({ ring_until_found: this.checked })"> Ring until somebody is here, not once</label></p>
+                            <p><label><input type="checkbox" data-setting="ring_until_found" onchange="saveSettings({ ring_until_found: this.checked })"> Ring until somebody is here, not once</label></p>
                             </fieldset>
-                            <p id="settings-status" role="status" style="margin-top:1rem;"></p>
+                            <p id="settings-status" role="status" class="mt-md"></p>
                         </div>
 
                         <!-- SFTP & Share -->
                         <div id="pane-files" class="tab-pane card">
                             <h3>Files</h3>
                             <h4>Send files to the device</h4>
-                            <div id="share-drop" class="card" style="border:2px dashed #333; text-align:center;"
+                            <div id="share-drop" class="card dropzone"
                                 ondragover="dragFiles(event, true)" ondragleave="dragFiles(event, false)" ondrop="dropFiles(event)">
-                                <p style="margin-bottom:0.75rem;">Drop files, text or links here, or</p>
+                                <p class="mb-md">Drop files, text or links here, or</p>
                                 <input type="file" id="share-file-input" multiple hidden onchange="sendFiles(this.files); this.value = ''">
                                 <button onclick="document.getElementById('share-file-input').click()">Choose files</button>
-                                <p style="margin-top:0.75rem;"><label><input type="checkbox" id="share-open" style="width:auto;"> Open them on the device</label></p>
+                                <p class="mt-md"><label><input type="checkbox" id="share-open"> Open them on the device</label></p>
                             </div>
                             <h4>Send a text or link</h4>
                             <div class="row">
-                                <textarea id="share-text" rows="2" aria-label="Text or link to send" placeholder="A link opens on the device, a text goes on its clipboard" style="flex:1;"></textarea>
+                                <textarea id="share-text" rows="2" aria-label="Text or link to send" placeholder="A link opens on the device, a text goes on its clipboard" class="grow"></textarea>
                                 <button onclick="sendText()">Send</button>
                             </div>
-                            <p id="share-text-status" role="status" style="font-size:0.8rem; color:#888;"></p>
+                            <p id="share-text-status" role="status" class="hint"></p>
                             <h4>Transfers</h4>
-                            <div id="transfers" style="margin-top:0.5rem;">None yet.</div>
+                            <div id="transfers" class="mt-sm">None yet.</div>
 
-                            <h4 style="margin-top: 1.5rem;">The device's files</h4>
-                            <div class="row">
-                                <button id="browse-files" onclick="browseFiles()">Browse files</button>
+                            <h4 class="mt-lg">The device's files</h4>
+                            <div class="btn-row">
+                                <button id="browse-files" class="secondary" onclick="browseFiles()">Browse files</button>
                                 <button onclick="unmountFiles()" class="secondary">Unmount</button>
                             </div>
-                            <p id="sftp-status" style="font-size:0.8rem; color:#888;">Opens them in this computer's file manager.</p>
+                            <p id="sftp-status" class="hint">Opens them in this computer's file manager.</p>
                             <div id="sftp-info"></div>
-                            <p><label><input type="checkbox" style="width:auto;" data-setting="mount_files" onchange="saveSettings({ mount_files: this.checked })"> Mount them whenever the device connects</label></p>
+                            <p><label><input type="checkbox" data-setting="mount_files" onchange="saveSettings({ mount_files: this.checked })"> Mount them whenever the device connects</label></p>
                         </div>
                         
                         <!-- System Volume -->
@@ -505,21 +608,21 @@
                         <div id="pane-control" class="tab-pane card">
                             <h3>Use it from here</h3>
                             <div id="touchpad" class="touchpad">Drag here to move its pointer. Click, hold and scroll as usual.</div>
-                            <div class="row">
+                            <div class="btn-row">
                                 <button class="secondary" onclick="pointer({ action: 'click', button: 'single' })">Left click</button>
                                 <button class="secondary" onclick="pointer({ action: 'click', button: 'middle' })">Middle click</button>
                                 <button class="secondary" onclick="pointer({ action: 'click', button: 'right' })">Right click</button>
                                 <button class="secondary" onclick="document.getElementById('touchpad').requestPointerLock()">Use the whole mouse</button>
                             </div>
-                            <p id="pointer-hint" style="font-size:0.75rem; color:#888;"></p>
-                            <h4 style="margin-top: 1.5rem;">Keyboard</h4>
+                            <p id="pointer-hint" class="hint"></p>
+                            <h4 class="mt-lg">Keyboard</h4>
                             <input type="text" id="typed-there" aria-label="Type on the device" placeholder="What you type here is typed there" autocomplete="off" spellcheck="false">
-                            <p id="keyboard-hint" role="status" style="font-size:0.75rem; color:#888;"></p>
-                            <h4 style="margin-top: 1.5rem;">Slides</h4>
-                            <div class="row">
+                            <p id="keyboard-hint" role="status" class="hint"></p>
+                            <h4 class="mt-lg">Slides</h4>
+                            <div class="btn-row">
                                 <button class="secondary" onclick="pressThere('F5')">Start</button>
-                                <button onclick="pressThere('PageUp')">Previous</button>
-                                <button onclick="pressThere('PageDown')">Next</button>
+                                <button class="secondary" onclick="pressThere('PageUp')">Previous</button>
+                                <button class="secondary" onclick="pressThere('PageDown')">Next</button>
                                 <button class="secondary" onclick="pressThere('Escape')">End</button>
                             </div>
                             <p id="control-status" role="status"></p>
@@ -528,7 +631,7 @@
                         <!-- Live Event Stream -->
                         <div id="pane-events" class="tab-pane card">
                             <h3>What happened since this page was opened</h3>
-                            <div id="event-log" class="log-box" style="height: 500px;"></div>
+                            <div id="event-log" class="log-box"></div>
                         </div>
                     </div>
                 </div>
@@ -789,7 +892,7 @@
                 if (devices.length === 0) {
                     // Static markup only — no peer data, safe to set
                     // innerHTML; the audit log calls this out explicitly.
-                    listEl.innerHTML = `<div style="color:#888; padding:1rem; text-align:center;">${tr('No devices here. Is KDE Connect open on the phone, and is it on the same network?')}</div>`;
+                    listEl.innerHTML = `<div class="empty">${tr('No devices here. Is KDE Connect open on the phone, and is it on the same network?')}</div>`;
                     return;
                 }
 
@@ -816,13 +919,9 @@
 
                     const stateMeta = document.createElement('div');
                     stateMeta.className = 'meta';
-                    stateMeta.style.marginTop = '0.2rem';
 
                     const typeBadge = document.createElement('span');
-                    typeBadge.className = 'badge';
-                    typeBadge.style.background = 'transparent';
-                    typeBadge.style.padding = '0';
-                    typeBadge.style.color = '#888';
+                    typeBadge.className = 'badge type';
                     typeBadge.textContent = d.device_type || '';
                     stateMeta.appendChild(typeBadge);
 
@@ -846,8 +945,7 @@
 
                     if (isPairing(d) && d.verification_key) {
                         const sas = document.createElement('div');
-                        sas.style.margin = '0.5rem 0';
-                        sas.style.color = '#ffc800';
+                        sas.className = 'pair-key';
                         sas.appendChild(document.createTextNode(tr('Verification key:') + ' '));
                         const code = document.createElement('code');
                         // verification_key is peer-controlled; textContent
@@ -1065,14 +1163,13 @@
             const row = ({ name, enabled }) => {
                 const [label, what] = FEATURES[name] || [name, ''];
                 const row = document.createElement('label');
-                row.style = 'display:block; padding:0.25rem 0;';
+                row.className = 'plain-row';
                 const box = document.createElement('input');
                 box.type = 'checkbox';
-                box.style = 'width:auto;';
                 box.checked = enabled;
                 box.onchange = () => switchFeature(name, box);
                 const about = document.createElement('span');
-                about.style = 'color:#888; font-size:0.8rem;';
+                about.className = 'hint';
                 about.textContent = ` ${what}`;
                 row.append(box, ` ${label}`, about);
                 return [label, row];
@@ -1126,22 +1223,22 @@
                 const row = document.createElement('div');
                 row.className = 'row';
                 const label = document.createElement('label');
-                label.style = 'flex:1;';
+                label.className = 'grow';
                 const box = document.createElement('input');
                 box.type = 'checkbox';
-                box.style = 'width:auto;';
                 box.checked = send;
                 box.onchange = () => saveNotifyApp(name, { send: box.checked });
                 label.append(box, ` ${name}`);
                 const pattern = document.createElement('input');
                 pattern.type = 'text';
-                pattern.style = 'flex:1;';
+                pattern.className = 'grow';
                 pattern.shown = except ?? '';
                 pattern.value = typed.get(name) ?? pattern.shown;
                 Object.assign(row, { app: name, pattern });
                 pattern.placeholder = tr('no exception');
                 pattern.ariaLabel = tr('Do not send from {name} what matches', { name });
                 const save = document.createElement('button');
+                save.className = 'secondary';
                 save.textContent = tr('Save');
                 save.onclick = () => saveNotifyApp(name, { except: pattern.value }, pattern);
                 row.append(label, pattern, save);
@@ -1180,11 +1277,12 @@
                 field.value = value;
                 field.shown = field.value;
                 field.ariaLabel = label;
-                field.style = `flex:${flex};`;
+                field.className = flex > 1 ? 'grow-2' : 'grow';
                 return field;
             };
-            const button = (text, onclick) => {
+            const button = (text, onclick, className = '') => {
                 const button = document.createElement('button');
+                button.className = className;
                 button.textContent = text;
                 button.onclick = onclick;
                 return button;
@@ -1205,7 +1303,7 @@
                 Object.assign(row, { key, fields: [nameField, commandField] });
                 row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
                 const save = () => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields);
-                row.append(nameField, commandField, button(tr('Save'), save), button(tr('Remove'), () => saveCommand(key, null, [])));
+                row.append(nameField, commandField, button(tr('Save'), save), button(tr('Remove'), () => saveCommand(key, null, []), 'danger'));
                 return row;
             }));
             if (!commands.length) list.textContent = tr('None yet.');
@@ -1515,10 +1613,10 @@
                 const row = document.createElement('div');
                 row.className = 'row';
                 const name = document.createElement('span');
-                name.style = 'flex:1; overflow-wrap:anywhere;';
+                name.className = 'grow wrap-anywhere';
                 name.textContent = address;
                 const remove = document.createElement('button');
-                remove.className = 'secondary';
+                remove.className = 'danger';
                 remove.textContent = tr('Remove');
                 remove.ariaLabel = tr('Remove {address}', { address });
                 remove.onclick = () => saveComputer({ addresses: computerAddresses.filter((a) => a !== address) });
@@ -1531,14 +1629,13 @@
             const make = (tag, look) => Object.assign(document.createElement(tag), look);
             const save = (change) => saveComputer({ alerts: { [kind]: { ...alert, ...change } } });
             const label = EVENTS[kind] || kind;
-            const row = make('div', { style: 'padding:0.3rem 0;' });
+            const row = make('div', { className: 'alert-row' });
             row.append(make('div', { textContent: label }));
             for (const [name, text] of [['popup', tr('Popup')], ['sound', tr('Sound')]]) {
                 const box = make('input', { type: 'checkbox', checked: alert[name], ariaLabel: `${label}: ${text}` });
-                box.style = 'width:auto;';
                 // What was refused goes back.
                 box.onchange = async () => { box.checked = await save({ [name]: box.checked }) ? box.checked : alert[name]; };
-                row.append(box, make('span', { textContent: ` ${text} `, style: 'margin-inline-end:0.8rem;' }));
+                row.append(box, make('span', { textContent: ` ${text} ` }));
             }
             if (alert.sound) {
                 const file = make('input', { type: 'text', value: alert.sound_file, placeholder: tr('Sound file'), ariaLabel: tr('{label}: sound file', { label }) });
@@ -1833,10 +1930,10 @@
         function noteKey(n) { return `${n.deviceId}/${n.id}`; }
 
         function notificationRow(n) {
-            const make = (kind, text, look = {}) => {
+            const make = (kind, text, className = '') => {
                 const el = document.createElement(kind);
                 el.textContent = text;
-                Object.assign(el.style, look);
+                el.className = className;
                 return el;
             };
             const entry = make('div', '');
@@ -1846,25 +1943,24 @@
             const device = knownDevices.find((d) => d.id === n.deviceId)?.name;
             entry.append(time);
             if (n.iconUrl) {
-                const icon = make('img', '', { width: '1rem', height: '1rem', marginRight: '0.3rem', verticalAlign: 'middle' });
+                const icon = make('img', '', 'note-icon');
                 icon.alt = '';
                 showIcon(icon, n.iconUrl);
                 entry.append(icon);
             }
             entry.append(make('strong', n.appName || tr('Unknown')));
-            if (device) entry.append(make('span', ` ${tr('on {device}', { device })}`, { color: '#888' }));
+            if (device) entry.append(make('span', ` ${tr('on {device}', { device })}`, 'muted'));
             entry.append(make('div', n.groupName || n.title || ''));
             const said = (Array.isArray(n.conversation) ? n.conversation : []).filter((m) => m?.content);
             for (const m of said) {
-                entry.append(make('div', `${m.sender || ''}: ${m.content}`, { color: '#888', whiteSpace: 'pre-wrap' }));
+                entry.append(make('div', `${m.sender || ''}: ${m.content}`, 'muted pre-wrap'));
             }
-            if (!said.length) entry.append(make('div', n.text || '', { color: '#888', whiteSpace: 'pre-wrap' }));
+            if (!said.length) entry.append(make('div', n.text || '', 'muted pre-wrap'));
 
             const key = noteKey(n);
             const id = encodeURIComponent(n.id);
-            const button = (text, run, name = `${key} own:${text}`) => {
-                const el = make('button', text, { margin: '0.3rem 0.3rem 0 0' });
-                el.className = 'secondary';
+            const button = (text, run, name = `${key} own:${text}`, look = 'secondary note-btn') => {
+                const el = make('button', text, look);
                 if (pressed.has(name)) {
                     el.disabled = true;
                     pressed.set(name, el);
@@ -1882,7 +1978,7 @@
             };
             let reply = null;
             if (n.replyId) {
-                reply = make('input', '', { marginTop: '0.3rem' });
+                reply = make('input', '', 'note-reply');
                 reply.type = 'text';
                 reply.placeholder = tr('Reply to {name}', { name: n.groupName || n.title || n.appName });
                 reply.value = replyDrafts.get(key) ?? '';
@@ -1897,7 +1993,7 @@
                     if ((replyDrafts.get(key) ?? message) !== message) return;
                     replyDrafts.delete(key);
                     renderNotifications(lastNotifications);
-                });
+                }, undefined, 'note-btn');
                 reply.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && !send.disabled) send.onclick(); };
                 entry.append(reply, send);
             }
@@ -1936,14 +2032,14 @@
             icons.delete(url);
         }
 
-        // What one call row shows. `color` is only ever one of these
-        // literals (keyed off the event); the event name itself is peer
+        // What one call row shows. `tone` is only ever one of these
+        // class names (keyed off the event); the event name itself is peer
         // data and reaches the page through textContent only.
         function callFields(c) {
             // Event names as the Android app sends them
             // (TelephonyPlugin.kt): ringing, talking, missedCall, sms.
             const eventIcons = { ringing: '🔔', talking: '📞', missedCall: '📵' };
-            const eventColors = { ringing: '#ffcc00', talking: '#00d4ff', missedCall: '#ff4444' };
+            const eventTones = { ringing: 'call-ringing', talking: 'call-talking', missedCall: 'call-missed' };
             const ended = typeof c.endedAt === 'number' && typeof c.receivedAt === 'number';
             let label;
             if (c.event === 'missedCall') label = tr('missed call');
@@ -1954,7 +2050,7 @@
             else label = String(c.event || '');
             return {
                 icon: Object.hasOwn(eventIcons, c.event) ? eventIcons[c.event] : '📱',
-                color: Object.hasOwn(eventColors, c.event) ? eventColors[c.event] : '#888',
+                tone: Object.hasOwn(eventTones, c.event) ? eventTones[c.event] : 'call-other',
                 label,
                 name: c.contactName || '',
                 number: c.phoneNumber || tr('Unknown'),
@@ -2029,8 +2125,8 @@
                 if (el) {
                     el.value = content;
                     // Flash the background to show update
-                    el.style.backgroundColor = '#16213e';
-                    setTimeout(() => { el.style.backgroundColor = '#0a0a15'; }, 500);
+                    el.classList.add('flash');
+                    setTimeout(() => el.classList.remove('flash'), 500);
                 }
                 const statusEl = document.getElementById('clipboard-status');
                 const time = new Date().toLocaleTimeString();
@@ -2053,7 +2149,7 @@
                     return;
                 }
                 calls.slice().reverse().forEach(c => {
-                    const { icon, color, label, name, number, time } = callFields(c);
+                    const { icon, tone, label, name, number, time } = callFields(c);
 
                     const entry = document.createElement('div');
                     entry.className = 'log-entry';
@@ -2064,8 +2160,7 @@
                     entry.appendChild(timeSpan);
 
                     const evSpan = document.createElement('span');
-                    evSpan.style.color = color;
-                    evSpan.style.fontWeight = 'bold';
+                    evSpan.className = tone;
                     evSpan.textContent = `${icon} ${label}`;
                     entry.appendChild(evSpan);
 
@@ -2080,7 +2175,7 @@
                     // (cubic P3, PR #22).
                     entry.appendChild(document.createTextNode(' '));
                     const numberSpan = document.createElement('span');
-                    numberSpan.style.color = '#888';
+                    numberSpan.className = 'muted';
                     numberSpan.textContent = number;
                     entry.appendChild(numberSpan);
 
@@ -2459,10 +2554,7 @@
             // A peer's words reach the page as text only, and its ids as
             // values: nothing of it goes through the HTML parser.
             const row = document.createElement('div');
-            row.className = 'log-entry';
-            row.style.cursor = 'pointer';
-            row.style.display = 'flex';
-            row.style.gap = '0.5rem';
+            row.className = 'log-entry sms-thread';
             row.tabIndex = 0;
             row.setAttribute('role', 'button');
             const open = () => viewSmsThread(t.thread_id);
@@ -2476,25 +2568,20 @@
             if (contact && contact.hasPhoto) {
                 const img = document.createElement('img');
                 img.alt = '';
-                img.style.width = img.style.height = '2.5rem';
-                img.style.borderRadius = '50%';
-                img.style.objectFit = 'cover';
+                img.className = 'sms-photo';
                 showSmsPhoto(img, contact);
                 row.appendChild(img);
             }
             const words = document.createElement('div');
-            words.style.flex = '1';
-            words.style.minWidth = '0';
+            words.className = 'sms-words';
             const unread = t.unread && !(smsSeen.get(t.thread_id) >= t.date);
             const title = document.createElement('div');
             title.textContent = name;
             title.title = numbers;
-            title.style.fontWeight = unread ? 'bold' : 'normal';
-            title.style.color = unread ? '#fff' : '#ccc';
+            title.className = unread ? 'sms-title unread' : 'sms-title';
             const snippet = document.createElement('div');
             snippet.textContent = t.snippet || tr('(picture or attachment)');
-            snippet.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
-            snippet.style.color = unread ? '#ddd' : '#888';
+            snippet.className = unread ? 'sms-snippet unread' : 'sms-snippet';
             const date = document.createElement('div');
             date.className = 'log-time';
             date.textContent = smsTime(t.date);
@@ -2522,7 +2609,6 @@
                 link.href = url;
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';
-                link.style.color = '#00d4ff';
                 link.textContent = url;
                 el.appendChild(link);
                 at = found.index + url.length;
@@ -2532,9 +2618,7 @@
 
         function smsBubble(isSent) {
             const bubble = document.createElement('div');
-            bubble.style.cssText = 'margin:0 0 0.75rem; padding:0.5rem 0.75rem; border-radius:8px; width:fit-content; max-width:85%;';
-            bubble.style.background = isSent ? '#0b3a4a' : '#1a1a2e';
-            if (isSent) bubble.style.marginLeft = 'auto';
+            bubble.className = isSent ? 'bubble sent' : 'bubble';
             return bubble;
         }
 
@@ -2544,25 +2628,24 @@
             const bubble = smsBubble(isSent);
             if (isGroup && !isSent) {
                 const sender = document.createElement('strong');
-                sender.style.color = '#00d4ff';
+                sender.className = 'bubble-sender';
                 // In a group the first address is who wrote it.
                 sender.textContent = smsNameOf(m.addresses?.[0]?.address || tr('Unknown'));
                 bubble.appendChild(sender);
             }
             const body = document.createElement('div');
-            body.style.cssText = 'white-space:pre-wrap; overflow-wrap:anywhere;';
+            body.className = 'pre-wrap';
             appendLinked(body, m.body || '');
             bubble.appendChild(body);
             for (const a of m.attachments || []) if (a) bubble.appendChild(smsFileRow(a));
             const foot = document.createElement('div');
-            foot.style.cssText = 'display:flex; gap:0.75rem; align-items:center; color:#888; font-size:0.7rem;';
+            foot.className = 'bubble-foot';
             const when = document.createElement('span');
             when.textContent = smsTime(m.date) + (SMS_NOT_SENT[m.type] ? ` · ${SMS_NOT_SENT[m.type]}` : '');
             foot.appendChild(when);
             if (m.body) {
                 const copy = document.createElement('button');
-                copy.className = 'secondary';
-                copy.style.cssText = 'padding:0 0.4rem; font-size:0.7rem;';
+                copy.className = 'secondary compact';
                 copy.textContent = tr('Copy');
                 copy.addEventListener('click', async () => {
                     try {
@@ -2580,8 +2663,7 @@
         // full from the phone.
         function smsFileRow(a) {
             const button = document.createElement('button');
-            button.className = 'secondary';
-            button.style.cssText = 'display:block; margin-top:0.25rem; padding:0.25rem;';
+            button.className = 'secondary attachment';
             const thumb = a.encoded_thumbnail;
             // Android sends a PNG for each (SmsMmsUtils.bitMapToBase64).
             // Only plain base64 reaches the data: URL. Real ones run to
@@ -2590,7 +2672,7 @@
                 const img = document.createElement('img');
                 img.src = `data:image/png;base64,${thumb}`;
                 img.alt = a.mime_type || tr('File');
-                img.style.cssText = 'max-width:200px; display:block;';
+                img.className = 'attachment-thumb';
                 button.appendChild(img);
             } else {
                 button.textContent = tr('Open {kind}', { kind: a.mime_type || tr('file') });
@@ -2617,7 +2699,7 @@
                 const shown = document.createElement(tag || 'p');
                 if (tag) {
                     shown.src = smsFileShown;
-                    shown.style.cssText = 'max-width:90vw; max-height:80vh;';
+                    shown.className = 'viewer-media';
                     if (tag !== 'img') shown.controls = true;
                 } else {
                     shown.textContent = tr('A file of the kind {kind}', { kind: a.mime_type || tr('unknown') });
@@ -2773,8 +2855,7 @@
         function renderSmsRecipients() {
             document.getElementById('sms-recipients').replaceChildren(...(smsRecipients || []).map((number) => {
                 const chip = document.createElement('button');
-                chip.className = 'secondary';
-                chip.style.cssText = 'margin:0 0.5rem 0.5rem 0;';
+                chip.className = 'secondary chip';
                 chip.textContent = `${smsNameOf(number)} ✕`;
                 chip.title = tr('{number}: click to remove', { number });
                 chip.addEventListener('click', () => {
@@ -2793,8 +2874,7 @@
         function renderSmsFiles() {
             document.getElementById('sms-files').replaceChildren(...smsFiles.map((file) => {
                 const chip = document.createElement('button');
-                chip.className = 'secondary';
-                chip.style.cssText = 'margin:0 0.5rem 0.5rem 0;';
+                chip.className = 'secondary chip';
                 chip.textContent = `${file.name} ✕`;
                 chip.title = tr('Click to remove');
                 chip.addEventListener('click', () => {
@@ -2872,12 +2952,12 @@
         // The phone says nothing about a message until it has sent it.
         function smsSendingRow(sent) {
             const bubble = smsBubble(true);
-            bubble.style.opacity = '0.6';
+            bubble.className += ' pending';
             const body = document.createElement('div');
-            body.style.cssText = 'white-space:pre-wrap; overflow-wrap:anywhere;';
+            body.className = 'pre-wrap';
             body.textContent = sent.text || tr('Files: {count}', { count: sent.files });
             const note = document.createElement('div');
-            note.style.cssText = 'color:#888; font-size:0.7rem;';
+            note.className = 'bubble-note';
             note.textContent = tr('given to the phone');
             bubble.append(body, note);
             return bubble;
@@ -3143,16 +3223,12 @@
                 return el;
             };
             card.box = document.createElement('div');
-            card.box.style.cssText = 'border-bottom:1px solid #333; padding-bottom:1rem; margin-bottom:1rem;';
-            add(card.box, 'h4', { textContent: name }).style.cssText = 'color:#00d4ff; margin-bottom:0.5rem;';
-            card.art = add(card.box, 'img', { alt: '', hidden: true });
-            card.art.style.cssText = 'max-width:10rem; max-height:10rem; margin-bottom:0.5rem;';
-            card.title = add(card.box, 'div');
-            card.title.style.fontWeight = 'bold';
-            card.by = add(card.box, 'div');
-            card.by.style.cssText = 'color:#888; margin-bottom:0.5rem;';
-            const row = add(card.box, 'div');
-            row.style.cssText = 'display:flex; gap:0.5rem; flex-wrap:wrap;';
+            card.box.className = 'player';
+            add(card.box, 'h4', { textContent: name });
+            card.art = add(card.box, 'img', { alt: '', hidden: true, className: 'player-art' });
+            card.title = add(card.box, 'div', { className: 'player-title' });
+            card.by = add(card.box, 'div', { className: 'player-by' });
+            const row = add(card.box, 'div', { className: 'btn-row' });
             const button = (textContent, action) => add(row, 'button', {
                 textContent, className: 'secondary', onclick: () => askPlayer(name, { action }),
             });
@@ -3164,24 +3240,22 @@
             card.next = button(`⏭ ${tr('Next')}`, 'Next');
             // While it is held it shows where it is, not how things are.
             const slider = (label, send) => {
-                const line = add(card.box, 'label');
-                line.style.cssText = 'display:flex; gap:0.5rem; align-items:center; margin-top:0.5rem;';
+                const line = add(card.box, 'label', { className: 'line top' });
                 add(line, 'span', { textContent: label });
                 const input = add(line, 'input', {
-                    type: 'range', min: 0,
+                    type: 'range', min: 0, className: 'grow',
                     oninput: () => { card.held = input; },
                     onchange: () => { card.held = null; askPlayer(name, send(Number(input.value))); },
                 });
-                input.style.flex = '1';
                 return { line, input, said: add(line, 'span') };
             };
             card.position = slider(tr('Position'), (position_ms) => ({ position_ms }));
             card.volume = slider(tr('Volume'), (volume) => ({ volume }));
             card.volume.input.max = 100;
             card.loop = add(add(card.box, 'label', { textContent: `${tr('Repeat')} ` }), 'select', {
+                className: 'auto-width',
                 onchange: () => askPlayer(name, { loop_status: card.loop.value }),
             });
-            card.loop.style.width = 'auto';
             for (const [value, textContent] of [['None', tr('nothing')], ['Track', tr('this song')], ['Playlist', tr('the list')]]) {
                 add(card.loop, 'option', { value, textContent });
             }
@@ -3190,7 +3264,6 @@
                 type: 'checkbox',
                 onchange: () => askPlayer(name, { shuffle: card.shuffle.checked }),
             });
-            card.shuffle.style.width = 'auto';
             add(shuffle, 'span', { textContent: ` ${tr('Shuffle')}` });
             return card;
         }
@@ -3332,7 +3405,7 @@
 
         function dragFiles(event, over) {
             event.preventDefault();
-            document.getElementById('share-drop').style.borderColor = over ? '#00d4ff' : '#333';
+            document.getElementById('share-drop').classList[over ? 'add' : 'remove']('over');
         }
 
         const transfers = new Map();
@@ -3380,10 +3453,9 @@
 
         function transferRow(t) {
             const row = document.createElement('div');
-            row.className = 'row';
-            row.style.alignItems = 'center';
+            row.className = 'row centered';
             const text = document.createElement('span');
-            text.style.flex = '1';
+            text.className = 'grow';
             const way = t.direction === 'sending' ? tr('To the device') : tr('From the device');
             const what = t.files > 1 ? tr('{count} files', { count: t.files }) : t.filename;
             const states = { done: tr('done'), cancelled: tr('cancelled'), failed: t.files > 1 ? tr('failed, {done} of {files} done', { done: t.files_done, files: t.files }) : tr('failed') };
@@ -3462,10 +3534,9 @@
             }
             info.replaceChildren(...(files.folders || []).map((folder) => {
                 const row = document.createElement('div');
-                row.className = 'row';
-                row.style.alignItems = 'center';
+                row.className = 'row centered';
                 const name = document.createElement('span');
-                name.style.flex = '1';
+                name.className = 'grow';
                 name.textContent = tr(folder.name);
                 name.title = folder.path;
                 const open = document.createElement('button');
@@ -3531,31 +3602,26 @@
                 return el;
             };
             row.box = document.createElement('div');
-            row.box.style.marginBottom = '1rem';
+            row.box.className = 'output';
             const used = add(row.box, 'label');
             row.used = add(used, 'input', {
                 type: 'radio', name: 'output', title: tr('The one it uses'),
                 onchange: () => askOutput(name, { enabled: true }),
             });
-            row.used.style.width = 'auto';
-            row.label = add(used, 'span');
-            row.label.style.marginLeft = '0.5rem';
-            const line = add(row.box, 'div');
-            line.style.cssText = 'display:flex; gap:0.5rem; align-items:center;';
+            row.label = add(used, 'span', { className: 'output-name' });
+            const line = add(row.box, 'div', { className: 'line' });
             // While it is held it shows where it is, not how things are.
             row.volume = add(line, 'input', {
-                type: 'range', min: 0, ariaLabel: tr('Volume'),
+                type: 'range', min: 0, ariaLabel: tr('Volume'), className: 'grow',
                 oninput: () => { row.held = true; },
                 onchange: () => { row.held = false; askOutput(name, { volume: Number(row.volume.value) }); },
             });
-            row.volume.style.flex = '1';
             row.said = add(line, 'span');
             const muted = add(line, 'label');
             row.muted = add(muted, 'input', {
                 type: 'checkbox',
                 onchange: () => askOutput(name, { muted: row.muted.checked }),
             });
-            row.muted.style.width = 'auto';
             add(muted, 'span', { textContent: ` ${tr('Muted')}` });
             return row;
         }
@@ -3580,11 +3646,12 @@
                 const row = document.createElement('div');
                 row.className = 'row';
                 const run = document.createElement('button');
+                run.className = 'secondary';
                 run.textContent = name;
                 run.disabled = away;
                 run.onclick = () => askForCommand(device, `${encodeURIComponent(key)}/trigger`, name);
                 const what = document.createElement('code');
-                what.style.overflowWrap = 'anywhere';
+                what.className = 'wrap-anywhere';
                 what.textContent = command;
                 row.append(run, what);
                 return row;
@@ -3731,15 +3798,12 @@
             const el = document.getElementById('event-log');
             if (!el) return;
             const time = new Date().toLocaleTimeString();
-            let typeColor = '#333';
-            if (type === 'ACTION') typeColor = '#0066cc';
-            if (type === 'SSE') typeColor = '#009944';
-            if (type === 'API_ERROR') typeColor = '#cc0000';
+            const kind = { ACTION: ' log-action', SSE: ' log-sse', API_ERROR: ' log-error' }[type] ?? '';
             
             const html = `
                 <div class="log-entry">
                     <span class="log-time">[${time}]</span> 
-                    <span class="badge" style="background:${typeColor}">${type}</span> 
+                    <span class="badge${kind}">${type}</span> 
                     ${escapeHtml(msg)}
                 </div>
             `;

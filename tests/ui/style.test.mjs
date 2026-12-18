@@ -45,8 +45,65 @@ test('the colour tokens pass AA', () => {
 test('no colour is written outside the tokens', () => {
   const outside = css.replace(/:root\s*\{[^}]*\}/, '');
   assert.deepEqual(outside.match(/#[0-9a-f]{3,6}\b/gi) || [], []);
+  assert.deepEqual(outside.match(/rgba?\(/gi) || [], []);
 });
 
 test('focus is visible', () => {
   assert.match(css, /:focus-visible\s*\{[^}]*outline:[^;}]*var\(--focus\)/);
+});
+
+// The page without its style sheet, split into what is shown and what runs.
+const afterCss = page.slice(page.indexOf('</style>'));
+const markup = afterCss.slice(0, afterCss.indexOf('<script'));
+const script = afterCss.slice(afterCss.indexOf('const API_BASE'), afterCss.lastIndexOf('</script>'));
+const tags = (html) => [...html.matchAll(/<[a-z][^<>]*>/g)].map((m) => m[0]);
+const classesOf = (tag) => (tag.match(/\sclass="([^"]*)"/) || [, ''])[1].split(/\s+/).filter(Boolean);
+
+test('inline styles only hide things', () => {
+  const written = [...afterCss.matchAll(/\bstyle="([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(written.length > 0);
+  for (const style of written) assert.match(style, /^display:\s*none;?\s*$/, `inline style: ${style}`);
+  const scripted = script.match(/\.style\b(?!\.display\b)(?!\.setProperty\('--)|\bstyle\s*:|cssText/g) || [];
+  assert.deepEqual(scripted, []);
+});
+
+test('red means removal', () => {
+  const red = tags(markup).filter((tag) => classesOf(tag).includes('danger'));
+  assert.equal(red.length, 1);
+  assert.match(red[0], /id="unpair-device"/);
+  for (const handler of ['found()', 'cancelPairing()']) {
+    const button = tags(markup).find((tag) => tag.includes(`onclick="${handler}"`));
+    assert.ok(button, handler);
+    assert.ok(!classesOf(button).includes('danger'), `${handler} is not a removal`);
+  }
+  // In the script: the Remove of an offered command and the Remove of an address.
+  assert.equal(script.match(/danger/g).length, 2);
+  assert.match(script, /button\(tr\('Remove'\), \(\) => saveCommand\(key, null, \[\]\), 'danger'\)/);
+  assert.match(script, /remove\.className = 'danger';\s*remove\.textContent = tr\('Remove'\)/);
+});
+
+test('the slides buttons look alike', () => {
+  const slides = tags(markup).filter((tag) => tag.includes('onclick="pressThere('));
+  assert.equal(slides.length, 4);
+  assert.equal(new Set(slides.map((tag) => classesOf(tag).join(' '))).size, 1);
+});
+
+test('lists are not logs', () => {
+  const byId = (id) => tags(markup).find((tag) => tag.includes(`id="${id}"`));
+  for (const id of ['notifications-list', 'telephony-state', 'mpris-players']) {
+    assert.ok(classesOf(byId(id)).includes('list'), `${id} is a list`);
+    assert.ok(!classesOf(byId(id)).includes('log-box'), `${id} is not a log`);
+  }
+  assert.ok(classesOf(byId('event-log')).includes('log-box'));
+});
+
+test('the Device tab has its buttons in three groups', () => {
+  const pane = markup.slice(markup.indexOf('id="pane-core"'), markup.indexOf('id="pane-notifications"'));
+  const groups = [...pane.matchAll(/<div class="btn-row">([\s\S]*?)<\/div>/g)]
+    .map((m) => [...m[1].matchAll(/id="([\w-]+)"/g)].map((id) => id[1]));
+  assert.deepEqual(groups, [
+    ['pair-button', 'pair-cancel', 'connect-device', 'disconnect-device'],
+    ['ping-device', 'ring-device', 'lock-device', 'use-as-monitor'],
+    ['unpair-device'],
+  ]);
 });

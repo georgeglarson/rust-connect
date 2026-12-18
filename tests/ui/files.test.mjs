@@ -19,11 +19,15 @@ const transfer = (over) => ({
 
 function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
   const els = {};
-  const element = (tag) => ({
-    tag, style: {}, children: [], textContent: '',
-    append(...c) { this.children.push(...c); },
-    replaceChildren(...c) { this.children = c; this.textContent = ''; },
-  });
+  const element = (tag) => {
+    const classes = new Set();
+    return {
+      tag, style: {}, children: [], textContent: '', classes,
+      classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name) },
+      append(...c) { this.children.push(...c); },
+      replaceChildren(...c) { this.children = c; this.textContent = ''; },
+    };
+  };
   const el = (id) => (els[id] ??= element(id));
   const seen = { posts: [], deleted: [], alerts: [], refreshed: [] };
   const ctx = vm.createContext({
@@ -297,4 +301,13 @@ test('files in use stay mounted, and the page says so', async () => {
     assert.deepEqual(p.seen.deleted, ['/devices/a/sftp/mount']);
     assert.match(p.el('sftp-status').textContent, /Still in use/);
   }
+});
+
+test('the drop area shows when files are over it', () => {
+  const p = open();
+  const event = { preventDefault() {} };
+  p.ctx.dragFiles(event, true);
+  assert.ok(p.el('share-drop').classes.has('over'));
+  p.ctx.dragFiles(event, false);
+  assert.ok(!p.el('share-drop').classes.has('over'));
 });

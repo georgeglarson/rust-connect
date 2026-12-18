@@ -551,7 +551,7 @@ test('conversations are found by name, number and words', () => {
 
 test('what was not read stands out until it is seen here', async () => {
   const o = phone({ messages: [{ body: 'hi', date: 100, type: 1 }] });
-  const weight = () => o.els['sms-threads'].all('div')[2].style.fontWeight;
+  const weight = () => (/\bunread\b/.test(o.els['sms-threads'].all('div')[2].className) ? 'bold' : 'normal');
   o.ctx.smsThreads = [thread({ unread: true })];
   o.ctx.renderSmsList();
   assert.equal(weight(), 'bold');
@@ -566,7 +566,7 @@ test('what was sent from the phone, or could not be, is on the side of what is s
   const { ctx } = smsPage();
   // Android's types: inbox, sent, draft, outbox, failed, queued.
   const row = (type) => ctx.smsMessageRow({ body: 'x', date: 1, type }, false);
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map((type) => row(type).style.marginLeft === 'auto'), [false, true, false, true, true, true]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((type) => /\bsent\b/.test(row(type).className)), [false, true, false, true, true, true]);
   assert.match(row(5).textContent, /not sent/);
 });
 
