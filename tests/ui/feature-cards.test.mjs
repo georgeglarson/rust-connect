@@ -413,3 +413,23 @@ test('a switch clears its card line when it starts', async () => {
   await switching;
   assert.equal(status.textContent, 'Saved');
 });
+
+test('a switch sends what it was turned to, even if another device is shown before its turn', async () => {
+  const { ctx, card } = build();
+  ctx.showFeatures([{ name: 'clipboard', enabled: true }]);
+  const box = card('clipboard').querySelector('input.switch');
+  // A request ahead of it in the queue.
+  let release;
+  ctx.queueAPI(() => new Promise((r) => { release = r; }));
+  const sent = [];
+  ctx.fetchAPI = async (method, path, body) => { sent.push([path, body]); return {}; };
+  box.checked = false;
+  const switching = ctx.switchFeature('clipboard', box);
+  // Device B is selected, and its list shows the switch on.
+  ctx.currentDeviceId = 'b';
+  box.checked = true;
+  while (!release) await new Promise((r) => setImmediate(r));
+  release();
+  await switching;
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['/devices/a/plugins/clipboard', { enabled: false }]]);
+});

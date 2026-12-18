@@ -1773,6 +1773,9 @@
             // A switch used by keyboard has the focus when it saves.
             const inUse = document.activeElement === box;
             const token = ++focusTurn;
+            // What it was turned to, read now: by its turn the box may show
+            // another device's switch.
+            const enabled = box.checked;
             // Once another device is selected the switch is its own, and the
             // reset of the settings has freed it.
             const visit = settingsResets;
@@ -1781,11 +1784,11 @@
             box.disabled = true;
             sayOn(status, '');
             try {
-                await queueAPI((signal) => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked }, signal));
+                await queueAPI((signal) => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled }, signal));
                 if (here()) sayOn(status, tr('Saved'));
             } catch (e) {
                 if (here()) {
-                    box.checked = !box.checked;
+                    box.checked = !enabled;
                     sayOn(status, tr(e.message), true);
                 }
             } finally {
