@@ -33,7 +33,7 @@ function list() {
     renderDeviceDetails() {},
     selectDevice: (id) => { selected.push(id); w.ctx.currentDeviceId = id; w.ctx.renderDevices(DEVICES); },
   });
-  w.run('renderDevices');
+  w.run('renderDevices', 'deviceTypeText', 'deviceStateText');
   w.ctx.renderDevices(DEVICES);
   const rows = () => w.els['device-list'].children;
   return { ...w, rows, selected };
@@ -99,4 +99,29 @@ test('a row that had the focus keeps it when the list is drawn again', () => {
   doc.activeElement = other;
   rows()[0].fire('click');
   assert.equal(doc.activeElement, other);
+});
+
+// ---- Chinese review: the badges are said in the page's language
+
+test('a device row says its type and state in the page language, styled by the raw state', () => {
+  const w = list();
+  w.ctx.tr = (text) => `«${text}»`;
+  const kinds = [['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop'], ['laptop', 'Laptop'], ['tv', 'TV']];
+  const states = [['paired', 'Paired'], ['connected', 'Connected'], ['disconnected', 'Disconnected']];
+  const devices = kinds.map(([type], i) => ({ id: `d${i}`, name: 'x', device_type: type, state: states[i % 3][0] }));
+  // What the page does not know is shown as it came, with no class of its own.
+  devices.push({ id: 'u', name: 'x', device_type: 'toaster', state: 'Glowing' });
+  w.ctx.renderDevices(devices);
+  const badges = (row) => row.children[2].children;
+  w.rows().slice(0, 5).forEach((row, i) => {
+    const [type, state] = badges(row);
+    assert.equal(type.textContent, `«${kinds[i][1]}»`);
+    assert.equal(type.className, 'badge type');
+    assert.equal(state.textContent, `«${states[i % 3][1]}»`);
+    assert.equal(state.className, `badge ${states[i % 3][0]}`);
+  });
+  const [type, state] = badges(w.rows()[5]);
+  assert.equal(type.textContent, 'toaster');
+  assert.equal(state.textContent, 'Glowing');
+  assert.equal(state.className, 'badge');
 });

@@ -1287,7 +1287,7 @@
 
                     const typeBadge = document.createElement('span');
                     typeBadge.className = 'badge type';
-                    typeBadge.textContent = d.device_type || '';
+                    typeBadge.textContent = deviceTypeText(d.device_type);
                     stateMeta.appendChild(typeBadge);
 
                     const stateBadge = document.createElement('span');
@@ -1296,8 +1296,9 @@
                     // attach unintended styling, e.g. 'active'). Text
                     // still shows the raw value. (CodeRabbit, PR #22)
                     const stateKey = (d.state || '').toLowerCase();
-                    stateBadge.className = 'badge' + (['paired', 'connected', 'disconnected'].includes(stateKey) ? ' ' + stateKey : '');
-                    stateBadge.textContent = d.state || '';
+                    const stateText = deviceStateText(stateKey);
+                    stateBadge.className = 'badge' + (stateText ? ' ' + stateKey : '');
+                    stateBadge.textContent = stateText || d.state || '';
                     stateMeta.appendChild(stateBadge);
 
                     if (d.pair_state === 'requested_by_peer') {
@@ -4724,6 +4725,17 @@
                 </div>
             `;
             el.insertAdjacentHTML('afterbegin', html);
+        }
+
+        // What a device is and where it stands, in the page's language; a
+        // value the page does not know is shown as it came.
+        function deviceTypeText(type) {
+            const known = { phone: tr('Phone'), tablet: tr('Tablet'), desktop: tr('Desktop'), laptop: tr('Laptop'), tv: tr('TV') };
+            return Object.hasOwn(known, type) ? known[type] : (type || '');
+        }
+        function deviceStateText(state) {
+            const known = { paired: tr('Paired'), connected: tr('Connected'), disconnected: tr('Disconnected') };
+            return Object.hasOwn(known, state) ? known[state] : '';
         }
 
         function escapeHtml(s) {
