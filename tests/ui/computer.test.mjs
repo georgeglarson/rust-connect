@@ -139,6 +139,31 @@ test('only a name saved with Enter gets the keyboard back', async () => {
   assert.equal(focused[0].preventScroll, true);
 });
 
+test('a box used by keyboard keeps the focus through its save, a name saved without Enter does not', async () => {
+  const p = open(() => ({ ...desk, tray: false }));
+  const body = {};
+  p.ctx.document.body = body;
+  const focused = [];
+  const tray = p.el('computer-tray');
+  tray.type = 'checkbox';
+  tray.focus = (o) => focused.push(o.preventScroll);
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.focus = () => focused.push('name');
+  const run = async (field, change, active) => {
+    p.ctx.document.activeElement = active;
+    const done = p.ctx.saveComputer(change, field);
+    p.ctx.document.activeElement = body;
+    await done;
+  };
+  await run(tray, { tray: false }, name);
+  assert.deepEqual(focused, [], 'focus was elsewhere');
+  await run(tray, { tray: false }, tray);
+  assert.deepEqual(focused, [true]);
+  await run(name, { name: 'new' }, name);
+  assert.deepEqual(focused, [true]);
+});
+
 test('what no browser takes goes back to off', async () => {
   let found = false;
   let on = false;

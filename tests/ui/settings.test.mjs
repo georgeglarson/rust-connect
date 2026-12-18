@@ -228,6 +228,31 @@ test('only a save that Enter started puts the keyboard back', async () => {
   assert.equal(focused.length, 1, 'focus that went elsewhere stays there');
 });
 
+test('a box used by keyboard keeps the focus through its save, one used otherwise does not', async () => {
+  const { ctx, set, save } = open(async () => settings());
+  const focused = [];
+  ctx.document.body = {};
+  set.battery_low.focus = (o) => focused.push(JSON.parse(JSON.stringify(o)));
+  set.battery_low.type = 'checkbox';
+  // The browser drops focus to the body when the field is disabled.
+  const answer = save({ battery_low: true }, set.battery_low);
+  ctx.document.activeElement = ctx.document.body;
+  await answer;
+  assert.equal(focused.length, 0, 'it was not the one with focus when it began');
+  ctx.document.activeElement = set.battery_low;
+  const kept = save({ battery_low: true }, set.battery_low);
+  ctx.document.activeElement = ctx.document.body;
+  await kept;
+  assert.deepEqual(focused, [{ preventScroll: true }]);
+  // A text field saved without Enter never gets it.
+  set.ring_sound.focus = () => focused.push('text');
+  ctx.document.activeElement = set.ring_sound;
+  const typed = save({ ring_sound: 'x' }, set.ring_sound);
+  ctx.document.activeElement = ctx.document.body;
+  await typed;
+  assert.equal(focused.length, 1);
+});
+
 test('Enter saves a changed text field by leaving it, and does nothing for an unchanged one', () => {
   const { ctx, set } = open(async () => settings());
   let blurs = 0;
