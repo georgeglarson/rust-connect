@@ -191,6 +191,57 @@ test('a save whose answer is thrown away still frees its field', async () => {
   assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
 });
 
+test('a refusal is said even when a later save overtook it', async () => {
+  const waiting = {};
+  const { els, set, save } = open(async (method, path, change) => {
+    if (method === 'GET') return settings();
+    const [name] = Object.keys(change);
+    return new Promise((done, fail) => { waiting[name] = { done, fail }; });
+  });
+  const folder = save({ receive_folder: '/x' }, set.receive_folder);
+  const box = save({ battery_low: true }, set.battery_low);
+  waiting.battery_low.done(settings({ battery_low: true }));
+  await box;
+  waiting.receive_folder.fail(new Error('cannot write to "/x"'));
+  await folder;
+  assert.equal(els['status-receive_folder'].textContent, 'cannot write to "/x"');
+  assert.equal(els['status-battery_low'].textContent, 'Saved');
+  assert.ok(!set.receive_folder.disabled);
+});
+
+test('only a save that Enter started puts the keyboard back', async () => {
+  const { ctx, set, save } = open(async () => settings());
+  const focused = [];
+  ctx.document.activeElement = null;
+  ctx.document.body = {};
+  set.battery_low.focus = (o) => focused.push(JSON.parse(JSON.stringify(o)));
+  await save({ battery_low: true }, set.battery_low);
+  assert.deepEqual(focused, [], 'a click or Tab is not given focus back');
+  set.battery_low.enterSave = true;
+  await save({ battery_low: true }, set.battery_low);
+  assert.deepEqual(focused, [{ preventScroll: true }]);
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(focused.length, 1, 'the mark is used up');
+  set.battery_low.enterSave = true;
+  ctx.document.activeElement = set.clipboard_send;
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(focused.length, 1, 'focus that went elsewhere stays there');
+});
+
+test('Enter saves a changed text field by leaving it, and does nothing for an unchanged one', () => {
+  const { ctx, set } = open(async () => settings());
+  let blurs = 0;
+  let marked;
+  const field = { value: 'a', shown: 'a', blur() { blurs++; marked = this.enterSave; } };
+  ctx.enterSaves(field);
+  assert.equal(blurs, 0);
+  field.value = 'b';
+  ctx.enterSaves(field);
+  assert.equal(blurs, 1);
+  assert.equal(marked, true, 'marked while its change fires');
+  assert.equal(field.enterSave, false);
+});
+
 test('saved and errors show beside the field', async () => {
   let refuse = false;
   const { els, set, save } = open(async () => {
@@ -216,11 +267,11 @@ test('text fields save on change and on Enter, and no Save button saves a settin
   for (const name of ['receive_folder', 'ring_sound']) {
     const tag = page.match(new RegExp(`<input[^>]*data-setting="${name}"[^>]*>`))[0];
     assert.match(tag, new RegExp(`onchange="saveSettings\\(\\{ ${name}: this\\.value\\.trim\\(\\) \\}, this\\)"`));
-    assert.match(tag, /onkeydown="if \(event\.key === 'Enter'\) this\.blur\(\)"/);
+    assert.match(tag, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this\)"/);
   }
   const name = page.match(/<input[^>]*id="computer-name"[^>]*>/)[0];
   assert.match(name, /onchange="saveComputer\(\{ name: this\.value\.trim\(\) \}, this\)"/);
-  assert.match(name, /onkeydown="if \(event\.key === 'Enter'\) this\.blur\(\)"/);
+  assert.match(name, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this\)"/);
   for (const [button] of page.matchAll(/<button[^>]*>/g)) {
     assert.doesNotMatch(button, /saveSettings\(|saveComputer\(\{ name|saveNotifyApp\(/, button);
   }

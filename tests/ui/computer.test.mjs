@@ -108,6 +108,37 @@ test('saving the name locks only the name, and says how it went beside the rest'
   assert.equal(refused.el('computer-status').textContent, 'too long');
 });
 
+test('saving a box locks only that box, and a refusal is said even when overtaken', async () => {
+  const waiting = [];
+  const p = open(() => new Promise((done, fail) => waiting.push({ done, fail })));
+  const form = p.el('computer-form');
+  form.disabled = false;
+  const tray = p.el('computer-tray');
+  const name = p.el('computer-name');
+  const first = p.ctx.saveComputer({ name: 'x'.repeat(40) }, name);
+  const second = p.ctx.saveComputer({ tray: false }, tray);
+  assert.deepEqual([form.disabled, name.disabled, tray.disabled], [false, true, true]);
+  waiting[1].done({ ...desk, tray: false });
+  await second;
+  waiting[0].fail(new Error('too long'));
+  await first;
+  assert.deepEqual([name.disabled, tray.disabled], [false, false]);
+  assert.equal(p.el('computer-status').textContent, 'too long');
+});
+
+test('only a name saved with Enter gets the keyboard back', async () => {
+  const p = open(() => ({ ...desk, name: 'new' }));
+  const name = p.el('computer-name');
+  const focused = [];
+  name.focus = (o) => focused.push(o);
+  await p.ctx.saveComputer({ name: 'new' }, name);
+  assert.equal(focused.length, 0);
+  name.enterSave = true;
+  await p.ctx.saveComputer({ name: 'new' }, name);
+  assert.equal(focused.length, 1);
+  assert.equal(focused[0].preventScroll, true);
+});
+
 test('what no browser takes goes back to off', async () => {
   let found = false;
   let on = false;
