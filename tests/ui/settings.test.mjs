@@ -18,6 +18,7 @@ function open(fetchAPI, hostname = 'localhost') {
   const card = (name) => ({ querySelector: () => (els['status-' + name] ??= {}) });
   const set = Object.fromEntries(fields.map(([, type, name]) => [name, {
     type, value: '', dataset: { setting: name }, closest: (selector) => (selector === '[data-feature]' ? card(name) : null),
+    setAttribute(n, v) { this[`attr_${n}`] = String(v); }, removeAttribute(n) { delete this[`attr_${n}`]; },
   }]));
   const ctx = vm.createContext({
     tr,
@@ -387,7 +388,7 @@ test('applications are listed as text, and changed one by one', async () => {
     if (path.endsWith('notify-apps')) return { data: { apps: [{ name: '<b>x', send: true, except: null }] } };
     return settings();
   });
-  const made = () => ({ append(...c) { this.children = c; } });
+  const made = () => ({ append(...c) { this.children = c; }, setAttribute() {}, removeAttribute() {} });
   ctx.document.createElement = made;
   els['notify-apps'] = { children: [], get rows() { return this.children; }, append(...rows) { this.children.push(...rows); } };
   await ctx.loadNotifyApps();
@@ -439,7 +440,7 @@ test('commands are listed, added, changed and removed', async () => {
       ready_made: [{ name: 'Suspend', command: 'systemctl suspend' }],
     } };
   });
-  ctx.document.createElement = () => ({ append(...c) { this.children = c; } });
+  ctx.document.createElement = () => ({ append(...c) { this.children = c; }, setAttribute() {}, removeAttribute() {} });
   ctx.crypto = globalThis.crypto;
   for (const id of ['offered-commands', 'ready-made-commands']) {
     els[id] = { replaceChildren(...rows) { this.children = rows; } };
@@ -485,6 +486,7 @@ function commands(list, fetchAPI) {
   page.ctx.document.createElement = (kind) => ({
     kind,
     append(...c) { this.children = c; },
+    setAttribute() {}, removeAttribute() {},
     get value() { return this.text; },
     set value(text) { this.text = kind === 'textarea' ? text.replaceAll('\r\n', '\n') : text; },
   });
@@ -1217,4 +1219,26 @@ test('a number saves on Enter, like text, and keeps the keyboard', async () => {
   ctx.enterSaves(field, {});
   await saving;
   assert.equal(ctx.document.activeElement, field);
+});
+
+test('a save clears its card line when it starts, and a refused field is marked invalid until it is saved', async () => {
+  const answers = [];
+  const { set, save, els } = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const line = (els['status-receive_folder'] = { textContent: 'cannot write', classList: { on: true, toggle(n, v) { this.on = v; } } });
+  const field = set.receive_folder;
+  field.value = '/x';
+  const first = save({ receive_folder: '/x' }, field);
+  assert.deepEqual([line.textContent, line.classList.on], ['', false], 'cleared before the answer');
+  (await next()).no(new Error('cannot write to "/x"'));
+  (await next()).ok(settings());
+  await first;
+  assert.equal(field['attr_aria-invalid'], 'true');
+  field.value = '/y';
+  const second = save({ receive_folder: '/y' }, field);
+  assert.equal(line.textContent, '');
+  (await next()).ok(settings({ receive_folder: '/y' }));
+  await second;
+  assert.equal(field['attr_aria-invalid'], undefined);
+  assert.equal(line.textContent, 'Saved');
 });

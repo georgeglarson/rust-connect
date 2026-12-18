@@ -19,6 +19,7 @@ function open(answer) {
   const els = {};
   const node = () => ({
     style: {}, dataset: {}, children: [], value: '', textContent: '', open: true,
+    setAttribute(n, v) { this[`attr_${n}`] = String(v); }, removeAttribute(n) { delete this[`attr_${n}`]; },
     append(...c) { this.children.push(...c); },
     replaceChildren(...c) { this.children = c; },
   });
@@ -37,7 +38,7 @@ function open(answer) {
     setTimeout: (what) => later.push(what),
   });
   // The queue and the helpers the section shares with the settings.
-  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused', 'putBack')}\n${section}`, ctx);
+  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused', 'accepted', 'putBack')}\n${section}`, ctx);
   return { ctx, el, asked, later };
 }
 
@@ -402,7 +403,7 @@ function alertsWorld(alert) {
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
   vm.runInContext('let computerAddresses = [];', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'putBack');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;
   return { ...w, computer, rows };
@@ -627,7 +628,7 @@ test('a saved sound file shows what was sent, also where an element has a part o
   Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   vm.runInContext('let computerAddresses = [];', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'putBack');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const file = w.els['computer-alerts'].children[0].parts.file;
   file.value = 'b.ogg';
@@ -635,4 +636,27 @@ test('a saved sound file shows what was sent, also where an element has a part o
   await file.onchange();
   assert.equal(file.value, 'b.ogg');
   assert.equal(file.shown, 'b.ogg');
+});
+
+test('a computer save clears the line when it starts, and a refused name is marked invalid until it is saved', async () => {
+  const answers = [];
+  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const status = p.el('computer-status');
+  status.textContent = 'too long';
+  const name = p.el('computer-name');
+  name.type = 'text';
+  name.value = 'x'.repeat(40);
+  const first = p.ctx.saveComputer({ name: name.value }, name);
+  assert.equal(status.textContent, '', 'cleared before the answer');
+  (await next()).no(new Error('too long'));
+  // The read after the refusal.
+  (await next()).ok(desk);
+  await first;
+  assert.equal(name['attr_aria-invalid'], 'true');
+  name.value = 'short';
+  const second = p.ctx.saveComputer({ name: 'short' }, name);
+  (await next()).ok({ ...desk, name: 'short' });
+  await second;
+  assert.equal(name['attr_aria-invalid'], undefined);
 });

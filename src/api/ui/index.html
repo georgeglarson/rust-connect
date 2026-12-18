@@ -1519,10 +1519,17 @@
             else field.value = field.shown ?? '';
         }
 
+        // Saved, or another device's: nothing about the field is refused.
+        function accepted(field) {
+            field.refused = false;
+            field.removeAttribute('aria-invalid');
+        }
+
         // A refused text stays, to be corrected or sent again with Enter.
         function markRefused(field) {
             field.refused = true;
             field.refusedValue = field.value;
+            field.setAttribute('aria-invalid', 'true');
         }
 
         // A field for a number is empty for what is none. It goes back.
@@ -1551,7 +1558,7 @@
             showFeatures([]);
             // What the fields held for the last device goes with it.
             for (const field of document.querySelectorAll('[data-setting]')) {
-                field.refused = false;
+                accepted(field);
                 field.saving = false;
                 field.shown = field.value;
             }
@@ -1623,6 +1630,8 @@
                 field.disabled = true;
             }
             const status = statusFor(field);
+            // A line that changes is read out; an old one would stand meanwhile.
+            sayOn(status, '');
             try {
                 // What is sent is read when its turn comes.
                 let sent, typed;
@@ -1638,13 +1647,13 @@
                     answered();
                     if (!here()) return undefined;
                     sayOn(status, tr('Saved'));
-                    if (field) field.refused = false;
+                    if (field) accepted(field);
                     for (const [name, value] of Object.entries(sent)) {
                         const text = document.querySelector(`[data-setting="${name}"]`);
                         if (text?.type !== 'text' && text?.type !== 'number') continue;
                         // It was locked while it was saved: nothing typed is lost.
                         text.value = text.shown = String(value);
-                        text.refused = false;
+                        accepted(text);
                     }
                     show(res);
                     return true;
@@ -1765,6 +1774,7 @@
             const here = () => currentDeviceId === device && settingsResets === visit;
             box.saving = true;
             box.disabled = true;
+            sayOn(status, '');
             try {
                 await queueAPI((signal) => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked }, signal));
                 if (here()) sayOn(status, tr('Saved'));
@@ -2408,6 +2418,7 @@
                 field.saving = true;
                 field.disabled = true;
             }
+            sayOn(status, '');
             try {
                 // What is sent is read when its turn comes.
                 let sent, typed;
@@ -2425,7 +2436,7 @@
                     if (field?.type === 'text') {
                         // It was locked while it was saved: nothing typed is lost.
                         field.value = field.shown = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
-                        field.refused = false;
+                        accepted(field);
                     }
                     show(res);
                     // Whether it works is known a moment later.
