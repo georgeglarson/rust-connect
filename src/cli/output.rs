@@ -31,26 +31,22 @@ pub fn short_id(id: &str) -> String {
     id.chars().take(8).collect()
 }
 
-/// "2026-07-30T12:34:56.789Z" -> "2026-07-30 12:34"; anything that does not
-/// look like an RFC3339 timestamp passes through unchanged.
+/// "2026-07-30T12:34:56.789Z", as the daemon writes it, as the time here;
+/// anything that is no such time passes through unchanged.
 pub fn format_timestamp(rfc3339: &str) -> String {
-    let bytes = rfc3339.as_bytes();
-    let looks_iso = bytes.len() >= 16
-        && bytes[4] == b'-'
-        && bytes[7] == b'-'
-        && (bytes[10] == b'T' || bytes[10] == b' ')
-        && bytes[13] == b':';
-    if looks_iso {
-        // Char-wise, not byte-wise: a crafted string with a multi-byte
-        // character straddling byte 16 would panic a `..16` byte slice.
-        let mut chars: Vec<char> = rfc3339.chars().take(16).collect();
-        if chars.len() == 16 {
-            chars[10] = ' ';
-        }
-        chars.into_iter().collect()
-    } else {
-        rfc3339.to_string()
+    timestamp_in(rfc3339, jiff::tz::TimeZone::system())
+}
+
+fn timestamp_in(rfc3339: &str, zone: jiff::tz::TimeZone) -> String {
+    match rfc3339.parse::<jiff::Timestamp>() {
+        Ok(date) => time_in(date, zone),
+        Err(_) => rfc3339.to_string(),
     }
+}
+
+fn time_in(date: jiff::Timestamp, zone: jiff::tz::TimeZone) -> String {
+    let local = date.to_zoned_datetime(zone);
+    local.strftime("%Y-%m-%d %H:%M").to_string()
 }
 
 /// Seconds -> compact uptime ("2d 3h", "3h 4m", "5m 6s", "42s").
@@ -84,11 +80,10 @@ pub fn lines(text: &str) -> String {
 /// Milliseconds since the epoch as the time here.
 pub fn local_time(ms: i64) -> String {
     let date = jiff::Timestamp::from_millisecond(ms).unwrap_or_default();
-    let local = date.to_zoned_datetime(jiff::tz::TimeZone::system());
-    local.strftime("%Y-%m-%d %H:%M").to_string()
+    time_in(date, jiff::tz::TimeZone::system())
 }
 
-/// Maximum width of the NAME column before truncation.
+/// Maximum width of the NAME column, in characters, before truncation.
 const MAX_NAME_WIDTH: usize = 30;
 
 /// A fingerprint in pairs, as KDE Connect shows it.
@@ -119,7 +114,7 @@ pub fn render_devices_table(rows: &[DeviceRow]) -> String {
         .map(|r| {
             [
                 short_id(&r.id),
-                truncate(&r.name, MAX_NAME_WIDTH),
+                truncate(&one_line(&r.name), MAX_NAME_WIDTH),
                 r.device_type.clone(),
                 r.state.clone(),
                 r.paired_at
@@ -161,14 +156,11 @@ fn render_row(out: &mut String, cells: &[String; 5], widths: &[usize; 5]) {
 }
 
 fn truncate(value: &str, max: usize) -> String {
-    if value.len() <= max {
+    if value.chars().count() <= max {
         return value.to_string();
     }
-    let mut cut = max.saturating_sub(1);
-    while cut > 0 && !value.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    format!("{}…", &value[..cut])
+    let cut: String = value.chars().take(max.saturating_sub(1)).collect();
+    format!("{cut}…")
 }
 
 #[cfg(test)]
@@ -184,18 +176,20 @@ mod tests {
         assert_eq!(short_id(""), "");
     }
 
+    /// The daemon keeps UTC. Five hours behind it, what was paired in the
+    /// evening was not paired the day after.
     #[test]
-    fn test_format_timestamp() {
-        assert_eq!(
-            format_timestamp("2026-07-30T12:34:56.789Z"),
-            "2026-07-30 12:34"
-        );
-        assert_eq!(
-            format_timestamp("2026-07-30T12:34:56+00:00"),
-            "2026-07-30 12:34"
-        );
-        assert_eq!(format_timestamp("not-a-date"), "not-a-date");
-        assert_eq!(format_timestamp(""), "");
+    fn test_format_timestamp_is_the_time_here() {
+        let zone = jiff::tz::TimeZone::fixed(jiff::tz::offset(-5));
+        for (given, shown) in [
+            ("2026-07-30T01:34:56.789Z", "2026-07-29 20:34"),
+            ("2026-07-30T01:34:56+00:00", "2026-07-29 20:34"),
+            ("not-a-date", "not-a-date"),
+            ("", ""),
+        ] {
+            assert_eq!(timestamp_in(given, zone.clone()), shown);
+        }
+        assert_eq!(format_timestamp("1970-01-01T00:00:01Z"), local_time(1_000));
     }
 
     #[test]
@@ -217,7 +211,7 @@ mod tests {
         let rows = vec![
             DeviceRow {
                 id: "0123456789abcdef0123456789abcdef".to_string(),
-                name: "Pixel 8".to_string(),
+                name: "Pixel\n8".to_string(),
                 device_type: "phone".to_string(),
                 state: "connected".to_string(),
                 paired_at: Some("2026-07-30T12:34:56Z".to_string()),
@@ -244,10 +238,14 @@ mod tests {
 
         // Columns line up: both rows' NAME cells start at the header offset.
         let name_col = header.find("NAME").expect("header column");
-        assert!(lines[1][name_col..].starts_with("Pixel 8"));
+        assert!(
+            lines[1][name_col..].starts_with("Pixel\u{fffd}8"),
+            "one line"
+        );
         assert!(lines[2][name_col..].starts_with("Work Laptop"));
         assert!(lines[1].contains("01234567"));
-        assert!(lines[1].contains("2026-07-30 12:34"));
+        let paired = format_timestamp("2026-07-30T12:34:56Z");
+        assert!(lines[1].ends_with(&paired), "{}", lines[1]);
         assert_eq!(
             lines[2].len(),
             lines[2].trim_end().len(),
@@ -280,11 +278,13 @@ mod tests {
         );
     }
 
+    /// Characters count, not their bytes: a name in another script has as
+    /// much room as an English one.
     #[test]
-    fn test_truncate_multibyte_safe() {
-        let s = "éééééééééééééééé"; // 16 chars, 32 bytes
-        let t = truncate(s, 10);
-        assert!(t.ends_with('…'));
-        assert!(t.chars().count() <= 10);
+    fn test_truncate_counts_characters() {
+        let name = "Телефон Александра"; // 18 characters, 35 bytes
+        assert_eq!(truncate(name, MAX_NAME_WIDTH), name);
+        assert_eq!(truncate(name, 18), name);
+        assert_eq!(truncate(name, 10), "Телефон А…");
     }
 }
