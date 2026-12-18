@@ -503,7 +503,7 @@
                                     <p><label><input type="checkbox" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked }, this)"> Also send passwords copied from a password manager</label></p>
                                     <p><label><input type="checkbox" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked }, this)"> Put what this device copies on my clipboard</label></p>
                                     <p><label>Copied files and pictures, up to
-                                        <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) }, this)" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
+                                        <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
                                     <p class="hint">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
                                 </fieldset></fieldset>
                                 <p class="card-status" role="status"></p>
@@ -788,7 +788,7 @@
                                     <p><label><input type="checkbox" data-setting="battery_low" onchange="saveSettings({ battery_low: this.checked }, this)"> Tell me when it is low</label></p>
                                     <p><label><input type="checkbox" data-setting="battery_full" onchange="saveSettings({ battery_full: this.checked }, this)"> Tell me when it is fully charged</label></p>
                                     <p><label>Tell me when it has charged to this percentage (0: do not):
-                                        <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) }, this)" class="w-5rem"></label></p>
+                                        <input type="number" min="0" max="99" data-setting="battery_at" onchange="if (isNumber(this)) saveSettings({ battery_at: Number(this.value) }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="w-5rem"></label></p>
                                 </fieldset></fieldset>
                                 <p class="card-status" role="status"></p>
                             </section>

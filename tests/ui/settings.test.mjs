@@ -1197,3 +1197,24 @@ test('a box put back by another answer is not turned over when the read after it
   await refused;
   assert.equal(set.clipboard_send.checked, true);
 });
+
+test('a number saves on Enter, like text, and keeps the keyboard', async () => {
+  for (const name of ['clipboard_max_mb', 'battery_at']) {
+    const tag = page.match(new RegExp(`<input type="number"[^>]*data-setting="${name}"[^>]*>`))[0];
+    assert.match(tag, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this, event\)"/, name);
+  }
+  const { ctx, set, save } = open(async () => settings({ battery_at: 80 }));
+  const field = set.battery_at;
+  asText(field);
+  await save(null);
+  ctx.document.body = {};
+  field.focus = () => { ctx.document.activeElement = field; };
+  // Leaving a changed field fires its change; the page has the focus then.
+  let saving;
+  field.blur = () => { ctx.document.activeElement = ctx.document.body; saving = save({ battery_at: Number(field.value) }, field); };
+  field.focus();
+  field.value = '30';
+  ctx.enterSaves(field, {});
+  await saving;
+  assert.equal(ctx.document.activeElement, field);
+});
