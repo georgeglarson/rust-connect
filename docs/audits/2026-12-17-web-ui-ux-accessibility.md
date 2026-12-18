@@ -55,13 +55,16 @@ Result:
 - Two ways to save: fixed in 4e56f43 (receive folder, ring sound, computer
   name and the app exceptions now save as they change; 5455bef and 4965aac
   keep keyboard focus and say a refused save). One exception: the commands
-  editor in Settings still has a Save button on each command row. Not fixed:
-  a command is a name plus a program, so saving half-typed text on every
-  keystroke would be wrong.
-- Text sizes: partly fixed in 0408d8d. Hints now share one class (`.hint`,
-  0.8rem) and nothing is sized inline. Five sizes remain in the stylesheet
-  (0.7, 0.75, 0.8, 0.875, 0.9rem), but each now belongs to a different role
-  (timestamps and badges, device meta, hints, help text, tab labels).
+  editor in Settings keeps a Save button on each command row. Kept by design
+  (spec goal 4): a command is a name plus a program, so saving half-typed
+  text on every keystroke would be wrong.
+- Inline styling: fixed in 0408d8d. 49 `style=` attributes remain, all
+  `display:none` toggles; none sets a look, and nothing is styled from script.
+- Text sizes: partly fixed in 0408d8d. Hints now share one class (`.hint`)
+  and nothing is sized inline. Five sizes remain in the stylesheet (0.7, 0.75,
+  0.8, 0.875, 0.9rem); 0.8rem covers hints, status lines and the log box,
+  and the others serve timestamps and badges, device meta, help text and tab
+  labels.
 - Headings: fixed in 0408d8d. Margins come from classes, none inline. Both
   the sidebar title and the device name are still `h2`; the device name is
   restyled by `.device-name`.
@@ -158,7 +161,7 @@ Result:
 - No maximum width: fixed in c986560 (the main pane sits in a `.content` capped
   at 60rem; the sidebar is outside it).
 - Eight Save buttons: fixed in 4e56f43 for the settings; the commands editor
-  keeps one per command (see section 2).
+  keeps one per command, kept by design (spec goal 4; see section 2).
 - No media queries: fixed in 1205108 (at 800px and below the sidebar goes
   above the main pane at full width).
 - Button rows: fixed in 0408d8d (the Device tab's buttons sit in three groups).
