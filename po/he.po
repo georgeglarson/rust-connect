@@ -537,6 +537,11 @@ msgstr "השוואת הקוד הזה לקוד שמוצג בטלפון שלך"
 msgid "Compare this code with the one shown on your phone."
 msgstr "השוואת הקוד הזה לקוד שמוצג בטלפון שלך."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "מחשבים בלבד; טלפונים מקבלים טקסט."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "התחברות"
@@ -1321,8 +1326,8 @@ msgstr "נמוכה: כולם"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "מ״ב, תמונה מועתקת עד 100 מ״ב (מחשבים בלבד; טלפונים מקבלים טקסט)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "מ״ב, תמונה מועתקת עד 100 מ״ב"
 
 # Machine translation.
 #: src/cli/mod.rs

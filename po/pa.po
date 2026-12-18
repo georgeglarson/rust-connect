@@ -544,6 +544,11 @@ msgstr "ਇਹ ਕੋਡ ਆਪਣੇ ਫ਼ੋਨ ਉੱਤੇ ਦਿਖਾਏ 
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "ਸਿਰਫ਼ ਕੰਪਿਊਟਰ; ਫ਼ੋਨ ਲਿਖਤ ਲੈਂਦੇ ਹਨ।"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "ਕਨੈਕਟ ਕਰੋ"
 
@@ -1333,8 +1338,8 @@ msgstr "ਘੱਟ: ਸਾਰੇ"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, ਕਾਪੀ ਕੀਤੀ ਤਸਵੀਰ 100 MB ਤੱਕ (ਸਿਰਫ਼ ਕੰਪਿਊਟਰ; ਫ਼ੋਨ ਲਿਖਤ ਲੈਂਦੇ ਹਨ)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, ਕਾਪੀ ਕੀਤੀ ਤਸਵੀਰ 100 MB ਤੱਕ"
 
 # Machine translation.
 #: src/cli/mod.rs

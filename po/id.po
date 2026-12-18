@@ -540,6 +540,11 @@ msgstr "Bandingkan kode ini dengan kode yang ditampilkan di ponsel Anda"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Bandingkan kode ini dengan kode yang ditampilkan di ponsel Anda."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Hanya komputer; telepon hanya menerima teks."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Hubungkan"
@@ -1326,8 +1331,8 @@ msgstr "Rendah: semuanya"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, gambar yang disalin paling besar 100 MB (hanya komputer; telepon hanya menerima teks)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, gambar yang disalin paling besar 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

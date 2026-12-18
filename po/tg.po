@@ -545,6 +545,11 @@ msgstr "Ин коди худро бо коди дар телефонатон м�
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Танҳо компютерҳо; телефонҳо матн мегиранд."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Пайваст шудан"
 
@@ -1338,8 +1343,8 @@ msgstr "Паст: ҳамаи онҳо"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "МБ, нусхаи surat Hadди 100 МБ (танAmazon only компютер; telefon/nexus матн)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "МБ, тасвири нусхабардошта на зиёда аз 100 МБ"
 
 # Machine translation.
 #: src/cli/mod.rs

@@ -536,6 +536,11 @@ msgstr "이 코드를 휴대폰에 표시된 코드와 비교하십시오"
 msgid "Compare this code with the one shown on your phone."
 msgstr "이 코드를 휴대폰에 표시된 코드와 비교하십시오."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "컴퓨터 전용입니다. 휴대폰은 텍스트만 받습니다."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "연결"
@@ -1320,8 +1325,8 @@ msgstr "낮음: 모두"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, 복사한 그림 최대 100 MB(컴퓨터 전용, 휴대폰은 텍스트만)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, 복사한 그림 최대 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

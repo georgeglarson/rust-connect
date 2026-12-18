@@ -545,6 +545,11 @@ msgstr "Salīdziniet šo kodu ar telefonā parādīto."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Tikai datori; tālruņi pārņem tekstu."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Savienot"
 
@@ -1333,8 +1338,8 @@ msgstr "Zema: visas tās"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopētais attēls ne vairāk par 100 MB (tikai datori; tālruņi pārņem tekstu)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopētais attēls ne vairāk par 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

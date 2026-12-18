@@ -538,6 +538,11 @@ msgstr "Porovnejte tento kód s kódem zobrazeným na vašem telefonu"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Porovnejte tento kód s kódem zobrazeným na vašem telefonu."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Pouze počítače; telefony přebírají text."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Připojit"
@@ -1322,8 +1327,8 @@ msgstr "Nízká: všechny"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, zkopírovaný obrázek nejvýše 100 MB (pouze počítače; telefony přebírají text)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, zkopírovaný obrázek nejvýše 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

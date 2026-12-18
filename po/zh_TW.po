@@ -539,6 +539,11 @@ msgstr "將此驗證碼與您手機上顯示的驗證碼比對"
 msgid "Compare this code with the one shown on your phone."
 msgstr "將此驗證碼與您手機上顯示的驗證碼比對。"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "僅限電腦；手機只接收文字。"
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "連結"
@@ -1323,8 +1328,8 @@ msgstr "低：全部"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB，複製的圖片最多 100 MB（僅電腦；手機只傳送文字）"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB，複製的圖片最多 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

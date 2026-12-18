@@ -533,6 +533,11 @@ msgstr "Palyginkite šį kodą su telefonu rodomu kodu"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Palyginkite šį kodą su telefonu rodomu kodu."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Tik kompiuteriai; telefonai ima tekstą."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Prisijungti"
@@ -1318,8 +1323,8 @@ msgstr "Žemas: visi"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, nukopijuotas paveikslas ne didesnis kaip 100 MB (tik kompiuteriai; telefonai ima tekstą)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, nukopijuotas paveikslas ne didesnis kaip 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

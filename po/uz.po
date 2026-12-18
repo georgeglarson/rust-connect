@@ -542,6 +542,11 @@ msgstr "Bu kodni telefoningizda koʻrsatilgan kod bilan taqqoslang."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Faqat kompyuterlar; telefonlar matnni oladi."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Ulanish"
 
@@ -1330,8 +1335,8 @@ msgstr "Past: barchasi"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, nusxalanadigan rasm eng koʻpi bilan 100 MB (faqat kompyuterlar; telefonlar matnni oladi)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, nusxalanadigan rasm eng koʻpi bilan 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

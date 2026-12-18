@@ -540,6 +540,11 @@ msgstr "Упоредите овај код са кодом приказаним 
 msgid "Compare this code with the one shown on your phone."
 msgstr "Упоредите овај код са кодом приказаним на вашем телефону."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Само рачунари; телефони примају само текст."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Повежи"
@@ -1325,8 +1330,8 @@ msgstr "Низак: све"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, копирана слика највише 100 MB (само рачунари; телефони само текст)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, копирана слика највише 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

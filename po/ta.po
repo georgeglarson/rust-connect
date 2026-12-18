@@ -541,6 +541,11 @@ msgstr "இந்தக் குறியீட்டை உங்கள் த
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "கணினிகள் மட்டும்; தொலைபேசிகள் உரையை எடுக்கும்."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "இணை"
 
@@ -1329,8 +1334,8 @@ msgstr "குறைந்தது: அனைத்தும்"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, நகலெடுக்கப்பட்ட படம் அதிகபட்சம் 100 MB (கணினிகள் மட்டும்; தொலைபேசிகள் உரையை எடுக்கும்)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, நகலெடுக்கப்பட்ட படம் அதிகபட்சம் 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

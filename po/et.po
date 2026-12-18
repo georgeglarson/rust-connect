@@ -538,6 +538,11 @@ msgstr "Võrdle seda koodi oma telefonis näidatava koodiga"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Võrdle seda koodi oma telefonis näidatava koodiga."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Ainult arvutid; telefonid võtavad teksti."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Ühenda"
@@ -1324,8 +1329,8 @@ msgstr "Madal: kõik"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopeeritud pilt kõige rohkem 100 MB (ainult arvutid; telefonid võtavad teksti)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopeeritud pilt kõige rohkem 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

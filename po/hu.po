@@ -541,6 +541,11 @@ msgstr "Hasonlítsa össze ezt a kódot a telefonon látható kóddal"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Hasonlítsa össze ezt a kódot a telefonon látható kóddal."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Csak számítógépek; a telefonok szöveget fogadnak."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Kapcsolódás"
@@ -1326,8 +1331,8 @@ msgstr "Alacsony: mindegyik"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, a másolt kép legfeljebb 100 MB (csak számítógépek; a telefonok szöveget fogadnak)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, a másolt kép legfeljebb 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

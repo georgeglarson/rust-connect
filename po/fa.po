@@ -539,6 +539,11 @@ msgstr "این کد را با کدی که روی تلفنتان نشان داد�
 msgid "Compare this code with the one shown on your phone."
 msgstr "این کد را با کدی که روی تلفنتان نشان داده می‌شود بسنجید."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "تنها رایانه‌ها؛ تلفن‌ها متن می‌گیرند."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "وصل شدن"
@@ -1328,8 +1333,8 @@ msgstr "کم: همهٔ آن‌ها"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB، تصویر کپی‌شده حداکثر 100 MB (تنها رایانه‌ها؛ تلفن‌ها متن می‌گیرند)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB، تصویر کپی‌شده حداکثر 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

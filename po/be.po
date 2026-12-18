@@ -539,6 +539,11 @@ msgstr "Параўнайце гэты код з тым, што паказаны 
 msgid "Compare this code with the one shown on your phone."
 msgstr "Параўнайце гэты код з тым, што паказаны на вашым тэлефоне."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Толькі для камп'ютараў; тэлефоны прымаюць тэкст."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Злучэнне"
@@ -1328,8 +1333,8 @@ msgstr "Нізкі: усе яны"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "МБ, скапіяваны малюнак не больш за 100 МБ (толькі для камп'ютараў; тэлефоны прымаюць тэкст)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "МБ, скапіяваны малюнак не больш за 100 МБ"
 
 # Machine translation.
 #: src/cli/mod.rs

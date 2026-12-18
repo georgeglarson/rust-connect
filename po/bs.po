@@ -543,6 +543,11 @@ msgstr "Uporedi ovaj kod s kodom prikazanim na tvom telefonu."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Samo računari; telefoni uzimaju tekst."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Poveži"
 
@@ -1338,8 +1343,8 @@ msgstr "Nisko: sve"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopirana slika najviše 100 MB (samo računari; telefoni uzimaju tekst)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopirana slika najviše 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

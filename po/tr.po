@@ -536,6 +536,11 @@ msgstr "Bu kodu telefonunuzda gösterilen kodla karşılaştırın"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Bu kodu telefonunuzda gösterilen kodla karşılaştırın."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Yalnızca bilgisayarlar; telefonlar metin alır."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Bağlan"
@@ -1320,8 +1325,8 @@ msgstr "Düşük: hepsi"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopyalanan resim en fazla 100 MB (yalnızca bilgisayarlar; telefonlar metin alır)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopyalanan resim en fazla 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

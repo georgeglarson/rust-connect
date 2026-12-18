@@ -539,6 +539,11 @@ msgstr "Sammenlign denne kode med den, der vises på din telefon"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Sammenlign denne kode med den, der vises på din telefon."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Kun computere; telefoner tager tekst."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Forbind"
@@ -1324,8 +1329,8 @@ msgstr "Lav: alle af dem"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, et kopieret billede højst 100 MB (kun computere; telefoner tager tekst)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, et kopieret billede højst 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

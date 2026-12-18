@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world, appsWorld, rowOf, red, commandWorld } from './world.mjs';
+import { world, appsWorld, rowOf, red, commandWorld, markup } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -1341,4 +1341,12 @@ test('Enter in an emptied number puts it back and keeps the keyboard there', asy
   assert.equal(saves, 0);
   assert.equal(field.value, '80');
   assert.equal(ctx.document.activeElement, field);
+});
+
+// ---- Chinese review: the clipboard size line
+
+test('the clipboard size line ends at the size, and who takes files is a help line of its own', () => {
+  assert.match(markup, /class="w-6rem"> MB, a copied picture 100 MB at most<\/label><\/p>\s*<p id="clipboard-size-hint" class="hint">Computers only; phones take text\.<\/p>/);
+  assert.match(markup, /data-setting="clipboard_max_mb"[^>]*aria-describedby="clipboard-size-hint"/);
+  assert.doesNotMatch(markup, /computers only; phones take text\)/);
 });

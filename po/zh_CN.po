@@ -532,6 +532,11 @@ msgstr "将此代码与手机上显示的代码比对"
 msgid "Compare this code with the one shown on your phone."
 msgstr "将此代码与手机上显示的代码比对。"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "仅限电脑；手机只接收文本。"
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "连接"
@@ -1316,8 +1321,8 @@ msgstr "低：所有通知"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB，复制图片最多 100 MB（仅电脑，手机只接收文本）"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB，复制的图片最多 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

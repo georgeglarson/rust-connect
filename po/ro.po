@@ -535,6 +535,11 @@ msgstr "Comparați acest cod cu cel afișat pe telefonul dumneavoastră"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Comparați acest cod cu cel afișat pe telefonul dumneavoastră."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Numai calculatoarele; telefoanele preiau doar text."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Conectează"
@@ -1319,8 +1324,8 @@ msgstr "Scăzut: toate"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, o imagine copiată de cel mult 100 MB (numai calculatoarele; telefoanele preiau doar text)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, o imagine copiată de cel mult 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

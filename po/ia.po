@@ -542,6 +542,11 @@ msgstr "Compara iste code con le un monstrate in tu telephono."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Solmente computers; le telephonos recipe solo texto."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Connecte"
 
@@ -1329,8 +1334,8 @@ msgstr "Basse: tote illos"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, un imagine copiate de 100 MB al maximo (solmente computers; le telephonos recipe solo texto)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, un imagine copiate de 100 MB al maximo"
 
 # Machine translation.
 #: src/cli/mod.rs

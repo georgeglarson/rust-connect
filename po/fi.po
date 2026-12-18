@@ -536,6 +536,11 @@ msgstr "Vertaa tätä koodia puhelimesi näyttämään koodiin"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Vertaa tätä koodia puhelimesi näyttämään koodiin."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Vain tietokoneet; puhelimet ottavat tekstin."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Yhdistä"
@@ -1320,8 +1325,8 @@ msgstr "Matala: kaikki"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "Mt, kopioitu kuva enintään 100 Mt (vain tietokoneet; puhelimet ottavat tekstin)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "Mt, kopioitu kuva enintään 100 Mt"
 
 # Machine translation.
 #: src/cli/mod.rs

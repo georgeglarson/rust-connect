@@ -539,6 +539,11 @@ msgstr "Komparu ĉi tiun kodon kun la kodo montrata sur via telefono."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Nur komputiloj; telefonoj prenas tekston."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Konekti"
 
@@ -1328,8 +1333,8 @@ msgstr "Malalta: ĉiuj"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopita bildo je plej 100 MB (nur komputiloj; telefonoj prenas tekston)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopita bildo je plej 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

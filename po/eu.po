@@ -547,6 +547,11 @@ msgstr "Alderatu kode hau zure telefonoan erakusitakoarekin."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Ordenagailuak bakarrik; telefonoek testua hartzen dute."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Konektatu"
 
@@ -1334,8 +1339,8 @@ msgstr "Txikia: denak"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopiatutako argazkia 100 MB-ko gehienez (ordenagailuak bakarrik; telefonoek testua hartzen dute)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopiatutako argazkia 100 MB-koa gehienez"
 
 # Machine translation.
 #: src/cli/mod.rs

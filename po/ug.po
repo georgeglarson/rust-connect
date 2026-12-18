@@ -544,6 +544,11 @@ msgstr "بۇ كودنى تېلېفونىڭىزدا كۆرۈلگەن كود بى�
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "پەقەت كومپيۇتېرلار؛ تېلېفونلار پەقەت تېكىست قوبۇل قىلىدۇ."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "باغلىنىش"
 
@@ -1335,8 +1340,8 @@ msgstr "تۆۋەن: ھەممىسى"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB، كۆچۈرۈلگەن رەسىم ئەڭ كۆپ 100 MB (پەقەت كومپيۇتېر؛ تېلېفون خەت قabul قىلىدۇ)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB، كۆچۈرۈلگەن رەسىم ئەڭ كۆپ 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

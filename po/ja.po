@@ -545,6 +545,11 @@ msgstr "このコードをスマートフォンに表示されたものと照合
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "コンピューターのみ。スマートフォンはテキストのみ受け取ります。"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "接続"
 
@@ -1332,8 +1337,8 @@ msgstr "低: すべて"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB、コピーした画像は最大 100 MB (コンピューターのみ、フォンはテキストのみ)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB、コピーした画像は最大 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

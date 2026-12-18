@@ -549,6 +549,11 @@ msgstr "इस कोड की तुलना अपने फ़ोन पर
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "केवल कंप्यूटर; फ़ोन पाठ लेते हैं।"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "कनेक्ट करें"
 
@@ -1341,8 +1346,8 @@ msgstr "निम्न: सभी"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, कॉपी होने वाला चित्र अधिकतम 100 MB (केवल कंप्यूटर; फ़ोन पाठ लेते हैं)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, कॉपी होने वाला चित्र अधिकतम 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

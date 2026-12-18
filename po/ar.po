@@ -536,6 +536,11 @@ msgstr "قارن هذا الرمز بالرمز المعروض على هاتفك
 msgid "Compare this code with the one shown on your phone."
 msgstr "قارن هذا الرمز بالرمز المعروض على هاتفك."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "للحواسيب فقط؛ الهواتف تأخذ نصًّا."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "اتصل"
@@ -1320,8 +1325,8 @@ msgstr "منخفضة: كلّها"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "ميغابايت، صورة مُنسوخة 100 ميغابايت على الأكثر (للحواسيب فقط؛ الهواتف تأخذ نصًّا)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "ميغابايت، صورة مُنسوخة 100 ميغابايت على الأكثر"
 
 # Machine translation.
 #: src/cli/mod.rs

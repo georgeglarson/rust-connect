@@ -436,6 +436,10 @@ msgid "Compare this code with the one shown on your phone."
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr ""
 
@@ -1084,7 +1088,7 @@ msgid "Low: all of them"
 msgstr ""
 
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
+msgid "MB, a copied picture 100 MB at most"
 msgstr ""
 
 #: src/cli/mod.rs

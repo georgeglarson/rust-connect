@@ -539,6 +539,11 @@ msgstr "Συγκρίνετε αυτόν τον κωδικό με τον κωδι
 msgid "Compare this code with the one shown on your phone."
 msgstr "Συγκρίνετε αυτόν τον κωδικό με τον κωδικό που εμφανίζεται στο τηλέφωνό σας."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Μόνο υπολογιστές· τα τηλέφωνα παίρνουν κείμενο."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Σύνδεση"
@@ -1325,8 +1330,8 @@ msgstr "Χαμηλό: όλες"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, εικόνα που αντιγράφεται έως 100 MB (μόνο υπολογιστές· τα τηλέφωνα παίρνουν κείμενο)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, εικόνα που αντιγράφεται έως 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

@@ -541,6 +541,11 @@ msgstr "Primerjajte to kodo s kodo, prikazano na vašem telefonu."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Samo računalniki; telefoni sprejmejo le besedilo."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Poveži"
 
@@ -1328,8 +1333,8 @@ msgstr "Nizka: vsa"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopirana slika največ 100 MB (samo računalniki; telefoni sprejmejo le besedilo)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopirana slika največ 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

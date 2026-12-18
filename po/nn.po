@@ -542,6 +542,11 @@ msgstr "Samanlikn denne koden med den som vert vist på telefonen."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Berre datamaskinar; telefonar tar tekst."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Kopla til"
 
@@ -1329,8 +1334,8 @@ msgstr "Låg: alle saman"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, eit kopiert bilete på mest 100 MB (berre datamaskinar; telefonar tar tekst)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, eit kopiert bilete på mest 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs

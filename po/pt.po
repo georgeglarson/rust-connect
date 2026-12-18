@@ -534,6 +534,11 @@ msgstr "Compare este código com o que aparece no seu telefone"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Compare este código com o que aparece no seu telefone."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Apenas computadores; os telefones recebem texto."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Ligar"
@@ -1320,8 +1325,8 @@ msgstr "Baixa: todas"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, uma imagem copiada de 100 MB no máximo (apenas computadores; os telefones recebem texto)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, uma imagem copiada de 100 MB no máximo"
 
 # Machine translation.
 #: src/cli/mod.rs
