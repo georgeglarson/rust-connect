@@ -325,11 +325,6 @@ msgid "Battery low or charged"
 msgstr "Aku on tühi või laetud"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Selle seadme aku"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Aku: {percent}%"
@@ -730,11 +725,6 @@ msgstr "Joonistustablett"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Viska siia faile, teksti või linke või"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Selle seadme kõne ajal"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1309,11 +1299,6 @@ msgstr "Lukusta ekraan"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Lukustamine"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Logi"
 
@@ -1406,11 +1391,6 @@ msgstr "Seadme failide ühendamine iga kord, kui see ühendub"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Ühenda need iga kord, kui seade ühendub"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Hiir ja klaviatuur"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1681,11 +1661,6 @@ msgstr "Teated"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Märguanded sellelt arvutil"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Märguanded, mille see arvuti seadmele saadab"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2533,11 +2508,6 @@ msgstr "Määra ühendatud seadmete lõikelaua sisu"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Seadistused"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Selle seadme seaded"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3427,11 +3397,6 @@ msgstr "Mida seade liigutab, kui ta slaididel osutab"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Mida seade näitab"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Mida see seade ja see arvuti teineteise jaoks teevad"
 
 # Machine translation.
 #: src/api/ui/index.html

@@ -325,11 +325,6 @@ msgid "Battery low or charged"
 msgstr "Baterie slabá nebo nabitá"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Baterie tohoto zařízení"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Baterie: {percent}%"
@@ -729,11 +724,6 @@ msgstr "Grafický tablet"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Přetáhněte sem soubory, text nebo odkazy, nebo"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Během telefonátu na tomto zařízení"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1307,11 +1297,6 @@ msgstr "Uzamknout obrazovku"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Zamykání"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Protokol"
 
@@ -1402,11 +1387,6 @@ msgstr "Připojit soubory zařízení pokaždé, když se připojí"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Připojit je pokaždé, když se zařízení připojí"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Myš a klávesnice"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1677,11 +1657,6 @@ msgstr "Upozornění"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Oznámení z tohoto počítače"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Oznámení, která tento počítač posílá zařízení"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2523,11 +2498,6 @@ msgstr "Nastavit obsah schránky na připojených zařízeních"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Nastavení"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Nastavení tohoto zařízení"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3415,11 +3385,6 @@ msgstr "Co zařízení posouvá, když míří na snímky"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Co zařízení zobrazuje"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Co toto zařízení a tento počítač dělají pro sebe navzájem"
 
 # Machine translation.
 #: src/api/ui/index.html

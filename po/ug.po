@@ -325,11 +325,6 @@ msgid "Battery low or charged"
 msgstr "توكدان تۆۋەن ياكى تولدى"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "بۇ ئۈسكۈنىنىڭ توكدانى"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "توكدان: {percent}%"
@@ -738,11 +733,6 @@ msgstr "سىزغۇ تاختىسى"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "ھۆججەت، تېكىست ياكى ئۇلانمالارنى بۇ يەرگە تاشلاڭ، ياكى"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "بۇ ئۈسكۈنىدە چاقىرىش دەۋرە"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1320,11 +1310,6 @@ msgstr "ئېكراننى قۇلۇپلا"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "قۇلۇپلاۋاتىدۇ"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "خاتىرە"
 
@@ -1416,11 +1401,6 @@ msgstr "ئۈسكۈنە باغلانغان ھەر قېتىم ئۇنىڭ ھۆجج�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "ئۈسكۈنە باغلانغان ھەر قېتىم ئۇلارنى مونت قىلىڭ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "سىن ۋە كۇلمۇك"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1694,11 +1674,6 @@ msgstr "ئۇقتۇرۇش"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "بۇ كومپيۇتېردىن كەلگەن ئۇقتۇرۇشلار"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "بۇ كومپيۇتېر ئۈسكۈنىگە يوللايدىغان ئۇقتۇرۇشلار"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2555,11 +2530,6 @@ msgstr "باغلانغان ئۈسكۈنەلەردە چاپلاش تاختىسى 
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "تەڭشەك"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "بۇ ئۈسكۈنىنىڭ تەڭشىكى"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3452,11 +3422,6 @@ msgstr "ئۈسكۈنى تام تەسۋىرلەرنى كۆرسەتكەندە نې
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "ئۈسكۈنى نېمە كۆرسىتىدۇ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "بۇ ئۈسكۈنە بۇ كومپيۇتېر بىر-بىرىگە نېمە قىلالايدۇ"
 
 # Machine translation.
 #: src/api/ui/index.html

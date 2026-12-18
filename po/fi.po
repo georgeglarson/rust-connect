@@ -323,11 +323,6 @@ msgid "Battery low or charged"
 msgstr "Akku vähissä tai ladattu"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Tämän laitteen akku"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Akku: {percent} %"
@@ -727,11 +722,6 @@ msgstr "Piirtopöytä"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Pudota tiedostot, teksti tai linkit tähän tai"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Puhelun aikana tällä laitteella"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1305,11 +1295,6 @@ msgstr "Lukitse näyttö"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Lukitsee"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Loki"
 
@@ -1400,11 +1385,6 @@ msgstr "Liitä laitteen tiedostot aina, kun se yhdistyy"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Liitä ne aina, kun laite yhdistyy"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Hiiri ja näppäimistö"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1675,11 +1655,6 @@ msgstr "Ilmoitukset"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Ilmoitukset tältä tietokoneelta"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Ilmoitukset, jotka tämä tietokone lähettää laitteelle"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2521,11 +2496,6 @@ msgstr "Aseta leikepöydän sisältö yhdistetyissä laitteissa"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Asetukset"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Tämän laitteen asetukset"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3413,11 +3383,6 @@ msgstr "Mitä laite siirtää osoittaessaan dioja"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Mitä laite näyttää"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Mitä tämä laite ja tämä tietokone tekevät toisilleen"
 
 # Machine translation.
 #: src/api/ui/index.html

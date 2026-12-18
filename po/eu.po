@@ -330,11 +330,6 @@ msgid "Battery low or charged"
 msgstr "Bateria baxua edo kargatuta"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Gailu honen bateria"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Bateria: {percent}%"
@@ -738,11 +733,6 @@ msgstr "Marrazketa-tableta"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Arrastu fitxategiak, testua edo estekak hemera, edo"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Dei bat gailu honetan egiten den bitartean"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1319,11 +1309,6 @@ msgstr "Giltzatu pantaila"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Giltzatzen"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Erregistroa"
 
@@ -1414,11 +1399,6 @@ msgstr "Muntatu gailuaren fitxategiak konektatzen den guztian"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Muntatu fitxategiak gailua konektatzen den guztian"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Sagua eta klaviatura"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1689,11 +1669,6 @@ msgstr "Jakinarazpenak"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Ordenagailu honetako jakinarazpenak"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Ordenagailu honek gailura bidaltzen dituen jakinarazpenak"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2538,11 +2513,6 @@ msgstr "Ezarri arbelaren edukia konektatutako gailuetan"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Ezarpenak"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Gailu honen ezarpenak"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3432,11 +3402,6 @@ msgstr "Diapositibak seinalatzen dituenean gailuak mugitzen duena"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Gailuak erakusten duena"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Gailu honek eta ordenagailu honek elkarren zer egiten duten"
 
 # Machine translation.
 #: src/api/ui/index.html

@@ -324,11 +324,6 @@ msgid "Battery low or charged"
 msgstr "Accu laag of opgeladen"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Accu van dit toestel"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Accu: {percent}%"
@@ -737,11 +732,6 @@ msgstr "Tekentablet"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Sleep bestanden, tekst of links hierheen, of"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Tijdens een oproep op dit toestel"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1317,11 +1307,6 @@ msgstr "Vergrendel het scherm"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Vergrendelen"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Logboek"
 
@@ -1414,11 +1399,6 @@ msgstr "Koppel de bestanden van het toestel aan telkens wanneer het verbindt"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Koppel ze aan telkens wanneer het toestel verbindt"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Muis en toetsenbord"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1691,11 +1671,6 @@ msgstr "Notificaties"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Notificaties van deze computer"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Notificaties die deze computer naar het toestel stuurt"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2560,11 +2535,6 @@ msgstr "Stel de klembordinhoud in op verbonden toestellen"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Instellingen"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Instellingen voor dit toestel"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3456,11 +3426,6 @@ msgstr "Wat het toestel verplaatst als het naar dia's wijst"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Wat het toestel toont"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Wat dit toestel en deze computer voor elkaar doen"
 
 # Machine translation.
 #: src/api/ui/index.html

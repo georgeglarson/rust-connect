@@ -323,11 +323,6 @@ msgid "Battery low or charged"
 msgstr "Bateria: niski poziom lub naładowana"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Bateria tego urządzenia"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Bateria: {percent}%"
@@ -727,11 +722,6 @@ msgstr "Tablet rysunkowy"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Upuść tutaj pliki, tekst lub odnośniki albo"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Podczas rozmowy na tym urządzeniu"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1305,11 +1295,6 @@ msgstr "Zablokuj ekran"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Blokowanie"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Dziennik"
 
@@ -1400,11 +1385,6 @@ msgstr "Podepnij pliki urządzenia przy każdym jego podłączeniu"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Podepnij je przy każdym podłączeniu urządzenia"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Mysz i klawiatura"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1675,11 +1655,6 @@ msgstr "Powiadomienia"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Powiadomienia z tego komputera"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Powiadomienia wysyłane z tego komputera na urządzenie"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2521,11 +2496,6 @@ msgstr "Ustaw zawartość schowka na podłączonych urządzeniach"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Ustawienia"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Ustawienia tego urządzenia"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3413,11 +3383,6 @@ msgstr "Co przesuwa urządzenie, gdy wskazuje na slajdy"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Co pokazuje urządzenie"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Co to urządzenie i ten komputer robią dla siebie"
 
 # Machine translation.
 #: src/api/ui/index.html

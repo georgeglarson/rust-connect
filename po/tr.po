@@ -323,11 +323,6 @@ msgid "Battery low or charged"
 msgstr "Pil düşük ya da dolu"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Bu aygıtın pili"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Pil: %{percent}%"
@@ -727,11 +722,6 @@ msgstr "Çizim tableti"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Dosyaları, metni veya bağlantıları buraya bırakın ya da"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Bu aygıtta bir arama sırasında"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1305,11 +1295,6 @@ msgstr "Ekranı kilitle"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Kilitleme"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Günlük"
 
@@ -1400,11 +1385,6 @@ msgstr "Aygıt her bağlandığında dosyalarını bağla"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Aygıt her bağlandığında onları bağla"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Fare ve klavye"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1675,11 +1655,6 @@ msgstr "Bildirimler"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Bu bilgisayardan gelen bildirimler"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Bu bilgisayarın aygıta gönderdiği bildirimler"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2521,11 +2496,6 @@ msgstr "Bağlı aygıtlarda pano içeriğini ayarla"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Ayarlar"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Bu aygıtın ayarları"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3413,11 +3383,6 @@ msgstr "Aygıt slaytları gösterdiğinde neyi hareket ettirir"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Aygıtın gösterdiği"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Bu aygıtın ve bu bilgisayarın birbirlerine yaptıkları"
 
 # Machine translation.
 #: src/api/ui/index.html

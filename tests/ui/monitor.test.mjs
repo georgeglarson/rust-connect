@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Extra monitor ---');
@@ -17,7 +17,8 @@ const laptop = {
 
 function open(answer) {
   const button = { style: {}, textContent: '' };
-  const seen = { asked: [], alerts: [] };
+  const status = { textContent: '' };
+  const seen = { asked: [] };
   const ctx = vm.createContext({
     tr,
     currentDeviceId: 'a',
@@ -25,11 +26,10 @@ function open(answer) {
       seen.asked.push(`${method} ${path}`);
       return { data: await answer(method) };
     },
-    alert: (text) => seen.alerts.push(text),
-    document: { getElementById: () => button },
+    document: { getElementById: (id) => (id === 'core-status' ? status : button) },
   });
-  vm.runInContext(section, ctx);
-  return { ctx, button, seen, isMonitor: () => vm.runInContext('isMonitor', ctx) };
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
+  return { ctx, button, status, seen, isMonitor: () => vm.runInContext('isMonitor', ctx) };
 }
 
 test('the button starts it, and then stops it', async () => {
@@ -71,5 +71,5 @@ test('an answer that comes too late changes nothing', async () => {
 test('what it lacks is said', async () => {
   const p = open(() => { throw new Error('This computer needs KRDP'); });
   await p.ctx.useAsMonitor(true);
-  assert.deepEqual(p.seen.alerts, ['This computer needs KRDP']);
+  assert.equal(p.status.textContent, 'This computer needs KRDP');
 });

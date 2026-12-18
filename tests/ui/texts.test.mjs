@@ -26,7 +26,9 @@ const SAME = new Set([
   'Battery', 'Ringing', 'Notification',
   // The classes of the elements, and what a link says of itself.
   'status connected', 'status disconnected', 'badge pairreq', 'noopener noreferrer',
-  'border-bottom:1px solid #333; padding-bottom:1rem; margin-bottom:1rem;',
+  'badge type', 'grow wrap-anywhere', 'muted pre-wrap', 'secondary note-btn', 'log-entry sms-thread',
+  'sms-title unread', 'sms-snippet unread', 'bubble sent', 'secondary compact', 'secondary attachment',
+  'secondary chip', 'line top', 'row centered',
   // The log is in English: it is for reports.
   'Global',
 ]);

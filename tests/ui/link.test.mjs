@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -37,6 +37,7 @@ function open(tab, { fetchAPI = async () => ({ data: {} }) } = {}) {
     document: { getElementById: el, querySelector: () => ({ id: `pane-${tab}` }) },
   });
   const names = ['routePluginEvent', 'phoneLinkChanged', 'resetDevicePanes', 'refreshData'];
+  vm.runInContext(sayInSource, ctx);
   vm.runInContext(names.map(cut).join('\n') + `\n;globalThis.__f = {${names.join(',')}};`, ctx);
   const linked = (id, connected) => ctx.__f.phoneLinkChanged(id, connected);
   return { f: ctx.__f, ctx, els, el, seen, linked };
@@ -265,7 +266,7 @@ test('a page that was cut off catches up from the snapshot', () => {
 test('the badges follow the device as the API describes it', () => {
   const badges = (d) => {
     const { ctx, el } = open('core');
-    ctx.renderPairing = ctx.offerLock = ctx.offerMonitor = () => {};
+    ctx.renderPairing = ctx.offerLock = ctx.offerMonitor = ctx.applyTabs = () => {};
     vm.runInContext(cut('renderDeviceDetails'), ctx);
     ctx.d = d;
     ctx.late = { ...d, id: 'b', name: 'another' };
@@ -290,15 +291,15 @@ test('the notifications of every phone are kept current', () => {
   assert.deepEqual(o.seen.asked, ['/notifications?limit=200']);
 });
 
-test('the files tab shows its setting, and another device can be asked', () => {
+test('the files tab reads no setting, and another device can be asked', () => {
   const o = open('files');
   const read = [];
   Object.assign(o.ctx, { refreshData() {}, loadTransfers() {}, saveSettings: (change) => read.push(change) });
   o.ctx.document.querySelectorAll = () => [];
   o.ctx.document.getElementById = (id) => Object.assign(o.el(id), { classList: { add() {} } });
   vm.runInContext(cut('switchTab'), o.ctx);
-  o.ctx.switchTab('files', { classList: { add() {} } });
-  assert.deepEqual(read, [null]);
+  o.ctx.switchTab('files', { classList: { add() {} }, setAttribute() {} });
+  assert.deepEqual(read, []);
   o.el('browse-files').disabled = true;
   o.f.resetDevicePanes();
   assert.equal(o.el('browse-files').disabled, false);

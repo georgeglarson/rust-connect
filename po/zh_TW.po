@@ -326,11 +326,6 @@ msgid "Battery low or charged"
 msgstr "電量偏低或已充飽"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "此裝置的電量"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "電量：{percent}%"
@@ -730,11 +725,6 @@ msgstr "繪圖平板"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "將檔案、文字或連結拖曳到此處，或"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "在此裝置通話期間"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1308,11 +1298,6 @@ msgstr "鎖定螢幕"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "鎖定中"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "記錄"
 
@@ -1403,11 +1388,6 @@ msgstr "裝置每次連線時都掛載其檔案"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "裝置每次連線時都掛載"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "滑鼠與鍵盤"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1678,11 +1658,6 @@ msgstr "通知"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "來自這台電腦的通知"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "這台電腦傳送到裝置的通知"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2524,11 +2499,6 @@ msgstr "設定已連線裝置上的剪貼簿內容"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "設定"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "此裝置的設定"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3416,11 +3386,6 @@ msgstr "裝置指向投影片時移動的是什麼"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "裝置顯示的內容"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "此裝置與這台電腦能互相做什麼"
 
 # Machine translation.
 #: src/api/ui/index.html

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const between = (from, to) => page.slice(page.indexOf(from), page.indexOf(to));
@@ -49,7 +49,7 @@ function open({ hash = '', threads = [], answer = () => ({}), fetch } = {}) {
     viewSmsThread: async (id) => { seen.threads.push(id); },
     fetchAPI: async (method, path, body) => { seen.sent.push([method, path, body]); return answer(path); },
   });
-  vm.runInContext(between('// What is typed in a notification\'s reply', '// What one call row shows.')
+  vm.runInContext(sayInSource + between('// What is typed in a notification\'s reply', '// What one call row shows.')
     + between('function openLinked(devices)', 'async function tryRingSound()'), ctx);
   const list = document.getElementById('notifications-list');
   return { ctx, els, seen, document, list, show: (...notifications) => ctx.renderNotifications({ notifications }) };
@@ -244,4 +244,17 @@ test('an icon that failed late leaves the one read since', async () => {
   await new Promise((done) => setTimeout(done));
   show(withIcon);
   assert.equal(reads.length, 2, 'it is not read again');
+});
+
+test('a failed Dismiss shows in the notifications line, and a later press clears it', async () => {
+  let works = false;
+  const p = open({ answer: () => { if (!works) throw new Error('phone is away'); return {}; } });
+  p.show(note());
+  const dismiss = p.list.all('button').find((b) => b.textContent === 'Dismiss');
+  await dismiss.onclick();
+  assert.equal(p.els['notifications-status'].textContent, 'phone is away');
+  assert.equal(dismiss.disabled, false);
+  works = true;
+  await dismiss.onclick();
+  assert.equal(p.els['notifications-status'].textContent, '');
 });
