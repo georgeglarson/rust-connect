@@ -107,3 +107,21 @@ test('the Device tab has its buttons in three groups', () => {
     ['unpair-device'],
   ]);
 });
+
+test('Send on the Clipboard tab is the main action', () => {
+  const send = tags(markup).find((tag) => tag.includes('onclick="setClipboard()"'));
+  assert.ok(send);
+  assert.ok(!classesOf(send).includes('secondary'));
+});
+
+test('the main pane sits in a capped .content, the sidebar outside it', () => {
+  assert.match(css, /\.content\s*\{[^}]*max-width:\s*60rem/);
+  const main = markup.slice(markup.indexOf('<div class="main">'));
+  assert.match(main, /^<div class="main">\s*<div class="content">/);
+  const content = main.indexOf('<div class="content">');
+  for (const id of ['no-device-selected', 'device-details', 'plugin-tabs', 'tab-content']) {
+    assert.ok(main.indexOf(`id="${id}"`) > content, `${id} is inside .content`);
+  }
+  assert.ok(markup.indexOf('class="sidebar"') < markup.indexOf('<div class="main">'));
+  assert.ok(!markup.slice(0, markup.indexOf('<div class="main">')).includes('class="content"'));
+});
