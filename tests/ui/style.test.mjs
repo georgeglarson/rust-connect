@@ -154,3 +154,11 @@ test('the type badge has no border, and a reply field has a top margin', () => {
   assert.match(css, /\.badge\.type\s*\{[^}]*border:\s*0/);
   assert.match(css, /\.note-reply\s*\{\s*margin-top:\s*0\.3rem/);
 });
+
+test('options of a feature that is off keep their contrast', () => {
+  // A person can use them, so nothing about the switch being off fades them.
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    if (!/feature|read-lock|fieldset/.test(selector)) continue;
+    assert.doesNotMatch(body, /opacity|filter/, selector.trim());
+  }
+});

@@ -70,7 +70,6 @@
         [role="status"].error { color: var(--danger-text); }
         .feature-title { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; max-width: 100%; }
         .feature-about { color: var(--muted); font-size: 0.8rem; text-align: end; }
-        .feature-options:disabled { opacity: 0.5; }
         .settings-column { max-width: 45rem; }
         .list { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 0.5rem 1rem; max-height: 300px; overflow-y: auto; font-size: 0.875rem; }
         .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
@@ -1721,8 +1720,6 @@
                 // A switch being saved keeps what was chosen until it is answered.
                 if (box.saving) continue;
                 box.checked = reported.get(name);
-                const options = card.querySelector('.feature-options');
-                if (options) options.disabled = !reported.get(name);
             }
             for (const group of document.querySelectorAll('[data-group]')) group.style.display = used.has(group) ? '' : 'none';
             // A link to the commands waits for their card to be there.
@@ -1735,7 +1732,6 @@
         async function switchFeature(name, box) {
             const device = currentDeviceId;
             const status = statusFor(box);
-            const options = box.closest('[data-feature]')?.querySelector('.feature-options');
             // A switch used by keyboard has the focus when it saves.
             const inUse = document.activeElement === box;
             // Once another device is selected the switch is its own, and the
@@ -1746,10 +1742,7 @@
             box.disabled = true;
             try {
                 await queueAPI((signal) => fetchAPI('PUT', `/devices/${device}/plugins/${name}`, { enabled: box.checked }, signal));
-                if (here()) {
-                    sayOn(status, tr('Saved'));
-                    if (options) options.disabled = !box.checked;
-                }
+                if (here()) sayOn(status, tr('Saved'));
             } catch (e) {
                 if (here()) {
                     box.checked = !box.checked;

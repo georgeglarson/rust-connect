@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world, red, queueSource } from './world.mjs';
+import { world, red, queueSource, functions } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -113,7 +113,7 @@ test('the lists live in their cards, and each card has a switch with a name and 
 
 // Enough of a page for the cards.
 class El {
-  constructor(tag, dataset = {}) { Object.assign(this, { tag, dataset, kids: [], parent: null, style: {}, textContent: '', className: '' }); }
+  constructor(tag, dataset = {}) { Object.assign(this, { tag, dataset, kids: [], parent: null, style: {}, textContent: '', className: '', disabled: false }); }
   append(...c) { for (const k of c) { const node = typeof k === 'string' ? Object.assign(new El('#text'), { textContent: k }) : k; node.parent = this; this.kids.push(node); } }
   replaceChildren(...c) { this.kids = []; this.append(...c); }
   remove() { if (this.parent) this.parent.kids = this.parent.kids.filter((k) => k !== this); this.parent = null; }
@@ -161,6 +161,7 @@ function build() {
       getElementById: (id) => byId[id] ??= el('div'),
       createElement: (tag) => new El(tag),
       querySelectorAll: (sel) => root.all(sel),
+      querySelector: (sel) => root.all(sel)[0] ?? null,
     },
   });
   vm.runInContext(`${sayInSource}\n${tables}\n${queueSource}\nlet scrollToCommands = false;\n${page.slice(page.indexOf('function statusFor('), page.indexOf('// The box that shows a password'))}${page.slice(page.indexOf('// A card for a plugin that has'), page.indexOf('// The dialog opens on the computer'))}`, ctx);
@@ -186,14 +187,34 @@ test('an unknown plugin gets a card under Other', () => {
   assert.equal(other.style.display, 'none');
 });
 
-test('switching a feature off fades its options and writes nothing', () => {
-  const { ctx, card, puts } = build();
-  ctx.showFeatures([{ name: 'clipboard', enabled: false }]);
-  assert.equal(card('clipboard').querySelector('.feature-options').disabled, true);
+test('a feature that is off keeps its options usable, and showing it writes nothing', () => {
+  const { ctx, card, puts, root } = build();
+  ctx.showFeatures(Object.keys(TABLE).map((name) => ({ name, enabled: false })));
+  for (const options of root.all('fieldset')) assert.equal(options.disabled, false, options.parent.dataset.feature);
   assert.equal(card('clipboard').querySelector('input.switch').checked, false);
   ctx.showFeatures([{ name: 'clipboard', enabled: true }]);
   assert.equal(card('clipboard').querySelector('.feature-options').disabled, false);
   assert.deepEqual(puts, []);
+});
+
+test('with notifications from this computer off, an application exception and "only while locked" are sent', async () => {
+  const { ctx, card, puts } = build();
+  ctx.showFeatures([{ name: 'sendnotifications', enabled: false }]);
+  const options = card('sendnotifications').querySelector('.feature-options');
+  assert.equal(options.disabled, false, 'the options can be changed');
+  Object.assign(ctx, { showSettings() {}, lockSettings() {}, markRefused() {}, loadNotifyApps: async () => {} });
+  vm.runInContext(functions('enableField', 'saveSettings', 'saveNotifyApp'), ctx);
+  const away = Object.assign(new El('input'), { type: 'checkbox', checked: true });
+  const pattern = Object.assign(new El('input'), { type: 'text', value: 'spam' });
+  options.append(away, pattern);
+  await ctx.saveSettings({ notify_away_only: away.checked }, away);
+  await ctx.saveNotifyApp('mail', { except: pattern.value }, pattern);
+  const sent = puts.filter(([method]) => method === 'PUT').map(([, path, body]) => [path, body]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
+    ['/devices/a/settings', { notify_away_only: true }],
+    ['/devices/a/settings', { notify_apps: { mail: { except: 'spam' } } }],
+  ]);
+  assert.equal(card('sendnotifications').querySelector('input.switch').checked, false, 'the switch stays off');
 });
 
 test('a feature the daemon does not report has no card shown, nor an empty group', () => {
@@ -218,11 +239,11 @@ test('a switch reports in its own card, and a refusal puts it back', async () =>
   await ctx.switchFeature('clipboard', box);
   assert.deepEqual(JSON.parse(JSON.stringify(asked)), [['PUT', '/devices/a/plugins/clipboard', { enabled: false }]]);
   assert.equal(box.disabled, false);
-  assert.deepEqual([status.textContent, card('clipboard').querySelector('.feature-options').disabled], ['Saved', true]);
+  assert.deepEqual([status.textContent, card('clipboard').querySelector('.feature-options').disabled], ['Saved', false]);
   ctx.fetchAPI = async () => { throw new Error('read-only'); };
   box.checked = true;
   await ctx.switchFeature('clipboard', box);
-  assert.deepEqual([box.checked, status.textContent, card('clipboard').querySelector('.feature-options').disabled], [false, 'read-only', true]);
+  assert.deepEqual([box.checked, status.textContent, card('clipboard').querySelector('.feature-options').disabled], [false, 'read-only', false]);
   assert.equal(box.disabled, false);
 });
 
@@ -354,7 +375,7 @@ test('a switch being saved keeps its state and its lock through a refresh of the
   while (!answer) await new Promise((r) => setImmediate(r));
   answer({});
   await switching;
-  assert.deepEqual([box.checked, box.disabled, options.disabled], [false, false, true]);
+  assert.deepEqual([box.checked, box.disabled, options.disabled], [false, false, false]);
 });
 
 test('a switch of an Other card being saved survives a refresh of the list', async () => {
