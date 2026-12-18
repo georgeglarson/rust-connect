@@ -1242,3 +1242,27 @@ test('a save clears its card line when it starts, and a refused field is marked 
   assert.equal(field['attr_aria-invalid'], undefined);
   assert.equal(line.textContent, 'Saved');
 });
+
+test('a box toggled while an Enter save waits takes the keyboard, not the older Enter save', async () => {
+  const answers = [];
+  const { ctx, set, save } = open(() => new Promise((ok) => answers.push(() => ok(settings()))));
+  const next = async () => { while (!answers.length) await tick(); answers.shift()(); };
+  ctx.document.body = {};
+  const focusable = (field) => { field.focus = () => { ctx.document.activeElement = field; }; return field; };
+  const folder = focusable(set.receive_folder);
+  const box = focusable(set.receive_files);
+  folder.value = '/a';
+  folder.enterSave = true;
+  ctx.document.activeElement = ctx.document.body;
+  const first = save({ receive_folder: '/a' }, folder);
+  // Tab to the box and press Space: it locks, and the page has the focus.
+  box.focus();
+  const second = save({ receive_files: true }, box);
+  ctx.document.activeElement = ctx.document.body;
+  await next();
+  await first;
+  assert.equal(ctx.document.activeElement, ctx.document.body, 'the older save leaves the keyboard alone');
+  await next();
+  await second;
+  assert.equal(ctx.document.activeElement, box);
+});

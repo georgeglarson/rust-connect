@@ -1455,9 +1455,15 @@
         // the one before it is answered, so no two cross and every answer
         // holds every change sent before it.
         let apiQueue = Promise.resolve();
-        // Counts the saves started with Enter: a save gives the keyboard
-        // back only if none started after it.
-        let enterTurn = 0;
+        // Counts the saves a person starts (Enter, a box, a choice, a switch,
+        // a Save): a save gives the keyboard back only if none started after it.
+        let focusTurn = 0;
+        // A save gives the keyboard back to its control only while it is the
+        // latest one started, and the focus is on the page or that control.
+        function mayRefocus(token, control) {
+            const at = document.activeElement;
+            return token === focusTurn && (!at || at === document.body || at === control);
+        }
         // A request the daemon never answers (a wedged connection, a stat on
         // a dead network mount) would hold up every later read and write
         // here. Each gives up after 30 seconds, far above the milliseconds it
@@ -1500,13 +1506,11 @@
             // A refused save is tried again as it is, the keyboard staying.
             if (field.refused && field.value === field.refusedValue) {
                 field.refused = false;
-                enterTurn++;
                 field.enterSave = true;
                 field.onchange?.();
                 return;
             }
             if (field.value === field.shown) return;
-            enterTurn++;
             field.enterSave = true;
             field.blur();
             field.enterSave = false;
@@ -1596,7 +1600,7 @@
         // function, called when its turn comes. A refusal is followed by a
         // read, which puts a box back. True if it was saved, false if not,
         // and nothing when the answer no longer belongs on screen.
-        async function saveSettings(change, field) {
+        async function saveSettings(change, field, token) {
             const device = currentDeviceId;
             if (!device) return;
             const visit = settingsResets;
@@ -1621,7 +1625,8 @@
             }
             const byEnter = !!field?.enterSave;
             if (field) field.enterSave = false;
-            const enterAt = enterTurn;
+            // A Save that writes the settings passes its own turn.
+            token ??= ++focusTurn;
             // A box or choice used by keyboard has the focus when it saves.
             const inUse = !!field && document.activeElement === field
                 && (field.type === 'checkbox' || field.type?.startsWith('select') || field.tagName === 'SELECT' || field.tagName === 'BUTTON');
@@ -1678,9 +1683,8 @@
                     field.saving = false;
                     enableField(field);
                     // A disabled box drops the focus it had; one saved with Enter gets
-                    // it back, unless the phone changed or a newer Enter save began.
-                    const mine = here() && enterTurn === enterAt;
-                    if (mine && (byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
+                    // it back, unless the phone changed or a newer save began.
+                    if ((byEnter || inUse) && here() && mayRefocus(token, field)) field.focus?.({ preventScroll: true });
                 }
             }
         }
@@ -1768,6 +1772,7 @@
             const status = statusFor(box);
             // A switch used by keyboard has the focus when it saves.
             const inUse = document.activeElement === box;
+            const token = ++focusTurn;
             // Once another device is selected the switch is its own, and the
             // reset of the settings has freed it.
             const visit = settingsResets;
@@ -1788,7 +1793,7 @@
                     box.saving = false;
                     box.disabled = false;
                     // A disabled box drops the focus it had.
-                    if (inUse && (!document.activeElement || document.activeElement === document.body)) box.focus?.({ preventScroll: true });
+                    if (inUse && mayRefocus(token, box)) box.focus?.({ preventScroll: true });
                 }
             }
         }
@@ -1977,12 +1982,13 @@
             const inUse = !!button && document.activeElement === button;
             const device = currentDeviceId;
             const visit = settingsResets;
-            const enterAt = enterTurn;
+            // The Save and the write of the settings it makes are one turn.
+            const token = ++focusTurn;
             // The row is locked until the list is read again: nothing is typed into
             // what is about to be replaced.
             for (const field of fields) field.disabled = true;
             try {
-                if (!await saveSettings({ commands: { [key]: entry } }, button)) return false;
+                if (!await saveSettings({ commands: { [key]: entry } }, button, token)) return false;
                 for (const field of fields) field.shown = field.value;
                 // Locked until the list is read again, so a click makes no second one.
                 if (button) button.disabled = true;
@@ -1994,9 +2000,9 @@
             } finally {
                 for (const field of fields) field.disabled = false;
                 if (button) button.disabled = false;
-                // Not for another phone or visit, nor after a newer Enter save.
-                const mine = currentDeviceId === device && settingsResets === visit && enterTurn === enterAt;
-                if (mine && inUse && (!document.activeElement || document.activeElement === document.body)) button?.focus?.({ preventScroll: true });
+                // Not for another phone or visit, nor after a newer save.
+                const here = currentDeviceId === device && settingsResets === visit;
+                if (inUse && here && mayRefocus(token, button)) button?.focus?.({ preventScroll: true });
             }
         }
 
@@ -2412,7 +2418,7 @@
             }
             const byEnter = !!field?.enterSave;
             if (field) field.enterSave = false;
-            const enterAt = enterTurn;
+            const token = ++focusTurn;
             // A box or choice used by keyboard has the focus when it saves.
             const inUse = !!field && document.activeElement === field
                 && (field.type === 'checkbox' || field.type?.startsWith('select') || field.tagName === 'SELECT');
@@ -2464,9 +2470,8 @@
                     field.saving = false;
                     field.disabled = false;
                     // A disabled box drops the focus it had; one saved with Enter gets
-                    // it back, unless the section was closed or a newer Enter save began.
-                    const mine = section.open && enterTurn === enterAt;
-                    if (mine && (byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
+                    // it back, unless the section was closed or a newer save began.
+                    if ((byEnter || inUse) && section.open && mayRefocus(token, field)) field.focus?.({ preventScroll: true });
                 }
             }
         }
