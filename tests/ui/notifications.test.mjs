@@ -43,7 +43,7 @@ function open({ hash = '', threads = [], answer = () => ({}), fetch } = {}) {
     awayDevices: new Set(), lastNotifications: {}, knownDevices: [{ id: 'a', name: 'S21' }],
     currentDeviceId: null, smsThreadNames: {},
     formatTime: (t) => t, logEvent() {},
-    selectDevice: (id) => { seen.selected.push(id); ctx.currentDeviceId = id; },
+    selectDevice: async (id) => { seen.selected.push(id); ctx.currentDeviceId = id; },
     switchTab: (tab, button) => { assert.equal(tab, button); seen.tabs.push(tab); },
     loadAllSmsThreads: async () => ({ threads }),
     viewSmsThread: async (id) => { seen.threads.push(id); },

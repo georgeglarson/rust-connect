@@ -558,7 +558,7 @@ test('a link to the commands of a device opens them once, and scrolls when their
     TABS: [{ id: 'core' }, { id: 'settings' }],
     location: { hash: '#commands=b', pathname: '/ui/' },
     history: { replaceState: (a, b, to) => { opened.push(to); ctx.location.hash = ''; } },
-    selectDevice: (id) => opened.push(id),
+    selectDevice: async (id) => { opened.push(id); },
     switchTab: (tab, button) => opened.push(tab, button),
   });
   const was = ctx.document.querySelectorAll;
@@ -583,7 +583,7 @@ test('the commands card is scrolled to once it is shown, not before', () => {
     TABS: [{ id: 'settings' }],
     location: { hash: '#commands=b', pathname: '/ui/' },
     history: { replaceState: () => { ctx.location.hash = ''; } },
-    selectDevice: () => ctx.resetSettings(),
+    selectDevice: async () => ctx.resetSettings(),
     switchTab: () => {},
   });
   const getElementById = ctx.document.getElementById;
@@ -618,16 +618,17 @@ test('a failed read of the settings leaves the switches of the plugins alone', a
   }
 });
 
-test('a link to a new message passes on who it is for and how it begins', () => {
+test('a link to a new message passes on who it is for and how it begins', async () => {
   const written = [];
   const { ctx } = open(async () => settings());
   Object.assign(ctx, {
     location: { hash: '#write=b/%2B1555%2C%2B1556/a%2Fb%20%26c', pathname: '/ui/' },
     history: { replaceState: () => { ctx.location.hash = ''; } },
-    selectDevice: (id) => written.push(id),
+    selectDevice: async (id) => { written.push(id); ctx.currentDeviceId = id; },
     writeSms: (...message) => written.push(...message),
   });
   ctx.openLinked([{ id: 'b' }]);
+  await tick();
   assert.deepEqual(written, ['b', '+1555,+1556', 'a/b &c']);
 });
 

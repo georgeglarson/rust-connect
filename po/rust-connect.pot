@@ -2552,6 +2552,10 @@ msgid "This device"
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr ""
 

@@ -1352,7 +1352,8 @@
             const known = knownDevices.find((d) => d.id === id);
             if (known) applyTabs(known);
 
-            refreshDeviceState();
+            // Resolves once the detail, with what the device can do, is shown.
+            return refreshDeviceState();
         }
 
         // Empties every pane that shows one phone's data, and abandons the
@@ -2042,7 +2043,9 @@
             if (!link || !devices.some((d) => d.id === link[2])) return;
             const [, what, device, note] = link;
             history.replaceState(null, '', location.pathname);
-            selectDevice(device);
+            // Which tabs the device has is known once its detail is shown.
+            const shown = selectDevice(device);
+            const once = (then) => shown.then(() => { if (currentDeviceId === device) then(); });
             if (what === 'commands') {
                 openTab('settings');
                 scrollToCommands = true;
@@ -2051,10 +2054,10 @@
             } else if (what === 'control') {
                 openTab('control');
             } else if (what === 'write') {
-                writeSms(...(note ?? '').split('/').map(decodeURIComponent));
+                once(() => writeSms(...(note ?? '').split('/').map(decodeURIComponent)));
             } else {
                 const id = decodeURIComponent(note ?? '');
-                if (what === 'conversation') openConversationOf(device, id);
+                if (what === 'conversation') once(() => openConversationOf(device, id));
                 else openNotification(device, id);
             }
         }
@@ -3675,7 +3678,10 @@
         // A message another program wants written: `to`, and how it begins.
         function writeSms(to = '', text = '') {
             // Nothing is filled in where it cannot be seen.
-            if (document.getElementById('tab-sms')?.hidden) return;
+            if (document.getElementById('tab-sms')?.hidden) {
+                sayIn('core-status', tr('This device cannot show messages here.'));
+                return;
+            }
             openTab('sms');
             newSms();
             smsRecipients = [...new Set(to.split(/[,;]/).map((number) => number.trim()).filter(Boolean))];
