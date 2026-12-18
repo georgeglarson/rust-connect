@@ -3133,6 +3133,11 @@ msgstr "Toto zařízení"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Toto zařízení zde nemůže zobrazit zprávy."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Toto zařízení může tento počítač nejen zamknout, ale i odemknout"
 

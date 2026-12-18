@@ -3183,6 +3183,11 @@ msgstr "यह उपकरण"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "यह डिवाइस यहाँ संदेश नहीं दिखा सकता।"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "यह उपकरण इस कंप्यूटर को केवल ताला लगाने के अलावा खोल भी सकता है"
 

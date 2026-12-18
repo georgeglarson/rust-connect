@@ -3130,6 +3130,11 @@ msgstr "Den här apparaten"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Den här enheten kan inte visa meddelanden här."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Den här apparaten kan låsa upp den här datorn, inte bara låsa den"
 

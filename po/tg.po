@@ -3177,6 +3177,11 @@ msgstr "Ин дастгоҳ"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Ин дастгоҳ паёмҳоро дар ин ҷо нишон дода наметавонад."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Ин дастгоҳ метавонад ин компютерро боз кунад, на танҳо қуф кардан."
 

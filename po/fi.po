@@ -3131,6 +3131,11 @@ msgstr "Tämä laite"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Tämä laite ei voi näyttää viestejä täällä."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Tämä laite voi poistaa tämän tietokoneen lukituksen, ei vain lukita sitä"
 

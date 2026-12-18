@@ -3130,6 +3130,11 @@ msgstr "Šis įrenginys"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Šis įrenginys negali čia rodyti žinučių."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Šis įrenginys gali atrakinti šį kompiuterį, ne tik užrakinti"
 

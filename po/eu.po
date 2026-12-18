@@ -3149,6 +3149,11 @@ msgstr "Gailu hau"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Gailu honek ezin ditu mezuak hemen erakutsi."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Gailu honek ordenagailu hau giltzapetik askatu dezake, ez soilik giltzatu"
 

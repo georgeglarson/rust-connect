@@ -3161,6 +3161,11 @@ msgstr "ਇਹ ਡਿਵਾਈਸ"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "ਇਹ ਡਿਵਾਈਸ ਇੱਥੇ ਸੁਨੇਹੇ ਨਹੀਂ ਦਿਖਾ ਸਕਦਾ।"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "ਇਹ ਡਿਵਾਈਸ ਇਸ ਕੰਪਿਊਟਰ ਨੂੰ ਸਿਰਫ਼ ਲਾਕ ਨਹੀਂ, ਅਣ-ਲਾਕ ਵੀ ਕਰ ਸਕਦਾ ਹੈ"
 

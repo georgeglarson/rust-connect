@@ -3132,6 +3132,11 @@ msgstr "מכשיר זה"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "מכשיר זה אינו יכול להציג הודעות כאן."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "המכשיר הזה יכול לשחרר את המחשב הזה, לא רק לנעול אותו"
 

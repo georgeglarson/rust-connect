@@ -3148,6 +3148,11 @@ msgstr "Bu cihaz"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Bu cihaz mesajları burada göstərə bilməz."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Bu cihaz bu kompüteri yalnız kilidləmək deyil, kiliddən çıxara bilər"
 

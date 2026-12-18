@@ -3157,6 +3157,11 @@ msgstr "Šī ierīce"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Šī ierīce šeit nevar parādīt ziņojumus."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Šī ierīce var šo datoru arī atbloķēt, ne tikai bloķēt"
 

@@ -3130,6 +3130,11 @@ msgstr "Acest dispozitiv"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Acest dispozitiv nu poate afișa mesaje aici."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Acest dispozitiv poate debloca acest computer, nu doar să-l blocheze"
 

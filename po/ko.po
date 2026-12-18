@@ -3131,6 +3131,11 @@ msgstr "이 장치"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "이 장치의 메시지는 여기에 표시할 수 없습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "이 장치는 이 컴퓨터를 잠글 뿐 아니라 잠금 해제할 수도 있습니다"
 

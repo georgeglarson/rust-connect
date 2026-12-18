@@ -3136,6 +3136,11 @@ msgstr "Este dispositivo"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Este dispositivo não pode mostrar mensagens aqui."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Este dispositivo pode desbloquear este computador, não só bloqueá-lo"
 

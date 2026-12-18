@@ -3143,6 +3143,11 @@ msgstr "Αυτή η συσκευή"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Αυτή η συσκευή δεν μπορεί να εμφανίσει μηνύματα εδώ."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Αυτή η συσκευή μπορεί να ξεκλειδώσει αυτόν τον υπολογιστή, όχι μόνο να τον κλειδώσει"
 

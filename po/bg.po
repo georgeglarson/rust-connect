@@ -3133,6 +3133,11 @@ msgstr "Това устройство"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Това устройство не може да показва съобщения тук."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Това устройство може да отключва този компютър, не само да го заключва"
 

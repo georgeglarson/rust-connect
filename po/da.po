@@ -3140,6 +3140,11 @@ msgstr "Denne enhed"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Denne enhed kan ikke vise beskeder her."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Denne enhed kan låse denne computer op, ikke kun låse den"
 

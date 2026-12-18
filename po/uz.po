@@ -3152,6 +3152,11 @@ msgstr "Ushbu qurilma"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Bu qurilma xabarlarni bu yerda ko‘rsata olmaydi."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Ushbu qurilma faqat quflash emas, shu kompyuterni qulfdan chiqarish ham mumkin"
 

@@ -3155,6 +3155,11 @@ msgstr "Ovaj uređaj"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Ovaj uređaj ne može da prikaže poruke ovdje."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Ovaj uređaj može otključati ovaj računar, a ne samo zaključati ga"
 

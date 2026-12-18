@@ -3172,6 +3172,11 @@ msgstr "Dit toestel"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Dit toestel kan hier geen berichten tonen."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Dit toestel mag deze computer ook ontgrendelen, niet enkel vergrendelen"
 

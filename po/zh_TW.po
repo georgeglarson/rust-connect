@@ -3134,6 +3134,11 @@ msgstr "此裝置"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "此裝置無法在此顯示訊息。"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "此裝置可以解鎖這台電腦，不只可以鎖定它"
 

@@ -3146,6 +3146,11 @@ msgstr "இந்த சாதனம்"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "இந்தச் சாதனம் இங்கே செய்திகளைக் காட்ட முடியாது."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "இந்த சாதனம் இந்த கணினியைப் பூட்டுவது மட்டுமல்ல, திறக்கவும் முடியும்"
 

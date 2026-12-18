@@ -3144,6 +3144,11 @@ msgstr "See seade"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "See seade ei saa siin sõnumeid näidata."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "See seade võib seda arvutit mitte ainult lukustada, vaid ka lukust avada"
 

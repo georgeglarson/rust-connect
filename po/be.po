@@ -3164,6 +3164,11 @@ msgstr "Гэта прылада"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Гэта прылада не можа паказваць паведамленні тут."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Гэта прылада можа разблакіраваць гэты камп'ютар, а не толькі заблакіраваць яго"
 

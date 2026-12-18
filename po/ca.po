@@ -3131,6 +3131,11 @@ msgstr "Aquest dispositiu"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "This device cannot show messages here."
+msgstr "Aquest dispositiu no pot mostrar missatges aquí."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
 msgstr "Aquest dispositiu pot desbloquejar aquest ordinador, no només bloquejar-lo"
 
