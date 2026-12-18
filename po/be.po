@@ -4161,7 +4161,7 @@ msgstr "выдзеленыя: {count} (гл. `rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} не ёсць маніторам."
+msgstr "{device_id} больш не манітор."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

@@ -4132,7 +4132,7 @@ msgstr "{count} excluídos (vexa `rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} non é un monitor."
+msgstr "{device_id} xa non é un monitor."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

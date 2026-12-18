@@ -4150,7 +4150,7 @@ msgstr "{count} ta ajratilgan (`rust-connect notify-apps` qarang)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} monitor emas."
+msgstr "{device_id} endi monitor emas."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

@@ -4161,7 +4161,7 @@ msgstr "{count} کنار گذاشته‌شده (ببینید `rust-connect notif
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} نمایشگر نیست."
+msgstr "{device_id} دیگر نمایشگر نیست."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

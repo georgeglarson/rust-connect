@@ -4126,7 +4126,7 @@ msgstr "{count} виокремлено (див. `rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} не є монітором."
+msgstr "{device_id} більше не є монітором."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

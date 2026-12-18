@@ -4126,7 +4126,7 @@ msgstr "{count} 个已单独设置（参见 `rust-connect notify-apps`）"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} 不是外接显示器。"
+msgstr "已停止将 {device_id} 用作外接显示器。"
 
 # Machine translation.
 #: src/plugins/share/showing.rs

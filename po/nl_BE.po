@@ -4170,7 +4170,7 @@ msgstr "{count} apart gezet (zie `rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} is geen monitor."
+msgstr "{device_id} is geen monitor meer."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

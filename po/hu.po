@@ -4135,7 +4135,7 @@ msgstr "{count} elkülönítve (lásd: `rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} nem monitor."
+msgstr "{device_id} már nem monitor."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

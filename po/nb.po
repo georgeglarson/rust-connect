@@ -4179,7 +4179,7 @@ msgstr "{count} satt bort (se `rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} er ingen skjerm."
+msgstr "{device_id} er ikke lenger en skjerm."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

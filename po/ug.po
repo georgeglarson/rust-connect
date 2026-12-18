@@ -4166,7 +4166,7 @@ msgstr "{count} ئايرىپ قويۇلدى (`rust-connect notify-apps` قارا
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} كۆزەتكۈچ ئەمەس."
+msgstr "{device_id} ئەمدى كۆزەتكۈچ ئەمەس."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

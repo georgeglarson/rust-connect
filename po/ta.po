@@ -4143,7 +4143,7 @@ msgstr "{count} தவிர்க்கப்பட்டவை (`rust-connect 
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} ஒரு திரையாக இல்லை."
+msgstr "{device_id} இனி திரையாக இல்லை."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

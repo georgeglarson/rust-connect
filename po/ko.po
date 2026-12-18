@@ -4127,7 +4127,7 @@ msgstr "{count}개 분리됨 (`rust-connect notify-apps` 참조)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id}은(는) 모니터가 아닙니다."
+msgstr "{device_id}은(는) 더 이상 모니터가 아닙니다."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

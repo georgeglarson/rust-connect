@@ -4128,7 +4128,7 @@ msgstr "{count} מוחרגים (עיינו ב־`rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} אינו צג."
+msgstr "{device_id} כבר אינו צג."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

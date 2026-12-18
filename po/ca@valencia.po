@@ -4151,7 +4151,7 @@ msgstr "Apartats: {count} (consulteu `rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} no és un monitor."
+msgstr "{device_id} ja no és un monitor."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

@@ -4148,7 +4148,7 @@ msgstr "{count} 件を個別設定 (`rust-connect notify-apps` を参照)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} はモニタではない。"
+msgstr "{device_id} はもうモニタではない。"
 
 # Machine translation.
 #: src/plugins/share/showing.rs

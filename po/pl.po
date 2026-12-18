@@ -4127,7 +4127,7 @@ msgstr "wyłączonych: {count} (zob. `rust-connect notify-apps`)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "{device_id} is no monitor."
-msgstr "{device_id} nie jest monitorem."
+msgstr "{device_id} nie jest już monitorem."
 
 # Machine translation.
 #: src/plugins/share/showing.rs
