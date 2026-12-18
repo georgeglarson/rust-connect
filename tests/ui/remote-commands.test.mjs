@@ -98,7 +98,7 @@ test('a button used by keyboard gets its focus back after the save', async () =>
 });
 
 test('the buttons of a command row and Add pass themselves', () => {
-  assert.match(markup, /<button onclick="addCommand\(this\)">Add<\/button>/);
+  assert.match(markup, /<button id="add-command" onclick="addCommand\(this\)">Add<\/button>/);
   const script = page.slice(page.indexOf('<script'));
   assert.match(script, /button\(tr\('Save'\), \(b\) => save\(b\)\)/);
   assert.match(script, /button\(tr\('Remove'\), \(b\) => saveCommand\(key, null, \[\], b\), 'danger'\)/);
@@ -175,5 +175,138 @@ test('saveCommand asks for the focus back only for a row Save that had it', asyn
   const remove = w.button();
   w.doc.activeElement = remove;
   await w.ctx.saveCommand('k', null, [], remove);
-  assert.deepEqual(JSON.parse(JSON.stringify(kept)), [{ key: 'k' }, null]);
+  const add = w.button();
+  w.doc.activeElement = add;
+  await w.ctx.saveCommand('k', { name: 'a', command: 'b' }, [], add);
+  assert.deepEqual(JSON.parse(JSON.stringify(kept)), [{ key: 'k' }, { removed: 'k' }, null]);
+});
+
+// ---- the review panel's fix wave: command rows
+
+test('a row being saved has its fields locked with its button, until the list is read', async () => {
+  const w = commandWorld();
+  const nameField = w.node({ value: 'a' });
+  const commandField = w.node({ value: 'b' });
+  const save = w.button();
+  let release;
+  const reading = new Promise((r) => { release = r; });
+  let reads = 0;
+  w.ctx.loadCommands = () => { reads++; return reading; };
+  const saving = w.ctx.saveCommand('k', { name: 'a', command: 'b' }, [nameField, commandField], save);
+  assert.equal(nameField.disabled, true, 'while it is sent');
+  assert.equal(commandField.disabled, true);
+  while (!reads) await new Promise((r) => setImmediate(r));
+  assert.equal(nameField.disabled, true, 'while the list is read');
+  assert.equal(commandField.disabled, true);
+  release(true);
+  await saving;
+  assert.equal(nameField.disabled, false);
+  assert.equal(commandField.disabled, false);
+});
+
+test('a refused row save frees its fields', async () => {
+  const w = commandWorld();
+  const field = w.node({ value: 'a' });
+  w.ctx.fetchAPI = async (method) => { if (method === 'PUT') throw new Error('no'); return { data: {} }; };
+  await w.ctx.saveCommand('k', { name: 'a', command: 'b' }, [field], w.button());
+  assert.equal(field.disabled, false);
+});
+
+test('a list that cannot be read after a save leaves the fields of Add as they are', async () => {
+  const w = commandWorld();
+  w.els['new-command-name'] = w.node({ value: 'Lights' });
+  w.els['new-command'] = w.node({ value: 'off' });
+  w.ctx.loadCommands = async () => false;
+  await w.ctx.addCommand(w.button());
+  assert.equal(w.els['new-command-name'].value, 'Lights');
+  assert.equal(w.els['new-command'].value, 'off');
+});
+
+function listWorld() {
+  const w = world();
+  const card = w.node();
+  const status = w.node();
+  card.querySelector = () => status;
+  w.els['ready-made-commands'] = w.node();
+  w.els['offered-commands'] = w.node({ closest: () => card });
+  w.els['notify-apps'] = w.node({ closest: () => card });
+  vm.runInContext('let readyMade = [], commandsSeq = 0, notifyAppsSeq = 0;', w.ctx);
+  w.run('statusFor', 'showCommands', 'loadCommands', 'showNotifyApps', 'loadNotifyApps');
+  return { ...w, status };
+}
+
+test('a commands list that cannot be read says so in red on its card, and says false', async () => {
+  const w = listWorld();
+  assert.equal(await w.ctx.loadCommands(), false);
+  assert.equal(w.status.textContent, 'it said no');
+  assert.ok(red(w.status));
+});
+
+test('a commands list that is read says true and writes nothing', async () => {
+  const w = listWorld();
+  w.ctx.fetchAPI = async () => ({ data: { commands: [], ready_made: [] } });
+  assert.equal(await w.ctx.loadCommands(), true);
+  assert.equal(w.status.textContent, '');
+});
+
+test('notification apps that cannot be read say so in red on their card', async () => {
+  const w = listWorld();
+  await w.ctx.loadNotifyApps();
+  assert.equal(w.status.textContent, 'it said no');
+  assert.ok(red(w.status));
+});
+
+function rowsWorld(keys) {
+  const w = listWorld();
+  const data = { commands: keys.map((key) => ({ key, name: `n${key}`, command: `c${key}` })), ready_made: [] };
+  w.ctx.showCommands(data);
+  const list = w.els['offered-commands'];
+  const row = (key) => list.children.find((r) => r.key === key);
+  const add = w.node();
+  w.els['add-command'] = add;
+  return { ...w, data, list, row, add };
+}
+
+test('after a Remove the focus goes to the next row Remove button', () => {
+  const w = rowsWorld(['a', 'b', 'c']);
+  w.doc.activeElement = w.row('b').remove;
+  w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b' });
+  assert.ok(w.row('c').remove);
+  assert.equal(w.doc.activeElement, w.row('c').remove);
+});
+
+test('after a Remove of the last row the focus goes to Add', () => {
+  const w = rowsWorld(['a', 'b']);
+  w.doc.activeElement = w.row('b').remove;
+  w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b' });
+  assert.equal(w.doc.activeElement, w.add);
+});
+
+test('after a Remove the focus is not taken from where it went', () => {
+  const w = rowsWorld(['a', 'b']);
+  const other = w.node();
+  w.doc.activeElement = other;
+  w.ctx.showCommands({ ...w.data, commands: w.data.commands.filter((c) => c.key !== 'b') }, { removed: 'b' });
+  assert.equal(w.doc.activeElement, other);
+});
+
+test('a row Save gets the focus back only when it was on the page or on that Save', () => {
+  const w = rowsWorld(['a', 'b']);
+  w.doc.activeElement = w.row('a').fields[0];
+  w.ctx.showCommands(w.data, { key: 'b' });
+  assert.notEqual(w.doc.activeElement, w.row('b').save, 'a field being typed in is left alone');
+  const w2 = rowsWorld(['a', 'b']);
+  w2.doc.activeElement = w2.row('b').save;
+  w2.ctx.showCommands(w2.data, { key: 'b' });
+  assert.equal(w2.doc.activeElement, w2.row('b').save);
+  const w3 = rowsWorld(['a', 'b']);
+  w3.doc.activeElement = w3.doc.body;
+  w3.ctx.showCommands(w3.data, { key: 'b' });
+  assert.equal(w3.doc.activeElement, w3.row('b').save);
+});
+
+test('the buttons of a row name the command', () => {
+  const w = rowsWorld(['a']);
+  assert.equal(w.row('a').save.ariaLabel, 'Save na');
+  assert.equal(w.row('a').remove.ariaLabel, 'Remove na');
 });

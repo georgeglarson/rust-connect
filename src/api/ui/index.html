@@ -239,7 +239,7 @@
                     <fieldset id="computer-form" class="mt-md" disabled>
                         <label for="computer-name">Name other devices show</label>
                         <div class="row">
-                            <input type="text" id="computer-name" maxlength="32" onchange="saveComputer({ name: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this)" class="grow">
+                            <input type="text" id="computer-name" maxlength="32" onchange="saveComputer({ name: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="grow">
                         </div>
                         <label><input type="checkbox" id="computer-visible" onchange="saveComputer({ visible: this.checked }, this)"> New devices can find it</label>
                         <p class="hint">Paired devices find it either way.</p>
@@ -479,7 +479,7 @@
                                 <fieldset class="read-lock" disabled><fieldset class="feature-options">
                                     <h4>Folder for received files</h4>
                                     <div class="row">
-                                        <input type="text" data-setting="receive_folder" aria-label="Folder for received files" placeholder="Downloads" onchange="saveSettings({ receive_folder: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this)" class="grow">
+                                        <input type="text" data-setting="receive_folder" aria-label="Folder for received files" placeholder="Downloads" onchange="saveSettings({ receive_folder: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="grow">
                                         <button id="choose-folder" class="secondary" onclick="chooseFolder()">Choose…</button>
                                     </div>
                                     <p data-tr class="hint"><code>%1</code> in it stands for the device's name.</p>
@@ -655,7 +655,7 @@
                                 <fieldset class="read-lock" disabled><fieldset class="feature-options">
                                     <h4 class="mt-lg">Sound when this device looks for this computer</h4>
                                     <div class="row">
-                                        <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" onchange="saveSettings({ ring_sound: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this)" class="grow">
+                                        <input type="text" data-setting="ring_sound" aria-label="Sound when this device looks for this computer" placeholder="KDE Connect's own" onchange="saveSettings({ ring_sound: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="grow">
                                         <button class="secondary" onclick="tryRingSound()">Try it</button>
                                     </div>
                                     <p><label><input type="checkbox" data-setting="ring_until_found" onchange="saveSettings({ ring_until_found: this.checked }, this)"> Ring until somebody is here, not once</label></p>
@@ -763,7 +763,7 @@
                                     <div class="row">
                                         <input type="text" id="new-command-name" aria-label="Name of a new command" placeholder="Name" class="grow">
                                         <textarea id="new-command" rows="1" aria-label="What a new command runs" placeholder="What it runs, as in a terminal" class="grow-2"></textarea>
-                                        <button onclick="addCommand(this)">Add</button>
+                                        <button id="add-command" onclick="addCommand(this)">Add</button>
                                         <select id="ready-made-commands" aria-label="Common commands" class="auto-width" onchange="fillInCommand(this)"></select>
                                     </div>
                                 </fieldset></fieldset>
@@ -1438,7 +1438,16 @@
 
         // Enter in a text field saves it by leaving it, which fires its change.
         // The mark tells that save to put the keyboard back after the answer.
-        function enterSaves(field) {
+        function enterSaves(field, event) {
+            // Enter that picks a word in an input method is not for the page.
+            if (event?.isComposing) return;
+            // A refused save is tried again as it is, the keyboard staying.
+            if (field.refused) {
+                field.refused = false;
+                field.enterSave = true;
+                field.onchange?.();
+                return;
+            }
             if (field.value === field.shown) return;
             field.enterSave = true;
             field.blur();
@@ -1505,7 +1514,7 @@
             const inUse = !!field && document.activeElement === field
                 && (field.type === 'checkbox' || field.type?.startsWith('select') || field.tagName === 'SELECT' || field.tagName === 'BUTTON');
             if (!change) lockSettings(true);
-            else if (field) field.disabled = true;
+            else if (field) { field.disabled = true; field.saveTurn = turn; }
             const status = statusFor(field);
             const path = `/devices/${device}/settings`;
             const show = (res) => {
@@ -1514,12 +1523,16 @@
             };
             try {
                 const res = change ? await fetchAPI('PUT', path, change) : await fetchAPI('GET', path);
-                if (!current()) return;
-                show(res);
+                if (currentDeviceId !== device) return;
+                // A save counts when a newer one overtook it; a read does not.
+                if (!change && !current()) return;
+                if (change && field) field.refused = false;
                 if (change) sayOn(status, tr('Saved'));
+                if (current()) show(res);
                 return true;
             } catch (e) {
                 // A refusal is said even when something newer is on screen.
+                if (change && field?.type === 'text') field.refused = true;
                 if (currentDeviceId !== device) return;
                 sayOn(status, tr(e.message), true);
                 if (!current()) return;
@@ -1533,8 +1546,9 @@
                 }
                 return false;
             } finally {
-                // Whatever became of the answer, this field is free again.
-                if (change && field) {
+                // Whatever became of the answer, this field is free again, unless
+                // a later save of it is still out.
+                if (change && field && field.saveTurn === turn) {
                     enableField(field);
                     // A disabled box drops the focus it had; one saved with Enter gets it back.
                     if ((byEnter || inUse) && (!document.activeElement || document.activeElement === document.body)) field.focus?.({ preventScroll: true });
@@ -1669,7 +1683,7 @@
                 .filter(([, control]) => control && control === active).map(([which]) => ({ app: row.app, which })))[0];
             const back = held ?? (!active || active === document.body ? keep : undefined);
             // What was typed and not saved yet outlives a change elsewhere.
-            const typed = new Map([...list.children ?? []].filter((row) => row.pattern?.value !== row.pattern?.shown)
+            const typed = new Map(rows.filter((row) => row.pattern?.value !== row.pattern?.shown)
                 .map((row) => [row.app, row.pattern.value]));
             list.replaceChildren(...apps.map(({ name, send, except }) => {
                 const row = document.createElement('div');
@@ -1690,7 +1704,7 @@
                 pattern.placeholder = tr('no exception');
                 pattern.ariaLabel = tr('Do not send from {name} what matches', { name });
                 pattern.onchange = () => saveNotifyApp(name, { except: pattern.value }, pattern);
-                pattern.onkeydown = (event) => { if (event.key === 'Enter') enterSaves(pattern); };
+                pattern.onkeydown = (event) => { if (event.key === 'Enter') enterSaves(pattern, event); };
                 row.append(label, pattern);
                 return row;
             }));
@@ -1713,9 +1727,12 @@
             const device = currentDeviceId;
             if (!device) return;
             const turn = ++notifyAppsSeq;
-            const res = await fetchAPI('GET', `/devices/${device}/settings/notify-apps`).catch(() => null);
+            let failure;
+            const res = await fetchAPI('GET', `/devices/${device}/settings/notify-apps`).catch((e) => { failure = e; return null; });
             // An answer from before a later change is not shown over it.
-            if (res && turn === notifyAppsSeq && currentDeviceId === device) showNotifyApps(res.data.apps, keep);
+            if (turn !== notifyAppsSeq || currentDeviceId !== device) return;
+            if (res) showNotifyApps(res.data.apps, keep);
+            else sayOn(statusFor(document.getElementById('notify-apps')), tr(failure.message), true);
         }
 
         // What the selected phone can run here. Those from the config file
@@ -1743,7 +1760,12 @@
             };
             const list = document.getElementById('offered-commands');
             const active = document.activeElement;
-            const dropped = keep && (!active || active === document.body || [...list.children].some((row) => row.contains?.(active)));
+            const old = [...list.children ?? []];
+            const onBody = !active || active === document.body;
+            // The focus is put back when the page has it, or the button that is gone had it.
+            const dropped = keep?.key && (onBody || old.find((row) => row.key === keep.key)?.save === active);
+            const removing = keep?.removed && (onBody || old.find((row) => row.key === keep.removed)?.remove === active);
+            const removedAt = old.findIndex((row) => row.key === keep?.removed);
             // What was typed and not saved yet outlives a change elsewhere.
             const typed = new Map([...list.children ?? []].filter((row) => row.fields)
                 .map((row) => [row.key, row.fields.map((f) => (f.value !== f.shown ? f.value : undefined))]));
@@ -1756,15 +1778,23 @@
                 }
                 const nameField = input('input', name, tr('Name of {name}', { name }), 1);
                 const commandField = input('textarea', command, tr('What {name} runs', { name }), 2);
-                Object.assign(row, { key, fields: [nameField, commandField], save: null });
+                Object.assign(row, { key, fields: [nameField, commandField], save: null, remove: null });
                 row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
                 const save = (button) => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields, button);
                 row.save = button(tr('Save'), (b) => save(b));
-                row.append(nameField, commandField, row.save, button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger'));
+                row.save.ariaLabel = tr('Save {name}', { name });
+                row.remove = button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger');
+                row.remove.ariaLabel = tr('Remove {name}', { name });
+                row.append(nameField, commandField, row.save, row.remove);
                 return row;
             }));
             if (!commands.length) list.textContent = tr('None yet.');
             if (dropped) [...list.children].find((row) => row.key === keep.key)?.save?.focus?.({ preventScroll: true });
+            // After a Remove the next row's Remove, or Add when it was the last.
+            if (removing) {
+                const next = [...list.children].slice(Math.max(removedAt, 0)).find((row) => row.remove);
+                (next?.remove ?? document.getElementById('add-command'))?.focus?.({ preventScroll: true });
+            }
             readyMade = ready_made;
             const choose = document.getElementById('ready-made-commands');
             choose.replaceChildren(...[tr('Common ones'), ...ready_made.map((c) => c.name)].map((name) => {
@@ -1787,18 +1817,22 @@
         async function saveCommand(key, entry, fields, button) {
             // A button used by keyboard has the focus when it saves.
             const inUse = !!button && document.activeElement === button;
+            // The row is locked until the list is read again: nothing is typed into
+            // what is about to be replaced.
+            for (const field of fields) field.disabled = true;
             const saving = saveSettings({ commands: { [key]: entry } }, button);
             try {
                 const saved = await saving;
                 if (saved === undefined) return false;
-                lockSettings(false);
                 if (!saved) return false;
                 for (const field of fields) field.shown = field.value;
                 // Locked until the list is read again, so a click makes no second one.
                 if (button) button.disabled = true;
-                await loadCommands(inUse && entry && fields.length ? { key } : undefined);
-                return true;
+                const keep = !inUse ? undefined : entry ? (fields.length ? { key } : undefined) : { removed: key };
+                // A list that could not be read is not claimed to be current.
+                return (await loadCommands(keep)) !== false;
             } finally {
+                for (const field of fields) field.disabled = false;
                 if (button) button.disabled = false;
                 if (inUse && (!document.activeElement || document.activeElement === document.body)) button?.focus?.({ preventScroll: true });
             }
@@ -1821,9 +1855,14 @@
             const device = currentDeviceId;
             if (!device) return;
             const turn = ++commandsSeq;
-            const res = await fetchAPI('GET', `/devices/${device}/settings/commands`).catch(() => null);
+            let failure;
+            const res = await fetchAPI('GET', `/devices/${device}/settings/commands`).catch((e) => { failure = e; return null; });
             // An answer from before a later change is not shown over it.
-            if (res && turn === commandsSeq && currentDeviceId === device) showCommands(res.data, keep);
+            if (turn === commandsSeq && currentDeviceId === device) {
+                if (res) showCommands(res.data, keep);
+                else sayOn(statusFor(document.getElementById('offered-commands')), tr(failure.message), true);
+            }
+            return !!res;
         }
 
         // The daemon opens this page at `#commands=<device>` for "Add a

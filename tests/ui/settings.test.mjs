@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world, appsWorld, rowOf, red } from './world.mjs';
+import { world, appsWorld, rowOf, red, commandWorld } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -177,7 +177,7 @@ test('two quick saves both land and leave nothing locked', async () => {
   assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
   assert.equal(els['settings-form'].disabled, false);
   assert.equal(set.battery_low.checked, true, 'the latest answer is shown');
-  assert.ok(!els['status-clipboard_send'].textContent, 'no stale message');
+  assert.equal(els['status-clipboard_send'].textContent, 'Saved', 'a save that landed says so, even overtaken');
   assert.equal(els['status-battery_low'].textContent, 'Saved');
 });
 
@@ -293,11 +293,11 @@ test('text fields save on change and on Enter, and no Save button saves a settin
   for (const name of ['receive_folder', 'ring_sound']) {
     const tag = page.match(new RegExp(`<input[^>]*data-setting="${name}"[^>]*>`))[0];
     assert.match(tag, new RegExp(`onchange="saveSettings\\(\\{ ${name}: this\\.value\\.trim\\(\\) \\}, this\\)"`));
-    assert.match(tag, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this\)"/);
+    assert.match(tag, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this, event\)"/);
   }
   const name = page.match(/<input[^>]*id="computer-name"[^>]*>/)[0];
   assert.match(name, /onchange="saveComputer\(\{ name: this\.value\.trim\(\) \}, this\)"/);
-  assert.match(name, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this\)"/);
+  assert.match(name, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this, event\)"/);
   for (const [button] of page.matchAll(/<button[^>]*>/g)) {
     assert.doesNotMatch(button, /saveSettings\(|saveComputer\(\{ name|saveNotifyApp\(/, button);
   }
@@ -549,9 +549,9 @@ test('a command typed while the last one is added stays', async () => {
 
 test('a save that another selection overtook leaves the form to it', async () => {
   let saved;
-  const { ctx, els, save, reset } = commands(new Map(), (method) => new Promise((answer) => {
-    if (method === 'PUT') saved = () => answer(settings());
-  }));
+  const { ctx, els, save, reset } = commands(new Map(), (method, path) => (method === 'PUT' ? new Promise((answer) => {
+    saved = () => answer(settings());
+  }) : path.endsWith('/commands') ? undefined : new Promise(() => {})));
   for (const id of ['new-command-name', 'new-command']) els[id] = { value: 'x' };
   const adding = ctx.addCommand();
   // To another phone and back: the settings are read again.
@@ -734,4 +734,106 @@ test('a save that dropped the focus to the page gets it back on the same control
     await w.ctx.saveNotifyApp('chat', {}, which === 'pattern' ? control : undefined, which === 'box' ? control : undefined);
     assert.equal(w.doc.activeElement, rowOf(w.list, 'chat')[which], which);
   }
+});
+
+// ---- the review panel's fix wave: races between saves
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+test('a save that a newer one overtook still counts: Add reloads the list and clears its fields', async () => {
+  const w = commandWorld();
+  const add = w.button();
+  const box = w.button();
+  w.els['new-command-name'] = w.node({ value: 'Lights' });
+  w.els['new-command'] = w.node({ value: 'off' });
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const puts = [];
+  let loads = 0;
+  w.ctx.loadCommands = async () => { loads++; };
+  w.ctx.fetchAPI = async (method, path, body) => {
+    if (method === 'PUT') { puts.push(body); if (body.commands) await held; }
+    return { data: {} };
+  };
+  const adding = w.ctx.addCommand(add);
+  while (!puts.length) await tick();
+  await w.ctx.saveSettings({ battery_low: true }, box);
+  release();
+  await adding;
+  assert.equal(puts.filter((p) => p.commands).length, 1);
+  assert.equal(loads, 1);
+  assert.equal(w.els['new-command-name'].value, '');
+  assert.equal(w.els['new-command'].value, '');
+});
+
+test('a save for a device that is no longer open counts as nothing', async () => {
+  const w = commandWorld();
+  w.ctx.fetchAPI = async () => { w.ctx.currentDeviceId = 'other'; return { data: {} }; };
+  assert.equal(await w.ctx.saveSettings({ battery_low: true }, w.button()), undefined);
+});
+
+test('a field stays locked until the latest of its saves is answered', async () => {
+  const w = commandWorld();
+  const answers = [];
+  w.ctx.fetchAPI = () => new Promise((r) => answers.push(r));
+  const field = w.button();
+  const first = w.ctx.saveSettings({ battery_low: true }, field);
+  const second = w.ctx.saveSettings({ battery_low: false }, field);
+  answers[0]({ data: {} });
+  await first;
+  assert.equal(field.disabled, true, 'the second is still out');
+  answers[1]({ data: {} });
+  await second;
+  assert.equal(field.disabled, false);
+});
+
+// ---- the review panel's fix wave: the keyboard
+
+function enterWorld() {
+  const w = commandWorld();
+  w.run('enterSaves');
+  return w;
+}
+
+test('Enter during a composition does not save', () => {
+  const w = enterWorld();
+  let blurred = false;
+  const field = w.node({ value: 'x', shown: '', blur() { blurred = true; } });
+  w.ctx.enterSaves(field, { isComposing: true });
+  assert.equal(blurred, false);
+  w.ctx.enterSaves(field, { isComposing: false });
+  assert.equal(blurred, true);
+});
+
+test('every Enter handler passes the event', () => {
+  const script = page.slice(page.indexOf('<script'));
+  assert.equal([...page.matchAll(/enterSaves\(this\)/g)].length, 0);
+  assert.equal([...page.matchAll(/enterSaves\(\w+, event\)/g)].length >= 4, true);
+  assert.doesNotMatch(script, /enterSaves\(\w+\)(?!\s*\{)/);
+});
+
+test('a refused text save is tried again with Enter, and the focus stays', async () => {
+  const w = enterWorld();
+  let refuse = true;
+  const puts = [];
+  w.ctx.fetchAPI = async (method, path, body) => {
+    if (method === 'PUT') { puts.push(body); if (refuse) throw new Error('not allowed'); }
+    return { data: {} };
+  };
+  const field = w.node({ type: 'text', value: '/nope', shown: '/nope', blur() { throw new Error('blurred'); } });
+  field.onchange = () => w.ctx.saveSettings({ receive_folder: field.value }, field);
+  w.doc.activeElement = field;
+  await w.ctx.saveSettings({ receive_folder: '/nope' }, field);
+  assert.equal(puts.length, 1);
+  refuse = false;
+  w.ctx.enterSaves(field, {});
+  await tick();
+  await tick();
+  assert.equal(puts.length, 2);
+  assert.equal(w.doc.activeElement, field);
+  assert.equal(field.refused, false);
+  // After that, an unchanged field does nothing on Enter.
+  w.ctx.enterSaves(field, {});
+  await tick();
+  assert.equal(puts.length, 2);
 });
