@@ -258,3 +258,13 @@ test('a failed Dismiss shows in the notifications line, and a later press clears
   await dismiss.onclick();
   assert.equal(p.els['notifications-status'].textContent, '');
 });
+
+test('an SMS link for a device with no Messages tab opens the notification', async () => {
+  const o = open({ hash: '#conversation=a/0%7Capp%2Fx', threads: [{ thread_id: 3, name: 'Ann', addresses: [{ address: '+1' }] }],
+    answer: () => ({ data: { notifications: [note({ title: 'Ann' })] } }) });
+  o.document.getElementById('tab-sms').hidden = true;
+  o.ctx.openLinked([{ id: 'a' }]);
+  await new Promise(setImmediate);
+  assert.deepEqual([o.seen.tabs, o.seen.threads], [['notifications'], []]);
+  assert.equal(vm.runInContext('linkedNote', o.ctx), 'a/0|app/x');
+});

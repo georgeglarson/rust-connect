@@ -2062,6 +2062,8 @@
         // The conversation an SMS notification is of: the one with its
         // title's name or number. Without one, the notification itself.
         async function openConversationOf(device, id) {
+            // A device whose messages are not read here has no tab for them.
+            if (document.getElementById('tab-sms')?.hidden) return openNotification(device, id);
             openTab('sms');
             const digits = (text) => String(text ?? '').replace(/\D/g, '');
             // Either may lack the country's code.
@@ -3650,6 +3652,8 @@
 
         // A message another program wants written: `to`, and how it begins.
         function writeSms(to = '', text = '') {
+            // Nothing is filled in where it cannot be seen.
+            if (document.getElementById('tab-sms')?.hidden) return;
             openTab('sms');
             newSms();
             smsRecipients = [...new Set(to.split(/[,;]/).map((number) => number.trim()).filter(Boolean))];

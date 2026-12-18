@@ -771,3 +771,16 @@ test('a failure on the messages line goes when a conversation opens or closes, o
     assert.deepEqual([status.textContent, marks.has('error')], ['', false], what);
   }
 });
+
+test('a message to write for a device with no Messages tab fills in nothing', () => {
+  const o = smsPage(async () => ({ data: { sims: [] } }), { opened: [] });
+  o.ctx.openTab = (tab) => o.ctx.opened.push(tab);
+  o.el('tab-sms').hidden = true;
+  let focused = false;
+  o.el('sms-msg').focus = () => { focused = true; };
+  o.ctx.writeSms('+1 555', 'see you');
+  assert.deepEqual(plain(o.ctx.opened), []);
+  assert.equal(o.el('sms-msg').value, '');
+  assert.equal(o.ctx.smsRecipients, null);
+  assert.equal(focused, false);
+});
