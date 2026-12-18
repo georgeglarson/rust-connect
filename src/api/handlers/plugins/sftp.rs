@@ -132,7 +132,7 @@ pub async fn request_sftp(
     responses(
         (status = 200, description = "Get SFTP connection info", body = ApiResponse<SftpInfoResponse>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
-        (status = 404, description = "Device not found or SFTP not available", body = ApiError),
+        (status = 404, description = "Device not found", body = ApiError),
     ),
     security(("api_key" = []))
 )]
@@ -141,6 +141,9 @@ pub async fn get_sftp_info(
     Path(device_id): Path<String>,
 ) -> Result<Json<ApiResponse<SftpInfoResponse>>, (axum::http::StatusCode, Json<ApiError>)> {
     validate_device_id(&device_id).map_err(api_err)?;
+
+    // Unknown device is a 404; a known one that has shared nothing is a 200.
+    state.registry.get(&device_id).await.map_err(api_err)?;
 
     let mount = state.plugins.sftp.get_mount_status(&device_id);
     let mounted = matches!(mount.state, MountState::Mounted);
@@ -164,29 +167,22 @@ pub async fn get_sftp_info(
             mount_state: state_label(&mount.state).to_string(),
         }))),
         None => {
-            // Even without credentials, surface the mount state so the UI
-            // can render "not mounted" honestly rather than 404-ing.
-            if mounted {
-                Ok(Json(ApiResponse::ok(SftpInfoResponse {
-                    device_id,
-                    ip: None,
-                    port: None,
-                    user: None,
-                    path: None,
-                    multi_paths: None,
-                    path_names: None,
-                    folders,
-                    available: false,
-                    mounted: true,
-                    mount_point: mount_point_str,
-                    mount_state: state_label(&mount.state).to_string(),
-                })))
-            } else {
-                Err(api_err(Error::not_found(
-                    "sftp_connection",
-                    Some(device_id),
-                )))
-            }
+            // No credentials: report "not shared" with the mount state, so
+            // the UI can render it honestly instead of getting a 404.
+            Ok(Json(ApiResponse::ok(SftpInfoResponse {
+                device_id,
+                ip: None,
+                port: None,
+                user: None,
+                path: None,
+                multi_paths: None,
+                path_names: None,
+                folders,
+                available: false,
+                mounted,
+                mount_point: mount_point_str,
+                mount_state: state_label(&mount.state).to_string(),
+            })))
         }
     }
 }
