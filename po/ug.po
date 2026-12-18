@@ -817,7 +817,7 @@ msgstr "ماۋزۇ ياكى تېكىستى بۇغۇغا ماس كەلسە تاش
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Extra monitor"
-msgstr "قوشۇمچە مانitor"
+msgstr "قوشۇمچە كۆزەتكۈچ"
 
 #: src/api/ui/index.html
 msgid "File"
@@ -1016,7 +1016,7 @@ msgstr "باش تەڭشىكىنىڭ سۇناس تەبىگە خانىسىدىكى
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Idle timeout in seconds (0=disabled)"
-msgstr "Bek... (0=ank...)"
+msgstr "بىكار تۇرۇش ۋاقتى، سېكۇنت ھېسابىدا (0=چەكلەنگەن)"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1856,7 +1856,7 @@ msgstr "تەڭشەكلەر"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
-msgstr "Yoki <code>~/.local/share/rust-connect/api_key</code> دىن ئاچقۇچنى چاپلاڭ"
+msgstr "ياكى ئاچقۇچنى <code>~/.local/share/rust-connect/api_key</code> دىن چاپلاڭ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3451,7 +3451,7 @@ msgstr "تىنش ئاچقۇچ: {key}"
 # Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Virtual Display"
-msgstr "Mewhum ékran"
+msgstr "مەۋھۇم ئېكران"
 
 # Machine translation.
 #: src/api/ui/index.html

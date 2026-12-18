@@ -98,7 +98,7 @@ msgstr "מימוש מחדש מודרני, מבוסס API, של KDE Connect ב־R
 # Machine translation.
 #: src/api/ui/index.html
 msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
-msgstr "סיסמה מזוהה רק אם התוכנה שממנה הועתקה מסמנת אותה כסיסמה. dingen andere נשלחים כמו כל טקסט."
+msgstr "סיסמה מזוהה רק אם התוכנה שממנה הועתקה מסמנת אותה כסיסמה. אחרות נשלחות כמו כל טקסט."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -816,7 +816,7 @@ msgstr "קובץ"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "File to go with it; repeat it for more"
-msgstr "קובץ לצירוף; חזור על thus לקבצים נוספים"
+msgstr "קובץ לצירוף; חזור על האפשרות לקבצים נוספים"
 
 #: src/api/ui/index.html
 msgid "Files"
@@ -2973,7 +2973,7 @@ msgstr "המכשיר לא מסר שום מפתח להשוואה."
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "The device has no program for remote desktops, such as KRDC."
-msgstr "במכשיר אין תוכנית לשולחנות עבודה מרוחקים, tales KRDC."
+msgstr "במכשיר אין תוכנית לשולחנות עבודה מרוחקים, כגון KRDC."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -3178,7 +3178,7 @@ msgstr "המחשב הזה:"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
-msgstr "שולחן העבודה הזה אינו מקבל כלום מתוכניות. בהגדרות שלו עצמו, שיוך פקודות tales: `rust-connect ring NAME`"
+msgstr "שולחן העבודה הזה אינו מקבל כלום מתוכניות. בהגדרות שלו עצמו, שייכו פקודות כגון: `rust-connect ring NAME`"
 
 # Machine translation.
 #: src/api/ui/index.html

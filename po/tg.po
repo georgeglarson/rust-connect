@@ -51,7 +51,7 @@ msgstr "(сурат ё файл)"
 # Machine translation.
 #: src/cli/commands/share.rs
 msgid "--open is for files: a device opens links as it is set to"
-msgstr "--open барои файлҳост: дастAGO links according to its settings"
+msgstr "--open барои файлҳост: дастгоҳ пайвандҳоро тавре мекушояд, ки танзим шудааст"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -96,7 +96,7 @@ msgstr "Бозсозӣи муосирии Пайвасти KDE дар Rust, бо
 # Machine translation.
 #: src/api/ui/index.html
 msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
-msgstr "Парол танъош (?) aggressive Survey ... Дигaron бо матни digar ба ham тар consisted"
+msgstr "Парол танҳо дар сурате шинохта мешавад, ки барномае, ки аз он нусха гирифта шудааст, онро ҳамчун парол қайд кунад. Дигарон мисли ҳар матни дигар фиристода мешаванд."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -511,7 +511,7 @@ msgstr "Фармонҳо"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Commands it runs when asked"
-msgstr "ФармонMvc..."
+msgstr "Фармонҳое, ки ҳангоми дархост иҷро мекунад"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -749,12 +749,12 @@ msgstr "Бархудҳо"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Drag here to move its pointer. Click, hold and scroll as usual."
-msgstr "..."
+msgstr "Барои ҳаракат додани курсори он ин ҷо кашед. Мисли одат клик кунед, нигоҳ доред ва варақ занед."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Draw here on the screen of a tablet"
-msgstr "..."
+msgstr "Дар ин ҷо дар экрани планшет расм кашед"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -814,7 +814,7 @@ msgstr "Ҳоло ҳамаи чиз бо тафсил саъд мешавад. О
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Except those whose title or text matches this; \"\" for no exception"
-msgstr "..."
+msgstr "Ба истиснои онҳое, ки сарлавҳа ё матнашон ба ин мувофиқ аст; \"\" барои бе истисно"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -924,7 +924,7 @@ msgstr "Пур мешавад тахминан {minutes} дақиқа"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Get or set the shared clipboard (default: get)"
-msgstr "..."
+msgstr "Гирифтан ё танзим кардани буфери умумӣ (пешфарз: get)"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -974,7 +974,7 @@ msgstr "Онро дар ҳамон шабаке, ки ин компютер ҳа
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Have the GSConnect extension of Firefox, Chrome and the like send pages, links and pictures with this program"
-msgstr "..."
+msgstr "Бигзор васеъшавии GSConnect-и Firefox, Chrome ва монанди онҳо саҳифаҳо, пайвандҳо ва расмҳоро бо ин барнома фиристад"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1044,7 +1044,7 @@ msgstr "Пайвасти KDE-ро дар он насб кунед ва авва�
 # Machine translation.
 #: src/plugins/lock.rs
 msgid "It could not be locked."
-msgstr "..."
+msgstr "Онро қулф кардан нашуд."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -1069,7 +1069,7 @@ msgstr "Он на гуфтааст."
 # Machine translation.
 #: src/plugins/lock.rs
 msgid "It is locked now."
-msgstr "..."
+msgstr "Он акнун қулф аст."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -1084,7 +1084,7 @@ msgstr "Он дар буфери шумост."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "It is playing already"
-msgstr "..."
+msgstr "Он аллакай навохта мешавад"
 
 # Machine translation.
 #: src/cli/commands/device.rs
@@ -1109,7 +1109,7 @@ msgstr "Он дар ҳар як мизи кории дар ҳамвоӣ кор �
 # Machine translation.
 #: src/api/ui/index.html src/cli/commands/sound.rs
 msgid "It tells of no outputs. Computers do, phones do not."
-msgstr "..."
+msgstr "Он ягон баромадро нишон намедиҳад. Компютерҳо нишон медиҳанд, телефонҳо не."
 
 # Machine translation.
 #: src/plugins/sftp/mod.rs
@@ -1648,7 +1648,7 @@ msgstr "Ҳеҷ ӯ ҳангоми пайваст будани дастгоҳ пӯ
 # Machine translation.
 #: src/api/ui/index.html
 msgid "None is sent while \"do not disturb\" is on here."
-msgstr "Ҳеҷ ӯ вақте «Таволеъ кардан» дар ин ҷо фаъол аст фиристода намешавад."
+msgstr "Вақте ки «Халал нарасонед» дар ин ҷо фаъол аст, ҳеҷ чиз фиристода намешавад."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2218,7 +2218,7 @@ msgstr "Ҷавоб додан ба {name}…"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Report one, or ask for something"
-msgstr "Якро putting"
+msgstr "Дар бораи яке хабар диҳед ё чизеро пурсед"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2793,7 +2793,7 @@ msgstr "Файли садо"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Sound this computer makes when the device looks for it; \"\" for the default"
-msgstr "Садои ин компютер Kai Rotation... \"\": пешфарз"
+msgstr "Садое, ки ин компютер ҳангоми ҷустуҷӯи дастгоҳ мебарорад; \"\" барои пешфарз"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3203,12 +3203,12 @@ msgstr "Шаҳодати ин компютер (SHA-256): {fingerprint}"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "This computer's outputs once the call is answered"
-msgstr "Барomadҳои ин компютер пас аз/stable slav..."
+msgstr "Баромадҳои ин компютер пас аз ҷавоб додан ба занг"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "This computer's outputs while the device rings"
-msgstr "Баромадҳои ин компютер дар lors..."
+msgstr "Баромадҳои ин компютер ҳангоми занг задани дастгоҳ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3618,7 +3618,7 @@ msgstr "Бо матни онҳо, танҳо унвон нест"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
-msgstr "Бе файл, сади худи миз кории аст. \"МашTY\" homeland..."
+msgstr "Бе файл ин садои худи мизи корӣ аст. «Халал нарасонед» ҳамаи онҳоро хомӯш нигоҳ медорад."
 
 # Machine translation.
 #: src/cli/commands/open.rs
@@ -4228,12 +4228,12 @@ msgstr "{name} батареяи худро пур кардааст"
 # Machine translation.
 #: src/plugins/findthisdevice.rs
 msgid "{name} is looking for this computer"
-msgstr "{name} ин компютерро дар justū megard"
+msgstr "{name} ин компютерро ҷустуҷӯ мекунад"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "{name} is looking for this computer."
-msgstr "{name} ин компютерро дар justū megard."
+msgstr "{name} ин компютерро ҷустуҷӯ мекунад."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -4298,7 +4298,7 @@ msgstr "{number}: барои нест кардан клик кунед"
 # Machine translation.
 #: src/cli/commands/share.rs
 msgid "{path} does not say how large it is; send a copy of it"
-msgstr "{path} anda..."
+msgstr "{path} андозаи худро намегӯяд; нусхаи онро фиристед"
 
 # Machine translation.
 #: src/cli/commands/messages.rs

@@ -206,7 +206,7 @@ msgstr "Android-இல், அங்குள்ள கே.டீ.யீ. கன
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
-msgstr "VPN-இல் உள்ள சாதனம் அல்லது ஒளிபரவல்களைத் தடுக்கும் பிணையத்தில் உள்ள சாதனத்திற்காக, இந்த IP முகவரி அல்லதுஓம்பunர் பெயருக்கும் osob[this] isto அறிவி"
+msgstr "VPN-இல் உள்ள அல்லது ஒளிபரப்புகளைத் தடுக்கும் பிணையத்தில் உள்ள சாதனத்திற்காக, இந்த IP முகவரிக்கும் அல்லது புரவலன் பெயருக்கும் அறிவி"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -971,7 +971,7 @@ msgstr "Firefox, Chrome போன்றவற்றின் GSConnect நீட
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
-msgstr "மேசை உங்களிடம் சாதனத்தை ஒலிக்கும் விச/CEகளைக் கேட்பதாக, அதற்கு பிடிப்புப்பலக/CEையை அனுப்புவதாக மற்றும் பலவாறு செய்யச் செய்ய (Plasma, GNOME, Hyprland). மற்ற இடங்களில், `rust-connect ring NAME` போன்ற கட்டள/CEைகளை மேச/CEaimomer lui"
+msgstr "சாதனத்தை ஒலிக்கச் செய்யும், அதற்குப் பிடிப்புப்பலகையை அனுப்பும் மற்றும் பல விசைகளை மேசை உங்களிடம் கேட்கட்டும் (Plasma, GNOME, Hyprland). மற்ற இடங்களில், `rust-connect ring NAME` போன்ற கட்டளைகளை மேசையின் அமைப்புகளில் இணைக்கவும்"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1026,7 +1026,7 @@ msgstr "{on}-இல் உள்வரும் அழைப்பு"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Incoming pairing request from {device_id}."
-msgstr "{device_id}-இலிருந்து இணைப்பு Logistic"
+msgstr "{device_id}-இலிருந்து இணைப்புக் கோரிக்கை வந்துள்ளது."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1201,7 +1201,7 @@ msgstr "விசைப்பலகை குறுக்குவழிகள�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Keys that ring a device, send it the clipboard, run its commands and more."
-msgstr "சாதனத்தை ஒலிக்கச் செய்யும்,ылаах/CE்கு பிடிப்புப்ப/CEklasting..."
+msgstr "சாதனத்தை ஒலிக்கச் செய்யும், அதற்குப் பிடிப்புப்பலகையை அனுப்பும், அதன் கட்டளைகளை இயக்கும் விசைகளும் மேலும் பலவும்."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1615,7 +1615,7 @@ msgstr "எந்த சாதனமும் இணைக்கப்படவ�
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "No port is free."
-msgstr "வெற்றுப் ப-ort இல்லை."
+msgstr "காலியான போர்ட் எதுவும் இல்லை."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1635,7 +1635,7 @@ msgstr "சாதனம் இணைந்திருக்கும்போ�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "None is sent while \"do not disturb\" is on here."
-msgstr "இங்கு \"தொந்தரவு செய்யாதே\" இருக்கும்போது எத ARR..."
+msgstr "இங்கு \"தொந்தரவு செய்யாதே\" இயங்கும்போது எதுவும் அனுப்பப்படாது."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1730,7 +1730,7 @@ msgstr "பழைய செய்திகள்"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
-msgstr "ஆண்ட்ராய்டில் இணைப்புக் Chor..."
+msgstr "ஆண்ட்ராய்டில் இணைப்புக் கோரிக்கை ஒலியில்லாத அறிவிப்பாக வரும் — அறிவிப்புப் பலகத்தைப் பாருங்கள்."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2271,7 +2271,7 @@ msgstr "Rust Connect இயங்கவில்லை."
 # Machine translation.
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
-msgstr "Rust Connect இந்தக் கணினியை உங்கள் தொலைபேசி அல்லது டேப்லெட்டிலுள்ள KDE Connect செயலியுடனும், KDE Connect அல்லது GSConnect இயங்கும் மற்ற கணினிகளுடனும் இணைக்கிறது. Dosis..."
+msgstr "Rust Connect இந்தக் கணினியை உங்கள் தொலைபேசி அல்லது டேப்லெட்டிலுள்ள KDE Connect செயலியுடனும், KDE Connect அல்லது GSConnect இயங்கும் மற்ற கணினிகளுடனும் இணைக்கிறது. அனைத்தும் உங்கள் சொந்தப் பிணையத்திலேயே இருக்கும், மறையாக்கமும் செய்யப்படும்."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2832,7 +2832,7 @@ msgstr "அதைத் திரையாகப் பயன்படுத்�
 # Machine translation.
 #: src/cli/mod.rs
 msgid "TCP/UDP port"
-msgstr "TCP/UDP ப-ort"
+msgstr "TCP/UDP போர்ட்"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3583,7 +3583,7 @@ msgstr "அவர்களின் உரையுடன், தலைப்ப
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
-msgstr "கோப்பு இல்லாமல், அது மேசையின் சொந்த ஒலி. \"தொலர்கை\" அவற்றை அனைத்தையும் ஒலியில்லாமல் வைக்கும்."
+msgstr "கோப்பு இல்லாமல், அது மேசையின் சொந்த ஒலி. \"தொந்தரவு செய்யாதே\" அவை அனைத்தையும் ஒலியில்லாமல் வைக்கும்."
 
 # Machine translation.
 #: src/cli/commands/open.rs

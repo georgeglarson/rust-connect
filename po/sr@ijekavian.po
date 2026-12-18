@@ -746,7 +746,7 @@ msgstr "Преузимања"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Drag here to move its pointer. Click, hold and scroll as usual."
-msgstr "Превуците овдје да бисте поми Avatar"
+msgstr "Превуците овдје да бисте помјерили показивач. Кликните, држите и клизите као и обично."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -975,7 +975,7 @@ msgstr "Нека GSConnect додатак за Firefox, Chrome и слично �
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
-msgstr "Нека радна површина пита за комбинације типки које звоне уређај, шаљу му клипборд и tako даље (Plasma, GNOME, Hyprland). Другдје, вежите наредбе попут `rust-connect ring NAME` у подешавањима радне површине"
+msgstr "Нека радна површина пита за комбинације типки које звоне уређај, шаљу му клипборд и тако даље (Plasma, GNOME, Hyprland). Другдје, вежите наредбе попут `rust-connect ring NAME` у подешавањима радне површине"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1180,7 +1180,7 @@ msgstr "KRDP је завршио, али није рекао зашто."
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Keep a detailed log, to attach to a report of something that does not work"
-msgstr "Води детаљан дневник, да би га приложио изви announce"
+msgstr "Води детаљан дневник, да се приложи извјештају о нечему што не ради"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1304,7 +1304,7 @@ msgstr "Излистава познате уређаје"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "List the applications whose notifications a device is sent, or change one"
-msgstr "Излистава програме чија сеGY séquences..."
+msgstr "Излистај програме чија се обавјештења шаљу уређају, или промијени један"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2374,7 +2374,7 @@ msgstr "Пошаљи поруку"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send a notification's picture with it"
-msgstr "Пoshaљи и слику обавјештења"
+msgstr "Пошаљи и слику обавјештења"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2423,7 +2423,7 @@ msgstr "Пошаљи фајлове…"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send it to this device, without asking"
-msgstr "Пoshaљи то на овај уређај, без питања"
+msgstr "Пошаљи то на овај уређај, без питања"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2946,12 +2946,12 @@ msgstr "Текст за стављање у клипборд"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "That did not arrive: {error}"
-msgstr "To није стигло: {error}"
+msgstr "То није стигло: {error}"
 
 # Machine translation.
 #: src/cli/commands/open.rs src/services/tray.rs
 msgid "That did not work"
-msgstr "To није функционисало"
+msgstr "То није функционисало"
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -3111,7 +3111,7 @@ msgstr "Телефон га чува"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The phone sends its level when it connects and when it changes. How long it lasts is shown once its level has changed a few times."
-msgstr "Телефон шаље свој ниво када се повеже и када се ниво промјени. Колiko то траје, приказује се након што се његов ниво неколико пута промјени."
+msgstr "Телефон шаље свој ниво када се повеже и када се ниво промјени. Колико то траје, приказује се након што се његов ниво неколико пута промјени."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3136,7 +3136,7 @@ msgstr "Цео миш се враћа Escape-ом."
 # Machine translation.
 #: src/services/finding.rs
 msgid "There are many devices on this network that it is not paired with. Paired devices still connect."
-msgstr "На овој мрежи има много уређаја с којima није упарен. Упарени уређаји се и даље повезују."
+msgstr "На овој мрежи има много уређаја с којима није упарен. Упарени уређаји се и даље повезују."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3181,7 +3181,7 @@ msgstr "Сертификат овог рачунара (SHA-256): {fingerprint}"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "This computer's outputs once the call is answered"
-msgstr "Излази овог рачунара након што се позiv одговори"
+msgstr "Излази овог рачунара након што се позив одговори"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3968,7 +3968,7 @@ msgstr "неколико се зове „{wanted}“: употребите кљ
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "several devices are connected, and no popup can ask which: use --device"
-msgstr "повезano је више уређаја, а nema обавјештења које би питало који: користите --device"
+msgstr "повезано је више уређаја, а нема обавјештења које би питало који: користите --device"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -4013,7 +4013,7 @@ msgstr "сат уређаја и овог рачунара разликују с
 # Machine translation.
 #: src/api/ui/index.html
 msgid "the device's clock and this computer's are more than half an hour apart."
-msgstr "сат уређаја и овог рачунара разликују се за više од пола сата."
+msgstr "сат уређаја и овог рачунара разликују се за више од пола сата."
 
 # Machine translation.
 #: src/cli/commands/messages.rs

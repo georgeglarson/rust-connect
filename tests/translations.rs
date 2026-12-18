@@ -338,3 +338,141 @@ fn the_launchers_keywords_are_a_list_in_languages_that_translate_them() {
     assert!(checked > 0, "no language has the keywords");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// The writing system a letter belongs to, for the scripts our languages use.
+fn script(c: char) -> &'static str {
+    match u32::from(c) {
+        0x41..=0x5a
+        | 0x61..=0x7a
+        | 0xaa
+        | 0xba
+        | 0xc0..=0x2af
+        | 0x1e00..=0x1eff
+        | 0xff21..=0xff3a
+        | 0xff41..=0xff5a => "Latin",
+        0x2b0..=0x2ff => "modifier",
+        0x370..=0x3ff | 0x1f00..=0x1fff => "Greek",
+        0x400..=0x52f => "Cyrillic",
+        0x590..=0x5ff => "Hebrew",
+        0x600..=0x6ff | 0x750..=0x77f | 0xfb50..=0xfdff | 0xfe70..=0xfeff => "Arabic",
+        0x900..=0x97f => "Devanagari",
+        0xa00..=0xa7f => "Gurmukhi",
+        0xb80..=0xbff => "Tamil",
+        0xd00..=0xd7f => "Malayalam",
+        0x10a0..=0x10ff | 0x1c90..=0x1cbf => "Georgian",
+        0x1100..=0x11ff | 0x3130..=0x318f | 0xac00..=0xd7af => "Hangul",
+        0x3040..=0x309f => "Hiragana",
+        0x30a0..=0x30ff | 0xff66..=0xff9f => "Katakana",
+        0x3005..=0x3007 | 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff => "Han",
+        _ => "other",
+    }
+}
+
+/// The scripts a language is written in, besides Latin, which names of
+/// programs and the like bring into every language.
+fn own_scripts(language: &str) -> &'static [&'static str] {
+    match language {
+        "ar" | "fa" | "ug" => &["Arabic"],
+        "he" => &["Hebrew"],
+        "el" => &["Greek"],
+        "be" | "bg" | "ru" | "uk" | "tg" | "sr" | "sr@ijekavian" => &["Cyrillic"],
+        "hi" | "sa" => &["Devanagari"],
+        "pa" => &["Gurmukhi"],
+        "ta" => &["Tamil"],
+        "ml" => &["Malayalam"],
+        "ka" => &["Georgian"],
+        "ja" => &["Han", "Hiragana", "Katakana"],
+        "ko" => &["Hangul"],
+        "zh_CN" | "zh_TW" => &["Han"],
+        _ => &[],
+    }
+}
+
+/// Letters a language written in Latin letters does not use, where a machine
+/// spelled it as another language: Uzbek as Turkish (ş for sh, ö for oʻ).
+fn foreign_letters(language: &str) -> &'static str {
+    match language {
+        "uz" => "şŞçÇöÖğĞıİüÜ",
+        _ => "",
+    }
+}
+
+/// What a machine left half done: a translation that is only dots, has dots
+/// or a question mark the English does not have, mixes in another script or
+/// another language's letters, or, in a language not written in Latin letters,
+/// carries Latin words the English does not have (names such as PC and ID
+/// aside).
+#[test]
+fn no_translation_is_cut_short_or_in_mixed_scripts() {
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z]+").unwrap());
+    static KEPT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\{\w+\}|<[^>]*>|`[^`]*`|%\d").unwrap());
+    let names = ["pc", "id", "super", "windows", "plasma", "kde", "connect"];
+    let letters = |text: &str| -> BTreeSet<&'static str> {
+        text.chars()
+            .filter(|c| c.is_alphabetic())
+            .map(script)
+            .collect()
+    };
+    let mut wrong = Vec::new();
+    for (file, source) in files("po", "po") {
+        let language = Path::new(&file).file_stem().unwrap().to_str().unwrap();
+        let own = own_scripts(language);
+        for (text, translated) in po::parse(&source).unwrap() {
+            if translated.is_empty() {
+                continue;
+            }
+            let dots = |t: &str| t.chars().all(|c| c == '.' || c == '…' || c.is_whitespace());
+            if dots(&translated) && !dots(&text) {
+                wrong.push(format!("{file}: only dots for: {text}"));
+            } else if translated.contains("...") && !text.contains("...") && !text.contains('…') {
+                wrong.push(format!("{file}: dots the English lacks: {translated}"));
+            }
+            if translated.contains('?') && !text.contains('?') {
+                wrong.push(format!(
+                    "{file}: a question the English does not ask: {translated}"
+                ));
+            }
+            let foreign = foreign_letters(language);
+            if translated.chars().any(|c| foreign.contains(c))
+                && !text.chars().any(|c| foreign.contains(c))
+            {
+                wrong.push(format!(
+                    "{file}: letters {language} does not use: {translated}"
+                ));
+            }
+            let mut allowed = letters(&text);
+            allowed.extend(["Latin", "modifier"]);
+            allowed.extend(own);
+            let others: Vec<_> = letters(&translated).difference(&allowed).copied().collect();
+            if !others.is_empty() {
+                wrong.push(format!("{file}: {others:?} letters in: {translated}"));
+            }
+            if !own.is_empty() {
+                let english: Vec<String> = WORD
+                    .find_iter(&text)
+                    .map(|w| w.as_str().to_lowercase())
+                    .collect();
+                let bare = KEPT.replace_all(&translated, " ");
+                // A word of the English, or the start of one (URL for URLs).
+                let stray: Vec<_> = WORD
+                    .find_iter(&bare)
+                    .map(|w| w.as_str())
+                    .filter(|w| {
+                        let w = w.to_lowercase();
+                        !english.iter().any(|e| e.starts_with(&w)) && !names.contains(&w.as_str())
+                    })
+                    .collect();
+                if !stray.is_empty() {
+                    wrong.push(format!("{file}: Latin {stray:?} in: {translated}"));
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{}\n{} entries",
+        wrong.join("\n"),
+        wrong.len()
+    );
+}

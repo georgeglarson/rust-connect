@@ -2239,12 +2239,12 @@ msgstr "ਇਸ ਕੰਪਿਊਟਰ ਨੂੰ ਘੰਟੀ ਕਰੋ"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Ring until somebody is at this computer, not once"
-msgstr "...............................,............................"
+msgstr "ਇੱਕ ਵਾਰ ਨਹੀਂ, ਸਗੋਂ ਤਦ ਤੱਕ ਘੰਟੀ ਕਰੋ ਜਦ ਤੱਕ ਕੋਈ ਇਸ ਕੰਪਿਊਟਰ ਕੋਲ ਨਾ ਆਵੇ"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Ring until somebody is here, not once"
-msgstr "...............................,............................"
+msgstr "ਇੱਕ ਵਾਰ ਨਹੀਂ, ਸਗੋਂ ਤਦ ਤੱਕ ਘੰਟੀ ਕਰੋ ਜਦ ਤੱਕ ਕੋਈ ਇੱਥੇ ਨਾ ਆਵੇ"
 
 # Machine translation.
 #: src/services/shortcuts.rs
@@ -2298,7 +2298,7 @@ msgstr "SIM"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "SIM to use, as the phone numbers them"
-msgstr "..............................."
+msgstr "ਵਰਤਣ ਲਈ SIM, ਜਿਵੇਂ ਫ਼ੋਨ ਉਹਨਾਂ ਨੂੰ ਨੰਬਰ ਦਿੰਦਾ ਹੈ"
 
 # Machine translation.
 #: src/api/ui/index.html

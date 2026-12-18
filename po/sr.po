@@ -1536,7 +1536,7 @@ msgstr "Нема активних обавештења"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "No application has shown a notification here yet"
-msgstr "Ниједан програм још nije показао обавештење овде"
+msgstr "Ниједан програм још није показао обавештење овде"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2382,7 +2382,7 @@ msgstr "Пошаљи текст или везу"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send copies a password manager marked as secret, too"
-msgstr "Пoshaљи и лозинку коју је менаџер лозинки означио као тајну"
+msgstr "Пошаљи и лозинку коју је менаџер лозинки означио као тајну"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2759,7 +2759,7 @@ msgstr "Фајл звука"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Sound this computer makes when the device looks for it; \"\" for the default"
-msgstr "Звук који овај рачунар прави kada га уређај тражи; \"\" за подразумевани"
+msgstr "Звук који овај рачунар прави када га уређај тражи; \"\" за подразумевани"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2884,12 +2884,12 @@ msgstr "Обавести ме када се напуни до овог проц�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Tell me when it is fully charged"
-msgstr "Обавести ме kada је потпуно напуњено"
+msgstr "Обавести ме када је потпуно напуњено"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Tell me when it is low"
-msgstr "Обавести ме kada је батерија на измаку"
+msgstr "Обавести ме када је батерија на измаку"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2929,22 +2929,22 @@ msgstr "Текст послат"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Text to put on the clipboard"
-msgstr "текст koji се ставља у клипборд"
+msgstr "Текст који се ставља у клипборд"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "That did not arrive: {error}"
-msgstr "То nije стигло: {error}"
+msgstr "То није стигло: {error}"
 
 # Machine translation.
 #: src/cli/commands/open.rs src/services/tray.rs
 msgid "That did not work"
-msgstr "То nije успело"
+msgstr "То није успело"
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
-msgstr "За то је потребан програм за удаљене радне површине, kao što je KRDC."
+msgstr "За то је потребан програм за удаљене радне површине, као што је KRDC."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3589,7 +3589,7 @@ msgstr "Напиши поруку помоћу"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Your desktop may be asking you for the keys now."
-msgstr "Радна површина вам сада можда тражи да притиснете Tastере."
+msgstr "Радна површина вам сада можда тражи да притиснете тастере."
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -3619,7 +3619,7 @@ msgstr "чека се долазни захтев за упаривање; --jso
 # Machine translation.
 #: src/cli/commands.rs
 msgid "an incoming pairing request is pending; re-run with --yes to accept it non-interactively"
-msgstr "чека се долазни захтев за упарivanje; поново покрените са --yes да бисте га прихватили без питања"
+msgstr "чека се долазни захтев за упаривање; поново покрените са --yes да бисте га прихватили без питања"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3814,7 +3814,7 @@ msgstr "нема API кључа: задајте --api-key, поставите RU
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "no device is connected"
-msgstr "ниједан уређај nije повезан"
+msgstr "ниједан уређај није повезан"
 
 # Machine translation.
 #: src/cli/commands.rs

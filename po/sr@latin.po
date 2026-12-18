@@ -312,9 +312,10 @@ msgstr "Priloži"
 msgid "Back"
 msgstr "Premotaj unazad"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Battery"
-msgstr "Батерија"
+msgstr "Baterija"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -501,9 +502,10 @@ msgstr "Sadržaj klipborda poslat na uređaje ({devices})."
 msgid "Close"
 msgstr "Zatvori"
 
+# Machine translation.
 #: src/api/ui/index.html src/l10n/help.rs
 msgid "Commands"
-msgstr "Наредбе"
+msgstr "Naredbe"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -568,9 +570,10 @@ msgstr "Povezani"
 msgid "Connecting..."
 msgstr "Povezivanje..."
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Contacts"
-msgstr "Контакти"
+msgstr "Kontakti"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1011,9 +1014,10 @@ msgstr "Ikona u traci radione"
 msgid "Idle timeout in seconds (0=disabled)"
 msgstr "Vreme mirovanja u sekundama (0=isključeno)"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Incoming call"
-msgstr "Долазни позив"
+msgstr "Dolazni poziv"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1190,9 +1194,10 @@ msgstr "Drži ekran uključenim"
 msgid "Keyboard"
 msgstr "Tastatura"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Keyboard shortcuts"
-msgstr "Пречице тастатуре"
+msgstr "Prečice tastature"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1436,9 +1441,10 @@ msgstr "Montiraj ih svaki put kad se uređaj poveže"
 msgid "Mouse, keyboard and screen"
 msgstr "Miš, tastatura i ekran"
 
+# Machine translation.
 #: src/services/device_popups.rs
 msgid "Mute"
-msgstr "Утишај"
+msgstr "Utišaj"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2871,9 +2877,10 @@ msgstr "Preuzmi ono što je ovaj uređaj kopirao"
 msgid "Talk to the extension of a browser. The browser starts this"
 msgstr "Povežite se sa dodatkom pretraživača. Pretraživač pokreće ovo."
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Technical details"
-msgstr "Tehnički detalјi"
+msgstr "Tehnički detalji"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3324,9 +3331,10 @@ msgstr "Otključaj ga"
 msgid "Unlock its screen"
 msgstr "Otključaj njegov ekran"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Unmount"
-msgstr "Демонтирај"
+msgstr "Demontiraj"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3426,9 +3434,10 @@ msgstr "Ključ za verifikaciju: {key}"
 msgid "Virtual Display"
 msgstr "Virtuelni ekran"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Volume"
-msgstr "Јачина"
+msgstr "Jačina"
 
 # Machine translation.
 #: src/cli/commands.rs
