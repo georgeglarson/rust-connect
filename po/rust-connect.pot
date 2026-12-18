@@ -3352,7 +3352,7 @@ msgid "{count} set apart (see `rust-connect notify-apps`)"
 msgstr ""
 
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
+msgid "{device_id} is no longer a monitor."
 msgstr ""
 
 #: src/plugins/share/showing.rs

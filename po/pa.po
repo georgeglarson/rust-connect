@@ -4158,7 +4158,7 @@ msgstr "{count} ਵੱਖਰੀਆਂ ਕੀਤੀਆਂ (ਵੇਖੋ `rust-con
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
+msgid "{device_id} is no longer a monitor."
 msgstr "{device_id} ਹੁਣ ਮਾਨੀਟਰ ਨਹੀਂ ਹੈ।"
 
 # Machine translation.

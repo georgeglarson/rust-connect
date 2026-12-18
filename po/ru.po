@@ -4130,7 +4130,7 @@ msgstr "{count} исключено (см. `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
+msgid "{device_id} is no longer a monitor."
 msgstr "{device_id} больше не является монитором."
 
 # Machine translation.

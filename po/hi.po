@@ -4182,7 +4182,7 @@ msgstr "{count} अलग रखे गए (देखें `rust-connect notify
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
+msgid "{device_id} is no longer a monitor."
 msgstr "{device_id} अब मॉनिटर नहीं है।"
 
 # Machine translation.

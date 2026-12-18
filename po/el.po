@@ -4139,7 +4139,7 @@ msgstr "εξαιρούμενα: {count} (δείτε `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
+msgid "{device_id} is no longer a monitor."
 msgstr "το {device_id} δεν είναι πλέον οθόνη."
 
 # Machine translation.
