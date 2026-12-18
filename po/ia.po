@@ -3911,7 +3911,7 @@ msgstr "pausate"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telephono;android;tabletta;sms;notificationes;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telephono;tabletta;notificationes;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

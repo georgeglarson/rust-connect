@@ -3898,7 +3898,7 @@ msgstr "en pausa"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "teléfono;android;tablet;sms;notificaciones;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;teléfono;notificaciones;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

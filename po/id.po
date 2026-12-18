@@ -3911,7 +3911,7 @@ msgstr "dijeda"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telepon;android;tablet;sms;notifikasi;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telepon;notifikasi;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

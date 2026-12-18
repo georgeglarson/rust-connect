@@ -3897,7 +3897,7 @@ msgstr "keskeytetty"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "puhelin;android;tabletti;sms;ilmoitukset;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;puhelin;tabletti;ilmoitukset;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

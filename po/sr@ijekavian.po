@@ -1899,7 +1899,7 @@ msgstr "Упарено са {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Упаривање…"
+msgstr "Упаривање"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3923,7 +3923,7 @@ msgstr "паузирано"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "телефон;android;tablet;sms;обавјештења;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;телефон;обавјештења;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

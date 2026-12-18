@@ -1889,7 +1889,7 @@ msgstr "Упарен са {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Упаривање…"
+msgstr "Упаривање"
 
 # Machine translation.
 #: src/api/ui/index.html

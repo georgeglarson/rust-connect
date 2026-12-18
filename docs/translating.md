@@ -34,9 +34,10 @@ Keep these as they are in the English text:
   You can move them within the sentence.
 - `%1` and the like, the same for the widget.
 - tags such as `<code>`, and what is between backquotes.
-- the shape of the menu's search words (`phone;android;…`): a list split by the
-  ASCII `;`, which also ends it. Not your language's own semicolon, and not a
-  comma.
+- the menu's search words (`phone;android;…`): the English ones stay, in front,
+  so a search in English finds the program too; add your language's after them.
+  The list is split by the ASCII `;`, which also ends it. Not your language's own
+  semicolon, and not a comma.
 
 Georgian, Icelandic, Interlingue, Irish, Malayalam, Sanskrit and West Frisian
 have only what people had translated for KDE Connect and GSConnect. What a machine
@@ -59,6 +60,13 @@ UPDATE_TEXTS=1 cargo test --all-features --test translations
 
 That lists the language in `po/LINGUAS`, and says which entries do not fit their
 English text. To see it: `cargo build`, then start the program with `LANGUAGE`.
+
+Entries marked "Machine translation" are also checked for what a machine leaves
+half done: dots or a question the English does not have, letters of another
+script. For that the test has to know the scripts your language is written in:
+a language not written in Latin letters goes in `own_scripts` in
+`tests/translations.rs`, and a name it keeps in Latin letters (such as KDE) in
+`names` there. The test's message says so too.
 
 ## When you change a text in the source
 

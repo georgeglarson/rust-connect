@@ -3547,7 +3547,7 @@ msgstr "لمن؟"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Whose contacts name the people in the device's messages"
-msgstr "مَن جهات الاتصال التي تسمّي الأشخاص في رسائل الجهاز؟"
+msgstr "جهات اتصال مَن تسمّي الأشخاص في رسائل الجهاز"
 
 # Machine translation.
 #: src/api/ui/index.html

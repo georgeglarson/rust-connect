@@ -3898,7 +3898,7 @@ msgstr "מושהה"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "טלפון;android;טבלט;sms;התראות;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;טלפון;טבלט;התראות;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

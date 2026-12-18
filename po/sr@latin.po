@@ -1896,7 +1896,7 @@ msgstr "Upareno sa {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Uparivanje…"
+msgstr "Uparivanje"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3917,7 +3917,7 @@ msgstr "pauzirano"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefon;android;tablet;sms;obaveštenja;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;obaveštenja;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

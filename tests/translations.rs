@@ -296,7 +296,8 @@ fn texts_are_found_where_they_are() {
     assert_eq!(found, expected);
 }
 
-/// The launcher's keywords, as the desktop entry spec reads them: a list
+/// The launcher's keywords, the English ones first, and as the desktop entry
+/// spec reads them: a list
 /// split by ASCII ';', which also ends it. Another language's semicolon
 /// (Persian '؛', Chinese '；') makes the whole list one keyword. Commas are
 /// house style: the spec allows them in a keyword, but here one is a
@@ -323,6 +324,12 @@ fn the_launchers_keywords_are_a_list_in_languages_that_translate_them() {
             continue;
         };
         checked += 1;
+        // The English words stay, first: a search in English finds it too.
+        if !translated.starts_with(keywords) {
+            wrong.push(format!(
+                "{file}: does not start with the English: {translated}"
+            ));
+        }
         let Some(list) = translated.strip_suffix(';') else {
             wrong.push(format!("{file}: does not end with ';': {translated}"));
             continue;
@@ -397,38 +404,92 @@ fn foreign_letters(language: &str) -> &'static str {
     }
 }
 
-/// What a machine left half done: a translation that is only dots, has dots
-/// or a question mark the English does not have, mixes in another script or
-/// another language's letters, or, in a language not written in Latin letters,
-/// carries Latin words the English does not have (names such as PC and ID
-/// aside).
-#[test]
-fn no_translation_is_cut_short_or_in_mixed_scripts() {
+/// What a machine left half done, in entries marked "# Machine translation."
+/// (a person's translation is theirs to word): a translation that is only
+/// dots, has an ellipsis or a question mark the English does not have, mixes
+/// in another script or another language's letters, or, in a language not
+/// written in Latin letters, carries Latin words the English does not have
+/// (names such as PC and ID aside).
+/// The Latin words of a translation that are not whole words of its English,
+/// placeholders, markup and code aside.
+fn stray_latin(text: &str, translated: &str) -> Vec<String> {
     static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z]+").unwrap());
     static KEPT: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\{\w+\}|<[^>]*>|`[^`]*`|%\d").unwrap());
-    let names = ["pc", "id", "super", "windows", "plasma", "kde", "connect"];
+    // Names, and terms written in Latin letters in every language (the
+    // English may have them only in the plural).
+    let names = [
+        "pc", "id", "super", "windows", "plasma", "kde", "connect", "url", "byte", "shell",
+    ];
+    let english: BTreeSet<String> = WORD
+        .find_iter(text)
+        .map(|w| w.as_str().to_lowercase())
+        .collect();
+    let bare = KEPT.replace_all(translated, " ");
+    WORD.find_iter(&bare)
+        .map(|w| w.as_str().to_owned())
+        .filter(|w| {
+            let w = w.to_lowercase();
+            !english.contains(&w) && !names.contains(&w.as_str())
+        })
+        .collect()
+}
+
+#[test]
+fn a_latin_word_counts_as_the_englishs_only_whole() {
+    // The start of an English word is a word left half translated.
+    assert_eq!(stray_latin("Monitor", "مانitor"), ["itor"]);
+    assert_eq!(stray_latin("Monitor", "Mon شاشة"), ["Mon"]);
+    assert!(stray_latin("Monitor {name}", "Monitor {name} شاشة").is_empty());
+    assert!(stray_latin("Files as file:// URLs", "ملفات file:// URL").is_empty());
+}
+
+/// The entries of a `.po` file marked "# Machine translation.".
+fn machine_translated(source: &str) -> Vec<(String, String)> {
+    source
+        .split("\n\n")
+        .filter(|entry| entry.lines().any(|line| line == "# Machine translation."))
+        .flat_map(|entry| po::parse(entry).unwrap())
+        .collect()
+}
+
+#[test]
+fn only_entries_marked_as_machine_translated_are_held_to_its_checks() {
+    let source = "msgid \"\"\nmsgstr \"\"\n\n\
+        # Machine translation.\nmsgid \"Pairing\"\nmsgstr \"Parowanie\"\n\n\
+        msgid \"Paired\"\nmsgstr \"Sparowano\"\n\n\
+        # Machine translation.\n#: src/a.rs:1\nmsgid \"Unknown\"\nmsgstr \"Nieznane\"\n";
+    let marked: Vec<_> = machine_translated(source)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
+    assert_eq!(marked, ["Pairing", "Unknown"]);
+}
+
+#[test]
+fn no_translation_is_cut_short_or_in_mixed_scripts() {
     let letters = |text: &str| -> BTreeSet<&'static str> {
         text.chars()
             .filter(|c| c.is_alphabetic())
             .map(script)
             .collect()
     };
+    let ellipsis = |t: &str| t.contains("...") || t.contains('…');
+    let question = |t: &str| t.contains(['?', '؟', '？']);
     let mut wrong = Vec::new();
     for (file, source) in files("po", "po") {
         let language = Path::new(&file).file_stem().unwrap().to_str().unwrap();
         let own = own_scripts(language);
-        for (text, translated) in po::parse(&source).unwrap() {
-            if translated.is_empty() {
-                continue;
-            }
+        for (text, translated) in machine_translated(&source) {
             let dots = |t: &str| t.chars().all(|c| c == '.' || c == '…' || c.is_whitespace());
             if dots(&translated) && !dots(&text) {
                 wrong.push(format!("{file}: only dots for: {text}"));
-            } else if translated.contains("...") && !text.contains("...") && !text.contains('…') {
-                wrong.push(format!("{file}: dots the English lacks: {translated}"));
+            } else if ellipsis(&translated) && !ellipsis(&text) {
+                wrong.push(format!(
+                    "{file}: an ellipsis the English lacks: {translated}"
+                ));
             }
-            if translated.contains('?') && !text.contains('?') {
+            if question(&translated) && !question(&text) {
                 wrong.push(format!(
                     "{file}: a question the English does not ask: {translated}"
                 ));
@@ -449,20 +510,7 @@ fn no_translation_is_cut_short_or_in_mixed_scripts() {
                 wrong.push(format!("{file}: {others:?} letters in: {translated}"));
             }
             if !own.is_empty() {
-                let english: Vec<String> = WORD
-                    .find_iter(&text)
-                    .map(|w| w.as_str().to_lowercase())
-                    .collect();
-                let bare = KEPT.replace_all(&translated, " ");
-                // A word of the English, or the start of one (URL for URLs).
-                let stray: Vec<_> = WORD
-                    .find_iter(&bare)
-                    .map(|w| w.as_str())
-                    .filter(|w| {
-                        let w = w.to_lowercase();
-                        !english.iter().any(|e| e.starts_with(&w)) && !names.contains(&w.as_str())
-                    })
-                    .collect();
+                let stray = stray_latin(&text, &translated);
                 if !stray.is_empty() {
                     wrong.push(format!("{file}: Latin {stray:?} in: {translated}"));
                 }
@@ -471,7 +519,8 @@ fn no_translation_is_cut_short_or_in_mixed_scripts() {
     }
     assert!(
         wrong.is_empty(),
-        "{}\n{} entries",
+        "{}\n{} entries. A language new here needs its scripts in own_scripts(), \
+         and a name every language keeps in Latin letters goes in `names`.",
         wrong.join("\n"),
         wrong.len()
     );

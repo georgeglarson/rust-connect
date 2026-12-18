@@ -3897,7 +3897,7 @@ msgstr "duraklatıldı"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefon;android;tablet;sms;bildirimler;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;bildirimler;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

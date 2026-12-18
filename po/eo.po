@@ -3914,7 +3914,7 @@ msgstr "paŭzita"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefono;android;tabuleto;sms;sciigoj;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefono;tabuleto;sciigoj;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

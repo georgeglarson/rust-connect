@@ -1893,7 +1893,7 @@ msgstr "Paardunud seadmega {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Paardumine…"
+msgstr "Paardumine"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3911,7 +3911,7 @@ msgstr "peatatud"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefon;android;tahvel;sms;märguanded;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;tahvel;märguanded;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

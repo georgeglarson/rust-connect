@@ -3906,7 +3906,7 @@ msgstr "sat på pause"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefon;android;tablet;sms;notifikationer;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;notifikationer;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

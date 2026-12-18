@@ -3905,7 +3905,7 @@ msgstr "szüneteltetve"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefon;android;tablet;sms;értesítések;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;értesítések;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

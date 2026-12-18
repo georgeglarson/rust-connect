@@ -3925,7 +3925,7 @@ msgstr "pauzēts"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefons;android;planšetē;īsziņas;paziņojumi;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefons;planšete;īsziņas;paziņojumi;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

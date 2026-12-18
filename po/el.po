@@ -1893,7 +1893,7 @@ msgstr "Συζευγμένη με {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Σύζευξη…"
+msgstr "Σύζευξη"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3910,7 +3910,7 @@ msgstr "σε παύση"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "τηλέφωνο;android;tablet;sms;ειδοποιήσεις;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;τηλέφωνο;ειδοποιήσεις;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

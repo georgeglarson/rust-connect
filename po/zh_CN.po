@@ -3896,7 +3896,7 @@ msgstr "已暂停"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "手机;Android;平板电脑;短信;通知;KDE Connect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;手机;平板电脑;短信;通知;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

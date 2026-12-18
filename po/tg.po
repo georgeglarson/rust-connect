@@ -1913,7 +1913,7 @@ msgstr "Бо {device_id} пайваст шуд."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Ҷуфтшавӣ…"
+msgstr "Ҷуфтшавӣ"
 
 # Machine translation.
 #: src/api/ui/index.html

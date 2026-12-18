@@ -1884,7 +1884,7 @@ msgstr "Sparowano z {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Parowanie…"
+msgstr "Parowanie"
 
 # Machine translation.
 #: src/api/ui/index.html

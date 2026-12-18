@@ -3918,7 +3918,7 @@ msgstr "一時停止中"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "電話;Android;タブレット;SMS;通知;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;電話;タブレット;通知;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

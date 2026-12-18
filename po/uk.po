@@ -1883,7 +1883,7 @@ msgstr "Пов'язано з {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Пов’язування…"
+msgstr "Пов’язування"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3896,7 +3896,7 @@ msgstr "призупинено"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "телефон;android;планшет;SMS;сповіщення;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;телефон;планшет;сповіщення;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

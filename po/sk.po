@@ -1886,7 +1886,7 @@ msgstr "Spárované s {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Párovanie…"
+msgstr "Párovanie"
 
 # Machine translation.
 #: src/api/ui/index.html

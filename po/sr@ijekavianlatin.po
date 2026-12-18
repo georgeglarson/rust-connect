@@ -1899,7 +1899,7 @@ msgstr "Uparen sa uređajem {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Uparivanje…"
+msgstr "Uparivanje"
 
 # Machine translation.
 #: src/api/ui/index.html

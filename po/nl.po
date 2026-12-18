@@ -3898,7 +3898,7 @@ msgstr "gepauzeerd"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefoon;android;tablet;sms;meldingen;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefoon;meldingen;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
