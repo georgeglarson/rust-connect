@@ -661,7 +661,9 @@ test('a device change clears what every card said', () => {
 });
 
 test('the Files tab no longer reads settings', () => {
-  assert.doesNotMatch(page, /refreshData\('sftp'\); loadTransfers\(\); saveSettings\(null\)/);
+  const files = page.slice(page.indexOf("if (tabId === 'files')"), page.indexOf("if (tabId === 'settings')"));
+  assert.ok(files.length > 0 && files.length < 200, files);
+  assert.doesNotMatch(files, /saveSettings\(/);
 });
 
 test('the settings read does not wipe what the plugin list said', async () => {

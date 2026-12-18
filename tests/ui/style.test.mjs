@@ -157,7 +157,8 @@ test('the type badge has no border, and a reply field has a top margin', () => {
 
 test('options of a feature that is off keep their contrast', () => {
   // A person can use them, so nothing about the switch being off fades them.
-  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+  // Each innermost rule, also those inside @media.
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!/feature|read-lock|fieldset/.test(selector)) continue;
     assert.doesNotMatch(body, /opacity|filter/, selector.trim());
   }

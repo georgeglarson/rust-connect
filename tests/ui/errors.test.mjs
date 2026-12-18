@@ -343,7 +343,7 @@ test('the banner clears a failed Stop only when the ringing device changes', asy
 
 test('the encryption failure has a status line of its own, and the text is not a live region', async () => {
   assert.match(markup, /<p class="card-status" role="status" id="encryption-status"><\/p>/);
-  assert.doesNotMatch(markup, /<pre id="encryption-text"[^>]*role=/);
+  assert.doesNotMatch(markup, /<pre id="encryption-text"[^>]*(?:role|aria-live)=/);
   const w = world();
   w.els.encryption = w.node({ open: true });
   w.ctx.encryptionText = () => 'fine';

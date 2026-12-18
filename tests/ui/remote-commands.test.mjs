@@ -198,6 +198,7 @@ test('a row being saved has its fields locked with its button, until the list is
   while (!reads) await new Promise((r) => setImmediate(r));
   assert.equal(nameField.disabled, true, 'while the list is read');
   assert.equal(commandField.disabled, true);
+  assert.equal(save.disabled, true, 'no second save while the list is read');
   release(true);
   await saving;
   assert.equal(nameField.disabled, false);
